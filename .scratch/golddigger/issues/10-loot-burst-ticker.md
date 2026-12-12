@@ -30,3 +30,9 @@
 3. An item the client did not know yet shows `?` at the bottom or in `+N more`, and moves up within a second once valued.
 4. `/reload` keeps the ticker.
 5. Is 5 s the right gap for how fast you loot? (Too short: one pull splits into two bursts; too long: separate pulls merge.)
+
+### 2026-12-12: icons in the ticker (GoldDigger 0.10.1)
+
+Asked by the user: each ticker line has a 12 px icon in front of its name (the item's icon via `Game.ItemIcon`, `Interface\Icons\INV_Misc_Coin_01` for money, none on `+N more`, whose name stays aligned with the others). The mouse over an item line shows the item's tooltip. The item rows of an opened saved Session in the tab already had icons (ticket 04). Smoke test checks the coin, the item icon and link, and no icon on `+N more`.
+
+In-game: the icons sit in line with the text, the coin icon exists on Forever, the tooltip shows over an item line and not over the money line.

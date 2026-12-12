@@ -326,7 +326,8 @@ check(windowShown() and window.zone.text == "Felwood" and tint(window.dot) == AC
 local function ticker()
   local shown = {}
   for _, line in ipairs(GoldDiggerSessionWindow.ticker) do
-    if line:IsVisible() then shown[#shown + 1] = { name = line.name.text, value = line.value.text, alpha = line:GetAlpha() } end
+    if line:IsVisible() then shown[#shown + 1] = { name = line.name.text, value = line.value.text, alpha = line:GetAlpha(),
+      icon = line.icon:IsShown() and line.icon.icon.texture or nil, link = line.link } end
   end
   return shown
 end
@@ -350,6 +351,8 @@ local lines = ticker()
 check(#lines == 1 and lines[1].name == "Money" and lines[1].value == "+1|cffffd100g|r 2|cffc7c7cfs|r 53|cffeda55fc|r"
   and textTint(window.ticker[1].name) == DIM and window.rule:IsShown() and window.sizeH == 108 + 10 + 14,
   "money looted within seconds is one Loot Burst: one \"Money\" line (dim) with the sum below the rule; the window grows by it")
+check(lines[1].icon == "Interface\\Icons\\INV_Misc_Coin_01" and lines[1].link == nil,
+  "the money line has a coin icon and no item tooltip")
 loot("Bonk erhält Beute: 9 Gold")
 loot(SECRET)
 check(s.money == 10253, "another player's money and a secret message are not counted, without an error")
@@ -389,7 +392,8 @@ check(#lines == 3 and lines[1].name == "|cffffffffRunenstoff x5|r" and lines[1].
   and lines[2].name == "|cffffffffAngeschlagene Klaue|r" and lines[2].value == "+7|cffeda55fc|r"
   and lines[3].name == "|cffffffffReliktkastenschl\195\188ssel|r" and lines[3].value == "+0|cffeda55fc|r"
   and lines[1].alpha == 1 and lines[2].alpha == 0.85 and lines[3].alpha == 0.7
-  and window.sizeH == 108 + 10 + 3 * 14 and #s.recent == 3,
+  and window.sizeH == 108 + 10 + 3 * 14 and #s.recent == 3
+  and lines[1].icon and lines[1].icon ~= "Interface\\Icons\\INV_Misc_Coin_01" and lines[1].link == itemLink(14047),
   "loot after a pause is a new Loot Burst: one line per item (\"x5\" for both stacks), the most valuable first, lower lines fainter")
 tick(1)
 check(has(windowTexts(), "1|cffffd100g|r 22|cffc7c7cfs|r 60|cffeda55fc|r"),
@@ -430,6 +434,8 @@ check(#lines == 4 and lines[4].name == "+1 more" and lines[4].value == "?" and l
   and textTint(window.ticker[4].name) == 0.361 and textTint(window.ticker[4].value) == 0.361
   and window.sizeH == 108 + 10 + 4 * 14,
   "a 4th line goes into \"+1 more\" (faint); an item the client does not know yet shows \"?\" and comes last")
+check(lines[4].icon == nil and lines[4].link == nil and lines[3].icon ~= nil,
+  "the \"+N more\" line has no icon and no tooltip; the item lines have their icons")
 check(held(s, 8846).count == 2 and held(s, 8846).value == nil
   and has(gd("debug"), "item 8846, loot, value unknown (not loaded), counted, valued once the client knows the item")
   and has(chat, "GET_ITEM_INFO_RECEIVED = registered, items waiting for their prices = 8846"),

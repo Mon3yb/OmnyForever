@@ -36,6 +36,8 @@ local RULE_Y = BAR_Y - BAR_H - RULE_GAP
 local TICKER_TOP = RULE_GAP + 1 + LINE_GAP -- from the split bar's bottom to the first line
 local LINE_ALPHA = { 1, 0.85, 0.7 } -- the most valuable line first
 local VALUE_W = 70 -- the ticker's value column ("+12g 34s 56c" is about 62 px)
+local LINE_ICON = 12 -- the icon in front of a ticker line (the item's, a coin for money)
+local MONEY_ICON = "Interface\\Icons\\INV_Misc_Coin_01"
 -- The compact bar: its height, the stripe, the gaps, the buttons.
 local COMPACT_H, STRIPE_W, GAP, ICON_BUTTON, BUTTON_GAP = 26, 3, 10, 18, 4
 local EDGE = (COMPACT_H - ICON_BUTTON) / 2 -- px right of the stop button (as above and below it)
@@ -89,10 +91,14 @@ local function money(copper)
 end
 
 -- One line of the ticker for a line of the Loot Burst (Session.Ticker):
--- its money as "Money", an item by its name in its quality colour ("x2"
--- for more than one); on the right what it added, "?" while the item is
--- not valued yet.
+-- a coin icon and "Money" for its money, an item's icon and its name in its
+-- quality colour ("x2" for more than one); on the right what it added, "?"
+-- while the item is not valued yet. The mouse over an item line shows the
+-- item's tooltip.
 local function fillLine(line, event)
+  line.link = not event.money and event.link or nil
+  line.icon.icon:SetTexture(event.money and MONEY_ICON or ns.Game.ItemIcon(event.id))
+  line.icon:Show()
   if event.money then
     line.name:SetText("Money")
     line.name:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
@@ -111,6 +117,8 @@ end
 -- The ticker's last line: "+6 more" and what they added together (faint),
 -- "?" when nothing of them is valued but some wait for their value.
 local function fillMore(line, more)
+  line.link = nil
+  line.icon:Hide() -- no single item; the name stays in line with the others
   line.name:SetText("+" .. more.lines .. " more")
   line.value:SetText((more.value > 0 or not more.unvalued) and ("+" .. money(more.value)) or "?")
   for _, text in ipairs({ line.name, line.value }) do text:SetTextColor(C.faint[1], C.faint[2], C.faint[3]) end
@@ -216,9 +224,11 @@ local function createTicker()
     line:SetPoint("TOPLEFT", PAD, BAR_Y - BAR_H - TICKER_TOP - (i - 1) * LINE_H)
     line:SetSize(WIDTH - 2 * PAD, LINE_H)
     line:SetAlpha(LINE_ALPHA[i] or 1) -- the "+N more" line is faint by its colour
+    line.icon = Style.Icon(line, LINE_ICON)
+    line.icon:SetPoint("LEFT")
     line.name = Style.Text(line, "GameFontHighlightSmall", C.text)
-    line.name:SetPoint("LEFT")
-    line.name:SetWidth(WIDTH - 2 * PAD - VALUE_W - 6)
+    line.name:SetPoint("LEFT", LINE_ICON + 4, 0)
+    line.name:SetWidth(WIDTH - 2 * PAD - VALUE_W - 6 - LINE_ICON - 4)
     line.name:SetJustifyH("LEFT")
     line.name:SetWordWrap(false)
     line.value = Style.Text(line, "GameFontHighlightSmall", C.text)
@@ -226,6 +236,9 @@ local function createTicker()
     line.value:SetWidth(VALUE_W)
     line.value:SetJustifyH("RIGHT")
     line.value:SetWordWrap(false)
+    line:EnableMouse(true)
+    line:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link) end)
+    line:SetScript("OnLeave", ns.Game.HideTooltip)
     line:Hide()
     lines[i] = line
   end
