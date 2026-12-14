@@ -156,3 +156,12 @@ H.test("Places of the same names on different maps stay apart", function()
   H.eq(Session.Move(s, { mapID = 2, zone = "Z", subzone = "S" }, 1100), true)
   H.eq(#Session.Places(s, 1200), 2)
 end)
+
+H.test("a Source at a Place without a map ID stays one entry once the map ID is known", function()
+  local s = started(1000, { zone = "Hyjal Summit", subzone = "Southern Peaks" })
+  local mob = { kind = "mob", id = 256506 }
+  Session.Credit(s, mob, true, { looted = 1 })
+  Session.Move(s, { mapID = 2481, zone = "Hyjal Summit", subzone = "Southern Peaks" }, 1100)
+  Session.Credit(s, mob, true, { money = 50 })
+  H.eq({ #s.sources, s.sources[1].mapID, s.sources[1].looted, s.sources[1].money }, { 1, 2481, 1, 50 })
+end)

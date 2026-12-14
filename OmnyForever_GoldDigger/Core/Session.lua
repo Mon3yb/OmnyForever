@@ -209,9 +209,9 @@ local function sourceEntry(s, from, group, p)
   if type(s.sources) ~= "table" then s.sources = {} end
   p = p or {}
   for _, e in ipairs(s.sources) do
-    if e.kind == from.kind and e.id == from.id and e.mapID == p.mapID and e.zone == p.zone
-      and e.subzone == p.subzone and e.group == group then
+    if e.kind == from.kind and e.id == from.id and e.group == group and samePlace(e, p) then
       if from.name and not e.name then e.name = from.name end
+      if e.mapID == nil then e.mapID = p.mapID end
       return e
     end
   end
