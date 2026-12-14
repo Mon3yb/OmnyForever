@@ -27,3 +27,15 @@ _Avoid_: Gold per hour, GPH, speed
 **Ledger**:
 The gold each character of the account held on each day, and what follows from it: the account's total and its change over today, 7 days and 30 days. It records the real gold, whatever its source.
 _Avoid_: History, log, statistics, long-term tracking
+
+**Place**:
+Where the character is during a **Session**: the map, the zone and the subzone. A Session keeps its running time per Place.
+_Avoid_: Location, spot, area
+
+**Away**:
+The time a running **Session** stands still because the game flags the character as AFK. It is not part of the running time, and the **Rate** leaves it out.
+_Avoid_: Idle, AFK time
+
+**Source**:
+What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), or other. Kept per **Place**, solo or in a group, with how many were looted.
+_Avoid_: Mob, node, origin

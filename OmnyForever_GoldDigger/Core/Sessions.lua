@@ -57,6 +57,31 @@ local function mendRecent(s)
   if type(s.recentAt) ~= "number" then s.recentAt = nil end
 end
 
+-- Keeps of a stored Session's Places and Sources the entries that are
+-- such; a Session stored before 0.11.0 gets empty lists. A broken current
+-- Place, Away time or clock mark is dropped.
+local function mendPlaces(s)
+  local places = {}
+  for _, e in ipairs(type(s.places) == "table" and s.places or {}) do
+    if type(e) == "table" and type(e.seconds) == "number" and (type(e.mapID) == "number" or type(e.zone) == "string") then
+      places[#places + 1] = e
+    end
+  end
+  s.places = places
+  if type(s.place) ~= "table" then s.place = nil end
+  if type(s.placeAt) ~= "number" or not s.place then s.placeAt = nil end
+  if type(s.awayAt) ~= "number" then s.awayAt = nil end
+  if type(s.away) ~= "number" then s.away = 0 end
+  local sources = {}
+  for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
+    if type(e) == "table" and type(e.kind) == "string" and type(e.items) == "table" and type(e.money) == "number"
+      and type(e.looted) == "number" then
+      sources[#sources + 1] = e
+    end
+  end
+  s.sources = sources
+end
+
 -- The Sessions kept in `db` (GoldDiggerDB); what is missing or broken there
 -- is made new, a stored value that is no Session is dropped.
 function Sessions.Open(db)
@@ -66,6 +91,7 @@ function Sessions.Open(db)
     if isSession(s) then
       mendItems(s)
       mendRecent(s)
+      mendPlaces(s)
     else
       db.current[character] = nil
     end
@@ -74,6 +100,7 @@ function Sessions.Open(db)
   for _, s in ipairs(type(db.saved) == "table" and db.saved or {}) do
     if isSession(s) then
       mendItems(s)
+      mendPlaces(s)
       saved[#saved + 1] = s
     end
   end
@@ -86,10 +113,11 @@ function Sessions:Current(character)
   return self.db.current[character]
 end
 
--- Starts the character's Session in `zone`; nil when it already has one.
-function Sessions:Start(character, zone, now)
+-- Starts the character's Session in `zone`, at `place` ({ mapID, zone,
+-- subzone }, may be nil); nil when it already has one.
+function Sessions:Start(character, zone, now, place)
   if self:Current(character) then return nil end
-  local s = Session.Start(now, { character = character, zone = zone })
+  local s = Session.Start(now, { character = character, zone = zone, place = place })
   self.db.current[character] = s
   return s
 end
@@ -113,6 +141,28 @@ end
 function Sessions:AddItem(character, item, prices, now)
   local s = self:Current(character)
   return s ~= nil and Session.AddItem(s, item, prices, now)
+end
+
+-- Whether the character's Session moved to the Place / went Away / came
+-- back / credited the loot to its Source (Session.Move, Away, Back, Credit).
+function Sessions:Move(character, place, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Move(s, place, now)
+end
+
+function Sessions:Away(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Away(s, now)
+end
+
+function Sessions:Back(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Back(s, now)
+end
+
+function Sessions:Credit(character, from, group, what, place)
+  local s = self:Current(character)
+  return s ~= nil and Session.Credit(s, from, group, what, place)
 end
 
 -- Calls fn with every Session of the account, current and saved.

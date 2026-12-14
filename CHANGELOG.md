@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GoldDigger 0.11.0**: a Session now also keeps where and from what its Haul came, for comparing farm spots: its running time per Place (map, zone, subzone), its loot and money per Source (an NPC's corpse, an object such as a vein or herb, a container, fishing, a skinned corpse) per Place, solo or in a group, and how many of each were looted. Time flagged AFK no longer counts: the clock stands while Away and the Away time is kept on its own. Nothing new in the tab yet; `/gd debug` shows the Place, the Places, the Away time and the Sources. Little tested in game: please report what looks wrong.
+
 ## v0.9.0-beta3
 
 A new Module, DustBuster, and a reworked GoldDigger. Both are little tested in game: please report what looks wrong.
