@@ -18,6 +18,14 @@ Source.MAX_AGE = 10
 -- The Source of loot that no loot window explains.
 Source.OTHER = { kind = "other" }
 
+-- The Source of the player's share of money that someone else in the group
+-- looted ("Your share of the loot is ...", no window of the player's own).
+Source.SHARE = { kind = "share" }
+
+-- The Source of a loot window whose slots the client does not say the
+-- origin of (secret GUIDs, as in instances).
+Source.HIDDEN = { kind = "hidden" }
+
 -- The GUID types whose 6th part is the ID of the NPC or object.
 local NPC = { Creature = true, Vehicle = true, Pet = true }
 
@@ -111,12 +119,13 @@ function Source.TakeItem(pending, id, count, now)
 end
 
 -- Whose `copper` a money message at `now` is: { { source, copper, place,
--- group }, ... }.
+-- group }, ... }. `fallback`: the Source when no window has coin
+-- (Source.OTHER when nil; Source.SHARE for a share of a group's loot).
 -- The coin of the oldest pending window that has any, shared by the amounts
 -- the client gave per Source (equally when it gave none), whole copper, the
 -- rest to the last; that window's coin is then taken. Source.OTHER when no
 -- window has coin.
-function Source.TakeMoney(pending, copper, now)
+function Source.TakeMoney(pending, copper, now, fallback)
   Source.Prune(pending, now)
   for _, window in ipairs(pending) do
     local list = window.money
@@ -142,5 +151,5 @@ function Source.TakeMoney(pending, copper, now)
       return result
     end
   end
-  return { { source = Source.OTHER, copper = copper } }
+  return { { source = fallback or Source.OTHER, copper = copper } }
 end

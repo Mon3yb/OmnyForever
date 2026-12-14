@@ -236,13 +236,19 @@ local function lootOpened()
   for i, slot in ipairs(raw) do
     local from = {}
     for j, f in ipairs(slot.from) do
-      local src = sources[f.guid]
+      -- A hidden origin: one Source "hidden" for the whole window (fishing stays fishing).
+      local key = f.hidden and "hidden" or f.guid
+      local src = sources[key]
       if not src then
-        src = ns.Source.FromGUID(f.guid, fishing, lootedGuids[f.guid] == true)
-        src.name = ns.Game.NameOf(f.guid)
-        sources[f.guid] = src
+        if f.hidden then
+          src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
+        else
+          src = ns.Source.FromGUID(f.guid, fishing, lootedGuids[f.guid] == true)
+          src.name = ns.Game.NameOf(f.guid)
+          windowGuids[f.guid] = true
+        end
+        sources[key] = src
       end
-      windowGuids[f.guid] = true
       from[j] = { source = ns.Source.Key(src), quantity = f.quantity }
     end
     bySlot[i] = { item = slot.item, money = slot.money, from = from }
@@ -283,9 +289,9 @@ local function creditItem(id, count)
   end
 end
 
-local function creditMoney(copper)
+local function creditMoney(copper, share)
   local group = ns.Game.InGroup()
-  for _, part in ipairs(ns.Source.TakeMoney(pending, copper, ns.Game.Now())) do
+  for _, part in ipairs(ns.Source.TakeMoney(pending, copper, ns.Game.Now(), share and ns.Source.SHARE or nil)) do
     local g = part.group
     if g == nil then g = group end
     sessions:Credit(character, part.source, g, { money = part.copper }, part.place)
@@ -435,9 +441,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     lastItem = lootItem(message) or lastItem -- other players' loot arrives here too
   elseif event == ns.Game.MONEY_EVENT then
     local message = ...
-    local copper = ns.Game.LootedMoney(message)
+    local copper, share = ns.Game.LootedMoney(message)
     local counted = copper ~= nil and sessions ~= nil and sessions:AddMoney(character, copper, ns.Game.Now())
-    if counted then creditMoney(copper) end
+    if counted then creditMoney(copper, share) end
     lastMoney = { copper = copper, counted = counted }
     if counted then refresh() end
   elseif event == ns.Game.GOLD_EVENT then

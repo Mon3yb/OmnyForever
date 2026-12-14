@@ -18,8 +18,11 @@ local function copyPlace(p)
     subzone = type(p.subzone) == "string" and p.subzone or nil }
 end
 
+-- Places are the same by zone and subzone; the map ID only tells two apart
+-- when both have one (in an instance the client often gives none).
 local function samePlace(a, b)
-  return a ~= nil and b ~= nil and a.mapID == b.mapID and a.zone == b.zone and a.subzone == b.subzone
+  if a == nil or b == nil or a.zone ~= b.zone or a.subzone ~= b.subzone then return false end
+  return a.mapID == nil or b.mapID == nil or a.mapID == b.mapID
 end
 
 -- A running Session started at `now` by info.character in info.zone, at
@@ -75,7 +78,10 @@ end
 local function placeEntry(s, p)
   if type(s.places) ~= "table" then s.places = {} end
   for _, e in ipairs(s.places) do
-    if samePlace(e, p) then return e end
+    if samePlace(e, p) then
+      if e.mapID == nil then e.mapID = p.mapID end
+      return e
+    end
   end
   local e = { mapID = p.mapID, zone = p.zone, subzone = p.subzone, seconds = 0 }
   s.places[#s.places + 1] = e
@@ -130,7 +136,11 @@ end
 -- stopped; whether the Place changed.
 function Session.Move(s, place, now)
   local p = copyPlace(place)
-  if s.state == "stopped" or not p or (p.mapID == nil and p.zone == nil) or samePlace(s.place, p) then return false end
+  if s.state == "stopped" or not p or (p.mapID == nil and p.zone == nil) then return false end
+  if samePlace(s.place, p) then
+    if s.place.mapID == nil then s.place.mapID = p.mapID end
+    return false
+  end
   settle(s, now)
   s.place = p
   if s.state == "running" then s.placeAt = now end
@@ -179,7 +189,11 @@ function Session.Places(s, now)
     local extra = clockAt(s, now) - s.placeAt
     if extra > 0 then
       for _, r in ipairs(rows) do
-        if samePlace(r, s.place) then r.seconds = r.seconds + extra; extra = 0; break end
+        if samePlace(r, s.place) then
+          r.seconds, extra = r.seconds + extra, 0
+          if r.mapID == nil then r.mapID = s.place.mapID end
+          break
+        end
       end
       if extra > 0 then
         rows[#rows + 1] = { mapID = s.place.mapID, zone = s.place.zone, subzone = s.place.subzone, seconds = extra }
@@ -195,9 +209,9 @@ local function sourceEntry(s, from, group, p)
   if type(s.sources) ~= "table" then s.sources = {} end
   p = p or {}
   for _, e in ipairs(s.sources) do
-    if e.kind == from.kind and e.id == from.id and e.mapID == p.mapID and e.zone == p.zone
-      and e.subzone == p.subzone and e.group == group then
+    if e.kind == from.kind and e.id == from.id and e.group == group and samePlace(e, p) then
       if from.name and not e.name then e.name = from.name end
+      if e.mapID == nil then e.mapID = p.mapID end
       return e
     end
   end

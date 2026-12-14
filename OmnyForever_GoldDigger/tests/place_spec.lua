@@ -140,3 +140,28 @@ H.test("loot that came after a move is credited at the Place given (its loot win
   Session.Credit(s, satyr, false, { item = 14047, count = 2 }, FELWOOD)
   H.eq({ #s.sources, s.sources[1].subzone, s.sources[1].items[14047] }, { 1, "Irontree Woods", 2 })
 end)
+
+H.test("a Place without a map ID is the same Place as one with it (instances often give none)", function()
+  local s = started(1000, { zone = "Hyjal Summit", subzone = "Southern Peaks" })
+  H.eq(Session.Move(s, { mapID = 2481, zone = "Hyjal Summit", subzone = "Southern Peaks" }, 1100), false)
+  H.eq(s.place.mapID, 2481)
+  Session.Move(s, GLEN, 1100)
+  Session.Move(s, { zone = "Hyjal Summit", subzone = "Southern Peaks" }, 1200)
+  local rows = Session.Places(s, 1300)
+  H.eq({ #rows, rows[1].mapID, rows[1].seconds, rows[2].seconds }, { 2, 2481, 200, 100 })
+end)
+
+H.test("Places of the same names on different maps stay apart", function()
+  local s = started(1000, { mapID = 1, zone = "Z", subzone = "S" })
+  H.eq(Session.Move(s, { mapID = 2, zone = "Z", subzone = "S" }, 1100), true)
+  H.eq(#Session.Places(s, 1200), 2)
+end)
+
+H.test("a Source at a Place without a map ID stays one entry once the map ID is known", function()
+  local s = started(1000, { zone = "Hyjal Summit", subzone = "Southern Peaks" })
+  local mob = { kind = "mob", id = 256506 }
+  Session.Credit(s, mob, true, { looted = 1 })
+  Session.Move(s, { mapID = 2481, zone = "Hyjal Summit", subzone = "Southern Peaks" }, 1100)
+  Session.Credit(s, mob, true, { money = 50 })
+  H.eq({ #s.sources, s.sources[1].mapID, s.sources[1].looted, s.sources[1].money }, { 1, 2481, 1, 50 })
+end)

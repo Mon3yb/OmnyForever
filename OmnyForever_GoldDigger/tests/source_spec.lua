@@ -65,3 +65,8 @@ H.test("what is taken from a window carries the window's Place and group", funct
   H.eq(Source.TakeItem(pending, 14047, 1, 1001), { { source = satyr, count = 1, place = place, group = true } })
   H.eq(Source.TakeMoney(pending, 10, 1001), { { source = satyr, copper = 10, place = place, group = true } })
 end)
+
+H.test("money no window has coin for goes to the fallback (a share of the group's loot)", function()
+  H.eq(Source.TakeMoney({}, 70, 1000, Source.SHARE), { { source = Source.SHARE, copper = 70 } })
+  H.eq(Source.TakeMoney({}, 70, 1000), { { source = Source.OTHER, copper = 70 } })
+end)

@@ -155,6 +155,17 @@ function Game.Place()
     local ok, id = pcall(best, "player")
     if ok and not Game.IsSecret(id) and type(id) == "number" then mapID = id end
   end
+  -- A continent or the world (in an instance the client may give Kalimdor):
+  -- no map of the Place.
+  local info = C_Map and C_Map.GetMapInfo
+  if mapID and type(info) == "function" then
+    local ok, mi = pcall(info, mapID)
+    local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+    if ok and type(mi) == "table" and not Game.IsSecret(mi.mapType) and type(mi.mapType) == "number"
+      and mi.mapType < zoneType then
+      mapID = nil
+    end
+  end
   local zone = Game.Zone()
   if not (mapID or zone) then return nil end
   return { mapID = mapID, zone = zone, subzone = callText("GetSubZoneText") }
@@ -215,12 +226,16 @@ function Game.LootSlots()
     if results[1] then
       for j = 2, #results, 2 do
         local guid, quantity = results[j], results[j + 1]
+        quantity = not Game.IsSecret(quantity) and type(quantity) == "number" and quantity or nil
         if not Game.IsSecret(guid) and type(guid) == "string" then
-          slot.from[#slot.from + 1] = { guid = guid,
-            quantity = not Game.IsSecret(quantity) and type(quantity) == "number" and quantity or nil }
+          slot.from[#slot.from + 1] = { guid = guid, quantity = quantity }
+        elseif Game.IsSecret(guid) then
+          -- In an instance the client hides who the loot came from.
+          slot.from[#slot.from + 1] = { hidden = true, quantity = quantity }
         end
       end
     end
+    if #slot.from == 0 then slot.from[1] = { hidden = true } end
     if (slot.money or slot.item) and #slot.from > 0 then slots[#slots + 1] = slot end
   end
   return slots, fishing
@@ -255,11 +270,24 @@ function Game.MoneyTexts()
   return texts
 end
 
+-- The own texts that say the money is the player's share of a group's loot
+-- (LOOT_MONEY_SPLIT, LOOT_MONEY_SPLIT_GUILD): their places in OWN_TEXTS.
+local SHARE_TEXTS = { [2] = true, [4] = true }
+
 -- The copper of the player's own looted money in a MONEY_EVENT message; nil
--- when the message is secret or not about the player's own money.
+-- when the message is secret or not about the player's own money. Second
+-- result: whether it is the player's share of a group's loot ("Your share
+-- of the loot is %s.").
 function Game.LootedMoney(message)
   local m = text(message)
-  if m then return ns.MoneyText.Copper(m, Game.MoneyTexts()) end
+  if not m then return nil end
+  local texts = Game.MoneyTexts()
+  local copper, format = ns.MoneyText.Copper(m, texts)
+  local share = false
+  for i, t in ipairs(texts.own) do
+    if t == format and SHARE_TEXTS[i] then share = true end
+  end
+  return copper, share
 end
 
 -- The texts the item message is read with, in the client's language:
