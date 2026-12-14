@@ -25,6 +25,16 @@ Game.ITEM_INFO_EVENT = "GET_ITEM_INFO_RECEIVED"
 -- The event that says the player's gold changed (for the Ledger).
 Game.GOLD_EVENT = "PLAYER_MONEY"
 
+-- The events that say the player may be at another Place (zone or subzone).
+Game.PLACE_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }
+
+-- The event that says a unit's flags changed (the player went or came back from Away).
+Game.AWAY_EVENT = "PLAYER_FLAGS_CHANGED"
+
+-- The events that say a loot window opened (its slots are read) and closed.
+Game.LOOT_OPEN_EVENTS = { LOOT_READY = true, LOOT_OPENED = true }
+Game.LOOT_CLOSED_EVENT = "LOOT_CLOSED"
+
 -- The events the Module listens to. MONEY_EVENT and ITEM_EVENT are counted
 -- and GOLD_EVENT has the Ledger read the gold; the others are only watched
 -- for /gd debug, to see in game what the client sends for looted items
@@ -134,6 +144,86 @@ end
 -- The zone the player is in, nil when the game names none.
 function Game.Zone()
   return callText("GetRealZoneText") or callText("GetZoneText")
+end
+
+-- Where the player is: { mapID (C_Map.GetBestMapForUnit), zone, subzone
+-- (nil when the game names none) }; nil when the game says neither map nor zone.
+function Game.Place()
+  local mapID
+  local best = C_Map and C_Map.GetBestMapForUnit
+  if type(best) == "function" then
+    local ok, id = pcall(best, "player")
+    if ok and not Game.IsSecret(id) and type(id) == "number" then mapID = id end
+  end
+  local zone = Game.Zone()
+  if not (mapID or zone) then return nil end
+  return { mapID = mapID, zone = zone, subzone = callText("GetSubZoneText") }
+end
+
+-- Whether the player is flagged Away (AFK); nil when the client cannot say.
+function Game.IsAway()
+  if type(UnitIsAFK) ~= "function" then return nil end
+  local ok, afk = pcall(UnitIsAFK, "player")
+  if not ok or Game.IsSecret(afk) then return nil end
+  return afk == true or afk == 1
+end
+
+-- Whether the player is in a group (loot is shared); false when the client cannot say.
+function Game.InGroup()
+  if type(IsInGroup) ~= "function" then return false end
+  local ok, inGroup = pcall(IsInGroup)
+  return ok and not Game.IsSecret(inGroup) and inGroup == true
+end
+
+-- The name of the unit with `guid` when it is the target or under the mouse; nil else.
+function Game.NameOf(guid)
+  if type(UnitGUID) ~= "function" or type(UnitName) ~= "function" then return nil end
+  for _, unit in ipairs({ "target", "mouseover" }) do
+    local ok, g = pcall(UnitGUID, unit)
+    if ok and not Game.IsSecret(g) and g == guid then
+      local okName, name = pcall(UnitName, unit)
+      if okName then return text(name) end
+    end
+  end
+end
+
+-- The slots of the open loot window for Core/Source.lua: { { item (item ID)
+-- or money (true), from = { { guid, quantity }, ... } } }, and whether it is
+-- fishing loot. Empty when the client cannot say; a secret value leaves its
+-- slot or GUID out.
+function Game.LootSlots()
+  local slots = {}
+  if type(GetNumLootItems) ~= "function" or type(GetLootSourceInfo) ~= "function" then return slots, false end
+  local okFishing, fishing = false, false
+  if type(IsFishingLoot) == "function" then okFishing, fishing = pcall(IsFishingLoot) end
+  fishing = okFishing and not Game.IsSecret(fishing) and fishing == true
+  local okN, n = pcall(GetNumLootItems)
+  if not okN or Game.IsSecret(n) or type(n) ~= "number" then return slots, fishing end
+  local coin = Enum and Enum.LootSlotType and Enum.LootSlotType.Money or 2
+  for i = 1, n do
+    local slot = { from = {} }
+    local okType, slotType = false, nil
+    if type(GetLootSlotType) == "function" then okType, slotType = pcall(GetLootSlotType, i) end
+    if okType and not Game.IsSecret(slotType) and slotType == coin then
+      slot.money = true
+    elseif type(GetLootSlotLink) == "function" then
+      local okLink, link = pcall(GetLootSlotLink, i)
+      link = okLink and text(link)
+      slot.item = link and tonumber(link:match("item:(%d+)"))
+    end
+    local results = { pcall(GetLootSourceInfo, i) }
+    if results[1] then
+      for j = 2, #results, 2 do
+        local guid, quantity = results[j], results[j + 1]
+        if not Game.IsSecret(guid) and type(guid) == "string" then
+          slot.from[#slot.from + 1] = { guid = guid,
+            quantity = not Game.IsSecret(quantity) and type(quantity) == "number" and quantity or nil }
+        end
+      end
+    end
+    if (slot.money or slot.item) and #slot.from > 0 then slots[#slots + 1] = slot end
+  end
+  return slots, fishing
 end
 
 -- Registers `event` on `frame` when this client knows it; returns whether it did.
