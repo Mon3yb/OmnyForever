@@ -247,11 +247,14 @@ local function lootOpened()
     end
     bySlot[i] = { item = slot.item, money = slot.money, from = from }
   end
-  ns.Source.Window(pending, bySlot, now)
-  local group, n = ns.Game.InGroup(), 0
+  -- Where the window was opened: its loot is credited there when its messages come.
+  local s = App.Session()
+  local group, place = ns.Game.InGroup(), s and s.place
+  ns.Source.Window(pending, bySlot, now, { place = place, group = group })
+  local n = 0
   for _, src in pairs(sources) do
     n = n + 1
-    if sessions then sessions:Credit(character, ns.Source.Key(src), group, { looted = 1 }) end
+    if sessions then sessions:Credit(character, ns.Source.Key(src), group, { looted = 1 }, place) end
   end
   lastWindow = { slots = #raw, fishing = fishing, sources = n }
 end
@@ -268,18 +271,24 @@ local function lootClosed()
   end
 end
 
--- Credits counted loot (an item and its count, or copper) to its Sources.
+-- Credits counted loot (an item and its count, or copper) to its Sources,
+-- at the Place and group of the loot window it came from (loot no window
+-- explains: the current ones).
 local function creditItem(id, count)
   local group = ns.Game.InGroup()
   for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now())) do
-    sessions:Credit(character, part.source, group, { item = id, count = part.count })
+    local g = part.group
+    if g == nil then g = group end
+    sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
   end
 end
 
 local function creditMoney(copper)
   local group = ns.Game.InGroup()
   for _, part in ipairs(ns.Source.TakeMoney(pending, copper, ns.Game.Now())) do
-    sessions:Credit(character, part.source, group, { money = part.copper })
+    local g = part.group
+    if g == nil then g = group end
+    sessions:Credit(character, part.source, g, { money = part.copper }, part.place)
   end
 end
 

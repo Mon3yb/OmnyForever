@@ -189,11 +189,11 @@ function Session.Places(s, now)
   return rows
 end
 
--- The entry of Source `from` ({ kind, id, name }) at the current Place and
--- `group` in s.sources, made when missing.
-local function sourceEntry(s, from, group)
+-- The entry of Source `from` ({ kind, id, name }) at Place `p` and `group`
+-- in s.sources, made when missing.
+local function sourceEntry(s, from, group, p)
   if type(s.sources) ~= "table" then s.sources = {} end
-  local p = s.place or {}
+  p = p or {}
   for _, e in ipairs(s.sources) do
     if e.kind == from.kind and e.id == from.id and e.mapID == p.mapID and e.zone == p.zone
       and e.subzone == p.subzone and e.group == group then
@@ -208,14 +208,15 @@ local function sourceEntry(s, from, group)
 end
 
 -- Credits loot to its Source `from` ({ kind, id, name }, Core/Source.lua) at
--- the current Place, in a group or solo (`group`): what = { looted (1: one
--- more corpse, node or container of it opened), money (copper), item (item
--- ID) and count }. Only while running, as the Haul; whether it counted.
-function Session.Credit(s, from, group, what)
+-- Place `place` (nil: the current Place; the loot window's, when its loot
+-- came later), in a group or solo (`group`): what = { looted (1: one more
+-- corpse, node or container of it opened), money (copper), item (item ID)
+-- and count }. Only while running, as the Haul; whether it counted.
+function Session.Credit(s, from, group, what, place)
   if s.state ~= "running" or type(from) ~= "table" or type(from.kind) ~= "string" or type(what) ~= "table" then
     return false
   end
-  local e = sourceEntry(s, from, group == true)
+  local e = sourceEntry(s, from, group == true, copyPlace(place) or s.place)
   if type(what.looted) == "number" and what.looted > 0 then e.looted = e.looted + what.looted end
   if type(what.money) == "number" and what.money > 0 then e.money = e.money + what.money end
   if type(what.item) == "number" and type(what.count) == "number" and what.count > 0 then

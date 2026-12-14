@@ -50,13 +50,16 @@ function Source.Key(src)
 end
 
 -- Adds the slots of a loot window opened at `now` to `pending` (a list,
--- oldest window first) and drops windows older than Source.MAX_AGE. `slots`:
+-- oldest window first) and drops windows older than Source.MAX_AGE. `at`:
+-- where the window was opened, { place, group }; the loot taken from it later
+-- is credited there, even when the character moved or left the group meanwhile. `slots`:
 -- { { item = item ID or nil, money = true for coin, from = { { source, quantity }, ... } } }
 -- (quantity: the count of the item, or the copper, from that Source; nil
 -- when the client does not say).
-function Source.Window(pending, slots, now)
+function Source.Window(pending, slots, now, at)
   Source.Prune(pending, now)
-  local window = { at = now, items = {}, money = {} }
+  at = type(at) == "table" and at or {}
+  local window = { at = now, place = at.place, group = at.group, items = {}, money = {} }
   for _, slot in ipairs(type(slots) == "table" and slots or {}) do
     for _, f in ipairs(type(slot.from) == "table" and slot.from or {}) do
       local q = type(f.quantity) == "number" and f.quantity > 0 and f.quantity or nil
@@ -84,9 +87,10 @@ function Source.Prune(pending, now)
   end
 end
 
--- Whose `count` of item `id` a loot message at `now` is: { { source, count
--- }, ... }, taken from the pending windows, oldest first; what no window
--- holds comes from Source.OTHER.
+-- Whose `count` of item `id` a loot message at `now` is: { { source, count,
+-- place, group }, ... } (place and group: of the window), taken from the
+-- pending windows, oldest first; what no window holds comes from
+-- Source.OTHER (no place and group: the current ones).
 function Source.TakeItem(pending, id, count, now)
   Source.Prune(pending, now)
   local result, left = {}, count
@@ -97,7 +101,7 @@ function Source.TakeItem(pending, id, count, now)
       if e.left > 0 then
         local take = math.min(e.left, left)
         e.left, left = e.left - take, left - take
-        result[#result + 1] = { source = e.source, count = take }
+        result[#result + 1] = { source = e.source, count = take, place = window.place, group = window.group }
       end
     end
     if left <= 0 then break end
@@ -106,7 +110,8 @@ function Source.TakeItem(pending, id, count, now)
   return result
 end
 
--- Whose `copper` a money message at `now` is: { { source, copper }, ... }.
+-- Whose `copper` a money message at `now` is: { { source, copper, place,
+-- group }, ... }.
 -- The coin of the oldest pending window that has any, shared by the amounts
 -- the client gave per Source (equally when it gave none), whole copper, the
 -- rest to the last; that window's coin is then taken. Source.OTHER when no
@@ -130,7 +135,9 @@ function Source.TakeMoney(pending, copper, now)
           share = math.floor(copper / #list)
         end
         given = given + share
-        if share > 0 then result[#result + 1] = { source = e.source, copper = share } end
+        if share > 0 then
+          result[#result + 1] = { source = e.source, copper = share, place = window.place, group = window.group }
+        end
       end
       return result
     end

@@ -131,3 +131,12 @@ H.test("Sessions stored before 0.11.0 get empty Places and Sources", function()
   H.eq(sessions:Move("Omny Bonk", FELWOOD, 1100), true)
   H.eq(seconds(s, 1150), { "Irontree Woods=50" })
 end)
+
+H.test("loot that came after a move is credited at the Place given (its loot window's)", function()
+  local s = started(1000)
+  local satyr = { kind = "mob", id = 7105 }
+  Session.Credit(s, satyr, false, { looted = 1 })
+  Session.Move(s, GLEN, 1001)
+  Session.Credit(s, satyr, false, { item = 14047, count = 2 }, FELWOOD)
+  H.eq({ #s.sources, s.sources[1].subzone, s.sources[1].items[14047] }, { 1, "Irontree Woods", 2 })
+end)

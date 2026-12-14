@@ -57,3 +57,11 @@ H.test("money without amounts is shared equally, the rest to the last", function
   Source.Window(pending, { { money = true, from = { { source = satyr }, { source = other } } } }, 1000)
   H.eq(Source.TakeMoney(pending, 5, 1000), { { source = satyr, copper = 2 }, { source = other, copper = 3 } })
 end)
+
+H.test("what is taken from a window carries the window's Place and group", function()
+  local pending, place = {}, { mapID = 1448, subzone = "Irontree Woods" }
+  Source.Window(pending, { { item = 14047, from = { { source = satyr, quantity = 1 } } },
+    { money = true, from = { { source = satyr, quantity = 10 } } } }, 1000, { place = place, group = true })
+  H.eq(Source.TakeItem(pending, 14047, 1, 1001), { { source = satyr, count = 1, place = place, group = true } })
+  H.eq(Source.TakeMoney(pending, 10, 1001), { { source = satyr, copper = 10, place = place, group = true } })
+end)

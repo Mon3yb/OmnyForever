@@ -160,9 +160,9 @@ function Sessions:Back(character, now)
   return s ~= nil and Session.Back(s, now)
 end
 
-function Sessions:Credit(character, from, group, what)
+function Sessions:Credit(character, from, group, what, place)
   local s = self:Current(character)
-  return s ~= nil and Session.Credit(s, from, group, what)
+  return s ~= nil and Session.Credit(s, from, group, what, place)
 end
 
 -- Calls fn with every Session of the account, current and saved.
