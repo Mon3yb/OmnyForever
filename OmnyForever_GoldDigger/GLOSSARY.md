@@ -37,5 +37,5 @@ The time a running **Session** stands still because the game flags the character
 _Avoid_: Idle, AFK time
 
 **Source**:
-What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), or other. Kept per **Place**, solo or in a group, with how many were looted.
+What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, or other. Kept per **Place**, solo or in a group, with how many were looted.
 _Avoid_: Mob, node, origin

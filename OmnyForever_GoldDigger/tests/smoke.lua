@@ -1076,6 +1076,21 @@ fireEvent("PLAYER_FLAGS_CHANGED", "player")
 wallClock = wallClock + 10
 check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 3") and has(chat, "last loot window = 1 slots, 1 Sources"),
   "/gd debug shows the Place, the Places, the Away time and the Sources")
+-- In an instance: the client hides the loot's origin and gives only the continent's map.
+_G.C_Map.GetMapInfo = function(id) return { mapType = id == 1414 and 2 or 3 } end
+lootWindow({ { id = 14047, guid = SECRET, q = 1 }, { money = true, guid = SECRET, q = 50 } })
+lootItem(14047, 1)
+loot("Euer Anteil an der Beute: 50 Kupfer")
+loot("Euer Anteil an der Beute: 30 Kupfer") -- someone else looted it: no window of the player's own
+local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind then return e end end end
+check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
+  and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
+  "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
+_G.C_Map.GetBestMapForUnit = function() return 1414 end
+fireEvent("ZONE_CHANGED")
+check(s.place.mapID == 1448 and s.place.subzone == "Jadefire Glen",
+  "a continent map is no map of the Place: the same zone and subzone stay the same Place")
+_G.C_Map.GetBestMapForUnit = function() return 1448 end
 gd("stop")
 s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
 check(#s.places == 2 and s.places[1].subzone == "Irontree Woods" and s.places[1].seconds == 60
