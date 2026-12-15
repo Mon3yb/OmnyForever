@@ -121,7 +121,10 @@ test("for every world, the migrated Presets give the same active Situations as 1
       local Situations = H.loadCore().Situations
       for _, case in ipairs(WORLDS) do
         local name, world = case[1], case[2]
-        local expected = OLD.Detect(world, { plaguelands = plaguelands, order = order or nil }, NOW)
+        local expected = {} -- the old rules without Open World (no Situation since 3.0.0)
+        for _, key in ipairs(OLD.Detect(world, { plaguelands = plaguelands, order = order or nil }, NOW)) do
+          if key ~= "OpenWorld" then expected[#expected + 1] = key end
+        end
         eq(Situations.Detect(world, db, NOW), expected,
           name .. (plaguelands and " (Plaguelands on)" or "") .. (order and " (custom order)" or ""))
       end
@@ -134,11 +137,10 @@ print("Conditions: building blocks, AND / OR / not")
 local TANARIS = { kind = "zone", mapID = 1446, names = { "Tanaris" } }
 local DUROTAR = { kind = "zone", mapID = 1411, names = { "Durotar" } }
 
--- Detect with only the given own Situations (plus Open World), in the given order.
+-- Detect with only the given own Situations, in the given order.
 local function activeWith(situations, world, now)
   local order = {}
   for _, s in ipairs(situations) do order[#order + 1] = s.key end
-  order[#order + 1] = "OpenWorld"
   local defs = {}
   for _, s in ipairs(situations) do defs[s.key] = { name = s.key, conditions = s.conditions } end
   return H.loadCore().Situations.Detect(world, { order = order, situations = defs }, now or 100)
@@ -149,9 +151,9 @@ test("all Conditions must hold (AND): mounted and not in Tanaris", function()
     Mounted = { negated = false },
     Place = { negated = true, values = { TANARIS } },
   } }
-  eq(activeWith({ riding }, open(1429, "Elwynn Forest", MOUNTED)), { "Riding", "OpenWorld" })
-  eq(activeWith({ riding }, open(1446, "Tanaris", MOUNTED)), { "OpenWorld" }, "in Tanaris")
-  eq(activeWith({ riding }, open(1429, "Elwynn Forest")), { "OpenWorld" }, "on foot")
+  eq(activeWith({ riding }, open(1429, "Elwynn Forest", MOUNTED)), { "Riding" })
+  eq(activeWith({ riding }, open(1446, "Tanaris", MOUNTED)), {}, "in Tanaris")
+  eq(activeWith({ riding }, open(1429, "Elwynn Forest")), {}, "on foot")
 end)
 
 local function only(conditions) return { { key = "X", conditions = conditions } } end

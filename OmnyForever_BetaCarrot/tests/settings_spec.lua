@@ -5,17 +5,14 @@ local CARROT, SEAL, ROSE, A, B = 11122, 13209, 274648, 1001, 1002
 
 print("Settings")
 
-test("a fresh character gets the Carrot for Mounted and its current trinkets as Open World", function()
+test("a fresh character gets the Carrot for Mounted; what it wears stays its own (no Open World)", function()
   local db = H.loadCore().Settings.Load(nil, { [13] = A, [14] = B })
   eq(db.paused, false)
+  eq(db.version, 5)
   eq(db.assignments.Mounted, { [13] = CARROT })
-  eq(db.assignments.OpenWorld, { [13] = A, [14] = B })
+  eq(db.assignments.OpenWorld, nil)
   eq(db.assignments.UndeadArea, {})
-end)
-
-test("the Carrot is not taken over into the Open World Assignment", function()
-  local db = H.loadCore().Settings.Load(nil, { [13] = CARROT, [14] = B })
-  eq(db.assignments.OpenWorld, { [14] = B })
+  eq(db.remembered, {})
 end)
 
 test("saved settings are kept and missing fields are filled in", function()
@@ -49,31 +46,28 @@ end)
 test("choosing an item for one slot clears it from the other slot of the same Situation", function()
   local S = H.loadCore().Settings
   local db = S.Load(nil, { [13] = A, [14] = B })
-  S.SetSlot(db, "OpenWorld", 14, A)
-  eq(db.assignments.OpenWorld, { [14] = A })
-  S.SetSlot(db, "OpenWorld", 14, nil) -- Unchanged
-  eq(db.assignments.OpenWorld, {})
+  S.SetSlot(db, "UndeadArea", 13, A)
+  S.SetSlot(db, "UndeadArea", 14, A)
+  eq(db.assignments.UndeadArea, { [14] = A })
+  S.SetSlot(db, "UndeadArea", 14, nil) -- Unchanged
+  eq(db.assignments.UndeadArea, {})
 end)
 
 test("settings from version 1 (Trinket Slot keys 1/2) are moved to slot IDs 13/14", function()
-  local saved = { enabled = true, assignments = { Mounted = { [1] = CARROT }, OpenWorld = { [1] = A, [2] = B } } }
+  local saved = { enabled = true, assignments = { Mounted = { [1] = CARROT }, UndeadArea = { [1] = A, [2] = B } } }
   local db = H.loadCore().Settings.Load(saved, {})
   eq(db.assignments.Mounted, { [13] = CARROT })
-  eq(db.assignments.OpenWorld, { [13] = A, [14] = B })
-  eq(db.version, 4)
-  eq(H.loadCore().Settings.Load(db, {}).assignments.OpenWorld, { [13] = A, [14] = B }, "migrates only once")
-end)
-
-test("a fresh character's Open World takes over all managed Equipment Slots", function()
-  local db = H.loadCore().Settings.Load(nil, { [1] = 501, [16] = 502, [13] = A, [5] = 999 })
-  eq(db.assignments.OpenWorld, { [1] = 501, [16] = 502, [13] = A })
+  eq(db.assignments.UndeadArea, { [13] = A, [14] = B })
+  eq(db.version, 5)
+  eq(H.loadCore().Settings.Load(db, {}).assignments.UndeadArea, { [13] = A, [14] = B }, "migrates only once")
 end)
 
 test("choosing a weapon for the Off Hand clears it from the Main Hand of the same Situation", function()
   local S = H.loadCore().Settings
-  local db = S.Load(nil, { [16] = 502 })
-  S.SetSlot(db, "OpenWorld", 17, 502)
-  eq(db.assignments.OpenWorld, { [17] = 502 })
+  local db = S.Load(nil, {})
+  S.SetSlot(db, "Fishing", 16, 502)
+  S.SetSlot(db, "Fishing", 17, 502)
+  eq(db.assignments.Fishing, { [17] = 502 })
 end)
 
 test("the angle of BetaCarrot's old minimap button is dropped (the Omny Minimap Button replaces it)", function()
@@ -92,7 +86,7 @@ end)
 print("Priority order")
 
 local DEFAULT = { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Mounted",
-  "UndeadArea", "Raid", "Dungeon", "OpenWorld" }
+  "UndeadArea", "Raid", "Dungeon" }
 
 test("a fresh character and a character saved before the order existed get the default Priority", function()
   local S = H.loadCore().Settings
@@ -103,47 +97,46 @@ end)
 test("a saved order is kept", function()
   local S = H.loadCore().Settings
   local order = { "Dungeon", "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Mounted",
-    "UndeadArea", "Raid", "OpenWorld" }
+    "UndeadArea", "Raid" }
   eq(S.Load({ version = 3, order = order, assignments = {} }, {}).order, order)
 end)
 
 test("a Situation missing from the saved order is put above the one that follows it by default", function()
   local S = H.loadCore().Settings
-  local saved = { "Fishing", "Mining", "Herbalism", "Skinning", "UndeadArea", "Raid", "Dungeon", "Mounted",
-    "OpenWorld" } -- saved before Desert existed, Mounted moved down
+  local saved = { "Fishing", "Mining", "Herbalism", "Skinning", "UndeadArea", "Raid", "Dungeon", "Mounted" } -- saved before Desert existed, Mounted moved down
   eq(S.Load({ version = 3, order = saved, assignments = {} }, {}).order,
     { "Fishing", "Mining", "Herbalism", "Skinning", "UndeadArea", "Raid", "Dungeon", "Battleground", "Desert",
-      "Mounted", "OpenWorld" })
+      "Mounted" })
 end)
 
 test("a Priority saved before Battleground existed gets it directly above the higher of Desert and Mounted", function()
   local S = H.loadCore().Settings
   local saved = { "Dungeon", "Fishing", "Mining", "Herbalism", "Skinning", "Mounted", "Desert", "UndeadArea",
-    "Raid", "OpenWorld" } -- saved by 1.3.0, Dungeon and Mounted moved by the player
+    "Raid" } -- saved by 1.3.0, Dungeon and Mounted moved by the player
   eq(S.Load({ version = 3, order = saved, assignments = {} }, {}).order,
     { "Dungeon", "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Mounted", "Desert", "UndeadArea",
-      "Raid", "OpenWorld" })
+      "Raid" })
 end)
 
 test("version 3 to 4 moves a Battleground that 1.4.0 put below Mounted up, once", function()
   local S = H.loadCore().Settings
   local saved = { "Fishing", "Mining", "Herbalism", "Skinning", "Mounted", "Battleground", "Desert", "UndeadArea",
-    "Raid", "Dungeon", "OpenWorld" } -- 1.4.0: Mounted moved above Desert, Battleground landed between them
+    "Raid", "Dungeon" } -- 1.4.0: Mounted moved above Desert, Battleground landed between them
   local db = S.Load({ version = 3, order = saved, assignments = {} }, {})
   eq(db.order, { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Mounted", "Desert", "UndeadArea",
-    "Raid", "Dungeon", "OpenWorld" })
+    "Raid", "Dungeon" })
   S.MoveSituation(db, "Battleground", 1)
   S.MoveSituation(db, "Battleground", 1) -- the player puts it below Desert again
   local again = S.Load(db, {})
   eq(again.order, { "Fishing", "Mining", "Herbalism", "Skinning", "Mounted", "Desert", "Battleground", "UndeadArea",
-    "Raid", "Dungeon", "OpenWorld" }, "after the migration the player's own order is kept")
+    "Raid", "Dungeon" }, "after the migration the player's own order is kept")
   eq(S.Load({ version = 3, order = DEFAULT, assignments = {} }, {}).order, DEFAULT, "the default order is unchanged")
   local top = { "Battleground", "Fishing", "Mining", "Herbalism", "Skinning", "Mounted", "Desert", "UndeadArea",
-    "Raid", "Dungeon", "OpenWorld" }
+    "Raid", "Dungeon" }
   eq(S.Load({ version = 3, order = top, assignments = {} }, {}).order, top, "already above both: kept")
 end)
 
-test("unknown and doubled Situations are dropped and Open World stays last", function()
+test("unknown and doubled Situations (Open World too) are dropped", function()
   local S = H.loadCore().Settings
   local saved = { "OpenWorld", "Swimming", "Fishing", "Fishing", "Mining", "Herbalism", "Skinning", "Battleground",
     "Desert", "Mounted", "UndeadArea", "Raid", "Dungeon" }
@@ -159,12 +152,12 @@ test("moving a Situation up or down exchanges it with its neighbour", function()
   eq(db.order[1], "Mining"); eq(db.order[2], "Fishing")
 end)
 
-test("nothing moves above the top, below Open World, or Open World itself", function()
+test("nothing moves above the top or below the bottom", function()
   local S = H.loadCore().Settings
   local db = S.Load(nil, {})
   eq(S.MoveSituation(db, "Fishing", -1), false)
   eq(S.MoveSituation(db, "Dungeon", 1), false)
-  eq(S.MoveSituation(db, "OpenWorld", -1), false)
+  eq(S.MoveSituation(db, "OpenWorld", -1), false, "Open World is no Situation any more")
   eq(db.order, DEFAULT)
 end)
 
@@ -195,10 +188,10 @@ end
 test("version 3 becomes version 4: every Situation is its Preset, Assignments and order are kept", function()
   local S = H.loadCore().Settings
   local order = { "Dungeon", "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Mounted",
-    "UndeadArea", "Raid", "OpenWorld" }
+    "UndeadArea", "Raid" }
   local db = S.Load({ version = 3, plaguelands = false, order = order,
     assignments = { Mounted = { [13] = CARROT }, Desert = { [14] = ROSE }, Raid = { [14] = SEAL } } }, {})
-  eq(db.version, 4)
+  eq(db.version, 5)
   eq(db.plaguelands, nil, "the Plaguelands switch is gone")
   eq(keys(db.situations), PRESET_KEYS)
   eq({ db.situations.Desert.name, db.situations.Desert.preset }, { "Desert", "Desert" })
@@ -216,9 +209,9 @@ test("the Plaguelands switch on: Undead Area gets the Western and Eastern Plague
   eq(db.plaguelands, nil)
 end)
 
-test("a fresh character gets every Preset and version 4", function()
+test("a fresh character gets every Preset and version 5", function()
   local db = H.loadCore().Settings.Load(nil, {})
-  eq(db.version, 4)
+  eq(db.version, 5)
   eq(keys(db.situations), PRESET_KEYS)
   eq(placeIDs(db.situations.UndeadArea), { 329, 289, 533 })
 end)
@@ -247,7 +240,7 @@ test("a new Situation is 'New Situation' (numbered when taken), on top, without 
   eq({ db.order[1], db.order[2] }, { second, first })
   S.RenameSituation(db, first, "Old")
   eq(db.situations[S.CreateSituation(db)].name, "New Situation", "the plain name is free again")
-  eq(core.Situations.Detect({ mounted = true }, db, 0), { "Mounted", "OpenWorld" }, "never active without Conditions")
+  eq(core.Situations.Detect({ mounted = true }, db, 0), { "Mounted" }, "never active without Conditions")
 end)
 
 test("Situation keys stay unique and stable after deleting", function()
@@ -271,7 +264,7 @@ test("a Condition per building block: set, replace and clear it", function()
   eq(core.Situations.Detect({ mounted = true, instanceType = "none", mapID = 1429 }, db, 0)[1], key)
   S.SetCondition(db, key, "Place", nil)
   eq(db.situations[key].conditions, { Mounted = { negated = false } })
-  eq(S.SetCondition(db, "OpenWorld", "Mounted", { negated = false }), false, "Open World has no Conditions")
+  eq(S.SetCondition(db, "OpenWorld", "Mounted", { negated = false }), false, "no such Situation")
   eq(S.SetCondition(db, key, "Swimming", { negated = false }), false, "no such building block")
 end)
 
@@ -283,7 +276,6 @@ test("rename: trimmed; an empty, taken or too long (over 28 characters) name kee
   eq(db.situations[key].name, "Riding, not Tanaris")
   eq(S.RenameSituation(db, key, "   "), false)
   eq(S.RenameSituation(db, key, "mounted"), false, "taken by Mounted, any case")
-  eq(S.RenameSituation(db, key, "open world"), false, "taken by Open World")
   eq(db.situations[key].name, "Riding, not Tanaris")
   eq(S.RenameSituation(db, key, "Östliche Pestländer und Westliche"), false, "29 characters are too many")
   eq(db.situations[key].name, "Riding, not Tanaris")
@@ -291,16 +283,17 @@ test("rename: trimmed; an empty, taken or too long (over 28 characters) name kee
   eq(db.situations[key].name, "Östliche Pestländer und West")
   eq(S.RenameSituation(db, key, "   Östliche Pestländer und Wes   "), true, "spaces around do not count")
   eq(S.RenameSituation(db, "Desert", "Wüste"), true, "Presets can be renamed")
-  eq(S.RenameSituation(db, "OpenWorld", "Base"), false)
+  eq(S.RenameSituation(db, "OpenWorld", "Base"), false, "no such Situation")
+  eq(S.RenameSituation(db, key, "Open World"), true, "Open World is a free name now")
 end)
 
-test("delete: the Situation, its Assignment and its place in the Priority are gone; not Open World", function()
+test("delete: the Situation, its Assignment and its place in the Priority are gone", function()
   local S = H.loadCore().Settings
   local db = S.Load(nil, {})
   eq(S.DeleteSituation(db, "Mounted"), true)
   eq({ db.situations.Mounted, db.assignments.Mounted }, {})
   eq(db.order, { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "UndeadArea", "Raid",
-    "Dungeon", "OpenWorld" })
+    "Dungeon" })
   eq(S.DeleteSituation(db, "OpenWorld"), false)
   eq(S.DeleteSituation(db, "Swimming"), false)
   local again = S.Load(db, {})
@@ -320,7 +313,7 @@ test("deleted Presets come back with their Preset Conditions, empty gear, at the
   eq(db.situations.Desert, { name = "Desert", preset = "Desert", conditions = core.Situations.PRESETS.Desert.conditions })
   eq(db.assignments.Desert, {}, "no Desert Rose this time")
   eq(db.order, { "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Mounted", "UndeadArea", "Dungeon",
-    "Raid", "OpenWorld" })
+    "Raid" })
   eq(S.AddPreset(db, "Desert"), false, "not deleted")
   eq(S.AddPreset(db, "Swimming"), false)
   eq(S.DeletedPresets(db), { "Fishing" })
@@ -382,7 +375,7 @@ test("Priority Reset keeps own Situations on top in their order, the Presets in 
   S.DeleteSituation(db, "Raid")
   S.ResetOrder(db)
   eq(db.order, { b, a, "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Mounted",
-    "UndeadArea", "Dungeon", "OpenWorld" })
+    "UndeadArea", "Dungeon" })
 end)
 
 test("own Situations survive a reload; one missing from the order goes on top", function()
@@ -412,7 +405,7 @@ test("an older BetaCarrot run in between (version written back to 3) keeps the S
   -- What 1.4.1 does to it: version 3, unknown keys dropped from the order, Raid back with an Assignment.
   db.version, db.plaguelands = 3, false
   db.order = { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Mounted", "UndeadArea",
-    "Raid", "Dungeon", "OpenWorld" }
+    "Raid", "Dungeon" }
   db.assignments.Raid = {}
   local again = S.Load(db, {})
   eq(again.situations[own].conditions, { Mounted = { negated = false } })
@@ -449,14 +442,14 @@ test("a Place entry counts as the same zone by its kind and ID, whatever names i
   eq(S.IsPresetChanged(db, "Desert"), true)
 end)
 
-test("deleting a Situation missing from the order leaves Open World last", function()
+test("deleting a Situation missing from the order leaves the order alone", function()
   local S = H.loadCore().Settings
   local db = S.Load(nil, {})
   local own = S.CreateSituation(db)
   table.remove(db.order, 1)
   eq(S.DeleteSituation(db, own), true)
-  eq(db.order[#db.order], "OpenWorld")
-  eq(#db.order, 11)
+  eq(db.order[#db.order], "Dungeon")
+  eq(#db.order, 10)
 end)
 
 test("own Situations missing from the order come back oldest first (Custom2 before Custom10)", function()
@@ -486,7 +479,7 @@ test("Ignore / Is / Is not of a building block: values are kept when switching b
   eq(conditions.Gathering, { negated = true, values = {} }, "a new value block Condition starts without values")
   S.SetBlockState(db, "Desert", "FishingPole", "is")
   eq(conditions.FishingPole, { negated = false })
-  eq(S.SetBlockState(db, "OpenWorld", "Mounted", "is"), false, "Open World has no Conditions")
+  eq(S.SetBlockState(db, "OpenWorld", "Mounted", "is"), false, "no such Situation")
   eq(S.SetBlockState(db, "Desert", "Mounted", "maybe"), false)
 end)
 
@@ -534,4 +527,59 @@ test("the Priority is the default while own Situations are on top and the Preset
   eq(S.IsDefaultOrder(db), true, "a deleted Preset")
   S.MoveSituation(db, "Mounted", -1)
   eq(S.IsDefaultOrder(db), false)
+end)
+
+print("Migration to version 5 (no Open World)")
+
+local SWORD, POLE = 2001, 6256
+
+-- Version 4 as 2.4.0 saved it (Dungeon moved above Mounted, as on one of the user's characters).
+local function version4()
+  local core = H.loadCore()
+  local db = core.Settings.Load(nil, {})
+  db.version = 4
+  db.remembered = nil
+  db.order = { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Dungeon", "Mounted",
+    "UndeadArea", "Raid", "OpenWorld" }
+  db.assignments.OpenWorld = { [1] = 501, [13] = A, [14] = B, [16] = SWORD }
+  db.assignments.Dungeon = { [13] = A }
+  return core.Settings, db
+end
+
+test("version 4 becomes version 5: Open World is gone, the other Situations and the order stay", function()
+  local S, db = version4()
+  local own = S.CreateSituation(db)
+  local again = S.Load(db, { [1] = 501, [13] = A, [14] = B, [16] = SWORD })
+  eq(again.version, 5)
+  eq(again.assignments.OpenWorld, nil)
+  eq(again.order, { own, "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Dungeon", "Mounted",
+    "UndeadArea", "Raid" })
+  eq(again.assignments.Dungeon, { [13] = A })
+  eq(again.assignments.Mounted, { [13] = CARROT })
+  eq(again.remembered, {}, "wearing the Open World gear: nothing to bring back")
+end)
+
+test("Battleground stays above the higher of Desert and Mounted when Open World goes (Q21)", function()
+  local S, db = version4()
+  db.order = { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Mounted", "Desert", "UndeadArea",
+    "Raid", "Dungeon", "OpenWorld" }
+  eq(S.Load(db, {}).order, { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Mounted", "Desert",
+    "UndeadArea", "Raid", "Dungeon" })
+end)
+
+test("Open World items a Situation has replaced become Remembered Items, so they still come back", function()
+  local S, db = version4()
+  -- Logged in mounted with a fishing pole in hand: Carrot in Trinket 1, the pole in the Main Hand.
+  local again = S.Load(db, { [1] = 501, [13] = CARROT, [14] = B, [16] = POLE })
+  eq(again.remembered, { [13] = A, [16] = SWORD })
+  eq(S.Load(again, { [13] = SEAL }).remembered, { [13] = A, [16] = SWORD }, "version 5 is not migrated again")
+end)
+
+test("Remembered Items of unknown slots or with odd values are dropped at load", function()
+  local S = H.loadCore().Settings
+  local db = S.Load(nil, {})
+  db.remembered = { [5] = 999, [13] = "x", [14] = false, [16] = SWORD }
+  eq(S.Load(db, {}).remembered, { [14] = false, [16] = SWORD })
+  db.remembered = "broken"
+  eq(S.Load(db, {}).remembered, {})
 end)

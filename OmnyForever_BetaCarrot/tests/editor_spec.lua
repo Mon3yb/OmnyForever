@@ -47,11 +47,6 @@ test("a Situation that can never be active says so", function()
     "Custom1") }, { "Never active until Instance Type and Gathering have values.", true })
 end)
 
-test("Open World is always active", function()
-  eq({ H.loadCore().Editor.Hint(nil, "OpenWorld") },
-    { "Always active; base equipment, adopts items you put on by hand.", false })
-end)
-
 test("a chip shows the entry, typed and current entries with a NAME / ID / HERE tag and a tooltip", function()
   local core = H.loadCore()
   local E, Z = core.Editor, core.ZoneList

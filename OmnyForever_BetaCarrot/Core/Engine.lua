@@ -1,8 +1,12 @@
 -- BetaCarrot: decision core (pure Lua, no WoW API).
 --
 -- Interface:
---   local engine = ns.Engine.new()
+--   local engine = ns.Engine.new(remembered)
 --   local result = engine:Evaluate(snapshot)
+--
+-- remembered  { [slot] = itemID | false } the Remembered Items (BetaCarrotDB.remembered;
+--             kept up to date in place, so they survive a reload). false = the
+--             slot was empty: nothing comes back there.
 --
 -- snapshot (built by the WoW adapter; Equipment Slot keys are inventory slot IDs, see Slots):
 --   paused      true while BetaCarrot is Paused: Situations are still
@@ -19,14 +23,15 @@
 --
 -- result:
 --   active      active Situation keys, highest Priority first
---   resolved    { [slot] = itemID } resolved Assignment (nil = Unchanged)
+--   resolved    { [slot] = itemID } what BetaCarrot wants in each slot: the resolved
+--               Assignment, Hand Overrides and Remembered Items coming back
+--               (nil = left as it is)
 --   actions     ordered list for the adapter to carry out right now:
 --                 { kind = "swapSlots", slots = { a, b } }  exchange two partner slots
 --                 { kind = "equip", slot = n, itemID = id } equip from the bags
 --   pending     nil, or { stillEquipped = {ids}, wanted = {ids} } while a
 --               Pending Swap waits for combat to end
---   adopted     { [slot] = itemID } items to take over into the Open World
---               Assignment (Adopting); the caller stores them
+--   restoring   { [slot] = itemID } Remembered Items that come back into Free Slots
 --   handOverrides { [slot] = itemID } items kept by hand (Hand Override);
 --               resolved holds them too
 --   notices     things to tell the player exactly once:
@@ -34,9 +39,15 @@
 --                 { kind = "pending", stillEquipped, wanted }
 --                 { kind = "pendingDone" }
 --                 { kind = "handOverride", slot, itemID, situation }
+--                 { kind = "notRestored", slot, itemID }  Remembered Item gone (forgotten)
 --
 -- engine:ClearHandOverrides() drops every Hand Override (the configured items
--- come back on the next evaluation).
+-- come back on the next evaluation); the Remembered Items stay.
+--
+-- Free Slot: an Equipment Slot no active Situation decides. BetaCarrot leaves it
+-- to the player: what they put on there by hand stays. Before BetaCarrot
+-- changes a slot that has no Remembered Item, it remembers what was in it; once
+-- the slot is free again, that item comes back.
 --
 -- The engine remembers what it already reported, which actions it issued and
 -- what was equipped last time, so the adapter can call Evaluate on every
@@ -54,20 +65,26 @@ ns.Engine = Engine
 -- the same actions are issued again.
 Engine.IN_FLIGHT_SECONDS = 2
 
-function Engine.new()
+function Engine.new(remembered)
   return setmetatable({
+    remembered = remembered or {}, -- [slot] = itemID | false (Remembered Items)
     reportedMissing = {}, -- [itemID] = true while the "missing" notice was shown
     pendingKey = nil,     -- identity of the current Pending Swap
     issuedKey = nil,      -- identity of the last issued actions (+ equipment)
     issuedAt = nil,       -- snapshot.now when they were issued
     expected = {},        -- [slot] = { [itemID] = true } items our issued actions put there (any step)
-    lastEquipped = nil,   -- equipment seen by the previous evaluation
+    arriving = {},        -- [slot] = { [itemID] = true } of those, the ones not there yet (in flight)
+    lastEquipped = nil,   -- equipment seen by the previous unpaused evaluation
     handOverrides = {},   -- [slot] = { itemID, situation, wanted } (Hand Override)
   }, Engine)
 end
 
 function Engine:ClearHandOverrides()
   self.handOverrides = {}
+end
+
+local function isTwoHanded(snapshot, itemID)
+  return itemID ~= nil and snapshot.twoHanded ~= nil and snapshot.twoHanded[itemID] == true
 end
 
 local function copySlots(t)
@@ -113,8 +130,7 @@ local function resolve(active, assignments, snapshot)
       resolved[loser], decidedBy[loser] = nil, nil
     end
   end
-  local mainHand = resolved[Slots.MAIN_HAND] or snapshot.equipped[Slots.MAIN_HAND]
-  if mainHand and snapshot.twoHanded and snapshot.twoHanded[mainHand] then
+  if isTwoHanded(snapshot, resolved[Slots.MAIN_HAND] or snapshot.equipped[Slots.MAIN_HAND]) then
     resolved[Slots.OFF_HAND], decidedBy[Slots.OFF_HAND] = nil, nil
   end
   return resolved, decidedBy
@@ -236,9 +252,8 @@ function Engine:changedByHand(snapshot, slot)
     and not (self.expected[slot] and self.expected[slot][itemID]) or false
 end
 
--- Hand Override: an item put on by hand in a slot that a Situation other than
--- Open World decides stays there while that Situation decides the slot with
--- the same item. Must run before adopt (which moves lastEquipped on).
+-- Hand Override: an item put on by hand in a slot a Situation decides stays
+-- there while that Situation decides the slot with the same item.
 function Engine:updateHandOverrides(snapshot, resolved, decidedBy, notices)
   for slot, o in pairs(self.handOverrides) do
     if decidedBy[slot] ~= o.situation or resolved[slot] ~= o.wanted
@@ -248,8 +263,7 @@ function Engine:updateHandOverrides(snapshot, resolved, decidedBy, notices)
   end
   for _, slot in ipairs(Slots.ORDER) do
     local itemID, decider = snapshot.equipped[slot], decidedBy[slot]
-    if decider and decider ~= "OpenWorld" and itemID ~= resolved[slot]
-      and self:changedByHand(snapshot, slot) then
+    if decider and itemID ~= resolved[slot] and self:changedByHand(snapshot, slot) then
       self.handOverrides[slot] = { itemID = itemID, situation = decider, wanted = resolved[slot] }
       notices[#notices + 1] = { kind = "handOverride", slot = slot, itemID = itemID, situation = decider }
     end
@@ -270,60 +284,121 @@ function Engine:applyHandOverrides(resolved)
   return kept
 end
 
--- Adopting: items the player put on by hand in slots Open World decides.
-function Engine:adopt(snapshot, decidedBy)
-  local adopted = {}
-  local last = self.lastEquipped
-  self.lastEquipped = copySlots(snapshot.equipped)
-  if not last then return adopted end
-  local assigned = {} -- items some other Situation assigns
-  for situation, assignment in pairs(snapshot.settings.assignments) do
-    if situation ~= "OpenWorld" then
-      for _, itemID in pairs(assignment) do assigned[itemID] = true end
+function Engine:remember(slot, itemID)
+  if self.remembered[slot] == nil then self.remembered[slot] = itemID or false end
+end
+
+-- The Fishing Pole rule: a pole put into the Main Hand by hand that an active
+-- Situation keeps there replaced the weapons BetaCarrot did not change, so
+-- they are remembered as they were before.
+function Engine:rememberFishingPole(snapshot, active)
+  if not snapshot.world.fishingPole or not self:changedByHand(snapshot, Slots.MAIN_HAND) then return end
+  for _, key in ipairs(active) do
+    if ns.Situations.KeepsFishingPole(snapshot.settings, key) then
+      self:remember(Slots.MAIN_HAND, self.lastEquipped[Slots.MAIN_HAND])
+      self:remember(Slots.OFF_HAND, self.lastEquipped[Slots.OFF_HAND])
+      return
     end
   end
+end
+
+-- Items our issued actions bring into a slot are in flight until the slot
+-- holds one of them or the in-flight grace period is over.
+function Engine:settleArrivals(snapshot)
+  if self.issuedAt and (snapshot.now or 0) - self.issuedAt >= Engine.IN_FLIGHT_SECONDS then
+    self.arriving = {}
+    return
+  end
+  for slot, items in pairs(self.arriving) do
+    if items[snapshot.equipped[slot] or false] then self.arriving[slot] = nil end
+  end
+end
+
+-- Forgets the Remembered Items of Free Slots that need nothing back: an empty
+-- one, one that is back (and no issued change is still on its way into the
+-- slot), one where the player put something on by hand, one the player wears
+-- in the other Free Slot, and one that is gone (told once).
+function Engine:forget(snapshot, decidedBy, notices)
+  local equipped, remembered = snapshot.equipped, self.remembered
   for _, slot in ipairs(Slots.ORDER) do
-    local itemID = snapshot.equipped[slot]
-    local decider = decidedBy[slot]
-    local ours = self.expected[slot] and self.expected[slot][itemID]
-    if itemID and itemID ~= last[slot] and not ours
-      and not self.handOverrides[slot]
-      and (decider == nil or decider == "OpenWorld") and not assigned[itemID]
-      and itemID ~= snapshot.settings.assignments.OpenWorld[slot] then
-      adopted[slot] = itemID
+    local itemID = remembered[slot]
+    if itemID ~= nil and not decidedBy[slot] then
+      local partner = Slots.PARTNER[slot]
+      local wornNextDoor = partner and equipped[partner] == itemID
+      local keep
+      if itemID == false then
+        keep = false
+      elseif equipped[slot] == itemID then
+        keep = self.arriving[slot] ~= nil -- not back yet: what we issued has not arrived
+      elseif equipped[slot] and self:changedByHand(snapshot, slot) then
+        keep = false -- the player's own gear now
+      elseif snapshot.bags[itemID] then
+        keep = true
+      elseif wornNextDoor then
+        keep = decidedBy[partner] ~= nil or remembered[partner] ~= nil -- else the player moved it there
+      else
+        keep = false
+        notices[#notices + 1] = { kind = "notRestored", slot = slot, itemID = itemID }
+      end
+      if not keep then remembered[slot] = nil end
     end
   end
-  return adopted
+end
+
+-- Remembered Items come back into Free Slots (not into a slot whose partner
+-- needs the same item, and no Off Hand next to a two-handed Main Hand).
+function Engine:restore(resolved, decidedBy, snapshot)
+  local restoring = {}
+  for _, slot in ipairs(Slots.ORDER) do
+    local itemID = self.remembered[slot]
+    if itemID and not decidedBy[slot] and resolved[slot] == nil and snapshot.equipped[slot] ~= itemID then
+      local partner = Slots.PARTNER[slot]
+      if not (partner and resolved[partner] == itemID) then
+        resolved[slot], restoring[slot] = itemID, itemID
+      end
+    end
+  end
+  if restoring[Slots.OFF_HAND] and isTwoHanded(snapshot, resolved[Slots.MAIN_HAND] or snapshot.equipped[Slots.MAIN_HAND]) then
+    resolved[Slots.OFF_HAND], restoring[Slots.OFF_HAND] = nil, nil
+  end
+  return restoring
+end
+
+-- Before BetaCarrot changes a slot it remembers what is in it (a two-handed
+-- weapon also pushes the Off Hand off).
+function Engine:rememberBefore(snapshot, actions)
+  local equipped = snapshot.equipped
+  for _, action in ipairs(actions) do
+    if action.kind == "swapSlots" then
+      self:remember(action.slots[1], equipped[action.slots[1]])
+      self:remember(action.slots[2], equipped[action.slots[2]])
+    else
+      self:remember(action.slot, equipped[action.slot])
+      if action.slot == Slots.MAIN_HAND and isTwoHanded(snapshot, action.itemID) then
+        self:remember(Slots.OFF_HAND, equipped[Slots.OFF_HAND])
+      end
+    end
+  end
 end
 
 function Engine:Evaluate(snapshot)
   local active = ns.Situations.Detect(snapshot.world, snapshot.settings, snapshot.now or 0)
-  local assignments = snapshot.settings.assignments
-  local resolved, decidedBy = resolve(active, assignments, snapshot)
-  local result = { active = active, resolved = resolved, actions = {}, notices = {}, adopted = {}, handOverrides = {} }
+  local resolved, decidedBy = resolve(active, snapshot.settings.assignments, snapshot)
+  local result = { active = active, resolved = resolved, actions = {}, notices = {}, handOverrides = {},
+    restoring = {} }
   if snapshot.paused then
-    self.pendingKey, self.lastEquipped, self.handOverrides = nil, nil, {}
+    -- lastEquipped stays: what changes while Paused counts as by hand on resume.
+    self.pendingKey, self.handOverrides = nil, {}
     return result
   end
 
   self:updateHandOverrides(snapshot, resolved, decidedBy, result.notices)
-  local adopted = self:adopt(snapshot, decidedBy)
-  if next(adopted) then
-    -- Resolve again as if the Open World Assignment already held them.
-    local openWorld = {}
-    for slot, itemID in pairs(assignments.OpenWorld or {}) do openWorld[slot] = itemID end
-    for slot, itemID in pairs(adopted) do
-      openWorld[slot] = itemID
-      local partner = Slots.PARTNER[slot]
-      if partner and openWorld[partner] == itemID then openWorld[partner] = nil end
-    end
-    local withAdopted = {}
-    for situation, assignment in pairs(assignments) do withAdopted[situation] = assignment end
-    withAdopted.OpenWorld = openWorld
-    resolved = resolve(active, withAdopted, snapshot)
-    result.resolved, result.adopted = resolved, adopted
-  end
+  self:rememberFishingPole(snapshot, active)
+  self:settleArrivals(snapshot)
+  self:forget(snapshot, decidedBy, result.notices)
+  self.lastEquipped = copySlots(snapshot.equipped)
   result.handOverrides = self:applyHandOverrides(resolved)
+  result.restoring = self:restore(resolved, decidedBy, snapshot)
 
   local actions, missing = plan(resolved, snapshot.equipped, snapshot.bags)
   self:missingNotices(missing, snapshot, result.notices)
@@ -359,6 +434,16 @@ function Engine:Evaluate(snapshot)
   end
   self.issuedKey, self.issuedAt = key, now
   self.expected = expectedSteps(snapshot.equipped, actions)
+  self.arriving = {}
+  for slot, items in pairs(self.expected) do
+    for itemID in pairs(items) do
+      if itemID ~= snapshot.equipped[slot] then
+        self.arriving[slot] = self.arriving[slot] or {}
+        self.arriving[slot][itemID] = true
+      end
+    end
+  end
+  self:rememberBefore(snapshot, actions)
   result.actions = actions
   return result
 end

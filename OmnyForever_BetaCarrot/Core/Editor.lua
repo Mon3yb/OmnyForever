@@ -1,7 +1,7 @@
 -- BetaCarrot: what the Conditions editor and the zone picker show (pure Lua,
 -- no WoW API). The changes themselves go through Settings.
 --
--- Editor.Hint(definition | nil, key) -> text, never
+-- Editor.Hint(definition | nil) -> text, never
 --   The generated line under a Situation's heading ("Active when mounted and
 --   in Durotar, The Barrens, Thousand Needles +6."). `never` is true when the
 --   Situation can never be active (no Conditions, or a Condition without values).
@@ -114,10 +114,7 @@ local function joinNames(names)
   return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
 end
 
-function Editor.Hint(definition, key)
-  if key == ns.Situations.OPEN_WORLD then
-    return "Always active; base equipment, adopts items you put on by hand.", false
-  end
+function Editor.Hint(definition)
   local parts, empty = {}, {}
   for _, block in ipairs(ns.Conditions.BLOCKS) do
     local condition = definition and definition.conditions[block]

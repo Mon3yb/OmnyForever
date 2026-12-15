@@ -3,9 +3,8 @@
 -- "Reset to Preset" (only while changed). Below: all five building blocks in
 -- a fixed grid, each with Ignore / Is / Is not and its values inline (toggle
 -- options for Instance Type and Gathering, chips and "Zones..." for Place).
--- A Condition without values is red ("Pick at least one"). Open World shows
--- a short text instead. Every click goes through Settings and takes effect at
--- once (UI.Edited re-evaluates).
+-- A Condition without values is red ("Pick at least one"). Every click goes
+-- through Settings and takes effect at once (UI.Edited re-evaluates).
 local _, ns = ...
 
 local UI = ns.UI
@@ -355,11 +354,6 @@ function UI.BuildConditions(frame, w)
     createRow(block, y)
     y = y + ROW_H[block]
   end
-  view.openWorld = Style.Text(view, "GameFontHighlightSmall", C.dim)
-  view.openWorld:SetPoint("TOP", 0, -40)
-  view.openWorld:SetWidth(w - 40)
-  view.openWorld:SetText("Open World is always active and has no Conditions.\n"
-    .. "It is your base equipment and adopts items you put on by hand.\nIt always stays last.")
 end
 
 local function setTag(text, changed)
@@ -374,7 +368,6 @@ end
 function UI.RefreshConditions(situationKey)
   key = situationKey
   local situation = db().situations[key]
-  view.openWorld:SetShown(situation == nil)
   view.bar:SetShown(situation ~= nil)
   for _, row in pairs(rows) do row:SetShown(situation ~= nil) end
   if not situation then return end

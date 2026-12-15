@@ -6,23 +6,24 @@
 --   BetaCarrot is Paused. db.situations holds the Situations as data (see
 --   Situations); version 4 turned the fixed Situations of version 3 into their
 --   Presets (the Plaguelands switch, when on, into two Places of Undead Area).
---   A fresh character gets the Carrot on a Stick for Mounted and its currently
---   equipped items (managed Equipment Slots only) as the Open World
---   Assignment. A Desert without an Assignment (Desert came later) gets The
---   Desert Rose in the Trinket Slot the Carrot does not use for Mounted. The
---   caller leaves out items that must not become base equipment (e.g. a
---   fishing pole in hand).
+--   Version 5 dropped Open World (the fixed base Assignment): what the player
+--   wears is their own; db.remembered holds the Remembered Items (see Engine),
+--   seeded once from the Open World items a Situation had replaced (`equipped`
+--   = the managed Equipment Slots at login).
+--   A fresh character gets the Carrot on a Stick for Mounted. A Desert without
+--   an Assignment (Desert came later) gets The Desert Rose in the Trinket Slot
+--   the Carrot does not use for Mounted.
 --   db.order is the player's Priority (Situation keys, highest first); see
 --   normalizeOrder for how older or damaged orders are repaired.
 -- Settings.MoveSituation(db, situation, -1 | 1) -> moved
---   Moves a Situation one place up (-1) or down (1) in the Priority. Open World
---   stays last; nothing moves past the top or below Open World.
+--   Moves a Situation one place up (-1) or down (1) in the Priority; nothing
+--   moves past the top or the bottom.
 -- Settings.ResetOrder(db)
 --   Own Situations stay on top; the Presets go back to the Default Priority.
 -- Settings.SetSlot(db, situation, slot, itemID | nil)
 --   Sets one entry of an Assignment (nil = Unchanged). The same item is never
 --   kept in two partner slots (Trinket 1/2, Main Hand/Off Hand) of one Situation.
--- Situations (all return false and change nothing for Open World or an unknown key):
+-- Situations (all return false and change nothing for an unknown key):
 --   CreateSituation(db) -> key        RenameSituation(db, key, name) -> ok (empty, taken, > NAME_MAX: false)
 --   DeleteSituation(db, key) -> ok    SetCondition(db, key, block, condition | nil) -> ok
 --   DeletedPresets(db) -> keys        AddPreset(db, presetKey) -> ok
@@ -37,7 +38,7 @@ ns.Settings = Settings
 
 Settings.CARROT_ON_A_STICK = 11122
 Settings.DESERT_ROSE = 274648
-Settings.VERSION = 4
+Settings.VERSION = 5
 
 -- Version 1 stored only the Trinket Slots, as keys 1 and 2.
 local function migrateFromVersion1(db)
@@ -74,7 +75,28 @@ local function migrateToVersion4(db)
   db.plaguelands = nil
 end
 
-local OPEN_WORLD = "OpenWorld"
+-- Version 5: Open World is gone. Its items that a Situation has replaced
+-- right now (anything else in its slots is what it assigned) become Remembered
+-- Items, so they still come back when that Situation ends.
+local function migrateToVersion5(db, equipped)
+  local openWorld = db.assignments.OpenWorld or {}
+  for _, slot in ipairs(ns.Slots.ORDER) do
+    local itemID = openWorld[slot]
+    if itemID and equipped[slot] ~= itemID then db.remembered[slot] = itemID end
+  end
+  db.assignments.OpenWorld = nil
+end
+
+-- Remembered Items: only managed Equipment Slots, an item ID or false.
+local function cleanRemembered(saved)
+  local remembered = {}
+  if type(saved) ~= "table" then return remembered end
+  for _, slot in ipairs(ns.Slots.ORDER) do
+    local itemID = saved[slot]
+    if type(itemID) == "number" or itemID == false then remembered[slot] = itemID end
+  end
+  return remembered
+end
 
 local function indexOf(list, value)
   for i, v in ipairs(list) do if v == value then return i end end
@@ -87,7 +109,7 @@ local PLACE_ABOVE = { Battleground = { "Desert", "Mounted" } }
 
 -- Puts a Preset into `order` at its Default Priority place: directly above the
 -- next Situation of the Default Priority that is in the order (Battleground:
--- see PLACE_ABOVE), Open World included.
+-- see PLACE_ABOVE), else last.
 local function insertAtDefaultPlace(order, key)
   local at
   for _, anchor in ipairs(PLACE_ABOVE[key] or {}) do
@@ -104,8 +126,7 @@ end
 
 -- Keeps the saved order of the existing Situations (unknown and doubled keys
 -- are dropped), puts a missing Preset (e.g. one added in a later version) at
--- its Default Priority place, a missing own Situation on top, and Open World
--- last.
+-- its Default Priority place and a missing own Situation on top.
 local function normalizeOrder(saved, situations)
   local order, seen = {}, {}
   for _, key in ipairs(type(saved) == "table" and saved or {}) do
@@ -123,7 +144,6 @@ local function normalizeOrder(saved, situations)
     return a < b
   end)
   for i, key in ipairs(own) do table.insert(order, i, key); seen[key] = true end
-  order[#order + 1] = OPEN_WORLD
   local ORDER = ns.Situations.ORDER
   for i = #ORDER, 1, -1 do
     local key = ORDER[i]
@@ -155,7 +175,7 @@ function Settings.MoveSituation(db, situation, delta)
   for i, key in ipairs(order) do
     if key == situation then
       local j = i + delta
-      if key == OPEN_WORLD or j < 1 or j >= #order then return false end
+      if j < 1 or j > #order then return false end
       order[i], order[j] = order[j], order[i]
       return true
     end
@@ -164,7 +184,7 @@ function Settings.MoveSituation(db, situation, delta)
 end
 
 -- The order Reset gives: own Situations on top in their order, the Presets
--- in the Default Priority below them, Open World last.
+-- in the Default Priority below them.
 local function defaultOrder(db)
   local order = {}
   for _, key in ipairs(db.order) do
@@ -173,7 +193,6 @@ local function defaultOrder(db)
   for _, key in ipairs(ns.Situations.ORDER) do
     if db.situations[key] and db.situations[key].preset then order[#order + 1] = key end
   end
-  order[#order + 1] = OPEN_WORLD
   return order
 end
 
@@ -197,12 +216,11 @@ Settings.NAME_MAX = 28 -- characters of a Situation's name
 Settings.NEW_NAME = "New Situation"
 
 local function isEditable(db, key)
-  return key ~= OPEN_WORLD and db.situations[key] ~= nil
+  return db.situations[key] ~= nil
 end
 
 local function nameTaken(db, name, except)
   local fold = ns.Conditions.Fold
-  if fold(name) == fold(ns.Situations.OPEN_WORLD_NAME) then return true end
   for key, situation in pairs(db.situations) do
     if key ~= except and fold(situation.name) == fold(name) then return true end
   end
@@ -244,7 +262,7 @@ function Settings.CreateSituation(db)
   return key
 end
 
--- Returns false (and keeps the old name) for Open World and for an empty,
+-- Returns false (and keeps the old name) for an unknown key and for an empty,
 -- taken (any case) or too long (over NAME_MAX characters) name.
 function Settings.RenameSituation(db, key, name)
   if not isEditable(db, key) then return false end
@@ -408,6 +426,8 @@ function Settings.Load(saved, equipped)
   db.assignments = db.assignments or {}
   db.minimap = nil -- BetaCarrot's own minimap button is gone (Omny Forever's replaces it)
   if not fresh and (db.version or 1) < 2 then migrateFromVersion1(db) end
+  db.remembered = cleanRemembered(db.remembered)
+  if not fresh and (db.version or 1) < 5 then migrateToVersion5(db, equipped or {}) end
   -- An older version run in between writes version 3 back but leaves the
   -- Situations alone: they are kept (only a missing table is migrated).
   local toVersion4 = type(db.situations) ~= "table"
@@ -417,19 +437,13 @@ function Settings.Load(saved, equipped)
   db.order = normalizeOrder(db.order, db.situations)
   if toVersion4 and not fresh then placeBattleground(db.order) end
   for key in pairs(db.assignments) do
-    if key ~= OPEN_WORLD and not db.situations[key] then db.assignments[key] = nil end
+    if not db.situations[key] then db.assignments[key] = nil end
   end
   local newDesert = db.situations.Desert ~= nil and db.assignments.Desert == nil
   for _, key in ipairs(db.order) do
     db.assignments[key] = db.assignments[key] or {}
   end
-  if fresh then
-    db.assignments.Mounted[ns.Slots.TRINKET_1] = Settings.CARROT_ON_A_STICK
-    for _, slot in ipairs(ns.Slots.ORDER) do
-      local itemID = equipped[slot]
-      if itemID ~= Settings.CARROT_ON_A_STICK then db.assignments.OpenWorld[slot] = itemID end
-    end
-  end
+  if fresh then db.assignments.Mounted[ns.Slots.TRINKET_1] = Settings.CARROT_ON_A_STICK end
   if newDesert then
     local mounted, Slots = db.assignments.Mounted or {}, ns.Slots
     local roseSlot = (mounted[Slots.TRINKET_2] and not mounted[Slots.TRINKET_1]) and Slots.TRINKET_1 or Slots.TRINKET_2

@@ -147,7 +147,8 @@ local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  
 io.write("Smoke\n")
 
 fire("PLAYER_LOGIN")
-check(_G.BetaCarrotDB and _G.BetaCarrotDB.assignments.OpenWorld[13] == A, "login creates settings with Open World = current trinkets")
+check(_G.BetaCarrotDB and _G.BetaCarrotDB.version == 5 and _G.BetaCarrotDB.assignments.OpenWorld == nil
+  and next(_G.BetaCarrotDB.remembered) == nil, "login creates version 5 settings without Open World or Remembered Items")
 
 state.mounted = true
 fire("PLAYER_MOUNT_DISPLAY_CHANGED")
@@ -170,7 +171,7 @@ check(_G.BetaCarrotPendingNotice:IsShown(), "the on-screen Pending Swap notice s
 
 state.combat = false
 fire("PLAYER_REGEN_ENABLED")
-check(state.inv[13] == A, "combat end carries out the Pending Swap")
+check(state.inv[13] == A, "combat end carries out the Pending Swap: the Remembered Item is back")
 check(not _G.BetaCarrotPendingNotice:IsShown(), "the on-screen notice disappears after combat")
 
 check(_G.BetaCarrotMinimapButton == nil and _G.BetaCarrotSettingsFrame == nil,
@@ -197,8 +198,8 @@ end
 local tip = hover()
 local heading = find(tip, "BetaCarrot")
 check(count(tip, "BetaCarrot") == 1 and tip[heading + 1] == "Running"
-  and tip[heading + 2] == "Active Situations: Open World" and find(tip, "Trinket 1 = Item1001"),
-  "the Omny Minimap Button tooltip has BetaCarrot's section once: Running, Active Situations, the slots")
+  and tip[heading + 2] == "Active Situations: none" and not find(tip, "Trinket 1 = Item1001"),
+  "the Omny Minimap Button tooltip has BetaCarrot's section once: Running, no active Situation, no slots")
 
 SlashCmdList.BETACARROT("debug")
 SlashCmdList.BETACARROT("")
@@ -247,29 +248,39 @@ state.inv[13], state.inv[14] = A, CARROT
 bagAdd(B)
 state.mounted = true
 fire("PLAYER_MOUNT_DISPLAY_CHANGED")
--- Exchange moves the Carrot up; slot 2 then follows Open World (B) from the bags.
-local aInBags = false
-for i = 1, 16 do if state.bags[0][i] == A then aInBags = true end end
-check(state.inv[13] == CARROT and state.inv[14] == B and aInBags,
-  "mounting with the Carrot in slot 14 exchanges the slots, then slot 2 follows Open World")
+-- The exchange moves the Carrot up; Trinket 2 keeps A (it remembers the Carrot, in use next door).
+check(state.inv[13] == CARROT and state.inv[14] == A,
+  "mounting with the Carrot in slot 14 exchanges the slots, and nothing else is equipped")
 
 -- Fishing: the player puts the pole in hand, BetaCarrot adds the fishing hat.
 local POLE, HAT, HELM, SWORD, GLOVES, MINING_GLOVES = 6256, 19972, 2003, 2001, 2002, 3001
 state.mounted = false
 state.inv[1], state.inv[10], state.inv[16] = HELM, GLOVES, SWORD
-fire("PLAYER_EQUIPMENT_CHANGED") -- adopted into Open World (put on by hand)
-local ow = _G.BetaCarrotDB.assignments.OpenWorld
-check(ow[1] == HELM and ow[10] == GLOVES and ow[16] == SWORD, "items put on by hand are adopted into Open World")
+fire("PLAYER_EQUIPMENT_CHANGED") -- dismounted, and gear put on by hand
+check(state.inv[1] == HELM and state.inv[10] == GLOVES and state.inv[16] == SWORD,
+  "items put on by hand while no Situation decides their slots stay")
+check(state.inv[13] == A and state.inv[14] == CARROT, "dismounting exchanges the Trinket Slots back")
+-- The 2.4.0 bug: a trinket put into Trinket 2 by hand was swapped back by Open World.
+local SEAL = 13209
+_G.BetaCarrotDB.assignments.UndeadArea[14] = SEAL -- another Situation assigns it
+bagAdd(SEAL); bagRemove(SEAL); bagAdd(CARROT); state.inv[14] = SEAL
+fire("PLAYER_EQUIPMENT_CHANGED")
+check(state.inv[14] == SEAL, "a trinket put into Trinket 2 by hand stays, even one another Situation assigns")
+bagRemove(CARROT); bagAdd(SEAL); state.inv[14] = CARROT
+fire("PLAYER_EQUIPMENT_CHANGED")
+bagRemove(SEAL)
+_G.BetaCarrotDB.assignments.UndeadArea[14] = nil
 _G.BetaCarrotDB.assignments.Fishing[1] = HAT
 _G.BetaCarrotDB.assignments.Mining[10] = MINING_GLOVES
 bagAdd(HAT); bagAdd(MINING_GLOVES); bagRemove(POLE)
 state.inv[16] = POLE; bagAdd(SWORD)
 fire("PLAYER_EQUIPMENT_CHANGED")
 check(state.inv[1] == HAT and state.inv[16] == POLE, "a fishing pole in hand adds the fishing hat")
-check(_G.BetaCarrotDB.assignments.OpenWorld[16] == SWORD, "the fishing pole is not adopted")
+check(_G.BetaCarrotDB.remembered[16] == SWORD and _G.BetaCarrotDB.remembered[1] == HELM,
+  "the pole remembers the sword it replaced, the hat the helmet")
 bagRemove(SWORD); state.inv[16] = SWORD; bagAdd(POLE)
 fire("PLAYER_EQUIPMENT_CHANGED")
-check(state.inv[1] == HELM, "taking the pole off brings the helmet back")
+check(state.inv[1] == HELM and state.inv[16] == SWORD, "taking the pole off brings the helmet back")
 
 -- Gathering: mouseover of an ore vein puts on the mining gloves at once.
 tooltipLines = { "Copper Vein", "Mining" }
@@ -278,7 +289,7 @@ _G.GameTooltip.hooks.OnShow(_G.GameTooltip)
 local pendingTimers = timers; timers = {}
 for _, fn in ipairs(pendingTimers) do fn() end
 check(state.inv[10] == MINING_GLOVES, "an ore vein mouseover puts on the mining gloves")
-check(_G.BetaCarrotDB.assignments.OpenWorld[10] == GLOVES, "the mining gloves are not adopted")
+check(_G.BetaCarrotDB.remembered[10] == GLOVES, "the gloves from before are remembered")
 
 -- Battleground: entering Warsong Gulch makes it active; tooltip, tab and /carrot debug show it.
 -- The clock is moved past the Gathering Hold of the ore vein above, so Mining is over.
@@ -292,8 +303,8 @@ end
 _G.GetInstanceInfo = function() return "Warsong Gulch", "pvp", 0, "", 20, 0, false, 489 end
 fire("ZONE_CHANGED_NEW_AREA")
 tip = hover()
-check(tip[find(tip, "BetaCarrot") + 2] == "Active Situations: Battleground, Open World",
-  "in a battleground the tooltip section lists Battleground")
+check(tip[find(tip, "BetaCarrot") + 2] == "Active Situations: Battleground" and state.inv[10] == GLOVES,
+  "in a battleground the tooltip section lists Battleground (the Gathering Hold is over: the gloves are back)")
 local bgRow = sideRow("Battleground")
 check(bgRow ~= nil, "the tab's Situation list has a Battleground row")
 bgRow.scripts.OnClick(bgRow)
@@ -302,7 +313,7 @@ check(page.heading.text == "Battleground" and page.hint.text == "Active when in 
 chat = {}
 SlashCmdList.BETACARROT("debug")
 local debugText = table.concat(chat, "\n")
-check(debugText:find("Active Situations: Battleground > Open World", 1, true) and debugText:find("type=pvp", 1, true),
+check(debugText:find("Active Situations: Battleground\n", 1, true) and debugText:find("type=pvp", 1, true),
   "/carrot debug shows Battleground active and the instance type pvp")
 check(debugText:find("Place: map ID 1429, instance ID 489, zone Elwynn Forest, subzone Goldshire", 1, true),
   "/carrot debug prints the map ID, instance ID, zone and subzone (for Place Conditions)")
@@ -311,9 +322,9 @@ check(debugText:find("Zone List: Warsong Gulch, instance ID 489 matches", 1, tru
 _G.GetInstanceInfo = function() return "Eastern Kingdoms", "none", 0, "", 5, 0, false, 0 end
 fire("ZONE_CHANGED_NEW_AREA")
 
--- Situations from Conditions (version 4): the Plaguelands switch is gone, names come from the settings.
-check(_G.BetaCarrotDB.version == 4 and _G.BetaCarrotDB.situations.UndeadArea and _G.BetaCarrotDB.plaguelands == nil,
-  "the settings are version 4 with the Situations as data and no Plaguelands switch")
+-- Situations from Conditions (version 4, now 5): the Plaguelands switch is gone, names come from the settings.
+check(_G.BetaCarrotDB.version == 5 and _G.BetaCarrotDB.situations.UndeadArea and _G.BetaCarrotDB.plaguelands == nil,
+  "the settings are version 5 with the Situations as data and no Plaguelands switch")
 check(rawget(page, "plaguelandsSwitch") == nil, "the tab's footer has no Plaguelands switch any more")
 check(ns.WoW.World().subZoneText == "Goldshire", "the world snapshot carries the subzone")
 ns.Settings.RenameSituation(_G.BetaCarrotDB, "Mounted", "Riding")
@@ -322,7 +333,7 @@ fire("PLAYER_MOUNT_DISPLAY_CHANGED")
 ns.UI.RefreshTab()
 tip = hover()
 check(sideRow("Riding") ~= nil and page.activeText.text:find("Riding", 1, true)
-  and tip[find(tip, "BetaCarrot") + 2] == "Active Situations: Riding, Open World",
+  and tip[find(tip, "BetaCarrot") + 2] == "Active Situations: Riding",
   "a renamed Situation shows its name in the list, the footer and the tooltip")
 
 -- Ticket 06: the Gear / Conditions sub-views, the Conditions editor and the zone picker.
@@ -491,10 +502,6 @@ click(grid.Place.segments.isnot)
 check(#db.situations[own].conditions.Place.values == 25 and db.situations[own].conditions.Place.negated and not zp:IsShown(),
   "a misclick on Ignore loses nothing: Is not brings the 25 Places back (no picker)")
 
-select("Open World")
-check(page.conditionsView.openWorld.shown and not grid.Mounted.shown and not bar.shown
-  and page.hint.text == "Always active; base equipment, adopts items you put on by hand.",
-  "Open World shows a short text instead of the Conditions")
 click(page.subTabs.gear)
 check(page.gear.shown and not page.conditionsView.shown, "back to the Gear sub-view")
 
@@ -502,13 +509,14 @@ for _ = 1, 5 do ns.Settings.CreateSituation(db) end
 ns.UI.RefreshTab()
 local rowsShown = 0
 for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
-check(#db.order == 17 and rowsShown == 15 and not sideRow("Open World"), "the list shows 15 of 17 Situations")
+check(#db.order == 16 and rowsShown == 15 and not sideRow("Dungeon"), "the list shows 15 of 16 Situations")
 ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1)
 ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1)
-check(ns.UI.sideRows[1].number.text == 3 and sideRow("Open World") ~= nil, "the mouse wheel scrolls the list")
+check(ns.UI.sideRows[1].number.text == 2 and sideRow("Dungeon") ~= nil, "the mouse wheel scrolls the list (to its end)")
 select("Raid")
 for _ = 1, 3 do click(page.moveDown) end
-check(db.order[17] == "OpenWorld" and db.order[16] == "Raid" and sideRow("Raid") ~= nil, "Down moves Raid to 16, still in view")
+check(db.order[16] == "Raid" and db.order[15] == "Dungeon" and sideRow("Raid") ~= nil,
+  "Down moves Raid to the bottom (16), still in view")
 for _ = 1, 15 do click(page.moveUp) end
 check(db.order[1] == "Raid" and ns.UI.sideRows[1].label.text == "Raid" and ns.UI.sideRows[1].selectedBg.shown,
   "Up to the top scrolls the list along, so the selected Situation stays in view")
@@ -583,12 +591,6 @@ check(db.situations.Desert and #db.situations.Desert.conditions.Place.values == 
   and page.heading.text == "Desert" and not menu.catcher:IsShown() and page.presetButton.label.text == "+ Preset",
   "a re-added Preset comes with its Preset Conditions, empty gear, at its default place, selected")
 
-for _ = 1, 5 do ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1) end -- 17 Situations: scroll to the end
-select("Open World")
-check(page.fixedTag.shown and not page.renameButton.shown and not page.deleteButton.shown and not page.headingButton.shown,
-  "Open World shows FIXED instead of Rename / Delete")
-click(page.headingButton)
-check(not box.shown, "Open World's name cannot be clicked to rename")
 click(page.newButton)
 local kept = db.order[1]
 enter(box, "Fishing in Tanaris")
@@ -622,6 +624,8 @@ check(after ~= db and same(after.order, before.order) and same(after.situations,
   and after.order[2] == kept and after.assignments[kept][1] == HAT and after.situations[kept].conditions.Mounted
   and after.situations.Desert and not nameUsed(after, "Tanaris Ride"),
   "a reload keeps names, order, gear, Conditions and deletions")
+check(after.remembered[13] == before.remembered[13] and after.remembered[14] == before.remembered[14]
+  and after.remembered[13] ~= nil, "a reload keeps the Remembered Items")
 
 -- Hand Override: in Scholomance the player swaps the Undead Area trinket for another by hand.
 local SEAL, MARK = 13209, 23206
@@ -639,5 +643,15 @@ check(state.inv[13] == MARK and table.concat(chat, "\n"):find("put on by hand", 
 SlashCmdList.BETACARROT("reset")
 check(state.inv[13] == SEAL, "/carrot reset brings the Undead Area trinket back")
 _G.GetInstanceInfo = function() return "Eastern Kingdoms", "none", 0, "", 5, 0, false, 0 end
+fire("ZONE_CHANGED_NEW_AREA")
+check(state.inv[13] == A, "leaving Scholomance brings back the trinket from before (a Remembered Item, kept by the reset)")
+
+-- Every Situation deleted: BetaCarrot leaves the gear alone and the tab says how to add one.
+for _, key in ipairs(copy(_G.BetaCarrotDB.order)) do ns.Settings.DeleteSituation(_G.BetaCarrotDB, key) end
+ns.App.Evaluate()
+check(#_G.BetaCarrotDB.order == 0 and page.empty.shown and not page.main.shown
+  and page.activeText.text:find("Active now: none", 1, true), "with no Situation left the tab shows how to add one")
+click(page.newButton)
+check(page.main.shown and not page.empty.shown and #_G.BetaCarrotDB.order == 1, "+ New works from the empty list")
 
 io.write("\nsmoke passed\n")
