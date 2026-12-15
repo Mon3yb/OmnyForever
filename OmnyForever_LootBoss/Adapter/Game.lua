@@ -295,6 +295,47 @@ function Game.CurrencySource(currencyID)
   end
 end
 
+-- Levels (whether a Boss may pay a Real) ------------------------------------------------
+-- The client names no boss units in Forever dungeons and no boss level at
+-- ENCOUNTER_END, so the Boss Level is the highest of the elite units the
+-- player and the group target during the fight. Which of these Forever
+-- answers is open; /lootboss debug shows what came.
+
+-- The units whose level is read during a fight (the boss units too, should a dungeon have them).
+Game.LEVEL_UNITS = { "target", "focus", "party1target", "party2target", "party3target", "party4target" }
+for _, unit in ipairs(Game.BOSS_UNITS) do Game.LEVEL_UNITS[#Game.LEVEL_UNITS + 1] = unit end
+
+local ELITE = { elite = true, rareelite = true, worldboss = true }
+
+-- The level of unit when it is an elite (a boss is one): -1 for "??" (far
+-- above the player), nil for anything else or when unreadable.
+function Game.EliteLevel(unit)
+  if not Game.Exists(unit) then return nil end
+  if not ELITE[plain(first("UnitClassification", unit), "string") or ""] then return nil end
+  local level = plain(first("UnitLevel", unit), "number")
+  if level and (level > 0 or level == -1) then return level end
+end
+
+-- The player's level, nil when unreadable.
+function Game.PlayerLevel()
+  local level = plain(first("UnitLevel", "player"), "number")
+  if level and level > 0 then return level end
+end
+
+-- The dungeon finder's levels of the instance the player is in: its lowest
+-- and highest level (GetInstanceInfo's 10th value, the LFG dungeon ID, read
+-- by GetLFGDungeonInfo); nil, nil when the client does not say.
+function Game.DungeonLevels()
+  local results = { call("GetInstanceInfo") }
+  local lfgID = results[1] and plain(results[11], "number")
+  if not (lfgID and lfgID > 0) then return nil, nil end
+  local info = { call("GetLFGDungeonInfo", lfgID) }
+  if not info[1] then return nil, nil end
+  local low, high = plain(info[5], "number"), plain(info[6], "number")
+  if low and low > 0 then return low, high end
+  return nil, nil
+end
+
 -- Reminder ------------------------------------------------------------------------------
 
 -- Whether the player is in combat (false when the client cannot tell).

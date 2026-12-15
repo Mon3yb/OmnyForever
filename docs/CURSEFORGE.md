@@ -16,7 +16,7 @@ Equips the right gear for the Situation you are in. Carrot on a Stick while Moun
 Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; finished Drops go into a History with Stats per player.
 
 ### LootBoss (`/lootboss`)
-Reminds you to loot the daily Tarnished Undermine Real after a dungeon boss kill, before you run on. It learns which bosses pay a Real and shows which of them paid you today.
+Reminds you to loot the daily Tarnished Undermine Real after a dungeon boss kill, before you run on. It learns which bosses pay a Real and shows which of them paid you today. In dungeons too low for a Real, and for a boss you marked "No Real", it stays quiet.
 
 ### UwUnravelator (`/uwu`)
 Unravels a Crafted Item into its Reagents and shows what they cost at the auction house. Needs AtlasLootClassic and Auctionator; without them this Module simply does not load.

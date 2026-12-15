@@ -67,6 +67,12 @@ New Module `OmnyForever_LootBoss`: a reminder to loot killed bosses, above all f
 2. **First Export read (2026-12-06)**: findings in the Module SPEC.
 3. **Real Reminder grilled (2026-12-06)**: spec [.scratch/lootboss/spec.md](../.scratch/lootboss/spec.md), tickets in [.scratch/lootboss/issues/](../.scratch/lootboss/issues/): 01 Boss Book and the boss list, then 02 "Collect data" switch and 03 the Reminder (both after 01). Design page: `D:\T3Code\WoWForever\lootboss-design.html`.
 4. **v0.2.0 built (2026-12-06)**: tickets 01-03 done (d6bb879, 58119f2, 19ff09d), installed; waits for the user's in-game test.
+5. **v0.3.0 built (2026-12-16, tests green, not yet verified in game)**: ticket [06](../.scratch/lootboss/issues/06-low-dungeons-and-no-real.md): no Reminder where a Boss cannot pay a Real (May Pay), ✗ final, the seed from the Boss Book (113 Bosses, 13 dungeons). In-game check (after `install.ps1` and `/reload`):
+   1. **Low dungeon, low character** (the level 30 mage, e.g. Scarlet Monastery or The Deadmines): a boss kill gives no chat line "not looted yet", no banner, no Alert; the boss appears as ? in the tab. `/lootboss debug` right after: line 1 shows "level 30 in <dungeon> (party), dungeon level <N-M or ?>"; the kill's line says "no Reminder - boss level <N> < 52" (or "dungeon level …" / "player level 30 < 52"). Please note which of the three it names and whether the boss level matches the boss (that tells whether Forever gives the target's level and an LFG dungeon ID).
+   2. **Real dungeon** (the level 60 paladin, e.g. Stratholme or Blackrock Depths): a ✓ boss not yet looted today still reminds as before (Hint, then Alert 30 s later); `/lootboss debug` says "Reminder - Real Status yes".
+   3. **✗ stays ✗**: in Stratholme, click Hearthsinger Forresten ✗ in the tab (your book still has it ✓ from Postmaster Malown's corpse). Kill it and the Postmaster on the next run: no Reminder for Hearthsinger, and it stays ✗ after Malown's Real (`/lootboss debug`: "no Reminder - marked No Real"). Same for any boss you mark "No Real" in the banner or the Alert.
+   4. **Seed**: on another account or a fresh `LootBossDB` the tab lists 13 dungeons, all collapsed; Stratholme starts with Ezra Grimm, Hearthsinger Forresten ✗, Timmy the Cruel. Your own book is unchanged (the seed never overwrites).
+   5. **A new ? boss in a Real dungeon** (one not in the seed, at level 60): it reminds (`/lootboss debug`: "<dungeon> has a Real boss" or "boss level 60").
 
 # BetaCarrot: Battleground and Situations from Conditions (grilled 2026-12-06)
 

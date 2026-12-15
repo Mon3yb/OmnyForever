@@ -1,7 +1,8 @@
 -- LootBoss: the Reminder state. Pure: time comes in as `now` (seconds),
 -- the combat state as a flag; nothing is saved but the switch.
---   * A kill of a Boss with Real Status yes or unknown that has not Paid
---     Today, in a dungeon, while the Reminder switch is on, becomes pending.
+--   * A kill of a Boss with Real Status yes or unknown that may pay a Real
+--     and has not Paid Today, in a dungeon, while the Reminder switch is on,
+--     becomes pending.
 --   * Its Hint comes as soon as the player is out of combat after the kill
 --     (at once when out of combat already) and stays until the Boss joins
 --     the Alert; dismissing the Hint silences the hinted kills (as Close).
@@ -65,12 +66,23 @@ function State:OutOfCombat(now)
   return hinted
 end
 
+-- Why a kill of boss (as Kill takes it) does not remind, in words; nil
+-- when it reminds. The one place this is decided (Kill, /lootboss debug).
+function State:Silence(boss)
+  if not self:IsOn() then return "switched off" end
+  if boss.status == "no" then return "marked No Real" end
+  if boss.paid then return "paid today" end
+  if not boss.dungeon then return "outside a dungeon" end
+  if boss.mayPay == false then return boss.why or "may not pay a Real" end
+end
+
 -- A kill at time now of boss = { id, name, dungeon (nil outside a dungeon),
--- status ("yes" | "unknown" | "no"), paid (Paid Today) }, the player in
+-- status ("yes" | "unknown" | "no"), paid (Paid Today), mayPay (false: it
+-- cannot pay a Real, BossBook MayPay; why: its reason) }, the player in
 -- combat or not. Returns the Bosses whose Hint is due now (none in combat).
 -- A Boss already pending stays as it is.
 function State:Kill(boss, now, inCombat)
-  if not self:IsOn() or boss.status == "no" or boss.paid or not boss.dungeon or find(self, boss.id) then return {} end
+  if self:Silence(boss) or find(self, boss.id) then return {} end
   self.pending[#self.pending + 1] = { boss = boss }
   if inCombat then return {} end
   return self:OutOfCombat(now)
