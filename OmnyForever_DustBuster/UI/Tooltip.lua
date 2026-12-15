@@ -7,10 +7,10 @@ local COLORS = ns.Style.VERDICT
 local WHITE = { 1, 1, 1 }
 local LABEL = { 0.8, 0.8, 0.8 }
 
--- Whether the bag slot a tooltip belongs to holds a bound item: the slot's
--- own isBound, for a tooltip owned by a bag item button (its ID the slot,
+-- The item in the bag slot a tooltip belongs to, and whether it is bound
+-- (Game.Slot), for a tooltip owned by a bag item button (its ID the slot,
 -- its parent's ID the bag); nil for any other tooltip.
-local function slotBound(tooltip)
+local function slotItem(tooltip)
   local ok, owner = pcall(tooltip.GetOwner, tooltip)
   if not (ok and type(owner) == "table" and owner.GetID and owner.GetParent) then return nil end
   local okSlot, slot = pcall(owner.GetID, owner)
@@ -19,19 +19,16 @@ local function slotBound(tooltip)
     return nil
   end
   local okBag, bag = pcall(parent.GetID, parent)
-  if okBag and type(bag) == "number" and bag >= 0 and bag <= 4 then
-    local _, bound = ns.Game.Slot(bag, slot)
-    return bound
-  end
+  if okBag and type(bag) == "number" and bag >= 0 and bag <= 4 then return ns.Game.Slot(bag, slot) end
 end
 
 local function onItemTooltip(tooltip, data)
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   local id = type(data) == "table" and data.id
   if type(id) ~= "number" or ns.Game.IsSecret(id) then return end
-  local bound = slotBound(tooltip)
-  if bound == nil then bound = ns.Game.TooltipBound(data) end
-  local lines = ns.App.TooltipLines(id, bound)
+  local bound, source = ns.Game.TooltipBound(data, slotItem(tooltip))
+  local lines, outcome = ns.App.TooltipLines(id, bound)
+  ns.App.lastTooltip = { id = id, bound = bound, source = source, outcome = outcome }
   if not lines then return end
   for _, line in ipairs(lines) do
     local c = COLORS[line.color] or LABEL

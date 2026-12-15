@@ -42,26 +42,35 @@ function Game.Item(item)
   }
 end
 
--- Whether the item a tooltip shows is bound, from the tooltip's own data:
--- its item GUID (the client's bound state), else a "Soulbound" line. nil
--- when neither says (an item link: the bind type decides).
-function Game.TooltipBound(data)
-  if type(data) ~= "table" then return nil end
+-- Whether the item a tooltip shows is bound, and where that came from (for
+-- /dust debug). In this order, the first that says:
+--   1. "item GUID": the client's own bound state of the item (C_Item.IsBound);
+--   2. "bag slot": the isBound of the bag slot the tooltip's owner shows
+--      (slotID, slotBound), only when that slot holds the hovered item: an
+--      owner that is no Blizzard bag button may name another slot;
+--   3. "Soulbound line": the tooltip says Soulbound.
+-- nil and "bind type" when none says (an item link: the bind type decides).
+-- Which of these WoW Forever fills is not verified in game.
+function Game.TooltipBound(data, slotID, slotBound)
+  if type(data) ~= "table" then return nil, "bind type" end
   local guid = readable(data.guid, "string")
   if guid and C_Item and type(C_Item.GetItemLocation) == "function" and type(C_Item.IsBound) == "function" then
     local ok, location = pcall(C_Item.GetItemLocation, guid)
     if ok and location then
       local okBound, bound = pcall(C_Item.IsBound, location)
-      if okBound and type(bound) == "boolean" and not Game.IsSecret(bound) then return bound end
+      if okBound and type(bound) == "boolean" and not Game.IsSecret(bound) then return bound, "item GUID" end
     end
+  end
+  if type(slotBound) == "boolean" and slotID ~= nil and slotID == readable(data.id, "number") then
+    return slotBound, "bag slot"
   end
   local soulbound = readable(ITEM_SOULBOUND, "string") or "Soulbound"
   if type(data.lines) == "table" then
     for _, line in ipairs(data.lines) do
-      if type(line) == "table" and readable(line.leftText, "string") == soulbound then return true end
+      if type(line) == "table" and readable(line.leftText, "string") == soulbound then return true, "Soulbound line" end
     end
   end
-  return nil
+  return nil, "bind type"
 end
 
 -- The item in bag slot (bag, slot), as a bag slot's info gives it

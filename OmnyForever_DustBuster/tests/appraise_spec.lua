@@ -48,8 +48,17 @@ H.test("without Auctionator the context says so", function()
   H.eq({ a.result.verdict, a.context.noPrices }, { "unknown", true })
 end)
 
-H.test("a bound item on a character who cannot disenchant it has no Verdict", function()
-  H.eq(A.Of(MANTLE, ctx({ skill = 100, bound = true })), nil)
+H.test("a bound item on an Enchanter whose skill is too low keeps its Disenchant Value and names the skill", function()
+  local a = A.Of(MANTLE, ctx({ skill = 100, bound = true }))
+  H.eq({ a.result.verdict, a.result.disenchant, a.result.vendor, a.context.need, a.context.have, a.context.bound },
+    { "disenchant", 4524, 3464, 125, 100, true })
+end)
+
+H.test("a bound item on a character without enchanting: Vendor, no Disenchant Value, no Auction Value", function()
+  local prices = { [9881] = 20000, [11137] = 1500, [11174] = 2500, [11177] = 1500 }
+  local a = A.Of(MANTLE, ctx({ bound = true, price = function(id) return prices[id] end }))
+  H.eq({ a.result.verdict, a.result.disenchant, a.result.auction, a.result.vendor, a.context.bound, a.context.age },
+    { "vendor", nil, nil, 3464, true, nil })
 end)
 
 H.test("an unbound item on a character who cannot disenchant it gets one, by no Enchanter known", function()
@@ -58,8 +67,8 @@ H.test("an unbound item on a character who cannot disenchant it gets one, by no 
 end)
 
 H.test("without the bound state, the bind type decides (when picked up and quest are bound)", function()
-  H.eq(A.Of({ id = 1, class = 4, quality = 2, level = 41, vendor = 100, bind = 1 }, ctx({})), nil)
-  H.eq(A.Of({ id = 1, class = 4, quality = 2, level = 41, vendor = 100, bind = 4 }, ctx({})), nil)
+  H.eq(A.Of({ id = 1, class = 4, quality = 2, level = 41, vendor = 100, bind = 1 }, ctx({})).context.bound, true)
+  H.eq(A.Of({ id = 1, class = 4, quality = 2, level = 41, vendor = 100, bind = 4 }, ctx({})).context.bound, true)
   H.eq(A.Of({ id = 1, class = 4, quality = 2, level = 41, vendor = 100, bind = 2 }, ctx({})).result.verdict, "disenchant")
 end)
 
