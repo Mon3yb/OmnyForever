@@ -10,7 +10,7 @@
 **Omny Forever** is one Core and eight Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
 
 ### BetaCarrot (`/carrot`)
-Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own.
+Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot remembers what it swapped out and puts it back when the Situation ends.
 
 ### NeedyGreedy (`/ng`)
 Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; finished Drops go into a History with Stats per player.
@@ -25,10 +25,10 @@ Unravels a Crafted Item into its Reagents and shows what they cost at the auctio
 Counts the new instances you entered this hour against the Limit of 5, so you know before the game refuses you at the portal. The Minimap Button tooltip shows "Instances 3/5, next free in 12:34", a chat line warns at 4/5 and 5/5, and its tab lists every Entry, your other characters and lets you correct the count by hand.
 
 ### GoldDigger (`/gd`)
-Measures what farming earns. Start a Session and a small window shows its running time, its Haul (looted money plus looted items at their auction house price if Auctionator knows one, else at their vendor price) and its Rate per hour. Stopped Sessions are saved to compare farm spots. Its Ledger records each character's gold per day and shows the account's total and its change over today, 7 and 30 days.
+Measures what farming earns. Start a Session and a small window shows its running time, its Haul (looted money plus looted items at their auction house price if Auctionator knows one, else at their vendor price) and its Rate per hour. Stopped Sessions are saved to compare farm spots and can be repriced at today's prices. Its Ledger records each character's gold per day and shows the account's total and its change over today, 7 and 30 days.
 
 ### DustBuster (`/dust`)
-Disenchant, vendor or auction house? Every green, blue and epic armor and weapon gets a Verdict in its tooltip and a small Badge on its icon in your bags ("DE", "V", "AH"), priced from Auctionator's last scan minus the auction house cut. A character who cannot disenchant sees Verdicts only on items that are not bound, with the name of the Enchanter of your account who can. Every Disenchant is logged with what it gained over the vendor price, and your own measured chances replace the default table once you have enough Disenchants.
+Disenchant, vendor or auction house? Every green, blue and epic armor and weapon gets a Verdict in its tooltip and a small Badge on its icon in your bags ("DE", "V", "AH"), priced from Auctionator's last scan minus the auction house cut. On a character who cannot disenchant, an unbound item names the Enchanter of your account who can, and a bound one shows its vendor price; an Enchanter whose skill is still too low sees the Disenchant Value and the skill needed. Every Disenchant is logged with what it gained over the vendor price, and your own measured chances replace the default table once you have enough Disenchants.
 
 ### Arcade (`/oa`), experimental
 Class Duel: a 1v1 card duel against another player who has Arcade, or Practice vs Bot. Early version, expect rough edges.

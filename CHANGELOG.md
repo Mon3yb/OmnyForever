@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **BetaCarrot 3.0.0**: Open World is gone. What you wear is your own; before BetaCarrot changes a slot it remembers what was there and puts it back when no Situation decides the slot any more (Remembered Items). A trinket put on by hand outside a Situation is no longer swapped back. Settings version 5 migrates Open World away.
+- **GoldDigger 0.11.0**: an auction price that is a lone listing far above the market (e.g. one Scroll of Spirit III at 39g) is no longer taken; saved Sessions can be repriced at today's prices (Reprice all in the Saved Sessions heading, Reprice in an opened Session, `/gd reprice`).
+- **DustBuster 0.6.0**: soulbound items are no longer blank. On an Enchanter whose skill is too low they show the Disenchant Value, the vendor price and the skill needed; on a character without enchanting they get the Vendor Verdict ("V" Badge) with the vendor price. `/dust debug` shows where "bound" came from and what each skill read gave.
+
 ## v0.9.0-beta3
 
 A new Module, DustBuster, and a reworked GoldDigger. Both are little tested in game: please report what looks wrong.
