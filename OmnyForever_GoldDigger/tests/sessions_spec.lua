@@ -357,3 +357,56 @@ H.test("stored Haul events that are none are dropped, a Session stored before th
   Sessions.Open({ current = { ["Omny Bonk"] = broken } })
   H.eq(Session.Recent(broken), {})
 end)
+
+io.write("Sessions:Reprice\n")
+
+-- Two saved Sessions with 2 Scrolls of Spirit III each, looted at 39g, and a
+-- current one with the same.
+local function threeWithScrolls()
+  local sessions = Sessions.Open({})
+  local scroll = { id = 4424, link = "[Scroll of Spirit III]", count = 2 }
+  local dear = { vendor = 100, auction = 390000, bind = 0 }
+  for i, character in ipairs({ "Omny Bonk", "Hunty Bonk" }) do
+    sessions:Start(character, "Zul'Farrak", 1000 * i)
+    sessions:AddItem(character, scroll, dear)
+    sessions:Stop(character, 1000 * i + 600)
+  end
+  sessions:Start("Omny Bonk", "Tanaris", 5000)
+  sessions:AddItem("Omny Bonk", scroll, dear)
+  return sessions
+end
+local function usual() return { vendor = 100, auction = 134, bind = 0 } end
+
+H.test("repricing all saved Sessions values each of them again; the current one is left as it is", function()
+  local sessions = threeWithScrolls()
+  local result = sessions:Reprice(usual, 9000)
+  H.eq(result, { sessions = 2, before = 4 * 390000, after = 4 * 134, kept = 0 })
+  H.eq({ Session.Haul(sessions:Saved()[1]), Session.Haul(sessions:Saved()[2]) }, { 268, 268 })
+  H.eq(Session.Haul(sessions:Current("Omny Bonk")), 2 * 390000)
+  H.eq(sessions:TotalHaul(), 4 * 134)
+end)
+
+H.test("one saved Session can be repriced alone", function()
+  local sessions = threeWithScrolls()
+  local second = sessions:Saved()[2]
+  local result = sessions:Reprice(usual, 9000, second)
+  H.eq(result, { sessions = 1, before = 2 * 390000, after = 268, kept = 0 })
+  H.eq({ Session.Haul(sessions:Saved()[1]), Session.Haul(second) }, { 2 * 390000, 268 })
+end)
+
+H.test("a Session that is not saved is not repriced", function()
+  local sessions = threeWithScrolls()
+  H.eq(sessions:Reprice(usual, 9000, sessions:Current("Omny Bonk")), { sessions = 0, before = 0, after = 0, kept = 0 })
+  H.eq(Session.Haul(sessions:Current("Omny Bonk")), 2 * 390000)
+end)
+
+H.test("a repriced Session is still repriced after a reload", function()
+  local db = {}
+  local sessions = Sessions.Open(db)
+  sessions:Start("Omny Bonk", "Zul'Farrak", 1000)
+  sessions:AddItem("Omny Bonk", { id = 4424, count = 2 }, { vendor = 100, auction = 390000, bind = 0 })
+  sessions:Stop("Omny Bonk", 1600)
+  sessions:Reprice(usual, 9000)
+  local again = Sessions.Open(db)
+  H.eq({ Session.Haul(again:Saved()[1]), again:Saved()[1].repricedAt }, { 268, 9000 })
+end)

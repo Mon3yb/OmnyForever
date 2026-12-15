@@ -109,8 +109,8 @@ end
 
 -- The entry of item `id` valued at price source `source` (nil: the one
 -- waiting for its prices), nil when there is none.
-local function entry(s, id, source)
-  for _, e in ipairs(s.items) do
+local function entry(items, id, source)
+  for _, e in ipairs(items) do
     if e.id == id and e.source == source then return e end
   end
 end
@@ -118,7 +118,7 @@ end
 -- Adds `count` of an item, worth `value` at price source `source` (both nil:
 -- its prices are not known yet), to its entry or as a new one.
 local function hold(s, id, link, count, value, source)
-  local e = entry(s, id, source)
+  local e = entry(s.items, id, source)
   if not e then
     s.items[#s.items + 1] = { id = id, link = link, count = count, value = value, source = source }
     return
@@ -145,14 +145,14 @@ end
 -- without a value gets its Item Value, whatever the Session's state (the
 -- item was looted while it ran). Returns whether anything waited for it.
 function Session.Value(s, id, prices)
-  local waiting = prices and entry(s, id, nil)
+  local waiting = prices and entry(s.items, id, nil)
   if not waiting then return false end
   -- Its line of the Loot Burst too, with the Item Value of the line's count.
   for _, line in ipairs(type(s.recent) == "table" and s.recent or {}) do
     if line.id == id and line.value == nil then line.value = ItemValue.Of(prices, line.count) end
   end
   local value, source = ItemValue.Of(prices, waiting.count)
-  local valued = entry(s, id, source)
+  local valued = entry(s.items, id, source)
   if not valued then
     waiting.value, waiting.source = value, source -- in place: the list keeps the order first looted
     return true
@@ -162,6 +162,30 @@ function Session.Value(s, id, prices)
     if e == waiting then table.remove(s.items, i); break end
   end
   return true
+end
+
+-- Values the Session's items again at the prices known now: `pricesOf(id)`
+-- gives an item's prices (Core/ItemValue.lua), nil while the client does
+-- not know it. Each item it knows gets the Item Value of its count and the
+-- price source that gives; one it does not know keeps what it had. An item
+-- held at both price sources that now has one is held once, where it was
+-- first looted. The money stays. `now`: noted as `repricedAt`. Returns
+-- { before, after (the Haul in copper), kept (how many entries kept what
+-- they had) }.
+function Session.Reprice(s, pricesOf, now)
+  local before, kept, items = Session.Haul(s), 0, {}
+  for _, e in ipairs(s.items) do
+    local prices = pricesOf(e.id)
+    if prices then e.value, e.source = ItemValue.Of(prices, e.count) else kept = kept + 1 end
+    local same = e.source and entry(items, e.id, e.source)
+    if same then
+      same.count, same.value = same.count + e.count, same.value + e.value
+    else
+      items[#items + 1] = e
+    end
+  end
+  s.items, s.repricedAt = items, now
+  return { before = before, after = Session.Haul(s), kept = kept }
 end
 
 -- The IDs of the items held without a value, as { [id] = true }.

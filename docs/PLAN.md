@@ -108,3 +108,13 @@ New Module `OmnyForever_DustBuster`: for every green, blue and epic armor and we
   9. **Unverified facts** to note in the spec: `C_SkillInfo.GetSkillLineInfoByID(333).rank` gives the skill (and whether it is readable at login: `/dust debug` "skill reads"); the Required Skill (a "skill too low" error on an item the tooltip offers); `isLocked` names the disenchanted item; `GetLootSlotInfo`'s third result is the count; where "bound" comes from in a bag tooltip and in an equipped item's tooltip (`/dust debug` "last tooltip = ..., bound = ... (item GUID / bag slot / Soulbound line / bind type)").
   10. **Bound items** (0.6.0, ticket 06): on the Enchanter (skill 63) a soulbound green from ilvl 31 up shows the Disenchant Value, the vendor price and "bound: needs skill 75 (you have 63)"; on the character without enchanting a soulbound green shows "DustBuster: Vendor" with its price and the Badge "V". After each hover `/dust debug` "last tooltip" names the bound source and the Verdict; "item info not loaded" there means the client had not loaded the item yet (hover again).
 
+# GoldDigger (grilled 2026-12-09)
+
+Module `OmnyForever_GoldDigger`: a farming Session's Haul and Rate, and the Ledger of the account's gold. Spec: [.scratch/golddigger/spec.md](../.scratch/golddigger/spec.md), tickets in [.scratch/golddigger/issues/](../.scratch/golddigger/issues/), Module details: [GoldDigger SPEC](../OmnyForever_GoldDigger/docs/SPEC.md), terms: [GLOSSARY](../OmnyForever_GoldDigger/GLOSSARY.md).
+
+## 11 Lone Listings and Reprice – built 2026-12-15 (0.11.0, tests green, **not yet verified in game**)
+- Cause of a Scroll of Spirit III worth ~30g: Auctionator's last price was one scroll listed at 39g (days before: 1s 34c, 2s 19c). Such a Lone Listing is no longer taken as the auction price; saved Sessions can be repriced at today's prices (all, or one). Details: [ticket 11](../.scratch/golddigger/issues/11-reprice.md).
+- In-game check (after `install.ps1`; `/reload` is enough, no file added):
+  1. `/gd debug` after looting an item with a Lone Listing names it in the prices line; `/dump Auctionator.Database:GetPriceHistory("4424")` gives days with `minSeen` and `available` on Forever.
+  2. `Reprice all` at the right of the Saved Sessions heading (hidden without saved Sessions), nothing overlapping; it asks first; Cancel changes nothing; Reprice drops the Spirit scroll's Session by about 30g, chat says before -> after, rows / Best / total / order follow.
+  3. An opened Session's own `Reprice` (legend line, right) reprices only that one, without asking; the row tooltip ends with `Repriced <date>`; `/reload` keeps the values; `/gd reprice` works too.

@@ -28,7 +28,7 @@ A **Ledger** that records each character's gold per day and shows the account's 
 8. As a player, I want every looted item (from enemies, chests, herbs, ore, skinning) counted with its Item Value.
 9. As a player, I want an item valued at its auction house price when it can be traded and Auctionator knows a price, otherwise at its vendor price, and never below its vendor price.
 10. As a player without Auctionator, I want everything valued at the vendor price, so that the Module works without it.
-11. As a player, I want an item's value fixed when I loot it, so that a finished Session's Haul does not change later.
+11. As a player, I want an item's value fixed when I loot it, so that a finished Session's Haul does not change later. (Changed 2026-12-15, ticket 11: unless I reprice it at today's prices.)
 12. As a player, I want vendor sales, auctions, mail, trades, quest rewards and repairs left out of the Haul, so that nothing is counted twice.
 13. As a player, I want a running Session to survive a `/reload`.
 14. As a player, I want a Session to pause when I log out or disconnect and to be there, paused, when that character logs in again.

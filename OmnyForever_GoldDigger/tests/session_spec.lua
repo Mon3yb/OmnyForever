@@ -386,3 +386,69 @@ H.test("a stopped Session no longer keeps its Loot Burst", function()
   Session.Stop(s, 1100)
   H.eq({ s.recent, s.recentAt, Session.Recent(s) }, { nil, nil, {} })
 end)
+
+-- Repricing: a saved Session's items valued again at the prices known now
+-- (an Item Value fixed when looted can be wrong, as a lone auction listing
+-- far above the market).
+io.write("Session.Reprice\n")
+
+local SPIRIT, CLOTH = 4424, 4338
+
+-- A stopped Session (started at 1000, ran an hour) with 3 copper of money
+-- and the given items looted at the given prices.
+local function stoppedWith(loot)
+  local s = started(1000)
+  Session.AddMoney(s, 300)
+  for _, l in ipairs(loot) do Session.AddItem(s, { id = l.id, link = "[" .. l.id .. "]", count = l.count }, l.prices) end
+  Session.Stop(s, 4600)
+  return s
+end
+
+H.test("repricing values every item again at the prices known now; the Haul and Rate follow", function()
+  local s = stoppedWith({
+    { id = SPIRIT, count = 1, prices = { vendor = 100, auction = 390000, bind = 0 } },
+    { id = CLOTH, count = 10, prices = { vendor = 25, auction = 500, bind = 0 } },
+  })
+  H.eq(Session.Haul(s), 300 + 390000 + 5000)
+  local now = { [SPIRIT] = { vendor = 100, auction = 134, bind = 0 }, [CLOTH] = { vendor = 25, auction = 520, bind = 0 } }
+  local result = Session.Reprice(s, function(id) return now[id] end, 9000)
+  H.eq(Session.ItemRows(s), {
+    { id = CLOTH, link = "[4338]", count = 10, value = 5200, source = "auction" },
+    { id = SPIRIT, link = "[4424]", count = 1, value = 134, source = "auction" },
+  })
+  H.eq({ Session.Haul(s), Session.Rate(s, 99999) }, { 300 + 134 + 5200, 300 + 134 + 5200 })
+  H.eq(result, { before = 300 + 390000 + 5000, after = 300 + 134 + 5200, kept = 0 })
+  H.eq(s.repricedAt, 9000)
+end)
+
+H.test("an item the client does not know now keeps its value and price source", function()
+  local s = stoppedWith({
+    { id = SPIRIT, count = 1, prices = { vendor = 100, auction = 390000, bind = 0 } },
+    { id = CLOTH, count = 10, prices = { vendor = 25, auction = 500, bind = 0 } },
+  })
+  local result = Session.Reprice(s, function(id) return id == CLOTH and { vendor = 25, bind = 0 } or nil end, 9000)
+  H.eq(Session.ItemRows(s), {
+    { id = SPIRIT, link = "[4424]", count = 1, value = 390000, source = "auction" },
+    { id = CLOTH, link = "[4338]", count = 10, value = 250, source = "vendor" },
+  })
+  H.eq(result.kept, 1)
+end)
+
+H.test("an item held at both price sources that now has one is held once, where it was first looted", function()
+  local s = stoppedWith({
+    { id = SPIRIT, count = 1, prices = { vendor = 100, bind = 0 } },
+    { id = CLOTH, count = 10, prices = { vendor = 25, auction = 500, bind = 0 } },
+    { id = SPIRIT, count = 2, prices = { vendor = 100, auction = 390000, bind = 0 } },
+  })
+  Session.Reprice(s, function() return { vendor = 100, auction = 200, bind = 0 } end, 9000)
+  H.eq(s.items, {
+    { id = SPIRIT, link = "[4424]", count = 3, value = 600, source = "auction" },
+    { id = CLOTH, link = "[4338]", count = 10, value = 2000, source = "auction" },
+  })
+end)
+
+H.test("an item still waiting for its prices is valued when the client knows it now", function()
+  local s = stoppedWith({ { id = SPIRIT, count = 2 } })
+  local result = Session.Reprice(s, function() return { vendor = 100, auction = 134, bind = 0 } end, 9000)
+  H.eq({ s.items[1].value, s.items[1].source, result.kept }, { 268, "auction", 0 })
+end)

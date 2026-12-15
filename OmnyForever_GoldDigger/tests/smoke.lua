@@ -294,6 +294,7 @@ local function hubButton(text)
     if w.kind == "Button" and w.label and w.label.text == text and w:IsVisible() and isInside(w, hub) then return w end
   end
 end
+check(not hubButton("Reprice all"), "no Reprice all while no Session is saved")
 -- The Session card of the open tab; the first part of a texture's or a text's colour.
 local function theCard()
   for _, w in ipairs(widgets) do
@@ -1005,14 +1006,14 @@ check(confirm:IsVisible() and has(hubTexts(), "Delete this saved Session?") and 
 confirm.cancel:Click()
 check(not confirm:IsVisible() and #GoldDiggerDB.saved == 4 and #listRows("date") == 3, "Cancel deletes nothing")
 sessionRows[1].delete:Click()
-confirm.delete:Click()
+confirm.ok:Click()
 check(not confirm:IsVisible() and #GoldDiggerDB.saved == 3 and #listRows("date") == 2 and has(hubTexts(), "3 \194\183 total 10g 29s 64c")
   and GoldDiggerDB.saved[1].zone == "Felwood" and #GoldDiggerDB.saved[2].items == 9 and GoldDiggerDB.saved[3].character == "Hunty Bonk",
   "Delete deletes that Session and no other")
 check(#listRows("count") == 9, "the open Session stays open")
 list.scripts.OnMouseWheel(list, 1)
 listRows("date")[1].delete:Click()
-confirm.delete:Click()
+confirm.ok:Click()
 check(#GoldDiggerDB.saved == 2 and #listRows("date") == 2 and #listRows("count") == 0 and not has(hubTexts(), "scroll for more"),
   "deleting the open Session takes its items from the list")
 reload()
@@ -1022,6 +1023,105 @@ sessionRows = listRows("date")
 check(#sessionRows == 2 and sessionRows[1].zone.text == "Tanaris" and rowText(sessionRows[2]):find("| Best | Felwood |", 1, true) ~= nil
   and #listRows("count") == 0, "after a /reload the list shows what is left, closed")
 _G.C_Item = nil
+
+-- Repricing: Auctionator's last price can be a lone listing far above the
+-- market (a Scroll of Spirit III at 39g after days at 1s 34c to 2s 19c);
+-- saved Sessions are valued again at today's prices, all of them or one.
+-- Auctionator's price history (Auctionator.Database:GetPriceHistory, not its
+-- stable API) gives each day's lowest price as minSeen, newest first.
+local SPIRIT, UNKNOWN = 4424, 20999
+ITEMS[SPIRIT] = { name = "Scroll of Spirit III", quality = 1, sellPrice = 100 }
+local AH = { [SPIRIT] = 390000, [14047] = 1500 }
+-- Per day, newest first: its lowest price and how many were listed.
+local HISTORY = { [tostring(SPIRIT)] = { { 390000, 1 }, { 134, 184 }, { 219, 324 } }, ["14047"] = { { 1500, 40 }, { 1400, 35 } } }
+local historyThere = false
+_G.Auctionator = {
+  API = { v1 = { GetAuctionPriceByItemID = function(_, itemID) return AH[itemID] end } },
+  Database = { GetPriceHistory = function(self, dbKey)
+    if not historyThere then error("no database yet") end
+    if type(dbKey) ~= "string" then error("dbKey must be a string") end
+    local days = {}
+    for i, d in ipairs(HISTORY[dbKey] or {}) do days[i] = { rawDay = 2537 - i, minSeen = d[1], maxSeen = d[1], available = d[2] } end
+    return self == Auctionator.Database and days or {}
+  end },
+}
+-- Without the history the lone listing counts as it is (as up to 0.10.1).
+gd("start")
+lootItem(SPIRIT, 2)
+check(held(current(), SPIRIT).value == 780000 and held(current(), SPIRIT).source == "auction",
+  "without Auctionator's price history its last price is used as it is")
+gd("stop")
+historyThere = true
+gd("start")
+lootItem(SPIRIT, 2)
+check(held(current(), SPIRIT).value == 268 and held(current(), SPIRIT).source == "auction"
+  and has(gd("debug"), "auction 1s 34c (Auctionator's last 39g is a lone listing far above the usual price), price source auction"),
+  "with it, a lone listing far above the usual price of the last days is valued at the usual price; /gd debug says so")
+gd("stop")
+
+-- Two saved Sessions as an older GoldDigger valued them.
+leave()
+GoldDiggerDB.saved = {
+  { state = "stopped", character = "Omny Bonk", zone = "Zul'Farrak", startedAt = wallClock - 7200, stoppedAt = wallClock - 3600,
+    banked = 3600, money = 500, items = {
+      { id = SPIRIT, link = itemLink(SPIRIT), count = 2, value = 780000, source = "auction" },
+      { id = 14047, link = itemLink(14047), count = 3, value = 1200, source = "vendor" } } },
+  { state = "stopped", character = "Omny Bonk", zone = "Tanaris", startedAt = wallClock - 3000, stoppedAt = wallClock - 1200,
+    banked = 1800, money = 0, items = {
+      { id = 14047, link = itemLink(14047), count = 5, value = 7500, source = "auction" },
+      { id = UNKNOWN, link = itemLink(UNKNOWN, "Fremdes Ding"), count = 1, value = 300, source = "vendor" } } },
+}
+enter(false)
+gd("")
+hub = OmnyForeverHub
+local zulFarrak, tanaris = GoldDiggerDB.saved[1], GoldDiggerDB.saved[2]
+check(hubButton("Reprice all") and has(hubTexts(), "2 \194\183 total 78g 95s"), "the heading has Reprice all beside the total")
+for _, w in ipairs(widgets) do if rawget(w, "confirm") and isInside(w, hub) then confirm = w.confirm end end
+hubButton("Reprice all"):Click()
+check(confirm:IsVisible() and has(hubTexts(), "Reprice all saved Sessions?")
+  and plain(confirm.note.text) == "2 Sessions, Haul 78g 95s. Every item is valued again at today's Auctionator and vendor prices; the old values are replaced."
+  and confirm.ok.label.text == "Reprice", "Reprice all asks first, naming how many Sessions and their Haul")
+confirm.cancel:Click()
+check(not confirm:IsVisible() and zulFarrak.items[1].value == 780000, "Cancel reprices nothing")
+hubButton("Reprice all"):Click()
+chat = {}
+confirm.ok:Click()
+check(not confirm:IsVisible() and zulFarrak.items[1].value == 268 and zulFarrak.items[2].value == 4500
+  and zulFarrak.items[2].source == "auction" and tanaris.items[1].value == 7500 and tanaris.items[2].value == 300,
+  "Reprice values every item of every saved Session at today's prices; an item the client does not know keeps its value")
+check(has(chat, "Repriced 2 Sessions at today's prices: Haul 78g 95s -> 1g 30s 68c. 1 item the client does not know yet kept its old value.")
+  and has(hubTexts(), "2 \194\183 total 1g 30s 68c"), "chat and the heading tell the Haul before and after")
+local repricedRows = listRows("date")
+check(rowText(repricedRows[2]):find("Zul'Farrak | .- | 1:00:00 | 52s 68c | 52s 68c", 1) ~= nil,
+  "the row's Haul and Rate follow")
+check(rowText(repricedRows[1]):find("| Best | Tanaris |", 1, true) ~= nil, "and so does the best Session")
+ITEMS[UNKNOWN] = { name = "Fremdes Ding", quality = 1, sellPrice = 50 }
+chat = {}
+runTimers()
+check(tanaris.items[2].value == 50 and has(chat, "Repriced 2 Sessions at today's prices: Haul 1g 30s 68c -> 1g 28s 18c."),
+  "2 seconds later the items the client knows by then are repriced too")
+repricedRows[2].scripts.OnEnter(repricedRows[2])
+check(tooltip.lines[#tooltip.lines] == "Repriced " .. dateOf(wallClock), "the row's tooltip says when it was repriced")
+
+-- One Session alone: the Reprice of the opened one.
+AH[14047] = 2000
+HISTORY["14047"] = { { 2000, 30 }, { 1500, 40 }, { 1400, 35 } }
+repricedRows[2]:Click()
+local split = listRows("haulSplit")[1]
+check(split and split.reprice:IsVisible() and split.reprice.label.text == "Reprice", "an opened Session has its own Reprice")
+chat = {}
+split.reprice:Click()
+check(zulFarrak.items[2].value == 6000 and tanaris.items[1].value == 7500
+  and has(chat, "Repriced 1 Session at today's prices: Haul 52s 68c -> 67s 68c."),
+  "it reprices that Session and no other, without asking")
+check(rowText(listRows("count")[1]) == "[Runenstoff] | x3 | AH | 60s", "its item rows show the new values")
+reload()
+check(GoldDiggerDB.saved[1].items[2].value == 6000 and GoldDiggerDB.saved[1].repricedAt == wallClock,
+  "the new values are kept across a /reload")
+chat = {}
+check(has(gd("reprice"), "Repriced 2 Sessions at today's prices: Haul 1g 43s 18c -> 1g 68s 18c."),
+  "/gd reprice reprices every saved Session too")
+_G.Auctionator = nil
 
 -- A client that gives no name, and broken saved variables.
 leave()
