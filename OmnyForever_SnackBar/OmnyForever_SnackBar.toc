@@ -12,6 +12,7 @@
 Core\Conditions.lua
 Core\Snacks.lua
 Core\Common.lua
+Core\Presets.lua
 Core\Buffs.lua
 Core\Overlap.lua
 Core\Format.lua

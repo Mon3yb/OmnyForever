@@ -261,6 +261,34 @@ function Store:NewSetup(name, from)
   return 1
 end
 
+-- A new Setup on top of the priority named `title` ("Fury Raid", then
+-- "Fury Raid 2" when taken) holding `ids` (at most MAX, each once), with the
+-- Default's Layout and no Conditions. Returns its index (1), or nil when there
+-- are MAX_SETUPS already.
+function Store:NewSetupWith(name, title, ids)
+  local c = character(self, name, true)
+  if not c or #c.setups >= Snacks.MAX_SETUPS or type(title) ~= "string" then return nil end
+  title = title:sub(1, Snacks.NAME_MAX)
+  local final, n = title, 2
+  while nameTaken(c, final) do
+    local suffix = " " .. n
+    final = title:sub(1, Snacks.NAME_MAX - #suffix) .. suffix
+    n = n + 1
+  end
+  local snacks, seen = {}, {}
+  for _, id in ipairs(ids or {}) do
+    id = tonumber(id)
+    if id and id > 0 and not seen[id] and #snacks < Snacks.MAX then
+      seen[id] = true
+      snacks[#snacks + 1] = id
+    end
+  end
+  local default = c.setups[#c.setups] or {}
+  table.insert(c.setups, 1, { name = final, snacks = snacks, conditions = {}, layout = default.layout,
+    orientation = default.orientation })
+  return 1
+end
+
 -- Renames Setup i: false for an empty, too long or taken name.
 function Store:RenameSetup(name, i, text)
   local s, c = setup(self, name, i)

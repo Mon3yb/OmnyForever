@@ -141,7 +141,9 @@ end
 function App.Overlap(itemID)
   if not ns.Overlap.KindOf(itemID) then return nil end
   groupClasses = groupClasses or Game.GroupClasses()
-  return ns.Overlap.Check(itemID, lastAuras, overlapNames(), groupClasses)
+  local itemSpells = {}
+  for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
+  return ns.Overlap.Check(itemID, lastAuras, overlapNames(), groupClasses, itemSpells)
 end
 
 -- What the Bar shows for each Snack (Core/View.lua).
@@ -324,6 +326,24 @@ function App.NewSetup(from)
   return i
 end
 
+-- A new Setup from a Preset (Core/Presets.lua): kind "raid" or "dungeon".
+-- Returns its index, or nil.
+function App.ApplyPreset(preset, kind)
+  if not App.store or not preset then return nil end
+  local ids, title = ns.Presets.Items(preset, kind)
+  if not ids then return nil end
+  local i = App.store:NewSetupWith(character(), title, ids)
+  if not i then App.Print("At most " .. Snacks.MAX_SETUPS .. " Setups.") return nil end
+  local s = App.store:Setups(character())[i]
+  App.Print("New Setup '" .. s.name .. "' from the " .. (ns.Presets.CLASS_NAMES[preset.class] or preset.class) .. " "
+    .. preset.spec .. " Preset (" .. ns.Presets.SOURCE .. "). Give it Conditions or Pin it to show it.")
+  changed()
+  return i
+end
+
+-- The player's class file name ("SHAMAN"), or nil.
+function App.PlayerClass() return Game.PlayerClass() end
+
 function App.RenameSetup(i, text)
   if not App.store then return false end
   if not App.store:RenameSetup(character(), i, text) then
@@ -444,7 +464,7 @@ end
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -469,6 +489,27 @@ SlashCmdList.SNACKBAR = function(msg)
       for _, s in ipairs(App.Setups()) do if s.name:lower() == rest:lower() then found = s.name end end
       if found and App.Pin(found) then App.Print("Showing " .. found .. " until /snack use auto.")
       else App.Print("No Setup named '" .. rest .. "'.") end
+    end
+  elseif cmd == "preset" then
+    -- /snack preset <class> <spec> [dungeon]
+    local words = {}
+    for w in rest:gmatch("%S+") do words[#words + 1] = w end
+    local kind = "raid"
+    if words[#words] and (words[#words]:lower() == "dungeon" or words[#words]:lower() == "raid") then
+      kind = table.remove(words):lower()
+    end
+    local class = table.remove(words, 1)
+    local preset = class and ns.Presets.Find(class, table.concat(words, " "))
+    if not preset then
+      local names = {}
+      for _, p in ipairs(ns.Presets.LIST) do names[#names + 1] = p.class:lower() .. " " .. p.spec:lower() end
+      App.Print("/snack preset <class> <spec> [dungeon], e.g. /snack preset shaman enhancement. Presets: "
+        .. table.concat(names, ", "))
+    elseif not ns.Presets.Items(preset, kind) then
+      App.Print("The " .. preset.spec .. " Preset has no " .. kind .. " list.")
+    else
+      local i = App.ApplyPreset(preset, kind)
+      if i and ns.Tab.Select then ns.Tab.Select(i) end
     end
   elseif cmd == "debug" then debugDump()
   else App.Print(HELP) end

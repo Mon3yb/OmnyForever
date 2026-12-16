@@ -20,17 +20,45 @@ Overlap.KINDS = {
   },
   {
     key = "intellect", label = "Intellect",
-    snacks = { 955, 2290, 4419, 10308 }, -- Scroll of Intellect I-IV
+    snacks = { 955, 2290, 4419, 10308, 9179 }, -- Scroll of Intellect I-IV, Elixir of Greater Intellect
     buffs = { 1459, 23028 }, -- Arcane Intellect, Arcane Brilliance
     classes = { MAGE = "Arcane Intellect" },
   },
   {
     key = "spirit", label = "Spirit",
-    snacks = { 1181, 1712, 4424, 10306 }, -- Scroll of Spirit I-IV
+    snacks = { 1181, 1712, 4424, 10306, 13447 }, -- Scroll of Spirit I-IV, Elixir of the Sages
     buffs = { 14752, 27681 }, -- Divine Spirit, Prayer of Spirit
     -- Divine Spirit is a Discipline talent: not every Priest has it.
     classes = { PRIEST = "Divine Spirit (if they have the talent)" },
   },
+}
+
+-- Snacks that don't stack with each other (Icy Veins' Forever consumables
+-- guides, Dec 2026): while one's Buff is on you, the others are Covered.
+Overlap.GROUPS = {
+  { label = "2% crit elixir", items = {
+    13452, -- Elixir of the Mongoose
+    250351, -- Elixir of the Grizzly
+    250338, -- Elixir of Sages
+    250348, -- Elixir of the Whale
+    250337, -- Elixir of the Owl
+  } },
+  { label = "Strength", items = {
+    12451, -- Juju Power (replaces the Grizzly's Strength)
+    250351, -- Elixir of the Grizzly
+    9206, -- Elixir of Giants
+    4426, 10310, -- Scroll of Strength III, IV (no stacking with elixirs)
+  } },
+  { label = "Agility", items = {
+    13452, -- Elixir of the Mongoose
+    9187, -- Elixir of Greater Agility
+    4425, 10309, -- Scroll of Agility III, IV
+  } },
+  { label = "attack power", items = {
+    12460, -- Juju Might
+    12820, -- Winterfall Firewater
+    246948, -- Distilled Firewater
+  } },
 }
 
 local CLASS_NAMES = { PRIEST = "Priest", MAGE = "Mage" }
@@ -40,8 +68,24 @@ for _, kind in ipairs(Overlap.KINDS) do
   for _, id in ipairs(kind.snacks) do byItem[id] = kind end
 end
 
--- The Kind of a Snack, or nil.
-function Overlap.KindOf(itemID) return byItem[itemID] end
+local groupsOf = {}
+for _, group in ipairs(Overlap.GROUPS) do
+  for _, id in ipairs(group.items) do
+    groupsOf[id] = groupsOf[id] or {}
+    table.insert(groupsOf[id], group)
+  end
+end
+
+-- Whether a Snack can be replaced by anything (a class Buff or another Snack).
+function Overlap.KindOf(itemID) return byItem[itemID] or (groupsOf[itemID] and groupsOf[itemID][1]) end
+
+-- Every item of the GROUPS (whose use spells the caller looks up).
+function Overlap.GroupItems()
+  local list = {}
+  for id in pairs(groupsOf) do list[#list + 1] = id end
+  table.sort(list)
+  return list
+end
 
 -- Whether aura is one of kind's class Buffs. names = { [spellID] = the
 -- client's name of that spell } (any rank's Aura has its name).
@@ -60,11 +104,23 @@ end
 --   but a class that casts it is in the group (self: you are that class).
 -- auras = the player's Auras (last readable list, may be nil), names = as
 -- above, classes = { [CLASS] = "player" | "group" } of you and your group.
-function Overlap.Check(itemID, auras, names, classes)
+-- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
+-- Buff of another Snack of a group is on you when an Aura has its spell ID.
+function Overlap.Check(itemID, auras, names, classes, itemSpells)
+  for _, group in ipairs(groupsOf[itemID] or {}) do
+    for _, other in ipairs(group.items) do
+      local spell = other ~= itemID and itemSpells and itemSpells[other]
+      if spell then
+        for _, a in ipairs(auras or {}) do
+          if a.spellId == spell then return { covered = true, by = a.name or group.label } end
+        end
+      end
+    end
+  end
   local kind = byItem[itemID]
   if not kind then return nil end
   for _, a in ipairs(auras or {}) do
-    if isBuff(kind, a, names) then return { covered = true, by = a.name or kind.label } end
+    if isBuff(kind, a, names) then return { covered = true, byClass = true, by = a.name or kind.label } end
   end
   local best
   for class, buff in pairs(kind.classes) do

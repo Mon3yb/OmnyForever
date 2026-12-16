@@ -142,7 +142,7 @@ local function createSettings()
       note = "Two bars: the counts at the bottom, the times of the Buffs on top of them." },
   })
   choice(66, "Direction", "orientation", {
-    { label = "Across", value = "horizontal" }, { label = "Down", value = "vertical" },
+    { label = "Horizontal", value = "horizontal" }, { label = "Vertical", value = "vertical" },
   })
   stepper(100, "Icon size", "size")
   stepper(126, "Spacing", "gap")
@@ -157,8 +157,9 @@ local function createSettings()
   switch(364, "Highlight missing Buffs", "highlightMissing",
     "A Snack whose Buff is not running is marked red (only Snacks SnackBar has seen give a Buff).")
   switch(388, "Show what doesn't stack", "showOverlap",
-    "Scrolls don't stack with the class Buff of their stat. A scroll is marked \"class\" (grey) while such a Buff"
-      .. " is on you, and \"ask\" (blue) when a class that casts it is in your group or you are one.")
+    "Scrolls and some elixirs don't stack with the class Buff of their stat, nor with each other (one crit"
+      .. " elixir, Juju Power over Grizzly...). Marked \"class\" or \"other\" (grey) while such a Buff is on you,"
+      .. " and \"ask\" (blue) when a class that casts it is in your group or you are one.")
   local reset = Style.Button(column, "Reset position", 110, 20, function() ns.Bar.ResetPosition() end)
   reset:SetPoint("TOPLEFT", PAD + 4, -416)
   local hint = Style.Text(column, "GameFontDisableSmall", C.faint)
@@ -388,6 +389,36 @@ local function select(i)
   selected = i
   Tab.Refresh()
 end
+Tab.Select = select
+
+-- Presets: a menu of class > spec > Raid / Dungeon (MenuUtil); picking one
+-- starts a new Setup with that list. Without MenuUtil, /snack preset says how.
+local function presetMenu(owner)
+  local Presets = ns.Presets
+  local function apply(p, kind)
+    local i = ns.App.ApplyPreset(p, kind)
+    if i then select(i) end
+  end
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then
+    ns.App.Print("/snack preset <class> <spec> [dungeon], e.g. /snack preset shaman enhancement")
+    return
+  end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle("New Setup from a Preset")
+    for _, class in ipairs(Presets.Classes(ns.App.PlayerClass())) do
+      local classMenu = root:CreateButton(Presets.CLASS_NAMES[class])
+      for _, p in ipairs(Presets.ForClass(class)) do
+        if p.dungeon then
+          local specMenu = classMenu:CreateButton(p.spec)
+          specMenu:CreateButton("Raid", function() apply(p, "raid") end)
+          specMenu:CreateButton("Dungeon (cheap)", function() apply(p, "dungeon") end)
+        else
+          classMenu:CreateButton(p.spec, function() apply(p, "raid") end)
+        end
+      end
+    end
+  end)
+end
 
 local function createSetup()
   heading("SETUP", RIGHT_X + 4, PAD + 4)
@@ -459,7 +490,7 @@ local function createSetup()
 
   setupState = Style.Text(page, "GameFontHighlightSmall", C.dim)
   setupState:SetPoint("TOPLEFT", RIGHT_X + 4, -PAD - 30)
-  setupState:SetWidth(RIGHT_W - 190)
+  setupState:SetWidth(RIGHT_W - 230)
   setupState:SetJustifyH("LEFT")
   setupState:SetWordWrap(false)
   local conditions = Style.Button(page, "Conditions", 80, 20, function()
@@ -469,11 +500,16 @@ local function createSetup()
   conditions:SetPoint("TOPRIGHT", -PAD, -PAD - 26)
   tooltip(conditions, "When this Setup shows", "Instance type, group, resting, equipment set, place.")
   setupButtons.conditions = conditions
-  local pin = Style.Button(page, "Pin", 80, 20, function()
+  local pin = Style.Button(page, "Pin", 50, 20, function()
     local s = setups()[Tab.Selected()]
     if ns.App.Pinned() == s.name then ns.App.Pin(nil) else ns.App.Pin(s.name) end
   end)
   pin:SetPoint("RIGHT", conditions, "LEFT", -4, 0)
+  local presets = Style.Button(page, "Presets", 64, 20, function(self) presetMenu(self) end)
+  presets:SetPoint("RIGHT", pin, "LEFT", -4, 0)
+  tooltip(presets, "New Setup from a Preset", "Optional: a ready list of consumables per class and spec, from "
+    .. ns.Presets.SOURCE .. ". It starts a new Setup you can trim; give it Conditions or Pin it to show it.")
+  setupButtons.presets = presets
   tooltip(pin, "Pin / Unpin", "A pinned Setup shows whatever its Conditions say, until unpinned (/snack use auto).")
   setupButtons.pin = pin
   local rule = Style.Rect(page, C.line, "BORDER")

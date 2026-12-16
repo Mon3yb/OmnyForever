@@ -236,6 +236,12 @@ function Game.SpellName(spellID)
   return ok and plain(name, "string") or nil
 end
 
+-- The player's class file name ("SHAMAN"), or nil.
+function Game.PlayerClass()
+  local ok, _, class = call({ "UnitClass" }, "player")
+  return ok and plain(class, "string") or nil
+end
+
 -- The classes of you and your group: { [CLASS] = "player" | "group" } (a
 -- class you have yourself stays "player"). Unreadable units are skipped.
 function Game.GroupClasses()

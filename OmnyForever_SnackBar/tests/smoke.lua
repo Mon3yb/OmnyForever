@@ -428,7 +428,7 @@ local ip, tp = barButton(1).point, barButton(1).timer.point
 check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
-click(buttons("Down")[1])
+click(buttons("Vertical")[1])
 check(setupOf().orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
@@ -663,6 +663,40 @@ check(SnackBarDB == saved and #snacks() == 7 and #SnackBarDB.characters["Omny Bo
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
 check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")
+
+-- Presets: the menu (MenuUtil) and /snack preset.
+do
+  local function node()
+    local n = { items = {} }
+    function n:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
+    function n:CreateButton(text, fn)
+      local child = node()
+      child.text, child.fn = text, fn
+      self.items[#self.items + 1] = child
+      return child
+    end
+    return n
+  end
+  local root
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  local before = #SnackBarDB.characters["Omny Bonk"].setups
+  SlashCmdList.SNACKBAR("")
+  click(buttons("Presets")[1])
+  check(root and root.items[1].title and root.items[2].text == "Warrior", "Presets opens a menu, your class first")
+  local shaman
+  for _, c in ipairs(root.items) do if c.text == "Shaman" then shaman = c end end
+  local enh
+  for _, sp in ipairs(shaman.items) do if sp.text == "Enhancement" then enh = sp end end
+  enh.items[2].fn() -- Dungeon (cheap)
+  local s = setupOf(1)
+  check(s.name == "Enhancement Dungeon" and #s.snacks == 5 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
+    and visibleText("Enhancement Dungeon"), "picking Shaman > Enhancement > Dungeon starts that Setup and shows it")
+  SlashCmdList.SNACKBAR("preset warrior fury")
+  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 6, "/snack preset warrior fury does the same")
+  SlashCmdList.SNACKBAR("preset mage frost dungeon")
+  check(chatHas("has no dungeon list"), "a Preset without a dungeon list says so")
+  _G.MenuUtil = nil
+end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
 

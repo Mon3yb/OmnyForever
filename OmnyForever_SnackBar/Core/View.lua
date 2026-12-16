@@ -43,6 +43,7 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
   -- learned) whose Buff is not running.
   if settings.showOverlap ~= false and overlap and not cell.active then
     cell.covered = overlap.covered == true
+    cell.coveredByClass = cell.covered and overlap.byClass == true
     cell.ask = not cell.covered and overlap.ask ~= nil
   end
   cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active
@@ -65,7 +66,8 @@ end
 -- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
 function View.Line(cell, timer)
   local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
-  local buff = cell.covered and "a class Buff replaces it" or "no Buff"
+  local buff = cell.covered and (cell.coveredByClass and "a class Buff replaces it" or "another Snack's Buff replaces it")
+    or "no Buff"
   if cell.eating then buff = cell.timeText .. " s more for the Buff"
   elseif timer and timer.permanent then buff = "Buff on"
   elseif timer then buff = (timer.estimated and "about " or "") .. Format.LongTime(timer.remaining) .. " left" end

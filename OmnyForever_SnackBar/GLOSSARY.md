@@ -43,7 +43,10 @@ While the player eats a food whose **Learned Buff** is known, the seconds still 
 A **Snack** known to give a **Buff** (one was seen or learned) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
 
 **Covered**:
-A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
+A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Snacks that don't stack with each other (one 2% crit elixir, Juju Power over Grizzly, Strength and Agility scrolls with the elixirs of their stat, one attack power drink) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
+
+**Preset**:
+A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, Dec 2026), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
 
 **Estimate**:
 A **Buff**'s time while the client hides the player's Auras (in combat): the full time of that Buff seen before, counted from the moment the Snack's count dropped. Shown with "~". Replaced by the real time as soon as the Auras can be read.
@@ -54,7 +57,7 @@ The frame on screen that shows the **Snacks**. Movable while unlocked; a click o
 _Avoid_: Window, frame, tracker
 
 **Layout**:
-How the **Bar** shows its **Snacks**, across or down:
+How the **Bar** shows its **Snacks**, horizontal or vertical:
 - **One Bar**: one icon per Snack with its count and its Buff's time on the icon.
 - **Stacked**: two bars, the **Count Bar** (icons and counts) with the **Timer Bar** on top of it (one timer per Snack, lined up with its icon; down: the Timer Bar sits left of the icons).
 _Avoid_: Mode, style, split bar
