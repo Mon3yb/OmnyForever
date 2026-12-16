@@ -169,8 +169,8 @@ local function applyActions(equipped, actions)
   return final
 end
 
--- Every item each changed slot holds at some step of the actions (the adapter
--- may carry them out across several evaluations), and what each changed slot
+-- Every item each changed slot holds before or at some step of the actions
+-- (the adapter may carry them out across several evaluations), and what each changed slot
 -- holds at the end. Slots the actions do not change are left out: an item
 -- that merely sat there must not count as ours later (a Blizzard equipment
 -- set putting it back on would otherwise not be adopted, and be swapped off).
@@ -192,7 +192,11 @@ local function expectedSteps(equipped, actions)
       note(action.slot)
     end
   end
-  for slot in pairs(expected) do final[slot] = now[slot] or false end
+  for slot in pairs(expected) do
+    final[slot] = now[slot] or false
+    -- The item still there until the server confirms counts as in flight too.
+    if equipped[slot] then expected[slot][equipped[slot]] = true end
+  end
   return expected, final
 end
 

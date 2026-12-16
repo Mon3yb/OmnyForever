@@ -244,6 +244,23 @@ test("the state between a slot exchange and the following equip is not adopted",
   eq(r2.actions, { { kind = "equip", slot = 14, itemID = B } })
 end)
 
+test("an equip still in flight when a higher Situation starts is not taken for a Hand Override", function()
+  local engine = H.loadCore().Engine.new()
+  local assignments = { Mining = { [10] = GLOVES_MINING }, Fishing = { [10] = 3201 }, OpenWorld = { [10] = GLOVES } }
+  local mining = { gathering = { kind = "Mining", at = 100 } }
+  evaluate({ assignments = assignments, world = mining, equipped = { [10] = GLOVES },
+    bags = { [GLOVES_MINING] = true }, now = 100 }, engine) -- issues the mining gloves
+  -- Looked at again before the server confirmed: the old gloves are still on.
+  evaluate({ assignments = assignments, world = mining, equipped = { [10] = GLOVES },
+    bags = { [GLOVES_MINING] = true }, now = 100.5 }, engine)
+  -- Fishing (higher) starts; then our mining gloves arrive.
+  local fishing = { fishingPole = true, gathering = mining.gathering }
+  local r = evaluate({ assignments = assignments, world = fishing, equipped = { [10] = GLOVES_MINING },
+    bags = { [3201] = true, [GLOVES] = true }, now = 101 }, engine)
+  eq(r.handOverrides, {})
+  eq(r.actions, { { kind = "equip", slot = 10, itemID = 3201 } })
+end)
+
 print("Blizzard equipment sets")
 
 -- Two sets over Head, Hands and Trinket 1; Mounted puts the Carrot in Trinket 1.
