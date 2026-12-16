@@ -377,6 +377,12 @@ end
 
 -- The character is Away or back as the client says now: while Away the
 -- Session's clock stands.
+-- Whether going Away and coming back is said in chat (on unless turned
+-- off: GoldDiggerDB.awayChat false; /gd away on | off).
+function App.AwayChat()
+  return not (type(GoldDiggerDB) == "table" and GoldDiggerDB.awayChat == false)
+end
+
 local function syncAway()
   if not sessions then return end
   local away = ns.Game.IsAway()
@@ -384,7 +390,13 @@ local function syncAway()
   local now = ns.Game.Now()
   local changed
   if away then changed = sessions:Away(character, now) else changed = sessions:Back(character, now) end
-  if changed then refresh() end
+  if not changed then return end
+  if App.AwayChat() then
+    local s = App.Session()
+    App.Print(away and "Away: clock paused." or string.format("Back: clock resumed (Away %s in this Session).",
+      ns.Format.Duration(s and ns.Session.AwayTime(s, now) or 0)))
+  end
+  refresh()
 end
 
 local frame = CreateFrame("Frame")
@@ -568,13 +580,23 @@ local function autoCommand(arg)
   else App.SetAuto() end
 end
 
-local COMMANDS = { auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
+-- /gd away [on | off]: whether Away and back are said in chat (switched without an argument).
+local function awayCommand(arg)
+  if type(GoldDiggerDB) ~= "table" then return end
+  local on
+  if arg == "on" then on = true elseif arg == "off" then on = false else on = not App.AwayChat() end
+  GoldDiggerDB.awayChat = on
+  App.Print(on and "Away chat on: going Away and coming back is said here while a Session runs."
+    or "Away chat off: the Session still stands while you are Away, without a line in chat.")
+end
+
+local COMMANDS = { away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
-  elseif COMMANDS[cmd] then COMMANDS[cmd](cmd == "auto" and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
+  elseif COMMANDS[cmd] then COMMANDS[cmd]((cmd == "auto" or cmd == "away") and arg or nil)
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
 end

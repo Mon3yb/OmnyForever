@@ -1040,9 +1040,27 @@ afk = false
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
 wallClock = wallClock + 40
 check(has(gd("debug"), "Away 1:40; PLAYER_FLAGS_CHANGED registered"), "/gd debug shows the Away time")
+chat = {}
+afk = true
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+wallClock = wallClock + 20
+afk = false
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+check(has(chat, "Away: clock paused.") and has(chat, "Back: clock resumed (Away 2:00 in this Session)."),
+  "going Away and coming back is said in chat")
+gd("away off")
+check(GoldDiggerDB.awayChat == false and has(chat, "Away chat off"), "/gd away off turns the lines off")
+chat = {}
+afk = true
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+wallClock = wallClock + 20
+afk = false
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+check(not has(chat, "Away: clock paused.") and not has(chat, "Back: clock resumed"), "without a line then")
+gd("away on")
 gd("stop")
 local away = GoldDiggerDB.saved[#GoldDiggerDB.saved]
-check(away.away == 100 and away.banked == 100,
+check(away.away == 140 and away.banked == 100,
   "the saved Session keeps its Away time, left out of the running time")
 _G.UnitIsAFK = nil
 
