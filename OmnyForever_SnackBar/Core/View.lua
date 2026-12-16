@@ -1,0 +1,75 @@
+-- SnackBar: what the Bar shows for each Snack (pure).
+local _, ns = ...
+
+local Format = ns.Format
+
+local View = {}
+ns.View = View
+
+-- One Snack on the Bar. item = { itemID, name, icon } (name and icon nil
+-- while the client has not loaded the item), count = in the bags, timer =
+-- the Tracker's Timer or nil, settings = the store's Settings.
+-- Returns { itemID, name, icon, count, countText, stock ("empty", "low",
+-- "ok"), active, permanent, timeText, fraction (time left of the full time,
+-- 0..1), expiring, estimated, eating }. eatLeft = seconds still to eat for
+-- the Buff (Tracker:EatLeft) or nil: while set, the cell counts it down.
+-- knownBuff = whether the Snack is known to give a Buff: with Highlight
+-- missing on, `missing` marks one whose Buff is not running.
+-- overlap = Overlap.Check's result or nil: with Show stacking on, `covered`
+-- marks a Snack whose Buff a class Buff on you replaces and `ask` one a class
+-- in the group (or you) can replace; neither is then marked missing.
+function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
+  count = math.max(0, math.floor(tonumber(count) or 0))
+  local cell = {
+    itemID = item.itemID, name = item.name, icon = item.icon,
+    count = count, countText = Format.Count(count),
+    stock = count == 0 and "empty" or ((settings.lowCount > 0 and count <= settings.lowCount) and "low" or "ok"),
+    active = timer ~= nil, permanent = false, timeText = "", fraction = 0, expiring = false, estimated = false,
+  }
+  if eatLeft then
+    -- Eating: how long still to eat for the Buff, counting down.
+    cell.active, cell.eating = true, true
+    cell.timeText = "eat " .. math.ceil(eatLeft)
+    cell.fraction = math.max(0, math.min(1, eatLeft / ns.Buffs.EAT))
+  elseif timer and timer.permanent then
+    cell.permanent, cell.fraction, cell.timeText = true, 1, "on"
+  elseif timer then
+    cell.timeText = (timer.estimated and "~" or "") .. Format.Time(timer.remaining)
+    cell.fraction = math.max(0, math.min(1, timer.remaining / timer.duration))
+    cell.expiring = settings.warnSeconds > 0 and timer.remaining <= settings.warnSeconds
+    cell.estimated = timer.estimated
+  end
+  -- Highlight missing: a Snack known to give a Buff (one was seen or
+  -- learned) whose Buff is not running.
+  if settings.showOverlap ~= false and overlap and not cell.active then
+    cell.covered = overlap.covered == true
+    cell.coveredByClass = cell.covered and overlap.byClass == true
+    cell.ask = not cell.covered and overlap.ask ~= nil
+  end
+  cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active
+    and not cell.covered and not cell.ask
+  return cell
+end
+
+-- The cells the Bar shows: all, or with Hide empty only those with a Snack
+-- left in the bags or a Buff running.
+function View.Shown(cells, settings)
+  if not settings.hideEmpty then return cells end
+  local shown = {}
+  for _, c in ipairs(cells) do
+    if c.count > 0 or c.active then shown[#shown + 1] = c end
+  end
+  return shown
+end
+
+-- A Snack's state in one line for the tab and the Minimap Button tooltip:
+-- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
+function View.Line(cell, timer)
+  local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
+  local buff = cell.covered and (cell.coveredByClass and "a class Buff replaces it" or "another Snack's Buff replaces it")
+    or "no Buff"
+  if cell.eating then buff = cell.timeText .. " s more for the Buff"
+  elseif timer and timer.permanent then buff = "Buff on"
+  elseif timer then buff = (timer.estimated and "about " or "") .. Format.LongTime(timer.remaining) .. " left" end
+  return stock .. ", " .. buff
+end

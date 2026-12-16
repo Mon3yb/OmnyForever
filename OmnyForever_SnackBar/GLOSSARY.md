@@ -1,0 +1,66 @@
+# SnackBar
+
+A **Module** of Omny Forever that shows the consumables the player picked on one bar on screen: how many are left in the bags and how long their buffs still run.
+
+## Language
+
+**Snack**:
+A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12, in the order the player sets.
+A Snack need not be in the bags: one the player does not own shows with 0.
+_Avoid_: Consumable (for a picked one), tracked item, reagent
+
+**Common Snacks**:
+Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
+
+**Setup**:
+A named set of **Snacks** with its own **Layout** and direction, per character, at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
+_Avoid_: Profile, loadout, preset, page
+
+**Default Setup**:
+The last **Setup** of a character ("Default"): it has no **Conditions**, cannot be deleted and shows when no other Setup does. The Snacks of SnackBar 0.1 before Setups are its Snacks.
+
+**Condition**:
+One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its values and whether it is negated (Ignore / Is / Is not). All Conditions of a Setup must hold (AND); one with several values holds when one of them matches (OR). A Condition that needs values but has none never holds, and a Setup without Conditions never shows (but the Default).
+_Avoid_: Rule, filter, trigger
+
+**Building Block**:
+One of the kinds of **Condition**: **Instance type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Equipment set** (a Blizzard equipment set worn completely), **Place** (zone or subzone names, any case).
+
+**Pinned**:
+A **Setup** the player put on the Bar by hand (Pin in the tab, `/snack use <name>`): it shows whatever the **Conditions** say until unpinned (`/snack use auto`).
+
+**Buff**:
+The effect a **Snack** gives the player, as the client lists it among the player's Auras, with its time left. Found by the item's own spell (its ID or name) or by a **Learned Buff**.
+_Avoid_: Aura (that is any of the player's buffs), effect, timer
+
+**Learned Buff**:
+A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new Aura of the player within 45 seconds of using the Snack, while the Snack has no Buff longer than a minute. Kept per item for the account; "Forget" in the tab drops it, the next use learns it again.
+
+**Eating countdown**:
+While the player eats a food whose **Learned Buff** is known, the seconds still to eat until the Buff comes (10 s after starting), shown as "eat 7" instead of its time. It ends when the 10 s are up or the player stops eating.
+
+**Missing Buff**:
+A **Snack** known to give a **Buff** (one was seen or learned) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
+
+**Covered**:
+A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Snacks that don't stack with each other (one 2% crit elixir, Juju Power over Grizzly, Strength and Agility scrolls with the elixirs of their stat, one attack power drink) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
+
+**Anchor**:
+The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account (setting `anchor`: start, center, end).
+
+**Preset**:
+A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, Dec 2026), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
+
+**Estimate**:
+A **Buff**'s time while the client hides the player's Auras (in combat): the full time of that Buff seen before, counted from the moment the Snack's count dropped. Shown with "~". Replaced by the real time as soon as the Auras can be read.
+_Avoid_: Guess, prediction
+
+**Bar**:
+The frame on screen that shows the **Snacks**. Movable while unlocked; a click on a Snack uses it when "Click to use" is on.
+_Avoid_: Window, frame, tracker
+
+**Layout**:
+How the **Bar** shows its **Snacks**, horizontal or vertical:
+- **One Bar**: one icon per Snack with its count and its Buff's time on the icon.
+- **Stacked**: two bars, the **Count Bar** (icons and counts) with the **Timer Bar** on top of it (one timer per Snack, lined up with its icon; down: the Timer Bar sits left of the icons).
+_Avoid_: Mode, style, split bar

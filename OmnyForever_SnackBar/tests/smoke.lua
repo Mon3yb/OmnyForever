@@ -1,0 +1,726 @@
+-- Smoke test: loads the Core and SnackBar in TOC order against a stubbed WoW
+-- API and plays an evening: login with nothing tracked (no Bar), a flask and
+-- a food added from the tab's bag list, drinking the flask (its Buff shows
+-- with its time), eating (the eating Aura, then Well Fed learned and shown),
+-- a Buff running out, combat with hidden Auras (a potion used meanwhile gets
+-- an Estimate from the full time seen before; a layout change waits for the
+-- end of combat), the Stacked Layout with its Timer Bar, vertical, Hide
+-- empty, moving and removing Snacks, Forget, dragging an item onto the tab,
+-- the Minimap Button tooltip, /snack commands and /snack debug, a reload
+-- that keeps everything. Catches wiring errors the pure tests cannot see.
+-- Run from the Module folder: luajit tests/smoke.lua
+local chat = {}
+local function say(line) chat[#chat + 1] = line end
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) say(m) end }
+_G.print = function(...) say(table.concat({ ... }, " ")) end
+_G.SlashCmdList = {}
+
+local clock = 1000
+_G.GetTime = function() return clock end
+_G.GetServerTime = function() return 1700000000 + clock end
+_G.time = _G.GetServerTime
+_G.date = function() return "21:00" end
+
+-- Secret values: reading them as a string or comparing them errors.
+local SECRET = setmetatable({}, {
+  __tostring = function() error("attempt to read a secret value") end,
+  __concat = function() error("attempt to concatenate a secret value") end,
+  __eq = function() error("attempt to compare a secret value") end,
+  __index = function() error("attempt to index a secret value") end,
+})
+_G.issecretvalue = function(v) return rawequal(v, SECRET) end
+
+-- Events this client knows: ITEM_DATA_LOAD_RESULT is missing on purpose.
+local KNOWN_EVENTS = {}
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
+  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
+  "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
+  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }) do
+  KNOWN_EVENTS[e] = true
+end
+
+-- Widgets ---------------------------------------------------------------------------
+
+local inCombat = false
+local widgets = {}
+local Widget = {}
+local function newWidget(kind, parent, name, template)
+  local w = { kind = kind, parent = parent, name = name, template = template, shown = true, scripts = {}, events = {},
+    attributes = {} }
+  widgets[#widgets + 1] = w
+  return setmetatable(w, { __index = function(_, k)
+    if Widget[k] then return Widget[k] end
+    if type(k) == "string" and k:match("^%u") then return function() end end
+  end })
+end
+-- A secure frame (or a frame holding one) must not change in combat.
+local function secure(w)
+  if w.template == "SecureActionButtonTemplate" then return true end
+  for _, c in ipairs(widgets) do
+    if c.parent == w and c.template == "SecureActionButtonTemplate" then return true end
+  end
+end
+local function guard(w, what)
+  if inCombat and secure(w) then error("ADDON_ACTION_BLOCKED: " .. what .. " on a secure frame in combat", 3) end
+end
+function Widget:RegisterEvent(event)
+  if not KNOWN_EVENTS[event] then error("Attempt to register unknown event \"" .. event .. "\"") end
+  self.events[event] = true
+end
+function Widget:RegisterUnitEvent(event, unit)
+  if unit ~= "player" then error("unexpected unit") end
+  self:RegisterEvent(event)
+end
+function Widget:SetScript(name, fn) self.scripts[name] = fn end
+function Widget:GetScript(name) return self.scripts[name] end
+local function inside(w, root)
+  repeat w = w.parent until w == nil or w == root
+  return w == root
+end
+function Widget:Show()
+  if self.shown then return end
+  guard(self, "Show")
+  self.shown = true
+  if self.scripts.OnShow then self.scripts.OnShow(self) end
+  if not self:IsVisible() then return end
+  for _, w in ipairs(widgets) do
+    if w.scripts.OnShow and inside(w, self) and w:IsVisible() then w.scripts.OnShow(w) end
+  end
+end
+function Widget:Hide()
+  if not self.shown then return end
+  guard(self, "Hide")
+  self.shown = false
+  if self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function Widget:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Widget:IsShown() return self.shown end
+function Widget:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
+function Widget:SetSize(w, h) guard(self, "SetSize"); self.sizeW, self.sizeH = w, h end
+function Widget:SetWidth(w) self.sizeW = w end
+function Widget:SetHeight(h) self.sizeH = h end
+function Widget:GetWidth() return self.sizeW or 0 end
+function Widget:GetHeight() return self.sizeH or 0 end
+function Widget:SetScale(s) guard(self, "SetScale"); self.scale = s end
+function Widget:SetText(text) self.text = text end
+function Widget:GetText() return self.text end
+function Widget:SetTexture(t) self.texture = t end
+function Widget:SetDesaturated(d) self.desaturated = d end
+function Widget:SetTextColor(r, g, b) self.color = { r, g, b } end
+function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
+function Widget:ClearAllPoints() self.point = nil end
+function Widget:GetPoint() if self.point then return unpack(self.point) end end
+function Widget:GetFrameLevel() return 1 end
+-- Where a frame is on screen: only when a test gave it a box.
+function Widget:GetLeft() return self.box and self.box[1] end
+function Widget:GetRight() return self.box and self.box[2] end
+function Widget:GetTop() return self.box and self.box[3] end
+function Widget:GetBottom() return self.box and self.box[4] end
+function Widget:StartMoving() guard(self, "StartMoving"); self.moving = true end
+function Widget:StopMovingOrSizing() self.moving = false end
+function Widget:SetAttribute(k, v) guard(self, "SetAttribute"); self.attributes[k] = v end
+function Widget:GetAttribute(k) return self.attributes[k] end
+function Widget:CreateTexture() return newWidget("Texture", self) end
+function Widget:CreateFontString() return newWidget("FontString", self) end
+_G.UIParent = newWidget("Frame")
+_G.Minimap = newWidget("Frame")
+_G.CreateFrame = function(kind, name, parent, template)
+  local w = newWidget(kind, parent, name, template)
+  if name then _G[name] = w end
+  return w
+end
+_G.UISpecialFrames, _G.tinsert = {}, table.insert
+local tooltip = {}
+_G.GameTooltip = {
+  SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
+  Show = function() end, Hide = function() end,
+}
+_G.C_Timer = { After = function() end }
+_G.C_AddOns = {
+  GetNumAddOns = function() return 0 end,
+  GetAddOnInfo = function() end, IsAddOnLoaded = function() end, GetAddOnDependencies = function() end,
+}
+_G.InCombatLockdown = function() return inCombat end
+-- Hooking the chat's functions taints the chat edit box on Forever.
+_G.ChatEdit_InsertLink = function() end
+local chatHooked = false
+_G.hooksecurefunc = function(a, b)
+  local name = type(a) == "string" and a or b
+  if type(name) == "string" and name:match("^ChatEdit") then chatHooked = true end
+end
+local function fireEvent(event, ...)
+  for _, f in ipairs(widgets) do
+    if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+  end
+end
+
+-- The world ----------------------------------------------------------------------------
+
+_G.UnitName = function(unit) if unit == "player" then return "Omny", "Bonk" end end
+
+-- Where the player is: GetInstanceInfo's type, the zone and subzone, the group, resting, the sets worn.
+local where = { type = "none", zone = "Stormwind City", sub = "Trade District", raid = false, group = false, rest = true }
+local sets = { { id = 1, name = "Tank", equipped = false }, { id = 2, name = "Fishing", equipped = false } }
+_G.GetInstanceInfo = function() return where.zone, where.type, 0, "", 5, 0, false, 0 end
+_G.GetRealZoneText = function() return where.zone end
+_G.GetSubZoneText = function() return where.sub end
+_G.IsInRaid = function() return where.raid end
+_G.IsInGroup = function() return where.group or where.raid end
+_G.IsResting = function() return where.rest end
+-- The classes: you and party1..4.
+local classes = { player = "WARRIOR" }
+_G.UnitClass = function(unit) local c = classes[unit]; if c then return c:lower(), c end end
+_G.UnitIsUnit = function(a, b) return a == b end
+_G.C_Spell = { GetSpellName = function(id) return ({ [1243] = "Power Word: Fortitude" })[id] end }
+_G.C_EquipmentSet = {
+  GetEquipmentSetIDs = function() local ids = {} for i, s in ipairs(sets) do ids[i] = s.id end return ids end,
+  GetEquipmentSetInfo = function(id)
+    for _, s in ipairs(sets) do if s.id == id then return s.name, 0, s.id, s.equipped end end
+  end,
+}
+
+local FLASK, FOOD, POTION, BREAD, HEARTH = 13510, 12210, 13444, 4540, 6948
+local ITEMS = {
+  [FLASK] = { name = "Flask of the Titans", spell = 17626, spellName = "Flask of the Titans", class = 0, quality = 1 },
+  [FOOD] = { name = "Roast Raptor", spell = 24800, spellName = "Food", class = 0, quality = 1 },
+  [POTION] = { name = "Major Mana Potion", spell = 17531, spellName = "Restore Mana", class = 0, quality = 1 },
+  [BREAD] = { name = "Tough Hunk of Bread", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [HEARTH] = { name = "Hearthstone", spell = 8690, spellName = "Hearthstone", class = 15, quality = 1 },
+  [13452] = { name = "Elixir of the Mongoose", spell = 17538, spellName = "Elixir of the Mongoose", class = 0, quality = 1 },
+  [8932] = { name = "Alterac Swiss", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [10307] = { name = "Scroll of Stamina IV", spell = 12178, spellName = "Stamina", class = 0, quality = 1 },
+}
+local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
+local bags = { [FLASK] = 3, [FOOD] = 10, [POTION] = 5, [BREAD] = 20, [HEARTH] = 1 }
+local slots = { HEARTH, FLASK, FOOD, POTION, BREAD }
+_G.C_Item = {
+  GetItemCount = function(id) return bags[id] or 0 end,
+  GetItemInfo = function(id)
+    if type(id) == "string" then -- by name: only items the client has cached
+      for itemID, i in pairs(ITEMS) do
+        if i.name == id and loaded[itemID] then return i.name, "|cffffffff|Hitem:" .. itemID .. "::::|h[" .. i.name .. "]|h|r" end
+      end
+      return nil
+    end
+    local i = ITEMS[id]
+    if not i or not loaded[id] then return nil end
+    return i.name, "link", i.quality, 1, 1, "Consumable", "x", 20, "", "icon" .. id
+  end,
+  GetItemIconByID = function(id) return "icon" .. id end,
+  GetItemSpell = function(id) local i = ITEMS[id]; if i then return i.spellName, i.spell end end,
+  GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", "icon", i.class, 0 end end,
+  RequestLoadItemDataByID = function() end,
+}
+_G.C_Container = {
+  GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
+  GetContainerItemID = function(bag, slot) if bag == 0 then return slots[slot] end end,
+}
+local cursor
+_G.GetCursorInfo = function() if cursor then return "item", cursor end end
+_G.ClearCursor = function() cursor = nil end
+
+-- The player's buffs: { spellId, name, duration, expirationTime, sourceUnit, auraInstanceID }.
+local buffs, hidden, nextAura = {}, false, 1
+_G.C_UnitAuras = {
+  GetAuraDataByIndex = function(unit, i, filter)
+    assert(unit == "player" and filter == "HELPFUL")
+    local b = buffs[i]
+    if not b then return nil end
+    if hidden then
+      return { spellId = SECRET, name = SECRET, duration = SECRET, expirationTime = SECRET, auraInstanceID = b.auraInstanceID }
+    end
+    return b
+  end,
+}
+local function addBuff(spellId, name, duration, source)
+  buffs[#buffs + 1] = { spellId = spellId, name = name, duration = duration, expirationTime = duration > 0 and clock + duration or 0,
+    sourceUnit = source or "player", auraInstanceID = nextAura }
+  nextAura = nextAura + 1
+  fireEvent("UNIT_AURA", "player", {})
+end
+local function dropBuff(name)
+  for i, b in ipairs(buffs) do if b.name == name then table.remove(buffs, i) break end end
+  fireEvent("UNIT_AURA", "player", {})
+end
+-- Using an item: one fewer in the bags, its spell cast.
+local function use(id)
+  bags[id] = bags[id] - 1
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", hidden and SECRET or ITEMS[id].spell)
+  fireEvent("BAG_UPDATE_DELAYED")
+end
+
+-- Load ---------------------------------------------------------------------------------
+
+local function loadAddOn(dir, addonName)
+  local ns = {}
+  for line in io.lines(dir .. addonName .. ".toc") do
+    if line:match("%.lua%s*$") then
+      assert(loadfile(dir .. (line:gsub("\\", "/"):gsub("%s+$", ""))))(addonName, ns)
+    end
+  end
+  return ns
+end
+local function login()
+  for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
+  widgets = {}
+  loadAddOn("../OmnyForever/", "OmnyForever")
+  loadAddOn("", "OmnyForever_SnackBar")
+  fireEvent("PLAYER_LOGIN")
+  fireEvent("PLAYER_ENTERING_WORLD", true, false)
+end
+
+local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+local function chatHas(text)
+  for _, l in ipairs(chat) do if l:find(text, 1, true) then return true end end
+end
+local function minimapTooltip()
+  OmnyForeverMinimapButton.scripts.OnEnter(OmnyForeverMinimapButton)
+  return table.concat(tooltip, " | ")
+end
+local function visibleText(text)
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == text then return true end
+  end
+end
+local function visibleStart(text)
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:sub(1, #text) == text then
+      return w
+    end
+  end
+end
+local function buttons(label)
+  local found = {}
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.label and w.label.text == label then found[#found + 1] = w end
+  end
+  return found
+end
+local function click(button) button.scripts.OnClick(button) end
+local function wait(seconds)
+  clock = clock + seconds
+  for _, w in ipairs(widgets) do
+    if w.scripts.OnUpdate and w:IsVisible() then w.scripts.OnUpdate(w, seconds) end
+  end
+end
+local bar = function() return OmnyForeverSnackBar end
+local function barButton(i) return _G["OmnyForeverSnackBarButton" .. i] end
+-- The bag icons in the tab, by item ID.
+local function bagIcon(id)
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.itemID == id and w.holder then return w end
+  end
+end
+-- The Snacks of Setup i (nil: the Default, last).
+local function setupOf(i)
+  local setups = SnackBarDB.characters["Omny Bonk"].setups
+  return setups[i or #setups]
+end
+local function snacks(i) return setupOf(i).snacks end
+
+io.write("SnackBar smoke\n")
+
+-- Login, nothing tracked ---------------------------------------------------------------------
+
+login()
+local registered = OmnyForever.Modules()
+check(#registered == 1 and registered[1].key == "SnackBar" and type(registered[1].tab) == "function",
+  "SnackBar registers with the Core: key, name, accent, a Module Tab")
+check(type(SnackBarDB) == "table" and SnackBarDB.version == 1, "SnackBarDB exists after login, with its format version")
+check(bar() and not bar():IsShown(), "with no Snacks there is no Bar on screen")
+check(minimapTooltip():find("SnackBar | No Snacks tracked", 1, true), "the Minimap Button tooltip says no Snacks are tracked")
+
+-- The tab: adding Snacks from the bags --------------------------------------------------------
+
+SlashCmdList.SNACKBAR("")
+check(OmnyForeverHub:IsShown() and visibleStart("No Snacks yet."), "/snack opens the Hub on the SnackBar tab, empty")
+check(bagIcon(FLASK) and bagIcon(FOOD) and bagIcon(POTION) and bagIcon(BREAD) and not bagIcon(HEARTH),
+  "the tab lists the consumables in the bags (not the Hearthstone)")
+click(bagIcon(FLASK))
+click(bagIcon(FOOD))
+check(snacks()[1] == FLASK and snacks()[2] == FOOD, "a click on a bag icon adds it as a Snack, in order")
+check(not bagIcon(FLASK) and visibleText("Flask of the Titans") and visibleText("3 in bags, no Buff"),
+  "a tracked Snack leaves the bag list and is listed with its count")
+check(bar():IsShown() and barButton(1):IsShown() and barButton(2):IsShown(), "the Bar shows the two Snacks")
+check(barButton(1):GetAttribute("type") == "item" and barButton(1):GetAttribute("item") == "item:" .. FLASK,
+  "a click on a Bar icon uses its Snack (secure item button)")
+check(barButton(1).count.text == "3" and barButton(2).count.text == "10", "each icon shows its count")
+check(not barButton(1).time:IsShown(), "no Buff, no time")
+
+-- Drinking the flask ---------------------------------------------------------------------------
+
+use(FLASK)
+addBuff(17626, "Flask of the Titans", 7200)
+wait(0.5)
+check(barButton(1).count.text == "2" and barButton(1).time:IsShown() and barButton(1).time.text == "1h59",
+  "the flask's count drops and its Buff's time shows on the icon")
+check(SnackBarDB.buffs[FLASK] and SnackBarDB.buffs[FLASK].duration == 7200, "the full time of its Buff is kept")
+
+-- Eating: the eating Aura, then Well Fed is learned -----------------------------------------------
+
+use(FOOD)
+addBuff(24800, "Food", 30)
+wait(1)
+check(barButton(2).time.text == "0:29", "while eating the eating Aura's time shows")
+wait(10)
+addBuff(24799, "Well Fed", 900)
+check(chatHas("Roast Raptor gives Well Fed: its Buff is shown from now on."), "Well Fed is learned for the food and said")
+check(SnackBarDB.buffs[FOOD].spells[24799] == "Well Fed", "the Learned Buff is kept in SnackBarDB")
+wait(20)
+dropBuff("Food")
+wait(0.5)
+check(barButton(2).time.text == "14m", "after eating Well Fed's time shows")
+check(visibleText("9 in bags, 14 min left (Well Fed)"), "the tab names the Learned Buff")
+check(minimapTooltip():find("Roast Raptor: 9 in bags, 14 min left", 1, true), "the Minimap Button tooltip lists the Snacks")
+
+-- Eating again: the 10 s countdown until Well Fed -----------------------------------------------
+
+use(FOOD)
+addBuff(24800, "Food", 30)
+wait(3)
+check(barButton(2).time.text == "eat 7", "eating a food whose Buff is known counts down the seconds still to eat")
+check(minimapTooltip():find("Roast Raptor: 8 in bags, eat 7 s more for the Buff", 1, true), "the tooltip says it too")
+wait(7)
+check(barButton(2).time.text ~= "eat 0" and not barButton(2).time.text:find("^eat"), "after 10 s the countdown ends")
+dropBuff("Food")
+wait(0.5)
+
+-- Running out ------------------------------------------------------------------------------------
+
+wait(789.5)
+check(barButton(2).time.text == "1:19" and barButton(2).time.color[1] > 0.9 and barButton(2).time.color[3] < 0.5,
+  "a Buff with less than 2 minutes left turns orange")
+wait(80)
+dropBuff("Well Fed")
+wait(0.5)
+check(not barButton(2).time:IsShown(), "an ended Buff leaves the icon")
+
+-- Combat: the Auras are hidden ---------------------------------------------------------------------
+
+SlashCmdList.SNACKBAR("add " .. POTION)
+check(snacks()[3] == POTION and barButton(3):IsShown(), "/snack add <item ID> adds a Snack")
+-- What the potion's Buff lasts is known from an earlier use.
+use(POTION)
+addBuff(17531, "Restore Mana", 120)
+wait(130)
+dropBuff("Restore Mana")
+inCombat = true
+fireEvent("PLAYER_REGEN_DISABLED")
+hidden = true
+use(POTION)
+addBuff(17531, "Restore Mana", 120)
+wait(0.5)
+check(barButton(3).count.text == "3" and barButton(3).time.text == "~1:59",
+  "in combat a used Snack gets an Estimate from the full time seen before")
+SlashCmdList.SNACKBAR("stacked")
+wait(0.5)
+check(setupOf().layout == "stacked" and not barButton(1).timer:IsShown(),
+  "a Layout change in combat waits (no secure frame changes)")
+check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
+  "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
+SlashCmdList.SNACKBAR("debug")
+check(chatHas("Auras = secret") and chatHas("waiting for the end of combat = true"), "/snack debug says the Auras are hidden")
+inCombat, hidden = false, false
+fireEvent("PLAYER_REGEN_ENABLED")
+wait(0.5)
+
+-- Stacked ------------------------------------------------------------------------------------------
+
+check(barButton(1).timer:IsShown() and not barButton(1).time:IsShown(), "after combat the Bar is Stacked: a Timer Bar on top")
+check(barButton(1).timer.text.text == "1h42" and barButton(3).timer.text.text == "1:58",
+  "the Timer Bar shows each Buff's time, read again after combat")
+local ip, tp = barButton(1).point, barButton(1).timer.point
+check(ip[5] < tp[5], "the timer sits above its icon")
+check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
+SlashCmdList.SNACKBAR("")
+click(buttons("Vertical")[1])
+check(setupOf().orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
+  "Down: the Timer Bar sits left of the icons")
+click(buttons("One Bar")[1])
+check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar again from the tab")
+
+-- Settings -------------------------------------------------------------------------------------------
+
+local before = SnackBarDB.settings.size or 36
+click(buttons("+")[1])
+check(SnackBarDB.settings.size == before + 2 and barButton(1).sizeW == before + 2, "+ makes the icons bigger")
+bags[POTION] = 0
+fireEvent("BAG_UPDATE_DELAYED")
+check(barButton(3).count.text == "0" and barButton(3).icon.desaturated, "none left: the icon turns grey, its count 0")
+SnackBarDB.settings.hideEmpty = true
+fireEvent("BAG_UPDATE_DELAYED")
+check(barButton(3):IsShown(), "Hide empty keeps an empty Snack while its Buff runs")
+wait(130)
+dropBuff("Restore Mana")
+check(not barButton(3):IsShown(), "Hide empty leaves the empty potion off the Bar")
+SnackBarDB.settings.hideEmpty = false
+fireEvent("BAG_UPDATE_DELAYED")
+check(barButton(3):IsShown(), "and brings it back when switched off")
+check(not barButton(2).miss:IsShown(), "missing Buffs are not highlighted by default")
+SlashCmdList.SNACKBAR("")
+click(buttons("Highlight missing Buffs")[1] or (function()
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.label and w.label.text == "Highlight missing Buffs" then return w end
+  end
+end)())
+wait(0.5)
+check(SnackBarDB.settings.highlightMissing == true and barButton(2).miss:IsShown() and barButton(3).miss:IsShown()
+  and not barButton(1).miss:IsShown(),
+  "Highlight missing Buffs marks the food and the potion (no Buff running), not the running flask")
+SnackBarDB.settings.highlightMissing = false
+wait(0.5)
+SlashCmdList.SNACKBAR("unlock")
+check(SnackBarDB.settings.locked == false and visibleText("SnackBar"), "/snack unlock shows the mover")
+local mover
+for _, w in ipairs(widgets) do if w.scripts.OnDragStart and w.parent == bar() then mover = w end end
+inCombat = true
+chat = {}
+mover.scripts.OnDragStart(mover)
+mover.scripts.OnDragStop(mover)
+check(not bar().moving and chatHas("cannot be moved in combat"), "in combat the Bar does not move (StartMoving is protected)")
+inCombat = false
+mover.scripts.OnDragStart(mover)
+check(bar().moving, "out of combat it moves")
+mover.scripts.OnDragStop(mover)
+check(SnackBarDB.position ~= nil, "and its position is kept")
+SlashCmdList.SNACKBAR("lock")
+check(SnackBarDB.settings.locked == true, "/snack lock locks it")
+
+-- The list: move, forget, remove, drag ---------------------------------------------------------------
+
+SlashCmdList.SNACKBAR("")
+click(buttons("^")[2]) -- the potion one up
+check(snacks()[2] == POTION and snacks()[3] == FOOD and barButton(2).itemID == POTION, "^ moves a Snack up on the Bar")
+click(buttons("Forget")[1])
+check(SnackBarDB.buffs[FOOD] == nil or SnackBarDB.buffs[FOOD].spells[24799] == nil,
+  "Forget drops the Learned Buff (Forget is only shown for a Snack that has one)")
+do
+  local row = buttons("Remove")[1].parent
+  row.scripts.OnEnter(row)
+  check(tooltip[1] ~= nil and row.itemID ~= nil, "hovering a Snack in the list shows its item tooltip")
+end
+click(buttons("Remove")[1])
+check(snacks()[1] == POTION and #snacks() == 2, "Remove takes a Snack off")
+cursor = BREAD
+OmnyForeverHub.scripts = OmnyForeverHub.scripts
+local page
+for _, w in ipairs(widgets) do if w.scripts.OnReceiveDrag then page = w end end
+page.scripts.OnReceiveDrag(page)
+check(snacks()[3] == BREAD and cursor == nil, "an item dragged onto the tab is added")
+check(visibleText("item " .. BREAD), "an item the client has not loaded yet is listed by its ID")
+loaded[BREAD] = true
+fireEvent("GET_ITEM_INFO_RECEIVED", BREAD, true)
+wait(1)
+check(visibleText("Tough Hunk of Bread"), "its name shows once the client has loaded it")
+
+-- Not owned: Common, by name, by link --------------------------------------------------------
+
+click(buttons("Common")[1])
+check(bagIcon(13452) and bagIcon(FLASK) and bagIcon(13444) == nil,
+  "Common offers well-known consumables, without those already tracked")
+click(bagIcon(13452))
+local n = #snacks()
+check(snacks()[n] == 13452 and visibleText("none in bags, no Buff"), "a Snack you do not own is added and shows 0")
+local mongoose
+for i = 1, 12 do if barButton(i) and barButton(i).itemID == 13452 then mongoose = barButton(i) end end
+check(mongoose and mongoose:IsShown() and mongoose.count.text == "0" and mongoose.icon.desaturated,
+  "on the Bar it shows with 0 and a grey icon")
+local box
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w.itemBox then box = w end end
+box:SetText("Alterac Swiss")
+box.scripts.OnEnterPressed(box)
+check(snacks()[n + 1] == 8932 and box.text == "", "typing a known item's name adds it")
+SlashCmdList.SNACKBAR("add |cffffffff|Hitem:13446::::|h[Major Healing Potion]|h|r")
+check(snacks()[n + 2] == 13446, "/snack add takes an item link")
+chat = {}
+box:SetText("Nothing Like This")
+box.scripts.OnEnterPressed(box)
+check(chatHas("No item found for 'Nothing Like This'") and box.text == "Nothing Like This",
+  "an unknown name is refused in chat and stays in the box")
+
+-- Setups and their Conditions --------------------------------------------------------------------
+
+-- The item IDs on the Bar, in order.
+local function barItems()
+  local list = {}
+  for i = 1, 12 do
+    local b = barButton(i)
+    if b and b:IsShown() then list[#list + 1] = b.itemID end
+  end
+  return list
+end
+local function same(a, b) return table.concat(a, ",") == table.concat(b, ",") end
+
+SlashCmdList.SNACKBAR("")
+local defaultSnacks = #snacks()
+click(buttons("New")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and setupOf(1).name == "Setup 2" and #snacks(1) == defaultSnacks,
+  "New makes a Setup on top with the Snacks of the one shown")
+check(visibleText("Not on the Bar - |cffe64c4cno Conditions: never shows|r"),
+  "a Setup without Conditions never shows, and the tab says so")
+click(buttons("Rename")[1])
+local rename
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Setup 2" then rename = w end end
+rename:SetText("Raid night")
+rename.scripts.OnEnterPressed(rename)
+check(setupOf(1).name == "Raid night", "Rename names the Setup")
+click(buttons("Remove")[1])
+check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
+  "its Snacks are its own: removing one leaves the Default alone")
+click(buttons("Conditions")[1])
+check(visibleText("Shows when every row holds (several values: any one)."),
+  "Conditions opens the editor")
+click(buttons("Is")[1]) -- the first row: Instance type
+click(buttons("Raid")[1])
+check(setupOf(1).conditions.InstanceType.values[1] == "Raid", "Is and a value make a Condition")
+check(visibleText("Not on the Bar - shows when: Raid"), "the tab shows the Setup's rule")
+
+where.type, where.zone, where.sub, where.raid, where.rest = "raid", "Molten Core", "", true, false
+fireEvent("ZONE_CHANGED_NEW_AREA")
+check(visibleText("|cff2ec4b6On the Bar now|r - shows when: Raid") and same(barItems(), snacks(1)),
+  "entering a raid puts the Raid Setup on the Bar")
+
+-- Equipment set, not, AND.
+click(buttons("Is")[4]) -- Equipment set: Is
+check(visibleText("Tank") and visibleText("Fishing"), "the editor offers the game's equipment sets")
+click(buttons("Tank")[1])
+check(same(barItems(), snacks()), "Raid and the Tank set must both hold: without the set the Default shows")
+sets[1].equipped = true
+fireEvent("EQUIPMENT_SWAP_FINISHED", true, 1)
+check(same(barItems(), snacks(1)), "wearing the Tank set brings the Raid Setup back")
+click(buttons("Is not")[4])
+check(same(barItems(), snacks()) and visibleText("Not on the Bar - shows when: Raid, not set Tank"),
+  "Is not turns the Condition round")
+click(buttons("Ignore")[4])
+check(setupOf(1).conditions.EquipmentSet == nil and same(barItems(), snacks(1)), "Ignore drops it")
+
+-- Place.
+click(buttons("Is")[5])
+local placeBox
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and not w.itemBox then placeBox = w end end
+placeBox:SetText("molten core")
+placeBox.scripts.OnEnterPressed(placeBox)
+check(setupOf(1).conditions.Place.values[1] == "molten core" and same(barItems(), snacks(1)),
+  "a typed place matches the zone in any case")
+click(buttons("molten core  x")[1])
+check(#setupOf(1).conditions.Place.values == 0 and same(barItems(), snacks()),
+  "a Place Condition without values never holds")
+click(buttons("Add current zone")[1])
+check(setupOf(1).conditions.Place.values[1] == "Molten Core" and same(barItems(), snacks(1)), "Add current zone adds it")
+click(buttons("Back to Snacks")[1])
+
+-- Combat: the Setup changes after it.
+inCombat = true
+fireEvent("PLAYER_REGEN_DISABLED")
+where.type, where.zone, where.raid = "none", "Burning Steppes", false
+fireEvent("ZONE_CHANGED_NEW_AREA")
+check(same(barItems(), snacks(1)), "leaving in combat: the Bar keeps its Setup (secure buttons)")
+inCombat = false
+fireEvent("PLAYER_REGEN_ENABLED")
+check(same(barItems(), snacks()), "after combat the Default is on the Bar")
+
+-- Pin, /snack use, priority, delete.
+SlashCmdList.SNACKBAR("use raid night")
+check(same(barItems(), snacks(1)) and SnackBarDB.characters["Omny Bonk"].pinned == "Raid night",
+  "/snack use pins a Setup whatever its Conditions")
+SlashCmdList.SNACKBAR("use auto")
+check(same(barItems(), snacks()) and SnackBarDB.characters["Omny Bonk"].pinned == nil, "/snack use auto unpins it")
+click(buttons("New")[1])
+check(setupOf(1).name == "Setup 3" and setupOf(2).name == "Raid night", "another Setup goes on top")
+click(buttons("v")[#buttons("v")])
+check(setupOf(1).name == "Raid night" and setupOf(2).name == "Setup 3", "v lowers its priority (the Default stays last)")
+click(buttons("Delete")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
+check(visibleText("Default") and #buttons("Delete") == 0 and #buttons("Conditions") == 0, "the Default Setup can be neither deleted nor given Conditions")
+
+-- Scrolls that don't stack with a class Buff.
+do
+  local SCROLL = 10307
+  bags[SCROLL] = 2
+  SnackBarDB.settings.highlightMissing = true
+  SlashCmdList.SNACKBAR("add " .. SCROLL)
+  fireEvent("BAG_UPDATE_DELAYED")
+  local function scrollButton()
+    for i = 1, 12 do local b = barButton(i); if b and b:IsShown() and b.itemID == SCROLL then return b end end
+  end
+  check(scrollButton() ~= nil and scrollButton().time:GetText() ~= "class", "a scroll on the Bar, nothing replaces it")
+  where.group, classes.party1 = true, "PRIEST"
+  fireEvent("GROUP_ROSTER_UPDATE")
+  check(scrollButton().time:GetText() == "ask" and not scrollButton().miss:IsShown(),
+    "a Priest joins: the Stamina scroll says ask")
+  addBuff(10938, "Power Word: Fortitude", 1800, "party1")
+  check(scrollButton().time:GetText() == "class", "Fortitude on you (any rank, by name): the scroll is covered")
+  scrollButton().scripts.OnEnter(scrollButton())
+  check(tooltip[#tooltip] == "Power Word: Fortitude is on you: this does not stack with it.", "its tooltip says why")
+  dropBuff("Power Word: Fortitude")
+  where.group, classes.party1 = false, nil
+  fireEvent("GROUP_ROSTER_UPDATE")
+  check(scrollButton().time:GetText() ~= "ask" and scrollButton().time:GetText() ~= "class", "alone again: a plain scroll")
+  SnackBarDB.settings.highlightMissing = false
+end
+
+-- Reload ---------------------------------------------------------------------------------------------
+
+local saved = SnackBarDB
+fireEvent("PLAYER_LOGOUT")
+login()
+check(SnackBarDB == saved and #snacks() == 7 and #SnackBarDB.characters["Omny Bonk"].setups == 2 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
+SlashCmdList.SNACKBAR("debug")
+check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
+check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")
+
+-- Anchor: the side that stays put; its labels follow the direction.
+do
+  SlashCmdList.SNACKBAR("")
+  local frame = OmnyForeverSnackBar
+  click(buttons("Vertical")[1])
+  check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
+  click(buttons("Horizontal")[1])
+  frame.box = { 100, 300, 500, 460 } -- left, right, top, bottom
+  click(buttons("Right")[1])
+  local point, rel, relPoint, x, y = frame:GetPoint(1)
+  check(SnackBarDB.settings.anchor == "end" and point == "RIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
+    and x == 300 and y == 480, "Anchor Right pins the Bar by its right side where it is")
+  check(SnackBarDB.position and SnackBarDB.position.point == "RIGHT", "and keeps it saved")
+  click(buttons("Center")[1])
+  check(select(1, frame:GetPoint(1)) == "CENTER" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
+  frame.box = nil
+end
+
+-- Presets: the menu (MenuUtil) and /snack preset.
+do
+  local function node()
+    local n = { items = {} }
+    function n:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
+    function n:CreateButton(text, fn)
+      local child = node()
+      child.text, child.fn = text, fn
+      self.items[#self.items + 1] = child
+      return child
+    end
+    return n
+  end
+  local root
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  local before = #SnackBarDB.characters["Omny Bonk"].setups
+  SlashCmdList.SNACKBAR("")
+  click(buttons("Presets")[1])
+  check(root and root.items[1].title and root.items[2].text == "Warrior", "Presets opens a menu, your class first")
+  local shaman
+  for _, c in ipairs(root.items) do if c.text == "Shaman" then shaman = c end end
+  local enh
+  for _, sp in ipairs(shaman.items) do if sp.text == "Enhancement" then enh = sp end end
+  enh.items[2].fn() -- Dungeon (cheap)
+  local s = setupOf(1)
+  check(s.name == "Enhancement Dungeon" and #s.snacks == 5 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
+    and visibleText("Enhancement Dungeon"), "picking Shaman > Enhancement > Dungeon starts that Setup and shows it")
+  SlashCmdList.SNACKBAR("preset warrior fury")
+  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 6, "/snack preset warrior fury does the same")
+  SlashCmdList.SNACKBAR("preset mage frost dungeon")
+  check(setupOf(1).name == "Frost Dungeon", "/snack preset mage frost dungeon: every spec has a Dungeon list")
+  _G.MenuUtil = nil
+end
+
+check(not chatHooked, "SnackBar hooks none of the chat's functions")
+
+io.write("\nsmoke passed\n")

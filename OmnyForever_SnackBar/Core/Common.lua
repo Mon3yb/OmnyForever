@@ -1,0 +1,263 @@
+-- SnackBar: the Common Snacks (pure): well-known consumables, offered in the
+-- tab so a Snack can be picked without having one in the bags. Classic Era
+-- item IDs (WoW Forever keeps them) plus the items Forever added (marked
+-- "Forever"). Cross-checked (Dec 2026) against the item IDs of Nova Consumes
+-- Helper's Forever list; the names are only for reading this list, the tab
+-- shows the client's own.
+local _, ns = ...
+
+local Common = {}
+ns.Common = Common
+
+Common.GROUPS = {
+  { name = "Flasks", ids = {
+    13512, -- Flask of Supreme Power
+    13510, -- Flask of the Titans
+    13511, -- Flask of Distilled Wisdom
+    13513, -- Flask of Chromatic Resistance
+    274273, -- Flask of Natural Accuracy (Forever)
+    274274, -- Flask of Natural Aggression (Forever)
+    274275, -- Flask of Natural Precision (Forever)
+    274276, -- Flask of Natural Swiftness (Forever)
+  } },
+  { name = "Elixirs", ids = {
+    13454, -- Greater Arcane Elixir
+    20007, -- Mageblood Potion
+    17708, -- Elixir of Frost Power
+    9179, -- Elixir of Greater Intellect
+    9206, -- Elixir of Giants
+    9187, -- Elixir of Greater Agility
+    9224, -- Elixir of Demonslaying
+    21546, -- Elixir of Holy Power (Classic: Elixir of Greater Firepower)
+    9264, -- Elixir of Shadow Power
+    13447, -- Elixir of the Sages
+    13453, -- Elixir of Brute Force
+    12820, -- Winterfall Firewater
+    13452, -- Elixir of the Mongoose
+    12451, -- Juju Power
+    12460, -- Juju Might
+    3825, -- Elixir of Lesser Fortitude (Classic: Elixir of Fortitude)
+    13445, -- Elixir of Superior Defense
+    20004, -- Major Troll's Blood Potion
+    3826, -- Mighty Troll's Blood Potion
+    13455, -- Greater Stoneshield Potion
+    6373, -- Elixir of Firepower
+    12455, -- Juju Ember
+    9036, -- Magic Resistance Potion
+    12457, -- Juju Chill
+    9155, -- Arcane Elixir
+    12450, -- Juju Flurry
+    8951, -- Elixir of Greater Defense
+    250335, -- Elixir of Greater Fortitude (Forever)
+    250334, -- Elixir of Fortitude (Forever)
+    250329, -- Elixir of the Phalanx (Forever)
+    250351, -- Elixir of the Grizzly (Forever)
+    250337, -- Elixir of the Owl (Forever)
+    250348, -- Elixir of the Whale (Forever)
+    250338, -- Elixir of Sages (Forever)
+    250328, -- Elixir of Cunning (Forever)
+    250350, -- Elixir of Ferocity (Forever)
+    250349, -- Elixir of Strength (Forever)
+    250343, -- Elixir of Nature Power (Forever)
+    250333, -- Greater Cleric's Elixir (Forever)
+    250332, -- Cleric's Elixir (Forever)
+    250341, -- Greater Mageblood Elixir (Forever)
+    250336, -- Elixir of Wicked Regeneration (Forever)
+    250347, -- Elixir of Greater Spirit (Forever)
+    250346, -- Elixir of Spirit (Forever)
+    246948, -- Distilled Firewater (Forever)
+    250955, -- Potion of Beast Slaying (Forever)
+    250954, -- Potion of Elemental Purging (Forever)
+    247755, -- Potion of Minor Force (Forever)
+  } },
+  { name = "Potions", ids = {
+    5634, -- Free Action Potion
+    20008, -- Living Action Potion
+    3387, -- Limited Invulnerability Potion
+    13442, -- Mighty Rage Potion
+    13462, -- Purification Potion
+    20002, -- Greater Dreamless Sleep Potion
+    13506, -- Flask of Petrification
+    9030, -- Restorative Potion
+    2459, -- Swiftness Potion
+    9172, -- Invisibility Potion
+    3386, -- Elixir of Poison Resistance
+    13446, -- Major Healing Potion
+    3928, -- Superior Healing Potion
+    13444, -- Major Mana Potion
+    13443, -- Superior Mana Potion
+    18253, -- Major Rejuvenation Potion
+    18841, -- Combat Mana Potion
+    18839, -- Combat Healing Potion
+    11951, -- Whipper Root Tuber
+    250937, -- Major Spellblasting Potion (Forever)
+    250936, -- Superior Spellblasting Potion (Forever)
+    250943, -- Major Frenzy Potion (Forever)
+    250942, -- Superior Frenzy Potion (Forever)
+    250949, -- Major Mender's Potion (Forever)
+    250948, -- Superior Mender's Potion (Forever)
+    13461, -- Greater Arcane Protection Potion
+    13457, -- Greater Fire Protection Potion
+    13456, -- Greater Frost Protection Potion
+    13458, -- Greater Nature Protection Potion
+    13459, -- Greater Shadow Protection Potion
+    13460, -- Greater Holy Protection Potion
+    6049, -- Fire Protection Potion
+    6050, -- Frost Protection Potion
+    6052, -- Nature Protection Potion
+    6048, -- Shadow Protection Potion
+    6051, -- Holy Protection Potion
+    22682, -- Frozen Rune
+  } },
+  { name = "Food", ids = {
+    18254, -- Runn Tum Tuber Surprise
+    13928, -- Grilled Squid
+    13931, -- Nightfin Soup
+    13810, -- Blessed Sunfruit
+    13813, -- Blessed Sunfruit Juice
+    21023, -- Dirge's Kickin' Chimaerok Chops
+    20452, -- Smoked Desert Dumplings
+    12217, -- Dragonbreath Chili
+    16971, -- Clamlette Surprise
+    12215, -- Heavy Kodo Stew
+    12218, -- Monster Omelet
+    12216, -- Spiced Chili Crab
+    17222, -- Spider Sausage
+    18045, -- Tender Wolf Steak
+    13927, -- Cooked Glossy Mightfish
+    21217, -- Sagefish Delight
+    23435, -- Elderberry Pie
+    23327, -- Fire-toasted Bun
+    23326, -- Midsummer Sausage
+    23211, -- Toasted Smorc
+    8766, -- Morning Glory Dew
+    250072, -- Swiftstrike Steak (Forever)
+    250069, -- Flank au Poivre (Forever)
+    12212, -- Jungle Stew
+    250070, -- Bear Bruscitti (Forever)
+    250071, -- Steaming Stag Steak (Forever)
+    250065, -- Savory Stag Sliders (Forever)
+    13935, -- Baked Salmon
+    13933, -- Lobster Stew
+    6887, -- Spotted Yellowtail
+    249870, -- Sage's Tea (Forever)
+    249869, -- Sunny Tea (Forever)
+    250066, -- Soaring Pamplona (Forever)
+    250067, -- Bat Hachee (Forever)
+    250075, -- Prehistoric Pulled Raptor (Forever)
+    250076, -- Raptor Rouladen (Forever)
+    250068, -- Savory Turtle Stew (Forever)
+    250081, -- Clam Linguine (Forever)
+    16766, -- Undermine Clam Chowder
+    13934, -- Mightfish Steak
+    13932, -- Poached Sunscale Salmon
+    13929, -- Hot Smoked Bass
+    249876, -- Wicked Smoothie (Forever)
+    249875, -- Spicy Smoothie (Forever)
+    286152, -- Plated Armorfish (Forever)
+    267341, -- Sweetpaw Jam (Forever)
+    8957, -- Spinefin Halibut
+    13930, -- Filet of Redgill
+  } },
+  { name = "Weapon", ids = {
+    20749, -- Brilliant Wizard Oil
+    20748, -- Brilliant Mana Oil
+    23123, -- Blessed Wizard Oil
+    23122, -- Consecrated Sharpening Stone
+    12404, -- Dense Sharpening Stone
+    12643, -- Dense Weightstone
+    18262, -- Elemental Sharpening Stone
+    3829, -- Frost Oil
+    3824, -- Shadow Oil
+    20750, -- Wizard Oil
+    20747, -- Lesser Mana Oil
+    3241, -- Heavy Weightstone
+    277502, -- Scroll of Imbue Precision (Forever)
+    277500, -- Scroll of Imbue Greater Flame (Forever)
+    277501, -- Scroll of Imbue Greater Frost (Forever)
+    10922, -- Wound Poison IV
+    9186, -- Mind-numbing Poison III
+    8928, -- Instant Poison VI
+    3776, -- Crippling Poison II
+    20844, -- Deadly Poison V
+    13603, -- Major Spellstone
+    13701, -- Major Firestone
+  } },
+  { name = "Scrolls", ids = {
+    4425, -- Scroll of Agility III
+    10309, -- Scroll of Agility IV
+    4426, -- Scroll of Strength III
+    10310, -- Scroll of Strength IV
+    4421, -- Scroll of Protection III
+    10305, -- Scroll of Protection IV
+    4419, -- Scroll of Intellect III
+    10308, -- Scroll of Intellect IV
+    4424, -- Scroll of Spirit III
+    10306, -- Scroll of Spirit IV
+    4422, -- Scroll of Stamina III
+    10307, -- Scroll of Stamina IV
+    277493, -- Scroll of Cat Familiar (Forever)
+  } },
+  { name = "Other", ids = {
+    8424, -- Gizzard Gum
+    8412, -- Ground Scorpok Assay
+    8410, -- R.O.I.D.S.
+    8411, -- Lung Juice Cocktail
+    8423, -- Cerebral Cortex Compound
+    18284, -- Kreeg's Stout Beatdown
+    18269, -- Gordok Green Grog
+    21151, -- Rumsey Rum Black Label
+    9088, -- Gift of Arthas
+    20079, -- Spirit of Zanza
+    20081, -- Swiftness of Zanza
+    20080, -- Sheen of Zanza
+    22237, -- Choc: Dark Desire
+    22238, -- Choc: Very Berry Cream
+    22236, -- Choc: Buttermilk Delight
+    22239, -- Choc: Sweet Surprise
+    5206, -- Bogling Root
+    23196, -- Greater Mark of the Dawn
+    10646, -- Goblin Sapper Charge
+    18641, -- Dense Dynamite
+    20520, -- Dark Rune
+    12662, -- Demonic Rune
+    6657, -- Savory Deviate Delight
+    8827, -- Elixir of Water Walking
+    17048, -- Rumsey Rum
+    21114, -- Rumsey Dark Rum
+    260814, -- SAF-T Clever Dynamite (Forever)
+    260817, -- EZ-Thro Dark Bomb (Forever)
+    18588, -- Ez-Thro Dynamite II
+    284868, -- Holy Hand Grenade of Alterac (Forever)
+    5342, -- Raptor Punch
+    7676, -- Thistle Tea
+  } },
+}
+
+-- The item IDs to offer: first `first` (the Snacks of the account's other
+-- characters), then the Common Snacks, each once, none of `tracked` ({ [id]
+-- = true }, the character's own Snacks).
+function Common.Offer(first, tracked)
+  local list, seen = {}, {}
+  local function add(id)
+    if type(id) == "number" and not seen[id] and not tracked[id] then
+      seen[id] = true
+      list[#list + 1] = id
+    end
+  end
+  for _, id in ipairs(first or {}) do add(id) end
+  for _, group in ipairs(Common.GROUPS) do
+    for _, id in ipairs(group.ids) do add(id) end
+  end
+  return list
+end
+
+-- The item ID in a text the player typed or pasted: an item link or
+-- "item:123", a bare number; nil for anything else (a name is looked up by
+-- the client).
+function Common.ParseID(text)
+  if type(text) ~= "string" then return nil end
+  local id = text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$")
+  id = tonumber(id)
+  if id and id > 0 then return id end
+end
