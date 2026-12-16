@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **GoldDigger 0.12.0**: time flagged AFK no longer counts: while the character is Away the Session's clock stands, as if paused, and the Away time is kept on its own, so the Rate is what the farming earned while at the keyboard. `/gd debug` shows the Away time.
+- **SnackBar 0.1.2**: food and Dragonbreath Chili eaten together each learn their own buff (the chili the buff with its name, the food Well Fed); before, neither learned anything. A consumable you drink or use without eating (a rum) learns the buff that carries its name. Your own class spells (Lightning Shield after a rum) are never learned, and buffs learned wrongly by older builds (Food, Drink, a class spell) no longer count.
 
 ## v0.9.0-beta6
 

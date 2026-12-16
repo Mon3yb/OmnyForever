@@ -192,7 +192,7 @@ local function trackedSnacks()
   local list = {}
   for _, id in ipairs(App.AllSnacks()) do
     local item = App.Item(id)
-    list[#list + 1] = { itemID = id, spellID = item.spellID, spellName = item.spellName }
+    list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName }
   end
   return list
 end
