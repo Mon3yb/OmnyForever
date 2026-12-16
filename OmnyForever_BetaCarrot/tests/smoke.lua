@@ -100,6 +100,14 @@ setmetatable(_G, { __index = function(_, k)
   local i = type(k) == "string" and tonumber(k:match("^GameTooltipTextLeft(%d+)$"))
   if i then return { GetText = function() return tooltipLines[i] end } end
 end })
+-- Equipment Manager: the set's items are moved in by the test itself.
+local hooks = {}
+_G.hooksecurefunc = function(t, name, fn)
+  local orig = t[name]
+  t[name] = function(...) local r = orig(...); fn(...); return r end
+  hooks[#hooks + 1] = name
+end
+_G.C_EquipmentSet = { UseEquipmentSet = function() return true end }
 _G.C_Container = {
   GetContainerNumSlots = function(bag) return state.bags[bag] and 16 or 0 end,
   GetContainerItemID = function(bag, slot) return state.bags[bag] and state.bags[bag][slot] end,
@@ -639,5 +647,30 @@ check(state.inv[13] == MARK and table.concat(chat, "\n"):find("put on by hand", 
 SlashCmdList.BETACARROT("reset")
 check(state.inv[13] == SEAL, "/carrot reset brings the Undead Area trinket back")
 _G.GetInstanceInfo = function() return "Eastern Kingdoms", "none", 0, "", 5, 0, false, 0 end
+
+-- A Blizzard equipment set (Equipment Manager) arrives slot by slot: BetaCarrot
+-- waits for it to finish, then adopts the whole set into Open World.
+fire("ZONE_CHANGED_NEW_AREA")
+local SET_HELM, SET_GLOVES = 2203, 2204
+local owBefore = copy(_G.BetaCarrotDB.assignments.OpenWorld)
+local trinketBefore = state.inv[13]
+bagAdd(SET_HELM); bagAdd(SET_GLOVES)
+C_EquipmentSet.UseEquipmentSet(1)
+bagRemove(SET_HELM); bagAdd(state.inv[1]); state.inv[1] = SET_HELM
+fire("PLAYER_EQUIPMENT_CHANGED")
+check(state.inv[1] == SET_HELM and same(_G.BetaCarrotDB.assignments.OpenWorld, owBefore),
+  "a half-done equipment set is neither swapped back nor adopted")
+bagRemove(SET_GLOVES); bagAdd(state.inv[10]); state.inv[10] = SET_GLOVES
+bagRemove(MARK); bagAdd(state.inv[13]); state.inv[13] = MARK
+fire("PLAYER_EQUIPMENT_CHANGED")
+fire("EQUIPMENT_SWAP_FINISHED", true, 1)
+ow = _G.BetaCarrotDB.assignments.OpenWorld
+check(state.inv[1] == SET_HELM and state.inv[10] == SET_GLOVES and state.inv[13] == MARK
+  and ow[1] == SET_HELM and ow[10] == SET_GLOVES and ow[13] == MARK and trinketBefore ~= MARK,
+  "the finished equipment set stays on and is adopted into Open World")
+chat = {}
+SlashCmdList.BETACARROT("debug")
+check(table.concat(chat, "\n"):find("Last equipment set: 0s ago, noticed by UseEquipmentSet, ended by EQUIPMENT_SWAP_FINISHED", 1, true),
+  "/carrot debug shows the last equipment set")
 
 io.write("\nsmoke passed\n")

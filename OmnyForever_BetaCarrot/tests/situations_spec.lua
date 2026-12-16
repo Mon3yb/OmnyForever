@@ -11,6 +11,7 @@ local function snap(o)
     settings = { assignments = o.assignments, order = o.order, situations = o.situations },
     world = o.world or {},
     equipped = o.equipped, bags = o.bags or {}, twoHanded = o.twoHanded or { [POLE] = true },
+    setSwap = o.setSwap,
   }
 end
 local function evaluate(o, engine)
@@ -241,6 +242,101 @@ test("the state between a slot exchange and the following equip is not adopted",
     equipped = { [13] = 11122, [14] = A }, bags = { [B] = true }, now = 200.5 }, engine)
   eq(r2.adopted, {})
   eq(r2.actions, { { kind = "equip", slot = 14, itemID = B } })
+end)
+
+test("an equip still in flight when a higher Situation starts is not taken for a Hand Override", function()
+  local engine = H.loadCore().Engine.new()
+  local assignments = { Mining = { [10] = GLOVES_MINING }, Fishing = { [10] = 3201 }, OpenWorld = { [10] = GLOVES } }
+  local mining = { gathering = { kind = "Mining", at = 100 } }
+  evaluate({ assignments = assignments, world = mining, equipped = { [10] = GLOVES },
+    bags = { [GLOVES_MINING] = true }, now = 100 }, engine) -- issues the mining gloves
+  -- Looked at again before the server confirmed: the old gloves are still on.
+  evaluate({ assignments = assignments, world = mining, equipped = { [10] = GLOVES },
+    bags = { [GLOVES_MINING] = true }, now = 100.5 }, engine)
+  -- Fishing (higher) starts; then our mining gloves arrive.
+  local fishing = { fishingPole = true, gathering = mining.gathering }
+  local r = evaluate({ assignments = assignments, world = fishing, equipped = { [10] = GLOVES_MINING },
+    bags = { [3201] = true, [GLOVES] = true }, now = 101 }, engine)
+  eq(r.handOverrides, {})
+  eq(r.actions, { { kind = "equip", slot = 10, itemID = 3201 } })
+end)
+
+print("Blizzard equipment sets")
+
+-- Two sets over Head, Hands and Trinket 1; Mounted puts the Carrot in Trinket 1.
+local HELM_B, GLOVES_B, CARROT = 2103, 3103, 11122
+local SET_A = { [1] = HELM, [10] = GLOVES, [13] = A }
+local SET_B = { [1] = HELM_B, [10] = GLOVES_B, [13] = B }
+
+local function setAssignments()
+  return { Mounted = { [13] = CARROT }, OpenWorld = { [1] = HELM, [10] = GLOVES, [13] = A } }
+end
+-- Evaluates like the adapter: adopted items go into the Open World Assignment.
+local function evaluateAdopting(o, engine)
+  local r = evaluate(o, engine)
+  for slot, itemID in pairs(r.adopted) do o.assignments.OpenWorld[slot] = itemID end
+  return r
+end
+
+test("going back to a set after the AddOn swapped once adopts the whole set (no half set)", function()
+  local engine = H.loadCore().Engine.new()
+  local assignments = setAssignments()
+  evaluateAdopting({ assignments = assignments, equipped = SET_A, now = 0 }, engine)
+  -- Mount and dismount once: the AddOn swaps Trinket 1 there and back.
+  evaluateAdopting({ assignments = assignments, world = { mounted = true }, equipped = SET_A,
+    bags = { [CARROT] = true }, now = 10 }, engine)
+  evaluateAdopting({ assignments = assignments, world = { mounted = true },
+    equipped = { [1] = HELM, [10] = GLOVES, [13] = CARROT }, bags = { [A] = true }, now = 11 }, engine)
+  evaluateAdopting({ assignments = assignments, equipped = { [1] = HELM, [10] = GLOVES, [13] = CARROT },
+    bags = { [A] = true }, now = 20 }, engine)
+  -- The player swaps to set B and back to set A with the Equipment Manager.
+  local rB = evaluateAdopting({ assignments = assignments, equipped = SET_B,
+    bags = { [HELM] = true, [GLOVES] = true, [A] = true, [CARROT] = true }, now = 30 }, engine)
+  eq(rB.actions, {})
+  eq(assignments.OpenWorld, SET_B, "set B is adopted")
+  local rA = evaluateAdopting({ assignments = assignments, equipped = SET_A,
+    bags = { [HELM_B] = true, [GLOVES_B] = true, [B] = true, [CARROT] = true }, now = 40 }, engine)
+  eq(rA.actions, {}, "nothing of set A is swapped back to set B")
+  eq(assignments.OpenWorld, SET_A, "set A is adopted again")
+end)
+
+test("a set that is still being put on is neither adopted nor swapped back", function()
+  local engine = H.loadCore().Engine.new()
+  local assignments = setAssignments()
+  evaluateAdopting({ assignments = assignments, equipped = SET_A, now = 0 }, engine)
+  -- Only the helmet of set B has arrived so far.
+  local half = { [1] = HELM_B, [10] = GLOVES, [13] = A }
+  local r1 = evaluateAdopting({ assignments = assignments, equipped = half, setSwap = "running",
+    bags = { [HELM] = true, [GLOVES_B] = true, [B] = true }, now = 1 }, engine)
+  eq(r1.waiting, true)
+  eq(r1.actions, {})
+  eq(r1.adopted, {})
+  local r2 = evaluateAdopting({ assignments = assignments, equipped = SET_B, setSwap = "done",
+    bags = { [HELM] = true, [GLOVES] = true, [A] = true }, now = 2 }, engine)
+  eq(r2.actions, {})
+  eq(r2.adopted, SET_B, "the whole set is adopted once it has finished")
+end)
+
+test("after a set an item another Situation assigns is adopted too", function()
+  local engine = H.loadCore().Engine.new()
+  local assignments = { Fishing = { [1] = HAT }, OpenWorld = { [1] = HELM } }
+  evaluate({ assignments = assignments, equipped = { [1] = HELM } }, engine)
+  local r = evaluate({ assignments = assignments, equipped = { [1] = HAT }, setSwap = "done",
+    bags = { [HELM] = true } }, engine)
+  eq(r.adopted, { [1] = HAT })
+  eq(r.actions, {})
+end)
+
+test("a set put on while mounted keeps its trinket by hand in the slot Mounted decides", function()
+  local engine = H.loadCore().Engine.new()
+  local assignments = setAssignments()
+  local mountedA = { [1] = HELM, [10] = GLOVES, [13] = CARROT }
+  evaluateAdopting({ assignments = assignments, world = { mounted = true }, equipped = mountedA, now = 0 }, engine)
+  local r = evaluateAdopting({ assignments = assignments, world = { mounted = true }, equipped = SET_B,
+    setSwap = "done", bags = { [HELM] = true, [GLOVES] = true, [CARROT] = true }, now = 5 }, engine)
+  eq(r.actions, {})
+  eq(r.adopted, { [1] = HELM_B, [10] = GLOVES_B })
+  eq(r.handOverrides, { [13] = B })
 end)
 
 print("Priority order")

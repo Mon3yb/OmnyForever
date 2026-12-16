@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **BetaCarrot 2.4.1**: putting on a set with the Blizzard Equipment Manager no longer leaves half a set. BetaCarrot waits until the set has finished and then adopts all of it into Open World (or keeps it by hand where another Situation decides the slot); before, items it had once swapped itself were not recognised as the player's and got swapped back to the previous set.
+
 - **GoldDigger 0.11.1**: Sources in instances and groups: loot from a loot window whose origin the game hides (in instances the client keeps it secret) is "hidden" instead of "other", and the share of money someone else in the group looted is "share". A continent map (which the client gives in some instances) is no longer taken as a Place's map, and a Place without a map ID is the same as one with it when zone and subzone match, so a raid no longer splits into several Places of the same name.
 
 - **GoldDigger 0.11.0**: a Session now also keeps where and from what its Haul came, for comparing farm spots: its running time per Place (map, zone, subzone), its loot and money per Source (an NPC's corpse, an object such as a vein or herb, a container, fishing, a skinned corpse) per Place, solo or in a group, and how many of each were looted. Time flagged AFK no longer counts: the clock stands while Away and the Away time is kept on its own. Nothing new in the tab yet; `/gd debug` shows the Place, the Places, the Away time and the Sources. Little tested in game: please report what looks wrong.

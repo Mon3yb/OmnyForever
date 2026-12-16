@@ -16,6 +16,8 @@
 --   bags        { [itemID] = true } for every item in the bags
 --   twoHanded   { [itemID] = true } for two-handed weapons among equipped/bag items
 --   busy        true while the cursor holds an item or an Equipment Slot is locked
+--   setSwap     nil, "running" while a Blizzard equipment set is being put on
+--               (Equipment Manager), or "done" for the first evaluation after it
 --
 -- result:
 --   active      active Situation keys, highest Priority first
@@ -23,6 +25,8 @@
 --   actions     ordered list for the adapter to carry out right now:
 --                 { kind = "swapSlots", slots = { a, b } }  exchange two partner slots
 --                 { kind = "equip", slot = n, itemID = id } equip from the bags
+--   waiting     true while a Blizzard equipment set is being put on: nothing
+--               is issued and nothing is compared until it has finished
 --   pending     nil, or { stillEquipped = {ids}, wanted = {ids} } while a
 --               Pending Swap waits for combat to end
 --   adopted     { [slot] = itemID } items to take over into the Open World
@@ -60,7 +64,9 @@ function Engine.new()
     pendingKey = nil,     -- identity of the current Pending Swap
     issuedKey = nil,      -- identity of the last issued actions (+ equipment)
     issuedAt = nil,       -- snapshot.now when they were issued
-    expected = {},        -- [slot] = { [itemID] = true } items our issued actions put there (any step)
+    expected = {},        -- [slot] = { [itemID] = true } items our issued actions put there (any step);
+                          -- only slots the actions change, dropped once the actions are done
+    expectedFinal = nil,  -- [slot] = itemID each changed slot holds when the actions are done
     lastEquipped = nil,   -- equipment seen by the previous evaluation
     handOverrides = {},   -- [slot] = { itemID, situation, wanted } (Hand Override)
   }, Engine)
@@ -163,28 +169,50 @@ local function applyActions(equipped, actions)
   return final
 end
 
--- Every item each slot holds at some step of the actions (the adapter may
--- carry them out across several evaluations).
+-- Every item each changed slot holds before or at some step of the actions
+-- (the adapter may carry them out across several evaluations), and what each changed slot
+-- holds at the end. Slots the actions do not change are left out: an item
+-- that merely sat there must not count as ours later (a Blizzard equipment
+-- set putting it back on would otherwise not be adopted, and be swapped off).
 local function expectedSteps(equipped, actions)
-  local expected, now = {}, copySlots(equipped)
-  local function note()
-    for _, slot in ipairs(Slots.ORDER) do
-      if now[slot] then
-        expected[slot] = expected[slot] or {}
-        expected[slot][now[slot]] = true
-      end
+  local expected, final, now = {}, {}, copySlots(equipped)
+  local function note(slot)
+    if now[slot] then
+      expected[slot] = expected[slot] or {}
+      expected[slot][now[slot]] = true
     end
   end
   for _, action in ipairs(actions) do
     if action.kind == "swapSlots" then
       local a, b = action.slots[1], action.slots[2]
       now[a], now[b] = now[b], now[a]
+      note(a); note(b)
     else
       now[action.slot] = action.itemID
+      note(action.slot)
     end
-    note()
   end
-  return expected
+  for slot in pairs(expected) do
+    final[slot] = now[slot] or false
+    -- The item still there until the server confirms counts as in flight too.
+    if equipped[slot] then expected[slot][equipped[slot]] = true end
+  end
+  return expected, final
+end
+
+-- A slot that holds its final item is done, and so is one that holds an item
+-- our actions never put there (the player took over): from then on a change
+-- in that slot is the player's again.
+function Engine:dropDoneExpected(equipped)
+  local final = self.expectedFinal
+  if not final then return end
+  for slot, itemID in pairs(final) do
+    local now = equipped[slot]
+    if (now or false) == itemID or (now and not self.expected[slot][now]) then
+      final[slot], self.expected[slot] = nil, nil
+    end
+  end
+  if not next(final) then self.expectedFinal = nil end
 end
 
 -- What a Pending Swap would change: equipped items that leave and items that come in.
@@ -271,6 +299,8 @@ function Engine:applyHandOverrides(resolved)
 end
 
 -- Adopting: items the player put on by hand in slots Open World decides.
+-- After a Blizzard equipment set the player chose every item of it, so items
+-- another Situation assigns are adopted too.
 function Engine:adopt(snapshot, decidedBy)
   local adopted = {}
   local last = self.lastEquipped
@@ -288,7 +318,8 @@ function Engine:adopt(snapshot, decidedBy)
     local ours = self.expected[slot] and self.expected[slot][itemID]
     if itemID and itemID ~= last[slot] and not ours
       and not self.handOverrides[slot]
-      and (decider == nil or decider == "OpenWorld") and not assigned[itemID]
+      and (decider == nil or decider == "OpenWorld")
+      and (snapshot.setSwap == "done" or not assigned[itemID])
       and itemID ~= snapshot.settings.assignments.OpenWorld[slot] then
       adopted[slot] = itemID
     end
@@ -304,6 +335,16 @@ function Engine:Evaluate(snapshot)
   if snapshot.paused then
     self.pendingKey, self.lastEquipped, self.handOverrides = nil, nil, {}
     return result
+  end
+  if snapshot.setSwap == "running" then
+    -- A Blizzard equipment set arrives slot by slot: a half-done set is
+    -- neither adopted nor swapped back. Look again once it has finished.
+    result.waiting = true
+    return result
+  end
+  if snapshot.setSwap == "done" then
+    -- Every change since the last look is the player's set, none of ours.
+    self.expected, self.expectedFinal, self.issuedKey = {}, nil, nil
   end
 
   self:updateHandOverrides(snapshot, resolved, decidedBy, result.notices)
@@ -323,6 +364,7 @@ function Engine:Evaluate(snapshot)
     resolved = resolve(active, withAdopted, snapshot)
     result.resolved, result.adopted = resolved, adopted
   end
+  self:dropDoneExpected(snapshot.equipped)
   result.handOverrides = self:applyHandOverrides(resolved)
 
   local actions, missing = plan(resolved, snapshot.equipped, snapshot.bags)
@@ -358,7 +400,7 @@ function Engine:Evaluate(snapshot)
     return result -- still in flight; repeating a slot exchange would undo it
   end
   self.issuedKey, self.issuedAt = key, now
-  self.expected = expectedSteps(snapshot.equipped, actions)
+  self.expected, self.expectedFinal = expectedSteps(snapshot.equipped, actions)
   result.actions = actions
   return result
 end
