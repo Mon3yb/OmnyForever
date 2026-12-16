@@ -483,6 +483,11 @@ check(snacks()[2] == POTION and snacks()[3] == FOOD and barButton(2).itemID == P
 click(buttons("Forget")[1])
 check(SnackBarDB.buffs[FOOD] == nil or SnackBarDB.buffs[FOOD].spells[24799] == nil,
   "Forget drops the Learned Buff (Forget is only shown for a Snack that has one)")
+do
+  local row = buttons("Remove")[1].parent
+  row.scripts.OnEnter(row)
+  check(tooltip[1] ~= nil and row.itemID ~= nil, "hovering a Snack in the list shows its item tooltip")
+end
 click(buttons("Remove")[1])
 check(snacks()[1] == POTION and #snacks() == 2, "Remove takes a Snack off")
 cursor = BREAD

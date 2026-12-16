@@ -200,6 +200,17 @@ local function createRow(i)
   row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
   tooltip(row.up, "Move left / up on the Bar")
   row.remove.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
+  -- Hovering the row shows the item's own tooltip (the buttons keep theirs).
+  row:EnableMouse(true)
+  row:SetScript("OnEnter", function(self)
+    if not self.itemID then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)) then
+      GameTooltip:AddLine(ns.App.Item(self.itemID).name or ("item " .. self.itemID), 1, 1, 1)
+    end
+    GameTooltip:Show()
+  end)
+  row:SetScript("OnLeave", function() GameTooltip:Hide() end)
   rows[i] = row
 end
 
