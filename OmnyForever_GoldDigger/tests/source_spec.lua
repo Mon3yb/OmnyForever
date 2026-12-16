@@ -70,3 +70,22 @@ H.test("money no window has coin for goes to the fallback (a share of the group'
   H.eq(Source.TakeMoney({}, 70, 1000, Source.SHARE), { { source = Source.SHARE, copper = 70 } })
   H.eq(Source.TakeMoney({}, 70, 1000), { { source = Source.OTHER, copper = 70 } })
 end)
+
+H.test("what was left in a closed window cannot take a later loot message (when the client said which slots were looted)", function()
+  local pending = {}
+  Source.Window(pending, {
+    { item = 14047, index = 1, from = { { source = satyr, quantity = 2 } } },
+    { money = true, index = 2, from = { { source = satyr, quantity = 50 } } },
+  }, 1000)
+  Source.Cleared(pending, 2) -- the coin taken, the cloth left
+  Source.Closed(pending)
+  H.eq(Source.TakeItem(pending, 14047, 2, 1002), { { source = Source.OTHER, count = 2 } })
+  H.eq(Source.TakeMoney(pending, 50, 1002)[1].source, satyr)
+end)
+
+H.test("a client that says nothing of cleared slots keeps the window as it was", function()
+  local pending = {}
+  Source.Window(pending, { { item = 14047, index = 1, from = { { source = satyr, quantity = 2 } } } }, 1000)
+  Source.Closed(pending)
+  H.eq(Source.TakeItem(pending, 14047, 2, 1002), { { source = satyr, count = 2 } })
+end)

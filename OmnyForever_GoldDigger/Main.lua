@@ -124,11 +124,21 @@ local lastActivity
 local function active() lastActivity = ns.Game.Now() end
 
 -- With Auto-start on and no Session: starts one for the loot that just came.
+-- The loot window opened while no Session ran ({ at, sources, group }):
+-- Auto-start counts its Sources once it starts the Session.
+local uncounted
+
 local function autoStart()
   if not (App.Auto() and sessions) or sessions:Current(character) then return end
-  local zone = ns.Game.Zone()
-  if sessions:Start(character, zone, ns.Game.Now(), ns.Game.Place(), true) then
+  local zone, now = ns.Game.Zone(), ns.Game.Now()
+  if sessions:Start(character, zone, now, ns.Game.Place(), true) then
     App.Print("Session started automatically" .. (zone and (" in " .. zone) or "") .. ".")
+    if uncounted and now - uncounted.at <= ns.Source.MAX_AGE then
+      for _, src in pairs(uncounted.sources) do
+        sessions:Credit(character, ns.Source.Key(src), uncounted.group, { looted = 1 })
+      end
+    end
+    uncounted = nil
   end
 end
 
@@ -327,23 +337,27 @@ local function lootOpened()
       end
       from[j] = { source = ns.Source.Key(src), quantity = f.quantity }
     end
-    bySlot[i] = { item = slot.item, money = slot.money, from = from }
+    bySlot[i] = { item = slot.item, money = slot.money, from = from, index = slot.index }
   end
   -- Where the window was opened: its loot is credited there when its messages come.
   local s = App.Session()
   local group, place = ns.Game.InGroup(), s and s.place
   ns.Source.Window(pending, bySlot, now, { place = place, group = group })
-  local n = 0
+  local n, credited = 0, true
   for _, src in pairs(sources) do
     n = n + 1
-    if sessions then sessions:Credit(character, ns.Source.Key(src), group, { looted = 1 }, place) end
+    credited = sessions ~= nil and sessions:Credit(character, ns.Source.Key(src), group, { looted = 1 }, place) and credited
   end
+  -- No running Session yet (Auto-start begins one at this window's first
+  -- loot message): its Sources are counted then (autoStart).
+  uncounted = not credited and { at = now, sources = sources, group = group } or nil
   lastWindow = { slots = #raw, fishing = fishing, sources = n }
 end
 
 local function lootClosed()
   if not windowOpen then return end
   windowOpen = false
+  ns.Source.Closed(pending)
   for guid in pairs(windowGuids) do
     if not lootedGuids[guid] then
       -- Kept for this load only; started afresh when it grows large.
@@ -593,6 +607,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     lootOpened()
   elseif event == ns.Game.LOOT_CLOSED_EVENT then
     lootClosed()
+  elseif event == ns.Game.LOOT_CLEARED_EVENT then
+    local index = ...
+    if windowOpen and not ns.Game.IsSecret(index) then ns.Source.Cleared(pending, index) end
   end
 end)
 

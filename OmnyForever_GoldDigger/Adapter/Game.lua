@@ -34,6 +34,7 @@ Game.AWAY_EVENT = "PLAYER_FLAGS_CHANGED"
 -- The events that say a loot window opened (its slots are read) and closed.
 Game.LOOT_OPEN_EVENTS = { LOOT_READY = true, LOOT_OPENED = true }
 Game.LOOT_CLOSED_EVENT = "LOOT_CLOSED"
+Game.LOOT_CLEARED_EVENT = "LOOT_SLOT_CLEARED" -- a slot of the open window was looted
 
 -- The events that show the player is at the keyboard (the idle time before
 -- an AFK flag is taken back from the last of them): moving, a fight
@@ -220,7 +221,7 @@ function Game.LootSlots()
   if not okN or Game.IsSecret(n) or type(n) ~= "number" then return slots, fishing end
   local coin = Enum and Enum.LootSlotType and Enum.LootSlotType.Money or 2
   for i = 1, n do
-    local slot = { from = {} }
+    local slot = { from = {}, index = i }
     local okType, slotType = false, nil
     if type(GetLootSlotType) == "function" then okType, slotType = pcall(GetLootSlotType, i) end
     if okType and not Game.IsSecret(slotType) and slotType == coin then
