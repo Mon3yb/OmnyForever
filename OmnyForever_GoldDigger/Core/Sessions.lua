@@ -116,9 +116,10 @@ function Sessions:Resume(character, now)
 end
 
 -- Whether the character's Session went Away / came back (Session.Away, Back).
-function Sessions:Away(character, now)
+function Sessions:Away(character, now, since)
   local s = self:Current(character)
-  return s ~= nil and Session.Away(s, now)
+  if not s then return false, 0 end
+  return Session.Away(s, now, since)
 end
 
 function Sessions:Back(character, now)

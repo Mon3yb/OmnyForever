@@ -25,6 +25,13 @@ Game.ITEM_INFO_EVENT = "GET_ITEM_INFO_RECEIVED"
 -- The event that says a unit's flags changed (the player went or came back from Away).
 Game.AWAY_EVENT = "PLAYER_FLAGS_CHANGED"
 
+-- The events that show the player is at the keyboard (the idle time before
+-- an AFK flag is taken back from the last of them): moving, a fight
+-- beginning or ending, a cast of the player's own. A loot window and the
+-- player's own loot count too (Main.lua).
+Game.ACTIVITY_EVENTS = { "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAYER_REGEN_DISABLED",
+  "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED" }
+
 -- The event that says the player's gold changed (for the Ledger).
 Game.GOLD_EVENT = "PLAYER_MONEY"
 

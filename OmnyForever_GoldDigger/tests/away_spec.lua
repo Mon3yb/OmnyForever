@@ -56,3 +56,14 @@ H.test("Sessions stored before 0.12.0 get Away time 0 and can go Away", function
   H.eq({ Session.RunningTime(s, 1200), Session.AwayTime(s, 1200) }, { 170, 30 })
   H.eq(sessions:Back("Nobody", 1200), false)
 end)
+
+H.test("the idle time before the AFK flag is taken back from the last activity, not before the Session ran, capped", function()
+  local s = started(1000)
+  H.eq({ Session.Away(s, 1400, 1100) }, { true, 300 })
+  H.eq({ Session.RunningTime(s, 1500), Session.AwayTime(s, 1500) }, { 100, 400 })
+  Session.Back(s, 1500)
+  H.eq({ Session.Away(s, 1600, 900) }, { true, 100 }) -- not before it resumed at 1500
+  Session.Back(s, 1700)
+  H.eq({ Session.Away(s, 9000, 1700) }, { true, Session.TAKE_BACK_MAX })
+  H.eq({ Session.Away(s, 9100, 1700) }, { false, 0 })
+end)
