@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GoldDigger 0.12.0**: time flagged AFK no longer counts: while the character is Away the Session's clock stands, as if paused, and the Away time is kept on its own, so the Rate is what the farming earned while at the keyboard. `/gd debug` shows the Away time.
+
 ## v0.9.0-beta6
 
 SnackBar learns the Well Fed of Forever's food (Baked Salmon and co.), also when you eat again while it still runs.
