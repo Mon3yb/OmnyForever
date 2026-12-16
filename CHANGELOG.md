@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **SnackBar 0.1.1**: Forever's new food (Baked Salmon and others casting "Nutritious Food") learns its Well Fed again: its eating Aura has another spell than the item, and is now found by when it began; a Well Fed that comes as the eating ends, or without a caster, still counts. `/snack debug` shows how long each buff runs, who put it on you, and when each Snack was last used and eaten.
+- **SnackBar 0.1.1**: Forever's new food (Baked Salmon and others casting "Nutritious Food") learns its Well Fed again: its eating Aura has another spell than the item, and is now found by when it began; a Well Fed that comes as the eating ends, is only refreshed (eating again while it runs) or has no caster still counts. `/snack debug` shows how long each buff runs, who put it on you, and when each Snack was last used and eaten.
 
 ## v0.9.0-beta5
 

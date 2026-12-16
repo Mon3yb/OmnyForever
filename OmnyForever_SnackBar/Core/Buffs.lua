@@ -11,7 +11,7 @@
 -- SHORT, as another rank) has that spell's name: every food casts a spell
 -- named "Food", so a short Aura matches by its spell only. Food casts an
 -- eating spell and its real Buff ("Well Fed") comes later from another
--- spell: the Tracker learns it as the first new Aura of the player longer
+-- spell: the Tracker learns it as the first new (or refreshed) Aura of the player longer
 -- than SHORT that turns up within LEARN_WINDOW seconds of using the Snack,
 -- while the Snack is being eaten (its eating Aura runs) and has no Buff
 -- longer than SHORT, for EAT_MIN seconds at least. Its eating Aura is a short Aura of its own spell, or
@@ -139,7 +139,8 @@ function Tracker:Read(snacks, auras, now, learnedOf)
   local timers, matched, seen, eating, eatingSince, spellOf = {}, {}, {}, {}, {}, {}
   for _, snack in ipairs(snacks) do spellOf[snack.itemID] = snack.spellID end
   for _, aura in ipairs(auras) do
-    if aura.id ~= nil then seen[aura.id] = true end
+    -- by instance, with when it began: a refreshed Buff keeps its instance
+    if aura.id ~= nil then seen[aura.id] = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0) end
     for _, snack in ipairs(snacks) do
       local learned = learnedOf(snack.itemID)
       local kind = Buffs.MatchKind(snack, aura, learned)
@@ -168,7 +169,8 @@ function Tracker:Read(snacks, auras, now, learnedOf)
   local learned = {}
   if self.seen then -- the first read after login knows no "new" Aura
     for _, aura in ipairs(auras) do
-      local new = aura.id ~= nil and not self.seen[aura.id]
+      local before = aura.id ~= nil and self.seen[aura.id]
+      local new = aura.id ~= nil and (not before or seen[aura.id] > before + 1) -- new, or refreshed
       if new and not matched[aura] and aura.spellId and aura.fromPlayer ~= false and long(aura) then
         for _, id in ipairs(self:learnable(now, eatingOrJust, spellOf)) do
           self.uses[id] = nil

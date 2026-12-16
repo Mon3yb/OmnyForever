@@ -181,6 +181,25 @@ H.test("Forever food: Well Fed that comes as the eating ends (same update) is st
   H.eq(t2:Read({ SALMON }, { aura(2, 25289, "Battle Shout", 120, 226, true) }, 106, none), {})
 end)
 
+H.test("eating again while Well Fed runs: the refreshed Buff (same Aura, new start) is learned", function()
+  local t = Buffs.Tracker()
+  t:Read({ SALMON }, { aura(9, 1249520, "Well Fed", 1800, 1000, true) }, 100, none) -- from earlier, not learned
+  t:Used(13935, 100)
+  t:Read({ SALMON }, { aura(9, 1249520, "Well Fed", 1800, 1000, true), aura(1, 1249517, "Food", 30, 130, true) }, 101, none)
+  local learned = t:Read({ SALMON }, { aura(9, 1249520, "Well Fed", 1800, 1906, true),
+    aura(1, 1249517, "Food", 30, 130, true) }, 106, none)
+  H.eq(learned, { { itemID = 13935, name = "Well Fed", spellId = 1249520 } })
+end)
+
+H.test("a Buff that only runs on (same start) is not new", function()
+  local t = Buffs.Tracker()
+  t:Read({ SALMON }, { aura(9, 25289, "Battle Shout", 120, 200, true) }, 100, none)
+  t:Used(13935, 100)
+  t:Read({ SALMON }, { aura(9, 25289, "Battle Shout", 120, 200, true), aura(1, 1249517, "Food", 30, 130, true) }, 101, none)
+  H.eq(t:Read({ SALMON }, { aura(9, 25289, "Battle Shout", 120, 200, true), aura(1, 1249517, "Food", 30, 130, true) },
+    106, none), {})
+end)
+
 H.test("a short Aura that began long before the use is not its eating", function()
   local t = Buffs.Tracker()
   t:Read({ SALMON }, { aura(1, 2645, "Ghost Wolf", 30, 120, true) }, 95, none)
