@@ -77,7 +77,7 @@ end
 function App.Start()
   if not sessions then return end
   local zone = ns.Game.Zone()
-  if not sessions:Start(character, zone, ns.Game.Now()) then
+  if not sessions:Start(character, zone, ns.Game.Now(), ns.Game.Place()) then
     App.Print("A Session already exists. /gd stop ends it.")
     return
   end
@@ -127,7 +127,7 @@ local function active() lastActivity = ns.Game.Now() end
 local function autoStart()
   if not (App.Auto() and sessions) or sessions:Current(character) then return end
   local zone = ns.Game.Zone()
-  if sessions:Start(character, zone, ns.Game.Now(), true) then
+  if sessions:Start(character, zone, ns.Game.Now(), ns.Game.Place(), true) then
     App.Print("Session started automatically" .. (zone and (" in " .. zone) or "") .. ".")
   end
 end
@@ -257,6 +257,123 @@ local function note(event, ...)
   seen[event] = s
 end
 
+-- Places, Away and Sources ---------------------------------------------------------
+
+-- The character is where the client says now: the Session's running time
+-- from now on goes to that Place.
+local function move()
+  if sessions and sessions:Move(character, ns.Game.Place(), ns.Game.Now()) then refresh() end
+end
+
+-- The character is Away or back as the client says now.
+-- Whether going Away and coming back is said in chat (on unless turned
+-- off: GoldDiggerDB.awayChat false; /gd away on | off).
+function App.AwayChat()
+  return not (type(GoldDiggerDB) == "table" and GoldDiggerDB.awayChat == false)
+end
+
+local function syncAway()
+  if not sessions then return end
+  local away = ns.Game.IsAway()
+  if away == nil then return end
+  local now = ns.Game.Now()
+  local changed, tookBack
+  if away then changed, tookBack = sessions:Away(character, now, lastActivity)
+  else changed = sessions:Back(character, now); active() end
+  if not changed then return end
+  if App.AwayChat() then
+    local s = App.Session()
+    if away then
+      App.Print("Away: clock paused" .. ((tookBack or 0) >= 1
+        and (" (took back " .. ns.Format.Duration(tookBack) .. " idle).") or "."))
+    else
+      App.Print(string.format("Back: clock resumed (Away %s in this Session).",
+        ns.Format.Duration(s and ns.Session.AwayTime(s, now) or 0)))
+    end
+  end
+  refresh()
+end
+
+-- The loot windows' slots waiting for their loot messages (Core/Source.lua),
+-- whether a loot window is open (LOOT_READY and LOOT_OPENED both fire for
+-- one), the GUIDs of the open one and those looted in earlier windows since
+-- load (a corpse looted again is gathered: skinned, mined, ...).
+local pending, windowOpen, windowGuids, lootedGuids, lootedCount = {}, false, {}, {}, 0
+local lastWindow -- for /gd debug: { slots, fishing, sources }
+
+-- A loot window opened: its slots wait for their messages, and every
+-- corpse, object or container it holds counts as looted once.
+local function lootOpened()
+  if windowOpen then return end
+  windowOpen, windowGuids = true, {}
+  local now = ns.Game.Now()
+  local raw, fishing = ns.Game.LootSlots()
+  local bySlot, sources = {}, {}
+  for i, slot in ipairs(raw) do
+    local from = {}
+    for j, f in ipairs(slot.from) do
+      -- A hidden origin: one Source "hidden" for the whole window (fishing stays fishing).
+      local key = f.hidden and "hidden" or f.guid
+      local src = sources[key]
+      if not src then
+        if f.hidden then
+          src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
+        else
+          src = ns.Source.FromGUID(f.guid, fishing, lootedGuids[f.guid] == true)
+          src.name = ns.Game.NameOf(f.guid)
+          windowGuids[f.guid] = true
+        end
+        sources[key] = src
+      end
+      from[j] = { source = ns.Source.Key(src), quantity = f.quantity }
+    end
+    bySlot[i] = { item = slot.item, money = slot.money, from = from }
+  end
+  -- Where the window was opened: its loot is credited there when its messages come.
+  local s = App.Session()
+  local group, place = ns.Game.InGroup(), s and s.place
+  ns.Source.Window(pending, bySlot, now, { place = place, group = group })
+  local n = 0
+  for _, src in pairs(sources) do
+    n = n + 1
+    if sessions then sessions:Credit(character, ns.Source.Key(src), group, { looted = 1 }, place) end
+  end
+  lastWindow = { slots = #raw, fishing = fishing, sources = n }
+end
+
+local function lootClosed()
+  if not windowOpen then return end
+  windowOpen = false
+  for guid in pairs(windowGuids) do
+    if not lootedGuids[guid] then
+      -- Kept for this load only; started afresh when it grows large.
+      if lootedCount >= 500 then lootedGuids, lootedCount = {}, 0 end
+      lootedGuids[guid], lootedCount = true, lootedCount + 1
+    end
+  end
+end
+
+-- Credits counted loot (an item and its count, or copper) to its Sources,
+-- at the Place and group of the loot window it came from (loot no window
+-- explains: the current ones).
+local function creditItem(id, count)
+  local group = ns.Game.InGroup()
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now())) do
+    local g = part.group
+    if g == nil then g = group end
+    sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
+  end
+end
+
+local function creditMoney(copper, share)
+  local group = ns.Game.InGroup()
+  for _, part in ipairs(ns.Source.TakeMoney(pending, copper, ns.Game.Now(), share and ns.Source.SHARE or nil)) do
+    local g = part.group
+    if g == nil then g = group end
+    sessions:Credit(character, part.source, g, { money = part.copper }, part.place)
+  end
+end
+
 -- Looted items -----------------------------------------------------------------
 
 -- The IDs of the items some Session holds without a value, because the
@@ -317,6 +434,7 @@ local function lootItem(message)
   elseif not sessions:AddItem(character, read, prices, ns.Game.Now()) then read.why = "no count"
   else
     read.counted = true
+    creditItem(read.id, read.count)
     -- The client knows the item now: also value what waited of it (a client
     -- that never sends ITEM_INFO_EVENT).
     if prices then valueWaiting(read.id) else waiting[read.id] = true end
@@ -380,43 +498,15 @@ local function open()
   for id in pairs(waiting) do valueWaiting(id) end
 end
 
--- The character is Away or back as the client says now: while Away the
--- Session's clock stands.
--- Whether going Away and coming back is said in chat (on unless turned
--- off: GoldDiggerDB.awayChat false; /gd away on | off).
-function App.AwayChat()
-  return not (type(GoldDiggerDB) == "table" and GoldDiggerDB.awayChat == false)
-end
-
-local function syncAway()
-  if not sessions then return end
-  local away = ns.Game.IsAway()
-  if away == nil then return end
-  local now = ns.Game.Now()
-  local changed, tookBack
-  if away then changed, tookBack = sessions:Away(character, now, lastActivity)
-  else changed = sessions:Back(character, now); active() end
-  if not changed then return end
-  if App.AwayChat() then
-    local s = App.Session()
-    if away then
-      App.Print("Away: clock paused" .. ((tookBack or 0) >= 1
-        and (" (took back " .. ns.Format.Duration(tookBack) .. " idle).") or "."))
-    else
-      App.Print(string.format("Back: clock resumed (Away %s in this Session).",
-        ns.Format.Duration(s and ns.Session.AwayTime(s, now) or 0)))
-    end
-  end
-  refresh()
-end
-
 local frame = CreateFrame("Frame")
 local registered = ns.Game.Watch(frame)
 local itemInfoRegistered = ns.Game.Register(frame, ns.Game.ITEM_INFO_EVENT)
+local placeRegistered = {}
+for _, event in ipairs(ns.Game.PLACE_EVENTS) do placeRegistered[event] = ns.Game.Register(frame, event) end
+local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
-local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
 local isActivity = {}
 for _, event in ipairs(ns.Game.ACTIVITY_EVENTS) do
   if ns.Game.Register(frame, event) then isActivity[event] = true end
@@ -453,6 +543,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       sessions:Return(character, isReloadingUi ~= true)
     end
     -- At login, and again after every loading screen.
+    move()
     syncAway()
     recordGold(true)
     ns.Game.After(SETTLE, function() recordGold() end)
@@ -462,6 +553,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGOUT" then
     -- Fires before a reload too; which it was shows at the next PLAYER_ENTERING_WORLD.
     if sessions then sessions:Leave(character, ns.Game.Now()) end
+    return
+  end
+  if placeRegistered[event] then
+    move()
     return
   end
   if isActivity[event] then
@@ -486,13 +581,18 @@ frame:SetScript("OnEvent", function(_, event, ...)
     lastItem = lootItem(message) or lastItem -- other players' loot arrives here too
   elseif event == ns.Game.MONEY_EVENT then
     local message = ...
-    local copper = ns.Game.LootedMoney(message)
+    local copper, share = ns.Game.LootedMoney(message)
     if copper then active(); autoStart() end
     local counted = copper ~= nil and sessions ~= nil and sessions:AddMoney(character, copper, ns.Game.Now())
+    if counted then creditMoney(copper, share) end
     lastMoney = { copper = copper, counted = counted }
     if counted then refresh() end
   elseif event == ns.Game.GOLD_EVENT then
     recordGold()
+  elseif ns.Game.LOOT_OPEN_EVENTS[event] then
+    lootOpened()
+  elseif event == ns.Game.LOOT_CLOSED_EVENT then
+    lootClosed()
   end
 end)
 
@@ -567,11 +667,22 @@ local function debugDump()
     print(string.format("    items = %d (value %s), Loot Burst lines = %d", #s.items, ns.Format.Money(ns.Session.ItemsValue(s)),
       #ns.Session.Recent(s)))
     print("    " .. summary(s))
-    print(string.format("    Away %s; %s %s, Away now = %s", ns.Format.Duration(ns.Session.AwayTime(s, ns.Game.Now())),
-      ns.Game.AWAY_EVENT, awayRegistered and "registered" or "NOT REGISTERED", tostring(ns.Game.IsAway())))
+    local now = ns.Game.Now()
+    local places = ns.Session.Places(s, now)
+    print(string.format("    Place = %s, Places = %d, Away %s, Sources = %d", s.place and string.format("%s / %s / %s",
+      tostring(s.place.mapID), tostring(s.place.zone), tostring(s.place.subzone)) or "none", #places,
+      ns.Format.Duration(ns.Session.AwayTime(s, now)), #s.sources))
   else
     print("  Session = none")
   end
+  local placeEvents = {}
+  for _, event in ipairs(ns.Game.PLACE_EVENTS) do
+    placeEvents[#placeEvents + 1] = event .. (placeRegistered[event] and "" or " (NOT REGISTERED)")
+  end
+  print("  Place events = " .. table.concat(placeEvents, ", ") .. "; " .. ns.Game.AWAY_EVENT
+    .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
+  print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
+    lastWindow.sources, lastWindow.fishing and ", fishing" or "") or "none yet") .. ", windows waiting = " .. #pending)
   print("  saved Sessions = " .. #App.Saved())
   if ledger then
     local g = readGold()

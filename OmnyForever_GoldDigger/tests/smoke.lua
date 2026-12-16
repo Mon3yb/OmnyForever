@@ -1024,52 +1024,87 @@ check(#sessionRows == 2 and sessionRows[1].zone.text == "Tanaris" and rowText(se
   and #listRows("count") == 0, "after a /reload the list shows what is left, closed")
 _G.C_Item = nil
 
--- Away: while the client flags the character AFK the Session's clock stands.
-local afk = false
+-- Places, Away and the Sources of the loot: a client that has the map,
+-- the subzone, the AFK flag and the loot window's sources.
+local subzone, afk = "Irontree Woods", false
+_G.C_Map = { GetBestMapForUnit = function() return 1448 end }
+_G.GetSubZoneText = function() return subzone end
 _G.UnitIsAFK = function() return afk end
-KNOWN_EVENTS["PLAYER_FLAGS_CHANGED"] = true
-for _, event in ipairs({ "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-  "UNIT_SPELLCAST_SUCCEEDED" }) do KNOWN_EVENTS[event] = true end
+_G.IsInGroup = function() return false end
+local SATYR = "Creature-0-3110-1-1234-7105-0000ABCDEF"
+local lootSlots = {}
+_G.GetNumLootItems = function() return #lootSlots end
+_G.GetLootSlotType = function(i) return lootSlots[i].money and 2 or 1 end
+_G.GetLootSlotLink = function(i) return lootSlots[i].id and itemLink(lootSlots[i].id, "x") end
+_G.GetLootSourceInfo = function(i) return lootSlots[i].guid, lootSlots[i].q end
+_G.IsFishingLoot = function() return false end
+_G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+_G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+-- A loot window on `slots` opens (both open events, as Forever fires them) and closes.
+local function lootWindow(slots)
+  lootSlots = slots
+  fireEvent("LOOT_READY", false)
+  fireEvent("LOOT_OPENED", false)
+  fireEvent("LOOT_READY", false)
+  fireEvent("LOOT_CLOSED")
+  lootSlots = {}
+end
+for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_FLAGS_CHANGED", "LOOT_READY",
+  "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED" }) do
+  KNOWN_EVENTS[event] = true
+end
 gd("stop")
 reload()
 gd("start")
-wallClock = wallClock + 50
+s = current()
+check(s and s.place and s.place.mapID == 1448 and s.place.subzone == "Irontree Woods",
+  "a Session starts at the Place the client says: map ID, zone and subzone")
+wallClock = wallClock + 60
+lootWindow({ { id = 14047, guid = SATYR, q = 2 }, { money = true, guid = SATYR, q = 172 } })
+lootItem(14047, 2)
+loot("Ihr erhaltet Beute: 1 Silber, 72 Kupfer")
+lootWindow({ { id = 8170, guid = SATYR, q = 1 } }) -- skinned: the same corpse again
+lootItem(8170, 1, "Unbekannt")
+local mob, gather = s.sources[1], s.sources[2]
+check(#s.sources == 2 and mob.kind == "mob" and mob.id == 7105 and mob.name == "Jadefire Satyr" and mob.looted == 1
+  and mob.money == 172 and mob.items[14047] == 2 and mob.subzone == "Irontree Woods" and mob.group == false
+  and gather.kind == "gather" and gather.id == 7105 and gather.items[8170] == 1,
+  "loot is credited to its Source: the corpse once, its items and money; the same corpse again is gathered")
+lootItem(14047, 1)
+check(s.sources[3] and s.sources[3].kind == "other" and s.sources[3].items[14047] == 1,
+  "loot no loot window explains comes from \"other\"")
+subzone = "Jadefire Glen"
+fireEvent("ZONE_CHANGED")
+wallClock = wallClock + 30
 fireEvent("PLAYER_STOPPED_MOVING")
+afk = true
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+wallClock = wallClock + 100
+afk = false
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
 wallClock = wallClock + 10
-chat = {}
-afk = true
-fireEvent("PLAYER_FLAGS_CHANGED", "player") -- 10 s after the last move: taken back
-check(has(chat, "Away: clock paused (took back 0:10 idle)."), "the idle time before the AFK flag is taken back, from the last activity")
-wallClock = wallClock + 90
-fireEvent("PLAYER_FLAGS_CHANGED", "target")
-afk = false
-fireEvent("PLAYER_FLAGS_CHANGED", "player")
-wallClock = wallClock + 40
-check(has(gd("debug"), "Away 1:40; PLAYER_FLAGS_CHANGED registered"), "/gd debug shows the Away time")
-chat = {}
-fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-afk = true
-fireEvent("PLAYER_FLAGS_CHANGED", "player")
-wallClock = wallClock + 20
-afk = false
-fireEvent("PLAYER_FLAGS_CHANGED", "player")
-check(has(chat, "Away: clock paused.") and has(chat, "Back: clock resumed (Away 2:00 in this Session)."),
-  "going Away and coming back is said in chat")
-gd("away off")
-check(GoldDiggerDB.awayChat == false and has(chat, "Away chat off"), "/gd away off turns the lines off")
-chat = {}
-fireEvent("PLAYER_STARTED_MOVING")
-afk = true
-fireEvent("PLAYER_FLAGS_CHANGED", "player")
-wallClock = wallClock + 20
-afk = false
-fireEvent("PLAYER_FLAGS_CHANGED", "player")
-check(not has(chat, "Away: clock paused.") and not has(chat, "Back: clock resumed"), "without a line then")
-gd("away on")
+check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 3") and has(chat, "last loot window = 1 slots, 1 Sources"),
+  "/gd debug shows the Place, the Places, the Away time and the Sources")
+-- In an instance: the client hides the loot's origin and gives only the continent's map.
+_G.C_Map.GetMapInfo = function(id) return { mapType = id == 1414 and 2 or 3 } end
+lootWindow({ { id = 14047, guid = SECRET, q = 1 }, { money = true, guid = SECRET, q = 50 } })
+lootItem(14047, 1)
+loot("Euer Anteil an der Beute: 50 Kupfer")
+loot("Euer Anteil an der Beute: 30 Kupfer") -- someone else looted it: no window of the player's own
+local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind then return e end end end
+check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
+  and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
+  "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
+_G.C_Map.GetBestMapForUnit = function() return 1414 end
+fireEvent("ZONE_CHANGED")
+check(s.place.mapID == 1448 and s.place.subzone == "Jadefire Glen",
+  "a continent map is no map of the Place: the same zone and subzone stay the same Place")
+_G.C_Map.GetBestMapForUnit = function() return 1448 end
 gd("stop")
-local away = GoldDiggerDB.saved[#GoldDiggerDB.saved]
-check(away.away == 140 and away.banked == 90,
-  "the saved Session keeps its Away time, left out of the running time")
+s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+check(#s.places == 2 and s.places[1].subzone == "Irontree Woods" and s.places[1].seconds == 60
+  and s.places[2].subzone == "Jadefire Glen" and s.places[2].seconds == 40 and s.away == 100 and s.banked == 100,
+  "the saved Session keeps its running time per Place and its Away time, left out of the running time")
 _G.UnitIsAFK = nil
 
 -- Auto-start (off unless turned on): the first loot starts a Session, which

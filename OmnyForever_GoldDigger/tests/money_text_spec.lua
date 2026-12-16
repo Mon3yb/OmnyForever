@@ -21,6 +21,11 @@ H.test("the player's share of a group's money is read", function()
   H.eq(MoneyText.Copper("Your share of the loot is 12 Silver, 50 Copper.", EN), 1250)
 end)
 
+H.test("the second result names the own text the money was read with", function()
+  H.eq({ MoneyText.Copper("Your share of the loot is 12 Silver.", EN) }, { 1200, "Your share of the loot is %s." })
+  H.eq({ MoneyText.Copper("You loot 3 Copper", EN) }, { 3, "You loot %s" })
+end)
+
 H.test("another player's money is not the player's", function()
   H.eq(MoneyText.Copper("Bonk loots 3 Gold.", EN), nil)
 end)
