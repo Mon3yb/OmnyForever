@@ -563,7 +563,7 @@ click(buttons("Remove")[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
 click(buttons("Conditions")[1])
-check(visibleText("This Setup shows when all of these hold (a row with several values: one of them)."),
+check(visibleText("Shows when every row holds (several values: any one)."),
   "Conditions opens the editor")
 click(buttons("Is")[1]) -- the first row: Instance type
 click(buttons("Raid")[1])

@@ -546,7 +546,7 @@ end
 -- Conditions --------------------------------------------------------------------------------
 
 local SEGMENTS = { { "ignore", "Ignore", 46 }, { "is", "Is", 28 }, { "isnot", "Is not", 46 } }
-local BLOCK_H = { InstanceType = 30, Group = 30, Resting = 30, EquipmentSet = 56, Place = 100 }
+local BLOCK_H = { InstanceType = 54, Group = 30, Resting = 30, EquipmentSet = 56, Place = 92 }
 local LABEL_X, SEG_X, VALUES_X = 8, 110, 244
 local VALUES_W = RIGHT_W - VALUES_X - 8
 local blockRows = {}
@@ -572,7 +572,11 @@ local function flow(row, items, top)
   local x, y = 0, 0
   for k, item in ipairs(items) do
     local b = pooled(row, k)
-    local w = math.max(30, #item.text * 6 + 16)
+    b.label:SetText(item.text)
+    -- The text's real width where the client gives it (a guess from its length else).
+    local textW = b.label.GetStringWidth and b.label:GetStringWidth()
+    if type(textW) ~= "number" or textW <= 0 then textW = #item.text * 6 end
+    local w = math.max(30, math.ceil(textW) + 16)
     if x > 0 and x + w > VALUES_W then x, y = 0, y + 24 end
     b:SetSize(w, 20)
     b:ClearAllPoints()
@@ -598,7 +602,10 @@ local function createConditions()
   Style.Fill(conditionsView, C.panel)
   local intro = Style.Text(conditionsView, "GameFontHighlightSmall", C.dim)
   intro:SetPoint("TOPLEFT", 8, -8)
-  intro:SetText("This Setup shows when all of these hold (a row with several values: one of them).")
+  intro:SetWidth(RIGHT_W - 124)
+  intro:SetJustifyH("LEFT")
+  intro:SetWordWrap(false)
+  intro:SetText("Shows when every row holds (several values: any one).")
   local back = Style.Button(conditionsView, "Back to Snacks", 100, 20, function()
     conditionsView:Hide()
     Tab.Refresh()
