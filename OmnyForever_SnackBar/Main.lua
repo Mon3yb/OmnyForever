@@ -460,6 +460,7 @@ local function debugDump()
     print(string.format("  %d. %s (item %d): spell %s '%s', learned %s, full time %s, %s", i, tostring(item.name), id,
       tostring(item.spellID), tostring(item.spellName), App.LearnedText(id) or "none",
       learned and learned.duration and ns.Format.LongTime(learned.duration) or "unknown", App.Line(id)))
+    print("     " .. tracker:Debug(id, Game.Now()))
   end
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
   local auras = Game.Auras()
@@ -467,7 +468,8 @@ local function debugDump()
     local parts = {}
     for _, a in ipairs(auras) do
       local d = tonumber(a.duration) or 0
-      parts[#parts + 1] = tostring(a.name) .. " (" .. tostring(a.spellId) .. ", " .. (d > 0 and (math.floor(d + 0.5) .. " s") or "no end") .. ")"
+      parts[#parts + 1] = tostring(a.name) .. " (" .. tostring(a.spellId) .. ", " .. (d > 0 and (math.floor(d + 0.5) .. " s") or "no end")
+        .. ", from " .. tostring(a.source or "?") .. ")"
     end
     print("  buffs now = " .. (#parts > 0 and table.concat(parts, ", ") or "none"))
   end

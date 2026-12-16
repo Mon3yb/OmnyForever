@@ -165,6 +165,22 @@ H.test("Well Fed after a few seconds of eating is learned; an Aura at the very s
   H.eq(learned, { { itemID = 13935, name = "Well Fed", spellId = 1249520 } })
 end)
 
+H.test("Forever food: Well Fed that comes as the eating ends (same update) is still learned", function()
+  local t = Buffs.Tracker()
+  t:Read({ SALMON }, {}, 100, none)
+  t:Used(13935, 100)
+  t:Read({ SALMON }, { aura(1, 1249517, "Food", 30, 130, true) }, 101, none)
+  local learned = t:Read({ SALMON }, { aura(2, 1249520, "Well Fed", 1800, 1906) }, 106, none)
+  H.eq(learned, { { itemID = 13935, name = "Well Fed", spellId = 1249520 } })
+  -- but only right after: a later new Aura is not the food's
+  local t2 = Buffs.Tracker()
+  t2:Read({ SALMON }, {}, 100, none)
+  t2:Used(13935, 100)
+  t2:Read({ SALMON }, { aura(1, 1249517, "Food", 30, 130, true) }, 101, none)
+  t2:Read({ SALMON }, {}, 104, none) -- stood up
+  H.eq(t2:Read({ SALMON }, { aura(2, 25289, "Battle Shout", 120, 226, true) }, 106, none), {})
+end)
+
 H.test("a short Aura that began long before the use is not its eating", function()
   local t = Buffs.Tracker()
   t:Read({ SALMON }, { aura(1, 2645, "Ghost Wolf", 30, 120, true) }, 95, none)

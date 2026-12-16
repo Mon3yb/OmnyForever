@@ -158,13 +158,19 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     end
   end
   self.timers, self.eating = timers, eating
+  -- Eating now, or in the last read: Well Fed may come in the same update
+  -- that ends the eating Aura.
+  local eatingOrJust = {}
+  for id, since in pairs(self.wasEating or {}) do eatingOrJust[id] = since end
+  for id, since in pairs(eatingSince) do eatingOrJust[id] = since end
+  self.wasEating = eatingSince
 
   local learned = {}
   if self.seen then -- the first read after login knows no "new" Aura
     for _, aura in ipairs(auras) do
       local new = aura.id ~= nil and not self.seen[aura.id]
       if new and not matched[aura] and aura.spellId and aura.fromPlayer ~= false and long(aura) then
-        for _, id in ipairs(self:learnable(now, eatingSince, spellOf)) do
+        for _, id in ipairs(self:learnable(now, eatingOrJust, spellOf)) do
           self.uses[id] = nil
           learned[#learned + 1] = { itemID = id, spellId = aura.spellId, name = aura.name }
           timers[id] = later(timers[id], timerOf(aura))
@@ -180,6 +186,14 @@ function Tracker:Read(snacks, auras, now, learnedOf)
   end
   table.sort(durations, function(a, b) return a.itemID < b.itemID end)
   return learned, durations
+end
+
+-- What the Tracker knows about the Snack, for /snack debug.
+function Tracker:Debug(itemID, now)
+  local used = self.uses[itemID]
+  local eat = self.wasEating and self.wasEating[itemID]
+  return "used " .. (used and (math.floor(now - used + 0.5) .. " s ago") or "not lately")
+    .. ", eating " .. (eat and (math.floor(now - eat + 0.5) .. " s") or "no")
 end
 
 -- The Snack was used while the Auras cannot be read: its Buff runs for

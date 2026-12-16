@@ -191,14 +191,17 @@ local function readAura(a)
   end
   local id = a.auraInstanceID
   if Game.IsSecret(id) then id = nil end
-  local fromPlayer
-  local source = a.sourceUnit
-  if source ~= nil and not Game.IsSecret(source) and type(source) == "string" then fromPlayer = source == "player" end
-  local fromSelf = a.isFromPlayerOrPlayerPet
-  if fromPlayer == nil and type(fromSelf) == "boolean" and not Game.IsSecret(fromSelf) then fromPlayer = fromSelf end
+  -- From the player: its sourceUnit says. Another unit (a party member's
+  -- Fortitude) is false; no sourceUnit is unknown (nil): Forever puts Well
+  -- Fed on you without one. isFromPlayerOrPlayerPet means "by any player",
+  -- not "by you", so it does not decide.
+  local fromPlayer, source = nil, a.sourceUnit
+  if source ~= nil and not Game.IsSecret(source) and type(source) == "string" then fromPlayer = source == "player"
+  else source = nil end
   return {
     id = id, spellId = plain(spellId, "number"), name = plain(name, "string"),
     duration = plain(duration, "number") or 0, expires = plain(expires, "number") or 0, fromPlayer = fromPlayer,
+    source = source,
   }
 end
 
