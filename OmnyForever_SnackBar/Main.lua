@@ -115,18 +115,27 @@ local function count(itemID)
   return counts[itemID]
 end
 
+-- Whether the Snack is known to give a Buff: its Buff was seen (its full
+-- time is kept) or learned. A healing potion never is.
+function App.KnownBuff(itemID)
+  local learned = App.store and App.store:Learned(itemID)
+  return learned ~= nil and (learned.duration ~= nil or next(learned.spells) ~= nil)
+end
+
 -- What the Bar shows for each Snack (Core/View.lua).
 function App.Cells()
   local settings, now, cells = App.Settings(), Game.Now(), {}
   for _, id in ipairs(App.List()) do
-    cells[#cells + 1] = View.Cell(App.Item(id), count(id), tracker:Timer(id, now), settings, tracker:EatLeft(id, now))
+    cells[#cells + 1] = View.Cell(App.Item(id), count(id), tracker:Timer(id, now), settings, tracker:EatLeft(id, now),
+      App.KnownBuff(id))
   end
   return cells
 end
 
 function App.Cell(itemID)
   local now = Game.Now()
-  return View.Cell(App.Item(itemID), count(itemID), tracker:Timer(itemID, now), App.Settings(), tracker:EatLeft(itemID, now))
+  return View.Cell(App.Item(itemID), count(itemID), tracker:Timer(itemID, now), App.Settings(), tracker:EatLeft(itemID, now),
+    App.KnownBuff(itemID))
 end
 
 -- "12 in bags, 1 h 59 min left".

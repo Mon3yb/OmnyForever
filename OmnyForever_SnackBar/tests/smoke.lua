@@ -445,6 +445,19 @@ check(not barButton(3):IsShown(), "Hide empty leaves the empty potion off the Ba
 SnackBarDB.settings.hideEmpty = false
 fireEvent("BAG_UPDATE_DELAYED")
 check(barButton(3):IsShown(), "and brings it back when switched off")
+check(not barButton(2).miss:IsShown(), "missing Buffs are not highlighted by default")
+SlashCmdList.SNACKBAR("")
+click(buttons("Highlight missing Buffs")[1] or (function()
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.label and w.label.text == "Highlight missing Buffs" then return w end
+  end
+end)())
+wait(0.5)
+check(SnackBarDB.settings.highlightMissing == true and barButton(2).miss:IsShown() and barButton(3).miss:IsShown()
+  and not barButton(1).miss:IsShown(),
+  "Highlight missing Buffs marks the food and the potion (no Buff running), not the running flask")
+SnackBarDB.settings.highlightMissing = false
+wait(0.5)
 SlashCmdList.SNACKBAR("unlock")
 check(SnackBarDB.settings.locked == false and visibleText("SnackBar"), "/snack unlock shows the mover")
 local mover

@@ -22,6 +22,7 @@ Snacks.DEFAULTS = {
   lowCount = 3, -- a count at or below it is shown as low (0 = never)
   warnSeconds = 120, -- a Buff with this little time left is shown as running out (0 = never)
   shown = true, locked = false, background = true, clickToUse = true, hideEmpty = false,
+  highlightMissing = false, -- a Snack whose Buff is known but not running is marked red
 }
 Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },

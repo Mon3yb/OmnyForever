@@ -74,6 +74,10 @@ local function newButton(i)
   b.strip:SetPoint("TOPRIGHT", -1, -1)
   b.time = Style.Text(b, "GameFontHighlightSmall", C.text)
   b.time:SetPoint("TOP", 0, -2)
+  b.miss = Style.Rect(b, { C.empty[1], C.empty[2], C.empty[3], 0.3 }, "OVERLAY")
+  b.miss:SetPoint("TOPLEFT", 1, -1)
+  b.miss:SetPoint("BOTTOMRIGHT", -1, 1)
+  b.miss:Hide()
   b.count = Style.Text(b, "NumberFontNormal", C.text)
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
   b.count:SetJustifyH("RIGHT")
@@ -111,6 +115,7 @@ local function draw(b, cell, stacked, vertical)
   b.count:SetText(cell.countText)
   setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or C.text))
   local color = cell.expiring and C.warn or C.accent
+  b.miss:SetShown(cell.missing)
   if stacked then
     b.time:Hide()
     b.strip:Hide()
@@ -133,6 +138,11 @@ local function draw(b, cell, stacked, vertical)
       t.text:SetText(cell.timeText)
       setColor(t.text, cell.expiring and C.warn or C.text)
       t.setBorder(color[1], color[2], color[3])
+    elseif cell.missing then
+      t.bar:Hide()
+      t.text:SetText("!")
+      setColor(t.text, C.empty)
+      t.setBorder(C.empty[1], C.empty[2], C.empty[3])
     else
       t.bar:Hide()
       t.text:SetText("")
@@ -143,7 +153,9 @@ local function draw(b, cell, stacked, vertical)
     b.strip:SetShown(cell.active)
     b.time:SetText(cell.timeText)
     setColor(b.time, cell.expiring and C.warn or C.text)
-    if cell.active then b.setBorder(color[1], color[2], color[3]) else b.setBorder(C.line[1], C.line[2], C.line[3]) end
+    if cell.active then b.setBorder(color[1], color[2], color[3])
+    elseif cell.missing then b.setBorder(C.empty[1], C.empty[2], C.empty[3])
+    else b.setBorder(C.line[1], C.line[2], C.line[3]) end
   end
 end
 

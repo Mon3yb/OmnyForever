@@ -53,3 +53,11 @@ H.test("eating: the cell counts down the seconds still to eat", function()
   H.eq({ c.active, c.eating, c.timeText, c.expiring }, { true, true, "eat 7", false })
   H.eq(View.Line(c, nil), "4 in bags, eat 7 s more for the Buff")
 end)
+
+H.test("Highlight missing marks a Snack with a known Buff that is not running", function()
+  local on = { lowCount = 3, warnSeconds = 120, highlightMissing = true }
+  H.eq(View.Cell(FLASK, 2, nil, on, nil, true).missing, true)
+  H.eq(View.Cell(FLASK, 2, { remaining = 60, duration = 7200 }, on, nil, true).missing, false)
+  H.eq(View.Cell(FLASK, 2, nil, on, nil, false).missing, false) -- a healing potion: no Buff known
+  H.eq(View.Cell(FLASK, 2, nil, SETTINGS, nil, true).missing, false) -- switched off
+end)

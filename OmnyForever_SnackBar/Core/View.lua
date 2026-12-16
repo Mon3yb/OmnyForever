@@ -13,7 +13,9 @@ ns.View = View
 -- "ok"), active, permanent, timeText, fraction (time left of the full time,
 -- 0..1), expiring, estimated, eating }. eatLeft = seconds still to eat for
 -- the Buff (Tracker:EatLeft) or nil: while set, the cell counts it down.
-function View.Cell(item, count, timer, settings, eatLeft)
+-- knownBuff = whether the Snack is known to give a Buff: with Highlight
+-- missing on, `missing` marks one whose Buff is not running.
+function View.Cell(item, count, timer, settings, eatLeft, knownBuff)
   count = math.max(0, math.floor(tonumber(count) or 0))
   local cell = {
     itemID = item.itemID, name = item.name, icon = item.icon,
@@ -34,6 +36,9 @@ function View.Cell(item, count, timer, settings, eatLeft)
     cell.expiring = settings.warnSeconds > 0 and timer.remaining <= settings.warnSeconds
     cell.estimated = timer.estimated
   end
+  -- Highlight missing: a Snack known to give a Buff (one was seen or
+  -- learned) whose Buff is not running.
+  cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active
   return cell
 end
 

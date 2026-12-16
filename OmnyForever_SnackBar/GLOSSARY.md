@@ -39,6 +39,9 @@ A **Buff** that comes from another spell than the item casts (food casts "Food",
 **Eating countdown**:
 While the player eats a food whose **Learned Buff** is known, the seconds still to eat until the Buff comes (10 s after starting), shown as "eat 7" instead of its time. It ends when the 10 s are up or the player stops eating.
 
+**Missing Buff**:
+A **Snack** known to give a **Buff** (one was seen or learned) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
+
 **Estimate**:
 A **Buff**'s time while the client hides the player's Auras (in combat): the full time of that Buff seen before, counted from the moment the Snack's count dropped. Shown with "~". Replaced by the real time as soon as the Auras can be read.
 _Avoid_: Guess, prediction
