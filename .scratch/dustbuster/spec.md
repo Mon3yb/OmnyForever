@@ -18,7 +18,7 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
 2. As a player, I want the item's tooltip to show the Disenchant Value, the vendor price, the Auction Value (if any), the difference and what the numbers are based on.
 3. As a player, I want the Materials priced from Auctionator's last scan, minus the 5 % auction house cut.
 4. As a player, I want an item that is not bound to be marked Auction when selling it as it is earns more than both other options.
-5. As a player who cannot disenchant an item (no enchanting, or my skill is too low), I want only unbound items marked, because I can send those to my Enchanter.
+5. As a player who cannot disenchant an item (no enchanting, or my skill is too low), I want an unbound item valued for my Enchanter, because I can send it there, and a bound one still to show its vendor price (on an Enchanter also its Disenchant Value and the skill it needs), so no Disenchantable Item stays blank (ticket 06).
 6. As a player, I want the Module to remember the enchanting skill of each of my characters, so it knows who can disenchant what and names that character in the tooltip.
 7. As a player without Auctionator, or with a Material unpriced, I want a "?" instead of a guess.
 8. As a player, I want to see when the prices are old.
@@ -49,9 +49,12 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
 - **Verdict**: the highest of Disenchant Value (only if someone can disenchant it, see below), vendor price and Auction Value. A tie goes to Vendor, then Auction.
 - **Who can disenchant (visibility)**:
   - The player's character's skill (`C_SkillInfo.GetSkillLineInfoByID(333).rank`) ≥ Required Skill → every Disenchantable Item gets a Verdict, bound or not.
-  - Otherwise only items that are not bound get one. In the bags, "bound" means the slot's `isBound`. For an item link, it means bind type 1 (when picked up) or 4 (quest).
-  - The tooltip names an **Enchanter** of the account whose remembered skill suffices, or says "no enchanter known".
-  - A bound item no one can disenchant gets nothing.
+  - Otherwise an item that is not bound gets one with disenchanting as an option. The tooltip names an **Enchanter** of the account whose remembered skill suffices, or says "no enchanter known".
+  - A bound item cannot go to another Enchanter, so only the player's character counts (ticket 06, 2026-12-15):
+    - The character is an Enchanter whose skill is too low: disenchanting stays an option (it can skill up), "bound: needs skill N (you have M)".
+    - The character has no enchanting: Verdict **Vendor** with the vendor price, "bound: only the vendor (no enchanting on this character)", Badge "V".
+  - "Bound", in this order (the first source that says): the item's GUID (`C_Item.IsBound`), the bag slot's `isBound` (only when the slot holds the hovered item), a "Soulbound" tooltip line, else the bind type (1 when picked up, 4 quest). `/dust debug` names the source of the last tooltip.
+  - When the client cannot read the skills, the character's remembered skill counts. At login a "no enchanting" answer for a remembered Enchanter is not believed (the skills may not be loaded yet); the next skill change decides.
   - Each character's skill is remembered per account when it logs in and when its skills change.
 - **Badge**:
   - A small outlined text in the icon's bottom right corner (the stack count's place, which armor and weapons never use): "DE" violet, "V" gold, "AH" light blue, "?" grey. The top is taken by EllesmereUI's item level (it reached into the top right corner in game, 2026-12-10), the bottom left by the bind text and the protect lock.

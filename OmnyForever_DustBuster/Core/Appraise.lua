@@ -48,6 +48,6 @@ function Appraise.Of(item, ctx)
   return {
     result = result, bucket = bucket,
     context = { verified = yield.verified, own = own, age = maxAge, ageOver = over or nil, by = who.by, need = who.need,
-      noPrices = ctx.noPrices },
+      have = who.have, bound = bound or nil, noPrices = ctx.noPrices },
   }
 end

@@ -2,7 +2,7 @@ local H = require("harness")
 local test, eq = H.test, H.eq
 
 local CARROT, SEAL, RUNE, MARK = 11122, 13209, 19812, 23206
-local A, B = 1001, 1002 -- base trinkets
+local A, B = 1001, 1002 -- trinkets the player wears
 
 -- Builds a snapshot with sensible defaults; `o` overrides fields.
 local function snap(o)
@@ -12,19 +12,21 @@ local function snap(o)
     now = o.now or 0,
     settings = {
       order = o.order,
-      assignments = o.assignments or {
-        Mounted = { [13] = CARROT },
-        OpenWorld = { [13] = A, [14] = B },
-      },
+      assignments = o.assignments or { Mounted = { [13] = CARROT } },
     },
     world = o.world or {},
     equipped = o.equipped or { [13] = A, [14] = B },
     bags = o.bags or { [CARROT] = true, [SEAL] = true },
+    twoHanded = o.twoHanded,
   }
 end
 
+local function newEngine(remembered)
+  return H.loadCore().Engine.new(remembered)
+end
+
 local function evaluate(o, engine)
-  engine = engine or H.loadCore().Engine.new()
+  engine = engine or newEngine()
   return engine:Evaluate(snap(o)), engine
 end
 
@@ -32,47 +34,41 @@ print("Engine")
 
 test("mounting equips the Carrot on a Stick into Trinket Slot 1", function()
   local r = evaluate({ world = { mounted = true } })
-  eq(r.active, { "Mounted", "OpenWorld" })
+  eq(r.active, { "Mounted" })
   eq(r.actions, { { kind = "equip", slot = 13, itemID = CARROT } })
 end)
 
 test("a flight path does not count as Mounted", function()
   local r = evaluate({ world = { mounted = true, onTaxi = true } })
-  eq(r.active, { "OpenWorld" })
+  eq(r.active, {})
   eq(r.actions, {})
 end)
 
 test("Stratholme, Scholomance and Naxxramas are an Undead Area (by instance ID)", function()
-  eq(evaluate({ world = { instanceType = "party", instanceID = 329 } }).active, { "UndeadArea", "Dungeon", "OpenWorld" })
-  eq(evaluate({ world = { instanceType = "party", instanceID = 289 } }).active, { "UndeadArea", "Dungeon", "OpenWorld" })
-  eq(evaluate({ world = { instanceType = "raid", instanceID = 533 } }).active, { "UndeadArea", "Raid", "OpenWorld" })
+  eq(evaluate({ world = { instanceType = "party", instanceID = 329 } }).active, { "UndeadArea", "Dungeon" })
+  eq(evaluate({ world = { instanceType = "party", instanceID = 289 } }).active, { "UndeadArea", "Dungeon" })
+  eq(evaluate({ world = { instanceType = "raid", instanceID = 533 } }).active, { "UndeadArea", "Raid" })
 end)
 
 test("Undead Area falls back to the zone name when no instance ID is known", function()
-  eq(evaluate({ world = { instanceType = "party", zoneText = "Scholomance" } }).active, { "UndeadArea", "Dungeon", "OpenWorld" })
+  eq(evaluate({ world = { instanceType = "party", zoneText = "Scholomance" } }).active, { "UndeadArea", "Dungeon" })
 end)
 
 test("other instances are only Raid or Dungeon", function()
-  eq(evaluate({ world = { instanceType = "raid", instanceID = 409 } }).active, { "Raid", "OpenWorld" })
-  eq(evaluate({ world = { instanceType = "party", instanceID = 230 } }).active, { "Dungeon", "OpenWorld" })
+  eq(evaluate({ world = { instanceType = "raid", instanceID = 409 } }).active, { "Raid" })
+  eq(evaluate({ world = { instanceType = "party", instanceID = 230 } }).active, { "Dungeon" })
 end)
 
 test("each Trinket Slot is decided by the highest active Situation that is not Unchanged", function()
   local assignments = {
     Mounted = { [13] = CARROT },             -- slot 2 Unchanged
     UndeadArea = { [13] = SEAL, [14] = RUNE },
-    OpenWorld = { [13] = A, [14] = B },
   }
   local r = evaluate({
     world = { mounted = true, instanceType = "party", instanceID = 329 },
     assignments = assignments, bags = { [CARROT] = true, [SEAL] = true, [RUNE] = true },
   })
   eq(r.resolved, { [13] = CARROT, [14] = RUNE })
-end)
-
-test("dismounting goes back to the Open World Assignment", function()
-  local r = evaluate({ world = {}, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } })
-  eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
 end)
 
 test("Unchanged everywhere leaves the Trinket Slot alone", function()
@@ -87,24 +83,20 @@ test("an item already in the other Trinket Slot is moved by exchanging the slots
   eq(r.actions, { { kind = "swapSlots", slots = { 13, 14 } } })
 end)
 
-test("both Trinket Slots trade places with a single exchange", function()
-  local r = evaluate({ equipped = { [13] = B, [14] = A }, bags = {} })
-  eq(r.actions, { { kind = "swapSlots", slots = { 13, 14 } } })
-end)
-
 test("after an exchange the remaining slot is filled from the bags", function()
   local r = evaluate({
-    assignments = { OpenWorld = { [13] = A, [14] = SEAL } },
+    world = { mounted = true },
+    assignments = { Mounted = { [13] = A, [14] = SEAL } },
     equipped = { [13] = B, [14] = A }, bags = { [SEAL] = true },
   })
   eq(r.actions, { { kind = "swapSlots", slots = { 13, 14 } }, { kind = "equip", slot = 14, itemID = SEAL } })
 end)
 
 test("the same item is never requested for both Trinket Slots (higher Priority wins)", function()
-  -- Mounted wants the Carrot in slot 2, Open World wants it in slot 1.
+  -- Mounted wants the Carrot in slot 2, Undead Area (lower) wants it in slot 1.
   local r = evaluate({
-    world = { mounted = true },
-    assignments = { Mounted = { [14] = CARROT }, OpenWorld = { [13] = CARROT, [14] = B } },
+    world = { mounted = true, instanceType = "party", instanceID = 329 },
+    assignments = { Mounted = { [14] = CARROT }, UndeadArea = { [13] = CARROT, [14] = B } },
     equipped = { [13] = A, [14] = B },
   })
   eq(r.resolved, { [14] = CARROT })
@@ -112,12 +104,12 @@ test("the same item is never requested for both Trinket Slots (higher Priority w
 end)
 
 test("the same item set for both slots by one Situation goes to slot 1", function()
-  local r = evaluate({ assignments = { OpenWorld = { [13] = SEAL, [14] = SEAL } }, equipped = { [13] = A, [14] = B } })
+  local r = evaluate({ world = { mounted = true }, assignments = { Mounted = { [13] = SEAL, [14] = SEAL } } })
   eq(r.resolved, { [13] = SEAL })
 end)
 
 test("a trinket that is not in the bags leaves the slot unchanged and is reported once", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   local r1 = evaluate({ world = { mounted = true }, bags = {} }, engine)
   eq(r1.actions, {})
   eq(r1.notices, { { kind = "missing", itemID = CARROT } })
@@ -126,7 +118,7 @@ test("a trinket that is not in the bags leaves the slot unchanged and is reporte
 end)
 
 test("a missing trinket is reported again after it has been found in between", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   evaluate({ world = { mounted = true }, bags = {} }, engine)
   evaluate({ world = { mounted = true }, bags = { [CARROT] = true } }, engine)
   local r = evaluate({ world = { mounted = true }, bags = {} }, engine)
@@ -134,38 +126,40 @@ test("a missing trinket is reported again after it has been found in between", f
 end)
 
 test("in combat a required swap becomes a Pending Swap with one notice", function()
-  local engine = H.loadCore().Engine.new()
-  local r1 = evaluate({ world = { inCombat = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } }, engine)
+  local engine = newEngine()
+  local fight = { inCombat = true, mounted = true }
+  local r1 = evaluate({ world = fight }, engine)
   eq(r1.actions, {})
-  eq(r1.pending, { stillEquipped = { CARROT }, wanted = { A } })
-  eq(r1.notices, { { kind = "pending", stillEquipped = { CARROT }, wanted = { A } } })
-  local r2 = evaluate({ world = { inCombat = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } }, engine)
-  eq(r2.pending, { stillEquipped = { CARROT }, wanted = { A } })
+  eq(r1.pending, { stillEquipped = { A }, wanted = { CARROT } })
+  eq(r1.notices, { { kind = "pending", stillEquipped = { A }, wanted = { CARROT } } })
+  local r2 = evaluate({ world = fight }, engine)
+  eq(r2.pending, { stillEquipped = { A }, wanted = { CARROT } })
   eq(r2.notices, {}, "same Pending Swap is not announced twice")
 end)
 
 test("the Pending Swap is carried out when combat ends", function()
-  local engine = H.loadCore().Engine.new()
-  evaluate({ world = { inCombat = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } }, engine)
-  local r = evaluate({ world = {}, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } }, engine)
-  eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
+  local engine = newEngine()
+  evaluate({ world = { inCombat = true, mounted = true } }, engine)
+  local r = evaluate({ world = { mounted = true } }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = CARROT } })
   eq(r.pending, nil)
   eq(r.notices, { { kind = "pendingDone" } })
 end)
 
 test("a Pending Swap that is no longer needed is dropped silently", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   evaluate({ world = { inCombat = true, mounted = true } }, engine)
   local r = evaluate({ world = { inCombat = true } }, engine)
   eq(r.pending, nil)
   eq(r.notices, {})
+  eq(r.actions, {})
 end)
 
 test("while Paused nothing is swapped", function()
   local r = evaluate({ paused = true, world = { mounted = true } })
   eq(r.actions, {})
   eq(r.pending, nil)
-  eq(r.active, { "Mounted", "OpenWorld" }, "Situations are still reported for the tooltip")
+  eq(r.active, { "Mounted" }, "Situations are still reported for the tooltip")
 end)
 
 test("a Pending Swap does not promise trinkets that are missing", function()
@@ -178,7 +172,7 @@ test("a Pending Swap does not promise trinkets that are missing", function()
 end)
 
 test("issued actions are not repeated while the equipment change is still in flight", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   local r1 = evaluate({ world = { mounted = true }, now = 10 }, engine)
   eq(#r1.actions, 1)
   local r2 = evaluate({ world = { mounted = true }, now = 10.5 }, engine)
@@ -188,14 +182,14 @@ test("issued actions are not repeated while the equipment change is still in fli
 end)
 
 test("a changed situation is acted on immediately even while a change is in flight", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   evaluate({ world = { mounted = true }, now = 10 }, engine)
   local r = evaluate({ world = {}, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 10.2 }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
 end)
 
 test("a missing trinket is not reported again just because it was not requested in between", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   evaluate({ world = { mounted = true }, bags = {} }, engine) -- reported
   evaluate({ world = {}, bags = {} }, engine)                  -- dismounted
   local r = evaluate({ world = { mounted = true }, bags = {} }, engine)
@@ -203,7 +197,7 @@ test("a missing trinket is not reported again just because it was not requested 
 end)
 
 test("while the equipment is busy nothing is issued and the swap follows right after", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   local s = snap({ world = { mounted = true }, now = 10 })
   s.busy = true
   eq(engine:Evaluate(s).actions, {})
@@ -215,51 +209,226 @@ print("Priority")
 
 test("with Dungeon moved above Mounted, mounting in a dungeon keeps the Dungeon trinkets", function()
   local order = { "Fishing", "Mining", "Herbalism", "Skinning", "Dungeon", "Desert", "Mounted",
-    "UndeadArea", "Raid", "OpenWorld" }
+    "UndeadArea", "Raid" }
   local r = evaluate({
     order = order,
     world = { mounted = true, instanceType = "party" },
-    assignments = { Mounted = { [13] = CARROT }, Dungeon = { [13] = A, [14] = B }, OpenWorld = { [13] = A, [14] = B } },
+    assignments = { Mounted = { [13] = CARROT }, Dungeon = { [13] = A, [14] = B } },
   })
-  eq(r.active, { "Dungeon", "Mounted", "OpenWorld" })
+  eq(r.active, { "Dungeon", "Mounted" })
   eq(r.resolved, { [13] = A, [14] = B })
   eq(r.actions, {})
 end)
 
 test("a Situation moved above Mounted still leaves its Unchanged slots to Mounted", function()
   local order = { "Fishing", "Mining", "Herbalism", "Skinning", "Dungeon", "Desert", "Mounted",
-    "UndeadArea", "Raid", "OpenWorld" }
+    "UndeadArea", "Raid" }
   local r = evaluate({
     order = order,
     world = { mounted = true, instanceType = "party" },
-    assignments = { Mounted = { [13] = CARROT }, Dungeon = {}, OpenWorld = { [13] = A, [14] = B } },
+    assignments = { Mounted = { [13] = CARROT }, Dungeon = {} },
   })
-  eq(r.resolved, { [13] = CARROT, [14] = B })
+  eq(r.resolved, { [13] = CARROT })
+end)
+
+-- Free Slots and Remembered Items ------------------------------------------------
+
+print("Free Slots and Remembered Items")
+
+test("a trinket put on by hand in a Free Slot stays, even one another Situation assigns", function()
+  -- The 2.4.0 bug: Open World swapped Trinket 2 back because Undead Area assigns the Seal.
+  local assignments = { Mounted = { [13] = CARROT }, UndeadArea = { [14] = SEAL } }
+  local engine = newEngine()
+  evaluate({ assignments = assignments }, engine)
+  local r = evaluate({ assignments = assignments, equipped = { [13] = A, [14] = SEAL }, bags = { [B] = true } }, engine)
+  eq(r.resolved, {})
+  eq(r.actions, {})
+  eq(r.notices, {})
+end)
+
+test("while Mounted decides Trinket 1, a trinket put into Trinket 2 by hand stays", function()
+  local engine = newEngine()
+  evaluate({ world = { mounted = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } }, engine)
+  local r = evaluate({ world = { mounted = true }, equipped = { [13] = CARROT, [14] = A }, bags = { [B] = true } }, engine)
+  eq(r.actions, {})
+  eq(r.handOverrides, {})
+end)
+
+test("dismounting brings back what was in the slot before the Carrot came", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  evaluate({ world = { mounted = true } }, engine)
+  eq(remembered, { [13] = A }, "only the slot BetaCarrot changed is remembered")
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 5 }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
+  eq(r.restoring, { [13] = A })
+  evaluate({ equipped = { [13] = A, [14] = B }, bags = { [CARROT] = true }, now = 6 }, engine)
+  eq(remembered, {}, "forgotten once it is back")
+end)
+
+test("a Situation that ends while its item is still on the way still brings the Remembered Item back", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  evaluate({ world = { mounted = true }, now = 1 }, engine) -- Carrot issued, A remembered
+  -- Dismounted 0.3 s later: the slot still shows A (locked), the Carrot has not arrived.
+  local s = snap({ equipped = { [13] = A, [14] = B }, now = 1.3 })
+  s.busy = true
+  eq(engine:Evaluate(s).actions, {})
+  eq(remembered, { [13] = A }, "not forgotten: the Carrot is still on its way")
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 1.6 }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
+end)
+
+test("an issued change that never arrives does not keep a Remembered Item forever", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  evaluate({ world = { mounted = true }, now = 1 }, engine)
+  evaluate({ equipped = { [13] = A, [14] = B }, now = 1.3 }, engine)
+  evaluate({ equipped = { [13] = A, [14] = B }, now = 5 }, engine) -- the server never confirmed it
+  eq(remembered, {})
+end)
+
+test("a later Situation in the same slot does not replace the Remembered Item", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  local order = { "UndeadArea", "Mounted" }
+  local assignments = { Mounted = { [13] = CARROT }, UndeadArea = { [13] = SEAL } }
+  evaluate({ order = order, assignments = assignments, world = { mounted = true } }, engine)
+  local r1 = evaluate({ order = order, assignments = assignments,
+    world = { mounted = true, instanceType = "party", instanceID = 329 },
+    equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true, [SEAL] = true }, now = 5 }, engine)
+  eq(r1.actions, { { kind = "equip", slot = 13, itemID = SEAL } })
+  eq(remembered, { [13] = A })
+  local r2 = evaluate({ order = order, assignments = assignments,
+    equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 10 }, engine)
+  eq(r2.actions, { { kind = "equip", slot = 13, itemID = A } })
+end)
+
+test("an empty slot is remembered as empty: the Situation's item stays when it ends", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  evaluate({ world = { mounted = true }, equipped = { [14] = B } }, engine)
+  eq(remembered, { [13] = false })
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, now = 5 }, engine)
+  eq(r.actions, {})
+  eq(remembered, {})
+end)
+
+test("a hand change in a Free Slot wins over its Remembered Item", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  local assignments = { Mounted = { [14] = A } } -- moves A from Trinket 1 to Trinket 2
+  local r1 = evaluate({ assignments = assignments, world = { mounted = true }, bags = {} }, engine)
+  eq(r1.actions, { { kind = "swapSlots", slots = { 13, 14 } } })
+  eq(remembered, { [13] = A, [14] = B })
+  local r2 = evaluate({ assignments = assignments, world = { mounted = true },
+    equipped = { [13] = B, [14] = A }, bags = {}, now = 5 }, engine)
+  eq(r2.actions, {}, "Trinket 1 waits: its Remembered Item is in use next door")
+  local r3 = evaluate({ assignments = assignments, world = { mounted = true },
+    equipped = { [13] = SEAL, [14] = A }, bags = { [B] = true }, now = 6 }, engine)
+  eq(r3.actions, {})
+  eq(remembered, { [14] = B }, "the Seal put on by hand is Trinket 1's own gear now")
+  local r4 = evaluate({ assignments = assignments, equipped = { [13] = SEAL, [14] = A }, bags = { [B] = true }, now = 7 }, engine)
+  eq(r4.actions, { { kind = "equip", slot = 14, itemID = B } })
+end)
+
+test("Remembered Items in both Trinket Slots come back with one exchange", function()
+  local r = evaluate({ assignments = {}, equipped = { [13] = B, [14] = A }, bags = {} }, newEngine({ [13] = A, [14] = B }))
+  eq(r.actions, { { kind = "swapSlots", slots = { 13, 14 } } })
+end)
+
+test("a Remembered Item that is gone is reported once and the slot stays as it is", function()
+  local remembered = { [13] = A }
+  local engine = newEngine(remembered)
+  local r1 = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = {} }, engine)
+  eq(r1.actions, {})
+  eq(r1.notices, { { kind = "notRestored", slot = 13, itemID = A } })
+  eq(remembered, {})
+  local r2 = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = {} }, engine)
+  eq(r2.notices, {})
+end)
+
+test("a Remembered Item the player now wears in the other Free Slot is left there", function()
+  local remembered = { [13] = A }
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = A }, bags = {} }, newEngine(remembered))
+  eq(r.actions, {})
+  eq(r.notices, {})
+  eq(remembered, {})
+end)
+
+test("in combat a Remembered Item waits as a Pending Swap", function()
+  local r = evaluate({ world = { inCombat = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } },
+    newEngine({ [13] = A }))
+  eq(r.actions, {})
+  eq(r.pending, { stillEquipped = { CARROT }, wanted = { A } })
+end)
+
+test("a two-handed Main Hand keeps the Remembered Off Hand waiting", function()
+  local POLE, SWORD, SHIELD = 6256, 2001, 2002
+  local remembered = { [16] = SWORD, [17] = SHIELD }
+  local engine = newEngine(remembered)
+  local r1 = evaluate({ assignments = { Fishing = { [16] = POLE } }, world = { fishingPole = true },
+    equipped = { [16] = POLE }, bags = { [SWORD] = true, [SHIELD] = true }, twoHanded = { [POLE] = true } }, engine)
+  eq(r1.actions, {})
+  local r2 = evaluate({ assignments = { Fishing = { [16] = POLE } }, world = { fishingPole = false },
+    equipped = { [16] = POLE }, bags = { [SWORD] = true, [SHIELD] = true }, twoHanded = { [POLE] = true }, now = 5 }, engine)
+  eq(r2.actions, { { kind = "equip", slot = 16, itemID = SWORD }, { kind = "equip", slot = 17, itemID = SHIELD } })
+end)
+
+test("equipping a two-handed weapon remembers the Off Hand it pushes off", function()
+  local POLE, SWORD, SHIELD = 6256, 2001, 2002
+  local remembered = {}
+  local engine = newEngine(remembered)
+  local o = { order = { "Mounted" }, assignments = { Mounted = { [16] = POLE } }, world = { mounted = true },
+    equipped = { [16] = SWORD, [17] = SHIELD }, bags = { [POLE] = true }, twoHanded = { [POLE] = true } }
+  evaluate(o, engine)
+  eq(remembered, { [16] = SWORD, [17] = SHIELD })
+end)
+
+test("a change made while Paused counts as a change by hand when BetaCarrot resumes", function()
+  local remembered = {}
+  local engine = newEngine(remembered)
+  evaluate({ world = { mounted = true } }, engine) -- Carrot comes, A remembered
+  evaluate({ world = { mounted = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 5 }, engine)
+  evaluate({ paused = true, world = { mounted = true }, equipped = { [13] = CARROT, [14] = B }, now = 6 }, engine)
+  evaluate({ paused = true, equipped = { [13] = SEAL, [14] = B }, now = 7 }, engine)
+  local r = evaluate({ equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 8 }, engine)
+  eq(r.actions, {})
+  eq(remembered, {})
+end)
+
+test("resuming without a change brings the Remembered Item back", function()
+  local engine = newEngine()
+  evaluate({ world = { mounted = true } }, engine)
+  evaluate({ world = { mounted = true }, equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 5 }, engine)
+  evaluate({ paused = true, equipped = { [13] = CARROT, [14] = B }, now = 6 }, engine)
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 8 }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
 end)
 
 -- Hand Override -----------------------------------------------------------------
 
-local SCHOLO = { instanceType = "party", instanceID = 289 }
-local UNDEAD = {
-  UndeadArea = { [13] = SEAL },
-  OpenWorld = { [13] = A, [14] = B },
-}
+print("Hand Override")
 
--- An engine that has already seen the Undead Area equipment (SEAL in slot 1).
+local SCHOLO = { instanceType = "party", instanceID = 289 }
+local UNDEAD = { UndeadArea = { [13] = SEAL } }
+
+-- An engine that has put the Undead Area equipment on (SEAL in slot 1, A remembered).
 local function inScholo()
-  local engine = H.loadCore().Engine.new()
-  evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B } }, engine)
+  local engine = newEngine()
+  evaluate({ world = {}, assignments = UNDEAD }, engine)
+  evaluate({ world = SCHOLO, assignments = UNDEAD, now = 1 }, engine)
+  evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true }, now = 2 }, engine)
   return engine
 end
 
-test("an item put on by hand in a slot another Situation decides is kept (Hand Override)", function()
+test("an item put on by hand in a slot a Situation decides is kept (Hand Override)", function()
   local engine = inScholo()
-  local r = evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = { [13] = MARK, [14] = B }, bags = { [SEAL] = true } }, engine)
+  local r = evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = { [13] = MARK, [14] = B }, bags = { [SEAL] = true, [A] = true } }, engine)
   eq(r.actions, {})
   eq(r.resolved[13], MARK)
   eq(r.handOverrides, { [13] = MARK })
   eq(r.notices, { { kind = "handOverride", slot = 13, itemID = MARK, situation = "UndeadArea" } })
-  eq(r.adopted, {}, "the Assignment is not changed")
 end)
 
 test("the Hand Override lasts across evaluations and combat without new notices", function()
@@ -274,13 +443,12 @@ test("the Hand Override lasts across evaluations and combat without new notices"
   eq(r2.notices, {})
 end)
 
-test("the Hand Override ends when another Situation decides the slot", function()
+test("when its Situation ends, the Hand Override ends and the Remembered Item comes back", function()
   local engine = inScholo()
   local hand = { [13] = MARK, [14] = B }
-  evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true } }, engine)
+  evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true, [A] = true } }, engine)
   local r = evaluate({ world = {}, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true, [A] = true } }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
-  eq(r.adopted, {}, "the hand item is not adopted into Open World on the way out")
   eq(r.handOverrides, {})
   -- Back in Scholomance the configured item comes back.
   local r2 = evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = { [13] = A, [14] = B },
@@ -292,7 +460,7 @@ test("changing the deciding Assignment ends the Hand Override", function()
   local engine = inScholo()
   local hand = { [13] = MARK, [14] = B }
   evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true } }, engine)
-  local changed = { UndeadArea = { [13] = RUNE }, OpenWorld = { [13] = A, [14] = B } }
+  local changed = { UndeadArea = { [13] = RUNE } }
   local r = evaluate({ world = SCHOLO, assignments = changed, equipped = hand, bags = { [SEAL] = true, [RUNE] = true } }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = RUNE } })
 end)
@@ -308,7 +476,7 @@ test("putting the configured item back by hand ends the Hand Override", function
 end)
 
 test("our own swap into a Situation is not taken for a Hand Override", function()
-  local engine = H.loadCore().Engine.new()
+  local engine = newEngine()
   evaluate({ world = {}, assignments = UNDEAD }, engine)
   local r1 = evaluate({ world = SCHOLO, assignments = UNDEAD, bags = { [SEAL] = true } }, engine)
   eq(r1.actions, { { kind = "equip", slot = 13, itemID = SEAL } })
@@ -318,8 +486,8 @@ test("our own swap into a Situation is not taken for a Hand Override", function(
 end)
 
 test("the partner slot never takes the item kept by hand", function()
-  local assignments = { UndeadArea = { [13] = SEAL, [14] = MARK }, OpenWorld = { [13] = A, [14] = B } }
-  local engine = H.loadCore().Engine.new()
+  local assignments = { UndeadArea = { [13] = SEAL, [14] = MARK } }
+  local engine = newEngine()
   evaluate({ world = SCHOLO, assignments = assignments, equipped = { [13] = SEAL, [14] = RUNE } }, engine)
   -- MARK put into slot 1 by hand; Undead Area wants MARK in slot 2.
   local r = evaluate({ world = SCHOLO, assignments = assignments, equipped = { [13] = MARK, [14] = RUNE }, bags = { [SEAL] = true } }, engine)
@@ -327,7 +495,7 @@ test("the partner slot never takes the item kept by hand", function()
   eq(r.actions, {})
 end)
 
-test("ClearHandOverrides brings the configured item back", function()
+test("ClearHandOverrides brings the configured item back and keeps the Remembered Items", function()
   local engine = inScholo()
   local hand = { [13] = MARK, [14] = B }
   evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true } }, engine)
@@ -335,6 +503,8 @@ test("ClearHandOverrides brings the configured item back", function()
   local r = evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true } }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = SEAL } })
   eq(r.notices, {}, "a cleared Hand Override is not detected again")
+  local out = evaluate({ world = {}, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true }, now = 10 }, engine)
+  eq(out.actions, { { kind = "equip", slot = 13, itemID = A } })
 end)
 
 test("pausing drops Hand Overrides", function()

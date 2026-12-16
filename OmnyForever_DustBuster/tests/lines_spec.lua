@@ -14,9 +14,15 @@ H.test("without enough skill an unbound item still gets one", function()
   H.eq(W.Can({ required = 125, bound = false }), { show = true, disenchant = true }, "no enchanting at all: none known")
 end)
 
-H.test("a bound item no one can disenchant gets nothing", function()
-  H.eq(W.Can({ skill = 100, required = 125, bound = true }), { show = false })
-  H.eq(W.Can({ required = 1, bound = true }), { show = false })
+H.test("an Enchanter whose skill is too low still values its bound item, naming the skill it needs", function()
+  H.eq(W.Can({ skill = 63, required = 75, bound = true }),
+    { show = true, disenchant = true, bound = true, need = 75, have = 63 })
+end)
+
+H.test("a bound item on a character without enchanting goes to the vendor", function()
+  H.eq(W.Can({ required = 1, bound = true }), { show = true, disenchant = false, bound = true })
+  H.eq(W.Can({ required = 75, bound = true, enchanters = { { name = "Omny Snack", skill = 300 } } }),
+    { show = true, disenchant = false, bound = true }, "another Enchanter cannot take a bound item")
 end)
 
 print("Lines")
@@ -93,4 +99,33 @@ end)
 H.test("a Verdict without a Disenchant Value leaves the line out", function()
   local r = { verdict = "auction", vendor = 1000, auction = 1900, margin = 900, missing = {}, ignored = {} }
   H.eq(texts(L.For(r, { verified = true, age = 1 }))[2], "Vendor | 10s")
+end)
+
+H.test("a bound item on an Enchanter whose skill is too low: values, and the skill it needs", function()
+  local r = { verdict = "disenchant", disenchant = 4524, vendor = 3464, margin = 1060, missing = {}, ignored = {} }
+  H.eq(texts(L.For(r, { verified = true, age = 1, bound = true, need = 75, have = 63 })), {
+    "DustBuster: Disenchant | +10s 60c <disenchant>",
+    "Disenchant | 45s 24c",
+    "Vendor | 34s 64c",
+    "default table, verified · prices up to 1 day old <dim>",
+    "bound: needs skill 75 (you have 63) <dim>",
+  })
+end)
+
+H.test("a bound item on a character without enchanting: the vendor price and why, no table or price age", function()
+  local r = { verdict = "vendor", vendor = 3464, missing = {}, ignored = {} }
+  H.eq(texts(L.For(r, { verified = true, bound = true })), {
+    "DustBuster: Vendor <vendor>",
+    "Vendor | 34s 64c",
+    "bound: only the vendor (no enchanting on this character) <dim>",
+  })
+end)
+
+H.test("a bound item on a character without enchanting does not say Auctionator is missing: no price goes into it", function()
+  local r = { verdict = "vendor", vendor = 3464, missing = {}, ignored = {} }
+  H.eq(texts(L.For(r, { verified = true, bound = true, noPrices = true })), {
+    "DustBuster: Vendor <vendor>",
+    "Vendor | 34s 64c",
+    "bound: only the vendor (no enchanting on this character) <dim>",
+  })
 end)

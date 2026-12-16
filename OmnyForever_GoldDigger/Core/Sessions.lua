@@ -132,6 +132,24 @@ function Sessions:Value(id, prices)
   return changed
 end
 
+-- Values the saved Sessions' items again at the prices known now
+-- (Session.Reprice; `pricesOf(id)` nil: the client does not know the item
+-- yet). All of them, or only `session` when given (nothing when that is no
+-- saved Session); a current Session is left as it is. Returns { sessions
+-- (how many were repriced), before, after (their Hauls added up), kept
+-- (how many item entries kept what they had) }.
+function Sessions:Reprice(pricesOf, now, session)
+  local result = { sessions = 0, before = 0, after = 0, kept = 0 }
+  for _, s in ipairs(self.db.saved) do
+    if session == nil or s == session then
+      local one = Session.Reprice(s, pricesOf, now)
+      result.sessions = result.sessions + 1
+      result.before, result.after, result.kept = result.before + one.before, result.after + one.after, result.kept + one.kept
+    end
+  end
+  return result
+end
+
 -- The IDs of the items some Session holds without a value, as { [id] = true }.
 function Sessions:Pending()
   local ids = {}

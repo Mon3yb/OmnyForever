@@ -94,6 +94,7 @@ local BEST_BORDER = { 0.353, 0.29, 0.071 } -- the Best tag's border, a dark gold
 -- ends (VALUE_INSET from the right, left of the x column); an item row's
 -- name 46-276, count 282-316, price source tag ending at 384, value 390-470.
 local INDENT, VALUE_INSET = 26, 30
+local REPRICE_W, REPRICE_ALL_W = 56, 76 -- the opened Session's Reprice, the heading's Reprice all
 local ITEM_NAME_X, ITEM_NAME_W, ITEM_COUNT_RIGHT, ITEM_TAG_RIGHT = 46, 230, 316, 384
 -- The price source tags: text, width, text colour and border colour.
 local SOURCE_TAGS = {
@@ -103,7 +104,7 @@ local SOURCE_TAGS = {
 }
 local WHEEL_STEP = 2 -- rows one notch of the mouse wheel scrolls
 
-local page, card, savedText
+local page, card, savedText, repriceAll
 local listEmptyText, content, confirmPopup
 local headers = {} -- the sortable header labels (buttons) by what they sort by
 local view = {} -- per refresh: the best saved Session and its Rate, this year
@@ -237,7 +238,8 @@ local function detailOf(s)
 end
 
 -- The popup over the page (as NeedyGreedy's Clear History): a dim layer that
--- swallows clicks and a box with the question, Delete and Cancel.
+-- swallows clicks and a box with the question, a note, the action (Delete or
+-- Reprice) and Cancel. confirmPopup.onOk is what the action does.
 local function buildConfirmPopup()
   confirmPopup = CreateFrame("Frame", nil, page)
   confirmPopup:SetAllPoints()
@@ -247,25 +249,24 @@ local function buildConfirmPopup()
   confirmPopup:SetScript("OnMouseWheel", function() end)
   Style.Fill(confirmPopup, { 0, 0, 0, 0.55 })
   local box = CreateFrame("Frame", nil, confirmPopup)
-  box:SetSize(340, 108)
+  box:SetSize(340, 124) -- room for a note of two lines
   box:SetPoint("CENTER", 0, 10)
   Style.Fill(box, C.panel)
   Style.Border(box, C.accent)
-  local question = Style.Text(box, "GameFontNormal", C.text)
-  question:SetPoint("TOP", 0, -20)
-  question:SetText("Delete this saved Session?")
+  confirmPopup.question = Style.Text(box, "GameFontNormal", C.text)
+  confirmPopup.question:SetPoint("TOP", 0, -20)
   confirmPopup.note = Style.Text(box, "GameFontDisableSmall", C.dim)
-  confirmPopup.note:SetPoint("TOP", question, "BOTTOM", 0, -8)
+  confirmPopup.note:SetPoint("TOP", confirmPopup.question, "BOTTOM", 0, -8)
   confirmPopup.note:SetWidth(320)
-  confirmPopup.delete = Style.Button(box, "Delete", 130, 24, function()
-    local session = confirmPopup.session
-    confirmPopup.session = nil
+  confirmPopup.ok = Style.Button(box, "Delete", 130, 24, function()
+    local onOk = confirmPopup.onOk
+    confirmPopup.onOk = nil
     confirmPopup:Hide()
-    ns.App.Delete(session)
+    if onOk then onOk() end
   end)
-  confirmPopup.delete:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -4, 16)
+  confirmPopup.ok:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -4, 16)
   confirmPopup.cancel = Style.Button(box, "Cancel", 130, 24, function()
-    confirmPopup.session = nil
+    confirmPopup.onOk = nil
     confirmPopup:Hide()
   end)
   confirmPopup.cancel:SetPoint("BOTTOMLEFT", box, "BOTTOM", 4, 16)
@@ -273,10 +274,28 @@ local function buildConfirmPopup()
   page.confirm = confirmPopup
 end
 
-local function askDelete(s)
-  confirmPopup.session = s
-  confirmPopup.note:SetText(string.format("%s: %s, Haul %s", zoneOf(s), detailOf(s), money(ns.Session.Haul(s))))
+-- Shows the popup: `question`, `note` below it, the action button `ok`
+-- doing `onOk`.
+local function ask(question, note, ok, onOk)
+  confirmPopup.question:SetText(question)
+  confirmPopup.note:SetText(note)
+  confirmPopup.ok.label:SetText(ok)
+  confirmPopup.onOk = onOk
   confirmPopup:Show()
+end
+
+local function askDelete(s)
+  ask("Delete this saved Session?", string.format("%s: %s, Haul %s", zoneOf(s), detailOf(s), money(ns.Session.Haul(s))),
+    "Delete", function() ns.App.Delete(s) end)
+end
+
+-- "Reprice all" in the heading: every saved Session's items valued again at
+-- today's prices; their old values are gone afterwards, so it asks first.
+local function askRepriceAll()
+  local count = #ns.App.Saved()
+  ask("Reprice all saved Sessions?", string.format(
+    "%d Session%s, Haul %s. Every item is valued again at today's Auctionator and vendor prices; the old values are replaced.",
+    count, count == 1 and "" or "s", money(ns.App.TotalHaul())), "Reprice", function() ns.App.Reprice() end)
 end
 
 -- One notch of the mouse wheel over the list or one of its rows.
@@ -318,8 +337,14 @@ local function tagBox(parent, width, height)
   return box
 end
 
+-- "Repriced 2026-12-15 23:30" when the Session's items were valued again, else nil.
+local function repricedOf(s)
+  local when = ns.Game.DateText(s.repricedAt)
+  return when and ("Repriced " .. when)
+end
+
 -- What the mouse over a saved Session's row shows: its zone, character,
--- start, running time, Haul and Rate.
+-- start, running time, Haul and Rate, and when it was repriced.
 local function showSessionTooltip(row)
   local s = row.entry.session
   local now = ns.Game.Now()
@@ -329,6 +354,7 @@ local function showSessionTooltip(row)
     "Time " .. ns.Format.Duration(ns.Session.RunningTime(s, now)),
     "Haul " .. money(ns.Session.Haul(s)),
     "Rate " .. money(ns.Session.Rate(s, now)) .. " / h",
+    repricedOf(s),
   })
 end
 
@@ -404,15 +430,25 @@ local function fillSession(row, entry)
   row.rateWidth = width
 end
 
--- The parts of the opened Session's Haul: the split bar with its legend.
+-- The parts of the opened Session's Haul: the split bar with its legend,
+-- and on the legend's line at the right Reprice (its items valued again at
+-- today's prices; the mouse over it says so and when it was last done).
 local function newSplitRow()
   local row = listRow("Frame", SPLIT_H)
   row.haulSplit = ns.SplitBar.New(row, LIST_W - INDENT - VALUE_INSET, 6, true)
   row.haulSplit:SetPoint("TOPLEFT", INDENT, -6)
+  row.reprice = Style.Button(row, "Reprice", REPRICE_W, 16, function() ns.App.Reprice(row.session) end)
+  row.reprice:SetPoint("TOPRIGHT", row, "TOPLEFT", LIST_W - VALUE_INSET, -16)
+  row.reprice:SetScript("OnEnter", function(self)
+    ns.Game.ShowTextTooltip(self, "Reprice", { "Value this Session's items again at today's Auctionator and vendor prices.",
+      repricedOf(row.session) })
+  end)
+  row.reprice:SetScript("OnLeave", ns.Game.HideTooltip)
   return row
 end
 
 local function fillSplit(row, entry)
+  row.session = entry.session
   row.haulSplit:SetSplit(entry.split)
 end
 
@@ -480,7 +516,7 @@ local function listEntries()
     list[#list + 1] = { kind = "session", session = s, number = number, index = #list + 1 }
     if s == opened then
       found = true
-      list[#list + 1] = { kind = "split", split = ns.Session.Split(s) }
+      list[#list + 1] = { kind = "split", split = ns.Session.Split(s), session = s }
       local items = ns.Session.ItemRows(s)
       for _, item in ipairs(items) do list[#list + 1] = { kind = "item", item = item } end
       if #items == 0 then list[#list + 1] = { kind = "note", text = "No items looted." } end
@@ -544,6 +580,7 @@ local function refreshSaved()
   offset = math.max(0, math.min(offset, maxOffset))
   render(list)
   listEmptyText:SetShown(count == 0)
+  repriceAll:SetShown(count > 0)
   local text = count == 0 and "" or (count .. " \194\183 total " .. money(ns.App.TotalHaul()))
   if maxOffset > 0 then text = text .. "  -  scroll for more" end
   savedText:SetText(text)
@@ -587,8 +624,17 @@ local function buildSaved()
   local heading = Style.Text(page, "GameFontNormal", C.accent)
   heading:SetPoint("TOPLEFT", PAD, -LIST_TOP + 22)
   heading:SetText("Saved Sessions")
+  -- At the heading's right Reprice all (shown while a Session is saved), the
+  -- count and total left of it.
+  repriceAll = Style.Button(page, "Reprice all", REPRICE_ALL_W, 18, askRepriceAll)
+  repriceAll:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + LIST_W, -LIST_TOP + 24)
+  repriceAll:SetScript("OnEnter", function(self)
+    ns.Game.ShowTextTooltip(self, "Reprice all", { "Value every saved Session's items again at today's Auctionator and vendor prices." })
+  end)
+  repriceAll:SetScript("OnLeave", ns.Game.HideTooltip)
+  page.repriceAll = repriceAll
   savedText = Style.Text(page, "GameFontHighlightSmall", C.dim)
-  savedText:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + LIST_W, -LIST_TOP + 20)
+  savedText:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + LIST_W - REPRICE_ALL_W - 8, -LIST_TOP + 20)
   savedText:SetJustifyH("RIGHT")
 
   -- The header: the columns' names, a line below them.

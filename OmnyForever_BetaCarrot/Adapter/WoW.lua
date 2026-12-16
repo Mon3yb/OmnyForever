@@ -157,10 +157,11 @@ function WoW.Busy()
   return false
 end
 
--- Blizzard equipment sets (Equipment Manager): the server puts a set on slot
+-- Blizzard Equipment Sets (Equipment Manager): the server puts a set on slot
 -- by slot. From the moment one is used until it has finished the snapshot
--- says "running" (the core then neither adopts nor swaps a half-done set);
--- the first snapshot after it says "done" (the core adopts the set).
+-- says "running" (the core then neither compares nor swaps a half-done set);
+-- the first snapshot after it says "done" (the core takes the set as the
+-- player's change by hand).
 -- EQUIPMENT_SWAP_FINISHED ends it; SET_SWAP_SECONDS is the fallback.
 WoW.SET_SWAP_SECONDS = 3
 WoW.setSwap = nil -- { startedAt, finished }

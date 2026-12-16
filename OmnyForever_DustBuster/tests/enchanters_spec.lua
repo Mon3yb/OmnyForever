@@ -69,8 +69,9 @@ H.test("the player's own too low skill also makes the needed skill known", funct
     { show = true, disenchant = true, need = 125 })
 end)
 
-H.test("a bound item still needs the player's own skill", function()
-  H.eq(W.Can({ skill = 50, required = 150, bound = true, enchanters = OTHERS }), { show = false })
+H.test("a bound item is never sent to another Enchanter: the player's own skill is what counts", function()
+  H.eq(W.Can({ skill = 50, required = 150, bound = true, enchanters = OTHERS }),
+    { show = true, disenchant = true, bound = true, need = 150, have = 50 })
 end)
 
 H.test("the player's own skill comes first", function()

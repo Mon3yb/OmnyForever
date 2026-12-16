@@ -12,7 +12,7 @@ local Text, Game = ns.Text, ns.Game
 local App = {}
 ns.App = App
 
-App.VERSION = "0.2.6"
+App.VERSION = "0.3.0"
 App.Print = OmnyForever.Printer("LootBoss", "5fd38d")
 
 OmnyForever.RegisterModule({
@@ -209,16 +209,47 @@ local function remind()
   refreshAlert()
 end
 
+-- The Boss Level: the highest elite level seen during the fight (Game
+-- EliteLevel of LEVEL_UNITS at the pull, on each new target, at the end;
+-- -1, "??", above all), nil when none was seen.
+local fightLevel
+
+local function readLevels()
+  for _, unit in ipairs(Game.LEVEL_UNITS) do
+    local level = Game.EliteLevel(unit)
+    if level and fightLevel ~= -1 and (level == -1 or not fightLevel or level > fightLevel) then fightLevel = level end
+  end
+end
+
+-- The kills since login for /lootboss debug, the last DEBUG_KILLS of them:
+-- { at, id, name, status, levels, silence (Reminder Silence: why it did not
+-- remind, nil when it did), why (May Pay's reason) }.
+App.DEBUG_KILLS = 5
+local debugKills = {}
+
+local function rememberKill(kill)
+  debugKills[#debugKills + 1] = kill
+  if #debugKills > App.DEBUG_KILLS then table.remove(debugKills, 1) end
+end
+
 -- A boss killed (ENCOUNTER_END with success 1): a Boss when in a party
 -- instance; it becomes pending for the Reminder (which decides whether it
--- reminds: not for ✗, Paid Today or while switched off).
+-- reminds: not for ✗, Paid Today, a Boss that may not pay a Real (BossBook
+-- MayPay: a low dungeon) or while switched off).
 local function bossKilled(encounterID, name)
   if not book then return end
   local id, where = Game.Plain(encounterID, "number"), dungeon()
   if not (id and where) then return end
   book:Kill(id, Game.Plain(name, "string"), where, timeNow())
   local boss = book:Boss(id, clock())
-  if reminder and boss then hint(reminder:Kill(boss, timeNow(), Game.InCombat())) end
+  if not boss then return end
+  local levels = { boss = fightLevel, dungeon = (Game.DungeonLevels()), player = Game.PlayerLevel() }
+  boss.mayPay, boss.why = book:MayPay(id, levels)
+  rememberKill({ at = timeNow(), id = id, name = boss.name, status = boss.status, levels = levels, why = boss.why,
+    silence = reminder and reminder:Silence(boss) })
+  App.Add("REMINDER", { { "id", id }, { "name", boss.name }, { "mayPay", boss.mayPay }, { "why", boss.why },
+    { "bossLevel", levels.boss }, { "dungeonLevel", levels.dungeon }, { "player", levels.player } })
+  if reminder then hint(reminder:Kill(boss, timeNow(), Game.InCombat())) end
   ns.Tab.Refresh()
 end
 
@@ -323,7 +354,8 @@ local handlers = {
     if reminder then hint(reminder:OutOfCombat(timeNow())) end
   end,
   ENCOUNTER_START = function(encounterID, name, difficultyID, groupSize)
-    bosses, loggedUnits = {}, {}
+    bosses, loggedUnits, fightLevel = {}, {}, nil
+    readLevels()
     App.Add("ENCOUNTER_START", { { "id", encounterID }, { "name", name }, { "difficulty", difficultyID }, { "size", groupSize } })
     readBosses()
   end,
@@ -332,8 +364,10 @@ local handlers = {
     App.Add("ENCOUNTER_END", concat({ { "id", encounterID }, { "name", name }, { "difficulty", difficultyID },
       { "size", groupSize }, { "success", success }, { "lootMethod", Game.LootMethod() } }, concat(Game.Player(), Game.Where())))
     readBosses()
+    readLevels()
     local killed = Game.Plain(success, "number") == 1
     if killed then bossKilled(encounterID, name) end
+    fightLevel = nil
     local bossName = Game.Plain(name, "string") or "boss"
     if killed and App.Collecting() then
       App.Print(bossName .. " killed - logged (" .. App.Count() .. " lines). Loot it as usual.")
@@ -345,6 +379,7 @@ local handlers = {
   end,
   BOSS_KILL = function(encounterID, name) App.Add("BOSS_KILL", { { "id", encounterID }, { "name", name } }) end,
   PLAYER_TARGET_CHANGED = function()
+    readLevels()
     if not (Game.Exists("target") and Game.IsDead("target")) then return end
     local guid = Game.GUID("target")
     if guid and guid == lastDeadTarget then return end
@@ -527,6 +562,28 @@ function App.Note(text)
   return true
 end
 
+-- /lootboss debug: what decides whether a kill reminds, as the client says
+-- it now (player level, dungeon and its levels) and for the last kills.
+local STATUS = { yes = "✓", unknown = "?", no = "✗" }
+
+local function levelText(v) return v == -1 and "??" or tostring(v or "?") end
+
+function App.Debug()
+  local name, kind = Game.Instance()
+  local low, high = Game.DungeonLevels()
+  App.Print("debug: level " .. levelText(Game.PlayerLevel()) .. " in " .. tostring(name or "?") .. " ("
+    .. tostring(kind or "?") .. "), dungeon level " .. (low and (low .. "-" .. levelText(high)) or "?") .. "; Reminder "
+    .. (App.ReminderOn() and "on" or "off") .. "; a Real comes from bosses of level "
+    .. ns.BossBook.REAL_LEVEL .. " and up.")
+  if #debugKills == 0 then return App.Print("debug: no boss killed since login.") end
+  for _, k in ipairs(debugKills) do
+    local verdict = k.silence and ("no Reminder - " .. k.silence) or ("Reminder - " .. k.why)
+    App.Print("debug: " .. Game.Clock(k.at) .. " " .. k.name .. " (" .. k.id .. "): " .. (STATUS[k.status] or "?") .. ", "
+      .. verdict .. " (boss " .. levelText(k.levels.boss) .. ", dungeon " .. levelText(k.levels.dungeon) .. ", player "
+      .. levelText(k.levels.player) .. ")")
+  end
+end
+
 -- /lootboss ------------------------------------------------------------------------------
 
 SLASH_LOOTBOSS1, SLASH_LOOTBOSS2 = "/lootboss", "/lboss"
@@ -539,7 +596,9 @@ SlashCmdList.LOOTBOSS = function(msg)
       App.Print("collecting is off - turn on \"Collect data\" in the LootBoss tab to log notes.")
     elseif App.Note(rest) then App.Print("note logged.")
     else App.Print("/lootboss note <text>") end
+  elseif cmd == "debug" then App.Debug()
   else
-    App.Print("/lootboss - open the LootBoss tab, /lootboss note <text> - add a note to the log (while collecting)")
+    App.Print("/lootboss - open the LootBoss tab, /lootboss note <text> - add a note to the log (while collecting), "
+      .. "/lootboss debug - why a kill reminds or not")
   end
 end

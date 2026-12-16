@@ -2,8 +2,9 @@
 --
 -- A Situation is data: settings.situations[key] = { name, preset?, conditions }
 -- (see Conditions). `preset` names the Preset it came from (nil for an own
--- Situation). Open World is fixed: not in settings.situations, always active,
--- always last.
+-- Situation). No Situation is always active: a slot none of them decides is a
+-- Free Slot (see Engine). Open World is only a value of the Instance Type
+-- Building Block (until 3.0.0 it was also a fixed Situation).
 --
 -- Detect(world, settings, now) -> list of active Situation keys, highest Priority first
 --   (settings.order, the player's Priority; ORDER when there is none; the
@@ -29,14 +30,10 @@ local Conditions = ns.Conditions
 local Situations = {}
 ns.Situations = Situations
 
-Situations.OPEN_WORLD = "OpenWorld"
-Situations.OPEN_WORLD_NAME = "Open World"
-
--- Default Priority, highest first. The player can reorder it (Settings.MoveSituation);
--- Open World always stays last.
+-- Default Priority, highest first. The player can reorder it (Settings.MoveSituation).
 Situations.ORDER = {
   "Fishing", "Mining", "Herbalism", "Skinning",
-  "Battleground", "Desert", "Mounted", "UndeadArea", "Raid", "Dungeon", "OpenWorld",
+  "Battleground", "Desert", "Mounted", "UndeadArea", "Raid", "Dungeon",
 }
 
 -- Seconds a Gathering Situation stays active after the last mouseover.
@@ -104,8 +101,7 @@ function Situations.Labels(keys, settings)
   local labels = {}
   for _, key in ipairs(keys) do
     local definition = Situations.Definition(settings or {}, key)
-    labels[#labels + 1] = key == Situations.OPEN_WORLD and Situations.OPEN_WORLD_NAME
-      or (definition and definition.name) or key
+    labels[#labels + 1] = (definition and definition.name) or key
   end
   return labels
 end
@@ -133,7 +129,7 @@ function Situations.Detect(world, settings, now)
   local active = {}
   for _, key in ipairs(settings.order or Situations.ORDER) do
     local definition = Situations.Definition(settings, key)
-    if key == Situations.OPEN_WORLD or (definition and Conditions.Active(definition.conditions, world, now or 0)) then
+    if definition and Conditions.Active(definition.conditions, world, now or 0) then
       active[#active + 1] = key
     end
   end

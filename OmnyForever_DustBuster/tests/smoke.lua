@@ -186,9 +186,10 @@ check(has(mantle, "default table, verified · prices up to 3 days old"), "basis 
 check(callers.DustBuster, "Auctionator is asked as DustBuster")
 
 local blue = hover({ id = 12927, lines = {} })
-check(#blue == 0, "a blue item above the character's skill that is bound when picked up: no Verdict")
+check(blue[1] and has(blue, "Disenchant | ") and has(blue, "Vendor | 90s") and has(blue, "bound: needs skill 225 (you have 150)"),
+  "a blue item above the Enchanter's skill, bound when picked up: Disenchant Value, vendor price, the skill it needs")
 -- A bag item button: its ID the slot, its parent's ID the bag; the slot says whether it is bound.
-local slots = { ["0:3"] = { isBound = false }, ["0:4"] = { isBound = true } }
+local slots = { ["0:3"] = { itemID = 9881, isBound = false }, ["0:4"] = { itemID = 9881, isBound = true } }
 _G.C_Container = { GetContainerItemInfo = function(bag, slot) return slots[bag .. ":" .. slot] end }
 local bagFrame = newWidget("Frame"); bagFrame.id = 0
 local button3 = newWidget("Button", bagFrame); button3.id = 3
@@ -197,7 +198,23 @@ skill = 100
 fireEvent("SKILL_LINES_CHANGED")
 check(hover({ id = 9881, lines = { { leftText = "Soulbound" } } }, button3)[1] ~= nil,
   "a bag slot's isBound wins over the tooltip's lines (unbound slot: a Verdict)")
-check(#hover({ id = 9881, lines = {} }, button4) == 0, "a bound bag slot on a character without the skill: no Verdict")
+check(has(hover({ id = 9881, lines = {} }, button4), "bound: needs skill 125 (you have 100)"),
+  "a bound bag slot on an Enchanter without the skill: valued, names the skill it needs")
+-- A button whose parent's ID does not name its bag (EllesmereUIBags?): the slot holds another item and is not asked.
+slots["0:5"] = { itemID = 2589, isBound = false }
+local button5 = newWidget("Button", bagFrame); button5.id = 5
+check(has(hover({ id = 9881, lines = { { leftText = "Soulbound" } } }, button5), "bound: needs skill 125"),
+  "a slot holding another item does not say the hovered item is unbound")
+-- The item's GUID (the client's own bound state) wins over the slot.
+_G.C_Item.GetItemLocation = function(guid) return guid == "Item-bound" and { guid = guid } or nil end
+_G.C_Item.IsBound = function(location) return location.guid == "Item-bound" end
+check(has(hover({ id = 9881, guid = "Item-bound", lines = {} }, button3), "bound: needs skill 125"),
+  "the item's GUID says bound: bound, though the slot says not")
+chat = {}
+SlashCmdList.DUSTBUSTER("debug")
+check(chatHas("last tooltip = item 9881, bound = true (item GUID), disenchant"),
+  "/dust debug: the last tooltip's bound state, where it came from and its Verdict")
+_G.C_Item.GetItemLocation, _G.C_Item.IsBound = nil, nil
 skill = 150
 fireEvent("SKILL_LINES_CHANGED")
 
@@ -205,11 +222,24 @@ check(#hover({ id = 2589 }) == 0, "Linen Cloth: no Verdict")
 check(#hover({ id = 777 }) == 0, "an item with secret info: no Verdict, no error")
 check(#hover({ id = SECRET }) == 0, "a secret item ID: no Verdict, no error")
 check(#hover({ id = 4242 }) == 0, "an item the client does not know yet: no Verdict")
+chat = {}
+SlashCmdList.DUSTBUSTER("debug")
+check(chatHas("last tooltip = item 4242, bound = nil (bind type), item info not loaded"),
+  "/dust debug: an item not loaded yet says so")
+chat = {}
+SlashCmdList.DUSTBUSTER("|cff1eff00|Hitem:4242::::::::|h[Not Loaded]|h|r")
+check(chatHas("item = not loaded"), "/dust <item link>: an item not loaded yet says so")
 
 -- A character without enchanting.
 skill = nil
 fireEvent("SKILL_LINES_CHANGED")
-check(#hover({ id = 9881, lines = { { leftText = "Soulbound" } } }) == 0, "no enchanting: a soulbound Mantle gets no Verdict")
+local soulbound = hover({ id = 9881, lines = { { leftText = "Soulbound" } } })
+check(soulbound[1] == "DustBuster: Vendor" and has(soulbound, "Vendor | 34s 64c")
+  and has(soulbound, "bound: only the vendor (no enchanting on this character)") and not has(soulbound, "Disenchant |"),
+  "no enchanting: a soulbound Mantle goes to the vendor, with its price and why")
+chat = {}
+SlashCmdList.DUSTBUSTER("debug")
+check(chatHas("last tooltip = item 9881, bound = true (Soulbound line), vendor"), "/dust debug: bound from the Soulbound line")
 local boe = hover({ id = 9881, lines = { { leftText = "Binds when equipped" } } })
 check(boe[1] and boe[1]:find("DustBuster: ", 1, true) and has(boe, "no enchanter known"),
   "no enchanting: an unbound Mantle gets a Verdict, no enchanter known")
@@ -256,12 +286,26 @@ _G.Auctionator = auctionator
 playerName, surname, skill = "Ench", "Smith", 160
 login()
 check(DustBusterDB.enchanters["Ench Smith"].skill == 160, "the Enchanter's skill is remembered at login")
+-- Skills not loaded yet at login: the client says "no skill line" for the remembered Enchanter.
+skill = nil
+login()
+check(DustBusterDB.enchanters["Ench Smith"] and DustBusterDB.enchanters["Ench Smith"].skill == 160,
+  "no skill line at login: a remembered Enchanter is not forgotten (the skills may not be loaded yet)")
+check(hover({ id = 9881, lines = { { leftText = "Soulbound" } } })[1] == "DustBuster: Disenchant | +10s 60c",
+  "no skill line at login: the remembered skill counts")
+fireEvent("SKILL_LINES_CHANGED")
+check(DustBusterDB.enchanters["Ench Smith"] == nil, "no skill line once the skills change: the character is forgotten")
+skill = 160
+login()
 playerName, surname, skill = "Omny", "Bonk", nil
+-- The alt as never seen with enchanting (the tests above gave this character skills).
+DustBusterDB.enchanters["Omny Bonk"] = nil
 login()
 check(DustBusterDB.enchanters["Omny Bonk"] == nil, "a character without enchanting is no Enchanter")
 local sent = hover({ id = 9881, lines = { { leftText = "Binds when equipped" } } })
 check(has(sent, "Ench Smith can disenchant it"), "an alt's unbound Mantle names the Enchanter")
-check(#hover({ id = 9881, lines = { { leftText = "Soulbound" } } }) == 0, "an alt's soulbound Mantle: still no Verdict")
+check(hover({ id = 9881, lines = { { leftText = "Soulbound" } } })[1] == "DustBuster: Vendor",
+  "an alt's soulbound Mantle: Vendor (the Enchanter cannot take it)")
 ITEMS[5000] = { "Big Green", "|cff1eff00|Hitem:5000::::::::|h[Big Green]|h|r", 2, 58, 50, "Armor", "Plate", 1,
   "INVTYPE_CHEST", 1, 5000, 4, 4, 2 }
 check(has(hover({ id = 5000, lines = {} }), "no enchanter has skill 200 yet"), "an item above the Enchanter's skill says so")
@@ -275,6 +319,12 @@ _G.C_SkillInfo = nil
 playerName, surname = "Ench", "Smith"
 fireEvent("SKILL_LINES_CHANGED")
 check(DustBusterDB.enchanters["Ench Smith"].skill == 160, "skills the client cannot read do not forget a remembered Enchanter")
+check(hover({ id = 9881, lines = { { leftText = "Soulbound" } } })[1] == "DustBuster: Disenchant | +10s 60c",
+  "skills the client cannot read: the character's remembered skill counts (its soulbound Mantle: Disenchant)")
+chat = {}
+SlashCmdList.DUSTBUSTER("debug")
+check(chatHas("enchanting skill = 160 (remembered; skills not readable)"), "/dust debug: a remembered skill says so")
+check(chatHas("skill reads: PLAYER_LOGIN none, SKILL_LINES_CHANGED not readable"), "/dust debug: what each skill read gave")
 _G.C_SkillInfo = savedSkillInfo
 playerName, surname = "Omny", "Bonk"
 skill = 30
@@ -332,7 +382,7 @@ skill = nil
 playerName, surname = "Omny", "Bonk"
 fireEvent("SKILL_LINES_CHANGED")
 painters.DustBuster(eBtn, { bag = 2, slot = 4, info = { itemID = 9881, isBound = true } })
-check(badgeOf(eBtn._textOverlay) == nil, "a character who cannot disenchant it: no Badge on a soulbound item")
+check(badgeOf(eBtn._textOverlay) == "V", "a character without enchanting: V on a soulbound item")
 -- An item the client does not know yet gets its Badge when its data arrives.
 local late = ITEMS[12927]; ITEMS[12927] = nil
 painters.DustBuster(eBtn, { bag = 1, slot = 2, info = { itemID = 12927, isBound = false } })

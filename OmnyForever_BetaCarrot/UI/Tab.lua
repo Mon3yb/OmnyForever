@@ -5,11 +5,11 @@
 -- Right: the selected Situation's heading (click it or "Rename" to rename it
 -- inline: Enter saves, Esc cancels) with Up / Down (Reset while the order is
 -- not the default), on the right "Rename" / "Delete" (a confirm popup inside
--- the Hub; Open World: a FIXED tag instead), the generated hint, and two
--- sub-views: Gear (the Equipment
+-- the Hub), the generated hint, and two sub-views: Gear (the Equipment
 -- Slots in two columns; click a slot to pick an item, right-click for
 -- Unchanged) and Conditions (UI/Conditions.lua, with the zone picker of
 -- UI/ZonePicker.lua). The chosen sub-view stays when switching Situations.
+-- With every Situation deleted the right side only says how to add one.
 -- Bottom: the Situations active right now (or Paused) and the Paused switch.
 local _, ns = ...
 
@@ -31,7 +31,6 @@ local SLOT_SIZE = 36
 local PICKER_ROWS, PICKER_ROW_H = 12, 24
 local MENU_ROW_H = 32 -- a row of the "+ Preset" menu
 local HEADING_MAX = 300 -- px; a wider name is cut, so Up / Down / Reset stay left of Rename / Delete
-local OPEN_WORLD = "OpenWorld"
 
 -- Empty paper-doll icon per Equipment Slot, shown for Unchanged.
 local UNCHANGED_ICON = {
@@ -225,7 +224,7 @@ local function finishRename(save)
   if endRename(save) then UI.RefreshTab() end
 end
 
--- Opens the rename box on the selected Situation's name (not Open World);
+-- Opens the rename box on the selected Situation's name;
 -- focusRename puts the cursor into it once it is shown.
 local function openRename()
   if not ns.App.db.situations[selected] then return false end
@@ -578,7 +577,7 @@ local function createHeading(main)
   page.headingButton:SetScript("OnEnter", function(self) showTextTooltip(self, "Rename", "Click to rename.") end)
   page.headingButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
   createRenameBox(row)
-  -- Priority: move the selected Situation up or down (Open World stays last).
+  -- Priority: move the selected Situation up or down.
   local HIGHER = "A higher Situation wins every Equipment Slot it does not leave Unchanged."
   page.moveUp = Style.Button(main, "Up", 38, 18, function() moveSelected(-1) end)
   page.moveUp:SetScript("OnEnter", function(self) showTextTooltip(self, "Higher Priority", HIGHER) end)
@@ -593,7 +592,7 @@ local function createHeading(main)
   end)
   page.resetOrder:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-  -- Right of the heading row: Rename / Delete, or FIXED for Open World.
+  -- Right of the heading row: Rename / Delete.
   page.deleteButton = Style.Button(row, "Delete", 52, 18, askDelete)
   page.deleteButton:SetPoint("RIGHT")
   page.deleteButton:SetScript("OnEnter", function(self)
@@ -602,19 +601,6 @@ local function createHeading(main)
   page.deleteButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
   page.renameButton = Style.Button(row, "Rename", 58, 18, startRename)
   page.renameButton:SetPoint("RIGHT", page.deleteButton, "LEFT", -4, 0)
-  local tag = CreateFrame("Frame", nil, row)
-  tag:SetSize(44, 18)
-  tag:SetPoint("RIGHT")
-  tag:EnableMouse(true)
-  Style.Border(tag, C.line)
-  tag.text = Style.Text(tag, "GameFontDisableSmall", C.dim)
-  tag.text:SetPoint("CENTER")
-  tag.text:SetText("FIXED")
-  tag:SetScript("OnEnter", function(self)
-    showTextTooltip(self, "Open World", "Open World cannot be renamed, moved or deleted.")
-  end)
-  tag:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  page.fixedTag = tag
 
   page.hint = Style.Text(main, "GameFontDisableSmall", C.dim)
   page.hint:SetPoint("TOPLEFT", 20, -42)
@@ -693,7 +679,7 @@ local function createGear(content, w)
   end
   local note = Style.Text(page.gear, "GameFontDisableSmall", C.faint)
   note:SetPoint("TOPLEFT", 0, -24 - 4 * 50)
-  note:SetText("Empty slots are Unchanged: the Situation with the next lower Priority decides them.")
+  note:SetText("Unchanged: a lower Situation decides the slot; if none does, your own gear stays.")
 end
 
 local function createMain(body)
@@ -710,6 +696,12 @@ local function createMain(body)
   page.conditionsView = CreateFrame("Frame", nil, content)
   page.conditionsView:SetAllPoints()
   UI.BuildConditions(page.conditionsView, contentW)
+  page.main = main
+  -- Every Situation deleted: the right side only says how to add one.
+  page.empty = Style.Text(body, "GameFontHighlight", C.dim)
+  page.empty:SetPoint("TOPLEFT", SIDE_W + 20, -40)
+  page.empty:SetPoint("TOPRIGHT", -20, -40)
+  page.empty:SetText("No Situations left: BetaCarrot leaves your gear alone.\nAdd one with + New or + Preset.")
 end
 
 -- Footer ----------------------------------------------------------------------------
@@ -772,7 +764,7 @@ local function activeLine()
   local accent = hex(C.accentSoft)
   local parts = {}
   for _, label in ipairs(ns.Situations.Labels(result.active, ns.App.db)) do parts[#parts + 1] = accent .. label .. "|r" end
-  line = line .. "Active now: " .. table.concat(parts, " > ")
+  line = line .. "Active now: " .. (#parts > 0 and table.concat(parts, " > ") or "none")
   if result.pending then line = line .. "   |cffffb066Pending Swap|r" end
   local kept = {}
   for _, slot in ipairs(ns.Slots.ORDER) do
@@ -788,27 +780,20 @@ local function refreshHeading(db)
   page.headingMeasure:SetText(name)
   local w = page.headingMeasure:GetStringWidth()
   page.heading:SetWidth(math.min(math.ceil((type(w) == "number" and w > 0) and w or #name * 9) + 2, HEADING_MAX))
-  local editable = db.situations[selected] ~= nil -- everything but Open World
   page.heading:SetShown(not renaming)
   page.renameBox:SetShown(renaming)
-  page.headingButton:SetShown(editable and not renaming)
-  page.renameButton:SetShown(editable)
-  page.deleteButton:SetShown(editable)
-  page.fixedTag:SetShown(not editable)
+  page.headingButton:SetShown(not renaming)
   page.moveUp:ClearAllPoints()
   page.moveUp:SetPoint("LEFT", renaming and page.renameBox or page.heading, "RIGHT", renaming and 6 or 12, 0)
   local position = indexOf(db.order, selected) or 0
-  local movable = selected ~= OPEN_WORLD
-  page.moveUp:SetShown(movable)
-  page.moveDown:SetShown(movable)
   page.moveUp:SetEnabled(position > 1)
   page.moveUp:SetAlpha(position > 1 and 1 or 0.35)
-  page.moveDown:SetEnabled(position < #db.order - 1)
-  page.moveDown:SetAlpha(position < #db.order - 1 and 1 or 0.35)
+  page.moveDown:SetEnabled(position < #db.order)
+  page.moveDown:SetAlpha(position < #db.order and 1 or 0.35)
   page.resetOrder:ClearAllPoints()
-  page.resetOrder:SetPoint("LEFT", movable and page.moveDown or page.heading, "RIGHT", movable and 4 or 12, 0)
+  page.resetOrder:SetPoint("LEFT", page.moveDown, "RIGHT", 4, 0)
   page.resetOrder:SetShown(not ns.Settings.IsDefaultOrder(db))
-  local hint, never = ns.Editor.Hint(db.situations[selected], selected)
+  local hint, never = ns.Editor.Hint(db.situations[selected])
   page.hint:SetText(hint)
   local c = never and C.accentSoft or C.dim
   page.hint:SetTextColor(c[1], c[2], c[3])
@@ -855,15 +840,22 @@ function UI.RefreshTab()
   end
   refreshSidebar(db)
   refreshSideFoot(db)
+  page.main:SetShown(selected ~= nil)
+  page.empty:SetShown(selected == nil)
+  page.pausedSwitch:SetOn(db.paused)
+  local fill = db.paused and C.pausedFoot or C.panel
+  page.footFill:SetVertexColor(fill[1], fill[2], fill[3], fill[4] or 1)
+  page.activeText:SetText(activeLine())
+  if not selected then
+    picker:Hide()
+    UI.CloseZonePicker()
+    return
+  end
   refreshHeading(db)
   refreshSubTabs(db)
   page.gear:SetShown(view == "gear")
   page.conditionsView:SetShown(view == "conditions")
   if view == "gear" then refreshGear(db) else UI.RefreshConditions(selected) end
-  page.pausedSwitch:SetOn(db.paused)
-  local fill = db.paused and C.pausedFoot or C.panel
-  page.footFill:SetVertexColor(fill[1], fill[2], fill[3], fill[4] or 1)
-  page.activeText:SetText(activeLine())
   if picker:IsShown() then fillPicker() end
   UI.RefreshZonePicker()
 end

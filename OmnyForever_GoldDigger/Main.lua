@@ -208,10 +208,12 @@ local waiting = {}
 -- The prices of item `id` for Core/ItemValue.lua: what the client knows of it
 -- (Game.ItemPrices: nil and why while it cannot say yet) plus its auction
 -- house price, when Auctionator has one (third result: why it has none).
+-- `prices.lastAuction`: Auctionator's last price when it was a Lone Listing
+-- far above the usual price (Auction.Price), for /gd debug.
 local function itemPrices(id)
   local prices, noPrice = ns.Game.ItemPrices(id)
   local noAuction
-  if prices then prices.auction, noAuction = ns.Auction.Price(id) end
+  if prices then prices.auction, noAuction, prices.lastAuction = ns.Auction.Price(id) end
   return prices, noPrice, noAuction
 end
 
@@ -262,6 +264,42 @@ local function lootItem(message)
     refresh()
   end
   return read
+end
+
+-- Repricing ---------------------------------------------------------------------
+
+local REPRICE_AGAIN = 2 -- seconds until the items the client did not know are tried once more
+
+-- How a repricing went, in chat: "Repriced 9 Sessions at today's prices: Haul 168g 51s -> 120g 3s."
+local function repricedText(result)
+  local text = string.format("Repriced %d Session%s at today's prices: Haul %s -> %s.", result.sessions,
+    result.sessions == 1 and "" or "s", ns.Format.Money(result.before), ns.Format.Money(result.after))
+  if result.kept > 0 then
+    text = text .. string.format(" %d item%s the client does not know yet kept %s old value.", result.kept,
+      result.kept == 1 and "" or "s", result.kept == 1 and "its" or "their")
+  end
+  return text
+end
+
+-- Values the saved Sessions' items again at today's auction house and
+-- vendor prices (Sessions:Reprice): all of them, or only `session` (one of
+-- App.Sorted). An item the client does not know yet keeps its old value;
+-- asking for it makes the client load it, so those are tried once more
+-- REPRICE_AGAIN seconds later.
+function App.Reprice(session)
+  if not sessions then return end
+  local function pricesOf(id) return (itemPrices(id)) end
+  local result = sessions:Reprice(pricesOf, ns.Game.Now(), session)
+  if result.sessions == 0 then App.Print("No saved Session to reprice."); return end
+  App.Print(repricedText(result))
+  refresh()
+  if result.kept == 0 then return end
+  ns.Game.After(REPRICE_AGAIN, function()
+    local again = sessions:Reprice(pricesOf, ns.Game.Now(), session)
+    if again.sessions == 0 or again.kept == result.kept then return end
+    App.Print(repricedText(again))
+    refresh()
+  end)
 end
 
 -- Per account: the Sessions (Core/Sessions.lua), the Ledger (Core/Ledger.lua)
@@ -363,7 +401,9 @@ local function lastPricesLine()
     p.bind and string.format("%s (%s)", tostring(p.bind), BIND[p.bind] or "unknown") or "not given",
     p.bind == nil and "taken as tradable" or ns.ItemValue.CanTrade(p.bind) and "can be traded" or "cannot be traded",
     p.vendor and ns.Format.Money(p.vendor) or ("none (" .. tostring(lastItem.noPrice) .. ")"),
-    p.auction and ns.Format.Money(p.auction) or ("none (" .. tostring(lastItem.noAuction) .. ")"),
+    p.auction and (ns.Format.Money(p.auction) .. (p.lastAuction and string.format(
+      " (Auctionator's last %s is a lone listing far above the usual price)", ns.Format.Money(p.lastAuction)) or ""))
+      or ("none (" .. tostring(lastItem.noAuction) .. ")"),
     tostring(lastItem.source))
 end
 
@@ -420,12 +460,12 @@ end
 -- Slash command -----------------------------------------------------------------
 
 local COMMANDS = { start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
-  debug = debugDump }
+  reprice = App.Reprice, debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
   elseif COMMANDS[cmd] then COMMANDS[cmd]()
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd compact - the Session window as one line or normal, /gd debug - loot event and Ledger checks") end
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
 end

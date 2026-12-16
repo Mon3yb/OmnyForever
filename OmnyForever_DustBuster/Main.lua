@@ -16,20 +16,36 @@ OmnyForever.RegisterModule({
 })
 
 -- The character's enchanting skill (nil = none), read at login and when the
--- skills change.
-App.skill = nil
+-- skills change, and how it was read (for /dust debug).
+App.skill, App.skillHow = nil, "not read yet"
+
+-- What the last skill reads gave ("PLAYER_LOGIN 63", "... none", "... not
+-- readable"), newest last, for /dust debug.
+local skillReads = {}
+local SKILL_READS_KEPT = 5
+
+-- The item of the last tooltip DustBuster saw, whether it was bound and
+-- where that came from (UI/Tooltip.lua), for /dust debug.
+App.lastTooltip = nil
 
 -- The store, from login on.
 local db
 
--- Reads the character's skill and remembers it among the account's
--- Enchanters. A skill the client could not read changes nothing stored: a
--- remembered Enchanter is forgotten only when the client says it has no
--- enchanting.
-local function readSkill()
-  local skill, _, answered = Game.EnchantingSkill()
-  App.skill = skill
+-- Reads the character's skill (on `event`) and remembers it among the
+-- account's Enchanters. A skill the client could not read changes nothing
+-- stored: a remembered Enchanter is forgotten only when the client says it
+-- has no enchanting, and until then its remembered skill counts. At login
+-- "no enchanting" is not believed for a remembered Enchanter (the skills may
+-- not be loaded yet; not verified on WoW Forever): a change of the skills says.
+local function readSkill(event)
+  local skill, how, answered = Game.EnchantingSkill()
+  skillReads[#skillReads + 1] = tostring(event) .. " " .. (not answered and "not readable" or tostring(skill or "none"))
+  if #skillReads > SKILL_READS_KEPT then table.remove(skillReads, 1) end
   local character = Game.Character()
+  local remembered = db and character and db.enchanters[character]
+  if remembered and skill == nil and event == "PLAYER_LOGIN" then answered = false end
+  if not answered and remembered then skill, how = remembered.skill, "remembered; " .. how end
+  App.skill, App.skillHow = skill, how
   if db and character and answered then ns.Enchanters.Note(db.enchanters, character, skill, Game.Now()) end
   ns.Tab.Refresh()
   ns.Badges.Repaint()
@@ -80,21 +96,25 @@ local function pick(bucket)
 end
 
 -- What Core/Appraise.lua makes of item `id` (bound: true/false from the
--- tooltip or the bag slot, nil = not known); nil when it gets no Verdict or
--- the client does not know the item yet.
+-- tooltip or the bag slot, nil = not known); nil and why ("not loaded",
+-- "no Verdict", ...) when it gets no Verdict or the client does not know
+-- the item yet.
 function App.Appraise(id, bound)
-  local item = Game.Item(id)
-  if not item then return nil end
+  local item, why = Game.Item(id)
+  if not item then return nil, "item info " .. tostring(why) end
   item.id = item.id or id
   local others = ns.Enchanters.Others(db and db.enchanters, Game.Character())
-  return ns.Appraise.Of(item, { bound = bound, skill = App.skill, enchanters = others, pick = pick, price = Auction.Price, age = Auction.Age,
-    noPrices = not Auction.Available() })
+  local a = ns.Appraise.Of(item, { bound = bound, skill = App.skill, enchanters = others, pick = pick, price = Auction.Price,
+    age = Auction.Age, noPrices = not Auction.Available() })
+  if not a then return nil, "no Verdict" end
+  return a
 end
 
--- The tooltip lines of item `id` (Core/Lines.lua); nil when it has no Verdict.
+-- The tooltip lines of item `id` (Core/Lines.lua); nil and why when it has no Verdict.
 function App.TooltipLines(id, bound)
-  local a = App.Appraise(id, bound)
-  if a then return ns.Lines.For(a.result, a.context) end
+  local a, why = App.Appraise(id, bound)
+  if a then return ns.Lines.For(a.result, a.context), a.result.verdict end
+  return nil, why
 end
 
 -- Disenchants ---------------------------------------------------------------------------
@@ -218,16 +238,16 @@ frame:SetScript("OnEvent", function(_, event, ...)
     db.settings = ns.Rates.Settings(db.settings)
     rateIndex = nil
   end
-  readSkill()
+  readSkill(event)
 end)
 
 -- /dust ---------------------------------------------------------------------------------
 
 local function debugDump(link)
-  local skill, how = Game.EnchantingSkill()
   App.Print("debug")
   print("  character = " .. tostring(Game.Character()))
-  print("  enchanting skill = " .. tostring(skill) .. " (" .. how .. ")")
+  print("  enchanting skill = " .. tostring(App.skill) .. " (" .. App.skillHow .. ")")
+  print("  skill reads: " .. (#skillReads > 0 and table.concat(skillReads, ", ") or "none"))
   local list = {}
   for _, e in ipairs(App.Enchanters()) do list[#list + 1] = e.name .. " " .. e.skill end
   print("  Enchanters = " .. (#list > 0 and table.concat(list, ", ") or "none"))
@@ -236,6 +256,9 @@ local function debugDump(link)
   print("  Auctionator.API.v1 = " .. (Auction.Available() and "present" or "MISSING"))
   local price, why = Auction.Price(11137)
   print("  Vision Dust (11137) price = " .. (price and ns.Money.Text(price) or why) .. ", age = " .. tostring(Auction.Age(11137)) .. " days")
+  local tip = App.lastTooltip
+  print("  last tooltip = " .. (tip and ("item " .. tip.id .. ", bound = " .. tostring(tip.bound) .. " (" .. tip.source .. "), "
+    .. tostring(tip.outcome)) or "none seen"))
   local cast = seen.cast
   print("  Disenchant: " .. watch:State() .. "; last cast "
     .. (cast and ("on item " .. tostring(cast.item) .. ", " .. cast.outcome) or "none seen"))
@@ -253,11 +276,11 @@ local function debugDump(link)
     local id = tonumber(link:match("item:(%d+)"))
     if not id then print("  item = no item link"); return end
     local item, whyItem = Game.Item(id)
-    if not item then print("  item = " .. tostring(whyItem)); return end
+    if not item then print("  item = " .. tostring(whyItem) .. " (try again)"); return end
     print(string.format("  item %d: class %s, quality %s, item level %s, vendor %s, bind type %s", id, tostring(item.class),
       tostring(item.quality), tostring(item.level), tostring(item.vendor), tostring(item.bind)))
     local lines = App.TooltipLines(id)
-    if not lines then print("  no Verdict (cannot be disenchanted, or bound and no skill)"); return end
+    if not lines then print("  no Verdict (cannot be disenchanted)"); return end
     for _, l in ipairs(lines) do print("  " .. l.left .. (l.right and ("  " .. l.right) or "")) end
   end
 end

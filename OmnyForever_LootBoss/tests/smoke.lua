@@ -15,7 +15,8 @@
 -- Reminder: a kill in combat, the Hint once out of combat (chat line and
 -- banner, until the Alert), the Alert 30 s later with a sound, the Real
 -- taking it away, an ignored Alert going by itself after 90 s, "No Real
--- from this boss", Close, quiet ✗ and paid bosses, the switch and the
+-- from this boss", Close, quiet ✗ and paid bosses, a level 30 character's
+-- kills in a low dungeon (no Reminder, /lootboss debug says why), the switch and the
 -- Alert's position across a reload. Catches wiring errors the pure tests
 -- cannot see.
 -- Run from the Module folder: luajit tests/smoke.lua
@@ -168,14 +169,18 @@ local units = {} -- unit -> { guid, dead }
 _G.UnitExists = function(unit) return units[unit] ~= nil end
 _G.UnitGUID = function(unit) return units[unit] and units[unit].guid end
 _G.UnitIsDead = function(unit) return units[unit] and units[unit].dead or false end
-_G.UnitLevel = function(unit) return unit == "player" and 60 or 60 end
+-- Levels: the player's, and per unit (60 elite when not set).
+local playerLevel, unitLevels = 60, {}
+_G.UnitLevel = function(unit) if unit == "player" then return playerLevel end return unitLevels[unit] or 60 end
 _G.UnitClassification = function() return "elite" end
+-- The dungeon finder knows The Deadmines (levels 17 to 26).
+_G.GetLFGDungeonInfo = function(id) if id == 6 then return "The Deadmines", 1, 0, 17, 26 end end
 local corpseLoot = true
 _G.CanLootUnit = function(guid) if guid == FINEOUS_GUID then return corpseLoot, corpseLoot end end
 
 local instance, instanceType = nil, "party"
 _G.GetInstanceInfo = function()
-  if instance then return instance, instanceType, 1, "Normal", 5, 0, false, 230 end
+  if instance then return instance, instanceType, 1, "Normal", 5, 0, false, 230, 5, instance == "The Deadmines" and 6 or 0 end
   return "Eastern Kingdoms", "none", 0, "", 0, 0, false, 0
 end
 _G.GetRealZoneText = function() return instance or "Burning Steppes" end
@@ -236,12 +241,28 @@ local function loadAddOn(dir, addonName)
   end
   return ns
 end
+-- The smoke test runs on a small seed, the one of v0.2.6: Blackrock Depths'
+-- ten Real bosses and Stratholme's ten of the second Export (the full seed
+-- is boss_book_spec.lua's), so the boss list below stays two dungeons long
+-- and the Bosses killed here (Gerstahn, Lower Blackrock Spire) are new.
+local SMOKE_SEED = { [234] = true, [232] = true, [235] = true, [236] = true, [237] = true, [238] = true, [239] = true,
+  [242] = true, [244] = true, [2790] = true, [477] = true, [478] = true, [472] = true, [482] = true, [480] = true,
+  [2795] = true, [479] = true, [481] = true, [483] = true, [484] = true }
+local function smokeSeed(BossBook)
+  local seed = {}
+  for _, dungeon in ipairs(BossBook.SEED) do
+    local bosses = {}
+    for _, entry in ipairs(dungeon.bosses) do if SMOKE_SEED[entry[1]] then bosses[#bosses + 1] = entry end end
+    if #bosses > 0 then seed[#seed + 1] = { dungeon = dungeon.dungeon, bosses = bosses } end
+  end
+  BossBook.SEED = seed
+end
 local function login(isInitialLogin)
   -- A reload throws the old UI away: the old instance's late timers draw into nothing shown.
   for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
   widgets = {}
   loadAddOn("../OmnyForever/", "OmnyForever")
-  loadAddOn("", "OmnyForever_LootBoss")
+  smokeSeed(loadAddOn("", "OmnyForever_LootBoss").BossBook)
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
 end
@@ -375,7 +396,7 @@ check(LootBossDB.collect == true, "the switch is kept across a relog")
 local registered = OmnyForever.Modules()
 check(#registered == 1 and registered[1].key == "LootBoss" and registered[1].tab and registered[1].tooltip,
   "LootBoss registers with the Core: a Module Tab and a Minimap Button tooltip section")
-check(type(LootBossDB) == "table" and logged("SESSION addon=0.2.6 version=1.16.0 build=60123")
+check(type(LootBossDB) == "table" and logged("SESSION addon=0.3.0 version=1.16.0 build=60123")
   and logged('char="Omny Bonk" class=PALADIN level=60 group=5 resetIn=3600'),
   "the session is logged: AddOn, client build, character with surname, group, daily reset")
 check(logged("EVENTS_MISSING events=BOSS_KILL"), "events the client does not have are named, not registered")
@@ -640,7 +661,7 @@ local exportBox
 for _, w in ipairs(widgets) do
   if w.kind == "EditBox" and type(w.text) == "string" and w.text:find("EXPORT", 1, true) then exportBox = w end
 end
-check(exportBox and exportBox:IsVisible() and exportBox.text:find("^12%-07 21:14:05 EXPORT addon=0.2.6 lines=%d+")
+check(exportBox and exportBox:IsVisible() and exportBox.text:find("^12%-07 21:14:05 EXPORT addon=0.3.0 lines=%d+")
   and exportBox.text:find("ENCOUNTER_END id=234", 1, true), "the Log view shows the Export: a header, then the Log")
 local exportHolder = exportBox.parent.parent
 check(exportHolder.sizeW == 806 and exportHolder.sizeH == 373 and exportHolder.point[2] == 16
@@ -760,7 +781,7 @@ tick(1)
 check(#sounds == 1, "the sound plays once per Boss")
 
 -- The Real arrives: the Boss leaves the Alert, which hides.
-lootReal({ realSlot("Creature-0-1-230-1-9033-0000DDDD") })
+lootReal({ realSlot("Creature-0-1-230-1-9016-0000DDDD") })
 check(not alertRows() and lineOf("Bael'Gar"):find("looted", 1, true), "the Real takes the Boss out: the Alert hides")
 kill(232, "Lord Incendius")
 check(bannerText(), "the next kill's banner")
@@ -861,6 +882,29 @@ pillOf("Phalanx"):Click()
 tick(30)
 check(not alertRows() and LootBossDB.bosses[239].status == "no", "a boss marked ✗ in the tab leaves the Reminder")
 pillOf("Phalanx"):Click()
+
+-- A low dungeon: its ? bosses cannot pay a Real, so they do not remind; /lootboss debug says why.
+playerLevel, instance = 30, "The Deadmines"
+fireEvent("ZONE_CHANGED_NEW_AREA")
+chat = {}
+units = {} -- no boss units (as in Forever dungeons), only the target
+units.target, unitLevels.target = { guid = "Creature-0-1-36-1-639-0000EEEE" }, 20
+kill(2969, "Edwin VanCleef")
+units.target, unitLevels.target = nil, nil
+kill(2968, "Captain Greenskin")
+tick(30)
+check(not chatHas("not looted yet") and not bannerText() and not alertRows()
+  and LootBossDB.bosses[2969].status == "unknown" and LootBossDB.bosses[2968].status == "unknown",
+  "a level 30 character's kills in The Deadmines: the bosses are learned as ?, but no Hint, no Alert")
+check(logged("REMINDER id=2969 name=\"Edwin VanCleef\" mayPay=false why=\"boss level 20 < 52\" bossLevel=20 "
+  .. "dungeonLevel=17 player=30"), "the kill's REMINDER Line says why it does not remind")
+SlashCmdList.LOOTBOSS("debug")
+check(chatHas("level 30 in The Deadmines (party), dungeon level 17-26") and chatHas("bosses of level 52 and up")
+  and chatHas("Edwin VanCleef (2969): ?, no Reminder - boss level 20 < 52 (boss 20, dungeon 17, player 30)")
+  and chatHas("Captain Greenskin (2968): ?, no Reminder - dungeon level 17 < 52"),
+  "/lootboss debug: the player, the dungeon's levels and why each kill reminded or not")
+playerLevel, instance = 60, "Blackrock Depths"
+fireEvent("ZONE_CHANGED_NEW_AREA")
 
 
 -- The Alert moved; a reload drops the Alert and every pending kill.

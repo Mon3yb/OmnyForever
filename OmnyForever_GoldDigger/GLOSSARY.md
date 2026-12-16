@@ -13,8 +13,16 @@ What a **Session** earned: the money looted plus the **Item Value** of every ite
 _Avoid_: Profit, income, earnings, loot
 
 **Item Value**:
-What one looted item is worth: its auction house price when it can be traded and a price is known, otherwise its vendor price; never less than its vendor price.
+What one looted item is worth: its auction house price when it can be traded and a price is known, otherwise its vendor price; never less than its vendor price. Fixed when looted, until the Session is **Repriced**.
 _Avoid_: Price, worth, market value
+
+**Lone Listing**:
+An auction house price that is not the market: Auctionator's last price more than five times the lowest price of every earlier day it remembers, with at most five items listed that day (a single Scroll of Spirit III at 39g after days at 2s). The **Item Value** then uses the item's usual price instead.
+_Avoid_: Outlier, spike, troll price
+
+**Reprice**:
+To value a saved **Session**'s items again at today's auction house and vendor prices, one Session or all of them. Its Haul and Rate follow; its looted money stays.
+_Avoid_: Revalue, refresh, update prices
 
 **Loot Burst**:
 The Haul events of a **Session** that follow one another with no more than five seconds between them, such as looting a whole pull at once. The Session window shows the latest one, merged per item and sorted by value.

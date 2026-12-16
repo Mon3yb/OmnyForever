@@ -32,33 +32,90 @@ local function names(dungeon)
   return list
 end
 
-H.test("the seed adds the ten Blackrock Depths Real bosses as yes, in order; a later kill comes after them", function()
+H.test("the seed adds the Blackrock Depths Bosses: the ten Real bosses as yes, then the nine without one as no", function()
   local book = BossBook.Open({}, CHAR)
   book:Seed()
-  book:Kill(227, "High Interrogator Gerstahn", "Blackrock Depths", at(90000))
+  book:Kill(9999, "A New Boss", "Blackrock Depths", at(90000))
   local dungeons = book:Dungeons(at(90000))
   H.eq(dungeons[1].name, "Blackrock Depths")
   H.eq(names(dungeons[1]), { "Fineous Darkvire:yes", "Lord Incendius:yes", "Bael'Gar:yes", "General Angerforge:yes",
     "Golem Lord Argelmach:yes", "Hurley Blackbreath:yes", "Phalanx:yes", "Ambassador Flamelash:yes", "Magmus:yes",
-    "Emperor Dagran Thaurissan:yes", "High Interrogator Gerstahn:unknown" })
+    "Emperor Dagran Thaurissan:yes", "High Interrogator Gerstahn:no", "Lord Roccor:no", "Houndmaster Grebmar:no",
+    "Ring of Law:no", "Pyromancer Loregrain:no", "Warder Stilgiss:no", "Ribbly Screwspigot:no",
+    "Plugger Spazzring:no", "The Seven:no", "A New Boss:unknown" })
   H.eq(dungeons[1].bosses[10].id, 2790)
   H.eq(dungeons[1].reals, 10)
+  -- The Emperor's corpse is known now: his Real finds him after a later kill.
+  book:Kill(2790, "Emperor Dagran Thaurissan", "Blackrock Depths", at(90100))
+  book:Kill(244, "Magmus", "Blackrock Depths", at(90200))
+  H.eq(book:Real(9019, "Blackrock Depths", at(90230)), 2790)
 end)
 
-H.test("the seed adds Stratholme after Blackrock Depths: its nine Real bosses as yes, the Black Guard Swordsmith as no",
+H.test("the seed adds Stratholme after Blackrock Depths: thirteen Real bosses as yes, four without one as no",
   function()
   local book = BossBook.Open({}, CHAR)
   book:Seed()
   local dungeons = book:Dungeons(at(90000))
-  H.eq(#dungeons, 2)
   H.eq(dungeons[2].name, "Stratholme")
-  H.eq(names(dungeons[2]), { "Archivist Galford:yes", "Balnazzar:yes", "The Unforgiven:yes",
-    "Magistrate Barthilas:yes", "Nerub'enkan:yes", "Black Guard Swordsmith:no", "Baroness Anastari:yes",
-    "Maleki the Pallid:yes", "Ramstein the Gorger:yes", "Baron Rivendare:yes" })
+  H.eq(names(dungeons[2]), { "Ezra Grimm:yes", "Hearthsinger Forresten:no", "Timmy the Cruel:yes",
+    "Malor the Zealous:yes", "Crimson Hammersmith:no", "Cannon Master Willey:yes", "Archivist Galford:yes",
+    "Balnazzar:yes", "The Unforgiven:yes", "Magistrate Barthilas:yes", "Nerub'enkan:yes", "Black Guard Swordsmith:no",
+    "Baroness Anastari:yes", "Maleki the Pallid:yes", "Ramstein the Gorger:yes", "Baron Rivendare:yes", "Skul:no" })
   local ids = {}
   for _, boss in ipairs(dungeons[2].bosses) do ids[#ids + 1] = boss.id end
-  H.eq(ids, { 477, 478, 472, 482, 480, 2795, 479, 481, 483, 484 })
-  H.eq({ dungeons[2].paid, dungeons[2].reals }, { 0, 9 })
+  H.eq(ids, { 2797, 473, 474, 476, 2796, 475, 477, 478, 472, 482, 480, 2795, 479, 481, 483, 484, 2799 })
+  H.eq({ dungeons[2].paid, dungeons[2].reals }, { 0, 13 })
+end)
+
+H.test("the seed holds the dungeons of the runs so far, in the order first run, with their Real and other Bosses",
+  function()
+  local book = BossBook.Open({}, CHAR)
+  book:Seed()
+  local list = {}
+  for _, dungeon in ipairs(book:Dungeons(at(90000))) do
+    list[#list + 1] = dungeon.name .. " " .. dungeon.reals .. "/" .. #dungeon.bosses
+  end
+  H.eq(list, { "Blackrock Depths 10/19", "Stratholme 13/17", "Scholomance 13/13", "The Shaper's Terrace 6/10",
+    "Blackrock Spire 12/14", "Krol'dok Stronghold 0/4", "Dire Maul 5/6", "Stormwind Stockade 0/5",
+    "Blackfathom Deeps 0/5", "Excavation Site: Wetlands 0/3", "City of Dalaran 0/7", "Gnomeregan 0/5",
+    "Zul'Farrak 0/5" })
+end)
+
+H.test("the Real of Postmaster Malown's corpse (no encounter) goes to no Boss, not to the last kill in Stratholme",
+  function()
+  local book = BossBook.Open({}, CHAR)
+  book:Seed()
+  book:Kill(473, "Hearthsinger Forresten", "Stratholme", at(90000))
+  book:Kill(2797, "Ezra Grimm", "Stratholme", at(90100))
+  H.eq(book:Real(11143, "Stratholme", at(90200)), nil)
+  H.eq(book:PaidAt(2797, at(90300)), nil)
+end)
+
+H.test("a seeded Scholomance Boss knows its own corpse: Vectus and Marduk Blackpool, killed together", function()
+  local book = BossBook.Open({}, CHAR)
+  book:Seed()
+  book:Kill(2809, "Marduk Blackpool", "Scholomance", at(90000))
+  book:Kill(2813, "Vectus", "Scholomance", at(90010))
+  H.eq({ book:Real(10433, "Scholomance", at(90020)), book:Real(10432, "Scholomance", at(90021)) }, { 2809, 2813 })
+end)
+
+H.test("the seed puts a Boss new to it before the next seeded Boss of its dungeon already in the book", function()
+  -- An install from v0.2.6: Stratholme from Archivist Galford on; Ezra Grimm .. Cannon Master Willey are new.
+  local db = { bosses = {
+    [244] = { name = "Magmus", dungeon = "Blackrock Depths", order = 1, status = "yes", npcs = {} },
+    [477] = { name = "Archivist Galford", dungeon = "Stratholme", order = 2, status = "yes", npcs = {} },
+    [484] = { name = "Baron Rivendare", dungeon = "Stratholme", order = 3, status = "yes", npcs = {} },
+  } }
+  local book = BossBook.Open(db, CHAR)
+  book:Seed()
+  local strat = names(book:Dungeons(at(90000))[2])
+  H.eq({ strat[1], strat[6], strat[7], strat[8] },
+    { "Ezra Grimm:yes", "Cannon Master Willey:yes", "Archivist Galford:yes", "Balnazzar:yes" })
+  H.eq({ strat[#strat - 1], strat[#strat] }, { "Baron Rivendare:yes", "Skul:no" })
+  -- Blackrock Depths too: the eight seeded before Magmus come before him.
+  local brd = names(book:Dungeons(at(90000))[1])
+  H.eq({ brd[1], brd[8], brd[9], brd[10] },
+    { "Fineous Darkvire:yes", "Ambassador Flamelash:yes", "Magmus:yes", "Emperor Dagran Thaurissan:yes" })
 end)
 
 H.test("the seed never overwrites a Boss already in the book", function()
@@ -69,16 +126,15 @@ H.test("the seed never overwrites a Boss already in the book", function()
   book:Seed()
   book:Seed()
   local list = names(book:Dungeons(at(90000))[1])
-  H.eq(list[1], "Magmus:no")
-  H.eq(#list, 10)
+  H.eq({ list[9], #list }, { "Magmus:no", 19 })
 end)
 
 H.test("clicking toggles a Boss to no and back to the status it had before", function()
   local book = BossBook.Open({}, CHAR)
   book:Seed()
-  book:Kill(227, "High Interrogator Gerstahn", "Blackrock Depths", at(90000))
+  book:Kill(9999, "A New Boss", "Blackrock Depths", at(90000))
   H.eq({ book:Toggle(234), book:Toggle(234) }, { "no", "yes" })
-  H.eq({ book:Toggle(227), book:Toggle(227) }, { "no", "unknown" })
+  H.eq({ book:Toggle(9999), book:Toggle(9999) }, { "no", "unknown" })
   H.eq(book:Toggle(999), nil)
 end)
 
@@ -162,13 +218,25 @@ H.test("a Real outside a dungeon from an unknown NPC, or with no kill to take it
   H.eq(book:Real(1234, "Lower Blackrock Spire", at(90010)), nil)
 end)
 
-H.test("a Boss marked no becomes yes when a Real comes from it; clicking it then marks it no again", function()
+H.test("a Boss marked no takes no Real as the last kill: the Real goes to the kill before it", function()
   local book = BossBook.Open({}, CHAR)
-  book:Kill(228, "Lord Roccor", "Blackrock Depths", at(90000))
+  book:Kill(227, "High Interrogator Gerstahn", "Blackrock Depths", at(90000))
+  book:Kill(228, "Lord Roccor", "Blackrock Depths", at(90100))
   book:Toggle(228)
-  book:Real(9019, "Blackrock Depths", at(90030))
-  H.eq(entry(book, 228, at(90030)).status, "yes")
-  H.eq({ book:Toggle(228), book:Toggle(228) }, { "no", "yes" })
+  H.eq(book:Real(9019, "Blackrock Depths", at(90130)), 227)
+  H.eq({ entry(book, 228, at(90200)).status, entry(book, 228, at(90200)).paidAt }, { "no", nil })
+end)
+
+H.test("a Boss marked no stays no when a Real comes from an NPC it learned; a click puts it back", function()
+  -- Hearthsinger Forresten once learned the NPC of a corpse without an encounter (a mis-credit).
+  local book = BossBook.Open({}, CHAR)
+  book:Kill(473, "Hearthsinger Forresten", "Stratholme", at(90000))
+  book:Real(11143, "Stratholme", at(90030))
+  book:Toggle(473)
+  book:Kill(473, "Hearthsinger Forresten", "Stratholme", at(90100))
+  H.eq(book:Real(11143, "Stratholme", at(90130)), nil)
+  H.eq(entry(book, 473, at(90200)).status, "no")
+  H.eq(book:Toggle(473), "yes")
 end)
 
 H.test("Paid Today ends at the daily reset; a kill from before the reset takes no Real after it", function()
@@ -193,7 +261,8 @@ H.test("per dungeon: Bosses that paid today of the yes Bosses; dungeons in the o
   book:Kill(9196, "Highlord Omokk", "Lower Blackrock Spire", at(90200))
   local list = {}
   for _, d in ipairs(book:Dungeons(at(90300))) do list[#list + 1] = d.name .. " " .. d.paid .. "/" .. d.reals end
-  H.eq(list, { "Blackrock Depths 1/9", "Stratholme 0/9", "Lower Blackrock Spire 0/0" })
+  H.eq({ list[1], list[2], list[3], list[#list] },
+    { "Blackrock Depths 1/9", "Stratholme 0/13", "Scholomance 0/13", "Lower Blackrock Spire 0/0" })
   H.eq(book:RealsToday(at(90300)), 2)
   H.eq(book:RealsToday(RESET + 10, DAY - 10), 0)
 end)
@@ -204,12 +273,12 @@ H.test("the open Bosses of a dungeon: yes and unknown ones that have not paid to
   for _, id in ipairs({ 234, 232, 235, 236, 237, 238, 239 }) do book:Toggle(id) end
   book:Kill(244, "Magmus", "Blackrock Depths", at(90000))
   book:Real(9938, "Blackrock Depths", at(90010))
-  book:Kill(227, "High Interrogator Gerstahn", "Blackrock Depths", at(90100))
+  book:Kill(9999, "A New Boss", "Blackrock Depths", at(90100))
   local open = {}
   for _, boss in ipairs(book:OpenIn("Blackrock Depths", at(90200))) do open[#open + 1] = boss.name end
-  H.eq(open, { "Ambassador Flamelash", "Emperor Dagran Thaurissan", "High Interrogator Gerstahn" })
-  H.eq(book:OpenIn("Scholomance", at(90200)), {})
-  H.eq(#book:OpenIn("Stratholme", at(90200)), 9) -- the seeded nine, not the Black Guard Swordsmith (no)
+  H.eq(open, { "Ambassador Flamelash", "Emperor Dagran Thaurissan", "A New Boss" })
+  H.eq(book:OpenIn("Lower Blackrock Spire", at(90200)), {})
+  H.eq(#book:OpenIn("Stratholme", at(90200)), 13) -- the seeded thirteen, not the four marked no
 end)
 
 H.test("the NPC ID of a loot source is the 6th field of a Creature or Vehicle GUID", function()
@@ -226,7 +295,7 @@ H.test("a later kill keeps a Boss's name and dungeon as first known", function()
   book:Seed()
   book:Kill(244, "Magmus der Feuerfürst", "Schwarzfelstiefen", at(90000))
   local dungeons = book:Dungeons(at(90000))
-  H.eq({ #dungeons, dungeons[1].name, dungeons[1].bosses[9].name }, { 2, "Blackrock Depths", "Magmus" })
+  H.eq({ #dungeons, dungeons[1].name, dungeons[1].bosses[9].name }, { 13, "Blackrock Depths", "Magmus" })
 end)
 
 H.test("without a daily reset time from the client, today is the last 24 hours", function()
@@ -241,11 +310,11 @@ H.test("a kill without a readable name keeps the Boss's name; a new one is named
   local book = BossBook.Open({}, CHAR)
   book:Seed()
   book:Kill(244, nil, "Blackrock Depths", at(90000))
-  book:Kill(230, nil, "Blackrock Depths", at(90100))
+  book:Kill(9999, nil, "Blackrock Depths", at(90100))
   local list = names(book:Dungeons(at(90100))[1])
-  H.eq({ list[9], list[11] }, { "Magmus:yes", "Encounter 230:unknown" })
-  book:Kill(230, "Golem Lord Argelmach's Golem", "Blackrock Depths", at(90200))
-  H.eq(names(book:Dungeons(at(90200))[1])[11], "Golem Lord Argelmach's Golem:unknown")
+  H.eq({ list[9], list[20] }, { "Magmus:yes", "Encounter 9999:unknown" })
+  book:Kill(9999, "A New Boss", "Blackrock Depths", at(90200))
+  H.eq(names(book:Dungeons(at(90200))[1])[20], "A New Boss:unknown")
 end)
 
 H.test("without a readable character a Real still teaches the Boss, but no Paid Today is recorded", function()
@@ -263,12 +332,39 @@ end)
 H.test("a Boss as the Reminder needs it: name, dungeon, status and whether it Paid Today", function()
   local book = BossBook.Open({}, CHAR)
   book:Seed()
-  book:Kill(228, "Lord Roccor", "Blackrock Depths", at(90000))
-  H.eq(book:Boss(228, at(90000)), { id = 228, name = "Lord Roccor", dungeon = "Blackrock Depths", status = "unknown",
+  book:Kill(9999, "A New Boss", "Blackrock Depths", at(90000))
+  H.eq(book:Boss(9999, at(90000)), { id = 9999, name = "A New Boss", dungeon = "Blackrock Depths", status = "unknown",
     paid = false })
   book:Real(nil, "Blackrock Depths", at(90030))
   book:Toggle(234)
-  H.eq({ book:Boss(228, at(90100)).paid, book:Boss(228, at(90100)).status }, { true, "yes" })
+  H.eq({ book:Boss(9999, at(90100)).paid, book:Boss(9999, at(90100)).status }, { true, "yes" })
   H.eq(book:Boss(234, at(90100)).status, "no")
   H.eq(book:Boss(999, at(90100)), nil)
+end)
+
+H.test("whether a Boss may pay a Real: by its status, a dungeon with a Real Boss, else the boss, dungeon or player level",
+  function()
+  local book = BossBook.Open({}, CHAR)
+  book:Kill(234, "Fineous Darkvire", "Blackrock Depths", at(90000))
+  book:Real(9056, "Blackrock Depths", at(90010))
+  book:Kill(227, "High Interrogator Gerstahn", "Blackrock Depths", at(90100))
+  book:Kill(228, "Lord Roccor", "Blackrock Depths", at(90200))
+  book:Toggle(228)
+  book:Kill(2756, "Targorr the Dread", "Stormwind Stockade", at(90300))
+  local function may(id, levels) return { book:MayPay(id, levels or {}) } end
+  H.eq(may(234, { player = 30 }), { true, "Real Status yes" })
+  H.eq(may(228, { boss = 60 }), { false, "Real Status no" })
+  H.eq(may(227, { boss = 40, player = 30 }), { true, "Blackrock Depths has a Real boss" })
+  H.eq(may(2756, { boss = 24, dungeon = 60, player = 60 }), { false, "boss level 24 < 52" })
+  H.eq(may(2756, { boss = 52 }), { true, "boss level 52" })
+  H.eq(may(2756, { boss = -1, player = 45 }), { true, "boss level ??" })
+  H.eq(may(2756, { boss = -1 }), { true, "boss level ??" })
+  -- "??" is only 10 levels above the player: for a level 30 it says nothing, the next level known decides.
+  H.eq(may(2756, { boss = -1, dungeon = 35, player = 30 }), { false, "dungeon level 35 < 52" })
+  H.eq(may(2756, { boss = -1, player = 30 }), { false, "player level 30 < 52" })
+  H.eq(may(2756, { dungeon = 15, player = 60 }), { false, "dungeon level 15 < 52" })
+  H.eq(may(2756, { player = 30 }), { false, "player level 30 < 52" })
+  H.eq(may(2756, { player = 60 }), { true, "player level 60" })
+  H.eq(may(2756), { true, "no level known" })
+  H.eq(may(999), { false, "not in the book" })
 end)

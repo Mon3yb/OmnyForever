@@ -3,9 +3,10 @@ local addonName, ns = ...
 
 local App = {
   db = nil,          -- BetaCarrotDB (SavedVariablesPerCharacter)
-  engine = ns.Engine.new(),
+  engine = nil,      -- the Engine, made at login with the saved Remembered Items
   result = nil,      -- last Engine result (for tooltip, window, debug)
   lastSwap = nil,    -- { at, actions, confirmed } for /carrot debug
+  lastSetSwap = nil, -- { at, by, finished } the last Blizzard Equipment Set, for /carrot debug
   lastMounted = nil, -- mount state seen by the UNIT_AURA fallback
 }
 ns.App = App
@@ -37,6 +38,9 @@ local function showNotice(notice)
     local situation = ns.Situations.Labels({ notice.situation }, App.db)[1]
     App.Print("Keeping " .. ns.WoW.ItemName(notice.itemID, true) .. " in " .. ns.Slots.LABEL[notice.slot] ..
       " (put on by hand) while " .. situation .. " decides it. /carrot reset undoes it.")
+  elseif notice.kind == "notRestored" then
+    App.Print(ns.WoW.ItemName(notice.itemID, true) .. " is not in your bags any more - " ..
+      ns.Slots.LABEL[notice.slot] .. " keeps what it has.")
   end
 end
 
@@ -56,10 +60,6 @@ function App.Evaluate()
   local snapshot = ns.WoW.Snapshot(App.db)
   local result = App.engine:Evaluate(snapshot)
   App.result = result
-  for slot, itemID in pairs(result.adopted) do
-    ns.Settings.SetSlot(App.db, "OpenWorld", slot, itemID)
-    App.Print("Open World now uses " .. ns.WoW.ItemName(itemID, true) .. " (" .. ns.Slots.LABEL[slot] .. ").")
-  end
   for _, notice in ipairs(result.notices) do showNotice(notice) end
   if #result.actions > 0 then
     local done = ns.WoW.Execute(result.actions)
@@ -83,7 +83,7 @@ function App.OnGathering(kind)
   C_Timer.After(ns.Situations.GATHERING_HOLD + 0.2, App.Evaluate)
 end
 
--- Hand Override: back to the Assignments at once.
+-- Hand Override: back to the Assignments at once (the Remembered Items stay).
 function App.ResetHandOverrides()
   App.engine:ClearHandOverrides()
   App.Print("Hand Overrides cleared - back to your Assignments.")
@@ -107,9 +107,10 @@ local REEVALUATE_ON = {
   "EQUIPMENT_SWAP_PENDING", "EQUIPMENT_SWAP_FINISHED",
 }
 
--- A Blizzard equipment set is being put on: wait for it, then adopt it.
--- App.lastSetSwap = { at, by } for /carrot debug (by: which signal started it,
--- then whether EQUIPMENT_SWAP_FINISHED ended it).
+-- A Blizzard Equipment Set is being put on: wait for it, then take it as the
+-- player's change by hand.
+-- App.lastSetSwap for /carrot debug: by = which signal started it, finished =
+-- whether EQUIPMENT_SWAP_FINISHED ended it (else the timeout).
 function App.OnSetSwap(by)
   if not (ns.WoW.setSwap and not ns.WoW.setSwap.finished) then
     ns.WoW.SetSwapStarted()
@@ -120,11 +121,11 @@ end
 
 frame:SetScript("OnEvent", function(_, event, arg1)
   if event == "PLAYER_LOGIN" then
-    local equipped = ns.WoW.Equipped()
-    -- A fishing pole in hand is not base equipment.
-    if ns.WoW.IsFishingPole(equipped[ns.Slots.MAIN_HAND]) then equipped[ns.Slots.MAIN_HAND] = nil end
-    BetaCarrotDB = ns.Settings.Load(BetaCarrotDB, equipped)
+    -- What is equipped now: the migration to version 5 remembers the Open
+    -- World items a Situation has replaced.
+    BetaCarrotDB = ns.Settings.Load(BetaCarrotDB, ns.WoW.Equipped())
     App.db = BetaCarrotDB
+    App.engine = ns.Engine.new(App.db.remembered)
     ns.WoW.WatchGatheringTooltip(App.OnGathering)
     ns.WoW.WatchEquipmentSets(App.OnSetSwap)
     for _, e in ipairs(REEVALUATE_ON) do pcall(frame.RegisterEvent, frame, e) end
@@ -162,7 +163,8 @@ local function debugDump()
   App.Evaluate() -- a normal evaluation, so notices and swaps are not lost
   local result = App.result
   App.Print("debug - " .. (App.db.paused and "Paused" or "running"))
-  print("  Active Situations: " .. table.concat(ns.Situations.Labels(result.active, App.db), " > "))
+  local active = ns.Situations.Labels(result.active, App.db)
+  print("  Active Situations: " .. (#active > 0 and table.concat(active, " > ") or "none"))
   -- What a Place Condition is matched against.
   local world = ns.WoW.World()
   print(string.format("  Place: map ID %s, instance ID %s, zone %s, subzone %s", tostring(world.mapID),
@@ -176,6 +178,13 @@ local function debugDump()
   end
   for slot, itemID in pairs(result.handOverrides or {}) do
     print("  Hand Override: " .. ns.Slots.LABEL[slot] .. " keeps " .. ns.WoW.ItemName(itemID))
+  end
+  for _, slot in ipairs(ns.Slots.ORDER) do
+    local itemID = App.db.remembered[slot]
+    if itemID ~= nil then
+      print("  Remembered: " .. ns.Slots.LABEL[slot] .. " = " .. (itemID and ns.WoW.ItemName(itemID) or "empty") ..
+        (result.restoring[slot] and " (coming back)" or ""))
+    end
   end
   if result.pending then
     print("  Pending Swap: still equipped " .. itemList(result.pending.stillEquipped) ..

@@ -171,6 +171,15 @@ H.test("a ? Boss reminds; a ✗ Boss, one that Paid Today and a kill outside a d
   H.eq(names(r:Alert(130)), { "High Interrogator Gerstahn" })
 end)
 
+H.test("a ? Boss that cannot pay a Real (a low dungeon) does not remind", function()
+  local r = Reminder.Open({})
+  local targorr = boss(2756, "Targorr the Dread", "unknown", false, "Stormwind Stockade")
+  targorr.mayPay = false
+  H.eq(names(r:Kill(targorr, 100, false)), {})
+  r:Tick(200)
+  H.eq({ names(r:Hinted()), names(r:Alert(200)), r:IsIdle() }, { {}, {}, true })
+end)
+
 H.test("a second kill of a Boss already pending adds no second row", function()
   local r = Reminder.Open({})
   r:Kill(FINEOUS, 100, false)
@@ -211,6 +220,17 @@ H.test("the Reminder is idle with no pending kill: on a fresh start, after the R
   r:Tick(230)
   r:Close()
   H.eq(r:IsIdle(), true)
+end)
+
+H.test("why a kill reminds or not: nil when it reminds, else the reason in words", function()
+  local r = Reminder.Open({})
+  local low = boss(2756, "Targorr the Dread", "unknown", false, "Stormwind Stockade")
+  low.mayPay, low.why = false, "boss level 24 < 52"
+  H.eq({ r:Silence(FINEOUS), r:Silence(boss(228, "Lord Roccor", "no")), r:Silence(boss(234, "Fineous", "yes", true)),
+    r:Silence(boss(663, "Lucifron", "unknown", false, false)), r:Silence(low) },
+    { nil, "marked No Real", "paid today", "outside a dungeon", "boss level 24 < 52" })
+  r:SetOn(false)
+  H.eq(r:Silence(FINEOUS), "switched off")
 end)
 
 H.test("the Hint's words: the Bosses killed and the Real not looted yet", function()

@@ -5,7 +5,7 @@ A WoW Forever AddOn that automatically equips the right gear for the situation t
 ## Language
 
 **Situation**:
-A state of the player that the AddOn detects automatically and that has its own **Assignment**. Several situations can be active at the same time. Since 2.0.0 a Situation is data: a name and its **Conditions**; it is active when all of them hold. Every Situation is a **Preset** or an **Own Situation**, except **Open World**. Names are unique (any case) and at most 28 characters; a rename to an empty, taken or longer name keeps the old one.
+A state of the player that the AddOn detects automatically and that has its own **Assignment**. Several situations can be active at the same time, or none. Since 2.0.0 a Situation is data: a name and its **Conditions**; it is active when all of them hold. Every Situation is a **Preset** or an **Own Situation** (since 3.0.0 there is no fixed, always active one). Names are unique (any case) and at most 28 characters; a rename to an empty, taken or longer name keeps the old one.
 _Avoid_: Trigger, mode, set, context
 
 **Condition**:
@@ -13,7 +13,7 @@ One requirement of a **Situation**: a **Building Block**, its values and whether
 _Avoid_: Rule, filter, trigger
 
 **Building Block**:
-One of the five kinds of **Condition**: **Mounted** (on a mount, flight paths do not count), **Instance Type** (Open World, Dungeon, Raid, Battleground), **Place**, **Fishing Pole** (a fishing pole in the Main Hand) and **Gathering** (Mining, Herbalism, Skinning, by mouseover with the **Gathering Hold**). Special rules belong to the Building Block, not to a Situation's name: every active Situation with a Fishing Pole Condition that leaves the Main Hand **Unchanged** keeps the fishing pole there.
+One of the five kinds of **Condition**: **Mounted** (on a mount, flight paths do not count), **Instance Type** (Open World = outside any instance, Dungeon, Raid, Battleground), **Place**, **Fishing Pole** (a fishing pole in the Main Hand) and **Gathering** (Mining, Herbalism, Skinning, by mouseover with the **Gathering Hold**). Special rules belong to the Building Block, not to a Situation's name: every active Situation with a Fishing Pole Condition that leaves the Main Hand **Unchanged** keeps the fishing pole there.
 _Avoid_: Condition type, criterion
 
 **Place**:
@@ -25,7 +25,7 @@ The fixed list of **Places** BetaCarrot ships with: every Classic Era zone of th
 _Avoid_: Zone database, zone table, map list
 
 **Preset**:
-A **Situation** BetaCarrot ships with prefilled **Conditions** (the Situations listed below except **Open World**). The player may change its Conditions, reset them to the Preset ("Reset to Preset"; name and gear stay), rename it, delete it and add it again with "+ Preset" (back with its Preset Conditions, an empty **Assignment**, at its **Default Priority** place; numbered, e.g. "Desert 2", when an **Own Situation** took its name in between).
+A **Situation** BetaCarrot ships with prefilled **Conditions** (the Situations listed below). The player may change its Conditions, reset them to the Preset ("Reset to Preset"; name and gear stay), rename it, delete it and add it again with "+ Preset" (back with its Preset Conditions, an empty **Assignment**, at its **Default Priority** place; numbered, e.g. "Desert 2", when an **Own Situation** took its name in between).
 _Avoid_: Default Situation, template, built-in
 
 **Own Situation**:
@@ -37,11 +37,11 @@ The items a player has defined for one **Situation**, per **Equipment Slot** eit
 _Avoid_: Trinket set, loadout, outfit
 
 **Unchanged**:
-An entry in an **Assignment** that leaves an **Equipment Slot** to the **Situation** with the next lower **Priority**.
+An entry in an **Assignment** that leaves an **Equipment Slot** to the **Situation** with the next lower **Priority**; when no active Situation sets it, the slot is a **Free Slot**.
 _Avoid_: Empty, none, any
 
 **Priority**:
-The order of the **Situations**, set per character by the player (Up / Down on the BetaCarrot tab, Reset brings back the **Default Priority** for the **Presets**, with the **Own Situations** on top in their order). When several are active, the highest one decides each **Equipment Slot** that it does not set to **Unchanged**. **Open World** always stays last.
+The order of the **Situations**, set per character by the player (Up / Down on the BetaCarrot tab, Reset brings back the **Default Priority** for the **Presets**, with the **Own Situations** on top in their order). When several are active, the highest one decides each **Equipment Slot** that it does not set to **Unchanged**.
 
 **Default Priority**:
 The **Priority** BetaCarrot starts with (see the list at the end).
@@ -62,16 +62,20 @@ _Avoid_: Queue, deferred
 The state in which BetaCarrot stays loaded and keeps detecting **Situations** but swaps nothing (and drops a **Pending Swap**). The player pauses and resumes it with the switch on the BetaCarrot tab or `/carrot off|on`; it takes effect at once, without a reload, and is saved per character. Not to be confused with the Omny Forever Core's **Disabled Module** (unticked, not loaded since the last reload).
 _Avoid_: Off, disabled, inactive
 
-**Adopting**:
-When the player changes an item by hand in an **Equipment Slot** that **Open World** decides, the **Open World** **Assignment** takes that item over. Items that another **Situation** assigns are never adopted, except after a **Blizzard equipment set**: then every item of the set is adopted.
-_Avoid_: Learning, syncing
+**Free Slot**:
+An **Equipment Slot** that no active **Situation** decides (all of them leave it **Unchanged**, or none is active). BetaCarrot leaves it to the player: what they put on there by hand stays (since 3.0.0; before, **Open World** decided it). The only thing BetaCarrot does in a Free Slot is bring its **Remembered Item** back.
+_Avoid_: Empty slot, base slot, unmanaged slot
 
-**Blizzard equipment set**:
-A set the player puts on with the game's own Equipment Manager (character window). The server moves it in slot by slot; BetaCarrot waits until it has finished (`EQUIPMENT_SWAP_FINISHED`, at most 3 s) and then treats every changed **Equipment Slot** as changed by hand (**Adopting** or **Hand Override**).
+**Remembered Item**:
+What was in an **Equipment Slot** before BetaCarrot changed it, taken the first time BetaCarrot changes the slot (an exchange changes both slots; a two-handed weapon also the Off Hand) and kept while further **Situations** take the slot over. When the slot is a **Free Slot** again, it comes back (out of combat; in combat as a **Pending Swap**). It is forgotten when it is back, when the player puts something else into the Free Slot by hand (that is their gear now), when the player wears it in the other Free Slot of the pair, when a **Blizzard Equipment Set** puts an item into its slot (Free or not), and when it is in neither bags nor equipment (one chat line, the slot keeps what it has). A slot that was empty is remembered as empty: nothing comes back there, the **Situation**'s item stays. Saved per character, so it survives a reload; `/carrot reset` keeps it. The **Fishing Pole** rule: a fishing pole put into the Main Hand by hand that an active Situation keeps there remembers the Main Hand and Off Hand items from before, so they come back when the pole goes into the bags.
+_Avoid_: Baseline, saved gear, snapshot, Open World
+
+**Blizzard Equipment Set**:
+A set the player puts on with the game's own Equipment Manager (character window). The server moves it in slot by slot (in the code: the set swap, `setSwap` running / done); BetaCarrot waits until it has finished (`EQUIPMENT_SWAP_FINISHED`, at most 3 s), compares nothing in between and then treats every changed **Equipment Slot** as changed by hand: a **Free Slot** keeps the set's item, a slot a **Situation** decides gets a **Hand Override**. In every slot the set put an item into, the **Remembered Item** is forgotten (decided slots too, unlike a single item put on by hand), so the whole set stays when the Situation ends (since 3.0.1).
 _Avoid_: Gear set, outfit
 
 **Hand Override**:
-When the player changes an item by hand in an **Equipment Slot** that a **Situation** other than **Open World** decides, BetaCarrot keeps that item there for as long as the same **Situation** decides the slot with the same item. No **Assignment** changes. It ends when another **Situation** takes over the slot, the **Assignment** changes, the player puts on something else, BetaCarrot is **Paused**, or with `/carrot reset`.
+When the player changes an item by hand in an **Equipment Slot** that a **Situation** decides, BetaCarrot keeps that item there for as long as the same **Situation** decides the slot with the same item. No **Assignment** and no **Remembered Item** changes: when the Situation ends, the Remembered Item comes back (not after a **Blizzard Equipment Set**: it replaces the Remembered Item, so its item stays). It ends when another **Situation** takes over the slot, the slot becomes a **Free Slot**, the **Assignment** changes, the player puts on something else, BetaCarrot is **Paused**, or with `/carrot reset`. A change made while Paused counts as a change by hand when BetaCarrot resumes.
 _Avoid_: Lock, pin, manual mode
 
 ## Presets
@@ -106,9 +110,9 @@ The player is inside a raid instance (Instance Type Raid).
 **Dungeon**:
 The player is inside a 5-player instance (Instance Type Dungeon).
 
-**Open World**:
-Not a **Preset**: fixed, without **Conditions**, always active, always last in the **Priority**; it cannot be renamed, moved or deleted (the tab shows FIXED). Its **Assignment** is the player's base equipment and follows the player by **Adopting**.
-_Avoid_: Default set, normal
+**Open World** (gone since 3.0.0):
+Until 2.4.0 a fixed Situation, always active and last, whose **Assignment** was the player's base equipment and followed manual changes (Adopting). It forced its items into every slot no other Situation decided, so a trinket put on by hand was swapped back when another Situation assigned it. Replaced by **Free Slots** and **Remembered Items**; "Open World" is now only a value of the Instance Type **Building Block** and a name the player may give an **Own Situation**.
+_Avoid_: as a Situation: Default set, base equipment
 
 ## Default Priority (high → low)
-Fishing > Mining > Herbalism > Skinning > Battleground > Desert > Mounted > Undead Area > Raid > Dungeon > Open World
+Fishing > Mining > Herbalism > Skinning > Battleground > Desert > Mounted > Undead Area > Raid > Dungeon

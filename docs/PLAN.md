@@ -67,6 +67,12 @@ New Module `OmnyForever_LootBoss`: a reminder to loot killed bosses, above all f
 2. **First Export read (2026-12-06)**: findings in the Module SPEC.
 3. **Real Reminder grilled (2026-12-06)**: spec [.scratch/lootboss/spec.md](../.scratch/lootboss/spec.md), tickets in [.scratch/lootboss/issues/](../.scratch/lootboss/issues/): 01 Boss Book and the boss list, then 02 "Collect data" switch and 03 the Reminder (both after 01). Design page: `D:\T3Code\WoWForever\lootboss-design.html`.
 4. **v0.2.0 built (2026-12-06)**: tickets 01-03 done (d6bb879, 58119f2, 19ff09d), installed; waits for the user's in-game test.
+5. **v0.3.0 built (2026-12-16, tests green, not yet verified in game)**: ticket [06](../.scratch/lootboss/issues/06-low-dungeons-and-no-real.md): no Reminder where a Boss cannot pay a Real (May Pay), ✗ final, the seed from the Boss Book (113 Bosses, 13 dungeons). In-game check (after `install.ps1` and `/reload`):
+   1. **Low dungeon, low character** (the level 30 mage, e.g. Scarlet Monastery or The Deadmines): a boss kill gives no chat line "not looted yet", no banner, no Alert; the boss appears as ? in the tab. `/lootboss debug` right after: line 1 shows "level 30 in <dungeon> (party), dungeon level <N-M or ?>"; the kill's line says "no Reminder - boss level <N> < 52" (or "dungeon level …" / "player level 30 < 52"). Please note which of the three it names and whether the boss level matches the boss (that tells whether Forever gives the target's level and an LFG dungeon ID).
+   2. **Real dungeon** (the level 60 paladin, e.g. Stratholme or Blackrock Depths): a ✓ boss not yet looted today still reminds as before (Hint, then Alert 30 s later); `/lootboss debug` says "Reminder - Real Status yes".
+   3. **✗ stays ✗**: in Stratholme, click Hearthsinger Forresten ✗ in the tab (your book still has it ✓ from Postmaster Malown's corpse). Kill it and the Postmaster on the next run: no Reminder for Hearthsinger, and it stays ✗ after Malown's Real (`/lootboss debug`: "no Reminder - marked No Real"). Same for any boss you mark "No Real" in the banner or the Alert.
+   4. **Seed**: on another account or a fresh `LootBossDB` the tab lists 13 dungeons, all collapsed; Stratholme starts with Ezra Grimm, Hearthsinger Forresten ✗, Timmy the Cruel. Your own book is unchanged (the seed never overwrites).
+   5. **A new ? boss in a Real dungeon** (one not in the seed, at level 60): it reminds (`/lootboss debug`: "<dungeon> has a Real boss" or "boss level 60").
 
 # BetaCarrot: Battleground and Situations from Conditions (grilled 2026-12-06)
 
@@ -86,24 +92,63 @@ A Battleground Situation, a bigger Hub (840×560) for every Module, and Situatio
   8. **+ New**: "New Situation" on top, Conditions open, the name selected in the box: type a name + Enter; give it a Condition and gear, check it swaps; Up / Down.
   9. **Rename**: click the name or "Rename"; Esc cancels; a taken name (e.g. "mounted"), an empty one and a click elsewhere behave as described (old name kept / saved); the box takes at most 28 characters; a long name does not push Up / Down under Rename / Delete.
   10. **Delete**: the popup over the tab names the gear; Cancel keeps it; Delete removes it from the list, the footer and the tooltip, the next one is selected. Esc with the popup open closes the Hub.
-  11. **+ Preset**: after deleting a Preset "+ Preset (1)"; the menu lists it; a click outside closes the menu; choosing it brings it back with its Conditions, empty gear, at its default place, selected; greyed out again with none deleted. Open World shows FIXED, no Rename / Delete / Up / Down.
+  11. **+ Preset**: after deleting a Preset "+ Preset (1)"; the menu lists it; a click outside closes the menu; choosing it brings it back with its Conditions, empty gear, at its default place, selected; greyed out again with none deleted. (Since 3.0.0 there is no Open World row with FIXED any more.)
   12. **Reload**: `/reload` keeps own Situations (names, Conditions, gear, order), deletions and re-added Presets.
+
+## 3.0.0 – no Open World, Remembered Items ✅ built 2026-12-15 (tests green, **not yet verified in game**)
+- Problem (user): while farming gold the second trinket could not be changed; BetaCarrot swapped it back every time. Cause, confirmed with a test against 2.4.0: in a slot Open World decided, a hand change was only kept by Adopting, and Adopting refuses every item another Situation assigns; the Hand Override skipped Open World's slots. Decision (user): Open World goes; BetaCarrot works with what the player wears. Details and every own decision: `OmnyForever_BetaCarrot/docs/SPEC.md` ("Extension 2026-12-15"), GLOSSARY (Free Slot, Remembered Item).
+- Settings version 5: `assignments.OpenWorld` and the order's `OpenWorld` are dropped (other Situations, their order and Battleground above Mounted stay); Open World items a Situation had replaced at login become Remembered Items once.
+- In-game check (after `install.ps1`; a `/reload` is enough, no files added or removed):
+  1. **Migration**: `/carrot` → no Open World row, no FIXED tag; the other Situations, their gear and your order (e.g. Dungeon above Mounted, Battleground above Desert) are unchanged. `/carrot debug` → "Active Situations: none" when nothing is active.
+  2. **The trinket case**: on foot outside any instance, put another trinket into Trinket 2 by hand (also one another Situation uses, e.g. the Desert Rose or the Rune of the Dawn): it stays. Same with Trinket 1, a helmet, a weapon.
+  3. **Mounting**: mount → Carrot into Trinket 1; `/carrot debug` lists "Remembered: Trinket 1 = <your trinket>"; while riding, change Trinket 2 by hand → it stays; dismount → your Trinket 1 comes back, Trinket 2 keeps the new one.
+  4. **Overlap**: ride in Tanaris → Carrot and Desert Rose; dismount → both trinkets from before come back. With Undead Area / Dungeon gear: enter Stratholme mounted, dismount, leave → the trinkets from before Mounted come back.
+  5. **Hand Override still works**: in a dungeon swap the Dungeon trinket by hand → kept (chat line, "By hand" in the footer); leave → the trinket from before the dungeon comes back. `/carrot reset` inside → the Dungeon trinket again.
+  6. **Reload while mounted**: mount, `/reload`, dismount → your Trinket 1 comes back (Remembered Items are saved).
+  7. **Gone item**: mount, put your normal Trinket 1 into the bank or sell it, dismount → chat "… is not in your bags any more - Trinket 1 keeps what it has.", the Carrot stays, no repeat.
+  8. **Fishing**: pole into the Main Hand by hand → fishing gear on; drag the pole into the bags → helmet, weapon and shield come back; again, but swap the pole for another weapon by hand → that weapon stays, the rest comes back.
+  9. **Combat**: dismount and get into combat → Pending Swap notice; after combat your trinket comes back.
+  10. **Paused**: mount, `/carrot off`, change Trinket 1 by hand, dismount, `/carrot on` → the hand trinket stays (a change while Paused counts as by hand).
+  11. **Tooltip**: the Omny Minimap Button tooltip says "Active Situations: none" on foot and marks a trinket on its way back with "(back)".
+
+## 3.0.1 – Blizzard Equipment Sets ✅ built 2026-12-16 (pull request #1 by Mon3yb, ported to 3.0.0; tests green, **not yet verified in game on 3.0.x**)
+- Problem: sets put on with the Blizzard Equipment Manager were half swapped back. The pull request (2.4.1) was tested in game by its author; its fix is ported to Free Slots and Remembered Items. Details and own decisions: `OmnyForever_BetaCarrot/docs/SPEC.md` ("Fix 2026-12-16"), GLOSSARY (Blizzard Equipment Set).
+- In-game check (after `install.ps1`; a `/reload` is enough, no files added or removed). Make two Blizzard sets A and B that differ in Head, Hands and Trinket 1:
+  1. **On foot**: swap A → B → A with the Equipment Manager buttons → each set stays whole, no swap back; `/carrot debug` → "Last equipment set: …s ago, noticed by …, ended by EQUIPMENT_SWAP_FINISHED" (if it says "the timeout", Forever does not fire the event: tell us).
+  2. **Mount, dismount, then sets**: mount (Carrot comes), dismount (your trinket comes back), then A → B → A → each set stays whole (the old bug).
+  3. **Mounted**: mount (Carrot in Trinket 1), put set B on → B's trinket stays (chat "put on by hand" once), Head and Hands stay; dismount → set B stays whole, the trinket from before mounting does **not** come back.
+  4. **Dismount and set at once**: dismount and click set A right away → set A stays whole, nothing is swapped afterwards.
+  5. **Fishing set** (if you have one with a pole): put it on → fishing gear stays; drag the pole into the bags → your weapon and shield from before come back.
+  6. **Manual drags still work**: mounted, put set B on by hand item by item; ride into a dungeon whose gear uses B's helmet; put set A's items back by hand → nothing of A is swapped back.
+  7. **Paused**: mount, `/carrot off`, put set B on, `/carrot on`, dismount → set B stays whole.
+  8. **Set while mounting**: mount and click a set without a trinket right away → the Carrot still comes; dismount → your trinket from before comes back.
 
 # DustBuster (grilled 2026-12-10)
 
 New Module `OmnyForever_DustBuster`: for every green, blue and epic armor and weapon the Verdict Disenchant / Vendor / Auction (priced from Auctionator, minus the 5 % cut) in its tooltip and as a Badge in the bags; the account's Enchanters; every Disenchant logged with its Gain; Own Rates per Bucket. Spec: [.scratch/dustbuster/spec.md](../.scratch/dustbuster/spec.md), tickets in [.scratch/dustbuster/issues/](../.scratch/dustbuster/issues/), terms: [GLOSSARY](../OmnyForever_DustBuster/GLOSSARY.md).
 
 ## All tickets built ✅ (2026-12-10, tests green, **not yet verified in game**)
-- 01 Verdict in the tooltip (0.1.0, 570e2e2) · 02 Enchanters (0.2.0, bf989f5) · 03 Badge (0.3.0, d77dd29) · 04 Disenchants and Gain (0.4.0, 374279c) · 05 Own Rates (0.5.0). Details and decisions in each ticket's Comments.
+- 01 Verdict in the tooltip (0.1.0, 570e2e2) · 02 Enchanters (0.2.0, bf989f5) · 03 Badge (0.3.0, d77dd29) · 04 Disenchants and Gain (0.4.0, 374279c) · 05 Own Rates (0.5.0) · 06 Bound items always get a Verdict (0.6.0, 2026-12-15, bug fix). Details and decisions in each ticket's Comments.
 - Default Table: Classic's table by item level, **not** shifted (Wowhead Forever matches it: green 36-65, blue 41-65, epic 56-90 verified; the rest assumed). Required Skill per item level unverified on Forever.
 - In-game check (after `install.ps1` and a client restart; `/dust` opens the tab, `/dust debug` prints what the client gives, `/dust <item link>` one item's Verdict):
   1. **Overview / tab**: DustBuster listed (violet), its tab shows the skill line, Gain cards, Enchanters, Own Rates settings.
   2. **Tooltip**: a green armor ilvl 36-50 in the bags: Verdict line, values, "default table, verified", price age; compare once with Auctionator's prices by hand (e.g. Sorcerer Mantle). A ring/cloak counts (armor); grey, white, bags, recipes get nothing.
-  3. **Without enchanting** (an alt): a soulbound green shows nothing, a BoE green its Verdict and "<Enchanter> can disenchant it" (after the Enchanter logged in once) or "no enchanter has skill N yet".
+  3. **Without enchanting** (an alt): a soulbound green shows "DustBuster: Vendor", its vendor price and "bound: only the vendor ..." (Badge "V", 0.6.0); a BoE green its Verdict and "<Enchanter> can disenchant it" (after the Enchanter logged in once) or "no enchanter has skill N yet".
   4. **Badges** (EllesmereUIBags): DE / V / AH / ? bottom right (0.5.1; top right overlapped the item level), item level, count, bind text and protect lock still readable; moving an item moves the Badge; List view; no Badges in the bank; after an AH scan "?" turns into a Verdict.
   5. **Disenchant** a green (auto loot on and off): `/dust debug` shows "last cast on item N, logged, Gain …" and the loot window; the tab lists it with Materials and Gain; the Minimap Button tooltip shows "Today …". A cancelled cast logs nothing. Report the event order if a Disenchant is not logged (the debug line says why).
   6. **Session / day**: `/reload` keeps the Session; a relog starts it at 0, Today stays.
   7. **Own Rates**: Sample Size to 5, disenchant 5 items of one Bucket: the tooltip of the next says "own rates, n=5"; switch off → "default table"; the Own Rates view lists the Bucket; a surprising Material is said in chat.
   8. **`/dust` free**: no other AddOn answers it (checked against the installed AddOns 2026-12-10).
-  9. **Unverified facts** to note in the spec: `C_SkillInfo.GetSkillLineInfoByID(333).rank` gives the skill; the Required Skill (a "skill too low" error on an item the tooltip offers); `isLocked` names the disenchanted item; `GetLootSlotInfo`'s third result is the count.
+  9. **Unverified facts** to note in the spec: `C_SkillInfo.GetSkillLineInfoByID(333).rank` gives the skill (and whether it is readable at login: `/dust debug` "skill reads"); the Required Skill (a "skill too low" error on an item the tooltip offers); `isLocked` names the disenchanted item; `GetLootSlotInfo`'s third result is the count; where "bound" comes from in a bag tooltip and in an equipped item's tooltip (`/dust debug` "last tooltip = ..., bound = ... (item GUID / bag slot / Soulbound line / bind type)").
+  10. **Bound items** (0.6.0, ticket 06): on the Enchanter (skill 63) a soulbound green from ilvl 31 up shows the Disenchant Value, the vendor price and "bound: needs skill 75 (you have 63)"; on the character without enchanting a soulbound green shows "DustBuster: Vendor" with its price and the Badge "V". After each hover `/dust debug` "last tooltip" names the bound source and the Verdict; "item info not loaded" there means the client had not loaded the item yet (hover again).
 
+# GoldDigger (grilled 2026-12-09)
+
+Module `OmnyForever_GoldDigger`: a farming Session's Haul and Rate, and the Ledger of the account's gold. Spec: [.scratch/golddigger/spec.md](../.scratch/golddigger/spec.md), tickets in [.scratch/golddigger/issues/](../.scratch/golddigger/issues/), Module details: [GoldDigger SPEC](../OmnyForever_GoldDigger/docs/SPEC.md), terms: [GLOSSARY](../OmnyForever_GoldDigger/GLOSSARY.md).
+
+## 11 Lone Listings and Reprice – built 2026-12-15 (0.11.0, tests green, **not yet verified in game**)
+- Cause of a Scroll of Spirit III worth ~30g: Auctionator's last price was one scroll listed at 39g (days before: 1s 34c, 2s 19c). Such a Lone Listing is no longer taken as the auction price; saved Sessions can be repriced at today's prices (all, or one). Details: [ticket 11](../.scratch/golddigger/issues/11-reprice.md).
+- In-game check (after `install.ps1`; `/reload` is enough, no file added):
+  1. `/gd debug` after looting an item with a Lone Listing names it in the prices line; `/dump Auctionator.Database:GetPriceHistory("4424")` gives days with `minSeen` and `available` on Forever.
+  2. `Reprice all` at the right of the Saved Sessions heading (hidden without saved Sessions), nothing overlapping; it asks first; Cancel changes nothing; Reprice drops the Spirit scroll's Session by about 30g, chat says before -> after, rows / Best / total / order follow.
+  3. An opened Session's own `Reprice` (legend line, right) reprices only that one, without asking; the row tooltip ends with `Repriced <date>`; `/reload` keeps the values; `/gd reprice` works too.
