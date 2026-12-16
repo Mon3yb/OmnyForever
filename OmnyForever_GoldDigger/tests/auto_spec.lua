@@ -34,3 +34,14 @@ H.test("Sessions:Start marks an Auto-start Session; a stored auto flag that is n
   H.eq(sessions:Current("Hunty Bonk").auto, nil)
   H.eq(sessions:Start("Omny Bonk", "Felwood", 1000, true).auto, true)
 end)
+
+H.test("after a logout every character's running Auto-start Session is saved at its last loot", function()
+  local db = { current = {}, saved = {} }
+  local sessions = Sessions.Open(db)
+  sessions:Start("Omny Bonk", "Felwood", 1000, true)
+  sessions:AddMoney("Omny Bonk", 50, 1100)
+  sessions:Start("Hunty Bonk", "Tanaris", 1000)
+  local saved = sessions:SaveAuto()
+  H.eq({ #saved, saved[1].character, saved[1].stoppedAt, Session.RunningTime(saved[1], 9999) }, { 1, "Omny Bonk", 1100, 100 })
+  H.eq({ sessions:Current("Omny Bonk"), sessions:Current("Hunty Bonk").state, #db.saved }, { nil, "running", 1 })
+end)

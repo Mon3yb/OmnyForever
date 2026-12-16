@@ -416,14 +416,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
       returned = true
       open()
       local _, isReloadingUi = ...
-      local s = sessions:Current(character)
-      if App.Auto() and s and s.auto and s.state == "running" and isReloadingUi ~= true then
-        -- An Auto-start Session does not wait paused for the next login: saved, ending at its last loot.
-        sessions:Stop(character, ns.Session.IdleSince(s))
-        App.Print("Auto-start Session saved at the logout: " .. summary(s) .. ".")
-      else
-        sessions:Return(character, isReloadingUi ~= true)
+      if App.Auto() and isReloadingUi ~= true then
+        -- An Auto-start Session (of any character) does not wait paused for
+        -- that character's next login: saved, ending at its last loot.
+        for _, s in ipairs(sessions:SaveAuto()) do
+          App.Print("Auto-start Session saved at the logout: " .. summary(s) .. ".")
+        end
       end
+      sessions:Return(character, isReloadingUi ~= true)
     end
     -- At login, and again after every loading screen.
     syncAway()
