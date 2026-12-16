@@ -1,13 +1,13 @@
 # CurseForge project page
 
 **Name:** Omny Forever
-**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor and a card duel.
+**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar and a card duel.
 **Category:** Bags & Inventory / Miscellaneous. **License:** MIT. **Game version:** WoW Forever.
 **Relations:** AtlasLootClassic and Auctionator as *optional dependency* (UwUnravelator needs both; GoldDigger and DustBuster use Auctionator's prices when it is there).
 
 ## Description
 
-**Omny Forever** is one Core and eight Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
+**Omny Forever** is one Core and nine Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
 
 ### BetaCarrot (`/carrot`)
 Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot remembers what it swapped out and puts it back when the Situation ends. Sets you put on with the Blizzard Equipment Manager stay whole.
@@ -29,6 +29,9 @@ Measures what farming earns. Start a Session and a small window shows its runnin
 
 ### DustBuster (`/dust`)
 Disenchant, vendor or auction house? Every green, blue and epic armor and weapon gets a Verdict in its tooltip and a small Badge on its icon in your bags ("DE", "V", "AH"), priced from Auctionator's last scan minus the auction house cut. On a character who cannot disenchant, an unbound item names the Enchanter of your account who can, and a bound one shows its vendor price; an Enchanter whose skill is still too low sees the Disenchant Value and the skill needed. Every Disenchant is logged with what it gained over the vendor price, and your own measured chances replace the default table once you have enough Disenchants.
+
+### SnackBar (`/snack`)
+Your consumables on one Bar: how many you carry and how long their buffs last. Pick them from your bags, from about 200 common consumables (no need to own one) or by item ID, name or link. One Bar or Stacked, horizontal or vertical; Setups with Conditions (instance type, group, resting, equipment set, place) switch the Bar by themselves, and optional Presets per class and spec start one for you. Food learns its buff ("Well Fed") and counts down the seconds you still have to eat; scrolls that don't stack with a class buff on you are greyed out, and a click on an icon uses it. New in this beta.
 
 ### Arcade (`/oa`), experimental
 Class Duel: a 1v1 card duel against another player who has Arcade, or Practice vs Bot. Early version, expect rough edges.
