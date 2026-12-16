@@ -111,6 +111,11 @@ function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:GetFrameLevel() return 1 end
+-- Where a frame is on screen: only when a test gave it a box.
+function Widget:GetLeft() return self.box and self.box[1] end
+function Widget:GetRight() return self.box and self.box[2] end
+function Widget:GetTop() return self.box and self.box[3] end
+function Widget:GetBottom() return self.box and self.box[4] end
 function Widget:StartMoving() guard(self, "StartMoving"); self.moving = true end
 function Widget:StopMovingOrSizing() self.moving = false end
 function Widget:SetAttribute(k, v) guard(self, "SetAttribute"); self.attributes[k] = v end
@@ -663,6 +668,24 @@ check(SnackBarDB == saved and #snacks() == 7 and #SnackBarDB.characters["Omny Bo
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
 check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")
+
+-- Anchor: the side that stays put; its labels follow the direction.
+do
+  SlashCmdList.SNACKBAR("")
+  local frame = OmnyForeverSnackBar
+  click(buttons("Vertical")[1])
+  check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
+  click(buttons("Horizontal")[1])
+  frame.box = { 100, 300, 500, 460 } -- left, right, top, bottom
+  click(buttons("Right")[1])
+  local point, rel, relPoint, x, y = frame:GetPoint(1)
+  check(SnackBarDB.settings.anchor == "end" and point == "RIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
+    and x == 300 and y == 480, "Anchor Right pins the Bar by its right side where it is")
+  check(SnackBarDB.position and SnackBarDB.position.point == "RIGHT", "and keeps it saved")
+  click(buttons("Center")[1])
+  check(select(1, frame:GetPoint(1)) == "CENTER" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
+  frame.box = nil
+end
 
 -- Presets: the menu (MenuUtil) and /snack preset.
 do

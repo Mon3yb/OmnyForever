@@ -45,6 +45,9 @@ A **Snack** known to give a **Buff** (one was seen or learned) whose Buff is not
 **Covered**:
 A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Snacks that don't stack with each other (one 2% crit elixir, Juju Power over Grizzly, Strength and Agility scrolls with the elixirs of their stat, one attack power drink) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
 
+**Anchor**:
+The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account (setting `anchor`: start, center, end).
+
 **Preset**:
 A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, Dec 2026), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
 

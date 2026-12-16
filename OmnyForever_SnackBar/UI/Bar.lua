@@ -42,7 +42,21 @@ local function restorePosition()
   else frame:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
 end
 
+-- Pins the Bar by its Anchor point (Layout.AnchorPoint) where it is now, so a
+-- change of size keeps that side in place. False when the client can't say
+-- where the Bar is (not drawn yet).
+local function reanchor(settings)
+  local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+  if not (left and right and top and bottom) then return false end
+  local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor)
+  local x, y = ns.Layout.PointOf(point, left, right, top, bottom)
+  frame:ClearAllPoints()
+  frame:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
+  return true
+end
+
 local function savePosition()
+  reanchor(ns.App.Settings())
   local point, _, relPoint, x, y = frame:GetPoint(1)
   if ns.App.store and point then ns.App.store:SetPosition(point, relPoint, x, y) end
 end
@@ -248,6 +262,8 @@ function Bar.Rebuild()
   local settings = ns.App.Settings()
   local cells = ns.View.Shown(ns.App.Cells(), settings)
   local layout = ns.Layout.Compute(settings, #cells)
+  -- Keep the Anchor side in place across the change of size (and save it).
+  if reanchor(settings) and ns.App.store and ns.App.store:Position() then savePosition() end
   frame:SetScale(settings.scale / 100)
   frame:SetSize(layout.width, layout.height)
   bg:SetShown(settings.background)

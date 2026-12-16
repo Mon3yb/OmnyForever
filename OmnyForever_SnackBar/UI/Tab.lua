@@ -83,10 +83,12 @@ local function choice(y, label, key, options)
     b:SetPoint("TOPLEFT", x, -y)
     if o.note then tooltip(b, o.label, o.note) end
     x = x + (o.width or 80) + 4
-    list[#list + 1] = { button = b, value = o.value }
+    list[#list + 1] = { button = b, value = o.value, labels = o.labels }
   end
   controls[#controls + 1] = function(settings)
     for _, entry in ipairs(list) do
+      -- A label that depends on the direction (Anchor: Left / Top).
+      if entry.labels then entry.button.label:SetText(entry.labels[settings.orientation] or entry.labels.horizontal) end
       local color = settings[key] == entry.value and C.accent or C.dim
       entry.button.label:SetTextColor(color[1], color[2], color[3])
     end
@@ -144,26 +146,32 @@ local function createSettings()
   choice(66, "Direction", "orientation", {
     { label = "Horizontal", value = "horizontal" }, { label = "Vertical", value = "vertical" },
   })
-  stepper(100, "Icon size", "size")
-  stepper(126, "Spacing", "gap")
-  stepper(152, "Scale", "scale")
-  stepper(186, "Low count", "lowCount", "A count at or below this is shown in orange.")
-  stepper(212, "Running out", "warnSeconds", "A Buff with this little time left is shown in orange.")
-  switch(244, "Show the Bar", "shown")
-  switch(268, "Lock position", "locked", "Unlocked, drag the Bar to move it; right-click it to lock.")
-  switch(292, "Background", "background")
-  switch(316, "Click to use", "clickToUse", "A click on an icon uses that Snack.")
-  switch(340, "Hide empty", "hideEmpty", "A Snack with none left in the bags and no Buff running is left off the Bar.")
-  switch(364, "Highlight missing Buffs", "highlightMissing",
+  local anchorNote = "The side of the Bar that stays in place when Snacks come and go (Hide empty, another Setup)."
+  choice(92, "Anchor", "anchor", {
+    { label = "Left", value = "start", width = 54, note = anchorNote, labels = { horizontal = "Left", vertical = "Top" } },
+    { label = "Center", value = "center", width = 54, note = anchorNote },
+    { label = "Right", value = "end", width = 54, note = anchorNote, labels = { horizontal = "Right", vertical = "Bottom" } },
+  })
+  stepper(122, "Icon size", "size")
+  stepper(146, "Spacing", "gap")
+  stepper(170, "Scale", "scale")
+  stepper(196, "Low count", "lowCount", "A count at or below this is shown in orange.")
+  stepper(220, "Running out", "warnSeconds", "A Buff with this little time left is shown in orange.")
+  switch(250, "Show the Bar", "shown")
+  switch(274, "Lock position", "locked", "Unlocked, drag the Bar to move it; right-click it to lock.")
+  switch(298, "Background", "background")
+  switch(322, "Click to use", "clickToUse", "A click on an icon uses that Snack.")
+  switch(346, "Hide empty", "hideEmpty", "A Snack with none left in the bags and no Buff running is left off the Bar.")
+  switch(370, "Highlight missing Buffs", "highlightMissing",
     "A Snack whose Buff is not running is marked red (only Snacks SnackBar has seen give a Buff).")
-  switch(388, "Show what doesn't stack", "showOverlap",
+  switch(394, "Show what doesn't stack", "showOverlap",
     "Scrolls and some elixirs don't stack with the class Buff of their stat, nor with each other (one crit"
       .. " elixir, Juju Power over Grizzly...). Marked \"class\" or \"other\" (grey) while such a Buff is on you,"
       .. " and \"ask\" (blue) when a class that casts it is in your group or you are one.")
   local reset = Style.Button(column, "Reset position", 110, 20, function() ns.Bar.ResetPosition() end)
-  reset:SetPoint("TOPLEFT", PAD + 4, -416)
+  reset:SetPoint("TOPLEFT", PAD + 4, -420)
   local hint = Style.Text(column, "GameFontDisableSmall", C.faint)
-  hint:SetPoint("TOPLEFT", PAD + 4, -446)
+  hint:SetPoint("TOPLEFT", PAD + 4, -448)
   hint:SetWidth(LEFT_W - 2 * PAD - 8)
   hint:SetJustifyH("LEFT")
   hint:SetSpacing(2)

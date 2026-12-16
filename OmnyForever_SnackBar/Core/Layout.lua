@@ -50,3 +50,23 @@ function Layout.Compute(settings, n)
   if vertical then return { width = short + 2 * pad, height = long + 2 * pad, cells = cells } end
   return { width = long + 2 * pad, height = short + 2 * pad, cells = cells }
 end
+
+-- The Bar's anchor point for an orientation and an Anchor setting: the side
+-- that stays put when Snacks come and go ("LEFT", "CENTER", "BOTTOM"...).
+local POINTS = {
+  horizontal = { start = "LEFT", center = "CENTER", ["end"] = "RIGHT" },
+  vertical = { start = "TOP", center = "CENTER", ["end"] = "BOTTOM" },
+}
+function Layout.AnchorPoint(orientation, anchor)
+  local points = POINTS[orientation] or POINTS.horizontal
+  return points[anchor] or "CENTER"
+end
+
+-- Where `point` of a box (left, right, top, bottom) is: x, y.
+function Layout.PointOf(point, left, right, top, bottom)
+  local x = (left + right) / 2
+  if point:find("LEFT") then x = left elseif point:find("RIGHT") then x = right end
+  local y = (top + bottom) / 2
+  if point:find("TOP") then y = top elseif point:find("BOTTOM") then y = bottom end
+  return x, y
+end

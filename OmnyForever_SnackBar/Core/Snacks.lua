@@ -14,10 +14,12 @@ Snacks.MAX = 12 -- Snacks per character
 -- Stacked (the Count Bar with the Timer Bar on top of it).
 Snacks.LAYOUTS = { "one", "stacked" }
 Snacks.ORIENTATIONS = { "horizontal", "vertical" }
+Snacks.ANCHORS = { "start", "center", "end" } -- the side of the Bar that stays put when it grows or shrinks
 
 -- The settings: their defaults and, for numbers, { min, max, step }.
 Snacks.DEFAULTS = {
   layout = "one", orientation = "horizontal",
+  anchor = "center", -- left/top ("start"), center or right/bottom ("end"): where the Bar stays when it grows
   size = 36, gap = 4, scale = 100,
   lowCount = 3, -- a count at or below it is shown as low (0 = never)
   warnSeconds = 120, -- a Buff with this little time left is shown as running out (0 = never)
@@ -29,7 +31,7 @@ Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
   lowCount = { 0, 20, 1 }, warnSeconds = { 0, 600, 30 },
 }
-local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS }
+local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS }
 
 local function isChoice(key, value)
   for _, v in ipairs(CHOICES[key] or {}) do if v == value then return true end end

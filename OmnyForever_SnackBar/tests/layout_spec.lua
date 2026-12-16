@@ -50,3 +50,12 @@ H.test("no Snacks: a Bar the size of one icon (for the mover)", function()
   local l = Layout.Compute(settings("one", "horizontal"), 0)
   H.eq({ l.width, l.height, #l.cells }, { 44, 44, 0 })
 end)
+
+H.test("the Anchor point per direction, and where it is on a box", function()
+  H.eq({ Layout.AnchorPoint("horizontal", "start"), Layout.AnchorPoint("horizontal", "end"),
+    Layout.AnchorPoint("vertical", "start"), Layout.AnchorPoint("vertical", "end"), Layout.AnchorPoint("vertical", "center"),
+    Layout.AnchorPoint("x", "y") }, { "LEFT", "RIGHT", "TOP", "BOTTOM", "CENTER", "CENTER" })
+  H.eq({ Layout.PointOf("LEFT", 10, 50, 100, 80) }, { 10, 90 })
+  H.eq({ Layout.PointOf("BOTTOM", 10, 50, 100, 80) }, { 30, 80 })
+  H.eq({ Layout.PointOf("CENTER", 10, 50, 100, 80) }, { 30, 90 })
+end)
