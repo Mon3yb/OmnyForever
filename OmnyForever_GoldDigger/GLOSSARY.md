@@ -5,7 +5,7 @@ A **Module** of Omny Forever that shows what farming earns while it happens and 
 ## Language
 
 **Session**:
-A measurement the player starts, pauses and stops by hand while farming. It belongs to one character and runs as long as the player likes.
+A measurement the player starts, pauses and stops by hand while farming (or that **Auto-start** begins and ends). It belongs to one character and runs as long as the player likes.
 _Avoid_: Run, farm, timer, tracking
 
 **Haul**:
@@ -39,3 +39,7 @@ _Avoid_: History, log, statistics, long-term tracking
 **Away**:
 The time a running **Session** stands still because the game flags the character as AFK. It is not part of the running time, and the **Rate** leaves it out.
 _Avoid_: Idle, AFK time
+
+**Auto-start**:
+An option, off unless turned on: with no **Session**, the first loot starts one by itself, and it stops and is saved after some minutes without loot, its time ending at the last loot.
+_Avoid_: Auto session, auto-track

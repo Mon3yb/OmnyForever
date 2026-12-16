@@ -1046,6 +1046,53 @@ check(away.away == 100 and away.banked == 100,
   "the saved Session keeps its Away time, left out of the running time")
 _G.UnitIsAFK = nil
 
+-- Auto-start (off unless turned on): the first loot starts a Session, which
+-- stops after the idle minutes without loot, its time ending at the last loot.
+reload()
+gd("")
+hub = OmnyForeverHub
+check(has(visibleTexts(hub), "Auto-start") and not GoldDiggerDB.auto, "the card has the Auto-start switch, off")
+gd("auto")
+check(GoldDiggerDB.auto == true and has(chat, "Auto-start on: your first loot starts a Session, which stops after 10 min without loot."),
+  "/gd auto turns it on")
+local lootAt = wallClock
+loot("Ihr erhaltet Beute: 5 Silber")
+local auto = current()
+check(auto and auto.auto == true and auto.state == "running" and auto.money == 500 and has(chat, "Session started automatically"),
+  "with Auto-start the first loot starts a Session, and counts")
+wallClock = wallClock + 120
+loot("Ihr erhaltet Beute: 5 Silber")
+wallClock = wallClock + 9 * 60
+tick(5)
+check(current() == auto and auto.money == 1000, "it keeps running while the idle minutes have not passed")
+wallClock = wallClock + 60
+tick(5)
+local stopped = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+check(current() == nil and stopped.auto == true and stopped.money == 1000 and stopped.banked == 120
+  and stopped.stoppedAt == lootAt + 120 and has(chat, "Session stopped after 10 min without loot and saved"),
+  "after 10 min without loot it stops and is saved, its time ending at the last loot")
+gd("start")
+wallClock = wallClock + 3600
+tick(5)
+check(current() and not current().auto, "a Session started by hand does not stop by itself")
+gd("stop")
+loot("Ihr erhaltet Beute: 5 Silber")
+wallClock = wallClock + 60
+loot("Ihr erhaltet Beute: 5 Silber")
+wallClock = wallClock + 30
+relog(3600)
+stopped = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+check(current() == nil and stopped.auto == true and stopped.banked == 60 and stopped.money == 1000,
+  "an Auto-start Session running at a logout is saved at the next login, ending at its last loot")
+gd("auto 15")
+check(GoldDiggerDB.autoIdle == 15 and has(chat, "stops after 15 min without loot"), "/gd auto <minutes> sets the idle minutes")
+gd("auto 0")
+check(GoldDiggerDB.autoIdle == 15 and has(chat, "Minutes without loot: 1 to 120."), "idle minutes out of range are refused")
+check(has(gd("debug"), "Auto-start = on, stops after 15 min without loot"), "/gd debug shows Auto-start")
+gd("auto off")
+loot("Ihr erhaltet Beute: 5 Silber")
+check(GoldDiggerDB.auto == false and current() == nil and has(chat, "Auto-start off"), "/gd auto off: loot starts nothing")
+
 -- Repricing: Auctionator's last price can be a lone listing far above the
 -- market (a Scroll of Spirit III at 39g after days at 1s 34c to 2s 19c);
 -- saved Sessions are valued again at today's prices, all of them or one.

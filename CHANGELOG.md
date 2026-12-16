@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **GoldDigger 0.13.0**: Auto-start, off unless you turn it on (the switch on the card while there is no Session, or `/gd auto`): with no Session your first loot starts one, and it stops and is saved after 10 minutes without loot (`/gd auto <minutes>`, 1 to 120), its time ending at the last loot. Sessions you start by hand never stop by themselves.
 - **GoldDigger 0.12.0**: time flagged AFK no longer counts: while the character is Away the Session's clock stands, as if paused, and the Away time is kept on its own, so the Rate is what the farming earned while at the keyboard. `/gd debug` shows the Away time.
 
 ## v0.9.0-beta6
