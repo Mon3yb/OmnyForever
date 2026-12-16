@@ -122,12 +122,34 @@ function App.KnownBuff(itemID)
   return learned ~= nil and (learned.duration ~= nil or next(learned.spells) ~= nil)
 end
 
+-- Stacking (Core/Overlap.lua): the last readable Auras (in combat they may
+-- be hidden: the last ones stand), the classes of you and your group, the
+-- client's names of the class Buffs.
+local lastAuras, groupClasses, spellNames
+
+local function overlapNames()
+  if not spellNames then
+    spellNames = {}
+    for _, kind in ipairs(ns.Overlap.KINDS) do
+      for _, id in ipairs(kind.buffs) do spellNames[id] = Game.SpellName(id) end
+    end
+  end
+  return spellNames
+end
+
+-- What replaces Snack itemID's Buff now (Overlap.Check), or nil.
+function App.Overlap(itemID)
+  if not ns.Overlap.KindOf(itemID) then return nil end
+  groupClasses = groupClasses or Game.GroupClasses()
+  return ns.Overlap.Check(itemID, lastAuras, overlapNames(), groupClasses)
+end
+
 -- What the Bar shows for each Snack (Core/View.lua).
 function App.Cells()
   local settings, now, cells = App.Settings(), Game.Now(), {}
   for _, id in ipairs(App.List()) do
     cells[#cells + 1] = View.Cell(App.Item(id), count(id), tracker:Timer(id, now), settings, tracker:EatLeft(id, now),
-      App.KnownBuff(id))
+      App.KnownBuff(id), App.Overlap(id))
   end
   return cells
 end
@@ -135,7 +157,7 @@ end
 function App.Cell(itemID)
   local now = Game.Now()
   return View.Cell(App.Item(itemID), count(itemID), tracker:Timer(itemID, now), App.Settings(), tracker:EatLeft(itemID, now),
-    App.KnownBuff(itemID))
+    App.KnownBuff(itemID), App.Overlap(itemID))
 end
 
 -- "12 in bags, 1 h 59 min left".
@@ -174,6 +196,7 @@ local function readAuras()
     return
   end
   auraState = "readable"
+  lastAuras = auras
   local store = App.store
   local learned, durations = tracker:Read(trackedSnacks(), auras, Game.Now(), function(id) return store:Learned(id) end)
   for _, l in ipairs(learned) do
@@ -346,7 +369,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
-    counts = {}
+    counts, groupClasses = {}, nil
     readAuras()
     changed()
   elseif event == "UNIT_AURA" then
@@ -362,6 +385,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
       end
     end
   elseif WORLD_EVENTS[event] then
+    if event == "GROUP_ROSTER_UPDATE" then
+      groupClasses = nil
+      ns.Bar.Update()
+    end
     App.Evaluate()
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.Bar.Update()

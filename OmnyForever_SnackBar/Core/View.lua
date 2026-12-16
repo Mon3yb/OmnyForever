@@ -15,7 +15,10 @@ ns.View = View
 -- the Buff (Tracker:EatLeft) or nil: while set, the cell counts it down.
 -- knownBuff = whether the Snack is known to give a Buff: with Highlight
 -- missing on, `missing` marks one whose Buff is not running.
-function View.Cell(item, count, timer, settings, eatLeft, knownBuff)
+-- overlap = Overlap.Check's result or nil: with Show stacking on, `covered`
+-- marks a Snack whose Buff a class Buff on you replaces and `ask` one a class
+-- in the group (or you) can replace; neither is then marked missing.
+function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
   count = math.max(0, math.floor(tonumber(count) or 0))
   local cell = {
     itemID = item.itemID, name = item.name, icon = item.icon,
@@ -38,7 +41,12 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff)
   end
   -- Highlight missing: a Snack known to give a Buff (one was seen or
   -- learned) whose Buff is not running.
+  if settings.showOverlap ~= false and overlap and not cell.active then
+    cell.covered = overlap.covered == true
+    cell.ask = not cell.covered and overlap.ask ~= nil
+  end
   cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active
+    and not cell.covered and not cell.ask
   return cell
 end
 
@@ -57,7 +65,7 @@ end
 -- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
 function View.Line(cell, timer)
   local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
-  local buff = "no Buff"
+  local buff = cell.covered and "a class Buff replaces it" or "no Buff"
   if cell.eating then buff = cell.timeText .. " s more for the Buff"
   elseif timer and timer.permanent then buff = "Buff on"
   elseif timer then buff = (timer.estimated and "about " or "") .. Format.LongTime(timer.remaining) .. " left" end

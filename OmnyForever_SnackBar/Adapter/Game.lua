@@ -225,6 +225,40 @@ function Game.Auras()
   return auras
 end
 
+-- The client's name of a spell, or nil.
+function Game.SpellName(spellID)
+  local ok, name = call({ "C_Spell.GetSpellName" }, spellID)
+  if ok and plain(name, "string") then return name end
+  local info
+  ok, info = call({ "C_Spell.GetSpellInfo" }, spellID)
+  if ok and type(info) == "table" and plain(info.name, "string") then return info.name end
+  ok, name = call({ "GetSpellInfo" }, spellID)
+  return ok and plain(name, "string") or nil
+end
+
+-- The classes of you and your group: { [CLASS] = "player" | "group" } (a
+-- class you have yourself stays "player"). Unreadable units are skipped.
+function Game.GroupClasses()
+  local classes = {}
+  local function add(unit, who)
+    local ok, _, class = call({ "UnitClass" }, unit)
+    class = ok and plain(class, "string") or nil
+    if class and classes[class] ~= "player" then classes[class] = who end
+  end
+  add("player", "player")
+  local okRaid, raid = call({ "IsInRaid" })
+  local okGroup, group = call({ "IsInGroup" })
+  if okRaid and raid == true then
+    for i = 1, 40 do
+      local okSelf, isSelf = call({ "UnitIsUnit" }, "raid" .. i, "player")
+      if not (okSelf and isSelf == true) then add("raid" .. i, "group") end
+    end
+  elseif okGroup and group == true then
+    for i = 1, 4 do add("party" .. i, "group") end
+  end
+  return classes
+end
+
 -- UNIT_SPELLCAST_SUCCEEDED's spell ID when it is the player's and readable.
 function Game.CastSpell(unit, _, spellID)
   if plain(unit, "string") ~= "player" then return nil end

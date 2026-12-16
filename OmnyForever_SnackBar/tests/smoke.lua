@@ -162,6 +162,11 @@ _G.GetSubZoneText = function() return where.sub end
 _G.IsInRaid = function() return where.raid end
 _G.IsInGroup = function() return where.group or where.raid end
 _G.IsResting = function() return where.rest end
+-- The classes: you and party1..4.
+local classes = { player = "WARRIOR" }
+_G.UnitClass = function(unit) local c = classes[unit]; if c then return c:lower(), c end end
+_G.UnitIsUnit = function(a, b) return a == b end
+_G.C_Spell = { GetSpellName = function(id) return ({ [1243] = "Power Word: Fortitude" })[id] end }
 _G.C_EquipmentSet = {
   GetEquipmentSetIDs = function() local ids = {} for i, s in ipairs(sets) do ids[i] = s.id end return ids end,
   GetEquipmentSetInfo = function(id)
@@ -178,8 +183,9 @@ local ITEMS = {
   [HEARTH] = { name = "Hearthstone", spell = 8690, spellName = "Hearthstone", class = 15, quality = 1 },
   [13452] = { name = "Elixir of the Mongoose", spell = 17538, spellName = "Elixir of the Mongoose", class = 0, quality = 1 },
   [8932] = { name = "Alterac Swiss", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [10307] = { name = "Scroll of Stamina IV", spell = 12178, spellName = "Stamina", class = 0, quality = 1 },
 }
-local loaded = { [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
+local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
 local bags = { [FLASK] = 3, [FOOD] = 10, [POTION] = 5, [BREAD] = 20, [HEARTH] = 1 }
 local slots = { HEARTH, FLASK, FOOD, POTION, BREAD }
 _G.C_Item = {
@@ -622,12 +628,38 @@ click(buttons("Delete")[1])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
 check(visibleText("Default") and #buttons("Delete") == 0 and #buttons("Conditions") == 0, "the Default Setup can be neither deleted nor given Conditions")
 
+-- Scrolls that don't stack with a class Buff.
+do
+  local SCROLL = 10307
+  bags[SCROLL] = 2
+  SnackBarDB.settings.highlightMissing = true
+  SlashCmdList.SNACKBAR("add " .. SCROLL)
+  fireEvent("BAG_UPDATE_DELAYED")
+  local function scrollButton()
+    for i = 1, 12 do local b = barButton(i); if b and b:IsShown() and b.itemID == SCROLL then return b end end
+  end
+  check(scrollButton() ~= nil and scrollButton().time:GetText() ~= "class", "a scroll on the Bar, nothing replaces it")
+  where.group, classes.party1 = true, "PRIEST"
+  fireEvent("GROUP_ROSTER_UPDATE")
+  check(scrollButton().time:GetText() == "ask" and not scrollButton().miss:IsShown(),
+    "a Priest joins: the Stamina scroll says ask")
+  addBuff(10938, "Power Word: Fortitude", 1800, "party1")
+  check(scrollButton().time:GetText() == "class", "Fortitude on you (any rank, by name): the scroll is covered")
+  scrollButton().scripts.OnEnter(scrollButton())
+  check(tooltip[#tooltip] == "Power Word: Fortitude is on you: this does not stack with it.", "its tooltip says why")
+  dropBuff("Power Word: Fortitude")
+  where.group, classes.party1 = false, nil
+  fireEvent("GROUP_ROSTER_UPDATE")
+  check(scrollButton().time:GetText() ~= "ask" and scrollButton().time:GetText() ~= "class", "alone again: a plain scroll")
+  SnackBarDB.settings.highlightMissing = false
+end
+
 -- Reload ---------------------------------------------------------------------------------------------
 
 local saved = SnackBarDB
 fireEvent("PLAYER_LOGOUT")
 login()
-check(SnackBarDB == saved and #snacks() == 6 and #SnackBarDB.characters["Omny Bonk"].setups == 2 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
+check(SnackBarDB == saved and #snacks() == 7 and #SnackBarDB.characters["Omny Bonk"].setups == 2 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
 check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")

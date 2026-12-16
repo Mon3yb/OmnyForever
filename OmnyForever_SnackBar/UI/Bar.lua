@@ -56,6 +56,8 @@ local function tooltip(button)
   local ok = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, item.itemID)
   if not ok then GameTooltip:AddLine(item.name or ("item " .. item.itemID), 1, 1, 1) end
   GameTooltip:AddLine(ns.App.Line(item.itemID), C.accent[1], C.accent[2], C.accent[3])
+  local overlap = ns.Overlap.Text(ns.App.Overlap(item.itemID))
+  if overlap and ns.App.Settings().showOverlap ~= false then GameTooltip:AddLine(overlap, C.ask[1], C.ask[2], C.ask[3], true) end
   GameTooltip:Show()
 end
 
@@ -110,8 +112,11 @@ end
 -- Draws a button's cell (count, time, colours): safe in combat.
 local function draw(b, cell, stacked, vertical)
   b.icon:SetTexture(cell.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-  b.icon:SetDesaturated(cell.stock == "empty")
-  b.icon:SetAlpha(cell.stock == "empty" and 0.6 or 1)
+  b.icon:SetDesaturated(cell.stock == "empty" or cell.covered == true)
+  b.icon:SetAlpha((cell.stock == "empty" or cell.covered) and 0.6 or 1)
+  -- Doesn't stack: a class Buff replaces it ("class") or one can be asked for ("ask").
+  local note = cell.covered and "class" or (cell.ask and "ask") or nil
+  local noteColor = cell.covered and C.dim or C.ask
   b.count:SetText(cell.countText)
   setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or C.text))
   local color = cell.expiring and C.warn or C.accent
@@ -138,6 +143,11 @@ local function draw(b, cell, stacked, vertical)
       t.text:SetText(cell.timeText)
       setColor(t.text, cell.expiring and C.warn or C.text)
       t.setBorder(color[1], color[2], color[3])
+    elseif note then
+      t.bar:Hide()
+      t.text:SetText(note)
+      setColor(t.text, noteColor)
+      t.setBorder(noteColor[1], noteColor[2], noteColor[3])
     elseif cell.missing then
       t.bar:Hide()
       t.text:SetText("!")
@@ -149,11 +159,12 @@ local function draw(b, cell, stacked, vertical)
       t.setBorder(C.line[1], C.line[2], C.line[3])
     end
   else
-    b.time:SetShown(cell.active)
-    b.strip:SetShown(cell.active)
-    b.time:SetText(cell.timeText)
-    setColor(b.time, cell.expiring and C.warn or C.text)
+    b.time:SetShown(cell.active or note ~= nil)
+    b.strip:SetShown(cell.active or note ~= nil)
+    b.time:SetText(note or cell.timeText)
+    setColor(b.time, note and noteColor or (cell.expiring and C.warn or C.text))
     if cell.active then b.setBorder(color[1], color[2], color[3])
+    elseif note then b.setBorder(noteColor[1], noteColor[2], noteColor[3])
     elseif cell.missing then b.setBorder(C.empty[1], C.empty[2], C.empty[3])
     else b.setBorder(C.line[1], C.line[2], C.line[3]) end
   end

@@ -42,6 +42,9 @@ While the player eats a food whose **Learned Buff** is known, the seconds still 
 **Missing Buff**:
 A **Snack** known to give a **Buff** (one was seen or learned) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
 
+**Covered**:
+A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
+
 **Estimate**:
 A **Buff**'s time while the client hides the player's Auras (in combat): the full time of that Buff seen before, counted from the moment the Snack's count dropped. Shown with "~". Replaced by the real time as soon as the Auras can be read.
 _Avoid_: Guess, prediction
