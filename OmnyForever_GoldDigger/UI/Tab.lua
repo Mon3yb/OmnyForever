@@ -66,6 +66,7 @@ local LIST_W = OmnyForever.PAGE_W - 3 * PAD - LEDGER_W
 local CARD_H, STRIPE_W, CARD_IN = 128, 3, 16 -- height; the stripe on the left; where the texts start
 local CARD_STATE_Y, CARD_RATE_Y, CARD_VALUES_Y, CARD_BAR_Y, CARD_BAR_H, CARD_HINT_Y = 14, 30, 58, 92, 6, 104
 local CARD_BUTTON_W, START_W = 80, 120
+local AUTO_LABEL_W = 62 -- room right of the Auto-start switch for its label
 local CARD_BUTTONS_X = LIST_W - CARD_IN - CARD_BUTTON_W
 -- The saved Sessions: the rest of the left column, below the card, a rule
 -- (LIST_TOP - 32) and the heading (LIST_TOP - 22); the header at LIST_TOP,
@@ -74,6 +75,7 @@ local LIST_TOP, HEAD_H = PAD + CARD_H + 42, 18
 local ROWS_TOP = LIST_TOP + HEAD_H
 local LIST_H = OmnyForever.PAGE_H - ROWS_TOP - PAD
 local SESSION_H, SPLIT_H, NOTE_H, ITEM_H, GAP = 24, 34, 18, 18, 2
+local VIEWS_H, HEAD_ROW_H, LINE_ROW_H = 20, 14, 18 -- the opened Session's view switch, column heads, Place / Loot from rows
 -- The columns of a Session row and the header (x in px from the row's left;
 -- the list is 500 px wide): the mark 8-18, the zone 22-146 (with the Best
 -- tag 22-54 in front of it, the zone 60-146), the date 150-226 ("09.12.25
@@ -103,12 +105,50 @@ local SOURCE_TAGS = {
   none = { text = "?", width = 18, color = Style.COLOR.faint, border = Style.COLOR.line },
 }
 local WHEEL_STEP = 2 -- rows one notch of the mouse wheel scrolls
+-- The views of the opened Session (the switch below its split bar).
+local VIEWS = { { key = "items", label = "Items" }, { key = "places", label = "Places" }, { key = "loot", label = "Loot from" } }
+local VIEW_W = 70
+-- The columns of a Place row and of a Loot from row (x: left edge of a
+-- left text; right: right edge of a right one; in the 500 px list).
+local PLACE_COLS = {
+  { key = "name", x = 26, width = 168, head = "Place" },
+  { key = "time", right = 250, width = 50, head = "Time" },
+  { key = "pct", right = 330, width = 30, head = "Share" },
+  { key = "haul", right = 400, width = 66, head = "Haul" },
+  { key = "rate", right = 470, width = 66, head = "Rate / h" },
+}
+local SHARE_X, SHARE_W = 258, 40 -- the Place's share bar, left of its percent
+local LOOT_COLS = {
+  { key = "name", x = 86, width = 150, head = "From" },
+  { key = "looted", right = 280, width = 40, head = "Looted" },
+  { key = "each", right = 340, width = 56, head = "Each" },
+  { key = "haul", right = 420, width = 76, head = "Haul" },
+  { key = "pct", right = 470, width = 44, head = "%" },
+}
+local KIND_W = 54 -- the kind tag of a Loot from row, at INDENT
+-- The kinds of Sources as the tab names them, and their tag colours.
+local KIND_TAGS = {
+  mob = { text = "Kill", color = { 0.93, 0.47, 0.42 } },
+  gather = { text = "Skinned", color = Style.COLOR.accent },
+  object = { text = "Node", color = Style.COLOR.auction },
+  container = { text = "Opened", color = Style.COLOR.vendor },
+  fishing = { text = "Fishing", color = Style.COLOR.auction },
+  hidden = { text = "Instance", color = Style.COLOR.dim },
+  share = { text = "Group", color = Style.COLOR.money },
+  other = { text = "Other", color = Style.COLOR.faint },
+}
+-- What a Source without a name of its own is called.
+local UNNAMED = {
+  container = "From your bags", fishing = "Fishing loot", hidden = "Loot in the instance",
+  share = "Group money", other = "Other loot",
+}
 
 local page, card, savedText, repriceAll
 local listEmptyText, content, confirmPopup
 local headers = {} -- the sortable header labels (buttons) by what they sort by
 local view = {} -- per refresh: the best saved Session and its Rate, this year
 local opened -- the saved Session shown with the parts of its Haul and its items, nil when none
+local openedView = "items" -- which view of it shows: "items", "places" or "loot" (kept for this load)
 local offset, maxOffset = 0, 0 -- rows scrolled away at the top; how many can be, so that the last one is fully shown
 local ledgerPanel, countText, totalText, emptyText
 local changeTexts, characterRows, bars = {}, {}, {}
@@ -142,6 +182,7 @@ local function refreshSession()
   card.idle:SetShown(s == nil)
   if not s then
     card.state:SetText("NO SESSION")
+    card.auto:SetOn(ns.App.Auto())
     local best, rate = ns.App.Best()
     card.best:SetShown(best ~= nil)
     if best then
@@ -150,7 +191,7 @@ local function refreshSession()
     return
   end
   local now = ns.Game.Now()
-  card.state:SetText("SESSION " .. (running and "RUNNING" or "PAUSED")
+  card.state:SetText("SESSION " .. (running and (type(s.awayAt) == "number" and "AWAY" or "RUNNING") or "PAUSED") .. (s.auto and " \194\183 AUTO" or "")
     .. (type(s.zone) == "string" and (" \194\183 " .. s.zone) or ""))
   card.rate:SetText(money(ns.Session.Rate(s, now)))
   card.time:SetText(ns.Format.Duration(ns.Session.RunningTime(s, now)))
@@ -224,6 +265,17 @@ local function buildSession()
   card.start = Style.PrimaryButton(idle, "Start Session", START_W, 26, function() ns.App.Start() end)
   card.start:SetPoint("TOPRIGHT", -CARD_IN, -CARD_RATE_Y - 2)
   page.start = card.start
+  -- Auto-start (off unless turned on): a switch, its label right of it.
+  card.auto = Style.Switch(idle, "Auto-start", function(on) ns.App.SetAuto(on) end)
+  card.auto:SetPoint("TOPRIGHT", -CARD_IN - AUTO_LABEL_W, -CARD_HINT_Y + 1)
+  card.auto:SetHitRectInsets(0, -AUTO_LABEL_W, -3, -3) -- the label is clickable, nothing past the card
+  card.auto:SetScript("OnEnter", function(self)
+    ns.Game.ShowTextTooltip(self, "Auto-start", { "On: your first loot starts a Session by itself.",
+      string.format("It stops and is saved after %d minutes without loot (/gd auto <minutes>),", ns.App.AutoIdle()),
+      "its time ending at the last loot. Sessions you start stay until you stop them." })
+  end)
+  card.auto:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
+  page.auto = card.auto
   local hint = Style.Text(idle, "GameFontHighlightSmall", C.faint)
   hint:SetPoint("TOPLEFT", CARD_IN, -CARD_HINT_Y)
   hint:SetText("/gd start \194\183 /gd pause \194\183 /gd resume \194\183 /gd stop")
@@ -455,7 +507,7 @@ end
 -- A line of text below the opened Session ("No items looted.").
 local function newNoteRow()
   local row = listRow("Frame", NOTE_H)
-  row.note = rowText(row, C.dim, "LEFT", INDENT, -3, 250)
+  row.note = rowText(row, C.dim, "LEFT", INDENT, -3, LIST_W - INDENT - VALUE_INSET)
   return row
 end
 
@@ -497,9 +549,131 @@ local function fillItem(row, entry)
   row.value:SetTextColor(color[1], color[2], color[3])
 end
 
+-- The view switch of the opened Session: Items, Places, Loot from (with
+-- how many rows each has); the shown one in accent.
+local function newViewsRow()
+  local row = listRow("Frame", VIEWS_H)
+  row.views = {}
+  for i, v in ipairs(VIEWS) do
+    local b = Style.Button(row, v.label, VIEW_W, 16, function()
+      openedView = v.key
+      Tab.Refresh()
+    end)
+    b:SetPoint("TOPLEFT", INDENT + (i - 1) * (VIEW_W + 4), -2)
+    row.views[v.key] = b
+  end
+  return row
+end
+
+local function fillViews(row, entry)
+  for _, v in ipairs(VIEWS) do
+    local b, n = row.views[v.key], entry.counts[v.key]
+    b.label:SetText(v.label .. (n and (" " .. n) or ""))
+    local color = v.key == openedView and C.accent or C.dim
+    b.label:SetTextColor(color[1], color[2], color[3])
+  end
+end
+
+-- A row of texts in the columns `cols` (PLACE_COLS, LOOT_COLS): row.texts[key].
+local function columnsRow(height, cols, color)
+  local row = listRow("Frame", height)
+  row.texts = {}
+  for _, col in ipairs(cols) do
+    row.texts[col.key] = col.x and rowText(row, color, "LEFT", col.x, -3, col.width)
+      or rowText(row, color, "RIGHT", col.right, -3, col.width)
+  end
+  return row
+end
+
+-- The column heads of the Places or the Loot from view.
+local function newHeadRow()
+  local row = listRow("Frame", HEAD_ROW_H)
+  row.place = columnsRow(HEAD_ROW_H, PLACE_COLS, C.faint)
+  row.place:SetParent(row); row.place:SetAllPoints()
+  row.loot = columnsRow(HEAD_ROW_H, LOOT_COLS, C.faint)
+  row.loot:SetParent(row); row.loot:SetAllPoints()
+  row.kind = rowText(row.loot, C.faint, "LEFT", INDENT, -3, KIND_W)
+  row.kind:SetText("Kind")
+  for _, col in ipairs(PLACE_COLS) do row.place.texts[col.key]:SetText(col.head) end
+  for _, col in ipairs(LOOT_COLS) do row.loot.texts[col.key]:SetText(col.head) end
+  return row
+end
+
+local function fillHead(row, entry)
+  row.place:SetShown(entry.of == "place")
+  row.loot:SetShown(entry.of == "loot")
+end
+
+local function percent(share)
+  return share and (math.floor(share * 100 + 0.5) .. "%") or ""
+end
+
+-- One Place of the opened Session: its subzone (or zone), time, share of
+-- the Haul (a bar and the percent), Haul and Rate; "On the way" faint.
+local function newPlaceRow()
+  local row = columnsRow(LINE_ROW_H, PLACE_COLS, C.text)
+  row.placeName = true
+  row.bar = Style.Rect(row, { C.accent[1], C.accent[2], C.accent[3], 0.5 })
+  row.bar:SetPoint("LEFT", SHARE_X, 0)
+  row.bar:SetHeight(6)
+  return row
+end
+
+local function fillPlace(row, entry)
+  local p, t = entry.place, row.texts
+  local faint = entry.onTheWay
+  t.name:SetText(faint and string.format("On the way (%d place%s)", p.places, p.places == 1 and "" or "s")
+    or (p.subzone or p.zone or "?"))
+  t.time:SetText(ns.Format.Duration(p.seconds))
+  t.pct:SetText(percent(p.share))
+  t.haul:SetText(money(p.haul) .. (p.unvalued and " ?" or ""))
+  t.rate:SetText(p.rate and money(p.rate) or "")
+  local color = faint and C.faint or C.text
+  for _, key in ipairs({ "name", "haul" }) do t[key]:SetTextColor(color[1], color[2], color[3]) end
+  local w = p.share and math.floor(SHARE_W * math.min(1, p.share) + 0.5) or 0
+  row.bar:SetShown(w > 0)
+  if w > 0 then row.bar:SetWidth(w) end
+end
+
+-- One Source of the opened Session: its kind as a tag, its name (a group
+-- tag behind it when some was looted in a group), how many were looted,
+-- the value of one, its Haul and share.
+local function newLootRow()
+  local row = columnsRow(LINE_ROW_H, LOOT_COLS, C.text)
+  row.lootKind = true
+  row.tag = tagBox(row, KIND_W, 14)
+  row.tag:SetPoint("LEFT", INDENT, 0)
+  return row
+end
+
+local function lootName(r)
+  if r.name then return r.name end
+  if r.kind == "object" and r.topLink then return ns.Format.LinkName(r.topLink) or "Object" end
+  if (r.kind == "mob" or r.kind == "gather") and r.id then return "NPC " .. r.id end
+  if r.kind == "object" and r.id then return "Object " .. r.id end
+  return UNNAMED[r.kind] or tostring(r.kind)
+end
+
+local function fillLoot(row, entry)
+  local r, t = entry.loot, row.texts
+  local tag = KIND_TAGS[r.kind] or KIND_TAGS.other
+  row.tag.text:SetText(tag.text)
+  row.tag.text:SetTextColor(tag.color[1], tag.color[2], tag.color[3])
+  row.tag.border(tag.color[1] * 0.45, tag.color[2] * 0.45, tag.color[3] * 0.45)
+  t.name:SetText(lootName(r) .. (r.group and " |cff5c6471\194\183 group|r" or ""))
+  t.looted:SetText(r.looted > 0 and tostring(r.looted) or "")
+  t.each:SetText(r.each and money(r.each) or "")
+  t.haul:SetText(money(r.value) .. (r.unvalued and " ?" or ""))
+  t.pct:SetText(percent(r.share))
+end
+
 -- The kinds of entries of the list: a row's height, how one is made and
 -- filled, and the rows made so far (reused).
 local KINDS = {
+  views = { height = VIEWS_H, new = newViewsRow, fill = fillViews, rows = {} },
+  head = { height = HEAD_ROW_H, new = newHeadRow, fill = fillHead, rows = {} },
+  place = { height = LINE_ROW_H, new = newPlaceRow, fill = fillPlace, rows = {} },
+  loot = { height = LINE_ROW_H, new = newLootRow, fill = fillLoot, rows = {} },
   session = { height = SESSION_H, new = newSessionRow, fill = fillSession, rows = {} },
   split = { height = SPLIT_H, new = newSplitRow, fill = fillSplit, rows = {} },
   note = { height = NOTE_H, new = newNoteRow, fill = fillNote, rows = {} },
@@ -518,8 +692,32 @@ local function listEntries()
       found = true
       list[#list + 1] = { kind = "split", split = ns.Session.Split(s), session = s }
       local items = ns.Session.ItemRows(s)
-      for _, item in ipairs(items) do list[#list + 1] = { kind = "item", item = item } end
-      if #items == 0 then list[#list + 1] = { kind = "note", text = "No items looted." } end
+      local recorded = ns.Breakdown.Recorded(s)
+      local places = recorded and ns.Breakdown.Places(s, ns.Game.Now()) or { rows = {} }
+      local loot = recorded and ns.Breakdown.LootFrom(s, ns.App.NameOf) or {}
+      list[#list + 1] = { kind = "views", counts = { items = #items,
+        places = recorded and (#places.rows + (places.onTheWay and 1 or 0)) or nil, loot = recorded and #loot or nil } }
+      if openedView == "places" or openedView == "loot" then
+        if not recorded then
+          list[#list + 1] = { kind = "note", text = "Places and Loot from are recorded from GoldDigger 0.14.0 on." }
+        elseif openedView == "places" then
+          if places.best then
+            list[#list + 1] = { kind = "note", text = "Best: " .. (places.best.subzone or places.best.zone or "?") .. " at "
+              .. money(places.best.rate) .. " / h" }
+          end
+          list[#list + 1] = { kind = "head", of = "place" }
+          for _, p in ipairs(places.rows) do list[#list + 1] = { kind = "place", place = p } end
+          if places.onTheWay then list[#list + 1] = { kind = "place", place = places.onTheWay, onTheWay = true } end
+        elseif #loot == 0 then
+          list[#list + 1] = { kind = "note", text = "No loot from a known Source." }
+        else
+          list[#list + 1] = { kind = "head", of = "loot" }
+          for _, r in ipairs(loot) do list[#list + 1] = { kind = "loot", loot = r } end
+        end
+      else
+        for _, item in ipairs(items) do list[#list + 1] = { kind = "item", item = item } end
+        if #items == 0 then list[#list + 1] = { kind = "note", text = "No items looted." } end
+      end
     end
   end
   if not found then opened = nil end -- deleted meanwhile

@@ -74,14 +74,96 @@ function App.Delete(session)
   if sessions and sessions:Delete(session) then refresh() end
 end
 
+-- Reads whether the character is Away into the Session (defined below).
+local syncAway
+
 function App.Start()
   if not sessions then return end
   local zone = ns.Game.Zone()
-  if not sessions:Start(character, zone, ns.Game.Now()) then
+  if not sessions:Start(character, zone, ns.Game.Now(), ns.Game.Place()) then
     App.Print("A Session already exists. /gd stop ends it.")
     return
   end
   App.Print("Session started" .. (zone and (" in " .. zone) or "") .. ".")
+  syncAway() -- already flagged AFK: the clock stands from now on
+  refresh()
+end
+
+-- Auto-start (off unless turned on; per account): with no Session, the
+-- player's first loot starts one by itself, and a Session it started stops
+-- and is saved after GoldDiggerDB.autoIdle minutes without loot, its time
+-- ending at the last loot. Manually started Sessions never stop by themselves.
+App.AUTO_IDLE = 10 -- minutes, when GoldDiggerDB.autoIdle is unset
+App.AUTO_IDLE_MIN, App.AUTO_IDLE_MAX = 1, 120
+
+function App.Auto()
+  return type(GoldDiggerDB) == "table" and GoldDiggerDB.auto == true
+end
+
+-- Minutes without loot until an Auto-start Session stops.
+function App.AutoIdle()
+  local m = type(GoldDiggerDB) == "table" and GoldDiggerDB.autoIdle
+  if type(m) == "number" and m >= App.AUTO_IDLE_MIN and m <= App.AUTO_IDLE_MAX then return math.floor(m) end
+  return App.AUTO_IDLE
+end
+
+local function autoText()
+  return App.Auto() and string.format("Auto-start on: your first loot starts a Session, which stops after %d min without loot.",
+    App.AutoIdle()) or "Auto-start off: start Sessions by hand."
+end
+
+-- Turns Auto-start on or off (nil: switches it); says so in chat.
+function App.SetAuto(on)
+  if type(GoldDiggerDB) ~= "table" then return false end
+  if on == nil then on = not App.Auto() end
+  GoldDiggerDB.auto = on == true
+  App.Print(autoText())
+  refresh()
+  return GoldDiggerDB.auto
+end
+
+-- When the player last did something (Game.ACTIVITY_EVENTS, loot): the
+-- idle time from then until an AFK flag is taken back.
+local lastActivity
+local function active() lastActivity = ns.Game.Now() end
+
+-- With Auto-start on and no Session: starts one for the loot that just came.
+-- The loot window opened while no Session ran ({ at, sources, group }):
+-- Auto-start counts its Sources once it starts the Session.
+local uncounted
+
+-- `from`: the Source the loot will be credited to (Source.PeekItem /
+-- PeekMoney); a container opened from the bags (a pouch at the mailbox)
+-- starts no Session.
+local function autoStart(from)
+  if not (App.Auto() and sessions) or sessions:Current(character) then return end
+  if type(from) == "table" and from.kind == "container" then return end
+  local zone, now = ns.Game.Zone(), ns.Game.Now()
+  if sessions:Start(character, zone, now, ns.Game.Place(), true) then
+    App.Print("Session started automatically" .. (zone and (" in " .. zone) or "") .. ".")
+    if uncounted and now - uncounted.at <= ns.Source.MAX_OPEN then
+      for _, src in pairs(uncounted.sources) do
+        sessions:Credit(character, ns.Source.Key(src), uncounted.group, { looted = 1 })
+      end
+    end
+    uncounted = nil
+    syncAway()
+  end
+end
+
+-- Stops an Auto-start Session that has had no loot for too long.
+local function autoStop()
+  if not (App.Auto() and sessions) then return end
+  local s = App.Session()
+  local at = s and ns.Session.AutoStopAt(s, ns.Game.Now(), App.AutoIdle() * 60)
+  if not at then return end
+  local _, kept = sessions:StopAuto(character)
+  if kept then
+    App.Print(string.format("Session stopped after %d min without loot and saved: %s.", App.AutoIdle(), summary(s)))
+  else
+    App.Print(string.format("Session stopped after %d min without loot and dropped: less than %d s up to its last loot.",
+      App.AutoIdle(), ns.Session.AUTO_MIN_TIME))
+  end
   refresh()
 end
 
@@ -93,7 +175,9 @@ end
 
 function App.Resume()
   if not App.Session() then App.Print("No Session. /gd start begins one."); return end
-  App.Print(sessions:Resume(character, ns.Game.Now()) and "Session resumed." or "The Session is already running.")
+  local resumed = sessions:Resume(character, ns.Game.Now())
+  App.Print(resumed and "Session resumed." or "The Session is already running.")
+  if resumed then syncAway() end
   refresh()
 end
 
@@ -199,6 +283,156 @@ local function note(event, ...)
   seen[event] = s
 end
 
+-- The name book (per account, GoldDiggerDB.names): the name of every NPC
+-- the player targeted, moused over or looted with it targeted, by NPC ID,
+-- so that "Loot from" can name a corpse looted without a target.
+local NAMES_MAX = 5000
+
+local function names()
+  if type(GoldDiggerDB) ~= "table" then return nil end
+  if type(GoldDiggerDB.names) ~= "table" then GoldDiggerDB.names = {} end
+  return GoldDiggerDB.names
+end
+
+local namesCount
+local function learnName(id, name)
+  local book = names()
+  if not book or type(id) ~= "number" or type(name) ~= "string" or book[id] == name then return end
+  if not namesCount then
+    namesCount = 0
+    for _ in pairs(book) do namesCount = namesCount + 1 end
+  end
+  if book[id] == nil then
+    if namesCount >= NAMES_MAX then return end
+    namesCount = namesCount + 1
+  end
+  book[id] = name
+end
+
+-- The name the book has of a Source (Breakdown.LootFrom's nameOf).
+function App.NameOf(kind, id)
+  local book = names()
+  if book and (kind == "mob" or kind == "gather") then return book[id] end
+end
+
+-- Places, Away and Sources ---------------------------------------------------------
+
+-- The character is where the client says now: the Session's running time
+-- from now on goes to that Place.
+local function move()
+  if sessions and sessions:Move(character, ns.Game.Place(), ns.Game.Now()) then refresh() end
+end
+
+-- The character is Away or back as the client says now.
+-- Whether going Away and coming back is said in chat (on unless turned
+-- off: GoldDiggerDB.awayChat false; /gd away on | off).
+function App.AwayChat()
+  return not (type(GoldDiggerDB) == "table" and GoldDiggerDB.awayChat == false)
+end
+
+function syncAway()
+  if not sessions then return end
+  local away = ns.Game.IsAway()
+  if away == nil then return end
+  local now = ns.Game.Now()
+  local changed, tookBack
+  if away then changed, tookBack = sessions:Away(character, now, lastActivity)
+  else changed = sessions:Back(character, now); active() end
+  if not changed then return end
+  if App.AwayChat() then
+    local s = App.Session()
+    if away then
+      App.Print("Away: clock paused" .. ((tookBack or 0) >= 1
+        and (" (took back " .. ns.Format.Duration(tookBack) .. " idle).") or "."))
+    else
+      App.Print(string.format("Back: clock resumed (Away %s in this Session).",
+        ns.Format.Duration(s and ns.Session.AwayTime(s, now) or 0)))
+    end
+  end
+  refresh()
+end
+
+-- The loot windows' slots waiting for their loot messages (Core/Source.lua),
+-- whether a loot window is open (LOOT_READY and LOOT_OPENED both fire for
+-- one), and the memory of this load of the corpses and objects opened
+-- (Source.Memory: each counts as looted once; a corpse emptied before is
+-- gathered: skinned, mined, ...).
+local pending, windowOpen, memory = {}, false, ns.Source.Memory()
+local lastWindow -- for /gd debug: { slots, fishing, sources }
+local lastCast -- for /gd debug: the player's last own cast { spellID, at }
+
+-- A loot window opened: its slots wait for their messages, and every
+-- corpse, object or container it holds counts as looted once.
+local function lootOpened()
+  if windowOpen then return end
+  windowOpen = true
+  local now = ns.Game.Now()
+  local raw, fishing = ns.Game.LootSlots()
+  local bySlot, sources, counting = {}, {}, {}
+  for i, slot in ipairs(raw) do
+    local from = {}
+    for j, f in ipairs(slot.from) do
+      -- A hidden origin: one Source "hidden" for the whole window (fishing stays fishing).
+      local key = f.hidden and "hidden" or f.guid
+      local src = sources[key]
+      if not src then
+        local counts = true
+        if f.hidden then
+          src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
+        else
+          src, counts = ns.Source.Open(memory, f.guid, fishing)
+          src.name = ns.Game.NameOf(f.guid)
+          if src.name and (src.kind == "mob" or src.kind == "gather") then learnName(src.id, src.name) end
+        end
+        sources[key] = src
+        if counts then counting[key] = src end
+      end
+      from[j] = { source = ns.Source.Key(src), quantity = f.quantity, guid = f.guid }
+    end
+    bySlot[i] = { item = slot.item, money = slot.money, from = from, index = slot.index }
+  end
+  -- Where the window was opened: its loot is credited there when its messages come.
+  local s = App.Session()
+  local group, place = ns.Game.InGroup(), s and s.place
+  ns.Source.Window(pending, bySlot, now, { place = place, group = group })
+  local n, credited = 0, true
+  for _ in pairs(sources) do n = n + 1 end
+  for _, src in pairs(counting) do
+    credited = sessions ~= nil and sessions:Credit(character, ns.Source.Key(src), group, { looted = 1 }, place) and credited
+  end
+  -- No running Session yet (Auto-start begins one at this window's first
+  -- loot message): its Sources are counted then (autoStart).
+  uncounted = not credited and { at = now, sources = counting, group = group } or nil
+  lastWindow = { slots = #raw, fishing = fishing, sources = n }
+end
+
+local function lootClosed()
+  if not windowOpen then return end
+  windowOpen = false
+  ns.Source.Closed(pending, memory, ns.Game.Now())
+end
+
+-- Credits counted loot (an item and its count, or copper) to its Sources,
+-- at the Place and group of the loot window it came from (loot no window
+-- explains: the current ones).
+local function creditItem(id, count)
+  local group = ns.Game.InGroup()
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now())) do
+    local g = part.group
+    if g == nil then g = group end
+    sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
+  end
+end
+
+local function creditMoney(copper, share)
+  local group = ns.Game.InGroup()
+  for _, part in ipairs(ns.Source.TakeMoney(pending, copper, ns.Game.Now(), share and ns.Source.SHARE or nil)) do
+    local g = part.group
+    if g == nil then g = group end
+    sessions:Credit(character, part.source, g, { money = part.copper }, part.place)
+  end
+end
+
 -- Looted items -----------------------------------------------------------------
 
 -- The IDs of the items some Session holds without a value, because the
@@ -250,6 +484,7 @@ local function lootItem(message)
     if prices then read.value, read.source = ns.ItemValue.Of(prices, read.count) end
   end
   read.prices = prices
+  if read.kind == "loot" and read.id then active(); autoStart(ns.Source.PeekItem(pending, read.id, ns.Game.Now())) end
   local s = App.Session()
   if read.kind ~= "loot" then read.why = "no loot (" .. tostring(read.kind) .. ")"
   elseif not read.id then read.why = "no item ID in the message"
@@ -258,10 +493,16 @@ local function lootItem(message)
   elseif not sessions:AddItem(character, read, prices, ns.Game.Now()) then read.why = "no count"
   else
     read.counted = true
+    creditItem(read.id, read.count)
     -- The client knows the item now: also value what waited of it (a client
     -- that never sends ITEM_INFO_EVENT).
     if prices then valueWaiting(read.id) else waiting[read.id] = true end
     refresh()
+  end
+  -- Own loot no Session counted still takes its slots of the waiting
+  -- windows, so they cannot take (or keep Auto-start from) later loot.
+  if not read.counted and read.kind == "loot" and read.id and type(read.count) == "number" then
+    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now())
   end
   return read
 end
@@ -324,10 +565,29 @@ end
 local frame = CreateFrame("Frame")
 local registered = ns.Game.Watch(frame)
 local itemInfoRegistered = ns.Game.Register(frame, ns.Game.ITEM_INFO_EVENT)
+local placeRegistered = {}
+for _, event in ipairs(ns.Game.PLACE_EVENTS) do placeRegistered[event] = ns.Game.Register(frame, event) end
+local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
+local nameUnit = {}
+for event, unit in pairs(ns.Game.NAME_EVENTS) do
+  if ns.Game.Register(frame, event) then nameUnit[event] = unit end
+end
+local isActivity = {}
+for _, event in ipairs(ns.Game.ACTIVITY_EVENTS) do
+  if ns.Game.Register(frame, event) then isActivity[event] = true end
+end
 local returned = false -- the first PLAYER_ENTERING_WORLD after load was handled
+local AUTO_CHECK = 5 -- seconds between Auto-stop checks
+local sinceCheck = 0
+frame:SetScript("OnUpdate", function(_, elapsed)
+  sinceCheck = sinceCheck + (type(elapsed) == "number" and elapsed or 0)
+  if sinceCheck < AUTO_CHECK then return end
+  sinceCheck = 0
+  autoStop()
+end)
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     open()
@@ -341,9 +601,23 @@ frame:SetScript("OnEvent", function(_, event, ...)
       returned = true
       open()
       local _, isReloadingUi = ...
+      if App.Auto() and isReloadingUi ~= true then
+        -- An Auto-start Session (of any character) does not wait paused for
+        -- that character's next login: saved, ending at its last loot.
+        local saved, dropped = sessions:SaveAuto()
+        for _, s in ipairs(saved) do
+          App.Print("Auto-start Session saved at the logout: " .. summary(s) .. ".")
+        end
+        if #dropped > 0 then
+          App.Print(string.format("%d Auto-start Session%s dropped at the logout: less than %d s up to its last loot.",
+            #dropped, #dropped == 1 and "" or "s", ns.Session.AUTO_MIN_TIME))
+        end
+      end
       sessions:Return(character, isReloadingUi ~= true)
     end
     -- At login, and again after every loading screen.
+    move()
+    syncAway()
     recordGold(true)
     ns.Game.After(SETTLE, function() recordGold() end)
     refresh()
@@ -352,6 +626,30 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGOUT" then
     -- Fires before a reload too; which it was shows at the next PLAYER_ENTERING_WORLD.
     if sessions then sessions:Leave(character, ns.Game.Now()) end
+    return
+  end
+  if placeRegistered[event] then
+    move()
+    return
+  end
+  if nameUnit[event] then
+    learnName(ns.Game.UnitNPC(nameUnit[event]))
+    return
+  end
+  if isActivity[event] then
+    local unit = ...
+    if event ~= "UNIT_SPELLCAST_SUCCEEDED" then active()
+    elseif not ns.Game.IsSecret(unit) and unit == "player" then
+      active()
+      local spellID = select(3, ...) -- for /gd debug: which spell IDs gathering has on Forever
+      lastCast = { spellID = not ns.Game.IsSecret(spellID) and spellID or nil, at = ns.Game.Now() }
+    end
+    return
+  end
+  if event == "LOOT_OPENED" then active() end
+  if event == ns.Game.AWAY_EVENT then
+    local unit = ...
+    if unit == "player" then syncAway() end
     return
   end
   if event == ns.Game.ITEM_INFO_EVENT then
@@ -365,18 +663,29 @@ frame:SetScript("OnEvent", function(_, event, ...)
     lastItem = lootItem(message) or lastItem -- other players' loot arrives here too
   elseif event == ns.Game.MONEY_EVENT then
     local message = ...
-    local copper = ns.Game.LootedMoney(message)
+    local copper, share = ns.Game.LootedMoney(message)
+    if copper then active(); autoStart(ns.Source.PeekMoney(pending, ns.Game.Now())) end
     local counted = copper ~= nil and sessions ~= nil and sessions:AddMoney(character, copper, ns.Game.Now())
+    if counted then creditMoney(copper, share)
+    elseif copper then ns.Source.TakeMoney(pending, copper, ns.Game.Now()) end -- the same for money
     lastMoney = { copper = copper, counted = counted }
     if counted then refresh() end
   elseif event == ns.Game.GOLD_EVENT then
     recordGold()
+  elseif ns.Game.LOOT_OPEN_EVENTS[event] then
+    lootOpened()
+  elseif event == ns.Game.LOOT_CLOSED_EVENT then
+    lootClosed()
+  elseif event == ns.Game.LOOT_CLEARED_EVENT then
+    local index = ...
+    if windowOpen and not ns.Game.IsSecret(index) then ns.Source.Cleared(pending, index) end
   end
 end)
 
 -- /gd debug ---------------------------------------------------------------------
 
-local SESSION_FIELDS = { "state", "character", "zone", "startedAt", "banked", "resumedAt", "leftAt", "stoppedAt", "money" }
+local SESSION_FIELDS = { "state", "character", "zone", "startedAt", "banked", "resumedAt", "leftAt", "stoppedAt", "money",
+  "awayAt", "away", "auto" }
 
 -- What the last item message was read as.
 local function lastItemLine()
@@ -433,6 +742,7 @@ local function debugDump()
   table.sort(ids)
   print(string.format("  %s = %s, items waiting for their prices = %s", ns.Game.ITEM_INFO_EVENT,
     itemInfoRegistered and "registered" or "NOT REGISTERED", #ids > 0 and table.concat(ids, ", ") or "none"))
+  print(string.format("  Auto-start = %s, stops after %d min without loot", App.Auto() and "on" or "off", App.AutoIdle()))
   local s = App.Session()
   if s then
     local parts = {}
@@ -443,9 +753,24 @@ local function debugDump()
     print(string.format("    items = %d (value %s), Loot Burst lines = %d", #s.items, ns.Format.Money(ns.Session.ItemsValue(s)),
       #ns.Session.Recent(s)))
     print("    " .. summary(s))
+    local now = ns.Game.Now()
+    local places = ns.Session.Places(s, now)
+    print(string.format("    Place = %s, Places = %d, Away %s, Sources = %d", s.place and string.format("%s / %s / %s",
+      tostring(s.place.mapID), tostring(s.place.zone), tostring(s.place.subzone)) or "none", #places,
+      ns.Format.Duration(ns.Session.AwayTime(s, now)), #s.sources))
   else
     print("  Session = none")
   end
+  local placeEvents = {}
+  for _, event in ipairs(ns.Game.PLACE_EVENTS) do
+    placeEvents[#placeEvents + 1] = event .. (placeRegistered[event] and "" or " (NOT REGISTERED)")
+  end
+  print("  Place events = " .. table.concat(placeEvents, ", ") .. "; " .. ns.Game.AWAY_EVENT
+    .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
+  print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
+    lastWindow.sources, lastWindow.fishing and ", fishing" or "") or "none yet") .. ", windows waiting = " .. #pending)
+  print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
+    ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
   print("  saved Sessions = " .. #App.Saved())
   if ledger then
     local g = readGold()
@@ -459,13 +784,40 @@ end
 
 -- Slash command -----------------------------------------------------------------
 
-local COMMANDS = { start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
+-- /gd auto [on | off | <minutes>]: Auto-start on, off, switched, or its idle minutes.
+local function autoCommand(arg)
+  arg = (arg or ""):lower()
+  local minutes = tonumber(arg)
+  if arg == "on" then App.SetAuto(true)
+  elseif arg == "off" then App.SetAuto(false)
+  elseif minutes then
+    if minutes < App.AUTO_IDLE_MIN or minutes > App.AUTO_IDLE_MAX then
+      App.Print(string.format("Minutes without loot: %d to %d.", App.AUTO_IDLE_MIN, App.AUTO_IDLE_MAX))
+      return
+    end
+    if type(GoldDiggerDB) ~= "table" then return end
+    GoldDiggerDB.autoIdle = math.floor(minutes)
+    App.Print(autoText())
+  else App.SetAuto() end
+end
+
+-- /gd away [on | off]: whether Away and back are said in chat (switched without an argument).
+local function awayCommand(arg)
+  if type(GoldDiggerDB) ~= "table" then return end
+  local on
+  if arg == "on" then on = true elseif arg == "off" then on = false else on = not App.AwayChat() end
+  GoldDiggerDB.awayChat = on
+  App.Print(on and "Away chat on: going Away and coming back is said here while a Session runs."
+    or "Away chat off: the Session still stands while you are Away, without a line in chat.")
+end
+
+local COMMANDS = { away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
-  local cmd = (msg or ""):lower():match("^%s*(%S*)")
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
-  elseif COMMANDS[cmd] then COMMANDS[cmd]()
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
+  elseif COMMANDS[cmd] then COMMANDS[cmd]((cmd == "auto" or cmd == "away") and arg or nil)
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
 end

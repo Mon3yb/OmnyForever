@@ -30,15 +30,16 @@ local function ownAmount(text, own)
   table.sort(formats, function(a, b) return #a > #b end)
   for _, format in ipairs(formats) do
     local amount = text:match("^" .. pattern(format, "(.+)") .. "$")
-    if amount then return amount end
+    if amount then return amount, format end
   end
 end
 
 -- The copper of the player's own looted money in `text`; nil when the
--- message is not about the player's own money or names no coins.
+-- message is not about the player's own money or names no coins. Second
+-- result: the own text it was read with (strings.own's entry).
 function MoneyText.Copper(text, strings)
   if type(text) ~= "string" or type(strings) ~= "table" then return nil end
-  local amount = ownAmount(text, strings.own)
+  local amount, format = ownAmount(text, strings.own)
   if not amount then return nil end
   local total, found = 0, false
   for coin, worth in pairs(COPPER_PER) do
@@ -48,5 +49,5 @@ function MoneyText.Copper(text, strings)
       total, found = total + tonumber((digits:gsub("%D", ""))) * worth, true
     end
   end
-  if found then return total end
+  if found then return total, format end
 end

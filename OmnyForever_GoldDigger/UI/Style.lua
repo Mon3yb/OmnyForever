@@ -11,6 +11,7 @@ local Style = OmnyForever.NewStyle({
   vendor = { 0.78, 0.78, 0.812 },
   auction = { 0.549, 0.827, 0.961 },
   onAccent = { 0.067, 0.086, 0.039 }, -- dark text on an accent-filled button (#11160A)
+  away = { 1, 0.596, 0.2 }, -- a Session whose character is flagged Away (#FF9833)
 })
 ns.Style = Style
 local C = Style.COLOR

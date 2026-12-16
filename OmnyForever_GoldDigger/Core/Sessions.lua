@@ -57,6 +57,35 @@ local function mendRecent(s)
   if type(s.recentAt) ~= "number" then s.recentAt = nil end
 end
 
+-- Keeps of a stored Session's Places and Sources the entries that are
+-- such; a Session stored before 0.14.0 gets empty lists, before 0.12.0 Away time 0. A broken current
+-- Place, Away time or clock mark is dropped.
+local function mendPlaces(s)
+  local places = {}
+  for _, e in ipairs(type(s.places) == "table" and s.places or {}) do
+    if type(e) == "table" and type(e.seconds) == "number" and (type(e.mapID) == "number" or type(e.zone) == "string") then
+      places[#places + 1] = e
+    end
+  end
+  s.places = places
+  if type(s.place) ~= "table" then s.place = nil end
+  if type(s.placeAt) ~= "number" or not s.place then s.placeAt = nil end
+  if type(s.awayAt) ~= "number" then s.awayAt = nil end
+  if s.auto ~= true then s.auto = nil end
+  if type(s.away) ~= "number" then s.away = 0 end
+  if type(s.idleFrom) ~= "number" then s.idleFrom = nil end
+  if type(s.pausedAt) ~= "number" then s.pausedAt = nil end
+  if type(s.mark) ~= "table" or type(s.mark.at) ~= "number" then s.mark = nil end
+  local sources = {}
+  for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
+    if type(e) == "table" and type(e.kind) == "string" and type(e.items) == "table" and type(e.money) == "number"
+      and type(e.looted) == "number" then
+      sources[#sources + 1] = e
+    end
+  end
+  s.sources = sources
+end
+
 -- The Sessions kept in `db` (GoldDiggerDB); what is missing or broken there
 -- is made new, a stored value that is no Session is dropped.
 function Sessions.Open(db)
@@ -66,6 +95,7 @@ function Sessions.Open(db)
     if isSession(s) then
       mendItems(s)
       mendRecent(s)
+      mendPlaces(s)
     else
       db.current[character] = nil
     end
@@ -74,6 +104,7 @@ function Sessions.Open(db)
   for _, s in ipairs(type(db.saved) == "table" and db.saved or {}) do
     if isSession(s) then
       mendItems(s)
+      mendPlaces(s)
       saved[#saved + 1] = s
     end
   end
@@ -86,10 +117,11 @@ function Sessions:Current(character)
   return self.db.current[character]
 end
 
--- Starts the character's Session in `zone`; nil when it already has one.
-function Sessions:Start(character, zone, now)
+-- Starts the character's Session in `zone`, at `place` ({ mapID, zone,
+-- subzone }, may be nil; `auto`: by Auto-start); nil when it already has one.
+function Sessions:Start(character, zone, now, place, auto)
   if self:Current(character) then return nil end
-  local s = Session.Start(now, { character = character, zone = zone })
+  local s = Session.Start(now, { character = character, zone = zone, place = place, auto = auto })
   self.db.current[character] = s
   return s
 end
@@ -113,6 +145,29 @@ end
 function Sessions:AddItem(character, item, prices, now)
   local s = self:Current(character)
   return s ~= nil and Session.AddItem(s, item, prices, now)
+end
+
+-- Whether the character's Session moved to the Place / went Away / came
+-- back / credited the loot to its Source (Session.Move, Away, Back, Credit).
+function Sessions:Move(character, place, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Move(s, place, now)
+end
+
+function Sessions:Away(character, now, since)
+  local s = self:Current(character)
+  if not s then return false, 0 end
+  return Session.Away(s, now, since)
+end
+
+function Sessions:Back(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Back(s, now)
+end
+
+function Sessions:Credit(character, from, group, what, place)
+  local s = self:Current(character)
+  return s ~= nil and Session.Credit(s, from, group, what, place)
 end
 
 -- Calls fn with every Session of the account, current and saved.
@@ -175,8 +230,41 @@ function Sessions:Leave(character, now)
   if s then Session.Leave(s, now) end
 end
 
+-- After a logout: every character's Auto-start Session still running is
+-- stopped and saved, ending at its last loot (Session.IdleSince), instead
+-- of waiting paused (dropped when too short, Sessions:StopAuto). Returns
+-- the Sessions saved and those dropped.
+function Sessions:SaveAuto()
+  local done = {}
+  for character, s in pairs(self.db.current) do
+    if s.auto and s.state == "running" then done[#done + 1] = { character = character, session = s } end
+  end
+  table.sort(done, function(a, b) return tostring(a.character) < tostring(b.character) end)
+  local saved, dropped = {}, {}
+  for _, d in ipairs(done) do
+    local s, kept = self:StopAuto(d.character)
+    if kept then saved[#saved + 1] = s else dropped[#dropped + 1] = s end
+  end
+  return saved, dropped
+end
+
+-- Stops the character's Auto-start Session at its last loot
+-- (Session.StopAtLastHaul) and saves it, or drops it when it ran less than
+-- Session.AUTO_MIN_TIME up to then. Returns the Session (nil when it has
+-- none) and whether it was saved.
+function Sessions:StopAuto(character)
+  local s = self:Current(character)
+  if not s then return nil end
+  Session.StopAtLastHaul(s)
+  self.db.current[character] = nil
+  if Session.RunningTime(s) < Session.AUTO_MIN_TIME then return s, false end
+  self.db.saved[#self.db.saved + 1] = s
+  return s, true
+end
+
 -- `character` is back. After a logout no Session of the account can still
 -- be running, whichever character logs in: each is paused as of its leaving.
+
 function Sessions:Return(character, afterLogout)
   if afterLogout then
     for _, s in pairs(self.db.current) do Session.Return(s, true) end
