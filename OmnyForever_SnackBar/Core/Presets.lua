@@ -2,7 +2,8 @@
 -- in the tab (Presets) to start a new Setup. Optional: nothing is set up by
 -- default. Item IDs only, the first choice of each row of the "best
 -- consumables" table of Icy Veins' WoW Forever consumables guide for the spec
--- (read Dec 2026); "dungeon" is that guide's cheap list where it has one.
+-- (read Dec 2026); "dungeon" is that guide's cheap list where it has one,
+-- else SnackBar's own cheap picks (OWN_DUNGEON below).
 -- The guides change: the lists are a start to trim, not a rule.
 local _, ns = ...
 
@@ -309,6 +310,58 @@ Presets.LIST = {
     SAPPER,
   } },
 }
+
+-- Dungeon lists for the specs whose guide has no cheap list: SnackBar's own
+-- picks, by one rule modelled on the guides' cheap lists (no flasks, Juju,
+-- Blasted Lands buffs, runes, explosives; the cheaper elixir and potion; the
+-- same food, weapon buff, ammo and poison). Shown like the guides' lists.
+local GREATER_MANA, MAJOR_HEAL, LESSER_MAGEBLOOD, ARCANE = 6149, 13446, 250340, 9155
+local OWN_DUNGEON = {
+  WARRIOR = {
+    Arms = { 13442, MAJOR_HEAL, 9206, 9187, 12404, 13928 },
+    Fury = { 13442, MAJOR_HEAL, 9206, 9187, 12404, 13928 },
+    Protection = { MAJOR_HEAL, 8951, 250334, 9206, 12404, 250068 },
+  },
+  PALADIN = {
+    Holy = { GREATER_MANA, LESSER_MAGEBLOOD, 20747, 249870 },
+    Protection = { GREATER_MANA, MAJOR_HEAL, 8951, 250334, 20750, 13935 },
+    Retribution = { GREATER_MANA, 9206, 9187, 3824, 13928 },
+  },
+  ROGUE = {
+    Assassination = { 8928, MAJOR_HEAL, 9187, 7676, 12404, 250072 },
+    Combat = { 8928, MAJOR_HEAL, 9187, 7676, 12404, 250072 },
+    Subtlety = { 8928, MAJOR_HEAL, 9187, 7676, 12404, 250072 },
+  },
+  PRIEST = {
+    Discipline = { GREATER_MANA, LESSER_MAGEBLOOD, 20747, 250075 },
+    Holy = { GREATER_MANA, LESSER_MAGEBLOOD, 20747, 250075 },
+    Shadow = { GREATER_MANA, 9264, ARCANE, LESSER_MAGEBLOOD, 20750, 13935 },
+  },
+  SHAMAN = {
+    Elemental = { GREATER_MANA, ARCANE, LESSER_MAGEBLOOD, 20750, 13935 },
+    Restoration = { GREATER_MANA, LESSER_MAGEBLOOD, 20747, 249870 },
+  },
+  MAGE = {
+    Arcane = { GREATER_MANA, LESSER_MAGEBLOOD, ARCANE, 20750, 13935 },
+    Fire = { GREATER_MANA, LESSER_MAGEBLOOD, ARCANE, 6373, 20750, 13935 },
+    Frost = { GREATER_MANA, 17708, ARCANE, 20750, 13933, 8008 },
+  },
+  WARLOCK = {
+    Affliction = { MAJOR_HEAL, 9264, ARCANE, 20750, 13935 },
+    Demonology = { MAJOR_HEAL, 9264, ARCANE, 20750, 13935 },
+    Destruction = { MAJOR_HEAL, 9264, ARCANE, 20750, 13935 },
+  },
+  DRUID = {
+    Balance = { GREATER_MANA, ARCANE, LESSER_MAGEBLOOD, 20750, 13935 },
+    ["Feral DPS"] = { MAJOR_HEAL, 9187, 9206, 7676, 12404, 250072 },
+    ["Feral Tank"] = { MAJOR_HEAL, 8951, 250334, 9187, 12404, 250070 },
+    Restoration = { GREATER_MANA, LESSER_MAGEBLOOD, 20747, 249870 },
+  },
+}
+for _, p in ipairs(Presets.LIST) do
+  local own = OWN_DUNGEON[p.class] and OWN_DUNGEON[p.class][p.spec]
+  if own and not p.dungeon then p.dungeon = own end
+end
 
 Presets.CLASS_NAMES = {
   WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",

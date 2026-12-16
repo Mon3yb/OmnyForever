@@ -35,7 +35,7 @@ H.test("finding a Preset and its lists", function()
   local ids, title = Presets.Items(p, "dungeon")
   H.eq({ #ids, title }, { 5, "Enhancement Dungeon" })
   H.eq(select(2, Presets.Items(p, "raid")), "Enhancement Raid")
-  H.eq(Presets.Items(Presets.Find("mage", "frost"), "dungeon"), nil)
+  H.eq(#Presets.Items(Presets.Find("mage", "frost"), "dungeon"), 6)
 end)
 
 H.test("a Setup from a Preset: on top, unique name, Default's Layout, no Conditions", function()
@@ -49,4 +49,10 @@ H.test("a Setup from a Preset: on top, unique name, Default's Layout, no Conditi
   H.eq({ s.name, #s.snacks, s.layout, next(s.conditions) }, { "Enhancement Raid", 12, "stacked", nil })
   store:NewSetupWith("Omny", title, { 1, 1, 2 })
   H.eq({ store:Setups("Omny")[1].name, #store:Setups("Omny")[1].snacks }, { "Enhancement Raid 2", 2 })
+end)
+
+H.test("every Preset has a Raid and a Dungeon list", function()
+  for _, p in ipairs(Presets.LIST) do
+    H.eq(#p.raid > 0 and p.dungeon ~= nil and #p.dungeon > 0, true, p.class .. " " .. p.spec)
+  end
 end)
