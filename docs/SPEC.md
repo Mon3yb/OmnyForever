@@ -54,7 +54,7 @@ The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`.
 | Call | What it does |
 |---|---|
 | `OmnyForever.Printer(name, hex)` | Returns a Module's chat print (`"<name>: text"`, name in `hex`). |
-| `OmnyForever.Style`, `OmnyForever.NewStyle(overrides)` | Shared flat dark UI blocks (`Fill`, `Border`, `Text`, `Button`, `Switch`, `Check`, `Icon`, `Coins`, …) in the Omny accent or a Module's. |
+| `OmnyForever.Style`, `OmnyForever.NewStyle(overrides)` | Shared flat dark UI blocks (`Fill`, `Border`, `Text`, `Button`, `Switch`, `Check`, `Icon`, `Coins`, `ScrollBar` (a thin track with a thumb: `bar:SetView(first, visible, total)`), …) in the Omny accent or a Module's; `OmnyForever.ScrollThumb` is its pure math. |
 | `OmnyForever.RegisterModule{ key, name, accent, tab?, tooltip? }` | Called once by a Loaded Module at load. `key` = folder name without `OmnyForever_`; `accent` = `{ r, g, b }`. `tab(page)` builds the Module Tab into an empty frame below the tab row, once, the first time the tab is shown (no `tab` = no Module Tab). `tooltip(GameTooltip)` adds the Module's lines to the Minimap Button tooltip; the Core writes the heading (the Module's name in its accent). A key registered twice or a missing key/name/accent is an error. |
 | `OmnyForever.Modules()` | The registered Modules in registration order (a copy). |
 | `OmnyForever.PAGE_W`, `OmnyForever.PAGE_H` | The size of a Module Tab's page: 838×489 (the 840×560 Hub minus its 1 px border, the 40 px title bar and the 30 px tab row). Module Tabs read it instead of hard-coding a size. |

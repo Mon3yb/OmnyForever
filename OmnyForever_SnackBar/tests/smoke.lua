@@ -518,6 +518,17 @@ check(visibleText("Tough Hunk of Bread"), "its name shows once the client has lo
 click(buttons("Common")[1])
 check(bagIcon(13452) and bagIcon(FLASK) and bagIcon(13444) == nil,
   "Common offers well-known consumables, without those already tracked")
+do
+  local grid
+  for _, w in ipairs(widgets) do if rawget(w, "scrollBar") then grid = w end end
+  local bar = grid and grid.scrollBar
+  check(bar and bar:IsVisible() and bar.thumb.sizeH > 0 and bar.thumb.sizeH < bar.sizeH,
+    "the Common list, longer than the grid, shows a scroll bar")
+  grid.scripts.OnMouseWheel(grid, -1)
+  local y = bar.thumb.point[#bar.thumb.point] -- SetPoint("TOPLEFT", 0, -offset)
+  check(y < 0, "the mouse wheel moves its thumb down")
+  grid.scripts.OnMouseWheel(grid, 1)
+end
 click(bagIcon(13452))
 local n = #snacks()
 check(snacks()[n] == 13452 and visibleText("none in bags, no Buff"), "a Snack you do not own is added and shows 0")

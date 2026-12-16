@@ -37,7 +37,7 @@ local BAG_ROWS = math.max(1, math.floor((PAGE_H - BAGS_TOP - 60) / (BAG_ICON + B
 local page
 local controls = {} -- refresh functions of the settings
 local rows, bagButtons = {}, {}
-local emptyText, bagsEmpty, bagsMore
+local emptyText, bagsEmpty, bagsMore, bagsBar
 local selected -- the index of the Setup the tab shows (nil: the one on the Bar)
 
 -- Whether the tab is on screen (the Hub open on it).
@@ -293,6 +293,7 @@ local function showBags()
   bagsEmpty:SetShown(#list == 0)
   local below = #list - offset - cells
   bagsMore:SetText(below > 0 and ("and " .. below .. " more: scroll with the mouse wheel") or "")
+  bagsBar:SetView(offset / BAG_COLS, BAG_ROWS, math.ceil(#list / BAG_COLS))
   for key, b in pairs(sourceButtons) do
     local color = key == source and C.accent or C.dim
     b.label:SetTextColor(color[1], color[2], color[3])
@@ -325,6 +326,10 @@ local function createBags()
     offset = offset - delta * BAG_COLS
     showBags()
   end)
+  -- In the page's right margin, beside the icons.
+  bagsBar = Style.ScrollBar(page, 3, BAG_ROWS * (BAG_ICON + BAG_GAP) - BAG_GAP)
+  bagsBar:SetPoint("TOPLEFT", page, "TOPLEFT", RIGHT_X + RIGHT_W + 5, -BAGS_TOP - 4)
+  grid.scrollBar = bagsBar
   for i = 1, BAG_COLS * BAG_ROWS do
     local col, line = (i - 1) % BAG_COLS, math.floor((i - 1) / BAG_COLS)
     local b = CreateFrame("Button", nil, grid)
