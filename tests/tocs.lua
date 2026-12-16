@@ -31,6 +31,9 @@ local EXPECTED = {
   OmnyForever_LockedOut = {
     Title = "Omny Forever |cfff25f5c[LockedOut]|r", Dependencies = "OmnyForever", SavedVariables = "LockedOutDB",
   },
+  OmnyForever_SnackBar = {
+    Title = "Omny Forever |cff2ec4b6[SnackBar]|r", Dependencies = "OmnyForever", SavedVariables = "SnackBarDB",
+  },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",
   },

@@ -338,6 +338,34 @@ local area = pageBuilt.area
 check(area.w == 598 and area.h == 333 and area.points[1][1] == "CENTER" and area:IsShown(),
   "PageArea gives a Module Tab a 598x333 frame centred on its page")
 
+-- Ten Modules: the Overview scrolls ----------------------------------------------
+
+resetClient()
+local many = { core() }
+for i = 1, 10 do
+  local m = string.format("M%02d", i)
+  many[#many + 1] = { name = "OmnyForever_" .. m, title = "Omny Forever [" .. m .. "]", notes = "Module " .. i .. ".",
+    loaded = true, enabled = true, deps = { "OmnyForever" } }
+end
+serveAddOns(many)
+H.loadAddOn()
+login()
+slash("")
+rows = overviewRows()
+check(#rows == 7 and rows[1].label.text == "M01", "ten Modules: the Overview shows the first seven rows, all on the page")
+local wheel
+for _, f in ipairs(frames) do if f.scripts.OnMouseWheel and rawget(f, "scrollBar") then wheel = f end end
+check(wheel and wheel.scrollBar.shown and wheel.scrollBar.thumb.h and wheel.scrollBar.thumb.h < wheel.scrollBar.h,
+  "and a scroll bar whose thumb shows the part on screen")
+wheel.scripts.OnMouseWheel(wheel, -1)
+wheel.scripts.OnMouseWheel(wheel, -1)
+wheel.scripts.OnMouseWheel(wheel, -1)
+wheel.scripts.OnMouseWheel(wheel, -1)
+local labels = {}
+for _, r in ipairs(overviewRows()) do labels[#labels + 1] = r.label.text end
+check(#labels == 7 and has(labels, "M10") and not has(labels, "M03") and has(labels, "M04"),
+  "the mouse wheel scrolls to the last rows, and stops there")
+
 -- An older client: GetAddOnEnableState takes (character, name) ----------------
 
 resetClient()

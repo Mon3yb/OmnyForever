@@ -11,6 +11,7 @@ local C = Style.COLOR
 
 local WIDTH, HEIGHT = 840, 560
 local TITLE_H, TABS_H = 40, 30
+local TAB_EDGE, TAB_GAP = 10, 2 -- the tab row's margin at either end, the space between two tabs
 
 -- The page a Module Tab gets (838 x 489): the Hub minus its 1px border, its
 -- title bar and its tab row. Module Tabs lay out from these values (since
@@ -97,8 +98,8 @@ local function addTab(row, body, tab)
   b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
   b.label:SetPoint("CENTER", 0, 1)
   b.label:SetText(tab.label)
-  b:SetSize(math.max(84, (b.label:GetStringWidth() or 0) + 28), TABS_H)
-  if prev then b:SetPoint("LEFT", prev.button, "RIGHT", 2, 0) else b:SetPoint("LEFT", 10, 0) end
+  b:SetHeight(TABS_H) -- its width: layoutTabs, once all tabs are there
+  if prev then b:SetPoint("LEFT", prev.button, "RIGHT", TAB_GAP, 0) else b:SetPoint("LEFT", TAB_EDGE, 0) end
   Style.Highlight(b, 0.08)
   local accent = tab.accent or C.accent
   b.bar = Style.Rect(b, accent, "OVERLAY")
@@ -112,6 +113,15 @@ local function addTab(row, body, tab)
   tab.page:SetAllPoints()
   tab.page:Hide()
   tabs[#tabs + 1] = tab
+end
+
+-- The tab widths (Logic/Tabs.lua): roomy while they fit, narrower when many
+-- Modules would make the row wider than the Hub.
+local function layoutTabs()
+  local labels = {}
+  for i, tab in ipairs(tabs) do labels[i] = tab.button.label:GetStringWidth() or 0 end
+  local widths = ns.Tabs.Widths(labels, WIDTH - 2 - 2 * TAB_EDGE, TAB_GAP)
+  for i, tab in ipairs(tabs) do tab.button:SetWidth(widths[i]) end
 end
 
 local function createWindow()
@@ -153,6 +163,7 @@ local function createWindow()
   for _, m in ipairs(Core.Modules()) do
     if m.tab then addTab(row, body, { key = m.key, label = m.name, accent = m.accent, build = m.tab }) end
   end
+  layoutTabs()
 end
 
 -- A w x h frame centred on a Module Tab's page, for a Module Tab laid out for

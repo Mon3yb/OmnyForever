@@ -14,6 +14,7 @@
 Core.lua
 Logic\Status.lua
 Logic\Position.lua
+Logic\Tabs.lua
 Adapter\AddOns.lua
 UI\Style.lua
 UI\Hub.lua

@@ -1,6 +1,7 @@
 -- Omny Forever: the Overview, the Hub's first tab. One row per installed
 -- Module of the group, as it is since the last reload (Logic/Status.lua):
--- tick, name in its accent, TOC Notes, status. A click on a tick asks first
+-- tick, name in its accent, TOC Notes, status. More rows than fit on the
+-- page scroll with the mouse wheel (a scroll bar shows where). A click on a tick asks first
 -- ("Disable BetaCarrot and reload?"), then switches the Module for all
 -- characters and reloads at once (WoW Forever keeps no per-character state
 -- and shows no change before the reload).
@@ -18,8 +19,20 @@ local ROW_H, TOP = 58, 44
 local LABEL = { loaded = "Loaded", disabled = "Disabled", unavailable = "Unavailable" }
 local COLOR = { loaded = { 0.45, 0.85, 0.45 }, disabled = C.dim, unavailable = { 1, 0.42, 0.42 } }
 
-local page, empty, confirmPopup
+local page, empty, confirmPopup, scrollBar
 local rowWidgets = {}
+local first = 0 -- the first row on screen (0-based): the list scrolls by the mouse wheel
+local shownRows -- how many rows fit on the page
+
+local function visibleRows()
+  shownRows = shownRows or math.max(1, math.floor((Core.PAGE_H - TOP - 4) / ROW_H))
+  return shownRows
+end
+
+local function onWheel(_, delta)
+  first = first - delta
+  Overview.Refresh()
+end
 
 -- The confirmPopup popup over the Overview: a dim layer that swallows clicks and
 -- a small box with the question and two buttons.
@@ -84,6 +97,8 @@ local function rowWidget(i)
   r.notes:SetHeight(24) -- two lines
   local line = Style.Rect(r, C.line, "BORDER")
   line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
+  r:EnableMouseWheel(true)
+  r:SetScript("OnMouseWheel", onWheel)
   rowWidgets[i] = r
   return r
 end
@@ -104,6 +119,11 @@ function Overview.Build(parent)
   empty = Style.Text(page, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOP", 0, -TOP - 24)
   empty:SetText("No Omny Forever Modules installed.")
+  scrollBar = Style.ScrollBar(page, 3, visibleRows() * ROW_H)
+  scrollBar:SetPoint("TOPRIGHT", -7, -TOP)
+  page.scrollBar = scrollBar
+  page:EnableMouseWheel(true)
+  page:SetScript("OnMouseWheel", onWheel)
   createConfirmPopup()
 end
 
@@ -113,8 +133,11 @@ function Overview.Refresh()
   if not page then return end
   confirmPopup:Hide()
   local rows = ns.Status.Overview(ns.AddOns.Installed(), Core.Modules())
-  for i, row in ipairs(rows) do
-    local r = rowWidget(i)
+  local fit = visibleRows()
+  first = math.max(0, math.min(first, #rows - fit))
+  local shown = math.min(fit, #rows - first)
+  for i = 1, shown do
+    local row, r = rows[first + i], rowWidget(i)
     r.name, r.labelText = row.name, row.label
     r.tick:SetTicked(row.ticked)
     local accent = row.accent or C.text
@@ -127,6 +150,7 @@ function Overview.Refresh()
     r.detail:SetText(row.detail or "")
     r:Show()
   end
-  for i = #rows + 1, #rowWidgets do rowWidgets[i]:Hide() end
+  for i = shown + 1, #rowWidgets do rowWidgets[i]:Hide() end
   empty:SetShown(#rows == 0)
+  scrollBar:SetView(first, fit, #rows)
 end

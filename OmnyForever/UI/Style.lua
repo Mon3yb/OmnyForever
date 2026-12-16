@@ -27,6 +27,18 @@ local QUALITY = {
 
 local COIN = { g = "|cffffd100", s = "|cffc7c7cf", c = "|cffeda55f" }
 
+-- Where a scroll bar's thumb sits (pure): a list of `total` lines showing
+-- `visible` of them from line `first` (0-based), on a bar `length` long.
+-- Returns the thumb's offset from the top and its length (at least minLen,
+-- default 12), or nil when everything fits (no bar).
+function Core.ScrollThumb(first, visible, total, length, minLen)
+  if total <= visible then return nil end
+  local size = math.max(minLen or 12, math.floor(length * visible / total + 0.5))
+  local range = total - visible
+  first = math.max(0, math.min(first, range))
+  return math.floor((length - size) * first / range + 0.5), size
+end
+
 -- A Style: COLOR = BASE with `overrides` (a Module's accent, extra colours)
 -- on top, and the building blocks drawn in those colours.
 function Core.NewStyle(overrides)
@@ -158,6 +170,29 @@ function Core.NewStyle(overrides)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     holder.icon = icon
     return holder
+  end
+
+  -- A thin scroll bar: a track with a thumb in the accent showing which part
+  -- of a list is on screen (Core.ScrollThumb). width x length; place it with
+  -- SetPoint. bar:SetView(first, visible, total) moves the thumb and hides
+  -- the bar when everything fits. It only shows: the list scrolls by the
+  -- mouse wheel.
+  function Style.ScrollBar(parent, width, length)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetSize(width, length)
+    Style.Fill(bar, C.line)
+    local thumb = Style.Rect(bar, C.accent, "ARTWORK")
+    bar.thumb = thumb
+    function bar.SetView(self, first, visible, total)
+      local offset, size = Core.ScrollThumb(first, visible, total, length)
+      if not offset then self:Hide() return end
+      thumb:ClearAllPoints()
+      thumb:SetPoint("TOPLEFT", 0, -offset)
+      thumb:SetSize(width, size)
+      self:Show()
+    end
+    bar:Hide()
+    return bar
   end
 
   -- Money text with the g / s / c letters in coin colours ("1g 20s" ->

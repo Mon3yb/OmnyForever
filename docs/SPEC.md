@@ -19,6 +19,7 @@ OmnyForever/                    repo root (GLOSSARY.md, GLOSSARY-MAP.md, docs/, 
   OmnyForever_LockedOut/        Module (own GLOSSARY.md, tests/), added 2026-12-09
   OmnyForever_GoldDigger/       Module (own GLOSSARY.md, docs/, tests/), added 2026-12-09
   OmnyForever_DustBuster/       Module (own GLOSSARY.md, tests/), added 2026-12-10
+  OmnyForever_SnackBar/         Module (own GLOSSARY.md, tests/), added 2026-12-16
 ```
 
 `install.ps1` (root) copies the Core and every Module folder (without tests, docs, .git) into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` and **deletes the old `BetaCarrot` and `UwUnravelator` folders** there (printing that it did), so nothing runs twice. One command (`test.ps1`) runs the TOC check and the tests of the Core and all Modules (LuaJIT from the PATH, or `-LuaJIT <path>`).
@@ -37,6 +38,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever_GoldDigger` | `Omny Forever [GoldDigger]` (lime `#B8E04A`) | `OmnyForever` (optional: `Auctionator`) | `GoldDiggerDB` (per account: the current Session per character, the saved Sessions, the Session window's position, the Ledger) |
 | `OmnyForever_DustBuster` | `Omny Forever [DustBuster]` (violet `#A335EE`) | `OmnyForever` (optional: `Auctionator`) | `DustBusterDB` (per account: the Enchanters, the Disenchants, the settings) |
 | `OmnyForever_LockedOut` | `Omny Forever [LockedOut]` (coral red `#F25F5C`) | `OmnyForever` | `LockedOutDB` (per account: the Entries of every character) |
+| `OmnyForever_SnackBar` | `Omny Forever [SnackBar]` (teal `#2EC4B6`) | `OmnyForever` | `SnackBarDB` (per account: each character's Snacks, the Learned Buffs, the Bar's settings and position) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -52,7 +54,7 @@ The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`.
 | Call | What it does |
 |---|---|
 | `OmnyForever.Printer(name, hex)` | Returns a Module's chat print (`"<name>: text"`, name in `hex`). |
-| `OmnyForever.Style`, `OmnyForever.NewStyle(overrides)` | Shared flat dark UI blocks (`Fill`, `Border`, `Text`, `Button`, `Switch`, `Check`, `Icon`, `Coins`, …) in the Omny accent or a Module's. |
+| `OmnyForever.Style`, `OmnyForever.NewStyle(overrides)` | Shared flat dark UI blocks (`Fill`, `Border`, `Text`, `Button`, `Switch`, `Check`, `Icon`, `Coins`, `ScrollBar` (a thin track with a thumb: `bar:SetView(first, visible, total)`), …) in the Omny accent or a Module's; `OmnyForever.ScrollThumb` is its pure math. |
 | `OmnyForever.RegisterModule{ key, name, accent, tab?, tooltip? }` | Called once by a Loaded Module at load. `key` = folder name without `OmnyForever_`; `accent` = `{ r, g, b }`. `tab(page)` builds the Module Tab into an empty frame below the tab row, once, the first time the tab is shown (no `tab` = no Module Tab). `tooltip(GameTooltip)` adds the Module's lines to the Minimap Button tooltip; the Core writes the heading (the Module's name in its accent). A key registered twice or a missing key/name/accent is an error. |
 | `OmnyForever.Modules()` | The registered Modules in registration order (a copy). |
 | `OmnyForever.PAGE_W`, `OmnyForever.PAGE_H` | The size of a Module Tab's page: 838×489 (the 840×560 Hub minus its 1 px border, the 40 px title bar and the 30 px tab row). Module Tabs read it instead of hard-coding a size. |
@@ -117,3 +119,9 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 - For every **Disenchantable Item** (green, blue, epic armor and weapons) the **Verdict**: Disenchant, Vendor or Auction (Unknown without the prices that matter), from the **Default Table** (the Classic table by item level, which WoW Forever matches where checked) and Auctionator's prices minus the 5 % cut. Shown in the item tooltip and as a **Badge** in the bags (EllesmereUIBags through its overlay API). A bound item on a character who cannot disenchant it gets the Vendor Verdict (an Enchanter whose skill is too low sees its Disenchant Value and the skill needed); the account's **Enchanters** are remembered. Every **Disenchant** is logged with its **Gain** (Session / today / total), and **Own Rates** per **Bucket** replace the Default Table after the Sample Size.
 - Violet accent `#A335EE`; `/dust` opens the Hub on its tab, `/dust debug`, `/dust <item link>`; a Minimap Button tooltip line with today's Gain.
 - Details: [spec](../.scratch/dustbuster/spec.md); terms: [DustBuster GLOSSARY](../OmnyForever_DustBuster/GLOSSARY.md).
+
+### SnackBar (new, 2026-12-16)
+
+- Shows the consumables the player picked (**Snacks**, per character, at most 12) on the **Bar**: each with its count in the bags and the time left of its **Buff**. Two **Layouts**: **One Bar** (count and time on each icon) and **Stacked** (the Count Bar with the Timer Bar on top of it, one timer per Snack lined up with its icon); either horizontal or vertical. Several **Setups** per character, each shown by Conditions (instance type, group, resting, equipment set, place; as BetaCarrot's Situations), with a Default Setup and Pin. Settings in the Module Tab: icon size, spacing, scale, Low count, Running out, Show the Bar, Lock position, Background, Click to use (secure item buttons), Hide empty; per account.
+- Teal accent `#2EC4B6`; `/snack` opens the Hub on its tab. The Minimap Button tooltip lists each Snack with its count and Buff.
+- Details: [spec](../.scratch/snackbar/spec.md); terms: [SnackBar GLOSSARY](../OmnyForever_SnackBar/GLOSSARY.md).

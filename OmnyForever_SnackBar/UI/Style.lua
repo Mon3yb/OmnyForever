@@ -1,0 +1,11 @@
+-- SnackBar: the Omny Forever Core's flat dark Style in SnackBar's teal
+-- (#2EC4B6, the colour of its TOC Title bracket), with the colours of a Buff
+-- that runs out soon and of a Snack that is running low.
+local _, ns = ...
+
+ns.Style = OmnyForever.NewStyle({
+  accent = { 0.180, 0.769, 0.714 },
+  warn = { 1.000, 0.616, 0.220 }, -- a Buff in its last minutes, a low count
+  empty = { 0.902, 0.298, 0.298 }, -- no Snack left in the bags
+  ask = { 0.400, 0.650, 1.000 }, -- a class in the group can give the Buff instead
+})
