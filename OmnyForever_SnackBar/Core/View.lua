@@ -11,8 +11,9 @@ ns.View = View
 -- the Tracker's Timer or nil, settings = the store's Settings.
 -- Returns { itemID, name, icon, count, countText, stock ("empty", "low",
 -- "ok"), active, permanent, timeText, fraction (time left of the full time,
--- 0..1), expiring, estimated }.
-function View.Cell(item, count, timer, settings)
+-- 0..1), expiring, estimated, eating }. eatLeft = seconds still to eat for
+-- the Buff (Tracker:EatLeft) or nil: while set, the cell counts it down.
+function View.Cell(item, count, timer, settings, eatLeft)
   count = math.max(0, math.floor(tonumber(count) or 0))
   local cell = {
     itemID = item.itemID, name = item.name, icon = item.icon,
@@ -20,7 +21,12 @@ function View.Cell(item, count, timer, settings)
     stock = count == 0 and "empty" or ((settings.lowCount > 0 and count <= settings.lowCount) and "low" or "ok"),
     active = timer ~= nil, permanent = false, timeText = "", fraction = 0, expiring = false, estimated = false,
   }
-  if timer and timer.permanent then
+  if eatLeft then
+    -- Eating: how long still to eat for the Buff, counting down.
+    cell.active, cell.eating = true, true
+    cell.timeText = "eat " .. math.ceil(eatLeft)
+    cell.fraction = math.max(0, math.min(1, eatLeft / ns.Buffs.EAT))
+  elseif timer and timer.permanent then
     cell.permanent, cell.fraction, cell.timeText = true, 1, "on"
   elseif timer then
     cell.timeText = (timer.estimated and "~" or "") .. Format.Time(timer.remaining)
@@ -47,7 +53,8 @@ end
 function View.Line(cell, timer)
   local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
   local buff = "no Buff"
-  if timer and timer.permanent then buff = "Buff on"
+  if cell.eating then buff = cell.timeText .. " s more for the Buff"
+  elseif timer and timer.permanent then buff = "Buff on"
   elseif timer then buff = (timer.estimated and "about " or "") .. Format.LongTime(timer.remaining) .. " left" end
   return stock .. ", " .. buff
 end

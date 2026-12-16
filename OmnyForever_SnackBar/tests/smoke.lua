@@ -339,9 +339,21 @@ check(barButton(2).time.text == "14m", "after eating Well Fed's time shows")
 check(visibleText("9 in bags, 14 min left (Well Fed)"), "the tab names the Learned Buff")
 check(minimapTooltip():find("Roast Raptor: 9 in bags, 14 min left", 1, true), "the Minimap Button tooltip lists the Snacks")
 
+-- Eating again: the 10 s countdown until Well Fed -----------------------------------------------
+
+use(FOOD)
+addBuff(24800, "Food", 30)
+wait(3)
+check(barButton(2).time.text == "eat 7", "eating a food whose Buff is known counts down the seconds still to eat")
+check(minimapTooltip():find("Roast Raptor: 8 in bags, eat 7 s more for the Buff", 1, true), "the tooltip says it too")
+wait(7)
+check(barButton(2).time.text ~= "eat 0" and not barButton(2).time.text:find("^eat"), "after 10 s the countdown ends")
+dropBuff("Food")
+wait(0.5)
+
 -- Running out ------------------------------------------------------------------------------------
 
-wait(900 - 100)
+wait(789.5)
 check(barButton(2).time.text == "1:19" and barButton(2).time.color[1] > 0.9 and barButton(2).time.color[3] < 0.5,
   "a Buff with less than 2 minutes left turns orange")
 wait(80)

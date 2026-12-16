@@ -122,3 +122,25 @@ H.test("the next readable Read replaces an Estimate", function()
   t:Read({ FLASK }, {}, 200, none)
   H.eq(t:Timer(13510, 200), nil)
 end)
+
+H.test("eating a food with a Learned Buff counts down the 10 s until its Buff", function()
+  local t = Buffs.Tracker()
+  local learned = { spells = { [24799] = "Well Fed" } }
+  local function of() return learned end
+  t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130) }, 100, of)
+  H.eq(t:EatLeft(12210, 100), 10)
+  H.eq(t:EatLeft(12210, 107), 3)
+  H.eq(t:EatLeft(12210, 110), nil)
+end)
+
+H.test("no countdown when eating stops, for a food not learned yet, or for a flask", function()
+  local t = Buffs.Tracker()
+  local function of() return { spells = { [24799] = "Well Fed" } } end
+  t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130) }, 100, of)
+  t:Read({ FOOD }, {}, 104, of) -- stood up
+  H.eq(t:EatLeft(12210, 104), nil)
+  t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130) }, 100, none)
+  H.eq(t:EatLeft(12210, 100), nil)
+  t:Read({ FLASK }, { aura(2, 17626, "Flask of the Titans", 7200, 7300) }, 100, of)
+  H.eq(t:EatLeft(13510, 100), nil)
+end)

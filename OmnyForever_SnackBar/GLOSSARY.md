@@ -19,6 +19,9 @@ _Avoid_: Aura (that is any of the player's buffs), effect, timer
 **Learned Buff**:
 A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new Aura of the player within 45 seconds of using the Snack, while the Snack has no Buff longer than a minute. Kept per item for the account; "Forget" in the tab drops it, the next use learns it again.
 
+**Eating countdown**:
+While the player eats a food whose **Learned Buff** is known, the seconds still to eat until the Buff comes (10 s after starting), shown as "eat 7" instead of its time. It ends when the 10 s are up or the player stops eating.
+
 **Estimate**:
 A **Buff**'s time while the client hides the player's Auras (in combat): the full time of that Buff seen before, counted from the moment the Snack's count dropped. Shown with "~". Replaced by the real time as soon as the Auras can be read.
 _Avoid_: Guess, prediction

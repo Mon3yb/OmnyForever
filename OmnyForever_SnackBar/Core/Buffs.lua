@@ -24,13 +24,30 @@ ns.Buffs = Buffs
 Buffs.LEARN_WINDOW = 45 -- seconds after a use in which a new Aura is learned
 Buffs.SHORT = 60 -- an eating or drinking Aura is shorter; a real Buff longer
 
--- Whether aura is snack's Buff; learned = the Snack's Learned Buff or nil.
-function Buffs.Match(snack, aura, learned)
+Buffs.EAT = 10 -- seconds of eating until the food's Buff (Well Fed) comes
+
+-- How aura is snack's Buff: "learned" (a Learned Buff), "own" (the item's
+-- own spell, by ID or name), or nil when it is not; learned = the Snack's
+-- Learned Buff or nil.
+function Buffs.MatchKind(snack, aura, learned)
   local id = aura.spellId
-  if id and learned and learned.spells and learned.spells[id] then return true end
-  if id and snack.spellID and id == snack.spellID then return true end
-  if aura.name and snack.spellName and aura.name == snack.spellName then return true end
-  return false
+  if id and learned and learned.spells and learned.spells[id] then return "learned" end
+  if id and snack.spellID and id == snack.spellID then return "own" end
+  if aura.name and snack.spellName and aura.name == snack.spellName then return "own" end
+  return nil
+end
+
+-- Whether aura is snack's Buff.
+function Buffs.Match(snack, aura, learned)
+  return Buffs.MatchKind(snack, aura, learned) ~= nil
+end
+
+-- Whether a hit is the eating of a food: the item's own spell, short, on a
+-- Snack whose real Buff comes from another spell (it has a Learned Buff).
+local function isEating(kind, aura, learned)
+  local duration = tonumber(aura.duration) or 0
+  return kind == "own" and duration > 0 and duration <= Buffs.SHORT and learned ~= nil and learned.spells ~= nil
+    and next(learned.spells) ~= nil
 end
 
 -- The timer an Aura gives: { expires, duration } or { permanent = true }.
@@ -52,7 +69,7 @@ local Tracker = {}
 Tracker.__index = Tracker
 
 function Buffs.Tracker()
-  return setmetatable({ timers = {}, uses = {}, seen = nil }, Tracker)
+  return setmetatable({ timers = {}, uses = {}, seen = nil, eating = {} }, Tracker)
 end
 
 -- The Snack was used at now (its spell was cast, or its count dropped).
@@ -83,17 +100,22 @@ end
 -- (the full time of each running Buff, short ones too, to store for the
 -- Estimate; for food the later, longer Buff wins while both run).
 function Tracker:Read(snacks, auras, now, learnedOf)
-  local timers, matched, seen = {}, {}, {}
+  local timers, matched, seen, eating = {}, {}, {}, {}
   for _, aura in ipairs(auras) do
     if aura.id ~= nil then seen[aura.id] = true end
     for _, snack in ipairs(snacks) do
-      if Buffs.Match(snack, aura, learnedOf(snack.itemID)) then
+      local learned = learnedOf(snack.itemID)
+      local kind = Buffs.MatchKind(snack, aura, learned)
+      if kind then
         matched[aura] = true
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
+        if isEating(kind, aura, learned) then
+          eating[snack.itemID] = { buffAt = aura.expires - aura.duration + Buffs.EAT, ends = aura.expires }
+        end
       end
     end
   end
-  self.timers = timers
+  self.timers, self.eating = timers, eating
 
   local learned = {}
   if self.seen then -- the first read after login knows no "new" Aura
@@ -125,6 +147,16 @@ function Tracker:Estimate(itemID, now, duration)
   if type(duration) ~= "number" or duration <= 0 then return false end
   self.timers[itemID] = { expires = now + duration, duration = duration, estimated = true }
   return true
+end
+
+-- Seconds the player still has to eat the Snack for its Buff, or nil
+-- (not eating, or eaten long enough, or the eating ends before).
+function Tracker:EatLeft(itemID, now)
+  local e = self.eating[itemID]
+  if not e or now >= e.ends then return nil end
+  local left = e.buffAt - now
+  if left <= 0 then return nil end
+  return left
 end
 
 -- The Snack's timer now: { remaining, duration, estimated } or
