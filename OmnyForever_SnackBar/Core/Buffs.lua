@@ -13,8 +13,10 @@
 -- eating spell and its real Buff ("Well Fed") comes later from another
 -- spell: the Tracker learns it as the first new Aura of the player longer
 -- than SHORT that turns up within LEARN_WINDOW seconds of using the Snack,
--- while the Snack is being eaten (its own short Aura runs, for at least
--- EAT - 2 seconds) and has no Buff longer than SHORT. A potion, or food
+-- while the Snack is being eaten (its eating Aura runs) and has no Buff
+-- longer than SHORT. Its eating Aura is a short Aura of its own spell, or
+-- (Forever: "Nutritious Food" puts an Aura of another spell on you) a short
+-- Aura that began within EAT_START seconds of using it. A potion, or food
 -- eaten together with a drink, learns nothing.
 --
 -- While the client hides the player's Auras (secret values in combat) the
@@ -29,6 +31,7 @@ Buffs.LEARN_WINDOW = 45 -- seconds after a use in which a new Aura is learned
 Buffs.SHORT = 60 -- an eating or drinking Aura is shorter; a real Buff longer
 
 Buffs.EAT = 10 -- seconds of eating until the food's Buff (Well Fed) comes
+Buffs.EAT_START = 3 -- seconds between a use and the start of its eating Aura
 
 -- Whether the Aura runs longer than SHORT (or for good): a real Buff.
 local function long(aura)
@@ -79,7 +82,22 @@ local Tracker = {}
 Tracker.__index = Tracker
 
 function Buffs.Tracker()
-  return setmetatable({ timers = {}, uses = {}, seen = nil, eating = {} }, Tracker)
+  return setmetatable({ timers = {}, uses = {}, seen = nil, eating = {}, eatAura = {} }, Tracker)
+end
+
+-- Whether a short Aura that is not the Snack's by its spell is its eating
+-- (Forever food): the one seen as such before, or one that began within
+-- EAT_START of the Snack's last use. Remembered by the Aura's instance.
+function Tracker:eatingAura(snack, aura)
+  if aura.id == nil or long(aura) then return false end
+  if self.eatAura[snack.itemID] == aura.id then return true end
+  local used = self.uses[snack.itemID]
+  local start = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)
+  if used and math.abs(start - used) <= Buffs.EAT_START then
+    self.eatAura[snack.itemID] = aura.id
+    return true
+  end
+  return false
 end
 
 -- The Snack was used at now (its spell was cast, or its count dropped).
@@ -89,8 +107,7 @@ end
 
 -- The Snacks that may learn a new Aura now: used within LEARN_WINDOW, their
 -- Buff not known to be running (no timer, or only a SHORT one), and being
--- eaten for EAT - 2 seconds at least (eatingSince[itemID] = when their own
--- short Aura began). All of them when they cast the same spell (the same
+-- eaten (eatingSince[itemID] = when their eating Aura began). All of them when they cast the same spell (the same
 -- food twice), else none when more than one (food and drink: which gave it?).
 function Tracker:learnable(now, eatingSince, spellOf)
   local list = {}
@@ -101,7 +118,7 @@ function Tracker:learnable(now, eatingSince, spellOf)
       local timer = self.timers[id]
       local running = timer and (timer.permanent or timer.duration > Buffs.SHORT)
       local since = eatingSince[id]
-      if not running and since and now - since >= Buffs.EAT - 2 then list[#list + 1] = id end
+      if not running and since then list[#list + 1] = id end
     end
   end
   for i = 2, #list do
@@ -124,6 +141,7 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     for _, snack in ipairs(snacks) do
       local learned = learnedOf(snack.itemID)
       local kind = Buffs.MatchKind(snack, aura, learned)
+      if not kind and self:eatingAura(snack, aura) then kind = "own" end
       if kind then
         matched[aura] = true
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))

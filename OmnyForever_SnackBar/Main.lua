@@ -465,7 +465,10 @@ local function debugDump()
   local auras = Game.Auras()
   if auras then
     local parts = {}
-    for _, a in ipairs(auras) do parts[#parts + 1] = tostring(a.name) .. " (" .. tostring(a.spellId) .. ")" end
+    for _, a in ipairs(auras) do
+      local d = tonumber(a.duration) or 0
+      parts[#parts + 1] = tostring(a.name) .. " (" .. tostring(a.spellId) .. ", " .. (d > 0 and (math.floor(d + 0.5) .. " s") or "no end") .. ")"
+    end
     print("  buffs now = " .. (#parts > 0 and table.concat(parts, ", ") or "none"))
   end
   local missing = {}

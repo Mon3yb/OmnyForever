@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **SnackBar 0.1.1**: Forever's new food (Baked Salmon and others casting "Nutritious Food") learns its Well Fed again: its eating Aura has another spell than the item, and is now found by when it began. `/snack debug` shows how long each buff runs.
+
 ## v0.9.0-beta5
 
 New Module **SnackBar**: your consumables on one Bar, with how many you carry and how long their buffs last. The Hub makes room for it: the tabs fit again and the Overview scrolls. New and untested in game: please report what looks wrong.

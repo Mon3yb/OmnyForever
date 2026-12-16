@@ -139,11 +139,37 @@ H.test("a short Aura is no food's Buff (a proc while eating)", function()
   H.eq(t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130), aura(2, 7384, "Overpower", 5, 117) }, 112, none), {})
 end)
 
-H.test("the Buff comes only after eating a while: an Aura at once is not learned", function()
+-- Baked Salmon on Forever: the item casts "Nutritious Food" (1249516); the
+-- eating Aura on the player has another spell (and maybe another name).
+local SALMON = { itemID = 13935, spellID = 1249516, spellName = "Nutritious Food" }
+
+H.test("Forever food: a short Aura that began with the use is its eating, whatever its spell", function()
   local t = Buffs.Tracker()
-  t:Read({ FOOD }, {}, 100, none)
-  t:Used(12210, 100)
-  H.eq(t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130), aura(2, 25289, "Battle Shout", 120, 221) }, 101, none), {})
+  t:Read({ SALMON }, {}, 100, none)
+  t:Used(13935, 100.4) -- the count dropped a moment after the eating began
+  t:Read({ SALMON }, { aura(1, 1249517, "Food", 30, 130, true) }, 101, none)
+  H.eq(t:Timer(13935, 101).remaining, 29)
+  local learned = t:Read({ SALMON }, { aura(1, 1249517, "Food", 30, 130, true),
+    aura(2, 1249520, "Well Fed", 900, 1012, true) }, 112, none)
+  H.eq(learned, { { itemID = 13935, name = "Well Fed", spellId = 1249520 } })
+end)
+
+H.test("Forever food whose Well Fed comes at once is learned too", function()
+  local t = Buffs.Tracker()
+  t:Read({ SALMON }, {}, 100, none)
+  t:Used(13935, 100)
+  local learned = t:Read({ SALMON }, { aura(1, 1249517, "Food", 30, 130, true),
+    aura(2, 1249520, "Well Fed", 900, 1000, true) }, 100.5, none)
+  H.eq(#learned, 1)
+end)
+
+H.test("a short Aura that began long before the use is not its eating", function()
+  local t = Buffs.Tracker()
+  t:Read({ SALMON }, { aura(1, 2645, "Ghost Wolf", 30, 120, true) }, 95, none)
+  t:Used(13935, 100)
+  H.eq(t:Read({ SALMON }, { aura(1, 2645, "Ghost Wolf", 30, 120, true), aura(2, 25289, "Battle Shout", 120, 221, true) },
+    101, none), {})
+  H.eq(t:Timer(13935, 101), nil)
 end)
 
 H.test("food and drink together: the Buff is learned by neither (which one gave it?)", function()
