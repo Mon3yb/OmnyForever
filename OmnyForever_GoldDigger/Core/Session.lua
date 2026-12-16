@@ -1,6 +1,7 @@
 -- GoldDigger: one Session (pure). A plain table, kept in GoldDiggerDB as it
 -- is: its state ("running", "paused", "stopped"), its character and zone,
--- the money looted (copper), the items looted and the Away time. Its running time, Haul and
+-- the money looted (copper) and the items looted, the running time per Place,
+-- the Away time and the Sources of its loot. Its running time, Haul and
 -- Rate are computed from it. Every time is seconds since 1970 (the wall clock), so that a
 -- Session survives a reload and a logout.
 local _, ns = ...
@@ -10,17 +11,31 @@ local ItemValue = ns.ItemValue
 local Session = {}
 ns.Session = Session
 
--- A running Session started at `now` by info.character in info.zone;
--- info.auto: started by itself (Auto-start) at the first loot.
+-- A copy of a Place ({ mapID, zone, subzone }), nil for anything else.
+local function copyPlace(p)
+  if type(p) ~= "table" then return nil end
+  return { mapID = type(p.mapID) == "number" and p.mapID or nil, zone = type(p.zone) == "string" and p.zone or nil,
+    subzone = type(p.subzone) == "string" and p.subzone or nil }
+end
+
+-- Places are the same by zone and subzone; the map ID only tells two apart
+-- when both have one (in an instance the client often gives none).
+local function samePlace(a, b)
+  if a == nil or b == nil or a.zone ~= b.zone or a.subzone ~= b.subzone then return false end
+  return a.mapID == nil or b.mapID == nil or a.mapID == b.mapID
+end
+
+-- A running Session started at `now` by info.character in info.zone, at
+-- info.place ({ mapID, zone, subzone }; nil: not known yet, Session.Move
+-- gives it); info.auto: started by itself (Auto-start) at the first loot.
 function Session.Start(now, info)
+  local place = copyPlace(info and info.place)
   return {
     state = "running", character = info and info.character, zone = info and info.zone,
     auto = info and info.auto == true or nil,
     startedAt = now,
     banked = 0, -- running time before the current stretch
     resumedAt = now, -- start of the current stretch (while running)
-    awayAt = nil, -- the character went Away (while running): the clock stands
-    away = 0, -- seconds left out of the running time while Away
     money = 0,
     -- The looted items, one entry per item ID and price source, in the order
     -- first looted: { id, link, count, value (copper), source ("vendor" or "auction") }.
@@ -29,6 +44,17 @@ function Session.Start(now, info)
     -- The lines of the last Loot Burst, in the order first looted
     -- (Session.Recent), and when its last Haul event came (recentAt).
     recent = {},
+    -- The running time per Place, in the order first seen: { mapID, zone,
+    -- subzone, seconds }. The current stretch is added to it at every move,
+    -- pause, Away and stop (Session.Places gives it up to now).
+    places = {},
+    place = place, -- where the character is now
+    placeAt = place and now or nil, -- since when the running time there is not in `places` yet
+    awayAt = nil, -- the character went Away (while running): the clock stands
+    away = 0, -- seconds left out of the running time while Away
+    -- The Sources of the loot: one entry per Source and Place, in the order
+    -- first looted (Session.Credit).
+    sources = {},
   }
 end
 
@@ -49,25 +75,46 @@ function Session.RunningTime(s, now)
   return s.banked + math.max(0, clockAt(s, now) - s.resumedAt)
 end
 
--- The Away time of the current Away until `now` (at most until the leaving).
-local function awayStretch(s, now)
-  if type(s.awayAt) ~= "number" then return 0 end
-  local t = now
-  if type(s.leftAt) == "number" and s.leftAt < t then t = s.leftAt end
-  return math.max(0, t - s.awayAt)
+-- The entry of Place `p` in s.places, made when missing.
+local function placeEntry(s, p)
+  if type(s.places) ~= "table" then s.places = {} end
+  for _, e in ipairs(s.places) do
+    if samePlace(e, p) then
+      if e.mapID == nil then e.mapID = p.mapID end
+      return e
+    end
+  end
+  local e = { mapID = p.mapID, zone = p.zone, subzone = p.subzone, seconds = 0 }
+  s.places[#s.places + 1] = e
+  return e
 end
 
--- Adds the current Away until `now` to s.away and ends it.
+-- Adds the running time at the current Place up to `now` to s.places.
+local function settle(s, now)
+  if s.state ~= "running" or not s.place or type(s.placeAt) ~= "number" or type(now) ~= "number" then return end
+  local t = clockAt(s, now)
+  if t > s.placeAt then
+    local e = placeEntry(s, s.place)
+    e.seconds = e.seconds + (t - s.placeAt)
+    s.placeAt = t
+  end
+end
+
+-- Adds the Away time up to `now` to s.away and ends it.
 local function comeBack(s, now)
-  s.away = (type(s.away) == "number" and s.away or 0) + awayStretch(s, now)
+  if type(s.awayAt) ~= "number" then s.awayAt = nil; return end
+  local t = now
+  if type(s.leftAt) == "number" and s.leftAt < t then t = s.leftAt end
+  s.away = (type(s.away) == "number" and s.away or 0) + math.max(0, t - s.awayAt)
   s.awayAt = nil
 end
 
 -- Ends the current stretch at `now` and moves to `state`.
 local function halt(s, now, state)
+  settle(s, now)
   s.banked = Session.RunningTime(s, now)
   comeBack(s, now)
-  s.state, s.resumedAt, s.leftAt = state, nil, nil
+  s.state, s.resumedAt, s.leftAt, s.placeAt = state, nil, nil, nil
 end
 
 -- Each of these returns whether it changed the Session.
@@ -81,6 +128,23 @@ end
 function Session.Resume(s, now)
   if s.state ~= "paused" then return false end
   s.state, s.resumedAt = "running", now
+  if s.place then s.placeAt = now end
+  return true
+end
+
+-- The character is at Place `place` ({ mapID, zone, subzone }) from `now`
+-- on: the running time until now goes to the Place before. Any state but
+-- stopped; whether the Place changed.
+function Session.Move(s, place, now)
+  local p = copyPlace(place)
+  if s.state == "stopped" or not p or (p.mapID == nil and p.zone == nil) then return false end
+  if samePlace(s.place, p) then
+    if s.place.mapID == nil then s.place.mapID = p.mapID end
+    return false
+  end
+  settle(s, now)
+  s.place = p
+  if s.state == "running" then s.placeAt = now end
   return true
 end
 
@@ -99,8 +163,10 @@ function Session.Away(s, now, since)
   if type(since) == "number" and type(now) == "number" and since < now then
     at = math.max(since, now - Session.TAKE_BACK_MAX)
     if type(s.resumedAt) == "number" and at < s.resumedAt then at = s.resumedAt end
+    if type(s.placeAt) == "number" and at < s.placeAt then at = s.placeAt end
     if at > now then at = now end
   end
+  settle(s, at)
   s.awayAt = at
   return true, (type(now) == "number" and now - at or 0)
 end
@@ -112,13 +178,18 @@ function Session.Back(s, now)
   s.banked = Session.RunningTime(s, now)
   comeBack(s, now)
   s.resumedAt = now
+  if s.place then s.placeAt = now end
   return true
 end
 
 -- The Away time until `now` (seconds).
 function Session.AwayTime(s, now)
   local away = type(s.away) == "number" and s.away or 0
-  if s.state == "running" then away = away + awayStretch(s, now) end
+  if s.state == "running" and type(s.awayAt) == "number" then
+    local t = now
+    if type(s.leftAt) == "number" and s.leftAt < t then t = s.leftAt end
+    away = away + math.max(0, t - s.awayAt)
+  end
   return away
 end
 
@@ -140,6 +211,67 @@ function Session.AutoStopAt(s, now, idle)
   local since = Session.IdleSince(s)
   if now - since >= idle then return since end
   return nil
+end
+
+-- The running time per Place until `now`: copies { mapID, zone, subzone,
+-- seconds } in the order first seen, the current stretch included.
+function Session.Places(s, now)
+  local rows = {}
+  for i, e in ipairs(type(s.places) == "table" and s.places or {}) do
+    rows[i] = { mapID = e.mapID, zone = e.zone, subzone = e.subzone, seconds = e.seconds }
+  end
+  if s.state == "running" and s.place and type(s.placeAt) == "number" then
+    local extra = clockAt(s, now) - s.placeAt
+    if extra > 0 then
+      for _, r in ipairs(rows) do
+        if samePlace(r, s.place) then
+          r.seconds, extra = r.seconds + extra, 0
+          if r.mapID == nil then r.mapID = s.place.mapID end
+          break
+        end
+      end
+      if extra > 0 then
+        rows[#rows + 1] = { mapID = s.place.mapID, zone = s.place.zone, subzone = s.place.subzone, seconds = extra }
+      end
+    end
+  end
+  return rows
+end
+
+-- The entry of Source `from` ({ kind, id, name }) at Place `p` and `group`
+-- in s.sources, made when missing.
+local function sourceEntry(s, from, group, p)
+  if type(s.sources) ~= "table" then s.sources = {} end
+  p = p or {}
+  for _, e in ipairs(s.sources) do
+    if e.kind == from.kind and e.id == from.id and e.group == group and samePlace(e, p) then
+      if from.name and not e.name then e.name = from.name end
+      if e.mapID == nil then e.mapID = p.mapID end
+      return e
+    end
+  end
+  local e = { kind = from.kind, id = from.id, name = from.name, mapID = p.mapID, zone = p.zone, subzone = p.subzone,
+    group = group, looted = 0, money = 0, items = {} }
+  s.sources[#s.sources + 1] = e
+  return e
+end
+
+-- Credits loot to its Source `from` ({ kind, id, name }, Core/Source.lua) at
+-- Place `place` (nil: the current Place; the loot window's, when its loot
+-- came later), in a group or solo (`group`): what = { looted (1: one more
+-- corpse, node or container of it opened), money (copper), item (item ID)
+-- and count }. Only while running, as the Haul; whether it counted.
+function Session.Credit(s, from, group, what, place)
+  if s.state ~= "running" or type(from) ~= "table" or type(from.kind) ~= "string" or type(what) ~= "table" then
+    return false
+  end
+  local e = sourceEntry(s, from, group == true, copyPlace(place) or s.place)
+  if type(what.looted) == "number" and what.looted > 0 then e.looted = e.looted + what.looted end
+  if type(what.money) == "number" and what.money > 0 then e.money = e.money + what.money end
+  if type(what.item) == "number" and type(what.count) == "number" and what.count > 0 then
+    e.items[what.item] = (e.items[what.item] or 0) + what.count
+  end
+  return true
 end
 
 -- A saved Session does not keep its Loot Burst: only the window of a
