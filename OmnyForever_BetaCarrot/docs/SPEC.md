@@ -118,3 +118,12 @@ Ticket 07 of `.scratch/betacarrot-conditions/` (spec Q6, Q13, "Approved UI"), th
 - **Priority Reset** keeps own Situations on top in their order, the Presets in the Default Priority below them (since 2.0.0).
 - The heading is cut at 300 px, so Up / Down / Reset never run under Rename / Delete.
 
+
+## Fix 2026-12-16: Blizzard equipment sets (2.4.1)
+Reported by the user: swapping sets with the Blizzard Equipment Manager buttons sometimes left half a set on; Open World adopted some slots and swapped others back.
+- Cause 1: the items the Engine counted as its own (`expected`) were never cleared and held every managed slot's item at the time of any earlier swap, including slots the swap did not touch. A set that put one of those items back was taken for BetaCarrot's own change, not adopted, and Open World swapped the slot back to the previous set (Head, Hands, Feet, weapons, trinkets), while the slots BetaCarrot does not manage stayed on the new set.
+- Cause 2: a set arrives slot by slot, so evaluations in between saw a half-done set.
+- Now: `expected` only holds the slots the issued actions change, and a slot is dropped from it once it holds its final item or an item the actions never put there.
+- The adapter notices a set being used (`EQUIPMENT_SWAP_PENDING`, plus a hook on `C_EquipmentSet.UseEquipmentSet` in case the event does not fire on Forever) and passes `setSwap = "running"` until `EQUIPMENT_SWAP_FINISHED` (fallback: 3 s), then `"done"` once. While running the Engine issues nothing and compares nothing (`result.waiting`). On done it forgets its own expected items and treats every change as the player's: Open World slots are adopted (items another Situation assigns too: the player chose the set), slots another Situation decides become a Hand Override.
+- `/carrot debug` prints "Last equipment set: …s ago, noticed by …, ended by EQUIPMENT_SWAP_FINISHED / the timeout", to verify the events on Forever.
+- Known gap: a set that leaves a managed slot empty (e.g. no Off Hand) is not adopted as empty; Open World puts its item back there.
