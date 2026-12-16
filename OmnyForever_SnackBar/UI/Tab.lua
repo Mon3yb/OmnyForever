@@ -7,7 +7,7 @@
 -- its count and Buff, move up / down, Forget (the Learned Buff) and Remove.
 -- Right, bottom: consumables to add with a click: those in the bags, or the
 -- Common ones (well-known consumables and the other characters' Snacks, no
--- need to own one); a box takes any item by ID, link or name; an item
+-- need to own one); a box takes any item by ID or name; an item
 -- dragged onto the tab is added too. A Snack not owned shows with 0.
 local _, ns = ...
 
@@ -303,8 +303,8 @@ local function createBags()
   bagsMore:SetPoint("TOPLEFT", RIGHT_X + 4, -BAGS_TOP - 6 - BAG_ROWS * (BAG_ICON + BAG_GAP))
 end
 
--- The box for any item: an item ID, an item link (shift-click an item while
--- the box has focus, or paste one) or the name of an item the game knows.
+-- The box for any item: an item ID, a pasted item link or the name of an
+-- item the game knows.
 local function createInput()
   local y = PAGE_H - PAD - 20
   input = CreateFrame("EditBox", nil, page)
@@ -318,7 +318,7 @@ local function createInput()
   input:SetMaxLetters(255)
   local hint = Style.Text(input, "GameFontDisableSmall", C.faint)
   hint:SetPoint("LEFT", 6, 0)
-  hint:SetText("Item ID, name, or shift-click an item")
+  hint:SetText("Item ID or name")
   local function submit()
     local text = input:GetText()
     if ns.App.AddText(text) then input:SetText("") end
@@ -329,12 +329,12 @@ local function createInput()
   input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   local add = Style.Button(page, "Add", 50, 20, submit)
   add:SetPoint("LEFT", input, "RIGHT", 6, 0)
-  -- Shift-click on an item puts its link into the box while it has focus.
-  if type(hooksecurefunc) == "function" and type(ChatEdit_InsertLink) == "function" then
-    hooksecurefunc("ChatEdit_InsertLink", function(link)
-      if input:IsVisible() and input:HasFocus() and type(link) == "string" then input:SetText(link) end
-    end)
-  end
+  -- No shift-click into this box: hooking the chat's link insertion taints
+  -- the chat edit box on Forever (secret header width when sending a
+  -- whisper). "/snack add" in chat takes a shift-clicked link instead.
+  local other = Style.Text(page, "GameFontDisableSmall", C.faint)
+  other:SetPoint("LEFT", add, "RIGHT", 8, 0)
+  other:SetText("or in chat: /snack add + shift-click")
 end
 
 -- Refresh / Build ------------------------------------------------------------------------

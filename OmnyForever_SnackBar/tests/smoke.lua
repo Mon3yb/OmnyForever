@@ -109,6 +109,8 @@ function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:GetFrameLevel() return 1 end
+function Widget:StartMoving() guard(self, "StartMoving"); self.moving = true end
+function Widget:StopMovingOrSizing() self.moving = false end
 function Widget:SetAttribute(k, v) guard(self, "SetAttribute"); self.attributes[k] = v end
 function Widget:GetAttribute(k) return self.attributes[k] end
 function Widget:CreateTexture() return newWidget("Texture", self) end
@@ -132,6 +134,13 @@ _G.C_AddOns = {
   GetAddOnInfo = function() end, IsAddOnLoaded = function() end, GetAddOnDependencies = function() end,
 }
 _G.InCombatLockdown = function() return inCombat end
+-- Hooking the chat's functions taints the chat edit box on Forever.
+_G.ChatEdit_InsertLink = function() end
+local chatHooked = false
+_G.hooksecurefunc = function(a, b)
+  local name = type(a) == "string" and a or b
+  if type(name) == "string" and name:match("^ChatEdit") then chatHooked = true end
+end
 local function fireEvent(event, ...)
   for _, f in ipairs(widgets) do
     if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
@@ -403,6 +412,18 @@ fireEvent("BAG_UPDATE_DELAYED")
 check(barButton(3):IsShown(), "and brings it back when switched off")
 SlashCmdList.SNACKBAR("unlock")
 check(SnackBarDB.settings.locked == false and visibleText("SnackBar"), "/snack unlock shows the mover")
+local mover
+for _, w in ipairs(widgets) do if w.scripts.OnDragStart and w.parent == bar() then mover = w end end
+inCombat = true
+chat = {}
+mover.scripts.OnDragStart(mover)
+mover.scripts.OnDragStop(mover)
+check(not bar().moving and chatHas("cannot be moved in combat"), "in combat the Bar does not move (StartMoving is protected)")
+inCombat = false
+mover.scripts.OnDragStart(mover)
+check(bar().moving, "out of combat it moves")
+mover.scripts.OnDragStop(mover)
+check(SnackBarDB.position ~= nil, "and its position is kept")
 SlashCmdList.SNACKBAR("lock")
 check(SnackBarDB.settings.locked == true, "/snack lock locks it")
 
@@ -462,5 +483,7 @@ check(SnackBarDB == saved and #snacks() == 6 and bar():IsShown(), "after a reloa
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
 check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")
+
+check(not chatHooked, "SnackBar hooks none of the chat's functions")
 
 io.write("\nsmoke passed\n")

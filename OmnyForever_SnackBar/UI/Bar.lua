@@ -159,8 +159,19 @@ local function createMover()
   label:SetText("SnackBar")
   mover:EnableMouse(true)
   mover:RegisterForDrag("LeftButton")
-  mover:SetScript("OnDragStart", function() frame:StartMoving() end)
+  -- The Bar holds secure buttons: it cannot move in combat.
+  local moving = false
+  mover:SetScript("OnDragStart", function()
+    if ns.Game.InCombat() then
+      ns.App.Print("The Bar cannot be moved in combat.")
+      return
+    end
+    moving = true
+    frame:StartMoving()
+  end)
   mover:SetScript("OnDragStop", function()
+    if not moving then return end
+    moving = false
     frame:StopMovingOrSizing()
     frame:SetUserPlaced(false) -- SnackBarDB keeps the position
     savePosition()
