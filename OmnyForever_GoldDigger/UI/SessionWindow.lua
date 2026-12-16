@@ -12,6 +12,14 @@
 --   compact (D3): one line, a stripe and a square for the state, the running
 --     time, the Haul, the Rate in accent, two small buttons (pause / resume
 --     and stop). As wide as its content.
+-- While the clock stands (paused, or the character flagged Away) the window
+-- says so in one place: a strip below the title bar (16 px, the window grows
+-- by it), tinted in the state's colour (grey PAUSED, orange AWAY) with a
+-- 2 px edge, "AWAY · clock stopped" and how long it has stood; the square
+-- and the zone in that colour; the Rate, the Haul, the split bar and the
+-- ticker without their coin and quality colours (dim, the bar in greys).
+-- Paused, Resume is the filled accent button. The compact bar is tinted,
+-- its stripe in the colour, "AWAY 0:30" in place of the square, its values dim.
 -- Movable (left button) by the title bar or the bar; the position is kept in
 -- GoldDiggerDB.window (per account), the same for both modes.
 local _, ns = ...
@@ -43,9 +51,11 @@ local COMPACT_H, STRIPE_W, GAP, ICON_BUTTON, BUTTON_GAP = 26, 3, 10, 18, 4
 local EDGE = (COMPACT_H - ICON_BUTTON) / 2 -- px right of the stop button (as above and below it)
 local DOT_X = 1 + STRIPE_W + 6 -- the square's left (the border is 1 px)
 local RENDER_EVERY = 1 -- seconds between renders of the running time
+local STRIP_H = 16 -- the state strip below the title bar while the clock stands
+local ZONE_W = WIDTH - PAD - DOT - 6 - 8 - 46 - PAD -- the zone left of the time ("1:00:00" is about 40 px)
 
 local frame, normal, bar
-local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, rule
+local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, body
 local lines = {}
 
 -- Position ----------------------------------------------------------------------------
@@ -95,7 +105,7 @@ end
 -- quality colour ("x2" for more than one); on the right what it added, "?"
 -- while the item is not valued yet. The mouse over an item line shows the
 -- item's tooltip.
-local function fillLine(line, event)
+local function fillLine(line, event, mono)
   line.link = not event.money and event.link or nil
   line.icon.icon:SetTexture(event.money and MONEY_ICON or ns.Game.ItemIcon(event.id))
   line.icon:Show()
@@ -105,12 +115,13 @@ local function fillLine(line, event)
   else
     local name, color = ns.Format.LinkName(event.link)
     name = (name or ("item " .. tostring(event.id))) .. (event.count > 1 and (" x" .. event.count) or "")
-    line.name:SetText(color and (color .. name .. "|r") or name)
-    line.name:SetTextColor(C.text[1], C.text[2], C.text[3])
+    line.name:SetText((color and not mono) and (color .. name .. "|r") or name)
+    local c = mono and C.dim or C.text
+    line.name:SetTextColor(c[1], c[2], c[3])
   end
   local value = event.money or event.value
-  line.value:SetText(value and ("+" .. money(value)) or "?")
-  local color = value and C.text or C.faint
+  line.value:SetText(value and ("+" .. (mono and ns.Format.Money(value) or money(value))) or "?")
+  local color = (value and not mono) and C.text or (value and C.dim or C.faint)
   line.value:SetTextColor(color[1], color[2], color[3])
 end
 
@@ -124,20 +135,60 @@ local function fillMore(line, more)
   for _, text in ipairs({ line.name, line.value }) do text:SetTextColor(C.faint[1], C.faint[2], C.faint[3]) end
 end
 
--- The normal window: the title, the Rate, the Haul, the split bar and the
--- ticker; as tall as D1 plus the ticker's lines.
+-- What the window says of the Session's clock: nil while it runs, else
+-- { text, color, since }: "AWAY" (running, the character flagged Away) or
+-- "PAUSED", and since when (Session.StoodSince; nil when not known).
+local function standing(s)
+  local since = ns.Session.StoodSince(s)
+  if s.state ~= "running" then return { text = "PAUSED", color = C.dim, since = since } end
+  if type(s.awayAt) == "number" then return { text = "AWAY", color = C.away, since = since } end
+end
+
+local function stoodFor(stand, now)
+  return stand.since and now >= stand.since and ns.Format.Duration(now - stand.since) or nil
+end
+
+-- Money in its coin colours, or (`mono`, the clock stands) plain.
+local function shownMoney(copper, mono)
+  return mono and ns.Format.Money(copper) or money(copper)
+end
+
+-- The normal window: the title, the state strip while the clock stands, the
+-- Rate, the Haul, the split bar and the ticker; as tall as D1 plus the
+-- strip and the ticker's lines.
 local function renderNormal(s, now, color)
+  local stand = standing(s)
+  local mono = stand ~= nil
   dot:SetVertexColor(color[1], color[2], color[3], 1)
   zoneText:SetText(type(s.zone) == "string" and s.zone or "GoldDigger")
   zoneText:SetTextColor(color[1], color[2], color[3])
+  strip:SetShown(mono)
+  local top = mono and -STRIP_H or 0
+  body:ClearAllPoints()
+  body:SetPoint("TOPLEFT", 0, top)
+  body:SetPoint("TOPRIGHT", 0, top)
+  if mono then
+    local c = stand.color
+    strip.fill:SetVertexColor(c[1], c[2], c[3], 0.15)
+    strip.edge:SetVertexColor(c[1], c[2], c[3], 1)
+    strip.word:SetText(stand.text)
+    strip.word:SetTextColor(c[1], c[2], c[3])
+    strip.since:SetText(stoodFor(stand, now) or "")
+  end
   timeText:SetText(ns.Format.Duration(ns.Session.RunningTime(s, now)))
-  rateText:SetText(money(ns.Session.Rate(s, now)))
-  haulText:SetText(money(ns.Session.Haul(s)))
+  rateText:SetText(shownMoney(ns.Session.Rate(s, now), mono))
+  local rc = mono and C.dim or C.text
+  rateText:SetTextColor(rc[1], rc[2], rc[3])
+  haulText:SetText(shownMoney(ns.Session.Haul(s), mono))
+  haulText:SetTextColor(rc[1], rc[2], rc[3])
   splitBar:SetSplit(ns.Session.Split(s))
-  pauseButton.label:SetText(s.state == "running" and "Pause" or "Resume")
+  splitBar:SetMono(mono)
+  local running = s.state == "running"
+  pauseButton:SetShown(running)
+  resumeButton:SetShown(not running)
   local shown, more = ns.Session.Ticker(s)
   for i, line in ipairs(lines) do
-    if shown[i] then fillLine(line, shown[i]) end
+    if shown[i] then fillLine(line, shown[i], mono) end
     line:SetShown(shown[i] ~= nil)
   end
   local moreLine = lines[#lines]
@@ -145,22 +196,44 @@ local function renderNormal(s, now, color)
   moreLine:SetShown(more ~= nil)
   local n = #shown + (more and 1 or 0)
   rule:SetShown(n > 0)
-  frame:SetSize(WIDTH, HEIGHT + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
+  frame:SetSize(WIDTH, HEIGHT + (mono and STRIP_H or 0) + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
 end
 
--- The compact bar: stripe, square, time, Haul, Rate, buttons; as wide as that.
+-- The compact bar: stripe, square (or the state and how long it has stood),
+-- time, Haul, Rate, buttons; as wide as that.
 local function renderCompact(s, now, color)
   local running = s.state == "running"
-  local stripe = running and C.accent or C.track
+  local stand = standing(s)
+  local mono = stand ~= nil
+  local stripe = mono and stand.color or C.accent
   bar.stripe:SetVertexColor(stripe[1], stripe[2], stripe[3], 1)
-  bar.dot:SetVertexColor(color[1], color[2], color[3], 1)
+  bar.tint:SetShown(mono)
+  bar.dot:SetShown(not mono)
+  bar.state:SetShown(mono)
+  bar.time:ClearAllPoints()
+  local lead = DOT
+  if mono then
+    bar.tint:SetVertexColor(stand.color[1], stand.color[2], stand.color[3], 0.10)
+    local since = stoodFor(stand, now)
+    bar.state:SetText(stand.text .. (since and (" " .. since) or ""))
+    bar.state:SetTextColor(stand.color[1], stand.color[2], stand.color[3])
+    bar.time:SetPoint("LEFT", bar.state, "RIGHT", 6, 0)
+    lead = math.ceil(bar.state:GetStringWidth() or 0)
+  else
+    bar.dot:SetVertexColor(color[1], color[2], color[3], 1)
+    bar.time:SetPoint("LEFT", bar.dot, "RIGHT", 6, 0)
+  end
   bar.time:SetText(ns.Format.Duration(ns.Session.RunningTime(s, now)))
-  bar.haul:SetText(money(ns.Session.Haul(s)))
-  bar.rate:SetText(money(ns.Session.Rate(s, now)) .. " / h")
+  bar.haul:SetText(shownMoney(ns.Session.Haul(s), mono))
+  local hc = mono and C.dim or C.text
+  bar.haul:SetTextColor(hc[1], hc[2], hc[3])
+  bar.rate:SetText(shownMoney(ns.Session.Rate(s, now), mono) .. " / h")
+  local rc = mono and C.dim or C.accent
+  bar.rate:SetTextColor(rc[1], rc[2], rc[3])
   bar.pause.label:SetText(running and "II" or ">")
   local texts = 0
   for _, text in ipairs({ bar.time, bar.haul, bar.rate }) do texts = texts + math.ceil(text:GetStringWidth() or 0) end
-  frame:SetSize(DOT_X + DOT + 6 + texts + 3 * GAP + ICON_BUTTON + BUTTON_GAP + ICON_BUTTON + EDGE, COMPACT_H)
+  frame:SetSize(DOT_X + lead + 6 + texts + 3 * GAP + ICON_BUTTON + BUTTON_GAP + ICON_BUTTON + EDGE, COMPACT_H)
 end
 
 local function render()
@@ -169,8 +242,32 @@ local function render()
   local compact = ns.App.Compact()
   normal:SetShown(not compact)
   bar:SetShown(compact)
-  local color = s.state == "running" and C.accent or C.dim
+  local stand = standing(s)
+  local color = stand and stand.color or C.accent
   if compact then renderCompact(s, ns.Game.Now(), color) else renderNormal(s, ns.Game.Now(), color) end
+end
+
+-- The state strip below the title bar: a tinted fill, a 2 px edge in the
+-- state's colour, "AWAY · clock stopped" and how long it has stood.
+local function createStrip()
+  strip = CreateFrame("Frame", nil, normal)
+  strip:SetPoint("TOPLEFT", 0, -TITLE_H)
+  strip:SetPoint("TOPRIGHT", 0, -TITLE_H)
+  strip:SetHeight(STRIP_H)
+  strip.fill = Style.Fill(strip, C.dim)
+  strip.edge = Style.Rect(strip, C.dim)
+  strip.edge:SetPoint("TOPLEFT", 1, 0)
+  strip.edge:SetPoint("BOTTOMLEFT", 1, 0)
+  strip.edge:SetWidth(2)
+  strip.word = Style.Text(strip, "GameFontNormalSmall", C.dim)
+  strip.word:SetPoint("LEFT", PAD, 0)
+  strip.rest = Style.Text(strip, "GameFontHighlightSmall", C.dim)
+  strip.rest:SetPoint("LEFT", strip.word, "RIGHT", 0, 0)
+  strip.rest:SetText(" \194\183 clock stopped")
+  strip.since = Style.Text(strip, "GameFontHighlightSmall", C.dim)
+  strip.since:SetPoint("RIGHT", -PAD, 0)
+  strip:Hide()
+  frame.strip = strip
 end
 
 local function createTitle()
@@ -188,25 +285,31 @@ local function createTitle()
   zoneText = Style.Text(title, "GameFontNormalSmall", C.accent)
   zoneText:SetPoint("LEFT", dot, "RIGHT", 6, 0)
   frame.zone = zoneText
-  zoneText:SetWidth(WIDTH - PAD - DOT - 6 - 8 - 46 - PAD) -- left of the time ("1:00:00" is about 40 px)
+  zoneText:SetWidth(ZONE_W)
   zoneText:SetJustifyH("LEFT")
   zoneText:SetWordWrap(false)
+  createStrip()
+  -- What is below the title bar, moved down by the strip while it shows.
+  body = CreateFrame("Frame", nil, normal)
+  body:SetPoint("TOPLEFT")
+  body:SetPoint("TOPRIGHT")
+  body:SetHeight(1)
 end
 
 -- The Rate big with "/ h" behind it, the Haul row, the split bar.
 local function createBody()
-  rateText = Style.Text(normal, "GameFontHighlightLarge", C.text)
+  rateText = Style.Text(body, "GameFontHighlightLarge", C.text)
   rateText:SetPoint("TOPLEFT", PAD, RATE_Y)
   frame.rate = rateText
-  local perHour = Style.Text(normal, "GameFontHighlightSmall", C.dim)
+  local perHour = Style.Text(body, "GameFontHighlightSmall", C.dim)
   perHour:SetPoint("BOTTOMLEFT", rateText, "BOTTOMRIGHT", 4, 1)
   perHour:SetText("/ h")
-  local haulLabel = Style.Text(normal, "GameFontHighlightSmall", C.dim)
+  local haulLabel = Style.Text(body, "GameFontHighlightSmall", C.dim)
   haulLabel:SetPoint("TOPLEFT", PAD, HAUL_Y)
   haulLabel:SetText("Haul")
-  haulText = Style.Text(normal, "GameFontHighlightSmall", C.text)
+  haulText = Style.Text(body, "GameFontHighlightSmall", C.text)
   haulText:SetPoint("TOPRIGHT", -PAD, HAUL_Y)
-  splitBar = ns.SplitBar.New(normal, WIDTH - 2 * PAD, BAR_H)
+  splitBar = ns.SplitBar.New(body, WIDTH - 2 * PAD, BAR_H)
   splitBar:SetPoint("TOPLEFT", PAD, BAR_Y)
   frame.split = splitBar
 end
@@ -214,13 +317,13 @@ end
 -- The loot ticker below a thin rule: one line per line of the Loot Burst,
 -- name left, value right, the lower ones fainter; then the "+N more" line.
 local function createTicker()
-  rule = Style.Rect(normal, C.line)
+  rule = Style.Rect(body, C.line)
   rule:SetPoint("TOPLEFT", PAD, RULE_Y)
   rule:SetPoint("TOPRIGHT", -PAD, RULE_Y)
   rule:SetHeight(1)
   frame.rule = rule
   for i = 1, ns.Session.RECENT + 1 do
-    local line = CreateFrame("Frame", nil, normal)
+    local line = CreateFrame("Frame", nil, body)
     line:SetPoint("TOPLEFT", PAD, BAR_Y - BAR_H - TICKER_TOP - (i - 1) * LINE_H)
     line:SetSize(WIDTH - 2 * PAD, LINE_H)
     line:SetAlpha(LINE_ALPHA[i] or 1) -- the "+N more" line is faint by its colour
@@ -250,6 +353,11 @@ local function createButtons()
   pauseButton = Style.Button(normal, "Pause", w, BUTTON_H, function() ns.App.TogglePause() end)
   pauseButton:SetPoint("BOTTOMLEFT", PAD, PAD)
   frame.pause = pauseButton
+  -- Paused: Resume is the one thing to do, the filled accent button.
+  resumeButton = Style.PrimaryButton(normal, "Resume", w, BUTTON_H, function() ns.App.TogglePause() end)
+  resumeButton:SetPoint("BOTTOMLEFT", PAD, PAD)
+  resumeButton:Hide()
+  frame.resume = resumeButton
   frame.stop = Style.Button(normal, "Stop", w, BUTTON_H, function() ns.App.Stop() end)
   frame.stop:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 end
@@ -275,6 +383,11 @@ local function createCompact()
   bar.dot = Style.Rect(bar, C.accent, "OVERLAY")
   bar.dot:SetSize(DOT, DOT)
   bar.dot:SetPoint("LEFT", DOT_X, 0)
+  bar.tint = Style.Fill(bar, C.dim, "BORDER")
+  bar.tint:Hide()
+  bar.state = Style.Text(bar, "GameFontNormalSmall", C.dim)
+  bar.state:SetPoint("LEFT", DOT_X, 0)
+  bar.state:Hide()
   bar.time = Style.Text(bar, "GameFontHighlightSmall", C.dim)
   bar.time:SetPoint("LEFT", bar.dot, "RIGHT", 6, 0)
   bar.haul = Style.Text(bar, "GameFontHighlightSmall", C.text)

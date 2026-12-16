@@ -73,6 +73,9 @@ local function mendPlaces(s)
   if type(s.awayAt) ~= "number" then s.awayAt = nil end
   if s.auto ~= true then s.auto = nil end
   if type(s.away) ~= "number" then s.away = 0 end
+  if type(s.idleFrom) ~= "number" then s.idleFrom = nil end
+  if type(s.pausedAt) ~= "number" then s.pausedAt = nil end
+  if type(s.mark) ~= "table" or type(s.mark.at) ~= "number" then s.mark = nil end
   local sources = {}
   for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
     if type(e) == "table" and type(e.kind) == "string" and type(e.items) == "table" and type(e.money) == "number"
@@ -227,21 +230,40 @@ function Sessions:Leave(character, now)
   if s then Session.Leave(s, now) end
 end
 
--- `character` is back. After a logout no Session of the account can still
--- be running, whichever character logs in: each is paused as of its leaving.
 -- After a logout: every character's Auto-start Session still running is
 -- stopped and saved, ending at its last loot (Session.IdleSince), instead
--- of waiting paused. Returns the Sessions saved.
+-- of waiting paused (dropped when too short, Sessions:StopAuto). Returns
+-- the Sessions saved and those dropped.
 function Sessions:SaveAuto()
   local done = {}
   for character, s in pairs(self.db.current) do
     if s.auto and s.state == "running" then done[#done + 1] = { character = character, session = s } end
   end
   table.sort(done, function(a, b) return tostring(a.character) < tostring(b.character) end)
-  local saved = {}
-  for _, d in ipairs(done) do saved[#saved + 1] = self:Stop(d.character, Session.IdleSince(d.session)) end
-  return saved
+  local saved, dropped = {}, {}
+  for _, d in ipairs(done) do
+    local s, kept = self:StopAuto(d.character)
+    if kept then saved[#saved + 1] = s else dropped[#dropped + 1] = s end
+  end
+  return saved, dropped
 end
+
+-- Stops the character's Auto-start Session at its last loot
+-- (Session.StopAtLastHaul) and saves it, or drops it when it ran less than
+-- Session.AUTO_MIN_TIME up to then. Returns the Session (nil when it has
+-- none) and whether it was saved.
+function Sessions:StopAuto(character)
+  local s = self:Current(character)
+  if not s then return nil end
+  Session.StopAtLastHaul(s)
+  self.db.current[character] = nil
+  if Session.RunningTime(s) < Session.AUTO_MIN_TIME then return s, false end
+  self.db.saved[#self.db.saved + 1] = s
+  return s, true
+end
+
+-- `character` is back. After a logout no Session of the account can still
+-- be running, whichever character logs in: each is paused as of its leaving.
 
 function Sessions:Return(character, afterLogout)
   if afterLogout then

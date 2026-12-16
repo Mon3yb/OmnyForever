@@ -37,7 +37,7 @@ The gold each character of the account held on each day, and what follows from i
 _Avoid_: History, log, statistics, long-term tracking
 
 **Place**:
-Where the character is during a **Session**: the map, the zone and the subzone. A Session keeps its running time per Place.
+Where the character is during a **Session**: the map, the zone and the subzone (an instance is one Place). A Session keeps its running time per Place, and the tab shows the **Haul** and **Rate** each Place made.
 _Avoid_: Location, spot, area
 
 **Away**:
@@ -49,5 +49,5 @@ An option, off unless turned on: with no **Session**, the first loot starts one 
 _Avoid_: Auto session, auto-track
 
 **Source**:
-What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, or other. Kept per **Place**, solo or in a group, with how many were looted.
+What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, or other. Kept per **Place**, solo or in a group, with how many were looted. The tab calls it "Loot from" ("source" there already means the price source, AH or Vendor).
 _Avoid_: Mob, node, origin

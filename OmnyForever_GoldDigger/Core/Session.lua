@@ -36,6 +36,7 @@ function Session.Start(now, info)
     startedAt = now,
     banked = 0, -- running time before the current stretch
     resumedAt = now, -- start of the current stretch (while running)
+    idleFrom = now, -- the last start or resume by hand (Session.IdleSince; coming back from Away is none)
     money = 0,
     -- The looted items, one entry per item ID and price source, in the order
     -- first looted: { id, link, count, value (copper), source ("vendor" or "auction") }.
@@ -122,12 +123,13 @@ end
 function Session.Pause(s, now)
   if s.state ~= "running" then return false end
   halt(s, now, "paused")
+  s.pausedAt = type(now) == "number" and now or nil -- for how long the clock has stood
   return true
 end
 
 function Session.Resume(s, now)
   if s.state ~= "paused" then return false end
-  s.state, s.resumedAt = "running", now
+  s.state, s.resumedAt, s.idleFrom, s.pausedAt = "running", now, now, nil
   if s.place then s.placeAt = now end
   return true
 end
@@ -151,7 +153,10 @@ end
 -- The character went Away (flagged AFK) at `now`: the clock stands until
 -- Session.Back. Only while running.
 -- At most this much idle time before the AFK flag is taken back (seconds).
-Session.TAKE_BACK_MAX = 30 * 60
+-- The client flags the character AFK after about 5 minutes without input;
+-- activity the Module does not see (chat, trade, the auction house, the
+-- bags) must not be taken back beyond that.
+Session.TAKE_BACK_MAX = 5 * 60
 
 -- `since` (optional): the player's last activity before the flag; the idle
 -- time from then on is taken back (Away from `since`, not before the
@@ -182,6 +187,13 @@ function Session.Back(s, now)
   return true
 end
 
+-- Since when the clock has stood (paused or Away; nil while it runs or
+-- when a pause stored before 0.14.0 does not say).
+function Session.StoodSince(s)
+  if s.state == "paused" then return s.pausedAt end
+  if s.state == "running" and type(s.awayAt) == "number" then return s.awayAt end
+end
+
 -- The Away time until `now` (seconds).
 function Session.AwayTime(s, now)
   local away = type(s.away) == "number" and s.away or 0
@@ -194,9 +206,12 @@ function Session.AwayTime(s, now)
 end
 
 -- Since when the Session has had no Haul event while running: its last
--- Haul event (recentAt) or, when it ran again after that, its last resume.
+-- Haul event (recentAt) or, when it ran again after that, its last start or
+-- resume by hand (idleFrom; coming back from Away does not count: Away is
+-- idle too). A Session stored before idleFrom: its last resume.
 function Session.IdleSince(s)
-  local since = type(s.resumedAt) == "number" and s.resumedAt or s.startedAt or 0
+  local from = type(s.idleFrom) == "number" and s.idleFrom or s.resumedAt
+  local since = type(from) == "number" and from or s.startedAt or 0
   if type(s.recentAt) == "number" and s.recentAt > since then since = s.recentAt end
   return since
 end
@@ -279,7 +294,26 @@ end
 function Session.Stop(s, now)
   if s.state == "stopped" then return false end
   halt(s, now, "stopped")
-  s.stoppedAt, s.recent, s.recentAt = now, nil, nil
+  s.stoppedAt, s.recent, s.recentAt, s.mark, s.pausedAt = now, nil, nil, nil, nil
+  return true
+end
+
+-- An Auto-start Session with less running time than this (seconds) up to
+-- its last loot is dropped when it stops by itself, not saved: one pouch
+-- opened in town, one corpse looted on the way.
+Session.AUTO_MIN_TIME = 60
+
+-- Stops an Auto-start Session at its last loot (Auto-stop, a logout): its
+-- running time, Away time and time per Place as they stood then (`mark`);
+-- without a mark (no loot yet, or stored before it) at Session.IdleSince.
+function Session.StopAtLastHaul(s)
+  if s.state == "stopped" then return false end
+  local m = s.mark
+  if type(m) ~= "table" or type(m.at) ~= "number" then return Session.Stop(s, Session.IdleSince(s)) end
+  Session.Stop(s, m.at)
+  s.banked = type(m.banked) == "number" and m.banked or s.banked
+  s.away = type(m.away) == "number" and m.away or s.away
+  if type(m.places) == "table" then s.places = m.places end
   return true
 end
 
@@ -317,12 +351,23 @@ local function remember(s, event, now)
   end
 end
 
+-- An Auto-start Session notes at every Haul event where its clocks stood
+-- (`mark`: { at, banked, away, places }), so that stopping it at its last
+-- loot (Session.StopAtLastHaul) also takes the idle tail out of the time
+-- already settled since (moves, Away and back).
+local function mark(s, now)
+  if not s.auto or type(now) ~= "number" then return end
+  s.mark = { at = now, banked = Session.RunningTime(s, now), away = Session.AwayTime(s, now),
+    places = Session.Places(s, now) }
+end
+
 -- Looted money (copper) counts while the Session runs; `now` (seconds since
 -- 1970) places it in a Loot Burst.
 function Session.AddMoney(s, copper, now)
   if s.state ~= "running" or type(copper) ~= "number" or copper <= 0 then return false end
   s.money = s.money + copper
   remember(s, { money = copper }, now)
+  mark(s, now)
   return true
 end
 
@@ -357,6 +402,7 @@ function Session.AddItem(s, item, prices, now)
   if prices then value, source = ItemValue.Of(prices, item.count) end
   hold(s, item.id, item.link, item.count, value, source)
   remember(s, { id = item.id, link = item.link, count = item.count, value = value }, now)
+  mark(s, now)
   return true
 end
 

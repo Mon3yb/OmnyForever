@@ -15,6 +15,7 @@ Core\ItemValue.lua
 Core\Session.lua
 Core\Sessions.lua
 Core\Source.lua
+Core\Breakdown.lua
 Core\MoneyText.lua
 Core\LootText.lua
 Core\Format.lua

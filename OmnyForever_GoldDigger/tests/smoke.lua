@@ -365,8 +365,11 @@ check(window.title and has(visibleTexts(window.title), "30:00") and has(windowTe
 
 -- Pause and resume (the window's button, /gd).
 GoldDiggerSessionWindow.pause:Click()
-check(s.state == "paused" and tint(window.dot) == DIM and textTint(window.zone) == DIM and has(windowTexts(), "Resume"),
-  "the window's Pause button pauses the Session (square and zone dim) and becomes Resume")
+check(s.state == "paused" and tint(window.dot) == DIM and textTint(window.zone) == DIM and has(windowTexts(), "Resume")
+  and window.strip:IsShown() and window.strip.word.text == "PAUSED" and window.strip.since.text == "0:00"
+  and not window.rate.text:find("|c", 1, true) and window.resume:IsShown() and not window.pause:IsShown()
+  and has(visibleTexts(window.title), "Felwood"),
+  "the window's Pause button pauses the Session: the zone in full, a PAUSED strip with how long, the Rate without coin colours, Resume filled")
 loot("Ihr erhaltet Beute: 9 Gold")
 wallClock = wallClock + 600
 tick(1)
@@ -503,10 +506,12 @@ check(GoldDiggerDB.compact == true and bar:IsShown() and not window.normal:IsSho
   and window.sizeW == barWidth("31:00", "1g 34s 60c", "2g 60s 52c / h"),
   "a right-click on the title bar makes the window the compact bar (26 px, as wide as its content): stripe, square, time, Haul, Rate in accent, II, X")
 bar.pause:Click()
-check(s.state == "paused" and tint(bar.stripe) == TRACK and tint(bar.dot) == DIM and bar.pause.label.text == ">",
-  "the bar's II pauses the Session: stripe and square grey, the button says >")
+check(s.state == "paused" and tint(bar.stripe) == DIM and not bar.dot:IsShown() and bar.pause.label.text == ">"
+  and bar.state:IsShown() and bar.state.text == "PAUSED 0:00" and textTint(bar.rate) == DIM,
+  "the bar's II pauses the Session: stripe grey, PAUSED and how long in place of the square, the Rate dim, the button says >")
 bar.pause:Click()
-check(s.state == "running" and tint(bar.stripe) == ACCENT and bar.pause.label.text == "II", "> resumes it")
+check(s.state == "running" and tint(bar.stripe) == ACCENT and bar.pause.label.text == "II" and not bar.state:IsShown()
+  and bar.dot:IsShown() and textTint(bar.rate) == ACCENT, "> resumes it: the square back, the Rate in accent")
 window:ClearAllPoints()
 window:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 500, -100)
 bar.scripts.OnDragStop()
@@ -934,7 +939,7 @@ local legend, widths = theSplit()
 check(legend == "Money 1g 3s, Vendor 33s 7c, Auction 0c" and widths.money == 335 and widths.vendor == 108 and widths.auction == 0,
   "an opened Session shows its Haul as the split bar with its legend (444 px)")
 local itemRows = listRows("count")
-check(#itemRows == 6 and not has(hubTexts(), "scroll for more") and rowText(itemRows[1]) == "[Runenstoff] | x6 | Vendor | 24s"
+check(#itemRows == 6 and rowText(itemRows[1]) == "[Runenstoff] | x6 | Vendor | 24s"
   and rowText(itemRows[2]) == "[Gromsblut] | x2 | Vendor | 5s" and rowText(itemRows[5]) == "[Angeschlagene Klaue] | x1 | Vendor | 7c"
   and rowText(itemRows[6]) == "[Reliktkastenschl\195\188ssel] | x1 | Vendor | 0c",
   "and its items: name, count, price source tag, Item Value, sorted by value")
@@ -945,6 +950,21 @@ local tooltipLink
 GameTooltip.SetHyperlink = function(_, link) tooltipLink = link end
 itemRows[1].scripts.OnEnter(itemRows[1])
 check(tooltipLink == itemLink(14047), "the mouse over an item row shows the item's tooltip")
+local views = listRows("views")[1]
+check(views and plain(views.views.items.label.text) == "Items 6" and textTint(views.views.items.label) == ACCENT,
+  "below the split bar the views: Items (shown, with its count), Places and Loot from")
+views.views.places:Click()
+local placeRows = listRows("placeName")
+check(#placeRows == 2 and rowText(placeRows[1]) == "Felwood | 31:00 | 100% | 1g 35s 60c | 2g 62s 45c"
+  and rowText(placeRows[2]) == "On the way (1 place) | 1:00 |  | 47c | " and #listRows("count") == 0,
+  "Places: time, share, Haul and Rate per Place; a short one is On the way, without a Rate")
+views.views.loot:Click()
+local lootRows = listRows("lootKind")
+check(#lootRows == 2 and rowText(lootRows[1]) == "Other loot |  |  | 1g 35s 57c | 100% | Other"
+  and rowText(lootRows[2]) == "Group money |  |  | 50c | 0% | Group",
+  "Loot from: per Source its kind as a tag, its name, Haul and share, the most valuable first")
+listRows("views")[1].views.items:Click()
+listRows("views")[1].views.items:Click()
 check(rowText(sessionRows[4]):sub(1, 1) == "-" and sessionRows[4].stripe:IsShown() and tint(sessionRows[4].fill) == 0.110
   and textTint(sessionRows[4].zone) == ACCENT, "the open Session's row is marked, tinted, with the accent stripe and zone")
 sessionRows[4]:Click()
@@ -962,7 +982,7 @@ check(rowText(listRows("count")[1]) == "[Dunkle Rune] | x1 | Vendor | 50c" and r
 -- The Session with items at both price sources is longer than the list: the mouse wheel scrolls.
 sessionRows[1]:Click()
 itemRows = listRows("count")
-check(#itemRows == 9 and #listRows("date") == 3 and rowText(itemRows[1]) == "[Lebende Essenz] | x2 | AH | 8g"
+check(#itemRows == 9 and #listRows("date") == 2 and rowText(itemRows[1]) == "[Lebende Essenz] | x2 | AH | 8g"
   and textTint(itemRows[1].source.text) == 0.549, "opening another Session closes the first; its nine items are in view")
 legend = theSplit()
 check(legend == "Money 0c, Vendor 42s 7c, Auction 8g 50s 30c"
@@ -979,7 +999,7 @@ itemRows[1].scripts.OnMouseWheel(itemRows[1], -1)
 check(#listRows("date") == 3 and #listRows("count") == 9 and #listRows("haulSplit") == 0,
   "over a row too; at the end it scrolls no further")
 itemRows[1].scripts.OnMouseWheel(itemRows[1], 1)
-check(#listRows("haulSplit") == 1 and listRows("date")[1].entry.session == GoldDiggerDB.saved[3], "and back up")
+check(#listRows("haulSplit") == 1 and #listRows("views") == 1, "and back up")
 
 -- Scrolled down, another Session is opened: the clicked row stays in view,
 -- though the long one above it closes.
@@ -1070,18 +1090,41 @@ check(#s.sources == 2 and mob.kind == "mob" and mob.id == 7105 and mob.name == "
   and mob.money == 172 and mob.items[14047] == 2 and mob.subzone == "Irontree Woods" and mob.group == false
   and gather.kind == "gather" and gather.id == 7105 and gather.items[8170] == 1,
   "loot is credited to its Source: the corpse once, its items and money; the same corpse again is gathered")
+check(type(GoldDiggerDB.names) == "table" and GoldDiggerDB.names[7105] == "Jadefire Satyr",
+  "the name book (per account) learns the name of an NPC looted while targeted")
 lootItem(14047, 1)
 check(s.sources[3] and s.sources[3].kind == "other" and s.sources[3].items[14047] == 1,
   "loot no loot window explains comes from \"other\"")
+-- A client that reports cleared slots: a corpse opened again with loot left in it.
+local SATYR2 = "Creature-0-3110-1-1234-7105-0000ABCDF0"
+local function lootWindowCleared(slots, cleared)
+  lootSlots = slots
+  fireEvent("LOOT_OPENED", false)
+  for _, i in ipairs(cleared) do fireEvent("LOOT_SLOT_CLEARED", i) end
+  fireEvent("LOOT_CLOSED")
+  lootSlots = {}
+end
+lootWindowCleared({ { id = 14047, guid = SATYR2, q = 1 }, { id = 8170, guid = SATYR2, q = 1 } }, { 1 })
+lootItem(14047, 1)
+lootWindowCleared({ { id = 8170, guid = SATYR2, q = 1 } }, { 1 }) -- opened again: the leather left in it
+lootItem(8170, 1, "Unbekannt")
+check(#s.sources == 3 and mob.looted == 2 and mob.items[14047] == 3 and mob.items[8170] == 1 and gather.items[8170] == 1,
+  "a corpse opened again with loot left in it is the same mob, counted once, not gathered")
 subzone = "Jadefire Glen"
 fireEvent("ZONE_CHANGED")
 wallClock = wallClock + 30
 fireEvent("PLAYER_STOPPED_MOVING")
 afk = true
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
+local w = GoldDiggerSessionWindow
+local awayState = w.normal:IsShown() and w.strip or w.compact.state
+local awayText = w.normal:IsShown() and w.strip.word.text or w.compact.state.text
+check(awayState:IsShown() and awayText:find("^AWAY") ~= nil,
+  "while the character is Away the window says AWAY (the strip, or the compact bar's state)")
 wallClock = wallClock + 100
 afk = false
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
+check(not awayState:IsShown(), "back from Away it goes")
 wallClock = wallClock + 10
 check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 3") and has(chat, "last loot window = 1 slots, 1 Sources"),
   "/gd debug shows the Place, the Places, the Away time and the Sources")
@@ -1148,6 +1191,8 @@ check(current() == nil and stopped.auto == true and stopped.banked == 60 and sto
 local mainName = characterName
 loot("Ihr erhaltet Beute: 5 Silber")
 local left = current()
+wallClock = wallClock + 60
+loot("Ihr erhaltet Beute: 5 Silber")
 relog(60, "Hunty Bonk")
 local last = GoldDiggerDB.saved[#GoldDiggerDB.saved]
 check(GoldDiggerDB.current[mainName] == nil and last.auto and last.character == left.character
@@ -1165,6 +1210,16 @@ local first = current() and current().sources[1]
 check(first and first.kind == "mob" and first.id == 7106 and first.looted == 1 and first.money == 50,
   "the loot window that Auto-start began a Session for counts its Source as looted")
 gd("stop")
+lootWindow({ { money = true, guid = "Item-3110-0-4000000ABCDEF", q = 1333 } })
+loot("Ihr erhaltet Beute: 13 Silber, 33 Kupfer")
+check(current() == nil, "a pouch opened from the bags (at the mailbox) starts no Session")
+loot("Ihr erhaltet Beute: 5 Silber")
+check(current() and current().auto, "loot after it does (the pouch's coin no longer waits)")
+wallClock = wallClock + 16 * 60
+tick(5)
+check(current() == nil and GoldDiggerDB.saved[#GoldDiggerDB.saved].money ~= 500
+  and has(chat, "dropped: less than 60 s up to its last loot"),
+  "an Auto-start Session with less than a minute up to its last loot is dropped, not saved")
 gd("auto off")
 loot("Ihr erhaltet Beute: 5 Silber")
 check(GoldDiggerDB.auto == false and current() == nil and has(chat, "Auto-start off"), "/gd auto off: loot starts nothing")

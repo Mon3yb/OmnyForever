@@ -67,3 +67,9 @@ H.test("the idle time before the AFK flag is taken back from the last activity, 
   H.eq({ Session.Away(s, 9000, 1700) }, { true, Session.TAKE_BACK_MAX })
   H.eq({ Session.Away(s, 9100, 1700) }, { false, 0 })
 end)
+
+H.test("at most 5 minutes of idle time before the flag are taken back", function()
+  local s = started(1000)
+  local changed, took = Session.Away(s, 2000, 1100) -- 15 min idle (a manual /afk at the auction house)
+  H.eq({ changed, took, Session.RunningTime(s, 2000) }, { true, 300, 700 })
+end)

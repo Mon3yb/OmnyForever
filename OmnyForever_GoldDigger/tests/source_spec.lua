@@ -41,8 +41,11 @@ end)
 H.test("an item nothing is pending for, or whose window is too old, comes from OTHER", function()
   local pending = {}
   Source.Window(pending, { { item = 14047, from = { { source = satyr, quantity = 1 } } } }, 1000)
+  Source.Closed(pending, nil, 1000)
   H.eq(Source.TakeItem(pending, 14047, 1, 1000 + Source.MAX_AGE + 1), { { source = Source.OTHER, count = 1 } })
   H.eq(#pending, 0)
+  Source.Window(pending, { { item = 14047, from = { { source = satyr, quantity = 1 } } } }, 2000) -- never closed
+  H.eq(Source.TakeItem(pending, 14047, 1, 2000 + Source.MAX_OPEN + 1), { { source = Source.OTHER, count = 1 } })
 end)
 
 H.test("looted money goes to the coin of the oldest window, shared by the amounts", function()
@@ -88,4 +91,86 @@ H.test("a client that says nothing of cleared slots keeps the window as it was",
   Source.Window(pending, { { item = 14047, index = 1, from = { { source = satyr, quantity = 2 } } } }, 1000)
   Source.Closed(pending)
   H.eq(Source.TakeItem(pending, 14047, 2, 1002), { { source = satyr, count = 2 } })
+end)
+
+-- The per-load memory of opened corpses and objects (Source.Memory, Open, Closed).
+local function window(pending, memory, guid, slots, now, cleared)
+  local list = {}
+  for i = 1, slots do list[i] = { item = 14047, index = i, from = { { source = satyr, quantity = 1, guid = guid } } } end
+  Source.Window(pending, list, now)
+  for _, i in ipairs(cleared) do Source.Cleared(pending, i) end
+  Source.Closed(pending, memory, now)
+end
+
+H.test("a corpse opened again with loot left in it stays a mob and counts as looted once", function()
+  local memory, pending = Source.Memory(), {}
+  local src, counts = Source.Open(memory, SATYR)
+  H.eq({ src.kind, counts }, { "mob", true })
+  window(pending, memory, SATYR, 2, 1000, { 1 }) -- one slot left (bags full)
+  src, counts = Source.Open(memory, SATYR)
+  H.eq({ src.kind, counts }, { "mob", false })
+end)
+
+H.test("a corpse emptied and opened again is gathered (skinned), counted once as that", function()
+  local memory, pending = Source.Memory(), {}
+  Source.Open(memory, SATYR)
+  window(pending, memory, SATYR, 2, 1000, { 1, 2 })
+  local src, counts = Source.Open(memory, SATYR)
+  H.eq({ src.kind, src.id, counts }, { "gather", 7105, true })
+  window(pending, memory, SATYR, 1, 1005, {})
+  src, counts = Source.Open(memory, SATYR)
+  H.eq({ src.kind, counts }, { "gather", false })
+end)
+
+H.test("an ore vein mined in several windows counts as one node", function()
+  local memory, pending = Source.Memory(), {}
+  local looted = 0
+  for t = 1, 3 do
+    local src, counts = Source.Open(memory, VEIN)
+    H.eq(src.kind, "object")
+    if counts then looted = looted + 1 end
+    window(pending, memory, VEIN, 1, 1000 + t, { 1 })
+  end
+  H.eq(looted, 1)
+end)
+
+H.test("containers (one GUID per stack) and fishing count every window", function()
+  local memory, clam = Source.Memory(), "Item-3110-0-4000000ABCDEF"
+  H.eq({ select(2, Source.Open(memory, clam)), select(2, Source.Open(memory, clam)) }, { true, true })
+  H.eq({ select(2, Source.Open(memory, VEIN, true)), select(2, Source.Open(memory, VEIN, true)) }, { true, true })
+end)
+
+H.test("a window closed with no slot cleared is not emptied once the client has reported cleared slots", function()
+  local memory, pending = Source.Memory(), {}
+  local OTHER_SATYR = "Creature-0-3110-1-1234-7105-0000FFFFFF"
+  window(pending, memory, OTHER_SATYR, 1, 990, { 1 }) -- the client reports cleared slots
+  Source.Open(memory, SATYR)
+  window(pending, memory, SATYR, 1, 1000, {})
+  H.eq(Source.Open(memory, SATYR).kind, "mob")
+end)
+
+H.test("a client that never reports cleared slots: a closed window counts as emptied", function()
+  local memory, pending = Source.Memory(), {}
+  Source.Open(memory, SATYR)
+  window(pending, memory, SATYR, 1, 1000, {})
+  H.eq(Source.Open(memory, SATYR).kind, "gather")
+end)
+
+H.test("a window's slots wait from its closing, however long it was open", function()
+  local pending = {}
+  Source.Window(pending, { { item = 14047, index = 1, from = { { source = satyr, quantity = 1 } } } }, 1000)
+  Source.Cleared(pending, 1)
+  H.eq(Source.TakeItem(pending, 14047, 0, 1030), {}) -- open for 30 s: not dropped
+  Source.Closed(pending, nil, 1030)
+  H.eq(Source.TakeItem(pending, 14047, 1, 1031), { { source = satyr, count = 1 } })
+end)
+
+H.test("what a loot message would be credited to can be looked at without taking it (Auto-start asks)", function()
+  local pending, pouch = {}, { kind = "container" }
+  Source.Window(pending, { { money = true, from = { { source = pouch, quantity = 1333 } } },
+    { item = 14047, from = { { source = satyr, quantity = 1 } } } }, 1000)
+  H.eq({ Source.PeekMoney(pending, 1001), Source.PeekItem(pending, 14047, 1001), Source.PeekItem(pending, 2589, 1001) },
+    { pouch, satyr, nil })
+  H.eq(Source.TakeMoney(pending, 1333, 1001), { { source = pouch, copper = 1333 } }) -- nothing was taken by looking
+  H.eq(Source.PeekMoney(pending, 1001), nil)
 end)

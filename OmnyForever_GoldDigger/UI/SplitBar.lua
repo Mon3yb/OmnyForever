@@ -76,5 +76,14 @@ function SplitBar.New(parent, width, height, withLegend)
     end
   end
 
+  -- `on`: the parts in greys (the Session's clock stands), else in their colours.
+  local MONO = { C.dim, C.faint }
+  function bar:SetMono(on)
+    for i, part in ipairs(ns.Split.PARTS) do
+      local c = on and MONO[(i - 1) % 2 + 1] or C[part]
+      self.parts[part]:SetVertexColor(c[1], c[2], c[3], 1)
+    end
+  end
+
   return bar
 end

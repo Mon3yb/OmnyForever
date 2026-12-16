@@ -177,7 +177,35 @@ function Game.Place()
   end
   local zone = Game.Zone()
   if not (mapID or zone) then return nil end
-  return { mapID = mapID, zone = zone, subzone = callText("GetSubZoneText") }
+  -- In an instance its subzones (halls, rooms) change all the time: the
+  -- instance is one Place.
+  local subzone = not Game.InInstance() and callText("GetSubZoneText") or nil
+  return { mapID = mapID, zone = zone, subzone = subzone }
+end
+
+-- Whether the player is in an instance (dungeon, raid, battleground);
+-- false when the client cannot say.
+function Game.InInstance()
+  if type(IsInInstance) ~= "function" then return false end
+  local ok, inside = pcall(IsInInstance)
+  return ok and not Game.IsSecret(inside) and (inside == true or inside == 1)
+end
+
+-- The events after which a unit's name can be read for the name book
+-- (Main.lua): the target changed, the mouse went over a unit.
+Game.NAME_EVENTS = { PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }
+
+-- The NPC ID and name of `unit` when it is an NPC (Creature, Vehicle,
+-- Pet GUID) and the client says both; nil else.
+function Game.UnitNPC(unit)
+  if type(UnitGUID) ~= "function" or type(UnitName) ~= "function" then return nil end
+  local ok, guid = pcall(UnitGUID, unit)
+  if not ok or Game.IsSecret(guid) or type(guid) ~= "string" then return nil end
+  local src = ns.Source.FromGUID(guid)
+  if src.kind ~= "mob" or not src.id then return nil end
+  local okName, name = pcall(UnitName, unit)
+  name = okName and text(name)
+  if name then return src.id, name end
 end
 
 -- Whether the player is flagged Away (AFK); nil when the client cannot say.

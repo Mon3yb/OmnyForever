@@ -12,7 +12,7 @@ local _, ns = ...
 local Source = {}
 ns.Source = Source
 
--- How long (seconds) a window's slots wait for their loot messages.
+-- How long (seconds) a closed window's slots wait for their loot messages.
 Source.MAX_AGE = 10
 
 -- The Source of loot that no loot window explains.
@@ -52,6 +52,43 @@ function Source.FromGUID(guid, fishing, gathered)
   return { kind = "other", guid = guid }
 end
 
+-- The memory of one load (Main.lua keeps it) of the corpses and objects
+-- opened: which were counted as looted (Source.Open) and which were emptied
+-- (Source.Closed), and whether the client reports cleared slots at all.
+-- Started afresh when it holds Source.MEMORY_MAX GUIDs.
+Source.MEMORY_MAX = 500
+
+function Source.Memory()
+  return { counted = {}, emptied = {}, size = 0, clears = false }
+end
+
+local function note(memory, list, key)
+  if memory[list][key] then return end
+  if memory.size >= Source.MEMORY_MAX then
+    memory.counted, memory.emptied, memory.size = {}, {}, 0
+  end
+  memory[list][key], memory.size = true, memory.size + 1
+end
+
+-- The kinds whose GUID stands for one corpse or object in the world: each
+-- counts as looted once, however often its window opens (a corpse opened
+-- again with loot left in it, an ore vein mined in several windows). A
+-- container's GUID is the stack's, and fishing has no corpse: those count
+-- every window.
+local ONCE = { mob = true, gather = true, object = true }
+
+-- The Source of a loot slot's `guid` in a window (`fishing`: fishing loot),
+-- and whether it counts as one more looted now. A corpse emptied in an
+-- earlier window is gathered (skinned, mined, herbed): kind "gather".
+function Source.Open(memory, guid, fishing)
+  local src = Source.FromGUID(guid, fishing, type(guid) == "string" and memory.emptied[guid] == true)
+  if not ONCE[src.kind] or type(guid) ~= "string" then return src, true end
+  local key = src.kind .. ":" .. guid
+  if memory.counted[key] then return src, false end
+  note(memory, "counted", key)
+  return src, true
+end
+
 -- A Source as stored in a Session (Session.Credit): kind, id and name, no GUID.
 function Source.Key(src)
   return { kind = src.kind, id = src.id, name = src.name }
@@ -67,10 +104,15 @@ end
 function Source.Window(pending, slots, now, at)
   Source.Prune(pending, now)
   at = type(at) == "table" and at or {}
-  local window = { at = now, place = at.place, group = at.group, items = {}, money = {}, cleared = {} }
+  local window = { at = now, place = at.place, group = at.group, items = {}, money = {}, cleared = {}, guids = {} }
   for _, slot in ipairs(type(slots) == "table" and slots or {}) do
     for _, f in ipairs(type(slot.from) == "table" and slot.from or {}) do
       local q = type(f.quantity) == "number" and f.quantity > 0 and f.quantity or nil
+      if type(f.guid) == "string" then
+        local list = window.guids[f.guid] or {}
+        list[#list + 1] = slot.index
+        window.guids[f.guid] = list
+      end
       if slot.money then
         window.money[#window.money + 1] = { source = f.source, amount = q, slot = slot.index }
       elseif type(slot.item) == "number" then
@@ -89,13 +131,31 @@ function Source.Cleared(pending, index)
   if window and type(index) == "number" then window.cleared[index] = true end
 end
 
--- The open (newest) window closed: what was left in it (slots never
--- cleared) cannot be what a later loot message is about, so it is dropped.
--- Only when the client said of any slot that it was cleared (else nothing is
--- known and all stays).
-function Source.Closed(pending)
+-- The open (newest) window closed at `now`: its slots wait Source.MAX_AGE
+-- from now on. What was left in it (slots never cleared) cannot be what a
+-- later loot message is about, so it is dropped; only when the client said
+-- of any slot that it was cleared (else nothing is known and all stays).
+-- `memory` (Source.Memory, optional) learns which GUIDs were emptied: all
+-- their slots cleared, or, on a client that has never reported a cleared
+-- slot, every GUID of the window.
+function Source.Closed(pending, memory, now)
   local window = pending[#pending]
-  if not (window and next(window.cleared)) then return end
+  if not window or window.closedAt then return end
+  window.closedAt = type(now) == "number" and now or window.at
+  local reported = next(window.cleared) ~= nil
+  if memory then
+    if reported then memory.clears = true end
+    for guid, slots in pairs(window.guids) do
+      local all = true
+      if memory.clears then
+        for _, i in ipairs(slots) do
+          if not window.cleared[i] then all = false end
+        end
+      end
+      if all then note(memory, "emptied", guid) end
+    end
+  end
+  if not reported then return end
   local function kept(e) return e.slot == nil or window.cleared[e.slot] end
   for id, list in pairs(window.items) do
     local left = {}
@@ -107,11 +167,22 @@ function Source.Closed(pending)
   window.money = money
 end
 
--- Drops the windows of `pending` older than Source.MAX_AGE at `now`.
+-- How long (seconds) a window that never closed (no LOOT_CLOSED seen) waits.
+Source.MAX_OPEN = 120
+
+-- Drops the windows of `pending` closed more than Source.MAX_AGE before
+-- `now`, and those opened more than Source.MAX_OPEN before it that never
+-- closed (a window open for long keeps its slots until it closes).
+local function expired(w, now)
+  if type(now) ~= "number" then return false end
+  if type(w.closedAt) == "number" then return now - w.closedAt > Source.MAX_AGE end
+  return type(w.at) == "number" and now - w.at > Source.MAX_OPEN
+end
+
 function Source.Prune(pending, now)
   local i = 1
   while i <= #pending do
-    if type(now) == "number" and type(pending[i].at) == "number" and now - pending[i].at > Source.MAX_AGE then
+    if expired(pending[i], now) then
       table.remove(pending, i)
     else
       i = i + 1
@@ -140,6 +211,26 @@ function Source.TakeItem(pending, id, count, now)
   end
   if left > 0 then result[#result + 1] = { source = Source.OTHER, count = left } end
   return result
+end
+
+-- The Source a loot message of item `id` / of money at `now` would be
+-- credited to first (Source.TakeItem / TakeMoney), without taking anything;
+-- nil when no window waits for it (it would be "other"). Auto-start asks:
+-- loot from a container opened from the bags starts no Session.
+function Source.PeekItem(pending, id, now)
+  Source.Prune(pending, now)
+  for _, window in ipairs(pending) do
+    for _, e in ipairs(window.items[id] or {}) do
+      if e.left > 0 then return e.source end
+    end
+  end
+end
+
+function Source.PeekMoney(pending, now)
+  Source.Prune(pending, now)
+  for _, window in ipairs(pending) do
+    if window.money[1] then return window.money[1].source end
+  end
 end
 
 -- Whose `copper` a money message at `now` is: { { source, copper, place,
