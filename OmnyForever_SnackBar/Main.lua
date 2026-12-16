@@ -16,7 +16,9 @@ OmnyForever.RegisterModule({
 local Game, Snacks, View = ns.Game, ns.Snacks, ns.View
 
 local tracker = ns.Buffs.Tracker()
-local items = {} -- itemID -> Game.Item (reloaded while its name is missing)
+local items = {} -- itemID -> Game.Item (asked again while its name is missing)
+local failed = {} -- itemID -> true: the client said it has no such item
+local ASK_AGAIN = 5 -- seconds before a nameless item is asked for again
 local counts = {} -- itemID -> count in the bags, as last read
 local auraState = "not read yet" -- "readable", "secret", "no API", "not read yet"
 local lastLearned -- { itemID, name } for /snack debug
@@ -95,10 +97,16 @@ function App.AllSnacks()
   return list
 end
 
+-- The item (Game.Item). One whose name the client has not loaded yet is
+-- asked for again at most every ASK_AGAIN seconds (for a client without the
+-- events that say it loaded), and never once the client said it has none.
 function App.Item(itemID)
   local item = items[itemID]
-  if not item or not item.name then
+  if item and (item.name or failed[itemID]) then return item end
+  local now = Game.Now()
+  if not item or now - (item.askedAt or 0) >= ASK_AGAIN then
     item = Game.Item(itemID)
+    item.askedAt = now
     items[itemID] = item
   end
   return item
@@ -115,11 +123,12 @@ local function count(itemID)
   return counts[itemID]
 end
 
--- Whether the Snack is known to give a Buff: its Buff was seen (its full
--- time is kept) or learned. A healing potion never is.
+-- Whether the Snack is known to give a Buff: a Buff longer than eating was
+-- seen (its full time is kept) or learned. A healing potion never is, nor
+-- plain water (its drinking is no Buff to miss).
 function App.KnownBuff(itemID)
   local learned = App.store and App.store:Learned(itemID)
-  return learned ~= nil and (learned.duration ~= nil or next(learned.spells) ~= nil)
+  return learned ~= nil and ((learned.duration ~= nil and learned.duration > ns.Buffs.SHORT) or next(learned.spells) ~= nil)
 end
 
 -- Stacking (Core/Overlap.lua): the last readable Auras (in combat they may
@@ -237,10 +246,11 @@ local REFUSED = {
   invalid = "is no item.",
 }
 
--- Adds the item to Setup i (nil: the one the tab shows, else the one on the Bar).
+-- Adds the item to Setup i (nil: the one the tab shows while it is open,
+-- else the one on the Bar).
 function App.Add(itemID, i)
   if not App.store then return end
-  i = i or ns.Tab.Selected() or App.active
+  i = i or (ns.Tab.Visible() and ns.Tab.Selected()) or App.active
   local ok, why = App.store:Add(Game.Character(), itemID, i)
   if not ok then
     App.Print((App.Item(itemID).name or ("item " .. tostring(itemID))) .. " " .. REFUSED[why])
@@ -389,7 +399,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
-    counts, groupClasses = {}, nil
+    counts, groupClasses, spellNames = {}, nil, nil
     readAuras()
     changed()
   elseif event == "UNIT_AURA" then
@@ -416,8 +426,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
     readAuras()
     ns.Bar.CombatEnded()
   elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
-    local id = ...
+    local id, success = ...
     if type(id) == "number" and items[id] and not items[id].name then
+      if success == false then
+        failed[id] = true
+        return
+      end
       items[id] = nil
       ns.Bar.Update()
       ns.Tab.Refresh()
@@ -476,8 +490,8 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "lock" or cmd == "unlock" then App.SetSetting("locked", cmd == "lock")
   elseif cmd == "one" or cmd == "stacked" then App.SetSetting("layout", cmd)
   elseif cmd == "reset" then
-    ns.Bar.ResetPosition()
-    App.Print("The Bar is back at its place.")
+    if ns.Bar.ResetPosition() then App.Print("The Bar is back at its place.")
+    else App.Print("The Bar goes back to its place when combat ends.") end
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
   elseif cmd == "use" then

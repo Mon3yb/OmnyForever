@@ -427,10 +427,13 @@ function Store:Learn(id, spellID, name)
   return true
 end
 
--- Remembers the full time of the item's Buff, for the Estimate.
+-- Remembers the full time of the item's Buff, for the Estimate. A short one
+-- (eating, SHORT seconds or less) never replaces a long one kept before.
 function Store:SetDuration(id, duration)
   if type(id) ~= "number" or type(duration) ~= "number" or duration <= 0 then return end
   local b = self:Learned(id) or { spells = {} }
+  local short = ns.Buffs and ns.Buffs.SHORT or 60
+  if b.duration and b.duration > short and duration <= short then return end
   b.duration = duration
   self.db.buffs[id] = b
 end

@@ -63,6 +63,12 @@ function Layout.AnchorPoint(orientation, anchor)
 end
 
 -- Where `point` of a box (left, right, top, bottom) is: x, y.
+-- A frame's offsets are in its own scale: for its place on screen to stay
+-- when the scale goes from old to new, they become these.
+function Layout.Rescale(x, y, old, new)
+  return x * old / new, y * old / new
+end
+
 function Layout.PointOf(point, left, right, top, bottom)
   local x = (left + right) / 2
   if point:find("LEFT") then x = left elseif point:find("RIGHT") then x = right end

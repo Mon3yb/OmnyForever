@@ -40,6 +40,9 @@ local rows, bagButtons = {}, {}
 local emptyText, bagsEmpty, bagsMore
 local selected -- the index of the Setup the tab shows (nil: the one on the Bar)
 
+-- Whether the tab is on screen (the Hub open on it).
+function Tab.Visible() return page ~= nil and page:IsVisible() end
+
 -- The index of the Setup the tab shows.
 function Tab.Selected()
   local count = #ns.App.Setups()

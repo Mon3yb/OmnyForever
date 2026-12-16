@@ -51,6 +51,11 @@ H.test("no Snacks: a Bar the size of one icon (for the mover)", function()
   H.eq({ l.width, l.height, #l.cells }, { 44, 44, 0 })
 end)
 
+H.test("a new Scale turns the offsets so the place on screen stays", function()
+  H.eq({ Layout.Rescale(300, 480, 1, 1.5) }, { 200, 320 })
+  H.eq({ Layout.Rescale(200, 320, 1.5, 1) }, { 300, 480 })
+end)
+
 H.test("the Anchor point per direction, and where it is on a box", function()
   H.eq({ Layout.AnchorPoint("horizontal", "start"), Layout.AnchorPoint("horizontal", "end"),
     Layout.AnchorPoint("vertical", "start"), Layout.AnchorPoint("vertical", "end"), Layout.AnchorPoint("vertical", "center"),

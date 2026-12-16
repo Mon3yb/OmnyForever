@@ -58,7 +58,8 @@ H.test("Snacks that don't stack with each other: only one crit elixir, Juju Powe
   H.eq(Overlap.Check(250351, mongoose, {}, {}, nil), nil) -- use spells unknown: no guess
 end)
 
-H.test("elixirs that clash with a class Buff", function()
-  H.eq(Overlap.Check(9179, { { spellId = 10157, name = "Arcane Intellect" } }, NAMES, {}).covered, true)
-  H.eq(Overlap.Check(13447, {}, NAMES, { PRIEST = "group" }).ask, "Priest")
+H.test("elixirs stack with the class Buffs (only scrolls don't)", function()
+  H.eq(Overlap.KindOf(9179), nil) -- Elixir of Greater Intellect
+  H.eq(Overlap.KindOf(13447), nil) -- Elixir of the Sages
+  H.eq(Overlap.Check(9179, { { spellId = 10157, name = "Arcane Intellect" } }, NAMES, {}), nil)
 end)

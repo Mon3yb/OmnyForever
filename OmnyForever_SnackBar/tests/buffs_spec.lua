@@ -104,9 +104,70 @@ H.test("one use learns one Buff", function()
   local t = Buffs.Tracker()
   t:Read({ FOOD }, {}, 100, none)
   t:Used(12210, 100)
-  local learned = t:Read({ FOOD }, { aura(1, 24799, "Well Fed", 900, 1000), aura(2, 6673, "Battle Shout", 120, 230) },
-    110, none)
+  local learned = t:Read({ FOOD }, { aura(3, 24800, "Food", 30, 130), aura(1, 24799, "Well Fed", 900, 1000),
+    aura(2, 6673, "Battle Shout", 120, 230) }, 110, none)
   H.eq(#learned, 1)
+end)
+
+-- Major Healing Potion: no Buff of its own.
+local POTION = { itemID = 13446, spellID = 17534, spellName = "Healing Potion" }
+-- Morning Glory Dew: the item casts "Drink".
+local DRINK = { itemID = 8766, spellID = 1137, spellName = "Drink" }
+-- Smoked Desert Dumplings: another food, its own eating spell, also "Food".
+local FOOD2 = { itemID = 20452, spellID = 24869, spellName = "Food" }
+
+H.test("a potion learns no Buff: the player's next own buff is not its Buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ POTION }, {}, 100, none)
+  t:Used(13446, 100)
+  H.eq(t:Read({ POTION }, { aura(1, 20154, "Seal of Righteousness", 1800, 1905, true) }, 105, none), {})
+  H.eq(t:Timer(13446, 105), nil)
+end)
+
+H.test("after combat the Auras gained meanwhile are not learned by a Snack used then", function()
+  local t = Buffs.Tracker()
+  t:Read({ POTION, FOOD }, {}, 100, none)
+  t:Used(13446, 130) -- in combat: the Auras were hidden, no Read
+  H.eq(t:Read({ POTION, FOOD }, { aura(1, 25289, "Battle Shout", 120, 250, true),
+    aura(2, 20217, "Blessing of Kings", 300, 420, false) }, 140, none), {})
+end)
+
+H.test("a short Aura is no food's Buff (a proc while eating)", function()
+  local t = Buffs.Tracker()
+  t:Read({ FOOD }, {}, 100, none)
+  t:Used(12210, 100)
+  H.eq(t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130), aura(2, 7384, "Overpower", 5, 117) }, 112, none), {})
+end)
+
+H.test("the Buff comes only after eating a while: an Aura at once is not learned", function()
+  local t = Buffs.Tracker()
+  t:Read({ FOOD }, {}, 100, none)
+  t:Used(12210, 100)
+  H.eq(t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130), aura(2, 25289, "Battle Shout", 120, 221) }, 101, none), {})
+end)
+
+H.test("food and drink together: the Buff is learned by neither (which one gave it?)", function()
+  local t = Buffs.Tracker()
+  t:Read({ FOOD, DRINK }, {}, 100, none)
+  t:Used(12210, 100)
+  t:Used(8766, 100)
+  H.eq(t:Read({ FOOD, DRINK }, { aura(1, 24800, "Food", 30, 130), aura(2, 1137, "Drink", 30, 130),
+    aura(3, 24799, "Well Fed", 900, 1012, true) }, 112, none), {})
+end)
+
+H.test("eating one food gives no other food a timer or a countdown (both cast 'Food')", function()
+  local t = Buffs.Tracker()
+  local function of(id) return { spells = { [id == 12210 and 24799 or 24870] = "Well Fed" } } end
+  local _, durations = t:Read({ FOOD, FOOD2 }, { aura(1, 24800, "Food", 30, 130) }, 100, of)
+  H.eq(t:Timer(20452, 100), nil)
+  H.eq(t:EatLeft(20452, 100), nil)
+  H.eq(t:EatLeft(12210, 100), 10)
+  H.eq(durations, { { itemID = 12210, duration = 30 } })
+end)
+
+H.test("a short Aura with the spell's name but another spell is not the Snack's", function()
+  H.eq(Buffs.Match(DRINK, aura(1, 22734, "Drink", 30, 130), nil), false)
+  H.eq(Buffs.Match(DRINK, aura(1, 1137, "Drink", 30, 130), nil), true)
 end)
 
 H.test("while the Auras are hidden a used Snack gets an Estimate", function()

@@ -30,20 +30,20 @@ One of the kinds of **Condition**: **Instance type** (Open World, Dungeon, Raid,
 A **Setup** the player put on the Bar by hand (Pin in the tab, `/snack use <name>`): it shows whatever the **Conditions** say until unpinned (`/snack use auto`).
 
 **Buff**:
-The effect a **Snack** gives the player, as the client lists it among the player's Auras, with its time left. Found by the item's own spell (its ID or name) or by a **Learned Buff**.
+The effect a **Snack** gives the player, as the client lists it among the player's Auras, with its time left. Found by the item's own spell (its ID; its name only for a Buff longer than a minute, as every food casts "Food") or by a **Learned Buff**.
 _Avoid_: Aura (that is any of the player's buffs), effect, timer
 
 **Learned Buff**:
-A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new Aura of the player within 45 seconds of using the Snack, while the Snack has no Buff longer than a minute. Kept per item for the account; "Forget" in the tab drops it, the next use learns it again.
+A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new Aura of the player longer than a minute within 45 seconds of using the Snack, while the Snack is being eaten (its own short Aura runs, for 8 s at least) and has no Buff longer than a minute. A potion learns nothing; nor does food eaten together with a drink (which one gave it?). Kept per item for the account; "Forget" in the tab drops it, the next use learns it again.
 
 **Eating countdown**:
 While the player eats a food whose **Learned Buff** is known, the seconds still to eat until the Buff comes (10 s after starting), shown as "eat 7" instead of its time. It ends when the 10 s are up or the player stops eating.
 
 **Missing Buff**:
-A **Snack** known to give a **Buff** (one was seen or learned) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
+A **Snack** known to give a **Buff** (one longer than a minute was seen, or one was learned; plain water's drinking is none) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
 
 **Covered**:
-A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Snacks that don't stack with each other (one 2% crit elixir, Juju Power over Grizzly, Strength and Agility scrolls with the elixirs of their stat, one attack power drink) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
+A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack; elixirs do stack with them): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Snacks that don't stack with each other (one 2% crit elixir, Juju Power over Grizzly, Strength and Agility scrolls with the elixirs of their stat, one attack power drink) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
 
 **Anchor**:
 The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account (setting `anchor`: start, center, end).

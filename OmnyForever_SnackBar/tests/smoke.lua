@@ -684,6 +684,15 @@ do
   check(SnackBarDB.position and SnackBarDB.position.point == "RIGHT", "and keeps it saved")
   click(buttons("Center")[1])
   check(select(1, frame:GetPoint(1)) == "CENTER" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
+  -- Scale: the offsets are in the Bar's own units, so they shrink as it grows
+  -- (the place on screen, offset * scale, stays).
+  local plus = buttons("+")[3]
+  click(plus)
+  local _, _, _, sx, sy = frame:GetPoint(1)
+  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 200) < 1e-6 and math.abs(sy * 1.1 - 480) < 1e-6
+    and math.abs(SnackBarDB.position.x - sx) < 1e-6, "a bigger Scale keeps the Bar in its place on screen (and saves that)")
+  click(buttons("-")[3])
+  check(SnackBarDB.settings.scale == 100, "Scale back to 100%")
   frame.box = nil
 end
 
@@ -719,6 +728,43 @@ do
   SlashCmdList.SNACKBAR("preset mage frost dungeon")
   check(setupOf(1).name == "Frost Dungeon", "/snack preset mage frost dungeon: every spec has a Dungeon list")
   _G.MenuUtil = nil
+end
+
+-- /snack add while the Hub is closed: into the Setup on the Bar, not the one
+-- the tab showed last. An item the client does not know is asked for once,
+-- not on every update.
+do
+  local function has(list, id) for _, x in ipairs(list) do if x == id then return true end end end
+  SlashCmdList.SNACKBAR("")
+  check(setupOf(1).name == "Frost Dungeon", "the tab shows the Frost Dungeon Setup")
+  OmnyForeverHub:Hide()
+  local asked, getInfo = 0, C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id) if id == 999999 then asked = asked + 1 end return getInfo(id) end
+  SlashCmdList.SNACKBAR("add 999999")
+  check(has(snacks(), 999999) and not has(snacks(1), 999999), "/snack add with the Hub closed adds to the Setup on the Bar")
+  fireEvent("GET_ITEM_INFO_RECEIVED", 999999, false)
+  local before = asked
+  for _ = 1, 5 do fireEvent("BAG_UPDATE_DELAYED") end
+  wait(3)
+  check(asked == before, "an item the client says does not exist is not asked for again and again")
+  C_Item.GetItemInfo = getInfo
+end
+
+-- Reset position in combat: the Bar goes back when combat ends.
+do
+  local frame = OmnyForeverSnackBar
+  frame:ClearAllPoints()
+  frame:SetPoint("LEFT", UIParent, "BOTTOMLEFT", 50, 60)
+  SnackBarDB.position = { point = "LEFT", relPoint = "BOTTOMLEFT", x = 50, y = 60 }
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  SlashCmdList.SNACKBAR("reset")
+  check(chatHas("goes back to its place when combat ends") and select(4, frame:GetPoint(1)) == 50,
+    "/snack reset in combat says the Bar moves after combat")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  local point, _, _, x, y = frame:GetPoint(1)
+  check(point == "CENTER" and x == 0 and y == -180 and SnackBarDB.position == nil, "and after combat it is back")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

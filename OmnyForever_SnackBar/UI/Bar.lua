@@ -26,6 +26,8 @@ ns.Bar = Bar
 local frame, bg, border, mover
 local buttons = {}
 local pending = false -- a Rebuild waits for the end of combat
+local resetPending = false -- a Reset position waits for the end of combat
+local appliedScale -- the scale the Bar has (nil until the first Rebuild)
 local shownCells = {} -- index -> itemID of the shown buttons, from the last Rebuild
 -- The Layout and orientation the buttons were last placed in: a change
 -- made in combat is drawn only once the Rebuild after combat places it.
@@ -262,9 +264,24 @@ function Bar.Rebuild()
   local settings = ns.App.Settings()
   local cells = ns.View.Shown(ns.App.Cells(), settings)
   local layout = ns.Layout.Compute(settings, #cells)
-  -- Keep the Anchor side in place across the change of size (and save it).
-  if reanchor(settings) and ns.App.store and ns.App.store:Position() then savePosition() end
-  frame:SetScale(settings.scale / 100)
+  -- Keep the Anchor side in place across the change of size and of scale
+  -- (and save it). The offsets are in the Bar's own scale: after a change of
+  -- Scale they are turned so its place on screen stays. At login the saved
+  -- ones already are in the saved scale.
+  local scale = settings.scale / 100
+  local placed = reanchor(settings)
+  frame:SetScale(scale)
+  if placed and appliedScale and appliedScale ~= scale then
+    local point, rel, relPoint, x, y = frame:GetPoint(1)
+    x, y = ns.Layout.Rescale(x, y, appliedScale, scale)
+    frame:ClearAllPoints()
+    frame:SetPoint(point, rel, relPoint, x, y)
+  end
+  appliedScale = scale
+  if placed and ns.App.store and ns.App.store:Position() then
+    local point, _, relPoint, x, y = frame:GetPoint(1)
+    ns.App.store:SetPosition(point, relPoint, x, y)
+  end
   frame:SetSize(layout.width, layout.height)
   bg:SetShown(settings.background)
   border:SetShown(settings.background)
@@ -336,15 +353,24 @@ function Bar.Update()
   end
 end
 
--- The end of combat: a Rebuild that waited runs now.
+-- The end of combat: a Reset position and a Rebuild that waited run now.
 function Bar.CombatEnded()
+  if resetPending and frame then restorePosition() end
+  resetPending = false
   if pending then Bar.Rebuild() end
 end
 
--- Puts the Bar back to its default place.
+-- Puts the Bar back to its default place. In combat it moves when combat
+-- ends: false then.
 function Bar.ResetPosition()
   if ns.App.store then ns.App.store:SetPosition(nil) end
-  if frame and not ns.Game.InCombat() then restorePosition() end
+  if not frame then return true end
+  if ns.Game.InCombat() then
+    resetPending = true
+    return false
+  end
+  restorePosition()
+  return true
 end
 
 -- Whether the Bar is on screen (for /snack debug).

@@ -10,7 +10,8 @@ ns.Overlap = Overlap
 -- Each Kind: the Snacks (item IDs, all ranks), the class Buffs that replace
 -- them (one spell ID per Buff: every rank has the same name, so an Aura is
 -- matched by name or spell ID) and the classes that cast them.
--- Classic rule: a scroll does not stack with the class Buff of the same stat.
+-- Classic rule: a scroll does not stack with the class Buff of the same stat
+-- (elixirs do stack with it).
 Overlap.KINDS = {
   {
     key = "stamina", label = "Stamina",
@@ -20,13 +21,13 @@ Overlap.KINDS = {
   },
   {
     key = "intellect", label = "Intellect",
-    snacks = { 955, 2290, 4419, 10308, 9179 }, -- Scroll of Intellect I-IV, Elixir of Greater Intellect
+    snacks = { 955, 2290, 4419, 10308 }, -- Scroll of Intellect I-IV
     buffs = { 1459, 23028 }, -- Arcane Intellect, Arcane Brilliance
     classes = { MAGE = "Arcane Intellect" },
   },
   {
     key = "spirit", label = "Spirit",
-    snacks = { 1181, 1712, 4424, 10306, 13447 }, -- Scroll of Spirit I-IV, Elixir of the Sages
+    snacks = { 1181, 1712, 4424, 10306 }, -- Scroll of Spirit I-IV
     buffs = { 14752, 27681 }, -- Divine Spirit, Prayer of Spirit
     -- Divine Spirit is a Discipline talent: not every Priest has it.
     classes = { PRIEST = "Divine Spirit (if they have the talent)" },

@@ -99,6 +99,19 @@ H.test("a Learned Buff is kept per item with the full time of its Buff", functio
   H.eq(store:Forget(8932), false)
 end)
 
+H.test("eating again does not shorten the full time kept of a food's Buff", function()
+  local store = Snacks.Open({})
+  store:SetDuration(8932, 900)
+  store:SetDuration(8932, 30) -- eating, before Well Fed comes back
+  H.eq(store:Learned(8932).duration, 900)
+  store:SetDuration(8932, 1800)
+  H.eq(store:Learned(8932).duration, 1800)
+  store:SetDuration(8766, 30) -- water: its drinking time is all there is
+  H.eq(store:Learned(8766).duration, 30)
+  store:SetDuration(8766, 24)
+  H.eq(store:Learned(8766).duration, 24)
+end)
+
 H.test("the position is kept and can be cleared", function()
   local store = Snacks.Open({})
   H.eq(store:Position(), nil)
