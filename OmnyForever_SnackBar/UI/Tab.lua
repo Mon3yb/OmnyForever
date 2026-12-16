@@ -57,8 +57,13 @@ local function tooltip(owner, line, note)
   owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- The parent for new texts and controls: the settings column while it is
+-- built, else the page.
+local left
+local function host() return left or page end
+
 local function heading(text, x, y)
-  local h = Style.Text(page, "GameFontDisableSmall", C.accent)
+  local h = Style.Text(host(), "GameFontDisableSmall", C.accent)
   h:SetPoint("TOPLEFT", x, -y)
   h:SetText(text)
   return h
@@ -68,13 +73,13 @@ end
 
 -- A row of buttons for a choice setting; the picked one in the accent.
 local function choice(y, label, key, options)
-  local text = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  local text = Style.Text(host(), "GameFontHighlightSmall", C.dim)
   text:SetPoint("TOPLEFT", PAD + 4, -y - 4)
   text:SetText(label)
   local list = {}
   local x = 110
   for _, o in ipairs(options) do
-    local b = Style.Button(page, o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value, Tab.Selected()) end)
+    local b = Style.Button(host(), o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value, Tab.Selected()) end)
     b:SetPoint("TOPLEFT", x, -y)
     if o.note then tooltip(b, o.label, o.note) end
     x = x + (o.width or 80) + 4
@@ -90,28 +95,28 @@ end
 
 -- "-" value "+" for a number setting.
 local function stepper(y, label, key, note)
-  local text = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  local text = Style.Text(host(), "GameFontHighlightSmall", C.dim)
   text:SetPoint("TOPLEFT", PAD + 4, -y - 4)
   text:SetText(label)
   if note then
-    local hit = CreateFrame("Frame", nil, page)
+    local hit = CreateFrame("Frame", nil, host())
     hit:SetAllPoints(text)
     hit:EnableMouse(true)
     tooltip(hit, label, note)
   end
-  local minus = Style.Button(page, "-", 20, 20, function() ns.App.StepSetting(key, -1) end)
+  local minus = Style.Button(host(), "-", 20, 20, function() ns.App.StepSetting(key, -1) end)
   minus:SetPoint("TOPLEFT", 110, -y)
-  local value = Style.Text(page, "GameFontHighlightSmall", C.text)
+  local value = Style.Text(host(), "GameFontHighlightSmall", C.text)
   value:SetPoint("LEFT", minus, "RIGHT", 6, 0)
   value:SetWidth(104)
   value:SetJustifyH("CENTER")
-  local plus = Style.Button(page, "+", 20, 20, function() ns.App.StepSetting(key, 1) end)
+  local plus = Style.Button(host(), "+", 20, 20, function() ns.App.StepSetting(key, 1) end)
   plus:SetPoint("LEFT", value, "RIGHT", 6, 0)
   controls[#controls + 1] = function(settings) value:SetText(Format.Setting(key, settings[key])) end
 end
 
 local function switch(y, label, key, note)
-  local s = Style.Switch(page, label, function(on) ns.App.SetSetting(key, on) end)
+  local s = Style.Switch(host(), label, function(on) ns.App.SetSetting(key, on) end)
   s:SetPoint("TOPLEFT", PAD + 4, -y)
   if note then tooltip(s, label, note) end
   controls[#controls + 1] = function(settings) s:SetOn(settings[key]) end
@@ -123,11 +128,12 @@ local function createSettings()
   column:SetPoint("BOTTOMLEFT")
   column:SetWidth(LEFT_W)
   Style.Fill(column, C.panel)
+  left = column -- the texts and controls of the column live on it (else its fill would hide them)
   local edge = Style.Rect(column, C.line, "BORDER")
   edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
 
   heading("THE BAR", PAD + 4, PAD)
-  local own = Style.Text(page, "GameFontDisableSmall", C.faint)
+  local own = Style.Text(column, "GameFontDisableSmall", C.faint)
   own:SetPoint("TOPLEFT", PAD + 90, -PAD)
   own:SetText("Layout and direction: per Setup")
   choice(40, "Layout", "layout", {
@@ -150,15 +156,16 @@ local function createSettings()
   switch(354, "Hide empty", "hideEmpty", "A Snack with none left in the bags and no Buff running is left off the Bar.")
   switch(380, "Highlight missing Buffs", "highlightMissing",
     "A Snack whose Buff is not running is marked red (only Snacks SnackBar has seen give a Buff).")
-  local reset = Style.Button(page, "Reset position", 110, 20, function() ns.Bar.ResetPosition() end)
+  local reset = Style.Button(column, "Reset position", 110, 20, function() ns.Bar.ResetPosition() end)
   reset:SetPoint("TOPLEFT", PAD + 4, -410)
-  local hint = Style.Text(page, "GameFontDisableSmall", C.faint)
+  local hint = Style.Text(column, "GameFontDisableSmall", C.faint)
   hint:SetPoint("TOPLEFT", PAD + 4, -440)
   hint:SetWidth(LEFT_W - 2 * PAD - 8)
   hint:SetJustifyH("LEFT")
   hint:SetSpacing(2)
   hint:SetText("Changes made in combat show once it ends. A time with ~ is an estimate: in combat the game may hide"
     .. " your buffs.")
+  left = nil
 end
 
 -- Tracked Snacks -------------------------------------------------------------------------
@@ -325,7 +332,7 @@ local function createInput()
   local y = PAGE_H - PAD - 20
   input = CreateFrame("EditBox", nil, page)
   input.itemBox = true
-  input:SetSize(300, 20)
+  input:SetSize(260, 20)
   input:SetPoint("TOPLEFT", RIGHT_X + 4, -y)
   Style.Fill(input, C.bg)
   Style.Border(input, C.line)
@@ -351,7 +358,7 @@ local function createInput()
   -- whisper). "/snack add" in chat takes a shift-clicked link instead.
   local other = Style.Text(page, "GameFontDisableSmall", C.faint)
   other:SetPoint("LEFT", add, "RIGHT", 8, 0)
-  other:SetText("or in chat: /snack add + shift-click")
+  other:SetText("or /snack add + shift-click")
 end
 
 -- The Setup ---------------------------------------------------------------------------------
