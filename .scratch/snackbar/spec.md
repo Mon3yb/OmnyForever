@@ -15,6 +15,7 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 ## User Stories
 
 1. As a player, I want to pick which consumables are shown, from the consumables in my bags or by dragging one onto the tab, so that the Bar shows only what I use.
+1a. As a player, I want to pick consumables I do not own right now (asked 2026-12-16): from a list of common ones and my other characters' Snacks, or by item ID, name or link; they show with 0 until I carry some.
 2. As a player, I want to set their order, remove one, and keep a different set per character.
 3. As a player, I want each Snack's count in my bags on its icon, orange when low and red with a grey icon at 0.
 4. As a player, I want the time left of each Snack's Buff, orange when it runs out soon.
@@ -30,6 +31,7 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 ## Implementation Decisions
 
 - **New Module** `OmnyForever_SnackBar` (ADR 0001), depends only on the Core, account-wide `SnackBarDB` (each character's Snacks, the Learned Buffs, settings, position), teal accent `#2EC4B6`, `/snack` (alias `/snackbar`).
+- **Not owned** (`Core/Common.lua`): the tab's grid switches between "In your bags" and "Common" (the other characters' Snacks first, then a fixed list of Classic Era item IDs; mouse wheel scrolls). A box takes an item ID, a link (shift-click while it has focus, via a `ChatEdit_InsertLink` hook, or pasted) or a name the client has cached (`C_Item.GetItemInfo(name)`). `/snack add` takes the same.
 - **Counts**: `C_Item.GetItemCount` (bags only), read on `BAG_UPDATE_DELAYED`.
 - **Buffs**: `C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")` (Forever has the retail API) on `UNIT_AURA`. An Aura is a Snack's Buff when its spell is the item's use spell (`C_Item.GetItemSpell`), has that spell's name, or is a Learned Buff. Times use `GetTime` (the Auras' time base); a reload re-reads them.
 - **Learning** (pure, `Core/Buffs.lua`): after a Snack is used (its spell cast, `UNIT_SPELLCAST_SUCCEEDED`, or its count dropped by one) the first new Aura of the player (not cast by someone else) within 45 s is learned as its Buff, unless the Snack already has a Buff longer than 60 s (a flask then the player's own Battle Shout learns nothing). One use learns one Buff. The chat says what was learned; Forget in the tab undoes it.

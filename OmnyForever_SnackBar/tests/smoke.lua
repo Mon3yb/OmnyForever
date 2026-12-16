@@ -149,13 +149,21 @@ local ITEMS = {
   [POTION] = { name = "Major Mana Potion", spell = 17531, spellName = "Restore Mana", class = 0, quality = 1 },
   [BREAD] = { name = "Tough Hunk of Bread", spell = 433, spellName = "Food", class = 0, quality = 1 },
   [HEARTH] = { name = "Hearthstone", spell = 8690, spellName = "Hearthstone", class = 15, quality = 1 },
+  [13452] = { name = "Elixir of the Mongoose", spell = 17538, spellName = "Elixir of the Mongoose", class = 0, quality = 1 },
+  [8932] = { name = "Alterac Swiss", spell = 433, spellName = "Food", class = 0, quality = 1 },
 }
-local loaded = { [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true } -- BREAD loads later
+local loaded = { [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
 local bags = { [FLASK] = 3, [FOOD] = 10, [POTION] = 5, [BREAD] = 20, [HEARTH] = 1 }
 local slots = { HEARTH, FLASK, FOOD, POTION, BREAD }
 _G.C_Item = {
   GetItemCount = function(id) return bags[id] or 0 end,
   GetItemInfo = function(id)
+    if type(id) == "string" then -- by name: only items the client has cached
+      for itemID, i in pairs(ITEMS) do
+        if i.name == id and loaded[itemID] then return i.name, "|cffffffff|Hitem:" .. itemID .. "::::|h[" .. i.name .. "]|h|r" end
+      end
+      return nil
+    end
     local i = ITEMS[id]
     if not i or not loaded[id] then return nil end
     return i.name, "link", i.quality, 1, 1, "Consumable", "x", 20, "", "icon" .. id
@@ -420,12 +428,37 @@ fireEvent("GET_ITEM_INFO_RECEIVED", BREAD, true)
 wait(1)
 check(visibleText("Tough Hunk of Bread"), "its name shows once the client has loaded it")
 
+-- Not owned: Common, by name, by link --------------------------------------------------------
+
+click(buttons("Common")[1])
+check(bagIcon(13452) and bagIcon(FLASK) and bagIcon(13444) == nil,
+  "Common offers well-known consumables, without those already tracked")
+click(bagIcon(13452))
+local n = #snacks()
+check(snacks()[n] == 13452 and visibleText("none in bags, no Buff"), "a Snack you do not own is added and shows 0")
+local mongoose
+for i = 1, 12 do if barButton(i) and barButton(i).itemID == 13452 then mongoose = barButton(i) end end
+check(mongoose and mongoose:IsShown() and mongoose.count.text == "0" and mongoose.icon.desaturated,
+  "on the Bar it shows with 0 and a grey icon")
+local box
+for _, w in ipairs(widgets) do if w.kind == "EditBox" then box = w end end
+box:SetText("Alterac Swiss")
+box.scripts.OnEnterPressed(box)
+check(snacks()[n + 1] == 8932 and box.text == "", "typing a known item's name adds it")
+SlashCmdList.SNACKBAR("add |cffffffff|Hitem:13446::::|h[Major Healing Potion]|h|r")
+check(snacks()[n + 2] == 13446, "/snack add takes an item link")
+chat = {}
+box:SetText("Nothing Like This")
+box.scripts.OnEnterPressed(box)
+check(chatHas("No item found for 'Nothing Like This'") and box.text == "Nothing Like This",
+  "an unknown name is refused in chat and stays in the box")
+
 -- Reload ---------------------------------------------------------------------------------------------
 
 local saved = SnackBarDB
 fireEvent("PLAYER_LOGOUT")
 login()
-check(SnackBarDB == saved and #snacks() == 3 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
+check(SnackBarDB == saved and #snacks() == 6 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
 check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")

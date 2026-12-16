@@ -96,6 +96,13 @@ function Game.Item(itemID)
   return item
 end
 
+-- The item ID of an item the client knows by name (its cache), or nil.
+function Game.ItemByName(name)
+  local ok, _, link = call({ "C_Item.GetItemInfo", "GetItemInfo" }, name)
+  link = ok and plain(link, "string")
+  return link and tonumber(link:match("item:(%d+)"))
+end
+
 -- Whether the item is a consumable (potion, elixir, flask, food, scroll …).
 function Game.IsConsumable(itemID)
   local ok, _, _, _, _, _, classID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)

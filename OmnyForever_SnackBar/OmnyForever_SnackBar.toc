@@ -10,6 +10,7 @@
 ## SavedVariables: SnackBarDB
 
 Core\Snacks.lua
+Core\Common.lua
 Core\Buffs.lua
 Core\Format.lua
 Core\Layout.lua

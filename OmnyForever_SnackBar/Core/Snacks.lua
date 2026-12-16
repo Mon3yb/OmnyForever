@@ -158,6 +158,21 @@ function Store:Move(name, id, dir)
   return false
 end
 
+-- The Snacks of the account's other characters (each once, sorted by item
+-- ID), to offer in the tab.
+function Store:Others(name)
+  local list, seen = {}, {}
+  for other in pairs(self.db.characters) do
+    if other ~= name then
+      for _, id in ipairs(self:List(other)) do
+        if not seen[id] then seen[id] = true; list[#list + 1] = id end
+      end
+    end
+  end
+  table.sort(list)
+  return list
+end
+
 -- Learned Buffs ------------------------------------------------------------------------
 
 -- The Learned Buff of an item: { spells = { [spellID] = name }, duration }

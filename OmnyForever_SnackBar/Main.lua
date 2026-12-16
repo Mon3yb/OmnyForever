@@ -196,6 +196,28 @@ function App.BagCandidates()
   return list
 end
 
+-- Consumables to add without owning one: the Snacks of the account's other
+-- characters, then the Common Snacks (Core/Common.lua), none tracked yet.
+function App.CommonCandidates()
+  local tracked = {}
+  for _, id in ipairs(App.List()) do tracked[id] = true end
+  local others = App.store and App.store:Others(Game.Character()) or {}
+  return ns.Common.Offer(others, tracked)
+end
+
+-- Adds the item a typed text names: an item link (shift-click), an item ID,
+-- or the name of an item the client knows. Returns true when one was found.
+function App.AddText(text)
+  local id = ns.Common.ParseID(text)
+  if not id and type(text) == "string" and text:match("%S") then id = Game.ItemByName(text:match("^%s*(.-)%s*$")) end
+  if not id then
+    App.Print("No item found for '" .. tostring(text) .. "'. Shift-click the item, or type its item ID.")
+    return false
+  end
+  App.Add(id)
+  return true
+end
+
 -- The item dragged onto the tab, if any: added.
 function App.Drop()
   local id = Game.CursorItem()
@@ -279,7 +301,7 @@ end
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item> - track an item, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -294,8 +316,7 @@ SlashCmdList.SNACKBAR = function(msg)
     ns.Bar.ResetPosition()
     App.Print("The Bar is back at its place.")
   elseif cmd == "add" then
-    local id = tonumber(rest:match("item:(%d+)") or rest:match("^(%d+)$"))
-    if id then App.Add(id) else App.Print("/snack add <item link or item ID>") end
+    if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
   elseif cmd == "debug" then debugDump()
   else App.Print(HELP) end
 end

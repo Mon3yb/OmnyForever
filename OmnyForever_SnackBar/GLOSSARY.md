@@ -6,7 +6,11 @@ A **Module** of Omny Forever that shows the consumables the player picked on one
 
 **Snack**:
 A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12, in the order the player sets.
+A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
+
+**Common Snacks**:
+Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
 **Buff**:
 The effect a **Snack** gives the player, as the client lists it among the player's Auras, with its time left. Found by the item's own spell (its ID or name) or by a **Learned Buff**.

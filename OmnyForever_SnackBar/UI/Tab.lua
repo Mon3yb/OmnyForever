@@ -5,8 +5,10 @@
 -- use, Hide empty), Reset position.
 -- Right, top: the character's Snacks in their order on the Bar, each with
 -- its count and Buff, move up / down, Forget (the Learned Buff) and Remove.
--- Right, bottom: the consumables in the bags not tracked yet: a click adds
--- one; an item dragged from the bags onto the tab is added too.
+-- Right, bottom: consumables to add with a click: those in the bags, or the
+-- Common ones (well-known consumables and the other characters' Snacks, no
+-- need to own one); a box takes any item by ID, link or name; an item
+-- dragged onto the tab is added too. A Snack not owned shows with 0.
 local _, ns = ...
 
 local Style = ns.Style
@@ -26,7 +28,7 @@ local LIST_TOP = 40
 local BAGS_TOP = LIST_TOP + ns.Snacks.MAX * ROW_H + 26
 local BAG_ICON, BAG_GAP = 28, 4
 local BAG_COLS = math.floor((RIGHT_W + BAG_GAP) / (BAG_ICON + BAG_GAP))
-local BAG_ROWS = math.max(1, math.floor((PAGE_H - BAGS_TOP - 44) / (BAG_ICON + BAG_GAP)))
+local BAG_ROWS = math.max(1, math.floor((PAGE_H - BAGS_TOP - 60) / (BAG_ICON + BAG_GAP)))
 
 local page
 local controls = {} -- refresh functions of the settings
@@ -185,8 +187,8 @@ local function createList()
   emptyText:SetWidth(RIGHT_W - 8)
   emptyText:SetJustifyH("LEFT")
   emptyText:SetSpacing(2)
-  emptyText:SetText("No Snacks yet. Pick the consumables you want on the Bar from your bags below, or drag one"
-    .. " onto this tab. SnackBar shows how many you carry and how long their buffs last.")
+  emptyText:SetText("No Snacks yet. Pick the consumables you want on the Bar below: from your bags, from the"
+    .. " Common ones (no need to own them), or type an item ID or name. SnackBar shows how many you carry and how long their buffs last.")
 end
 
 local function showList()
@@ -211,19 +213,75 @@ local function showList()
   emptyText:SetShown(#list == 0)
 end
 
--- In the bags ----------------------------------------------------------------------------
+-- Adding: in the bags, Common, by text ---------------------------------------------------
+
+-- What the grid offers: "bags" (the consumables in the bags) or "common"
+-- (the other characters' Snacks and the Common Snacks: no need to own one).
+local source, offset = "bags", 0
+local sourceButtons = {}
+local input
+
+local function candidates()
+  if source == "common" then return ns.App.CommonCandidates() end
+  return ns.App.BagCandidates()
+end
+
+local function showBags()
+  local list = candidates()
+  local cells = #bagButtons
+  local maxOffset = math.max(0, math.ceil((#list - cells) / BAG_COLS) * BAG_COLS)
+  offset = math.max(0, math.min(offset, maxOffset))
+  for i, b in ipairs(bagButtons) do
+    local id = list[offset + i]
+    b:SetShown(id ~= nil)
+    if id then
+      b.itemID = id
+      b.holder.icon:SetTexture(ns.App.Item(id).icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    end
+  end
+  bagsEmpty:SetText(source == "common" and "Every Common Snack is tracked already."
+    or "No other consumables in your bags. Try Common, or type an item below.")
+  bagsEmpty:SetShown(#list == 0)
+  local below = #list - offset - cells
+  bagsMore:SetText(below > 0 and ("and " .. below .. " more: scroll with the mouse wheel") or "")
+  for key, b in pairs(sourceButtons) do
+    local color = key == source and C.accent or C.dim
+    b.label:SetTextColor(color[1], color[2], color[3])
+  end
+end
+
+local function setSource(key)
+  source, offset = key, 0
+  showBags()
+end
 
 local function createBags()
-  heading("IN YOUR BAGS (click to add)", RIGHT_X + 4, BAGS_TOP - 20)
+  heading("ADD (click an icon)", RIGHT_X + 4, BAGS_TOP - 20)
+  local bags = Style.Button(page, "In your bags", 84, 18, function() setSource("bags") end)
+  bags:SetPoint("TOPLEFT", RIGHT_X + 130, -BAGS_TOP + 24)
+  local common = Style.Button(page, "Common", 64, 18, function() setSource("common") end)
+  common:SetPoint("LEFT", bags, "RIGHT", 4, 0)
+  tooltip(common, "Common consumables", "Well-known flasks, elixirs, potions, food and more, and the Snacks of your"
+    .. " other characters. You do not need to own one: it shows with 0 until you do.")
+  sourceButtons.bags, sourceButtons.common = bags, common
   local rule = Style.Rect(page, C.line, "BORDER")
   rule:SetPoint("TOPLEFT", RIGHT_X, -BAGS_TOP + 4)
   rule:SetPoint("TOPRIGHT", -PAD, -BAGS_TOP + 4)
   rule:SetHeight(1)
+  local grid = CreateFrame("Frame", nil, page)
+  grid:SetPoint("TOPLEFT", RIGHT_X, -BAGS_TOP)
+  grid:SetSize(RIGHT_W, BAG_ROWS * (BAG_ICON + BAG_GAP) + 4)
+  grid:EnableMouseWheel(true)
+  grid:SetScript("OnMouseWheel", function(_, delta)
+    offset = offset - delta * BAG_COLS
+    showBags()
+  end)
   for i = 1, BAG_COLS * BAG_ROWS do
     local col, line = (i - 1) % BAG_COLS, math.floor((i - 1) / BAG_COLS)
-    local b = CreateFrame("Button", nil, page)
+    local b = CreateFrame("Button", nil, grid)
     b:SetSize(BAG_ICON, BAG_ICON)
-    b:SetPoint("TOPLEFT", RIGHT_X + 4 + col * (BAG_ICON + BAG_GAP), -BAGS_TOP - 4 - line * (BAG_ICON + BAG_GAP))
+    b:SetPoint("TOPLEFT", page, "TOPLEFT", RIGHT_X + 4 + col * (BAG_ICON + BAG_GAP),
+      -BAGS_TOP - 4 - line * (BAG_ICON + BAG_GAP))
     b.holder = Style.Icon(b, BAG_ICON)
     b.holder:SetAllPoints()
     Style.Highlight(b, 0.3)
@@ -241,24 +299,42 @@ local function createBags()
   end
   bagsEmpty = Style.Text(page, "GameFontHighlightSmall", C.dim)
   bagsEmpty:SetPoint("TOPLEFT", RIGHT_X + 4, -BAGS_TOP - 8)
-  bagsEmpty:SetText("No other consumables in your bags.")
   bagsMore = Style.Text(page, "GameFontDisableSmall", C.faint)
-  bagsMore:SetPoint("TOPLEFT", RIGHT_X + 4, -BAGS_TOP - 8 - BAG_ROWS * (BAG_ICON + BAG_GAP))
+  bagsMore:SetPoint("TOPLEFT", RIGHT_X + 4, -BAGS_TOP - 6 - BAG_ROWS * (BAG_ICON + BAG_GAP))
 end
 
-local function showBags()
-  local list = ns.App.BagCandidates()
-  for i, b in ipairs(bagButtons) do
-    local id = list[i]
-    b:SetShown(id ~= nil)
-    if id then
-      b.itemID = id
-      b.holder.icon:SetTexture(ns.App.Item(id).icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-    end
+-- The box for any item: an item ID, an item link (shift-click an item while
+-- the box has focus, or paste one) or the name of an item the game knows.
+local function createInput()
+  local y = PAGE_H - PAD - 20
+  input = CreateFrame("EditBox", nil, page)
+  input:SetSize(300, 20)
+  input:SetPoint("TOPLEFT", RIGHT_X + 4, -y)
+  Style.Fill(input, C.bg)
+  Style.Border(input, C.line)
+  input:SetFontObject("GameFontHighlightSmall")
+  input:SetTextInsets(6, 6, 0, 0)
+  input:SetAutoFocus(false)
+  input:SetMaxLetters(255)
+  local hint = Style.Text(input, "GameFontDisableSmall", C.faint)
+  hint:SetPoint("LEFT", 6, 0)
+  hint:SetText("Item ID, name, or shift-click an item")
+  local function submit()
+    local text = input:GetText()
+    if ns.App.AddText(text) then input:SetText("") end
+    input:ClearFocus()
   end
-  bagsEmpty:SetShown(#list == 0)
-  local hidden = #list - #bagButtons
-  bagsMore:SetText(hidden > 0 and ("and " .. hidden .. " more: drag one onto the tab to add it") or "")
+  input:SetScript("OnTextChanged", function(self) hint:SetShown((self:GetText() or "") == "") end)
+  input:SetScript("OnEnterPressed", submit)
+  input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  local add = Style.Button(page, "Add", 50, 20, submit)
+  add:SetPoint("LEFT", input, "RIGHT", 6, 0)
+  -- Shift-click on an item puts its link into the box while it has focus.
+  if type(hooksecurefunc) == "function" and type(ChatEdit_InsertLink) == "function" then
+    hooksecurefunc("ChatEdit_InsertLink", function(link)
+      if input:IsVisible() and input:HasFocus() and type(link) == "string" then input:SetText(link) end
+    end)
+  end
 end
 
 -- Refresh / Build ------------------------------------------------------------------------
@@ -280,6 +356,7 @@ function Tab.Build(p)
   createSettings()
   createList()
   createBags()
+  createInput()
   -- An item dragged from the bags and let go over the tab is added.
   page:EnableMouse(true)
   page:SetScript("OnReceiveDrag", function() ns.App.Drop() end)
