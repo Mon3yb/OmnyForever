@@ -14,7 +14,7 @@
 -- spell: the Tracker learns it as the first new Aura of the player longer
 -- than SHORT that turns up within LEARN_WINDOW seconds of using the Snack,
 -- while the Snack is being eaten (its eating Aura runs) and has no Buff
--- longer than SHORT. Its eating Aura is a short Aura of its own spell, or
+-- longer than SHORT, for EAT_MIN seconds at least. Its eating Aura is a short Aura of its own spell, or
 -- (Forever: "Nutritious Food" puts an Aura of another spell on you) a short
 -- Aura that began within EAT_START seconds of using it. A potion, or food
 -- eaten together with a drink, learns nothing.
@@ -32,6 +32,7 @@ Buffs.SHORT = 60 -- an eating or drinking Aura is shorter; a real Buff longer
 
 Buffs.EAT = 10 -- seconds of eating until the food's Buff (Well Fed) comes
 Buffs.EAT_START = 3 -- seconds between a use and the start of its eating Aura
+Buffs.EAT_MIN = 2 -- seconds of eating before a new Aura can be the food's Buff
 
 -- Whether the Aura runs longer than SHORT (or for good): a real Buff.
 local function long(aura)
@@ -107,7 +108,8 @@ end
 
 -- The Snacks that may learn a new Aura now: used within LEARN_WINDOW, their
 -- Buff not known to be running (no timer, or only a SHORT one), and being
--- eaten (eatingSince[itemID] = when their eating Aura began). All of them when they cast the same spell (the same
+-- eaten for EAT_MIN seconds at least (eatingSince[itemID] = when their
+-- eating Aura began: a Buff at the very start is another's). All of them when they cast the same spell (the same
 -- food twice), else none when more than one (food and drink: which gave it?).
 function Tracker:learnable(now, eatingSince, spellOf)
   local list = {}
@@ -118,7 +120,7 @@ function Tracker:learnable(now, eatingSince, spellOf)
       local timer = self.timers[id]
       local running = timer and (timer.permanent or timer.duration > Buffs.SHORT)
       local since = eatingSince[id]
-      if not running and since then list[#list + 1] = id end
+      if not running and since and now - since >= Buffs.EAT_MIN then list[#list + 1] = id end
     end
   end
   for i = 2, #list do
