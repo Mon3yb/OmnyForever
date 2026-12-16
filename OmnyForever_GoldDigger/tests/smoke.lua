@@ -1024,6 +1024,28 @@ check(#sessionRows == 2 and sessionRows[1].zone.text == "Tanaris" and rowText(se
   and #listRows("count") == 0, "after a /reload the list shows what is left, closed")
 _G.C_Item = nil
 
+-- Away: while the client flags the character AFK the Session's clock stands.
+local afk = false
+_G.UnitIsAFK = function() return afk end
+KNOWN_EVENTS["PLAYER_FLAGS_CHANGED"] = true
+gd("stop")
+reload()
+gd("start")
+wallClock = wallClock + 60
+afk = true
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+wallClock = wallClock + 100
+fireEvent("PLAYER_FLAGS_CHANGED", "target")
+afk = false
+fireEvent("PLAYER_FLAGS_CHANGED", "player")
+wallClock = wallClock + 40
+check(has(gd("debug"), "Away 1:40; PLAYER_FLAGS_CHANGED registered"), "/gd debug shows the Away time")
+gd("stop")
+local away = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+check(away.away == 100 and away.banked == 100,
+  "the saved Session keeps its Away time, left out of the running time")
+_G.UnitIsAFK = nil
+
 -- Repricing: Auctionator's last price can be a lone listing far above the
 -- market (a Scroll of Spirit III at 39g after days at 1s 34c to 2s 19c);
 -- saved Sessions are valued again at today's prices, all of them or one.

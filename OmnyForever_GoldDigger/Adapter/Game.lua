@@ -22,6 +22,9 @@ Game.ITEM_EVENT = "CHAT_MSG_LOOT"
 -- any AddOn asks about, and is registered on its own (Game.Register).
 Game.ITEM_INFO_EVENT = "GET_ITEM_INFO_RECEIVED"
 
+-- The event that says a unit's flags changed (the player went or came back from Away).
+Game.AWAY_EVENT = "PLAYER_FLAGS_CHANGED"
+
 -- The event that says the player's gold changed (for the Ledger).
 Game.GOLD_EVENT = "PLAYER_MONEY"
 
@@ -134,6 +137,14 @@ end
 -- The zone the player is in, nil when the game names none.
 function Game.Zone()
   return callText("GetRealZoneText") or callText("GetZoneText")
+end
+
+-- Whether the player is flagged Away (AFK); nil when the client cannot say.
+function Game.IsAway()
+  if type(UnitIsAFK) ~= "function" then return nil end
+  local ok, afk = pcall(UnitIsAFK, "player")
+  if not ok or Game.IsSecret(afk) then return nil end
+  return afk == true or afk == 1
 end
 
 -- Registers `event` on `frame` when this client knows it; returns whether it did.

@@ -57,6 +57,12 @@ local function mendRecent(s)
   if type(s.recentAt) ~= "number" then s.recentAt = nil end
 end
 
+-- A Session stored before 0.12.0 gets Away time 0; a broken Away mark is dropped.
+local function mendAway(s)
+  if type(s.away) ~= "number" then s.away = 0 end
+  if type(s.awayAt) ~= "number" then s.awayAt = nil end
+end
+
 -- The Sessions kept in `db` (GoldDiggerDB); what is missing or broken there
 -- is made new, a stored value that is no Session is dropped.
 function Sessions.Open(db)
@@ -66,6 +72,7 @@ function Sessions.Open(db)
     if isSession(s) then
       mendItems(s)
       mendRecent(s)
+      mendAway(s)
     else
       db.current[character] = nil
     end
@@ -74,6 +81,7 @@ function Sessions.Open(db)
   for _, s in ipairs(type(db.saved) == "table" and db.saved or {}) do
     if isSession(s) then
       mendItems(s)
+      mendAway(s)
       saved[#saved + 1] = s
     end
   end
@@ -103,6 +111,17 @@ end
 function Sessions:Resume(character, now)
   local s = self:Current(character)
   return s ~= nil and Session.Resume(s, now)
+end
+
+-- Whether the character's Session went Away / came back (Session.Away, Back).
+function Sessions:Away(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Away(s, now)
+end
+
+function Sessions:Back(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Back(s, now)
 end
 
 function Sessions:AddMoney(character, copper, now)

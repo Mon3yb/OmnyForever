@@ -321,12 +321,25 @@ local function open()
   for id in pairs(waiting) do valueWaiting(id) end
 end
 
+-- The character is Away or back as the client says now: while Away the
+-- Session's clock stands.
+local function syncAway()
+  if not sessions then return end
+  local away = ns.Game.IsAway()
+  if away == nil then return end
+  local now = ns.Game.Now()
+  local changed
+  if away then changed = sessions:Away(character, now) else changed = sessions:Back(character, now) end
+  if changed then refresh() end
+end
+
 local frame = CreateFrame("Frame")
 local registered = ns.Game.Watch(frame)
 local itemInfoRegistered = ns.Game.Register(frame, ns.Game.ITEM_INFO_EVENT)
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
+local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
 local returned = false -- the first PLAYER_ENTERING_WORLD after load was handled
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
@@ -344,6 +357,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       sessions:Return(character, isReloadingUi ~= true)
     end
     -- At login, and again after every loading screen.
+    syncAway()
     recordGold(true)
     ns.Game.After(SETTLE, function() recordGold() end)
     refresh()
@@ -352,6 +366,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGOUT" then
     -- Fires before a reload too; which it was shows at the next PLAYER_ENTERING_WORLD.
     if sessions then sessions:Leave(character, ns.Game.Now()) end
+    return
+  end
+  if event == ns.Game.AWAY_EVENT then
+    local unit = ...
+    if unit == "player" then syncAway() end
     return
   end
   if event == ns.Game.ITEM_INFO_EVENT then
@@ -376,7 +395,8 @@ end)
 
 -- /gd debug ---------------------------------------------------------------------
 
-local SESSION_FIELDS = { "state", "character", "zone", "startedAt", "banked", "resumedAt", "leftAt", "stoppedAt", "money" }
+local SESSION_FIELDS = { "state", "character", "zone", "startedAt", "banked", "resumedAt", "leftAt", "stoppedAt", "money",
+  "awayAt", "away" }
 
 -- What the last item message was read as.
 local function lastItemLine()
@@ -443,6 +463,8 @@ local function debugDump()
     print(string.format("    items = %d (value %s), Loot Burst lines = %d", #s.items, ns.Format.Money(ns.Session.ItemsValue(s)),
       #ns.Session.Recent(s)))
     print("    " .. summary(s))
+    print(string.format("    Away %s; %s %s, Away now = %s", ns.Format.Duration(ns.Session.AwayTime(s, ns.Game.Now())),
+      ns.Game.AWAY_EVENT, awayRegistered and "registered" or "NOT REGISTERED", tostring(ns.Game.IsAway())))
   else
     print("  Session = none")
   end

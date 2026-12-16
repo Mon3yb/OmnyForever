@@ -1,6 +1,6 @@
 -- GoldDigger: one Session (pure). A plain table, kept in GoldDiggerDB as it
 -- is: its state ("running", "paused", "stopped"), its character and zone,
--- the money looted (copper) and the items looted. Its running time, Haul and
+-- the money looted (copper), the items looted and the Away time. Its running time, Haul and
 -- Rate are computed from it. Every time is seconds since 1970 (the wall clock), so that a
 -- Session survives a reload and a logout.
 local _, ns = ...
@@ -17,6 +17,8 @@ function Session.Start(now, info)
     startedAt = now,
     banked = 0, -- running time before the current stretch
     resumedAt = now, -- start of the current stretch (while running)
+    awayAt = nil, -- the character went Away (while running): the clock stands
+    away = 0, -- seconds left out of the running time while Away
     money = 0,
     -- The looted items, one entry per item ID and price source, in the order
     -- first looted: { id, link, count, value (copper), source ("vendor" or "auction") }.
@@ -28,16 +30,41 @@ function Session.Start(now, info)
   }
 end
 
--- Seconds the Session ran until `now`, paused time left out. While the
--- character is away (Session.Leave) the clock stands at the leaving.
+-- Where the running clock stands at `now`: at the leaving (Session.Leave)
+-- or at going Away (Session.Away), whichever came first, else `now`.
+local function clockAt(s, now)
+  local t = now
+  if type(s.leftAt) == "number" and s.leftAt < t then t = s.leftAt end
+  if type(s.awayAt) == "number" and s.awayAt < t then t = s.awayAt end
+  return t
+end
+
+-- Seconds the Session ran until `now`, paused time and Away time left out.
+-- While the character is out of the world (Session.Leave) the clock stands
+-- at the leaving, while Away at going Away.
 function Session.RunningTime(s, now)
   if s.state ~= "running" then return s.banked end
-  return s.banked + math.max(0, (s.leftAt or now) - s.resumedAt)
+  return s.banked + math.max(0, clockAt(s, now) - s.resumedAt)
+end
+
+-- The Away time of the current Away until `now` (at most until the leaving).
+local function awayStretch(s, now)
+  if type(s.awayAt) ~= "number" then return 0 end
+  local t = now
+  if type(s.leftAt) == "number" and s.leftAt < t then t = s.leftAt end
+  return math.max(0, t - s.awayAt)
+end
+
+-- Adds the current Away until `now` to s.away and ends it.
+local function comeBack(s, now)
+  s.away = (type(s.away) == "number" and s.away or 0) + awayStretch(s, now)
+  s.awayAt = nil
 end
 
 -- Ends the current stretch at `now` and moves to `state`.
 local function halt(s, now, state)
   s.banked = Session.RunningTime(s, now)
+  comeBack(s, now)
   s.state, s.resumedAt, s.leftAt = state, nil, nil
 end
 
@@ -53,6 +80,31 @@ function Session.Resume(s, now)
   if s.state ~= "paused" then return false end
   s.state, s.resumedAt = "running", now
   return true
+end
+
+-- The character went Away (flagged AFK) at `now`: the clock stands until
+-- Session.Back. Only while running.
+function Session.Away(s, now)
+  if s.state ~= "running" or s.awayAt then return false end
+  s.awayAt = now
+  return true
+end
+
+-- The character is back from Away at `now`: the Away time goes to s.away
+-- and the clock runs again.
+function Session.Back(s, now)
+  if s.state ~= "running" or not s.awayAt then return false end
+  s.banked = Session.RunningTime(s, now)
+  comeBack(s, now)
+  s.resumedAt = now
+  return true
+end
+
+-- The Away time until `now` (seconds).
+function Session.AwayTime(s, now)
+  local away = type(s.away) == "number" and s.away or 0
+  if s.state == "running" then away = away + awayStretch(s, now) end
+  return away
 end
 
 -- A saved Session does not keep its Loot Burst: only the window of a

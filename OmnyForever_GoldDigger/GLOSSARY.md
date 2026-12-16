@@ -35,3 +35,7 @@ _Avoid_: Gold per hour, GPH, speed
 **Ledger**:
 The gold each character of the account held on each day, and what follows from it: the account's total and its change over today, 7 days and 30 days. It records the real gold, whatever its source.
 _Avoid_: History, log, statistics, long-term tracking
+
+**Away**:
+The time a running **Session** stands still because the game flags the character as AFK. It is not part of the running time, and the **Rate** leaves it out.
+_Avoid_: Idle, AFK time
