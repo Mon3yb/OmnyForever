@@ -104,7 +104,19 @@ local REEVALUATE_ON = {
   "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
   "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
   "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED",
+  "EQUIPMENT_SWAP_PENDING", "EQUIPMENT_SWAP_FINISHED",
 }
+
+-- A Blizzard equipment set is being put on: wait for it, then adopt it.
+-- App.lastSetSwap = { at, by } for /carrot debug (by: which signal started it,
+-- then whether EQUIPMENT_SWAP_FINISHED ended it).
+function App.OnSetSwap(by)
+  if not (ns.WoW.setSwap and not ns.WoW.setSwap.finished) then
+    ns.WoW.SetSwapStarted()
+    App.lastSetSwap = { at = GetTime(), by = type(by) == "string" and by or "UseEquipmentSet", finished = false }
+  end
+  C_Timer.After(ns.WoW.SET_SWAP_SECONDS + 0.1, App.Evaluate)
+end
 
 frame:SetScript("OnEvent", function(_, event, arg1)
   if event == "PLAYER_LOGIN" then
@@ -114,6 +126,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     BetaCarrotDB = ns.Settings.Load(BetaCarrotDB, equipped)
     App.db = BetaCarrotDB
     ns.WoW.WatchGatheringTooltip(App.OnGathering)
+    ns.WoW.WatchEquipmentSets(App.OnSetSwap)
     for _, e in ipairs(REEVALUATE_ON) do pcall(frame.RegisterEvent, frame, e) end
     frame:RegisterEvent("UNIT_AURA") -- fallback mount detection
     ns.UI.Init()
@@ -126,6 +139,11 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     local mounted = ns.WoW.IsMounted()
     if mounted == App.lastMounted then return end
     App.lastMounted = mounted
+  end
+  if event == "EQUIPMENT_SWAP_PENDING" then App.OnSetSwap(event)
+  elseif event == "EQUIPMENT_SWAP_FINISHED" then
+    ns.WoW.SetSwapFinished()
+    if App.lastSetSwap then App.lastSetSwap.finished = true end
   end
   if event == "PLAYER_EQUIPMENT_CHANGED" and App.lastSwap then
     App.lastSwap.confirmed = true
@@ -178,6 +196,9 @@ local function debugDump()
   else
     print("  Last swap: none yet")
   end
+  local set = App.lastSetSwap
+  print(set and string.format("  Last equipment set: %.0fs ago, noticed by %s, %s", GetTime() - set.at, set.by,
+    set.finished and "ended by EQUIPMENT_SWAP_FINISHED" or "ended by the timeout") or "  Last equipment set: none yet")
 end
 
 SLASH_BETACARROT1 = "/carrot"

@@ -63,8 +63,12 @@ The state in which BetaCarrot stays loaded and keeps detecting **Situations** bu
 _Avoid_: Off, disabled, inactive
 
 **Adopting**:
-When the player changes an item by hand in an **Equipment Slot** that **Open World** decides, the **Open World** **Assignment** takes that item over. Items that another **Situation** assigns are never adopted.
+When the player changes an item by hand in an **Equipment Slot** that **Open World** decides, the **Open World** **Assignment** takes that item over. Items that another **Situation** assigns are never adopted, except after a **Blizzard equipment set**: then every item of the set is adopted.
 _Avoid_: Learning, syncing
+
+**Blizzard equipment set**:
+A set the player puts on with the game's own Equipment Manager (character window). The server moves it in slot by slot; BetaCarrot waits until it has finished (`EQUIPMENT_SWAP_FINISHED`, at most 3 s) and then treats every changed **Equipment Slot** as changed by hand (**Adopting** or **Hand Override**).
+_Avoid_: Gear set, outfit
 
 **Hand Override**:
 When the player changes an item by hand in an **Equipment Slot** that a **Situation** other than **Open World** decides, BetaCarrot keeps that item there for as long as the same **Situation** decides the slot with the same item. No **Assignment** changes. It ends when another **Situation** takes over the slot, the **Assignment** changes, the player puts on something else, BetaCarrot is **Paused**, or with `/carrot reset`.

@@ -157,6 +157,38 @@ function WoW.Busy()
   return false
 end
 
+-- Blizzard equipment sets (Equipment Manager): the server puts a set on slot
+-- by slot. From the moment one is used until it has finished the snapshot
+-- says "running" (the core then neither adopts nor swaps a half-done set);
+-- the first snapshot after it says "done" (the core adopts the set).
+-- EQUIPMENT_SWAP_FINISHED ends it; SET_SWAP_SECONDS is the fallback.
+WoW.SET_SWAP_SECONDS = 3
+WoW.setSwap = nil -- { startedAt, finished }
+
+function WoW.SetSwapStarted()
+  WoW.setSwap = { startedAt = GetTime(), finished = false }
+end
+
+function WoW.SetSwapFinished()
+  if WoW.setSwap then WoW.setSwap.finished = true end
+end
+
+-- "running", "done" or nil; "done" is handed out once.
+function WoW.SetSwapState()
+  local s = WoW.setSwap
+  if not s then return nil end
+  if not s.finished and GetTime() - s.startedAt < WoW.SET_SWAP_SECONDS then return "running" end
+  WoW.setSwap = nil
+  return "done"
+end
+
+-- Notices a set being used even if the client fires no EQUIPMENT_SWAP_PENDING.
+function WoW.WatchEquipmentSets(onStart)
+  if hooksecurefunc and C_EquipmentSet and C_EquipmentSet.UseEquipmentSet then
+    hooksecurefunc(C_EquipmentSet, "UseEquipmentSet", onStart)
+  end
+end
+
 function WoW.Snapshot(db)
   local bags, twoHanded = {}, {}
   for itemID in pairs(bagIndex()) do
@@ -176,6 +208,7 @@ function WoW.Snapshot(db)
     bags = bags,
     twoHanded = twoHanded,
     busy = WoW.Busy(),
+    setSwap = WoW.SetSwapState(),
   }
 end
 
@@ -277,5 +310,6 @@ function WoW.DebugInfo()
     { "GetItemInfoInstant", Item.GetInfoInstantSource },
     { "EquipItemByName", Item.EquipByNameSource },
     { "IsInventoryItemLocked", tostring(IsInventoryItemLocked ~= nil) },
+    { "C_EquipmentSet.UseEquipmentSet", tostring(C_EquipmentSet ~= nil and C_EquipmentSet.UseEquipmentSet ~= nil) },
   }
 end

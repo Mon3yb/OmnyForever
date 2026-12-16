@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **BetaCarrot 2.4.1**: putting on a set with the Blizzard Equipment Manager no longer leaves half a set. BetaCarrot waits until the set has finished and then adopts all of it into Open World (or keeps it by hand where another Situation decides the slot); before, items it had once swapped itself were not recognised as the player's and got swapped back to the previous set.
+
 ## v0.9.0-beta3
 
 A new Module, DustBuster, and a reworked GoldDigger. Both are little tested in game: please report what looks wrong.
