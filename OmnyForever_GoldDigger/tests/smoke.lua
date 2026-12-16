@@ -1159,6 +1159,12 @@ check(GoldDiggerDB.autoIdle == 15 and has(chat, "stops after 15 min without loot
 gd("auto 0")
 check(GoldDiggerDB.autoIdle == 15 and has(chat, "Minutes without loot: 1 to 120."), "idle minutes out of range are refused")
 check(has(gd("debug"), "Auto-start = on, stops after 15 min without loot"), "/gd debug shows Auto-start")
+lootWindow({ { money = true, guid = "Creature-0-3110-1-1234-7106-0000ABCDE1", q = 50 } })
+loot("Ihr erhaltet Beute: 50 Kupfer")
+local first = current() and current().sources[1]
+check(first and first.kind == "mob" and first.id == 7106 and first.looted == 1 and first.money == 50,
+  "the loot window that Auto-start began a Session for counts its Source as looted")
+gd("stop")
 gd("auto off")
 loot("Ihr erhaltet Beute: 5 Silber")
 check(GoldDiggerDB.auto == false and current() == nil and has(chat, "Auto-start off"), "/gd auto off: loot starts nothing")

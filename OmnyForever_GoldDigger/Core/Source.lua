@@ -67,20 +67,44 @@ end
 function Source.Window(pending, slots, now, at)
   Source.Prune(pending, now)
   at = type(at) == "table" and at or {}
-  local window = { at = now, place = at.place, group = at.group, items = {}, money = {} }
+  local window = { at = now, place = at.place, group = at.group, items = {}, money = {}, cleared = {} }
   for _, slot in ipairs(type(slots) == "table" and slots or {}) do
     for _, f in ipairs(type(slot.from) == "table" and slot.from or {}) do
       local q = type(f.quantity) == "number" and f.quantity > 0 and f.quantity or nil
       if slot.money then
-        window.money[#window.money + 1] = { source = f.source, amount = q }
+        window.money[#window.money + 1] = { source = f.source, amount = q, slot = slot.index }
       elseif type(slot.item) == "number" then
         local list = window.items[slot.item] or {}
-        list[#list + 1] = { source = f.source, left = q or 1 }
+        list[#list + 1] = { source = f.source, left = q or 1, slot = slot.index }
         window.items[slot.item] = list
       end
     end
   end
   pending[#pending + 1] = window
+end
+
+-- The open (newest) window's slot `index` was looted (LOOT_SLOT_CLEARED).
+function Source.Cleared(pending, index)
+  local window = pending[#pending]
+  if window and type(index) == "number" then window.cleared[index] = true end
+end
+
+-- The open (newest) window closed: what was left in it (slots never
+-- cleared) cannot be what a later loot message is about, so it is dropped.
+-- Only when the client said of any slot that it was cleared (else nothing is
+-- known and all stays).
+function Source.Closed(pending)
+  local window = pending[#pending]
+  if not (window and next(window.cleared)) then return end
+  local function kept(e) return e.slot == nil or window.cleared[e.slot] end
+  for id, list in pairs(window.items) do
+    local left = {}
+    for _, e in ipairs(list) do if kept(e) then left[#left + 1] = e end end
+    window.items[id] = #left > 0 and left or nil
+  end
+  local money = {}
+  for _, e in ipairs(window.money) do if kept(e) then money[#money + 1] = e end end
+  window.money = money
 end
 
 -- Drops the windows of `pending` older than Source.MAX_AGE at `now`.
