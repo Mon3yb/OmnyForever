@@ -33,7 +33,9 @@ _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 -- Events this client knows: ITEM_DATA_LOAD_RESULT is missing on purpose.
 local KNOWN_EVENTS = {}
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
-  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED" }) do
+  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
+  "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
+  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -150,6 +152,22 @@ end
 -- The world ----------------------------------------------------------------------------
 
 _G.UnitName = function(unit) if unit == "player" then return "Omny", "Bonk" end end
+
+-- Where the player is: GetInstanceInfo's type, the zone and subzone, the group, resting, the sets worn.
+local where = { type = "none", zone = "Stormwind City", sub = "Trade District", raid = false, group = false, rest = true }
+local sets = { { id = 1, name = "Tank", equipped = false }, { id = 2, name = "Fishing", equipped = false } }
+_G.GetInstanceInfo = function() return where.zone, where.type, 0, "", 5, 0, false, 0 end
+_G.GetRealZoneText = function() return where.zone end
+_G.GetSubZoneText = function() return where.sub end
+_G.IsInRaid = function() return where.raid end
+_G.IsInGroup = function() return where.group or where.raid end
+_G.IsResting = function() return where.rest end
+_G.C_EquipmentSet = {
+  GetEquipmentSetIDs = function() local ids = {} for i, s in ipairs(sets) do ids[i] = s.id end return ids end,
+  GetEquipmentSetInfo = function(id)
+    for _, s in ipairs(sets) do if s.id == id then return s.name, 0, s.id, s.equipped end end
+  end,
+}
 
 local FLASK, FOOD, POTION, BREAD, HEARTH = 13510, 12210, 13444, 4540, 6948
 local ITEMS = {
@@ -282,7 +300,12 @@ local function bagIcon(id)
     if w.kind == "Button" and w:IsVisible() and w.itemID == id and w.holder then return w end
   end
 end
-local function snacks() return SnackBarDB.characters["Omny Bonk"].snacks end
+-- The Snacks of Setup i (nil: the Default, last).
+local function setupOf(i)
+  local setups = SnackBarDB.characters["Omny Bonk"].setups
+  return setups[i or #setups]
+end
+local function snacks(i) return setupOf(i).snacks end
 
 io.write("SnackBar smoke\n")
 
@@ -380,7 +403,7 @@ check(barButton(3).count.text == "3" and barButton(3).time.text == "~1:59",
   "in combat a used Snack gets an Estimate from the full time seen before")
 SlashCmdList.SNACKBAR("stacked")
 wait(0.5)
-check(SnackBarDB.settings.layout == "stacked" and not barButton(1).timer:IsShown(),
+check(setupOf().layout == "stacked" and not barButton(1).timer:IsShown(),
   "a Layout change in combat waits (no secure frame changes)")
 check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
   "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
@@ -400,7 +423,7 @@ check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
 click(buttons("Down")[1])
-check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
+check(setupOf().orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
 check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar again from the tab")
@@ -474,7 +497,7 @@ for i = 1, 12 do if barButton(i) and barButton(i).itemID == 13452 then mongoose 
 check(mongoose and mongoose:IsShown() and mongoose.count.text == "0" and mongoose.icon.desaturated,
   "on the Bar it shows with 0 and a grey icon")
 local box
-for _, w in ipairs(widgets) do if w.kind == "EditBox" then box = w end end
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w.itemBox then box = w end end
 box:SetText("Alterac Swiss")
 box.scripts.OnEnterPressed(box)
 check(snacks()[n + 1] == 8932 and box.text == "", "typing a known item's name adds it")
@@ -486,12 +509,107 @@ box.scripts.OnEnterPressed(box)
 check(chatHas("No item found for 'Nothing Like This'") and box.text == "Nothing Like This",
   "an unknown name is refused in chat and stays in the box")
 
+-- Setups and their Conditions --------------------------------------------------------------------
+
+-- The item IDs on the Bar, in order.
+local function barItems()
+  local list = {}
+  for i = 1, 12 do
+    local b = barButton(i)
+    if b and b:IsShown() then list[#list + 1] = b.itemID end
+  end
+  return list
+end
+local function same(a, b) return table.concat(a, ",") == table.concat(b, ",") end
+
+SlashCmdList.SNACKBAR("")
+local defaultSnacks = #snacks()
+click(buttons("New")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and setupOf(1).name == "Setup 2" and #snacks(1) == defaultSnacks,
+  "New makes a Setup on top with the Snacks of the one shown")
+check(visibleText("Not on the Bar - |cffe64c4cno Conditions: never shows|r"),
+  "a Setup without Conditions never shows, and the tab says so")
+click(buttons("Rename")[1])
+local rename
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Setup 2" then rename = w end end
+rename:SetText("Raid night")
+rename.scripts.OnEnterPressed(rename)
+check(setupOf(1).name == "Raid night", "Rename names the Setup")
+click(buttons("Remove")[1])
+check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
+  "its Snacks are its own: removing one leaves the Default alone")
+click(buttons("Conditions")[1])
+check(visibleText("This Setup shows when all of these hold (a row with several values: one of them)."),
+  "Conditions opens the editor")
+click(buttons("Is")[1]) -- the first row: Instance type
+click(buttons("Raid")[1])
+check(setupOf(1).conditions.InstanceType.values[1] == "Raid", "Is and a value make a Condition")
+check(visibleText("Not on the Bar - shows when: Raid"), "the tab shows the Setup's rule")
+
+where.type, where.zone, where.sub, where.raid, where.rest = "raid", "Molten Core", "", true, false
+fireEvent("ZONE_CHANGED_NEW_AREA")
+check(visibleText("|cff2ec4b6On the Bar now|r - shows when: Raid") and same(barItems(), snacks(1)),
+  "entering a raid puts the Raid Setup on the Bar")
+
+-- Equipment set, not, AND.
+click(buttons("Is")[4]) -- Equipment set: Is
+check(visibleText("Tank") and visibleText("Fishing"), "the editor offers the game's equipment sets")
+click(buttons("Tank")[1])
+check(same(barItems(), snacks()), "Raid and the Tank set must both hold: without the set the Default shows")
+sets[1].equipped = true
+fireEvent("EQUIPMENT_SWAP_FINISHED", true, 1)
+check(same(barItems(), snacks(1)), "wearing the Tank set brings the Raid Setup back")
+click(buttons("Is not")[4])
+check(same(barItems(), snacks()) and visibleText("Not on the Bar - shows when: Raid, not set Tank"),
+  "Is not turns the Condition round")
+click(buttons("Ignore")[4])
+check(setupOf(1).conditions.EquipmentSet == nil and same(barItems(), snacks(1)), "Ignore drops it")
+
+-- Place.
+click(buttons("Is")[5])
+local placeBox
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and not w.itemBox then placeBox = w end end
+placeBox:SetText("molten core")
+placeBox.scripts.OnEnterPressed(placeBox)
+check(setupOf(1).conditions.Place.values[1] == "molten core" and same(barItems(), snacks(1)),
+  "a typed place matches the zone in any case")
+click(buttons("molten core  x")[1])
+check(#setupOf(1).conditions.Place.values == 0 and same(barItems(), snacks()),
+  "a Place Condition without values never holds")
+click(buttons("Add current zone")[1])
+check(setupOf(1).conditions.Place.values[1] == "Molten Core" and same(barItems(), snacks(1)), "Add current zone adds it")
+click(buttons("Back to Snacks")[1])
+
+-- Combat: the Setup changes after it.
+inCombat = true
+fireEvent("PLAYER_REGEN_DISABLED")
+where.type, where.zone, where.raid = "none", "Burning Steppes", false
+fireEvent("ZONE_CHANGED_NEW_AREA")
+check(same(barItems(), snacks(1)), "leaving in combat: the Bar keeps its Setup (secure buttons)")
+inCombat = false
+fireEvent("PLAYER_REGEN_ENABLED")
+check(same(barItems(), snacks()), "after combat the Default is on the Bar")
+
+-- Pin, /snack use, priority, delete.
+SlashCmdList.SNACKBAR("use raid night")
+check(same(barItems(), snacks(1)) and SnackBarDB.characters["Omny Bonk"].pinned == "Raid night",
+  "/snack use pins a Setup whatever its Conditions")
+SlashCmdList.SNACKBAR("use auto")
+check(same(barItems(), snacks()) and SnackBarDB.characters["Omny Bonk"].pinned == nil, "/snack use auto unpins it")
+click(buttons("New")[1])
+check(setupOf(1).name == "Setup 3" and setupOf(2).name == "Raid night", "another Setup goes on top")
+click(buttons("v")[#buttons("v")])
+check(setupOf(1).name == "Raid night" and setupOf(2).name == "Setup 3", "v lowers its priority (the Default stays last)")
+click(buttons("Delete")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
+check(visibleText("Default") and #buttons("Delete") == 0 and #buttons("Conditions") == 0, "the Default Setup can be neither deleted nor given Conditions")
+
 -- Reload ---------------------------------------------------------------------------------------------
 
 local saved = SnackBarDB
 fireEvent("PLAYER_LOGOUT")
 login()
-check(SnackBarDB == saved and #snacks() == 6 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
+check(SnackBarDB == saved and #snacks() == 6 and #SnackBarDB.characters["Omny Bonk"].setups == 2 and bar():IsShown(), "after a reload the Snacks and the Bar are back")
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("events the client does not know = ITEM_DATA_LOAD_RESULT"), "/snack debug names events the client lacks")
 check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snacks")

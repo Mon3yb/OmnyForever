@@ -96,76 +96,276 @@ function Store:Step(key, dir)
   return self:Set(key, valid(key, self.db.settings[key]) + dir * range[3])
 end
 
--- The character's entry, created on first write.
+-- Setups --------------------------------------------------------------------------------
+--
+-- Each character has Setups: { name, snacks (item IDs in their order on the
+-- Bar), conditions (Core/Conditions.lua), layout, orientation (nil = the
+-- account's) }, in their order of priority. The last is the Default Setup
+-- ("Default", default = true): it has no Conditions and shows when no other
+-- Setup is active. A Setup can be pinned (`pinned` = its name): it then
+-- shows whatever holds. A list from before Setups (`snacks` of the
+-- character) becomes the Default Setup's.
+
+Snacks.MAX_SETUPS = 8
+Snacks.NAME_MAX = 24
+Snacks.SETUP_KEYS = { layout = true, orientation = true } -- settings a Setup may have its own
+
+-- The item IDs of a list, valid and each once, at most MAX.
+local function cleanList(list)
+  local clean, seen = {}, {}
+  for _, id in ipairs(type(list) == "table" and list or {}) do
+    id = tonumber(id)
+    if id and id > 0 and not seen[id] and #clean < Snacks.MAX then
+      seen[id] = true
+      clean[#clean + 1] = id
+    end
+  end
+  return clean
+end
+
+-- The character's entry with its Setups repaired, created on first write.
 local function character(self, name, create)
+  if not name then return nil end
   local c = self.db.characters[name]
   if type(c) ~= "table" then
     if not create then return nil end
     c = {}
     self.db.characters[name] = c
   end
-  if type(c.snacks) ~= "table" then c.snacks = {} end
+  if type(c.setups) ~= "table" then c.setups = {} end
+  local setups, default, names = {}, nil, {}
+  for _, s in ipairs(c.setups) do
+    if type(s) == "table" and type(s.name) == "string" and s.name ~= "" and not names[s.name:lower()] then
+      names[s.name:lower()] = true
+      s.snacks = cleanList(s.snacks)
+      if type(s.conditions) ~= "table" then s.conditions = {} end
+      if s.default then
+        s.conditions = {}
+        default = default or s
+      else
+        setups[#setups + 1] = s
+      end
+    end
+  end
+  if not default then
+    default = { name = "Default", default = true, snacks = cleanList(c.snacks), conditions = {} }
+    if names.default then default.name = "Default Setup" end
+  end
+  c.snacks = nil
+  setups[#setups + 1] = default -- the Default is always last
+  c.setups = setups
+  if type(c.pinned) ~= "string" then c.pinned = nil end
   return c
 end
 
--- The item IDs of the character's Snacks in their order on the Bar (a copy;
--- broken and repeated ones left out).
-function Store:List(name)
-  local c = name and character(self, name, false)
-  local list, seen = {}, {}
-  for _, id in ipairs(c and c.snacks or {}) do
-    id = tonumber(id)
-    if id and id > 0 and not seen[id] and #list < Snacks.MAX then
-      seen[id] = true
-      list[#list + 1] = id
+-- The Setups of the character (copies; read-only), or the empty Default.
+function Store:Setups(name)
+  local c = character(self, name, false)
+  local list = {}
+  for i, s in ipairs(c and c.setups or { { name = "Default", default = true, snacks = {}, conditions = {} } }) do
+    local conditions = {}
+    for block, cond in pairs(s.conditions or {}) do
+      local values = {}
+      for j, v in ipairs(type(cond.values) == "table" and cond.values or {}) do values[j] = v end
+      conditions[block] = { negated = cond.negated == true, values = values }
     end
+    list[i] = { name = s.name, default = s.default == true, snacks = cleanList(s.snacks), conditions = conditions,
+      layout = s.layout, orientation = s.orientation }
   end
   return list
 end
 
--- Adds item ID to the end of the character's Snacks. Returns true, or false
--- and why not ("tracked", "full", "invalid").
-function Store:Add(name, id)
+-- Setup i of the character for writing (nil when there is none).
+local function setup(self, name, i)
+  local c = character(self, name, true)
+  if not c then return nil end
+  return c.setups[i or #c.setups], c
+end
+
+-- The index of the Default Setup.
+function Store:DefaultIndex(name)
+  local c = character(self, name, false)
+  return c and #c.setups or 1
+end
+
+-- The item IDs of Setup i (default: the Default Setup) in their order on the Bar.
+function Store:List(name, i)
+  local c = character(self, name, false)
+  if not c then return {} end
+  local s = c.setups[i or #c.setups]
+  return s and cleanList(s.snacks) or {}
+end
+
+-- Adds item ID to the end of Setup i. Returns true, or false and why not
+-- ("tracked", "full", "invalid").
+function Store:Add(name, id, i)
   id = tonumber(id)
   if not name or not id or id <= 0 then return false, "invalid" end
-  local list = self:List(name)
-  for _, v in ipairs(list) do if v == id then return false, "tracked" end end
-  if #list >= Snacks.MAX then return false, "full" end
-  list[#list + 1] = id
-  character(self, name, true).snacks = list
+  local s = setup(self, name, i)
+  if not s then return false, "invalid" end
+  for _, v in ipairs(s.snacks) do if v == id then return false, "tracked" end end
+  if #s.snacks >= Snacks.MAX then return false, "full" end
+  s.snacks[#s.snacks + 1] = id
   return true
 end
 
-function Store:Remove(name, id)
-  local list, kept = self:List(name), {}
-  for _, v in ipairs(list) do if v ~= id then kept[#kept + 1] = v end end
-  if #kept == #list then return false end
-  character(self, name, true).snacks = kept
-  return true
-end
-
--- Moves item ID one place towards the start (dir -1) or the end (dir 1).
-function Store:Move(name, id, dir)
-  local list = self:List(name)
-  for i, v in ipairs(list) do
-    local j = i + dir
-    if v == id and list[j] then
-      list[i], list[j] = list[j], list[i]
-      character(self, name, true).snacks = list
+function Store:Remove(name, id, i)
+  local s = setup(self, name, i)
+  if not s then return false end
+  for k, v in ipairs(s.snacks) do
+    if v == id then
+      table.remove(s.snacks, k)
       return true
     end
   end
   return false
 end
 
--- The Snacks of the account's other characters (each once, sorted by item
--- ID), to offer in the tab.
+-- Moves item ID one place towards the start (dir -1) or the end (dir 1).
+function Store:Move(name, id, dir, i)
+  local s = setup(self, name, i)
+  if not s then return false end
+  for k, v in ipairs(s.snacks) do
+    local j = k + dir
+    if v == id and s.snacks[j] then
+      s.snacks[k], s.snacks[j] = s.snacks[j], s.snacks[k]
+      return true
+    end
+  end
+  return false
+end
+
+local function nameTaken(c, text, except)
+  for k, s in ipairs(c.setups) do
+    if k ~= except and s.name:lower() == text:lower() then return true end
+  end
+  return false
+end
+
+-- A new Setup on top of the priority, named "Setup 2" (the next free
+-- number), with the Snacks, layout and orientation of Setup `from` and no
+-- Conditions (so it is not active until it gets one). Returns its index (1),
+-- or nil when there are MAX_SETUPS already.
+function Store:NewSetup(name, from)
+  local c = character(self, name, true)
+  if not c or #c.setups >= Snacks.MAX_SETUPS then return nil end
+  local source = c.setups[from or #c.setups] or {}
+  local n = #c.setups + 1
+  while nameTaken(c, "Setup " .. n) do n = n + 1 end
+  local snacks = {}
+  for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
+  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {}, layout = source.layout,
+    orientation = source.orientation })
+  return 1
+end
+
+-- Renames Setup i: false for an empty, too long or taken name.
+function Store:RenameSetup(name, i, text)
+  local s, c = setup(self, name, i)
+  if not s or type(text) ~= "string" then return false end
+  text = text:match("^%s*(.-)%s*$")
+  if text == "" or #text > Snacks.NAME_MAX or nameTaken(c, text, i) then return false end
+  if c.pinned == s.name then c.pinned = text end
+  s.name = text
+  return true
+end
+
+-- Deletes Setup i (never the Default).
+function Store:DeleteSetup(name, i)
+  local s, c = setup(self, name, i)
+  if not s or s.default then return false end
+  if c.pinned == s.name then c.pinned = nil end
+  table.remove(c.setups, i)
+  return true
+end
+
+-- Moves Setup i one place up (dir -1) or down (dir 1) in the priority; the
+-- Default stays last.
+function Store:MoveSetup(name, i, dir)
+  local s, c = setup(self, name, i)
+  local j = i + dir
+  if not s or s.default or not c.setups[j] or c.setups[j].default then return false end
+  c.setups[i], c.setups[j] = c.setups[j], c.setups[i]
+  return true
+end
+
+-- Sets a Building Block of Setup i to "ignore" (no Condition), "is" or
+-- "isnot" (its values kept).
+function Store:SetBlock(name, i, block, state)
+  local s = setup(self, name, i)
+  if not s or s.default or not ns.Conditions.LABELS[block] then return false end
+  if state == "ignore" then
+    s.conditions[block] = nil
+  else
+    local cond = s.conditions[block] or { values = {} }
+    cond.negated = state == "isnot"
+    s.conditions[block] = cond
+  end
+  return true
+end
+
+-- Adds a value to a Condition of Setup i, or takes it away when it is there.
+function Store:ToggleValue(name, i, block, value)
+  local s = setup(self, name, i)
+  local cond = s and s.conditions[block]
+  if not cond or type(value) ~= "string" or value == "" then return false end
+  if type(cond.values) ~= "table" then cond.values = {} end
+  for k, v in ipairs(cond.values) do
+    if v:lower() == value:lower() then
+      table.remove(cond.values, k)
+      return true
+    end
+  end
+  cond.values[#cond.values + 1] = value
+  return true
+end
+
+-- A setting of Setup i (layout, orientation); nil = the account's.
+function Store:SetSetupSetting(name, i, key, value)
+  local s = setup(self, name, i)
+  if not s or not Snacks.SETUP_KEYS[key] then return false end
+  if value ~= nil and not isChoice(key, value) then return false end
+  s[key] = value
+  return true
+end
+
+-- The settings with Setup i's own layout and orientation.
+function Store:SettingsFor(name, i)
+  local settings = self:Settings()
+  local c = character(self, name, false)
+  local s = c and c.setups[i or #c.setups]
+  if s then
+    for key in pairs(Snacks.SETUP_KEYS) do
+      if s[key] ~= nil and isChoice(key, s[key]) then settings[key] = s[key] end
+    end
+  end
+  return settings
+end
+
+-- The pinned Setup's name, or nil (Setups chosen by their Conditions).
+function Store:Pinned(name)
+  local c = character(self, name, false)
+  return c and c.pinned
+end
+
+function Store:SetPinned(name, setupName)
+  local c = character(self, name, true)
+  if not c then return false end
+  if setupName ~= nil and not nameTaken(c, setupName) then return false end
+  c.pinned = setupName
+  return true
+end
+
+-- The Snacks of the account's other characters (every Setup, each once,
+-- sorted by item ID), to offer in the tab.
 function Store:Others(name)
   local list, seen = {}, {}
   for other in pairs(self.db.characters) do
     if other ~= name then
-      for _, id in ipairs(self:List(other)) do
-        if not seen[id] then seen[id] = true; list[#list + 1] = id end
+      for _, s in ipairs(self:Setups(other)) do
+        for _, id in ipairs(s.snacks) do
+          if not seen[id] then seen[id] = true; list[#list + 1] = id end
+        end
       end
     end
   end

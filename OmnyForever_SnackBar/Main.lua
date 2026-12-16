@@ -23,20 +23,52 @@ local lastLearned -- { itemID, name } for /snack debug
 
 -- Store and settings ----------------------------------------------------------------------
 
-function App.Settings()
-  if App.store then return App.store:Settings() end
+-- Setups ----------------------------------------------------------------------------------
+
+App.active = 1 -- the index of the Setup on the Bar (Evaluate)
+
+function App.Setups()
+  if not App.store then return { { name = "Default", default = true, snacks = {}, conditions = {} } } end
+  return App.store:Setups(Game.Character())
+end
+
+-- Chooses the Setup the Bar shows from the world as it is now (Core/Conditions.lua).
+function App.Evaluate()
+  if not App.store then return end
+  local character = Game.Character()
+  local index = ns.Conditions.Choose(App.store:Setups(character), Game.World(), App.store:Pinned(character))
+  if index ~= App.active then
+    App.active = index
+    ns.Bar.Rebuild()
+    ns.Tab.Refresh()
+  end
+end
+
+-- Setup i's settings (nil: the Setup on the Bar).
+function App.Settings(i)
+  if App.store then return App.store:SettingsFor(Game.Character(), i or App.active) end
   local s = {}
   for k, v in pairs(Snacks.DEFAULTS) do s[k] = v end
   return s
 end
 
 local function changed()
+  if App.store then
+    local character = Game.Character()
+    App.active = ns.Conditions.Choose(App.store:Setups(character), Game.World(), App.store:Pinned(character))
+  end
   ns.Bar.Rebuild()
   ns.Tab.Refresh()
 end
+App.Changed = changed
 
-function App.SetSetting(key, value)
-  if App.store and App.store:Set(key, value) then changed() end
+-- A setting; the Layout and direction belong to Setup i (nil: the Setup on the Bar).
+function App.SetSetting(key, value, i)
+  if not App.store then return end
+  local ok
+  if Snacks.SETUP_KEYS[key] then ok = App.store:SetSetupSetting(Game.Character(), i or App.active, key, value)
+  else ok = App.store:Set(key, value) end
+  if ok then changed() end
 end
 
 function App.StepSetting(key, dir)
@@ -45,10 +77,22 @@ end
 
 -- Snacks ----------------------------------------------------------------------------------
 
--- The player's character's Snacks (item IDs, in their order on the Bar).
-function App.List()
+-- The Snacks of Setup i (nil: the Setup on the Bar), in their order on the Bar.
+function App.List(i)
   if not App.store then return {} end
-  return App.store:List(Game.Character())
+  return App.store:List(Game.Character(), i or App.active)
+end
+
+-- Every Snack of every Setup of the character, each once (their counts and
+-- Buffs are followed whichever Setup shows).
+function App.AllSnacks()
+  local list, seen = {}, {}
+  for _, s in ipairs(App.Setups()) do
+    for _, id in ipairs(s.snacks) do
+      if not seen[id] then seen[id] = true; list[#list + 1] = id end
+    end
+  end
+  return list
 end
 
 function App.Item(itemID)
@@ -104,7 +148,7 @@ end
 
 local function trackedSnacks()
   local list = {}
-  for _, id in ipairs(App.List()) do
+  for _, id in ipairs(App.AllSnacks()) do
     local item = App.Item(id)
     list[#list + 1] = { itemID = id, spellID = item.spellID, spellName = item.spellName }
   end
@@ -137,7 +181,7 @@ end
 -- the Auras are hidden its Buff gets an Estimate.
 local function readCounts()
   local now = Game.Now()
-  for _, id in ipairs(App.List()) do
+  for _, id in ipairs(App.AllSnacks()) do
     local before, after = readCount(id)
     if before and after == before - 1 then
       tracker:Used(id, now)
@@ -159,9 +203,11 @@ local REFUSED = {
   invalid = "is no item.",
 }
 
-function App.Add(itemID)
+-- Adds the item to Setup i (nil: the one the tab shows, else the one on the Bar).
+function App.Add(itemID, i)
   if not App.store then return end
-  local ok, why = App.store:Add(Game.Character(), itemID)
+  i = i or ns.Tab.Selected() or App.active
+  local ok, why = App.store:Add(Game.Character(), itemID, i)
   if not ok then
     App.Print((App.Item(itemID).name or ("item " .. tostring(itemID))) .. " " .. REFUSED[why])
     return
@@ -171,12 +217,12 @@ function App.Add(itemID)
   changed()
 end
 
-function App.Remove(itemID)
-  if App.store and App.store:Remove(Game.Character(), itemID) then changed() end
+function App.Remove(itemID, i)
+  if App.store and App.store:Remove(Game.Character(), itemID, i or App.active) then changed() end
 end
 
-function App.Move(itemID, dir)
-  if App.store and App.store:Move(Game.Character(), itemID, dir) then changed() end
+function App.Move(itemID, dir, i)
+  if App.store and App.store:Move(Game.Character(), itemID, dir, i or App.active) then changed() end
 end
 
 -- Forgets the Learned Buff: the next new Aura after using it is learned anew.
@@ -188,9 +234,9 @@ function App.Forget(itemID)
 end
 
 -- The consumables in the bags that are not tracked yet.
-function App.BagCandidates()
+function App.BagCandidates(i)
   local tracked, list = {}, {}
-  for _, id in ipairs(App.List()) do tracked[id] = true end
+  for _, id in ipairs(App.List(i)) do tracked[id] = true end
   for _, id in ipairs(Game.BagConsumables()) do
     if not tracked[id] then list[#list + 1] = id end
   end
@@ -199,9 +245,9 @@ end
 
 -- Consumables to add without owning one: the Snacks of the account's other
 -- characters, then the Common Snacks (Core/Common.lua), none tracked yet.
-function App.CommonCandidates()
+function App.CommonCandidates(i)
   local tracked = {}
-  for _, id in ipairs(App.List()) do tracked[id] = true end
+  for _, id in ipairs(App.List(i)) do tracked[id] = true end
   local others = App.store and App.store:Others(Game.Character()) or {}
   return ns.Common.Offer(others, tracked)
 end
@@ -229,6 +275,59 @@ end
 
 -- Events ------------------------------------------------------------------------------------
 
+-- Events after which another Setup may hold (Core/Conditions.lua).
+local WORLD_EVENTS = {}
+for _, e in ipairs(Game.WORLD_EVENTS) do WORLD_EVENTS[e] = true end
+
+-- Setup actions of the tab --------------------------------------------------------------------
+
+local function character() return Game.Character() end
+
+-- A new Setup from Setup `from`; returns its index.
+function App.NewSetup(from)
+  if not App.store then return nil end
+  local i = App.store:NewSetup(character(), from)
+  if not i then App.Print("At most " .. Snacks.MAX_SETUPS .. " Setups.") return nil end
+  changed()
+  return i
+end
+
+function App.RenameSetup(i, text)
+  if not App.store then return false end
+  if not App.store:RenameSetup(character(), i, text) then
+    App.Print("That name is empty, too long (" .. Snacks.NAME_MAX .. " letters at most) or taken.")
+    return false
+  end
+  changed()
+  return true
+end
+
+function App.DeleteSetup(i)
+  if App.store and App.store:DeleteSetup(character(), i) then changed() return true end
+  return false
+end
+
+function App.MoveSetup(i, dir)
+  if App.store and App.store:MoveSetup(character(), i, dir) then changed() return true end
+  return false
+end
+
+function App.SetBlock(i, block, state)
+  if App.store and App.store:SetBlock(character(), i, block, state) then changed() end
+end
+
+function App.ToggleValue(i, block, value)
+  if App.store and App.store:ToggleValue(character(), i, block, value) then changed() end
+end
+
+-- Pins Setup `name` (nil: Setups chosen by their Conditions again).
+function App.Pin(name)
+  if App.store and App.store:SetPinned(character(), name) then changed() return true end
+  return false
+end
+
+function App.Pinned() return App.store and App.store:Pinned(character()) end
+
 local frame = CreateFrame("Frame")
 local registered = Game.Watch(frame)
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -249,10 +348,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local spellID = Game.CastSpell(...)
     if spellID then
-      for _, id in ipairs(App.List()) do
+      for _, id in ipairs(App.AllSnacks()) do
         if App.Item(id).spellID == spellID then tracker:Used(id, Game.Now()) end
       end
     end
+  elseif WORLD_EVENTS[event] then
+    App.Evaluate()
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.Bar.Update()
   elseif event == "PLAYER_REGEN_ENABLED" then
@@ -276,6 +377,11 @@ local function debugDump()
   print("  character = " .. tostring(Game.Character()) .. ", in combat = " .. tostring(Game.InCombat()))
   print("  Auras = " .. auraState .. ", Bar shown = " .. tostring(ns.Bar.IsShown())
     .. ", waiting for the end of combat = " .. tostring(ns.Bar.Pending()))
+  local setups = App.Setups()
+  local w = Game.World()
+  print("  Setup on the Bar = " .. tostring(setups[App.active] and setups[App.active].name) .. ", pinned = "
+    .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zone) .. " / "
+    .. tostring(w.subZone) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting))
   print("  layout = " .. settings.layout .. ", " .. settings.orientation .. ", size " .. settings.size
     .. ", scale " .. settings.scale .. "%, locked = " .. tostring(settings.locked))
   for i, id in ipairs(App.List()) do
@@ -301,7 +407,7 @@ end
 
 -- Slash command ----------------------------------------------------------------------------
 
-local HELP = "/snack - open the SnackBar tab, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
+local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
   .. " /snack add <item link, ID or name> - track an item, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
@@ -318,6 +424,16 @@ SlashCmdList.SNACKBAR = function(msg)
     App.Print("The Bar is back at its place.")
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
+  elseif cmd == "use" then
+    if rest == "" or rest:lower() == "auto" then
+      App.Pin(nil)
+      App.Print("Setups are chosen by their Conditions.")
+    else
+      local found
+      for _, s in ipairs(App.Setups()) do if s.name:lower() == rest:lower() then found = s.name end end
+      if found and App.Pin(found) then App.Print("Showing " .. found .. " until /snack use auto.")
+      else App.Print("No Setup named '" .. rest .. "'.") end
+    end
   elseif cmd == "debug" then debugDump()
   else App.Print(HELP) end
 end

@@ -9,6 +9,7 @@
 ## Dependencies: OmnyForever
 ## SavedVariables: SnackBarDB
 
+Core\Conditions.lua
 Core\Snacks.lua
 Core\Common.lua
 Core\Buffs.lua

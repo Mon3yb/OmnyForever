@@ -9,6 +9,11 @@ ns.Game = Game
 -- The events SnackBar listens to (Watch registers those the client knows).
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
+-- The events after which another Setup may hold (Conditions: where, group,
+-- resting, the equipment set worn).
+Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",
+  "PLAYER_UPDATE_RESTING", "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }
+for _, e in ipairs(Game.WORLD_EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = e end
 -- Of those, the ones only wanted for the player (RegisterUnitEvent where the client has it).
 local UNIT_EVENTS = { UNIT_AURA = true, UNIT_SPELLCAST_SUCCEEDED = true }
 -- The bags searched for consumables: the backpack and the four bags.
@@ -63,6 +68,48 @@ function Game.Character()
   name, surname = plain(name, "string"), plain(surname, "string")
   if name and surname and surname ~= "" then return name .. " " .. surname end
   return name
+end
+
+-- The Blizzard equipment sets: { { name, equipped } } in the client's order.
+function Game.EquipmentSets()
+  local sets = {}
+  local ok, ids = call({ "C_EquipmentSet.GetEquipmentSetIDs" })
+  if not ok or type(ids) ~= "table" then return sets end
+  for _, id in ipairs(ids) do
+    local okInfo, name, _, _, equipped = call({ "C_EquipmentSet.GetEquipmentSetInfo" }, id)
+    name = okInfo and plain(name, "string")
+    if name then sets[#sets + 1] = { name = name, equipped = plain(equipped, "boolean") == true } end
+  end
+  return sets
+end
+
+-- Where the player is and with whom, for the Conditions: { instanceType,
+-- zone, subZone, group ("Solo", "Party", "Raid"), resting, sets }.
+function Game.World()
+  local world = { instanceType = "none", group = "Solo", resting = false, sets = {} }
+  local r = { call({ "GetInstanceInfo" }) }
+  if r[1] then world.instanceType = plain(r[3], "string") or "none" end
+  local ok, zone = call({ "GetRealZoneText" })
+  world.zone = ok and plain(zone, "string") or nil
+  local okSub, sub = call({ "GetSubZoneText" })
+  world.subZone = okSub and plain(sub, "string") or nil
+  local okRaid, raid = call({ "IsInRaid" })
+  local okGroup, group = call({ "IsInGroup" })
+  if okRaid and raid == true then world.group = "Raid" elseif okGroup and group == true then world.group = "Party" end
+  local okRest, resting = call({ "IsResting" })
+  world.resting = okRest and resting == true
+  for _, set in ipairs(Game.EquipmentSets()) do
+    if set.equipped then world.sets[set.name] = true end
+  end
+  return world
+end
+
+-- The name of the place the player stands in, for "Add current zone": the
+-- subzone when there is one, else the zone.
+function Game.CurrentPlace()
+  local w = Game.World()
+  if w.subZone and w.subZone ~= "" then return w.subZone end
+  return w.zone
 end
 
 -- Whether the player is in combat (no secure frame may change then).

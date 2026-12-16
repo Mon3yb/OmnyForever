@@ -3,8 +3,12 @@
 -- orientation, icon size, spacing and scale, when a count is low and when a
 -- Buff runs out soon, and switches (Show the Bar, Lock, Background, Click to
 -- use, Hide empty), Reset position.
--- Right, top: the character's Snacks in their order on the Bar, each with
--- its count and Buff, move up / down, Forget (the Learned Buff) and Remove.
+-- Right, top: the Setup the tab shows (< name >, New, Rename, Delete, its
+-- place in the priority, Pin, Conditions: a view with the Building Blocks,
+-- each Ignore / Is / Is not with its values) and whether it shows now.
+-- Below: its Snacks in their order on the Bar, each with its count and Buff,
+-- move up / down, Forget (the Learned Buff) and Remove. The Layout and
+-- direction on the left belong to the Setup shown; the rest to all.
 -- Right, bottom: consumables to add with a click: those in the bags, or the
 -- Common ones (well-known consumables and the other characters' Snacks, no
 -- need to own one); a box takes any item by ID or name; an item
@@ -23,8 +27,8 @@ local PAD = 16
 local LEFT_W = 290 -- the settings column
 local RIGHT_X = LEFT_W + PAD
 local RIGHT_W = PAGE_W - RIGHT_X - PAD
-local ROW_H, ICON = 22, 18
-local LIST_TOP = 40
+local ROW_H, ICON = 20, 16
+local LIST_TOP = 86
 local BAGS_TOP = LIST_TOP + ns.Snacks.MAX * ROW_H + 26
 local BAG_ICON, BAG_GAP = 28, 4
 local BAG_COLS = math.floor((RIGHT_W + BAG_GAP) / (BAG_ICON + BAG_GAP))
@@ -34,6 +38,14 @@ local page
 local controls = {} -- refresh functions of the settings
 local rows, bagButtons = {}, {}
 local emptyText, bagsEmpty, bagsMore
+local selected -- the index of the Setup the tab shows (nil: the one on the Bar)
+
+-- The index of the Setup the tab shows.
+function Tab.Selected()
+  local count = #ns.App.Setups()
+  if selected and selected > count then selected = count end
+  return selected or ns.App.active
+end
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -62,7 +74,7 @@ local function choice(y, label, key, options)
   local list = {}
   local x = 110
   for _, o in ipairs(options) do
-    local b = Style.Button(page, o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value) end)
+    local b = Style.Button(page, o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value, Tab.Selected()) end)
     b:SetPoint("TOPLEFT", x, -y)
     if o.note then tooltip(b, o.label, o.note) end
     x = x + (o.width or 80) + 4
@@ -115,6 +127,9 @@ local function createSettings()
   edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
 
   heading("THE BAR", PAD + 4, PAD)
+  local own = Style.Text(page, "GameFontDisableSmall", C.faint)
+  own:SetPoint("TOPLEFT", PAD + 90, -PAD)
+  own:SetText("Layout and direction: per Setup")
   choice(40, "Layout", "layout", {
     { label = "One Bar", value = "one", note = "Each icon shows its count and the time left of its Buff." },
     { label = "Stacked", value = "stacked",
@@ -164,15 +179,15 @@ local function createRow(i)
   row.state:SetWidth(170)
   row.state:SetJustifyH("LEFT")
   row.state:SetWordWrap(false)
-  row.remove = Style.Button(row, "Remove", 54, 18, function() ns.App.Remove(row.itemID) end)
+  row.remove = Style.Button(row, "Remove", 54, 16, function() ns.App.Remove(row.itemID, Tab.Selected()) end)
   row.remove:SetPoint("RIGHT", -4, 0)
-  row.forget = Style.Button(row, "Forget", 48, 18, function() ns.App.Forget(row.itemID) end)
+  row.forget = Style.Button(row, "Forget", 48, 16, function() ns.App.Forget(row.itemID) end)
   row.forget:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
   tooltip(row.forget, "Forget its Buff", "SnackBar learns the Buff again the next time you use it.")
-  row.down = Style.Button(row, "v", 18, 18, function() ns.App.Move(row.itemID, 1) end)
+  row.down = Style.Button(row, "v", 18, 16, function() ns.App.Move(row.itemID, 1, Tab.Selected()) end)
   row.down:SetPoint("RIGHT", row.forget, "LEFT", -4, 0)
   tooltip(row.down, "Move right / down on the Bar")
-  row.up = Style.Button(row, "^", 18, 18, function() ns.App.Move(row.itemID, -1) end)
+  row.up = Style.Button(row, "^", 18, 16, function() ns.App.Move(row.itemID, -1, Tab.Selected()) end)
   row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
   tooltip(row.up, "Move left / up on the Bar")
   row.remove.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
@@ -180,7 +195,6 @@ local function createRow(i)
 end
 
 local function createList()
-  heading("YOUR SNACKS", RIGHT_X + 4, PAD)
   for i = 1, ns.Snacks.MAX do createRow(i) end
   emptyText = Style.Text(page, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", RIGHT_X + 4, -LIST_TOP - 4)
@@ -192,7 +206,7 @@ local function createList()
 end
 
 local function showList()
-  local list = ns.App.List()
+  local list = ns.App.List(Tab.Selected())
   for i, row in ipairs(rows) do
     local id = list[i]
     row:SetShown(id ~= nil)
@@ -222,8 +236,8 @@ local sourceButtons = {}
 local input
 
 local function candidates()
-  if source == "common" then return ns.App.CommonCandidates() end
-  return ns.App.BagCandidates()
+  if source == "common" then return ns.App.CommonCandidates(Tab.Selected()) end
+  return ns.App.BagCandidates(Tab.Selected())
 end
 
 local function showBags()
@@ -308,6 +322,7 @@ end
 local function createInput()
   local y = PAGE_H - PAD - 20
   input = CreateFrame("EditBox", nil, page)
+  input.itemBox = true
   input:SetSize(300, 20)
   input:SetPoint("TOPLEFT", RIGHT_X + 4, -y)
   Style.Fill(input, C.bg)
@@ -337,16 +352,327 @@ local function createInput()
   other:SetText("or in chat: /snack add + shift-click")
 end
 
+-- The Setup ---------------------------------------------------------------------------------
+
+local setupName, setupState, renameBox, prevButton, nextButton
+local setupButtons = {}
+local conditionsView
+local Conditions = ns.Conditions
+
+local function setups() return ns.App.Setups() end
+
+local function select(i)
+  selected = i
+  Tab.Refresh()
+end
+
+local function createSetup()
+  heading("SETUP", RIGHT_X + 4, PAD + 4)
+  prevButton = Style.Button(page, "<", 18, 20, function()
+    local i = Tab.Selected()
+    select(i > 1 and i - 1 or #setups())
+  end)
+  prevButton:SetPoint("TOPLEFT", RIGHT_X + 50, -PAD)
+  setupName = Style.Text(page, "GameFontHighlight", C.text)
+  setupName:SetPoint("LEFT", prevButton, "RIGHT", 4, 0)
+  setupName:SetWidth(140)
+  setupName:SetJustifyH("CENTER")
+  setupName:SetWordWrap(false)
+  nextButton = Style.Button(page, ">", 18, 20, function()
+    local i = Tab.Selected()
+    select(i < #setups() and i + 1 or 1)
+  end)
+  nextButton:SetPoint("LEFT", setupName, "RIGHT", 4, 0)
+  tooltip(prevButton, "The Setup before (higher priority)")
+  tooltip(nextButton, "The Setup after (lower priority)")
+
+  renameBox = CreateFrame("EditBox", nil, page)
+  renameBox:SetAllPoints(setupName)
+  Style.Fill(renameBox, C.bg)
+  Style.Border(renameBox, C.accent)
+  renameBox:SetFontObject("GameFontHighlightSmall")
+  renameBox:SetTextInsets(6, 6, 0, 0)
+  renameBox:SetAutoFocus(false)
+  renameBox:SetMaxLetters(ns.Snacks.NAME_MAX)
+  renameBox:Hide()
+  renameBox:SetScript("OnEnterPressed", function(self)
+    ns.App.RenameSetup(Tab.Selected(), self:GetText())
+    self:ClearFocus()
+    self:Hide()
+    Tab.Refresh()
+  end)
+  renameBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() self:Hide() end)
+
+  local x = RIGHT_X + 50 + 18 + 4 + 140 + 4 + 18 + 12
+  local function button(key, label, w, onClick, line, note)
+    local b = Style.Button(page, label, w, 20, onClick)
+    b:SetPoint("TOPLEFT", x, -PAD)
+    x = x + w + 4
+    tooltip(b, line, note)
+    setupButtons[key] = b
+    return b
+  end
+  button("new", "New", 42, function()
+    local i = ns.App.NewSetup(Tab.Selected())
+    if i then select(i) end
+  end, "New Setup", "Starts with this Setup's Snacks and Layout, on top of the priority. Give it Conditions to make"
+    .. " it show.")
+  button("rename", "Rename", 54, function()
+    renameBox:SetText(setups()[Tab.Selected()].name)
+    renameBox:Show()
+    renameBox:SetFocus()
+  end, "Rename this Setup")
+  button("delete", "Delete", 50, function()
+    if ns.App.DeleteSetup(Tab.Selected()) then select(nil) end
+  end, "Delete this Setup", "The Default Setup cannot be deleted.")
+  button("up", "^", 18, function()
+    local i = Tab.Selected()
+    if ns.App.MoveSetup(i, -1) then select(i - 1) end
+  end, "Higher priority", "When several Setups hold, the highest one shows.")
+  button("down", "v", 18, function()
+    local i = Tab.Selected()
+    if ns.App.MoveSetup(i, 1) then select(i + 1) end
+  end, "Lower priority", "The Default Setup always stays last.")
+
+  setupState = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  setupState:SetPoint("TOPLEFT", RIGHT_X + 4, -PAD - 30)
+  setupState:SetWidth(RIGHT_W - 190)
+  setupState:SetJustifyH("LEFT")
+  setupState:SetWordWrap(false)
+  local conditions = Style.Button(page, "Conditions", 80, 20, function()
+    conditionsView:SetShown(not conditionsView:IsShown())
+    Tab.Refresh()
+  end)
+  conditions:SetPoint("TOPRIGHT", -PAD, -PAD - 26)
+  tooltip(conditions, "When this Setup shows", "Instance type, group, resting, equipment set, place.")
+  setupButtons.conditions = conditions
+  local pin = Style.Button(page, "Pin", 80, 20, function()
+    local s = setups()[Tab.Selected()]
+    if ns.App.Pinned() == s.name then ns.App.Pin(nil) else ns.App.Pin(s.name) end
+  end)
+  pin:SetPoint("RIGHT", conditions, "LEFT", -4, 0)
+  tooltip(pin, "Pin / Unpin", "A pinned Setup shows whatever its Conditions say, until unpinned (/snack use auto).")
+  setupButtons.pin = pin
+  local rule = Style.Rect(page, C.line, "BORDER")
+  rule:SetPoint("TOPLEFT", RIGHT_X, -LIST_TOP + 4)
+  rule:SetPoint("TOPRIGHT", -PAD, -LIST_TOP + 4)
+  rule:SetHeight(1)
+end
+
+local function showSetup()
+  local list, i = setups(), Tab.Selected()
+  local s = list[i]
+  setupName:SetText(s.name)
+  local color = i == ns.App.active and C.accent or C.text
+  setupName:SetTextColor(color[1], color[2], color[3])
+  local pinned = ns.App.Pinned()
+  local state
+  if i == ns.App.active then state = "|cff2ec4b6On the Bar now|r" .. (pinned == s.name and " (pinned)" or "")
+  else state = "Not on the Bar" end
+  local rule
+  if s.default then rule = "shows when no other Setup does"
+  else rule = Conditions.Summary(s.conditions)
+    rule = rule and ("shows when: " .. rule) or "|cffe64c4cno Conditions: never shows|r" end
+  setupState:SetText(state .. " - " .. rule)
+  setupButtons.delete:SetShown(not s.default)
+  setupButtons.rename:SetShown(true)
+  setupButtons.up:SetShown(not s.default and i > 1)
+  setupButtons.down:SetShown(not s.default and list[i + 1] ~= nil and not list[i + 1].default)
+  setupButtons.conditions:SetShown(not s.default)
+  setupButtons.pin.label:SetText(pinned == s.name and "Unpin" or "Pin")
+  setupButtons.new:SetShown(#list < ns.Snacks.MAX_SETUPS)
+  if s.default and conditionsView:IsShown() then conditionsView:Hide() end
+end
+
+-- Conditions --------------------------------------------------------------------------------
+
+local SEGMENTS = { { "ignore", "Ignore", 46 }, { "is", "Is", 28 }, { "isnot", "Is not", 46 } }
+local BLOCK_H = { InstanceType = 30, Group = 30, Resting = 30, EquipmentSet = 56, Place = 100 }
+local LABEL_X, SEG_X, VALUES_X = 8, 110, 244
+local VALUES_W = RIGHT_W - VALUES_X - 8
+local blockRows = {}
+
+local function stateOf(cond)
+  if not cond then return "ignore" end
+  return cond.negated and "isnot" or "is"
+end
+
+-- A button from row's pool (created on first use).
+local function pooled(row, k)
+  row.pool = row.pool or {}
+  local b = row.pool[k]
+  if not b then
+    b = Style.Button(row, "", 40, 20, function(self) self.onClick() end)
+    row.pool[k] = b
+  end
+  return b
+end
+
+-- Lays out buttons for values (text, ticked, onClick) from VALUES_X, wrapping.
+local function flow(row, items, top)
+  local x, y = 0, 0
+  for k, item in ipairs(items) do
+    local b = pooled(row, k)
+    local w = math.max(30, #item.text * 6 + 16)
+    if x > 0 and x + w > VALUES_W then x, y = 0, y + 24 end
+    b:SetSize(w, 20)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", VALUES_X + x, -(top or 4) - y)
+    b.label:SetText(item.text)
+    local color = item.ticked and C.accent or C.dim
+    b.label:SetTextColor(color[1], color[2], color[3])
+    b.onClick = item.onClick
+    b:Show()
+    x = x + w + 4
+  end
+  for k = #items + 1, #(row.pool or {}) do row.pool[k]:Hide() end
+end
+
+local placeBox
+
+local function createConditions()
+  conditionsView = CreateFrame("Frame", nil, page)
+  conditionsView:SetPoint("TOPLEFT", RIGHT_X, -LIST_TOP + 2)
+  conditionsView:SetSize(RIGHT_W, PAGE_H - LIST_TOP - 2)
+  conditionsView:SetFrameLevel(page:GetFrameLevel() + 30)
+  conditionsView:EnableMouse(true)
+  Style.Fill(conditionsView, C.panel)
+  local intro = Style.Text(conditionsView, "GameFontHighlightSmall", C.dim)
+  intro:SetPoint("TOPLEFT", 8, -8)
+  intro:SetText("This Setup shows when all of these hold (a row with several values: one of them).")
+  local back = Style.Button(conditionsView, "Back to Snacks", 100, 20, function()
+    conditionsView:Hide()
+    Tab.Refresh()
+  end)
+  back:SetPoint("TOPRIGHT", -4, -4)
+  local y = 32
+  for _, block in ipairs(Conditions.BLOCKS) do
+    local row = CreateFrame("Frame", nil, conditionsView)
+    row:SetPoint("TOPLEFT", 0, -y)
+    row:SetSize(RIGHT_W, BLOCK_H[block])
+    local label = Style.Text(row, "GameFontHighlightSmall", C.text)
+    label:SetPoint("TOPLEFT", LABEL_X, -8)
+    label:SetText(Conditions.LABELS[block])
+    row.segments = {}
+    local x = SEG_X
+    for _, seg in ipairs(SEGMENTS) do
+      local b = Style.Button(row, seg[2], seg[3], 20, function() ns.App.SetBlock(Tab.Selected(), block, seg[1]) end)
+      b:SetPoint("TOPLEFT", x, -4)
+      x = x + seg[3] + 2
+      row.segments[seg[1]] = b
+    end
+    row.note = Style.Text(row, "GameFontDisableSmall", C.faint)
+    row.note:SetPoint("TOPLEFT", VALUES_X, -8)
+    row.note:SetWidth(VALUES_W)
+    row.note:SetJustifyH("LEFT")
+    local line = Style.Rect(row, C.line, "BORDER")
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    line:SetHeight(1)
+    blockRows[block] = row
+    y = y + BLOCK_H[block]
+  end
+  -- Place: a box for a name and "Add current zone".
+  local row = blockRows.Place
+  placeBox = CreateFrame("EditBox", nil, row)
+  placeBox:SetSize(150, 20)
+  placeBox:SetPoint("TOPLEFT", VALUES_X, -(BLOCK_H.Place - 26))
+  Style.Fill(placeBox, C.bg)
+  Style.Border(placeBox, C.line)
+  placeBox:SetFontObject("GameFontHighlightSmall")
+  placeBox:SetTextInsets(6, 6, 0, 0)
+  placeBox:SetAutoFocus(false)
+  local function addPlace()
+    local text = (placeBox:GetText() or ""):match("^%s*(.-)%s*$")
+    if text ~= "" then ns.App.ToggleValue(Tab.Selected(), "Place", text) end
+    placeBox:SetText("")
+    placeBox:ClearFocus()
+  end
+  placeBox:SetScript("OnEnterPressed", addPlace)
+  placeBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  row.add = Style.Button(row, "Add", 40, 20, addPlace)
+  row.add:SetPoint("LEFT", placeBox, "RIGHT", 4, 0)
+  row.current = Style.Button(row, "Add current zone", 110, 20, function()
+    local here = ns.Game.CurrentPlace()
+    if here then ns.App.ToggleValue(Tab.Selected(), "Place", here) end
+  end)
+  row.current:SetPoint("LEFT", row.add, "RIGHT", 4, 0)
+  tooltip(row.add, "Add a place", "A zone, subzone or instance name, as the game shows it (any case).")
+  conditionsView:Hide()
+end
+
+local function showConditions()
+  if not conditionsView:IsShown() then return end
+  local i = Tab.Selected()
+  local s = setups()[i]
+  if not s or s.default then conditionsView:Hide() return end
+  for _, block in ipairs(Conditions.BLOCKS) do
+    local row, cond = blockRows[block], s.conditions[block]
+    local state = stateOf(cond)
+    for key, b in pairs(row.segments) do
+      local color = key == state and C.accent or C.dim
+      b.label:SetTextColor(color[1], color[2], color[3])
+    end
+    local items = {}
+    local values = cond and cond.values or {}
+    local function has(v)
+      for _, x in ipairs(values) do if x:lower() == v:lower() then return true end end
+      return false
+    end
+    local note
+    if cond and Conditions.HAS_VALUES[block] then
+      if block == "InstanceType" or block == "Group" then
+        for _, v in ipairs(Conditions.OPTIONS[block]) do
+          items[#items + 1] = { text = Conditions.LABELS[v], ticked = has(v),
+            onClick = function() ns.App.ToggleValue(i, block, v) end }
+        end
+      elseif block == "EquipmentSet" then
+        local names, seen = {}, {}
+        for _, set in ipairs(ns.Game.EquipmentSets()) do
+          if not seen[set.name] then seen[set.name] = true; names[#names + 1] = set.name end
+        end
+        for _, v in ipairs(values) do if not seen[v] then seen[v] = true; names[#names + 1] = v end end
+        for _, v in ipairs(names) do
+          items[#items + 1] = { text = v, ticked = has(v), onClick = function() ns.App.ToggleValue(i, block, v) end }
+        end
+        if #names == 0 then note = "No equipment sets yet: make one in the character window." end
+      else -- Place: one chip per name, a click takes it away
+        for _, v in ipairs(values) do
+          items[#items + 1] = { text = v .. "  x", ticked = true, onClick = function() ns.App.ToggleValue(i, block, v) end }
+        end
+        if #values == 0 then note = "Type a place below, or add the current zone." end
+      end
+      if not note and #values == 0 then note = "|cffe64c4cPick at least one.|r" end
+    elseif cond then
+      note = "In an inn or a city." -- Resting
+    else
+      note = "Ignored."
+    end
+    flow(row, items, 4)
+    row.note:ClearAllPoints()
+    row.note:SetPoint("TOPLEFT", VALUES_X, #items > 0 and -(4 + 24) or -8)
+    row.note:SetText(note or "")
+    if block == "Place" then
+      local on = cond ~= nil
+      placeBox:SetShown(on)
+      row.add:SetShown(on)
+      row.current:SetShown(on)
+    end
+  end
+end
+
 -- Refresh / Build ------------------------------------------------------------------------
 
 -- Shows the settings, the Snacks and the bags as they are now, while the tab
 -- is shown (the page's OnShow catches up on changes made meanwhile).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
-  local settings = ns.App.Settings()
+  local settings = ns.App.Settings(Tab.Selected())
   for _, refresh in ipairs(controls) do refresh(settings) end
+  showSetup()
   showList()
   showBags()
+  showConditions()
 end
 
 -- Builds the Module Tab into `p` (OmnyForever.RegisterModule's `tab`; once).
@@ -357,6 +683,8 @@ function Tab.Build(p)
   createList()
   createBags()
   createInput()
+  createSetup()
+  createConditions()
   -- An item dragged from the bags and let go over the tab is added.
   page:EnableMouse(true)
   page:SetScript("OnReceiveDrag", function() ns.App.Drop() end)
@@ -375,6 +703,11 @@ end
 -- The Minimap Button tooltip section: each Snack with its count and Buff.
 function Tab.Tooltip(tip)
   local list = ns.App.List()
+  local all = ns.App.Setups()
+  if #all > 1 then
+    local s = all[ns.App.active]
+    tip:AddLine("Setup: " .. (s and s.name or "?") .. (ns.App.Pinned() and " (pinned)" or ""), C.dim[1], C.dim[2], C.dim[3])
+  end
   if #list == 0 then
     tip:AddLine("No Snacks tracked", C.dim[1], C.dim[2], C.dim[3])
     return

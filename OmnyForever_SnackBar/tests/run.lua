@@ -2,6 +2,7 @@
 package.path = "./tests/?.lua;" .. package.path
 local H = require("harness")
 dofile("tests/snacks_spec.lua")
+dofile("tests/conditions_spec.lua")
 dofile("tests/buffs_spec.lua")
 dofile("tests/common_spec.lua")
 dofile("tests/format_spec.lua")

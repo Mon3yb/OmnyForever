@@ -28,11 +28,14 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 11. As a player, I want the Minimap Button tooltip to list my Snacks with count and Buff.
 12. As a player testing the Module, I want `/snack debug` to print what the client gives.
 
+13. As a player, I want several Setups of Snacks (e.g. raid, world, fishing), each shown by Conditions like BetaCarrot's Situations (asked 2026-12-16, "full conditions editor" picked over simple rules and manual switching).
+
 ## Implementation Decisions
 
 - **New Module** `OmnyForever_SnackBar` (ADR 0001), depends only on the Core, account-wide `SnackBarDB` (each character's Snacks, the Learned Buffs, settings, position), teal accent `#2EC4B6`, `/snack` (alias `/snackbar`).
 - **Not owned** (`Core/Common.lua`): the tab's grid switches between "In your bags" and "Common" (the other characters' Snacks first, then a fixed list of Classic Era item IDs; mouse wheel scrolls). A box takes an item ID, a pasted link or a name the client has cached (`C_Item.GetItemInfo(name)`); `/snack add` in chat takes the same and a shift-clicked link. No hook on `ChatEdit_InsertLink`: in game it tainted the chat edit box (secret header width when sending a whisper, 2026-12-16).
 - **Moving the Bar** is refused in combat (it holds secure buttons: `StartMoving` is blocked).
+- **Setups** (`Core/Conditions.lua`, store in `Core/Snacks.lua`): per character `setups = { { name, snacks, conditions, layout, orientation } }`, the Default last; `pinned`. Building Blocks Instance type, Group, Resting, Equipment set (`C_EquipmentSet.GetEquipmentSetInfo`'s isEquipped), Place (zone / subzone names); AND across blocks, OR within one, Is not. Re-evaluated on zone, group, resting and equipment events; a change in combat waits (secure buttons), meanwhile the Bar keeps drawing its Snacks. Counts and Buffs are followed for the Snacks of every Setup. The tab edits the Setup it shows (< >), the Conditions in a view like BetaCarrot's.
 - **Counts**: `C_Item.GetItemCount` (bags only), read on `BAG_UPDATE_DELAYED`.
 - **Buffs**: `C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")` (Forever has the retail API) on `UNIT_AURA`. An Aura is a Snack's Buff when its spell is the item's use spell (`C_Item.GetItemSpell`), has that spell's name, or is a Learned Buff. Times use `GetTime` (the Auras' time base); a reload re-reads them.
 - **Learning** (pure, `Core/Buffs.lua`): after a Snack is used (its spell cast, `UNIT_SPELLCAST_SUCCEEDED`, or its count dropped by one) the first new Aura of the player (not cast by someone else) within 45 s is learned as its Buff, unless the Snack already has a Buff longer than 60 s (a flask then the player's own Battle Shout learns nothing). One use learns one Buff. The chat says what was learned; Forget in the tab undoes it.

@@ -12,6 +12,23 @@ _Avoid_: Consumable (for a picked one), tracked item, reagent
 **Common Snacks**:
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
+**Setup**:
+A named set of **Snacks** with its own **Layout** and direction, per character, at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
+_Avoid_: Profile, loadout, preset, page
+
+**Default Setup**:
+The last **Setup** of a character ("Default"): it has no **Conditions**, cannot be deleted and shows when no other Setup does. The Snacks of SnackBar 0.1 before Setups are its Snacks.
+
+**Condition**:
+One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its values and whether it is negated (Ignore / Is / Is not). All Conditions of a Setup must hold (AND); one with several values holds when one of them matches (OR). A Condition that needs values but has none never holds, and a Setup without Conditions never shows (but the Default).
+_Avoid_: Rule, filter, trigger
+
+**Building Block**:
+One of the kinds of **Condition**: **Instance type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Equipment set** (a Blizzard equipment set worn completely), **Place** (zone or subzone names, any case).
+
+**Pinned**:
+A **Setup** the player put on the Bar by hand (Pin in the tab, `/snack use <name>`): it shows whatever the **Conditions** say until unpinned (`/snack use auto`).
+
 **Buff**:
 The effect a **Snack** gives the player, as the client lists it among the player's Auras, with its time left. Found by the item's own spell (its ID or name) or by a **Learned Buff**.
 _Avoid_: Aura (that is any of the player's buffs), effect, timer

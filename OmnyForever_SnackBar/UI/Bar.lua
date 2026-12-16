@@ -286,11 +286,13 @@ function Bar.Update()
     pending = true
   end
   if not frame:IsShown() then return end
+  -- Each shown button draws its own Snack: in combat a Snack Hide empty
+  -- would drop, or one of a Setup no longer chosen, stays until it ends.
   local byID = {}
-  for _, cell in ipairs(all) do byID[cell.itemID] = cell end -- in combat a Snack Hide empty would drop stays
+  for _, cell in ipairs(all) do byID[cell.itemID] = cell end
   local stacked, vertical = applied.layout == "stacked", applied.orientation == "vertical"
   for i, itemID in ipairs(shownCells) do
-    local b, cell = buttons[i], byID[itemID]
+    local b, cell = buttons[i], byID[itemID] or ns.App.Cell(itemID)
     if b and cell then draw(b, cell, stacked, vertical) end
   end
 end
