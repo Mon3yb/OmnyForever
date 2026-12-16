@@ -1084,6 +1084,15 @@ relog(3600)
 stopped = GoldDiggerDB.saved[#GoldDiggerDB.saved]
 check(current() == nil and stopped.auto == true and stopped.banked == 60 and stopped.money == 1000,
   "an Auto-start Session running at a logout is saved at the next login, ending at its last loot")
+local mainName = characterName
+loot("Ihr erhaltet Beute: 5 Silber")
+local left = current()
+relog(60, "Hunty Bonk")
+local last = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+check(GoldDiggerDB.current[mainName] == nil and last.auto and last.character == left.character
+  and last.startedAt == left.startedAt and last.state == "stopped",
+  "logging in on another character saves the first one's Auto-start Session too")
+relog(60, mainName)
 gd("auto 15")
 check(GoldDiggerDB.autoIdle == 15 and has(chat, "stops after 15 min without loot"), "/gd auto <minutes> sets the idle minutes")
 gd("auto 0")

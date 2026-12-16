@@ -198,6 +198,20 @@ end
 
 -- `character` is back. After a logout no Session of the account can still
 -- be running, whichever character logs in: each is paused as of its leaving.
+-- After a logout: every character's Auto-start Session still running is
+-- stopped and saved, ending at its last loot (Session.IdleSince), instead
+-- of waiting paused. Returns the Sessions saved.
+function Sessions:SaveAuto()
+  local done = {}
+  for character, s in pairs(self.db.current) do
+    if s.auto and s.state == "running" then done[#done + 1] = { character = character, session = s } end
+  end
+  table.sort(done, function(a, b) return tostring(a.character) < tostring(b.character) end)
+  local saved = {}
+  for _, d in ipairs(done) do saved[#saved + 1] = self:Stop(d.character, Session.IdleSince(d.session)) end
+  return saved
+end
+
 function Sessions:Return(character, afterLogout)
   if afterLogout then
     for _, s in pairs(self.db.current) do Session.Return(s, true) end
