@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.9.0-beta4
+
+BetaCarrot leaves your gear to you: no more Open World, and sets from the Blizzard Equipment Manager stay whole (thanks Mon3yb). Fixes for GoldDigger, DustBuster and LootBoss. All of it is little tested in game: please report what looks wrong.
+
 - **BetaCarrot 3.0.1**: putting on a set with the Blizzard Equipment Manager no longer leaves half a set. BetaCarrot waits until the set has finished and then takes all of it as yours: it stays where no Situation decides the slot, is kept by hand where one does, and stays when that Situation ends. Before, an item that had merely been in a slot when BetaCarrot last swapped was not recognised as yours and got swapped back (thanks Mon3yb).
 - **BetaCarrot 3.0.0**: Open World is gone. What you wear is your own; before BetaCarrot changes a slot it remembers what was there and puts it back when no Situation decides the slot any more (Remembered Items). A trinket put on by hand outside a Situation is no longer swapped back. Settings version 5 migrates Open World away.
 - **GoldDigger 0.11.0**: an auction price that is a lone listing far above the market (e.g. one Scroll of Spirit III at 39g) is no longer taken; saved Sessions can be repriced at today's prices (Reprice all in the Saved Sessions heading, Reprice in an opened Session, `/gd reprice`).
