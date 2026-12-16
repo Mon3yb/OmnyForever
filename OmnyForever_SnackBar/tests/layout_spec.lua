@@ -1,0 +1,52 @@
+-- Where each Snack sits on the Bar.
+local H = require("harness")
+local ns = H.loadCore()
+local Layout = ns.Layout
+
+print("Layout")
+
+local function settings(layout, orientation)
+  return { layout = layout, orientation = orientation, size = 36, gap = 4 }
+end
+
+H.test("One Bar across: icons side by side", function()
+  local l = Layout.Compute(settings("one", "horizontal"), 3)
+  H.eq({ l.width, l.height }, { 4 + 3 * 36 + 2 * 4 + 4, 4 + 36 + 4 })
+  H.eq(l.cells[2], { x = 44, y = 4 })
+  H.eq(l.cells[1].timer, nil)
+end)
+
+H.test("One Bar down: icons under each other", function()
+  local l = Layout.Compute(settings("one", "vertical"), 2)
+  H.eq({ l.width, l.height }, { 44, 4 + 2 * 36 + 4 + 4 })
+  H.eq(l.cells[2], { x = 4, y = 44 })
+end)
+
+H.test("Stacked across: the Timer Bar on top, lined up with the icons", function()
+  local l = Layout.Compute(settings("stacked", "horizontal"), 2)
+  local t = Layout.TimerSize(36, "horizontal")
+  H.eq(t, 16)
+  H.eq(l.cells[1], { x = 4, y = 4 + 16 + 4, timer = { x = 4, y = 4, w = 36, h = 16 } })
+  H.eq(l.cells[2].timer, { x = 44, y = 4, w = 36, h = 16 })
+  H.eq(l.height, 4 + 16 + 4 + 36 + 4)
+end)
+
+H.test("Stacked down: the Timer Bar left of the icons", function()
+  local l = Layout.Compute(settings("stacked", "vertical"), 2)
+  local t = Layout.TimerSize(36, "vertical")
+  H.eq(t, 50)
+  H.eq(l.cells[2], { x = 4 + 50 + 4, y = 44, timer = { x = 4, y = 44, w = 50, h = 36 } })
+  H.eq(l.width, 4 + 50 + 4 + 36 + 4)
+end)
+
+H.test("the Timer Bar keeps a gap to the icons even with no spacing", function()
+  local s = settings("stacked", "horizontal")
+  s.gap = 0
+  local l = Layout.Compute(s, 1)
+  H.eq(l.cells[1].y, 4 + 16 + 2)
+end)
+
+H.test("no Snacks: a Bar the size of one icon (for the mover)", function()
+  local l = Layout.Compute(settings("one", "horizontal"), 0)
+  H.eq({ l.width, l.height, #l.cells }, { 44, 44, 0 })
+end)

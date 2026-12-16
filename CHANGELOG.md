@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **SnackBar 0.1.0** (new, `/snack`): your consumables on one Bar. Pick them from your bags in its tab (or drag one onto it); the Bar shows how many of each you carry and how long its buff has left. Two Layouts: **One Bar** (count and time on each icon) or **Stacked** (the counts at the bottom, a bar of timers on top), across or down, with icon size, spacing, scale, low-count and running-out warnings, a background, Hide empty, and a click on an icon to use it. Food is learned: the first new buff after eating ("Well Fed") is remembered as its buff. In combat the game may hide your buffs: running timers keep counting and a potion used meanwhile shows an estimate ("~"). New and untested in game.
+
 - **BetaCarrot 2.4.1**: putting on a set with the Blizzard Equipment Manager no longer leaves half a set. BetaCarrot waits until the set has finished and then adopts all of it into Open World (or keeps it by hand where another Situation decides the slot); before, items it had once swapped itself were not recognised as the player's and got swapped back to the previous set.
 
 - **GoldDigger 0.11.1**: Sources in instances and groups: loot from a loot window whose origin the game hides (in instances the client keeps it secret) is "hidden" instead of "other", and the share of money someone else in the group looted is "share". A continent map (which the client gives in some instances) is no longer taken as a Place's map, and a Place without a map ID is the same as one with it when zone and subzone match, so a raid no longer splits into several Places of the same name.

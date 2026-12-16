@@ -1,0 +1,53 @@
+-- SnackBar: what the Bar shows for each Snack (pure).
+local _, ns = ...
+
+local Format = ns.Format
+
+local View = {}
+ns.View = View
+
+-- One Snack on the Bar. item = { itemID, name, icon } (name and icon nil
+-- while the client has not loaded the item), count = in the bags, timer =
+-- the Tracker's Timer or nil, settings = the store's Settings.
+-- Returns { itemID, name, icon, count, countText, stock ("empty", "low",
+-- "ok"), active, permanent, timeText, fraction (time left of the full time,
+-- 0..1), expiring, estimated }.
+function View.Cell(item, count, timer, settings)
+  count = math.max(0, math.floor(tonumber(count) or 0))
+  local cell = {
+    itemID = item.itemID, name = item.name, icon = item.icon,
+    count = count, countText = Format.Count(count),
+    stock = count == 0 and "empty" or ((settings.lowCount > 0 and count <= settings.lowCount) and "low" or "ok"),
+    active = timer ~= nil, permanent = false, timeText = "", fraction = 0, expiring = false, estimated = false,
+  }
+  if timer and timer.permanent then
+    cell.permanent, cell.fraction, cell.timeText = true, 1, "on"
+  elseif timer then
+    cell.timeText = (timer.estimated and "~" or "") .. Format.Time(timer.remaining)
+    cell.fraction = math.max(0, math.min(1, timer.remaining / timer.duration))
+    cell.expiring = settings.warnSeconds > 0 and timer.remaining <= settings.warnSeconds
+    cell.estimated = timer.estimated
+  end
+  return cell
+end
+
+-- The cells the Bar shows: all, or with Hide empty only those with a Snack
+-- left in the bags or a Buff running.
+function View.Shown(cells, settings)
+  if not settings.hideEmpty then return cells end
+  local shown = {}
+  for _, c in ipairs(cells) do
+    if c.count > 0 or c.active then shown[#shown + 1] = c end
+  end
+  return shown
+end
+
+-- A Snack's state in one line for the tab and the Minimap Button tooltip:
+-- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
+function View.Line(cell, timer)
+  local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
+  local buff = "no Buff"
+  if timer and timer.permanent then buff = "Buff on"
+  elseif timer then buff = (timer.estimated and "about " or "") .. Format.LongTime(timer.remaining) .. " left" end
+  return stock .. ", " .. buff
+end

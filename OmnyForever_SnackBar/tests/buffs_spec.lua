@@ -1,0 +1,124 @@
+-- Which Buff belongs to which Snack, learning a Buff, the timers and the Estimate.
+local H = require("harness")
+local ns = H.loadCore()
+local Buffs = ns.Buffs
+
+print("Buffs")
+
+-- Flask of the Titans: the item casts the spell that is its Buff.
+local FLASK = { itemID = 13510, spellID = 17626, spellName = "Flask of the Titans" }
+-- Roast Raptor: the item casts "Food"; its Buff "Well Fed" comes from another spell.
+local FOOD = { itemID = 12210, spellID = 24800, spellName = "Food" }
+local function none() return nil end
+
+local function aura(id, spellId, name, duration, expires, fromPlayer)
+  return { id = id, spellId = spellId, name = name, duration = duration, expires = expires, fromPlayer = fromPlayer }
+end
+
+H.test("an Aura of the item's own spell is its Buff", function()
+  H.eq(Buffs.Match(FLASK, aura(1, 17626, "Flask of the Titans", 7200, 7300), nil), true)
+  H.eq(Buffs.Match(FLASK, aura(1, 99, "Something", 10, 20), nil), false)
+end)
+
+H.test("an Aura with the spell's name is its Buff (another rank of the spell)", function()
+  H.eq(Buffs.Match(FLASK, aura(1, 1, "Flask of the Titans", 7200, 7300), nil), true)
+end)
+
+H.test("a Learned Buff matches by its spell", function()
+  H.eq(Buffs.Match(FOOD, aura(1, 24799, "Well Fed", 900, 1000), { spells = { [24799] = "Well Fed" } }), true)
+end)
+
+H.test("Read sets the timer of each Snack from its Aura", function()
+  local t = Buffs.Tracker()
+  t:Read({ FLASK }, { aura(1, 17626, "Flask of the Titans", 7200, 7100) }, 100, none)
+  H.eq(t:Timer(13510, 100), { duration = 7200, estimated = false, name = "Flask of the Titans", remaining = 7000 })
+  H.eq(t:Timer(12210, 100), nil)
+end)
+
+H.test("a timer ends when its time is up", function()
+  local t = Buffs.Tracker()
+  t:Read({ FLASK }, { aura(1, 17626, "Flask of the Titans", 7200, 7100) }, 100, none)
+  H.eq(t:Timer(13510, 7100), nil)
+end)
+
+H.test("an Aura without duration is a permanent Buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ FLASK }, { aura(1, 17626, "Flask of the Titans", 0, 0) }, 100, none)
+  H.eq(t:Timer(13510, 5000), { name = "Flask of the Titans", permanent = true })
+end)
+
+H.test("of two matching Auras the later one counts", function()
+  local t = Buffs.Tracker()
+  t:Read({ FLASK }, { aura(1, 17626, "Flask of the Titans", 7200, 500), aura(2, 17626, "Flask of the Titans", 7200, 900) },
+    100, none)
+  H.eq(t:Timer(13510, 100).remaining, 800)
+end)
+
+H.test("Read returns the full time of each long Buff, for the Estimate", function()
+  local t = Buffs.Tracker()
+  local learned, durations = t:Read({ FLASK, FOOD }, { aura(1, 17626, "Flask of the Titans", 7200, 7100),
+    aura(2, 24800, "Food", 30, 130) }, 100, none)
+  H.eq(learned, {})
+  H.eq(durations, { { itemID = 13510, duration = 7200 } })
+end)
+
+H.test("food: the new Aura after eating is learned as its Buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ FOOD }, {}, 100, none)
+  t:Used(12210, 100)
+  t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130, true) }, 101, none)
+  H.eq(t:Timer(12210, 101).remaining, 29)
+  local learned = t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130, true), aura(2, 24799, "Well Fed", 900, 1012, true) },
+    112, none)
+  H.eq(learned, { { itemID = 12210, name = "Well Fed", spellId = 24799 } })
+  H.eq(t:Timer(12210, 112).remaining, 900)
+end)
+
+H.test("nothing is learned without a use, after the window, or from another player's buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ FOOD }, {}, 100, none)
+  H.eq(t:Read({ FOOD }, { aura(1, 24799, "Well Fed", 900, 1000) }, 100, none), {})
+  t:Used(12210, 100)
+  H.eq(t:Read({ FOOD }, { aura(1, 24799, "Well Fed", 900, 1000), aura(2, 1243, "Fortitude", 1800, 1900, false) },
+    110, none), {})
+  H.eq(t:Read({ FOOD }, { aura(1, 24799, "Well Fed", 900, 1000), aura(3, 24799, "Well Fed", 900, 1000) },
+    100 + Buffs.LEARN_WINDOW + 1, none), {})
+end)
+
+H.test("the first read after login learns nothing", function()
+  local t = Buffs.Tracker()
+  t:Used(12210, 100)
+  H.eq(t:Read({ FOOD }, { aura(1, 24799, "Well Fed", 900, 1000) }, 101, none), {})
+end)
+
+H.test("a Snack whose Buff runs learns nothing new (a flask, then the player's own buff)", function()
+  local t = Buffs.Tracker()
+  t:Read({ FLASK }, {}, 100, none)
+  t:Used(13510, 100)
+  t:Read({ FLASK }, { aura(1, 17626, "Flask of the Titans", 7200, 7300, true) }, 101, none)
+  H.eq(t:Read({ FLASK }, { aura(1, 17626, "Flask of the Titans", 7200, 7300, true),
+    aura(2, 6673, "Battle Shout", 120, 230, true) }, 110, none), {})
+end)
+
+H.test("one use learns one Buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ FOOD }, {}, 100, none)
+  t:Used(12210, 100)
+  local learned = t:Read({ FOOD }, { aura(1, 24799, "Well Fed", 900, 1000), aura(2, 6673, "Battle Shout", 120, 230) },
+    110, none)
+  H.eq(#learned, 1)
+end)
+
+H.test("while the Auras are hidden a used Snack gets an Estimate", function()
+  local t = Buffs.Tracker()
+  H.eq(t:Estimate(13510, 100, 7200), true)
+  H.eq(t:Timer(13510, 160), { duration = 7200, estimated = true, remaining = 7140 })
+  H.eq(t:Estimate(12210, 100, nil), false)
+end)
+
+H.test("the next readable Read replaces an Estimate", function()
+  local t = Buffs.Tracker()
+  t:Estimate(13510, 100, 7200)
+  t:Read({ FLASK }, {}, 200, none)
+  H.eq(t:Timer(13510, 200), nil)
+end)

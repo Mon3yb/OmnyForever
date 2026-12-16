@@ -1,0 +1,49 @@
+-- What the Bar shows for each Snack.
+local H = require("harness")
+local ns = H.loadCore()
+local View = ns.View
+
+print("View")
+
+local SETTINGS = { lowCount = 3, warnSeconds = 120, hideEmpty = false }
+local FLASK = { itemID = 13510, name = "Flask of the Titans", icon = 1 }
+
+H.test("a Snack with stock and no Buff", function()
+  local c = View.Cell(FLASK, 12, nil, SETTINGS)
+  H.eq({ c.countText, c.stock, c.active, c.timeText }, { "12", "ok", false, "" })
+end)
+
+H.test("low and empty stock", function()
+  H.eq(View.Cell(FLASK, 3, nil, SETTINGS).stock, "low")
+  H.eq(View.Cell(FLASK, 0, nil, SETTINGS).stock, "empty")
+  H.eq(View.Cell(FLASK, 1, nil, { lowCount = 0, warnSeconds = 0 }).stock, "ok")
+end)
+
+H.test("a running Buff: its time and how much of it is left", function()
+  local c = View.Cell(FLASK, 2, { remaining = 3600, duration = 7200 }, SETTINGS)
+  H.eq({ c.active, c.timeText, c.fraction, c.expiring }, { true, "1h00", 0.5, false })
+end)
+
+H.test("a Buff running out and an Estimate", function()
+  local c = View.Cell(FLASK, 2, { remaining = 90, duration = 7200, estimated = true }, SETTINGS)
+  H.eq({ c.timeText, c.expiring, c.estimated }, { "~1:30", true, true })
+end)
+
+H.test("a permanent Buff", function()
+  local c = View.Cell(FLASK, 2, { permanent = true }, SETTINGS)
+  H.eq({ c.active, c.timeText, c.fraction }, { true, "on", 1 })
+end)
+
+H.test("Hide empty leaves out a Snack with none left and no Buff", function()
+  local cells = { View.Cell(FLASK, 0, nil, SETTINGS), View.Cell(FLASK, 0, { remaining = 10, duration = 20 }, SETTINGS),
+    View.Cell(FLASK, 4, nil, SETTINGS) }
+  H.eq(#View.Shown(cells, SETTINGS), 3)
+  H.eq(#View.Shown(cells, { hideEmpty = true }), 2)
+end)
+
+H.test("the line for the tab and the tooltip", function()
+  local c = View.Cell(FLASK, 12, nil, SETTINGS)
+  H.eq(View.Line(c, { remaining = 7199, duration = 7200 }), "12 in bags, 1 h 59 min left")
+  H.eq(View.Line(View.Cell(FLASK, 0, nil, SETTINGS), nil), "none in bags, no Buff")
+  H.eq(View.Line(c, { remaining = 60, duration = 7200, estimated = true }), "12 in bags, about 1:00 left")
+end)

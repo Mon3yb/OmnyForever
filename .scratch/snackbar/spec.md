@@ -1,0 +1,45 @@
+# SnackBar – my consumables and their buffs at a glance
+
+Status: ready-for-human (in-game test)
+
+Terms: SnackBar GLOSSARY (Snack, Buff, Learned Buff, Estimate, Bar, Layout: One Bar, Stacked) and the Omny Forever GLOSSARY (Module, Core, Hub, Module Tab, Minimap Button). Asked for 2026-12-16; NovaConsumableTracker-like trackers were looked at for ideas only (no code or assets taken).
+
+## Problem Statement
+
+Before a dungeon or raid I want to see at a glance which of my consumables I still carry and how many, and while they run, how long my flask, elixirs and food buff last, so that I renew them in time and restock before I run out.
+
+## Solution
+
+A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in its **Module Tab**. The **Bar** on screen shows each with its count and the time left of its **Buff**, in one of two **Layouts**: **One Bar** (all in one: count and time on each icon) or **Stacked** (two bars: the counts at the bottom, the times on top).
+
+## User Stories
+
+1. As a player, I want to pick which consumables are shown, from the consumables in my bags or by dragging one onto the tab, so that the Bar shows only what I use.
+2. As a player, I want to set their order, remove one, and keep a different set per character.
+3. As a player, I want each Snack's count in my bags on its icon, orange when low and red with a grey icon at 0.
+4. As a player, I want the time left of each Snack's Buff, orange when it runs out soon.
+5. As a player, I want food to show its "Well Fed" time, not only the eating.
+6. As a player, I want to choose the One Bar Layout (count and time together on each icon) or the Stacked Layout (counts at the bottom, times on top), across or down.
+7. As a player, I want to set icon size, spacing, scale, the low count, the running-out time, a background, and to hide Snacks I have none of.
+8. As a player, I want to move the Bar and lock it.
+9. As a player, I want to click a Snack on the Bar to use it.
+10. As a player, I want the Bar to keep working in combat, when the game hides my buffs.
+11. As a player, I want the Minimap Button tooltip to list my Snacks with count and Buff.
+12. As a player testing the Module, I want `/snack debug` to print what the client gives.
+
+## Implementation Decisions
+
+- **New Module** `OmnyForever_SnackBar` (ADR 0001), depends only on the Core, account-wide `SnackBarDB` (each character's Snacks, the Learned Buffs, settings, position), teal accent `#2EC4B6`, `/snack` (alias `/snackbar`).
+- **Counts**: `C_Item.GetItemCount` (bags only), read on `BAG_UPDATE_DELAYED`.
+- **Buffs**: `C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")` (Forever has the retail API) on `UNIT_AURA`. An Aura is a Snack's Buff when its spell is the item's use spell (`C_Item.GetItemSpell`), has that spell's name, or is a Learned Buff. Times use `GetTime` (the Auras' time base); a reload re-reads them.
+- **Learning** (pure, `Core/Buffs.lua`): after a Snack is used (its spell cast, `UNIT_SPELLCAST_SUCCEEDED`, or its count dropped by one) the first new Aura of the player (not cast by someone else) within 45 s is learned as its Buff, unless the Snack already has a Buff longer than 60 s (a flask then the player's own Battle Shout learns nothing). One use learns one Buff. The chat says what was learned; Forget in the tab undoes it.
+- **Secret Auras** (Midnight's rules, inherited by Forever): while any value of an Aura is secret the Module reads none, keeps counting down the timers it had, and a Snack whose count drops gets an **Estimate** from its Buff's full time seen before. The first readable read replaces everything.
+- **Secure buttons**: every Snack on the Bar is a `SecureActionButtonTemplate` button (`type = item`). Layout, settings and Snack changes in combat wait for `PLAYER_REGEN_ENABLED`; counts, times and colours update any time. With Hide empty, a Snack that runs out in combat stays until combat ends.
+- **Pure core** (tested with LuaJIT): `Snacks.lua` (store, settings with ranges), `Buffs.lua`, `Format.lua`, `Layout.lua` (positions for both Layouts and orientations), `View.lua`. `Adapter/Game.lua` guards every client call.
+
+## Open questions for the in-game test
+
+- Are the player's Auras secret in combat on Forever, and are they readable again right after?
+- Does the item spell match the Buff for Classic flasks, elixirs, scrolls and juju? Which consumables need learning?
+- Does Well Fed arrive within 45 s of starting to eat for every food?
+- Click to use: does the secure item button work with key-down casting on?

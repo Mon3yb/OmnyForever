@@ -12,6 +12,7 @@ move-folders:
   OmnyForever/OmnyForever_LockedOut: OmnyForever_LockedOut
   OmnyForever/OmnyForever_LootBoss: OmnyForever_LootBoss
   OmnyForever/OmnyForever_NeedyGreedy: OmnyForever_NeedyGreedy
+  OmnyForever/OmnyForever_SnackBar: OmnyForever_SnackBar
   OmnyForever/OmnyForever_UwUnravelator: OmnyForever_UwUnravelator
 
 manual-changelog:
