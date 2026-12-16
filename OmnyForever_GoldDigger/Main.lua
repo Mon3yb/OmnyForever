@@ -85,6 +85,59 @@ function App.Start()
   refresh()
 end
 
+-- Auto-start (off unless turned on; per account): with no Session, the
+-- player's first loot starts one by itself, and a Session it started stops
+-- and is saved after GoldDiggerDB.autoIdle minutes without loot, its time
+-- ending at the last loot. Manually started Sessions never stop by themselves.
+App.AUTO_IDLE = 10 -- minutes, when GoldDiggerDB.autoIdle is unset
+App.AUTO_IDLE_MIN, App.AUTO_IDLE_MAX = 1, 120
+
+function App.Auto()
+  return type(GoldDiggerDB) == "table" and GoldDiggerDB.auto == true
+end
+
+-- Minutes without loot until an Auto-start Session stops.
+function App.AutoIdle()
+  local m = type(GoldDiggerDB) == "table" and GoldDiggerDB.autoIdle
+  if type(m) == "number" and m >= App.AUTO_IDLE_MIN and m <= App.AUTO_IDLE_MAX then return math.floor(m) end
+  return App.AUTO_IDLE
+end
+
+local function autoText()
+  return App.Auto() and string.format("Auto-start on: your first loot starts a Session, which stops after %d min without loot.",
+    App.AutoIdle()) or "Auto-start off: start Sessions by hand."
+end
+
+-- Turns Auto-start on or off (nil: switches it); says so in chat.
+function App.SetAuto(on)
+  if type(GoldDiggerDB) ~= "table" then return false end
+  if on == nil then on = not App.Auto() end
+  GoldDiggerDB.auto = on == true
+  App.Print(autoText())
+  refresh()
+  return GoldDiggerDB.auto
+end
+
+-- With Auto-start on and no Session: starts one for the loot that just came.
+local function autoStart()
+  if not (App.Auto() and sessions) or sessions:Current(character) then return end
+  local zone = ns.Game.Zone()
+  if sessions:Start(character, zone, ns.Game.Now(), true) then
+    App.Print("Session started automatically" .. (zone and (" in " .. zone) or "") .. ".")
+  end
+end
+
+-- Stops an Auto-start Session that has had no loot for too long.
+local function autoStop()
+  if not (App.Auto() and sessions) then return end
+  local s = App.Session()
+  local at = s and ns.Session.AutoStopAt(s, ns.Game.Now(), App.AutoIdle() * 60)
+  if not at then return end
+  sessions:Stop(character, at)
+  App.Print(string.format("Session stopped after %d min without loot and saved: %s.", App.AutoIdle(), summary(s)))
+  refresh()
+end
+
 function App.Pause()
   if not App.Session() then App.Print("No Session. /gd start begins one."); return end
   App.Print(sessions:Pause(character, ns.Game.Now()) and "Session paused." or "The Session is already paused.")
@@ -250,6 +303,7 @@ local function lootItem(message)
     if prices then read.value, read.source = ns.ItemValue.Of(prices, read.count) end
   end
   read.prices = prices
+  if read.kind == "loot" and read.id then autoStart() end
   local s = App.Session()
   if read.kind ~= "loot" then read.why = "no loot (" .. tostring(read.kind) .. ")"
   elseif not read.id then read.why = "no item ID in the message"
@@ -341,6 +395,14 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
 local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
 local returned = false -- the first PLAYER_ENTERING_WORLD after load was handled
+local AUTO_CHECK = 5 -- seconds between Auto-stop checks
+local sinceCheck = 0
+frame:SetScript("OnUpdate", function(_, elapsed)
+  sinceCheck = sinceCheck + (type(elapsed) == "number" and elapsed or 0)
+  if sinceCheck < AUTO_CHECK then return end
+  sinceCheck = 0
+  autoStop()
+end)
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     open()
@@ -354,7 +416,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
       returned = true
       open()
       local _, isReloadingUi = ...
-      sessions:Return(character, isReloadingUi ~= true)
+      local s = sessions:Current(character)
+      if App.Auto() and s and s.auto and s.state == "running" and isReloadingUi ~= true then
+        -- An Auto-start Session does not wait paused for the next login: saved, ending at its last loot.
+        sessions:Stop(character, ns.Session.IdleSince(s))
+        App.Print("Auto-start Session saved at the logout: " .. summary(s) .. ".")
+      else
+        sessions:Return(character, isReloadingUi ~= true)
+      end
     end
     -- At login, and again after every loading screen.
     syncAway()
@@ -385,6 +454,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == ns.Game.MONEY_EVENT then
     local message = ...
     local copper = ns.Game.LootedMoney(message)
+    if copper then autoStart() end
     local counted = copper ~= nil and sessions ~= nil and sessions:AddMoney(character, copper, ns.Game.Now())
     lastMoney = { copper = copper, counted = counted }
     if counted then refresh() end
@@ -396,7 +466,7 @@ end)
 -- /gd debug ---------------------------------------------------------------------
 
 local SESSION_FIELDS = { "state", "character", "zone", "startedAt", "banked", "resumedAt", "leftAt", "stoppedAt", "money",
-  "awayAt", "away" }
+  "awayAt", "away", "auto" }
 
 -- What the last item message was read as.
 local function lastItemLine()
@@ -453,6 +523,7 @@ local function debugDump()
   table.sort(ids)
   print(string.format("  %s = %s, items waiting for their prices = %s", ns.Game.ITEM_INFO_EVENT,
     itemInfoRegistered and "registered" or "NOT REGISTERED", #ids > 0 and table.concat(ids, ", ") or "none"))
+  print(string.format("  Auto-start = %s, stops after %d min without loot", App.Auto() and "on" or "off", App.AutoIdle()))
   local s = App.Session()
   if s then
     local parts = {}
@@ -481,13 +552,29 @@ end
 
 -- Slash command -----------------------------------------------------------------
 
-local COMMANDS = { start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
+-- /gd auto [on | off | <minutes>]: Auto-start on, off, switched, or its idle minutes.
+local function autoCommand(arg)
+  arg = (arg or ""):lower()
+  local minutes = tonumber(arg)
+  if arg == "on" then App.SetAuto(true)
+  elseif arg == "off" then App.SetAuto(false)
+  elseif minutes then
+    if minutes < App.AUTO_IDLE_MIN or minutes > App.AUTO_IDLE_MAX then
+      App.Print(string.format("Minutes without loot: %d to %d.", App.AUTO_IDLE_MIN, App.AUTO_IDLE_MAX))
+      return
+    end
+    GoldDiggerDB.autoIdle = math.floor(minutes)
+    App.Print(autoText())
+  else App.SetAuto() end
+end
+
+local COMMANDS = { auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
-  local cmd = (msg or ""):lower():match("^%s*(%S*)")
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
-  elseif COMMANDS[cmd] then COMMANDS[cmd]()
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
+  elseif COMMANDS[cmd] then COMMANDS[cmd](cmd == "auto" and arg or nil)
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
 end

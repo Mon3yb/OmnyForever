@@ -66,6 +66,7 @@ local LIST_W = OmnyForever.PAGE_W - 3 * PAD - LEDGER_W
 local CARD_H, STRIPE_W, CARD_IN = 128, 3, 16 -- height; the stripe on the left; where the texts start
 local CARD_STATE_Y, CARD_RATE_Y, CARD_VALUES_Y, CARD_BAR_Y, CARD_BAR_H, CARD_HINT_Y = 14, 30, 58, 92, 6, 104
 local CARD_BUTTON_W, START_W = 80, 120
+local AUTO_LABEL_W = 62 -- room right of the Auto-start switch for its label
 local CARD_BUTTONS_X = LIST_W - CARD_IN - CARD_BUTTON_W
 -- The saved Sessions: the rest of the left column, below the card, a rule
 -- (LIST_TOP - 32) and the heading (LIST_TOP - 22); the header at LIST_TOP,
@@ -142,6 +143,7 @@ local function refreshSession()
   card.idle:SetShown(s == nil)
   if not s then
     card.state:SetText("NO SESSION")
+    card.auto:SetOn(ns.App.Auto())
     local best, rate = ns.App.Best()
     card.best:SetShown(best ~= nil)
     if best then
@@ -150,7 +152,7 @@ local function refreshSession()
     return
   end
   local now = ns.Game.Now()
-  card.state:SetText("SESSION " .. (running and "RUNNING" or "PAUSED")
+  card.state:SetText("SESSION " .. (running and "RUNNING" or "PAUSED") .. (s.auto and " \194\183 AUTO" or "")
     .. (type(s.zone) == "string" and (" \194\183 " .. s.zone) or ""))
   card.rate:SetText(money(ns.Session.Rate(s, now)))
   card.time:SetText(ns.Format.Duration(ns.Session.RunningTime(s, now)))
@@ -224,6 +226,17 @@ local function buildSession()
   card.start = Style.PrimaryButton(idle, "Start Session", START_W, 26, function() ns.App.Start() end)
   card.start:SetPoint("TOPRIGHT", -CARD_IN, -CARD_RATE_Y - 2)
   page.start = card.start
+  -- Auto-start (off unless turned on): a switch, its label right of it.
+  card.auto = Style.Switch(idle, "Auto-start", function(on) ns.App.SetAuto(on) end)
+  card.auto:SetPoint("TOPRIGHT", -CARD_IN - AUTO_LABEL_W, -CARD_HINT_Y + 1)
+  card.auto:SetHitRectInsets(0, -AUTO_LABEL_W, -3, -3) -- the label is clickable, nothing past the card
+  card.auto:SetScript("OnEnter", function(self)
+    ns.Game.ShowTextTooltip(self, "Auto-start", { "On: your first loot starts a Session by itself.",
+      string.format("It stops and is saved after %d minutes without loot (/gd auto <minutes>),", ns.App.AutoIdle()),
+      "its time ending at the last loot. Sessions you start stay until you stop them." })
+  end)
+  card.auto:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
+  page.auto = card.auto
   local hint = Style.Text(idle, "GameFontHighlightSmall", C.faint)
   hint:SetPoint("TOPLEFT", CARD_IN, -CARD_HINT_Y)
   hint:SetText("/gd start \194\183 /gd pause \194\183 /gd resume \194\183 /gd stop")

@@ -61,6 +61,7 @@ end
 local function mendAway(s)
   if type(s.away) ~= "number" then s.away = 0 end
   if type(s.awayAt) ~= "number" then s.awayAt = nil end
+  if s.auto ~= true then s.auto = nil end
 end
 
 -- The Sessions kept in `db` (GoldDiggerDB); what is missing or broken there
@@ -94,10 +95,11 @@ function Sessions:Current(character)
   return self.db.current[character]
 end
 
--- Starts the character's Session in `zone`; nil when it already has one.
-function Sessions:Start(character, zone, now)
+-- Starts the character's Session in `zone` (`auto`: by Auto-start); nil
+-- when it already has one.
+function Sessions:Start(character, zone, now, auto)
   if self:Current(character) then return nil end
-  local s = Session.Start(now, { character = character, zone = zone })
+  local s = Session.Start(now, { character = character, zone = zone, auto = auto })
   self.db.current[character] = s
   return s
 end

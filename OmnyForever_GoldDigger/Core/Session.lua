@@ -10,10 +10,12 @@ local ItemValue = ns.ItemValue
 local Session = {}
 ns.Session = Session
 
--- A running Session started at `now` by info.character in info.zone.
+-- A running Session started at `now` by info.character in info.zone;
+-- info.auto: started by itself (Auto-start) at the first loot.
 function Session.Start(now, info)
   return {
     state = "running", character = info and info.character, zone = info and info.zone,
+    auto = info and info.auto == true or nil,
     startedAt = now,
     banked = 0, -- running time before the current stretch
     resumedAt = now, -- start of the current stretch (while running)
@@ -105,6 +107,26 @@ function Session.AwayTime(s, now)
   local away = type(s.away) == "number" and s.away or 0
   if s.state == "running" then away = away + awayStretch(s, now) end
   return away
+end
+
+-- Since when the Session has had no Haul event while running: its last
+-- Haul event (recentAt) or, when it ran again after that, its last resume.
+function Session.IdleSince(s)
+  local since = type(s.resumedAt) == "number" and s.resumedAt or s.startedAt or 0
+  if type(s.recentAt) == "number" and s.recentAt > since then since = s.recentAt end
+  return since
+end
+
+-- Auto-stop: when a running Session that Auto-start began has had no Haul
+-- event for `idle` seconds at `now`, the time to stop it at (its last loot,
+-- so the idle tail does not count); nil otherwise.
+function Session.AutoStopAt(s, now, idle)
+  if not s.auto or s.state ~= "running" or type(idle) ~= "number" or idle <= 0 or type(now) ~= "number" then
+    return nil
+  end
+  local since = Session.IdleSince(s)
+  if now - since >= idle then return since end
+  return nil
 end
 
 -- A saved Session does not keep its Loot Burst: only the window of a
