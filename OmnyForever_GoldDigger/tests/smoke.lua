@@ -1028,19 +1028,26 @@ _G.C_Item = nil
 local afk = false
 _G.UnitIsAFK = function() return afk end
 KNOWN_EVENTS["PLAYER_FLAGS_CHANGED"] = true
+for _, event in ipairs({ "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+  "UNIT_SPELLCAST_SUCCEEDED" }) do KNOWN_EVENTS[event] = true end
 gd("stop")
 reload()
 gd("start")
-wallClock = wallClock + 60
+wallClock = wallClock + 50
+fireEvent("PLAYER_STOPPED_MOVING")
+wallClock = wallClock + 10
+chat = {}
 afk = true
-fireEvent("PLAYER_FLAGS_CHANGED", "player")
-wallClock = wallClock + 100
+fireEvent("PLAYER_FLAGS_CHANGED", "player") -- 10 s after the last move: taken back
+check(has(chat, "Away: clock paused (took back 0:10 idle)."), "the idle time before the AFK flag is taken back, from the last activity")
+wallClock = wallClock + 90
 fireEvent("PLAYER_FLAGS_CHANGED", "target")
 afk = false
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
 wallClock = wallClock + 40
 check(has(gd("debug"), "Away 1:40; PLAYER_FLAGS_CHANGED registered"), "/gd debug shows the Away time")
 chat = {}
+fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 afk = true
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
 wallClock = wallClock + 20
@@ -1051,6 +1058,7 @@ check(has(chat, "Away: clock paused.") and has(chat, "Back: clock resumed (Away 
 gd("away off")
 check(GoldDiggerDB.awayChat == false and has(chat, "Away chat off"), "/gd away off turns the lines off")
 chat = {}
+fireEvent("PLAYER_STARTED_MOVING")
 afk = true
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
 wallClock = wallClock + 20
@@ -1060,7 +1068,7 @@ check(not has(chat, "Away: clock paused.") and not has(chat, "Back: clock resume
 gd("away on")
 gd("stop")
 local away = GoldDiggerDB.saved[#GoldDiggerDB.saved]
-check(away.away == 140 and away.banked == 100,
+check(away.away == 140 and away.banked == 90,
   "the saved Session keeps its Away time, left out of the running time")
 _G.UnitIsAFK = nil
 

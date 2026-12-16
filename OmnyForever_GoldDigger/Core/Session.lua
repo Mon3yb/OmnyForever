@@ -86,10 +86,23 @@ end
 
 -- The character went Away (flagged AFK) at `now`: the clock stands until
 -- Session.Back. Only while running.
-function Session.Away(s, now)
-  if s.state ~= "running" or s.awayAt then return false end
-  s.awayAt = now
-  return true
+-- At most this much idle time before the AFK flag is taken back (seconds).
+Session.TAKE_BACK_MAX = 30 * 60
+
+-- `since` (optional): the player's last activity before the flag; the idle
+-- time from then on is taken back (Away from `since`, not before the
+-- Session last ran, at most TAKE_BACK_MAX). Second result: the seconds
+-- taken back.
+function Session.Away(s, now, since)
+  if s.state ~= "running" or s.awayAt then return false, 0 end
+  local at = now
+  if type(since) == "number" and type(now) == "number" and since < now then
+    at = math.max(since, now - Session.TAKE_BACK_MAX)
+    if type(s.resumedAt) == "number" and at < s.resumedAt then at = s.resumedAt end
+    if at > now then at = now end
+  end
+  s.awayAt = at
+  return true, (type(now) == "number" and now - at or 0)
 end
 
 -- The character is back from Away at `now`: the Away time goes to s.away

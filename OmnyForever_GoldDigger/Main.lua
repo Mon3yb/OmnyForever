@@ -118,6 +118,11 @@ function App.SetAuto(on)
   return GoldDiggerDB.auto
 end
 
+-- When the player last did something (Game.ACTIVITY_EVENTS, loot): the
+-- idle time from then until an AFK flag is taken back.
+local lastActivity
+local function active() lastActivity = ns.Game.Now() end
+
 -- With Auto-start on and no Session: starts one for the loot that just came.
 local function autoStart()
   if not (App.Auto() and sessions) or sessions:Current(character) then return end
@@ -303,7 +308,7 @@ local function lootItem(message)
     if prices then read.value, read.source = ns.ItemValue.Of(prices, read.count) end
   end
   read.prices = prices
-  if read.kind == "loot" and read.id then autoStart() end
+  if read.kind == "loot" and read.id then active(); autoStart() end
   local s = App.Session()
   if read.kind ~= "loot" then read.why = "no loot (" .. tostring(read.kind) .. ")"
   elseif not read.id then read.why = "no item ID in the message"
@@ -388,13 +393,19 @@ local function syncAway()
   local away = ns.Game.IsAway()
   if away == nil then return end
   local now = ns.Game.Now()
-  local changed
-  if away then changed = sessions:Away(character, now) else changed = sessions:Back(character, now) end
+  local changed, tookBack
+  if away then changed, tookBack = sessions:Away(character, now, lastActivity)
+  else changed = sessions:Back(character, now); active() end
   if not changed then return end
   if App.AwayChat() then
     local s = App.Session()
-    App.Print(away and "Away: clock paused." or string.format("Back: clock resumed (Away %s in this Session).",
-      ns.Format.Duration(s and ns.Session.AwayTime(s, now) or 0)))
+    if away then
+      App.Print("Away: clock paused" .. ((tookBack or 0) >= 1
+        and (" (took back " .. ns.Format.Duration(tookBack) .. " idle).") or "."))
+    else
+      App.Print(string.format("Back: clock resumed (Away %s in this Session).",
+        ns.Format.Duration(s and ns.Session.AwayTime(s, now) or 0)))
+    end
   end
   refresh()
 end
@@ -406,6 +417,10 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
 local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
+local isActivity = {}
+for _, event in ipairs(ns.Game.ACTIVITY_EVENTS) do
+  if ns.Game.Register(frame, event) then isActivity[event] = true end
+end
 local returned = false -- the first PLAYER_ENTERING_WORLD after load was handled
 local AUTO_CHECK = 5 -- seconds between Auto-stop checks
 local sinceCheck = 0
@@ -449,6 +464,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if sessions then sessions:Leave(character, ns.Game.Now()) end
     return
   end
+  if isActivity[event] then
+    local unit = ...
+    if event ~= "UNIT_SPELLCAST_SUCCEEDED" or (not ns.Game.IsSecret(unit) and unit == "player") then active() end
+    return
+  end
+  if event == "LOOT_OPENED" then active() end
   if event == ns.Game.AWAY_EVENT then
     local unit = ...
     if unit == "player" then syncAway() end
@@ -466,7 +487,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == ns.Game.MONEY_EVENT then
     local message = ...
     local copper = ns.Game.LootedMoney(message)
-    if copper then autoStart() end
+    if copper then active(); autoStart() end
     local counted = copper ~= nil and sessions ~= nil and sessions:AddMoney(character, copper, ns.Game.Now())
     lastMoney = { copper = copper, counted = counted }
     if counted then refresh() end
