@@ -27,6 +27,9 @@ local frame, bg, border, mover
 local buttons = {}
 local pending = false -- a Rebuild waits for the end of combat
 local shownCells = {} -- index -> itemID of the shown buttons, from the last Rebuild
+-- The Layout and orientation the buttons were last placed in: a change
+-- made in combat is drawn only once the Rebuild after combat places it.
+local applied = { layout = "one", orientation = "horizontal" }
 
 local function setColor(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
 
@@ -101,7 +104,7 @@ local function setAction(b, itemID, clickToUse)
 end
 
 -- Draws a button's cell (count, time, colours): safe in combat.
-local function draw(b, cell, settings, stacked)
+local function draw(b, cell, stacked, vertical)
   b.icon:SetTexture(cell.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
   b.icon:SetDesaturated(cell.stock == "empty")
   b.icon:SetAlpha(cell.stock == "empty" and 0.6 or 1)
@@ -114,7 +117,6 @@ local function draw(b, cell, settings, stacked)
     b.setBorder(C.line[1], C.line[2], C.line[3])
     local t = b.timer
     if cell.active then
-      local vertical = settings.orientation == "vertical"
       local w, h = t:GetWidth() - 2, t:GetHeight() - 2
       t.bar:ClearAllPoints()
       if vertical then
@@ -217,6 +219,7 @@ function Bar.Rebuild()
   bg:SetShown(settings.background)
   border:SetShown(settings.background)
   local stacked = settings.layout == "stacked"
+  applied = { layout = settings.layout, orientation = settings.orientation }
   shownCells = {}
   for i = 1, math.max(#cells, #buttons) do
     local cell, place = cells[i], layout.cells[i]
@@ -274,10 +277,10 @@ function Bar.Update()
   if not frame:IsShown() then return end
   local byID = {}
   for _, cell in ipairs(all) do byID[cell.itemID] = cell end -- in combat a Snack Hide empty would drop stays
-  local stacked = settings.layout == "stacked"
+  local stacked, vertical = applied.layout == "stacked", applied.orientation == "vertical"
   for i, itemID in ipairs(shownCells) do
     local b, cell = buttons[i], byID[itemID]
-    if b and cell then draw(b, cell, settings, stacked) end
+    if b and cell then draw(b, cell, stacked, vertical) end
   end
 end
 

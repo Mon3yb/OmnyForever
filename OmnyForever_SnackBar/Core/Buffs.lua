@@ -80,8 +80,8 @@ end
 -- them and learns new Buffs. snacks = the Snacks; learnedOf(itemID) = its
 -- Learned Buff or nil. Returns two lists: learned = { { itemID, spellId,
 -- name } } (new Learned Buffs, to store), durations = { { itemID, duration } }
--- (the full time of each running Buff longer than SHORT, to store for the
--- Estimate).
+-- (the full time of each running Buff, short ones too, to store for the
+-- Estimate; for food the later, longer Buff wins while both run).
 function Tracker:Read(snacks, auras, now, learnedOf)
   local timers, matched, seen = {}, {}, {}
   for _, aura in ipairs(auras) do
@@ -113,7 +113,7 @@ function Tracker:Read(snacks, auras, now, learnedOf)
 
   local durations = {}
   for id, t in pairs(timers) do
-    if not t.permanent and t.duration > Buffs.SHORT then durations[#durations + 1] = { itemID = id, duration = t.duration } end
+    if not t.permanent then durations[#durations + 1] = { itemID = id, duration = t.duration } end
   end
   table.sort(durations, function(a, b) return a.itemID < b.itemID end)
   return learned, durations

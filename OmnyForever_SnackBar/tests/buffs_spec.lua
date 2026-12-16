@@ -54,12 +54,12 @@ H.test("of two matching Auras the later one counts", function()
   H.eq(t:Timer(13510, 100).remaining, 800)
 end)
 
-H.test("Read returns the full time of each long Buff, for the Estimate", function()
+H.test("Read returns the full time of each running Buff, short ones too, for the Estimate", function()
   local t = Buffs.Tracker()
   local learned, durations = t:Read({ FLASK, FOOD }, { aura(1, 17626, "Flask of the Titans", 7200, 7100),
     aura(2, 24800, "Food", 30, 130) }, 100, none)
   H.eq(learned, {})
-  H.eq(durations, { { itemID = 13510, duration = 7200 } })
+  H.eq(durations, { { itemID = 12210, duration = 30 }, { itemID = 13510, duration = 7200 } })
 end)
 
 H.test("food: the new Aura after eating is learned as its Buff", function()

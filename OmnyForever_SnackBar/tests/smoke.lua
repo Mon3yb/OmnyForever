@@ -350,8 +350,11 @@ wait(0.5)
 check(barButton(3).count.text == "3" and barButton(3).time.text == "~1:59",
   "in combat a used Snack gets an Estimate from the full time seen before")
 SlashCmdList.SNACKBAR("stacked")
+wait(0.5)
 check(SnackBarDB.settings.layout == "stacked" and not barButton(1).timer:IsShown(),
   "a Layout change in combat waits (no secure frame changes)")
+check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
+  "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("Auras = secret") and chatHas("waiting for the end of combat = true"), "/snack debug says the Auras are hidden")
 inCombat, hidden = false, false
@@ -361,7 +364,7 @@ wait(0.5)
 -- Stacked ------------------------------------------------------------------------------------------
 
 check(barButton(1).timer:IsShown() and not barButton(1).time:IsShown(), "after combat the Bar is Stacked: a Timer Bar on top")
-check(barButton(1).timer.text.text == "1h42" and barButton(3).timer.text.text == "1:59",
+check(barButton(1).timer.text.text == "1h42" and barButton(3).timer.text.text == "1:58",
   "the Timer Bar shows each Buff's time, read again after combat")
 local ip, tp = barButton(1).point, barButton(1).timer.point
 check(ip[5] < tp[5], "the timer sits above its icon")
