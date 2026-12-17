@@ -155,8 +155,9 @@ local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  
 io.write("Smoke\n")
 
 fire("PLAYER_LOGIN")
-check(_G.BetaCarrotDB and _G.BetaCarrotDB.version == 5 and _G.BetaCarrotDB.assignments.OpenWorld == nil
-  and next(_G.BetaCarrotDB.remembered) == nil, "login creates version 5 settings without Open World or Remembered Items")
+check(_G.BetaCarrotDB and _G.BetaCarrotDB.version == 6 and _G.BetaCarrotDB.assignments.OpenWorld == nil
+  and _G.BetaCarrotDB.remembered == nil and _G.BetaCarrotDB.baseline[13] == state.inv[13],
+  "login creates version 6 settings without Open World; the Baseline learns the gear worn")
 
 state.mounted = true
 fire("PLAYER_MOUNT_DISPLAY_CHANGED")
@@ -179,7 +180,7 @@ check(_G.BetaCarrotPendingNotice:IsShown(), "the on-screen Pending Swap notice s
 
 state.combat = false
 fire("PLAYER_REGEN_ENABLED")
-check(state.inv[13] == A, "combat end carries out the Pending Swap: the Remembered Item is back")
+check(state.inv[13] == A, "combat end carries out the Pending Swap: the Baseline trinket is back")
 check(not _G.BetaCarrotPendingNotice:IsShown(), "the on-screen notice disappears after combat")
 
 check(_G.BetaCarrotMinimapButton == nil and _G.BetaCarrotSettingsFrame == nil,
@@ -284,7 +285,7 @@ bagAdd(HAT); bagAdd(MINING_GLOVES); bagRemove(POLE)
 state.inv[16] = POLE; bagAdd(SWORD)
 fire("PLAYER_EQUIPMENT_CHANGED")
 check(state.inv[1] == HAT and state.inv[16] == POLE, "a fishing pole in hand adds the fishing hat")
-check(_G.BetaCarrotDB.remembered[16] == SWORD and _G.BetaCarrotDB.remembered[1] == HELM,
+check(_G.BetaCarrotDB.baseline[16] == SWORD and _G.BetaCarrotDB.baseline[1] == HELM,
   "the pole remembers the sword it replaced, the hat the helmet")
 bagRemove(SWORD); state.inv[16] = SWORD; bagAdd(POLE)
 fire("PLAYER_EQUIPMENT_CHANGED")
@@ -297,7 +298,7 @@ _G.GameTooltip.hooks.OnShow(_G.GameTooltip)
 local pendingTimers = timers; timers = {}
 for _, fn in ipairs(pendingTimers) do fn() end
 check(state.inv[10] == MINING_GLOVES, "an ore vein mouseover puts on the mining gloves")
-check(_G.BetaCarrotDB.remembered[10] == GLOVES, "the gloves from before are remembered")
+check(_G.BetaCarrotDB.baseline[10] == GLOVES, "the gloves from before are remembered")
 
 -- Battleground: entering Warsong Gulch makes it active; tooltip, tab and /carrot debug show it.
 -- The clock is moved past the Gathering Hold of the ore vein above, so Mining is over.
@@ -331,7 +332,7 @@ _G.GetInstanceInfo = function() return "Eastern Kingdoms", "none", 0, "", 5, 0, 
 fire("ZONE_CHANGED_NEW_AREA")
 
 -- Situations from Conditions (version 4, now 5): the Plaguelands switch is gone, names come from the settings.
-check(_G.BetaCarrotDB.version == 5 and _G.BetaCarrotDB.situations.UndeadArea and _G.BetaCarrotDB.plaguelands == nil,
+check(_G.BetaCarrotDB.version == 6 and _G.BetaCarrotDB.situations.UndeadArea and _G.BetaCarrotDB.plaguelands == nil,
   "the settings are version 5 with the Situations as data and no Plaguelands switch")
 check(rawget(page, "plaguelandsSwitch") == nil, "the tab's footer has no Plaguelands switch any more")
 check(ns.WoW.World().subZoneText == "Goldshire", "the world snapshot carries the subzone")
@@ -632,8 +633,8 @@ check(after ~= db and same(after.order, before.order) and same(after.situations,
   and after.order[2] == kept and after.assignments[kept][1] == HAT and after.situations[kept].conditions.Mounted
   and after.situations.Desert and not nameUsed(after, "Tanaris Ride"),
   "a reload keeps names, order, gear, Conditions and deletions")
-check(after.remembered[13] == before.remembered[13] and after.remembered[14] == before.remembered[14]
-  and after.remembered[13] ~= nil, "a reload keeps the Remembered Items")
+check(after.baseline[13] == before.baseline[13] and after.baseline[14] == before.baseline[14]
+  and after.baseline[13] ~= nil, "a reload keeps the Baseline")
 
 -- Hand Override: in Scholomance the player swaps the Undead Area trinket for another by hand.
 local SEAL, MARK = 13209, 23206
@@ -652,7 +653,7 @@ SlashCmdList.BETACARROT("reset")
 check(state.inv[13] == SEAL, "/carrot reset brings the Undead Area trinket back")
 _G.GetInstanceInfo = function() return "Eastern Kingdoms", "none", 0, "", 5, 0, false, 0 end
 fire("ZONE_CHANGED_NEW_AREA")
-check(state.inv[13] == A, "leaving Scholomance brings back the trinket from before (a Remembered Item, kept by the reset)")
+check(state.inv[13] == A, "leaving Scholomance brings back the trinket from before (its Baseline, kept by the reset)")
 
 -- Every Situation deleted: BetaCarrot leaves the gear alone and the tab says how to add one.
 for _, key in ipairs(copy(_G.BetaCarrotDB.order)) do ns.Settings.DeleteSituation(_G.BetaCarrotDB, key) end
@@ -671,20 +672,20 @@ ns.Settings.AddPreset(sdb, "Mounted")
 ns.Settings.SetSlot(sdb, "Mounted", 13, CARROT)
 state.mounted = true
 fire("PLAYER_MOUNT_DISPLAY_CHANGED")
-local trinketBefore = sdb.remembered[13]
-check(state.inv[13] == CARROT and trinketBefore ~= nil, "mounting again equips the Carrot and remembers the trinket")
+local trinketBefore = sdb.baseline[13]
+check(state.inv[13] == CARROT and trinketBefore ~= nil, "mounting again equips the Carrot; the trinket stays the Baseline")
 bagAdd(SET_HELM); bagAdd(SET_TRINKET)
 chat = {}
 C_EquipmentSet.UseEquipmentSet(1)
 bagRemove(SET_TRINKET); bagAdd(state.inv[13]); state.inv[13] = SET_TRINKET
 fire("PLAYER_EQUIPMENT_CHANGED")
-check(state.inv[13] == SET_TRINKET and sdb.remembered[13] == trinketBefore
+check(state.inv[13] == SET_TRINKET and sdb.baseline[13] == trinketBefore
   and not table.concat(chat, "\n"):find("by hand", 1, true),
   "a half-done equipment set is neither swapped back nor compared")
 bagRemove(SET_HELM); bagAdd(state.inv[1]); state.inv[1] = SET_HELM
 fire("PLAYER_EQUIPMENT_CHANGED")
 fire("EQUIPMENT_SWAP_FINISHED", true, 1)
-check(state.inv[1] == SET_HELM and state.inv[13] == SET_TRINKET and sdb.remembered[13] == nil
+check(state.inv[1] == SET_HELM and state.inv[13] == SET_TRINKET and sdb.baseline[13] == SET_TRINKET
   and table.concat(chat, "\n"):find("put on by hand", 1, true),
   "the finished equipment set stays on, its trinket by hand in the slot Mounted decides")
 state.mounted = false
@@ -699,7 +700,7 @@ check(table.concat(chat, "\n"):find("Last equipment set: 0s ago, noticed by UseE
 -- for a moment. BetaCarrot decides nothing until the state has settled.
 state.mounted = true
 fire("PLAYER_MOUNT_DISPLAY_CHANGED")
-local beforeCarrot = sdb.remembered[13]
+local beforeCarrot = sdb.baseline[13]
 check(state.inv[13] == CARROT and beforeCarrot == SET_TRINKET, "mounting remembers the set's trinket")
 local realInv, realBags = state.inv, state.bags
 local clock = 1e6
@@ -710,20 +711,22 @@ state.inv, state.bags, state.mounted = {}, {}, false
 _G.C_Map.GetBestMapForUnit = function() return nil end
 fire("ZONE_CHANGED_NEW_AREA")
 fire("PLAYER_EQUIPMENT_CHANGED")
-check(sdb.remembered[13] == SET_TRINKET and not table.concat(chat, "\n"):find("not in your bags", 1, true),
-  "in the loading screen empty bags and slots forget nothing")
+check(sdb.baseline[13] == SET_TRINKET and not table.concat(chat, "\n"):find("not in your bags", 1, true),
+  "in the loading screen empty bags and slots change nothing")
 state.inv, state.bags = realInv, realBags
 _G.C_Map.GetBestMapForUnit = function() return 1429 end
 fire("PLAYER_ENTERING_WORLD")
 check(state.inv[13] == CARROT, "right after the loading screen nothing is swapped yet (settling)")
 clock = clock + ns.WoW.LOADING_SETTLE_SECONDS + 0.5
 fire("BAG_UPDATE_DELAYED")
-check(state.inv[13] == SET_TRINKET and sdb.remembered[13] == SET_TRINKET,
-  "once settled the Remembered Item comes back")
+check(state.inv[13] == SET_TRINKET and sdb.baseline[13] == SET_TRINKET,
+  "once settled the Baseline trinket comes back")
 _G.C_Map.GetBestMapForUnit = function() return nil end
 chat = {}
 SlashCmdList.BETACARROT("debug")
-check(table.concat(chat, "\n"):find("Loading = no map", 1, true), "/carrot debug shows why it counts as loading")
+local dump = table.concat(chat, "\n")
+check(dump:find("Loading = no map", 1, true), "/carrot debug shows why it counts as loading")
+check(dump:find("Baseline: Trinket 1 = Item" .. SET_TRINKET, 1, true), "/carrot debug lists the Baseline")
 _G.C_Map.GetBestMapForUnit = function() return 1429 end
 
 io.write("\nsmoke passed\n")

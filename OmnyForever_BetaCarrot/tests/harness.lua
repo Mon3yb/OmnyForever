@@ -29,6 +29,13 @@ function H.eq(actual, expected, msg)
   end
 end
 
+-- The entries of `t` for the given keys only (e.g. some slots of the Baseline).
+function H.pick(t, ...)
+  local out = {}
+  for _, k in ipairs({ ... }) do out[k] = t[k] end
+  return out
+end
+
 function H.test(name, fn)
   local ok, err = pcall(fn)
   if ok then H.passed = H.passed + 1; print("  ok   " .. name)

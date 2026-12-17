@@ -130,6 +130,17 @@ A Battleground Situation, a bigger Hub (840×560) for every Module, and Situatio
   2. **Swap after a loading screen**: mounted with the Carrot, ride through a portal / into a dungeon → the dungeon's trinkets come within about 2 s after the loading screen.
   3. `/carrot debug` right after a loading screen says "Loading = settling", a moment later "Loading = no". If it ever says "no map" while you stand somewhere normal, tell us where (BetaCarrot would do nothing there).
 
+## 3.1.0 – Baseline ✅ built 2026-12-17 (tests green, **not yet verified in game**)
+- What and why: `OmnyForever_BetaCarrot/docs/SPEC.md` ("Extension 2026-12-17"), GLOSSARY (Baseline). Tickets: `.scratch/betacarrot-baseline/`.
+- In-game check (after `install.ps1`, `/reload`; `/carrot debug` lists the Baseline):
+  1. **Learned**: after login `/carrot debug` lists a Baseline for every slot with what you wear.
+  2. **By hand**: on foot swap Trinket 2 by hand → its Baseline is the new one; mount and dismount → the new one comes back.
+  3. **Stays**: mount, dismount (trinket back), mount, dismount again → it comes back every time (3.0.x forgot it once back).
+  4. **Taken off**: on foot take Trinket 1 off → Baseline "empty"; mount and dismount → the Carrot stays.
+  5. **Missing**: mount, put your Trinket 1 into the bank, dismount → one chat line "(Baseline of Trinket 1) is not in your bags", the Carrot stays; take it out of the bank → it comes back by itself.
+  6. **Two-handed**: on foot put a two-handed weapon on by hand, later a one-handed one → your Off Hand comes back.
+  7. **Fishing**: pole into the Main Hand → fishing gear; pole into the bags → weapon and shield come back.
+
 # DustBuster (grilled 2026-12-10)
 
 New Module `OmnyForever_DustBuster`: for every green, blue and epic armor and weapon the Verdict Disenchant / Vendor / Auction (priced from Auctionator, minus the 5 % cut) in its tooltip and as a Badge in the bags; the account's Enchanters; every Disenchant logged with its Gain; Own Rates per Bucket. Spec: [.scratch/dustbuster/spec.md](../.scratch/dustbuster/spec.md), tickets in [.scratch/dustbuster/issues/](../.scratch/dustbuster/issues/), terms: [GLOSSARY](../OmnyForever_DustBuster/GLOSSARY.md).

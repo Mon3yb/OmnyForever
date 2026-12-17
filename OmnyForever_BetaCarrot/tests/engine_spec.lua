@@ -1,5 +1,5 @@
 local H = require("harness")
-local test, eq = H.test, H.eq
+local test, eq, pick = H.test, H.eq, H.pick
 
 local CARROT, SEAL, RUNE, MARK = 11122, 13209, 19812, 23206
 local A, B = 1001, 1002 -- trinkets the player wears
@@ -259,12 +259,12 @@ test("dismounting brings back what was in the slot before the Carrot came", func
   local remembered = {}
   local engine = newEngine(remembered)
   evaluate({ world = { mounted = true } }, engine)
-  eq(remembered, { [13] = A }, "only the slot BetaCarrot changed is remembered")
+  eq(pick(remembered, 13, 14), { [13] = A, [14] = B }, "Trinket 1 from before the Carrot; Trinket 2 learned as worn")
   local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 5 }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
   eq(r.restoring, { [13] = A })
   evaluate({ equipped = { [13] = A, [14] = B }, bags = { [CARROT] = true }, now = 6 }, engine)
-  eq(remembered, {}, "forgotten once it is back")
+  eq(remembered[13], A, "it stays the Baseline once it is back")
 end)
 
 test("a Situation that ends while its item is still on the way still brings the Remembered Item back", function()
@@ -275,18 +275,19 @@ test("a Situation that ends while its item is still on the way still brings the 
   local s = snap({ equipped = { [13] = A, [14] = B }, now = 1.3 })
   s.busy = true
   eq(engine:Evaluate(s).actions, {})
-  eq(remembered, { [13] = A }, "not forgotten: the Carrot is still on its way")
+  eq(remembered[13], A, "the Baseline stays while the Carrot is still on its way")
   local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true }, now = 1.6 }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
 end)
 
-test("an issued change that never arrives does not keep a Remembered Item forever", function()
+test("an issued change that never arrives leaves the Baseline as it is", function()
   local remembered = {}
   local engine = newEngine(remembered)
   evaluate({ world = { mounted = true }, now = 1 }, engine)
   evaluate({ equipped = { [13] = A, [14] = B }, now = 1.3 }, engine)
-  evaluate({ equipped = { [13] = A, [14] = B }, now = 5 }, engine) -- the server never confirmed it
-  eq(remembered, {})
+  local r = evaluate({ equipped = { [13] = A, [14] = B }, now = 5 }, engine) -- the server never confirmed it
+  eq(r.actions, {})
+  eq(pick(remembered, 13, 14), { [13] = A, [14] = B })
 end)
 
 test("a later Situation in the same slot does not replace the Remembered Item", function()
@@ -299,7 +300,7 @@ test("a later Situation in the same slot does not replace the Remembered Item", 
     world = { mounted = true, instanceType = "party", instanceID = 329 },
     equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true, [SEAL] = true }, now = 5 }, engine)
   eq(r1.actions, { { kind = "equip", slot = 13, itemID = SEAL } })
-  eq(remembered, { [13] = A })
+  eq(remembered[13], A)
   local r2 = evaluate({ order = order, assignments = assignments,
     equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 10 }, engine)
   eq(r2.actions, { { kind = "equip", slot = 13, itemID = A } })
@@ -309,10 +310,10 @@ test("an empty slot is remembered as empty: the Situation's item stays when it e
   local remembered = {}
   local engine = newEngine(remembered)
   evaluate({ world = { mounted = true }, equipped = { [14] = B } }, engine)
-  eq(remembered, { [13] = false })
+  eq(remembered[13], false)
   local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, now = 5 }, engine)
   eq(r.actions, {})
-  eq(remembered, {})
+  eq(remembered[13], false, "stays empty in the Baseline: the Carrot stays")
 end)
 
 test("a hand change in a Free Slot wins over its Remembered Item", function()
@@ -321,14 +322,14 @@ test("a hand change in a Free Slot wins over its Remembered Item", function()
   local assignments = { Mounted = { [14] = A } } -- moves A from Trinket 1 to Trinket 2
   local r1 = evaluate({ assignments = assignments, world = { mounted = true }, bags = {} }, engine)
   eq(r1.actions, { { kind = "swapSlots", slots = { 13, 14 } } })
-  eq(remembered, { [13] = A, [14] = B })
+  eq(pick(remembered, 13, 14), { [13] = A, [14] = B })
   local r2 = evaluate({ assignments = assignments, world = { mounted = true },
     equipped = { [13] = B, [14] = A }, bags = {}, now = 5 }, engine)
   eq(r2.actions, {}, "Trinket 1 waits: its Remembered Item is in use next door")
   local r3 = evaluate({ assignments = assignments, world = { mounted = true },
     equipped = { [13] = SEAL, [14] = A }, bags = { [B] = true }, now = 6 }, engine)
   eq(r3.actions, {})
-  eq(remembered, { [14] = B }, "the Seal put on by hand is Trinket 1's own gear now")
+  eq(pick(remembered, 13, 14), { [13] = SEAL, [14] = B }, "the Seal put on by hand is Trinket 1's Baseline now")
   local r4 = evaluate({ assignments = assignments, equipped = { [13] = SEAL, [14] = A }, bags = { [B] = true }, now = 7 }, engine)
   eq(r4.actions, { { kind = "equip", slot = 14, itemID = B } })
 end)
@@ -338,23 +339,26 @@ test("Remembered Items in both Trinket Slots come back with one exchange", funct
   eq(r.actions, { { kind = "swapSlots", slots = { 13, 14 } } })
 end)
 
-test("a Remembered Item that is gone is reported once and the slot stays as it is", function()
+test("a Baseline item that is gone is reported once, kept, and the slot stays as it is", function()
   local remembered = { [13] = A }
   local engine = newEngine(remembered)
   local r1 = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = {} }, engine)
   eq(r1.actions, {})
-  eq(r1.notices, { { kind = "notRestored", slot = 13, itemID = A } })
-  eq(remembered, {})
+  eq(r1.notices, { { kind = "baselineMissing", slot = 13, itemID = A } })
+  eq(r1.missing, { [13] = A })
+  eq(remembered[13], A, "kept in the Baseline")
   local r2 = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = {} }, engine)
   eq(r2.notices, {})
+  local back = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true } }, engine)
+  eq(back.actions, { { kind = "equip", slot = 13, itemID = A } }, "it comes back once it is in the bags again")
 end)
 
-test("a Remembered Item the player now wears in the other Free Slot is left there", function()
+test("a Baseline item the player wears in the other Free Slot is left there", function()
   local remembered = { [13] = A }
   local r = evaluate({ equipped = { [13] = CARROT, [14] = A }, bags = {} }, newEngine(remembered))
   eq(r.actions, {})
   eq(r.notices, {})
-  eq(remembered, {})
+  eq(r.missing, {})
 end)
 
 test("in combat a Remembered Item waits as a Pending Swap", function()
@@ -383,7 +387,7 @@ test("equipping a two-handed weapon remembers the Off Hand it pushes off", funct
   local o = { order = { "Mounted" }, assignments = { Mounted = { [16] = POLE } }, world = { mounted = true },
     equipped = { [16] = SWORD, [17] = SHIELD }, bags = { [POLE] = true }, twoHanded = { [POLE] = true } }
   evaluate(o, engine)
-  eq(remembered, { [16] = SWORD, [17] = SHIELD })
+  eq(pick(remembered, 16, 17), { [16] = SWORD, [17] = SHIELD })
 end)
 
 test("a change made while Paused counts as a change by hand when BetaCarrot resumes", function()
@@ -395,7 +399,7 @@ test("a change made while Paused counts as a change by hand when BetaCarrot resu
   evaluate({ paused = true, equipped = { [13] = SEAL, [14] = B }, now = 7 }, engine)
   local r = evaluate({ equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 8 }, engine)
   eq(r.actions, {})
-  eq(remembered, {})
+  eq(remembered[13], SEAL, "the Seal is Trinket 1's Baseline now")
 end)
 
 test("resuming without a change brings the Remembered Item back", function()
@@ -553,4 +557,90 @@ test("nothing is issued while loading, the swap follows once the state is readab
   eq(r.actions, {})
   local after = evaluate({ world = { mounted = true }, now = 1 }, engine)
   eq(after.actions, { { kind = "equip", slot = 13, itemID = CARROT } })
+end)
+
+-- Baseline --------------------------------------------------------------------------
+
+print("Baseline")
+
+test("Free Slots without an entry learn what they hold (empty ones as empty)", function()
+  local baseline = {}
+  evaluate({ assignments = {}, equipped = { [13] = A, [14] = B, [1] = 2003 } }, newEngine(baseline))
+  eq(baseline, { [1] = 2003, [8] = false, [10] = false, [13] = A, [14] = B, [16] = false, [17] = false })
+end)
+
+test("a trinket put on by hand in a Free Slot becomes its Baseline and comes back after a Situation", function()
+  local C = 1003
+  local baseline = {}
+  local engine = newEngine(baseline)
+  evaluate({ equipped = { [13] = A, [14] = B }, bags = { [C] = true, [CARROT] = true }, now = 0 }, engine)
+  evaluate({ equipped = { [13] = C, [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 1 }, engine)
+  eq(baseline[13], C)
+  evaluate({ world = { mounted = true }, equipped = { [13] = C, [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 2 }, engine)
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = { [A] = true, [C] = true }, now = 5 }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = C } })
+end)
+
+test("taking the Baseline item off by hand empties the Baseline: nothing is put back", function()
+  local baseline = {}
+  local engine = newEngine(baseline)
+  evaluate({ equipped = { [13] = A, [14] = B }, now = 0 }, engine)
+  local r = evaluate({ equipped = { [14] = B }, bags = { [A] = true }, now = 1 }, engine)
+  eq(r.actions, {})
+  eq(baseline[13], false)
+end)
+
+test("taking a Situation's leftover item off by hand brings the Baseline item back", function()
+  local baseline = { [13] = A, [14] = B }
+  local engine = newEngine(baseline)
+  -- No item for Trinket 1 in the bags yet: the Carrot stays (A is in the bank).
+  evaluate({ equipped = { [13] = CARROT, [14] = B }, bags = {}, now = 0 }, engine)
+  local r = evaluate({ equipped = { [14] = B }, bags = { [A] = true, [CARROT] = true }, now = 1 }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = A } })
+  eq(baseline[13], A)
+end)
+
+test("moving the Baseline trinket into the other slot by hand leaves the pushed-out one for its old slot", function()
+  local baseline = {}
+  local engine = newEngine(baseline)
+  evaluate({ equipped = { [13] = A, [14] = B }, now = 0 }, engine)
+  evaluate({ world = { mounted = true }, equipped = { [13] = A, [14] = B }, now = 1 }, engine) -- Carrot comes
+  -- Mounted, the player puts A into Trinket 2 (B goes into the bags).
+  evaluate({ world = { mounted = true }, equipped = { [13] = CARROT, [14] = A }, bags = { [B] = true }, now = 5 }, engine)
+  eq(pick(baseline, 13, 14), { [13] = B, [14] = A })
+  local r = evaluate({ equipped = { [13] = CARROT, [14] = A }, bags = { [B] = true, [CARROT] = true }, now = 8 }, engine)
+  eq(r.actions, { { kind = "equip", slot = 13, itemID = B } })
+end)
+
+test("a two-handed weapon put on by hand keeps the Off Hand's Baseline for later", function()
+  local STAFF, SWORD, SHIELD = 2010, 2001, 2002
+  local baseline = {}
+  local engine = newEngine(baseline)
+  local o = { assignments = {}, twoHanded = { [STAFF] = true } }
+  local function at(now, equipped, bags)
+    o.now, o.equipped, o.bags = now, equipped, bags
+    return evaluate(o, engine)
+  end
+  at(0, { [16] = SWORD, [17] = SHIELD }, { [STAFF] = true })
+  local r1 = at(1, { [16] = STAFF }, { [SWORD] = true, [SHIELD] = true })
+  eq(r1.actions, {})
+  eq(pick(baseline, 16, 17), { [16] = STAFF, [17] = SHIELD })
+  local r2 = at(2, { [16] = SWORD }, { [STAFF] = true, [SHIELD] = true })
+  eq(r2.actions, { { kind = "equip", slot = 17, itemID = SHIELD } }, "back to one hand: the shield comes back")
+end)
+
+test("the Baseline survives every trip: Scholomance, loading screens, Stratholme, Ironforge", function()
+  local baseline = {}
+  local engine = newEngine(baseline)
+  local strat = { instanceType = "party", instanceID = 329 }
+  evaluate({ world = IRONFORGE, assignments = UNDEAD, equipped = { [13] = A, [14] = B }, now = 0 }, engine)
+  evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = { [13] = A, [14] = B }, now = 10 }, engine)
+  local t = 20
+  for _, world in ipairs({ SCHOLO, IRONFORGE, strat, strat }) do
+    evaluate({ loading = true, world = {}, assignments = UNDEAD, equipped = {}, bags = {}, now = t }, engine)
+    evaluate({ world = world, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B }, bags = { [A] = true },
+      now = t + 5 }, engine)
+    t = t + 10
+  end
+  eq(baseline[13], A)
 end)

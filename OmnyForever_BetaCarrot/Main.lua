@@ -3,7 +3,7 @@ local addonName, ns = ...
 
 local App = {
   db = nil,          -- BetaCarrotDB (SavedVariablesPerCharacter)
-  engine = nil,      -- the Engine, made at login with the saved Remembered Items
+  engine = nil,      -- the Engine, made at login with the saved Baseline
   result = nil,      -- last Engine result (for tooltip, window, debug)
   lastSwap = nil,    -- { at, actions, confirmed } for /carrot debug
   lastSetSwap = nil, -- { at, by, finished } the last Blizzard Equipment Set, for /carrot debug
@@ -38,9 +38,9 @@ local function showNotice(notice)
     local situation = ns.Situations.Labels({ notice.situation }, App.db)[1]
     App.Print("Keeping " .. ns.WoW.ItemName(notice.itemID, true) .. " in " .. ns.Slots.LABEL[notice.slot] ..
       " (put on by hand) while " .. situation .. " decides it. /carrot reset undoes it.")
-  elseif notice.kind == "notRestored" then
-    App.Print(ns.WoW.ItemName(notice.itemID, true) .. " is not in your bags any more - " ..
-      ns.Slots.LABEL[notice.slot] .. " keeps what it has.")
+  elseif notice.kind == "baselineMissing" then
+    App.Print(ns.WoW.ItemName(notice.itemID, true) .. " (Baseline of " .. ns.Slots.LABEL[notice.slot] ..
+      ") is not in your bags - the slot keeps what it has until it is back.")
   end
 end
 
@@ -83,7 +83,7 @@ function App.OnGathering(kind)
   C_Timer.After(ns.Situations.GATHERING_HOLD + 0.2, App.Evaluate)
 end
 
--- Hand Override: back to the Assignments at once (the Remembered Items stay).
+-- Hand Override: back to the Assignments at once (the Baseline stays).
 function App.ResetHandOverrides()
   App.engine:ClearHandOverrides()
   App.Print("Hand Overrides cleared - back to your Assignments.")
@@ -125,7 +125,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
     -- World items a Situation has replaced.
     BetaCarrotDB = ns.Settings.Load(BetaCarrotDB, ns.WoW.Equipped())
     App.db = BetaCarrotDB
-    App.engine = ns.Engine.new(App.db.remembered)
+    App.engine = ns.Engine.new(App.db.baseline)
     ns.WoW.WatchGatheringTooltip(App.OnGathering)
     ns.WoW.WatchEquipmentSets(App.OnSetSwap)
     for _, e in ipairs(REEVALUATE_ON) do pcall(frame.RegisterEvent, frame, e) end
@@ -186,10 +186,10 @@ local function debugDump()
     print("  Hand Override: " .. ns.Slots.LABEL[slot] .. " keeps " .. ns.WoW.ItemName(itemID))
   end
   for _, slot in ipairs(ns.Slots.ORDER) do
-    local itemID = App.db.remembered[slot]
+    local itemID = App.db.baseline[slot]
     if itemID ~= nil then
-      print("  Remembered: " .. ns.Slots.LABEL[slot] .. " = " .. (itemID and ns.WoW.ItemName(itemID) or "empty") ..
-        (result.restoring[slot] and " (coming back)" or ""))
+      print("  Baseline: " .. ns.Slots.LABEL[slot] .. " = " .. (itemID and ns.WoW.ItemName(itemID) or "empty") ..
+        (result.restoring[slot] and " (coming back)" or "") .. ((result.missing or {})[slot] and " (missing)" or ""))
     end
   end
   if result.pending then
