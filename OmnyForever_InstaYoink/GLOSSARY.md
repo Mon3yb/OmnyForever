@@ -12,6 +12,10 @@ _Avoid_: Auto-loot (that is the game's setting), fast loot (the switch), sweep, 
 A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off / In a group / Always; an item whose bind type the game has not loaded yet counts as BoP; quest items never), an item master loot hands out (at or above the threshold), an item once the bags are full, or a slot still there after its tries (a leftover). As soon as anything is Left Behind the loot window shows with it, so nothing is swallowed.
 _Avoid_: Skipped, ignored, filtered, kept
 
+**Always Yoink**:
+The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. The tab offers the BoP items recently Left Behind (this session, newest first, at most 8) to add. `/yoink always`.
+_Avoid_: Whitelist, exceptions, allow list, favourites
+
 **Feed**:
 The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6. Only the player's own loot from the chat messages "You receive loot" (also roll wins) and their money (also their share); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)

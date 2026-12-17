@@ -2,7 +2,14 @@
 -- all) with what the auto-loot setting and its modifier do, the BoP setting
 -- (Off / In a group / Always), the Feed (on, money, minimum quality, the
 -- prices on a Toast, the Verdict chip, Unlock, Reset position, Test), and the
--- status: the auto-loot setting, Auctionator and DustBuster.
+-- status: the auto-loot setting, Auctionator and DustBuster. A view over the
+-- page holds Always Yoink: the list (BoP items looted anyway), a box to add
+-- one and the BoP items recently Left Behind.
+--
+-- The box takes an item link, an item ID or a cached name, and an item
+-- dragged onto it. No shift-click into it: hooking the chat's link insertion
+-- taints the chat edit box on Forever (SnackBar, 2026-12-16); "/yoink always"
+-- + shift-click in chat does that instead.
 local _, ns = ...
 
 local Style = ns.Style
@@ -35,6 +42,7 @@ local RIGHT_X = PAD + 4 + 440 -- the Feed's right column: prices and the chip
 
 local page, priceButtons, chipSwitch, fastLoot, fastHint, bopButtons, autoLine, auctionatorLine, dustLine
 local feedSwitch, moneySwitch, qualityButtons, unlockButton
+local alwaysButton, alwaysView
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -63,9 +71,187 @@ end
 
 local function modifierName() return ns.Text.Modifier(ns.Game.ModifierKey()) end
 
+-- The Always Yoink view -------------------------------------------------------------------
+
+local ROW_H, LIST_ROWS = 22, 12
+local LIST_TOP = 92
+local LIST_W = 400
+local RECENT_X = PAD + 4 + LIST_W + 30
+local RECENT_W = OmnyForever.PAGE_W - RECENT_X - PAD
+local listRows, recentRows, listBar, listEmpty, recentEmpty, listHeading, input = {}, {}
+local listOffset = 0
+
+-- The item `id` to show: its name in its quality colour and its link for
+-- the tooltip; while the client has not loaded it, from `given` (the link
+-- it was Left Behind with), else "item <id>" in white.
+local function itemLook(id, given)
+  local name, quality, link = ns.Game.ItemDisplay(id)
+  if not name and type(given) == "string" then
+    name, quality = ns.Format.LinkName(given), ns.Feed.LinkQuality(given)
+  end
+  return name or ("item " .. id), Style.QUALITY[quality or 1] or Style.QUALITY[1], given or link or ("item:" .. id)
+end
+
+-- One row: icon, name, a button on the right (Remove / Add); the item's
+-- tooltip on hover. onClick(row) with row.id the item.
+local function itemRow(parent, x, y, width, label, onClick)
+  local row = CreateFrame("Button", nil, parent)
+  row:SetSize(width, ROW_H - 2)
+  row:SetPoint("TOPLEFT", x, -y)
+  Style.Highlight(row, 0.08)
+  row.icon = Style.Icon(row, 18)
+  row.icon:SetPoint("LEFT", 2, 0)
+  row.name = Style.Text(row, "GameFontHighlightSmall", C.text)
+  row.name:SetPoint("LEFT", 26, 0)
+  row.name:SetWidth(width - 26 - 70)
+  row.name:SetJustifyH("LEFT")
+  row.name:SetWordWrap(false)
+  row.button = Style.Button(row, label, 60, 18, function() onClick(row) end)
+  row.button:SetPoint("RIGHT", -2, 0)
+  row:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link) end)
+  row:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
+  row:SetScript("OnReceiveDrag", function() ns.App.DropAlways() end)
+  row:Hide()
+  return row
+end
+
+local function fillRow(row, id, link)
+  local name, color, known = itemLook(id, link)
+  row.id, row.link = id, known
+  row.icon.icon:SetTexture(ns.Game.ItemIcon(id))
+  row.name:SetText(name)
+  row.name:SetTextColor(color[1], color[2], color[3])
+  row:Show()
+end
+
+local function showList()
+  local list = ns.App.AlwaysList()
+  listOffset = math.max(0, math.min(listOffset, #list - LIST_ROWS))
+  for i, row in ipairs(listRows) do
+    local id = list[listOffset + i]
+    if id then fillRow(row, id) else row:Hide() end
+  end
+  listBar:SetView(listOffset, LIST_ROWS, #list)
+  listEmpty:SetShown(#list == 0)
+  listHeading:SetText("ON THE LIST (" .. #list .. ")")
+  local recent = ns.App.Recent()
+  for i, row in ipairs(recentRows) do
+    local e = recent[i]
+    if e then
+      fillRow(row, e.id, e.link)
+      row.button:SetShown(not ns.App.IsAlways(e.id))
+    else
+      row:Hide()
+    end
+  end
+  recentEmpty:SetShown(#recent == 0)
+end
+
+local function submit()
+  local text = input:GetText()
+  if text and text:match("%S") and ns.App.AddAlways(text) then input:SetText("") end
+  input:ClearFocus()
+end
+
+local function buildAlways()
+  alwaysView = CreateFrame("Frame", nil, page)
+  alwaysView:SetAllPoints()
+  alwaysView:SetFrameLevel(page:GetFrameLevel() + 30)
+  alwaysView:EnableMouse(true)
+  Style.Fill(alwaysView, C.panel)
+  alwaysView:SetScript("OnReceiveDrag", function() ns.App.DropAlways() end)
+  alwaysView:SetScript("OnMouseUp", function() ns.App.DropAlways() end)
+  local h = Style.Text(alwaysView, "GameFontDisableSmall", C.accent)
+  h:SetPoint("TOPLEFT", PAD + 4, -PAD)
+  h:SetText("ALWAYS YOINK (BoP items looted anyway)")
+  local back = Style.Button(alwaysView, "Back", 60, 20, function() Tab.ShowAlways(false) end)
+  back:SetPoint("TOPRIGHT", -PAD, -PAD + 4)
+  local note = Style.Text(alwaysView, "GameFontHighlightSmall", C.dim)
+  note:SetPoint("TOPLEFT", PAD + 4, -PAD - 18)
+  note:SetWidth(TEXT_W - 70)
+  note:SetJustifyH("LEFT")
+  note:SetText("These items are never left behind for being BoP, also in a group (e.g. BoP crafting mats). Master "
+    .. "loot, full bags and quest items stay as they are.")
+
+  listHeading = Style.Text(alwaysView, "GameFontDisableSmall", C.accent)
+  listHeading:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP + 18)
+  local list = CreateFrame("Frame", nil, alwaysView)
+  list:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP)
+  list:SetSize(LIST_W, LIST_ROWS * ROW_H)
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(_, delta)
+    listOffset = listOffset - delta * 3
+    showList()
+  end)
+  for i = 1, LIST_ROWS do
+    listRows[i] = itemRow(list, 0, (i - 1) * ROW_H, LIST_W, "Remove", function(row) ns.App.RemoveAlways(row.id) end)
+    listRows[i]:EnableMouseWheel(true)
+    listRows[i]:SetScript("OnMouseWheel", function(_, delta)
+      listOffset = listOffset - delta * 3
+      showList()
+    end)
+  end
+  listBar = Style.ScrollBar(alwaysView, 3, LIST_ROWS * ROW_H - 2)
+  listBar:SetPoint("TOPLEFT", PAD + 4 + LIST_W + 4, -LIST_TOP)
+  listEmpty = Style.Text(alwaysView, "GameFontHighlightSmall", C.faint)
+  listEmpty:SetPoint("TOPLEFT", PAD + 8, -LIST_TOP - 4)
+  listEmpty:SetText("Nothing yet: add an item below, or one you left behind on the right.")
+
+  local y = LIST_TOP + LIST_ROWS * ROW_H + 12
+  input = CreateFrame("EditBox", nil, alwaysView)
+  input:SetSize(240, 20)
+  input:SetPoint("TOPLEFT", PAD + 4, -y)
+  Style.Fill(input, C.bg)
+  Style.Border(input, C.line)
+  input:SetFontObject("GameFontHighlightSmall")
+  input:SetTextInsets(6, 6, 0, 0)
+  input:SetAutoFocus(false)
+  input:SetMaxLetters(255)
+  local hint = Style.Text(input, "GameFontDisableSmall", C.faint)
+  hint:SetPoint("LEFT", 6, 0)
+  hint:SetText("Item link, item ID or name")
+  input:SetScript("OnTextChanged", function(self) hint:SetShown((self:GetText() or "") == "") end)
+  input:SetScript("OnEnterPressed", submit)
+  input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  input:SetScript("OnReceiveDrag", function() ns.App.DropAlways() end)
+  local add = Style.Button(alwaysView, "Add", 50, 20, submit)
+  add:SetPoint("LEFT", input, "RIGHT", 6, 0)
+  local how = Style.Text(alwaysView, "GameFontDisableSmall", C.faint)
+  how:SetPoint("TOPLEFT", PAD + 4, -y - 26)
+  how:SetWidth(LIST_W)
+  how:SetJustifyH("LEFT")
+  how:SetText("Or drag an item here, or type /yoink always and shift-click the item into chat. A name works for "
+    .. "items the game has seen.")
+
+  local r = Style.Text(alwaysView, "GameFontDisableSmall", C.accent)
+  r:SetPoint("TOPLEFT", RECENT_X, -LIST_TOP + 18)
+  r:SetText("RECENTLY LEFT BEHIND (BoP)")
+  for i = 1, ns.Always.Recent.MAX do
+    recentRows[i] = itemRow(alwaysView, RECENT_X, LIST_TOP + (i - 1) * ROW_H, RECENT_W, "Add",
+      function(row) ns.App.AddAlways(row.id) end)
+  end
+  recentEmpty = Style.Text(alwaysView, "GameFontHighlightSmall", C.faint)
+  recentEmpty:SetPoint("TOPLEFT", RECENT_X + 4, -LIST_TOP - 4)
+  recentEmpty:SetWidth(RECENT_W - 8)
+  recentEmpty:SetJustifyH("LEFT")
+  recentEmpty:SetText("BoP items InstaYoink leaves in the loot window show here (this session).")
+
+  alwaysView:SetScript("OnShow", showList)
+  alwaysView:SetScript("OnHide", function() input:ClearFocus() end)
+  alwaysView:Hide()
+end
+
+-- Shows the Always Yoink view over the page (true) or the settings (false).
+function Tab.ShowAlways(on)
+  if not alwaysView then return end
+  alwaysView:SetShown(on == true)
+  Tab.Refresh()
+end
+
 -- Shows the settings and the status as they are now, while the tab is shown.
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
+  if alwaysView and alwaysView:IsShown() then showList() end
   local settings = ns.App.Settings()
   local modifier = modifierName()
   if settings then
@@ -93,6 +279,7 @@ function Tab.Refresh()
     chipSwitch:SetOn(settings:Chip())
   end
   unlockButton.label:SetText(ns.App.Unlocked() and "Lock" or "Unlock")
+  alwaysButton.label:SetText("Always yoink (" .. #ns.App.AlwaysList() .. ")")
   fastHint:SetText("Hold " .. modifier .. " while looting to flip it: the game's auto-loot setting and its key decide, "
     .. "InstaYoink never fights them.")
   autoLine:SetText(ns.Text.AutoLoot(ns.Game.AutoLootDefault(), modifier))
@@ -130,8 +317,13 @@ function Tab.Build(p)
     bopButtons[#bopButtons + 1] = b
     x = x + choice.width + 4
   end
+  alwaysButton = Style.Button(page, "Always yoink", 120, 20, function() Tab.ShowAlways(true) end)
+  alwaysButton:SetPoint("TOPLEFT", x + 12, -184)
+  tooltip(alwaysButton, "Always yoink", "BoP items you want looted anyway, also in a group (e.g. BoP crafting mats): "
+    .. "the list, and the BoP items recently left behind to add (also /yoink tab, /yoink always).")
   local bopNote = line(212)
-  bopNote:SetText("An item whose bind type the game has not loaded yet counts as BoP. Quest items are always looted.")
+  bopNote:SetText("An item whose bind type the game has not loaded yet counts as BoP, unless it is on the Always yoink "
+    .. "list. Quest items are always looted.")
 
   heading("FEED", 250)
   feedSwitch = Style.Switch(page, "Feed", function(on) ns.App.SetFeed(on) end)
@@ -190,7 +382,7 @@ function Tab.Build(p)
   test:SetPoint("TOPLEFT", PAD + 4 + 178, -324)
   tooltip(test, "Test", "Shows sample Toasts: items, money and a BoP hint (also /yoink test).")
   local feedNote = line(352)
-  feedNote:SetText("Hover a Toast to see the item and keep it. Toasts fade after 6 seconds; a BoP hint stays until "
+  feedNote:SetText("Hover a Toast to see the item and keep it. Toasts fade after 10 seconds; a BoP hint stays until "
     .. "you take the item or close the loot window.")
 
   heading("STATUS", 384)
@@ -198,5 +390,6 @@ function Tab.Build(p)
   auctionatorLine = line(424)
   dustLine = line(442)
 
+  buildAlways()
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
 end

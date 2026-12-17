@@ -183,9 +183,10 @@ local function slotKind(slot, link, currencyID)
 end
 
 -- The open loot window's slots that hold something, each { slot, kind,
--- link, name, quality, quest, bind, locked } (Core/Pass.lua; bind nil when
--- not known). Empty when the client cannot say; a slot it errors on is
--- left out (the window shows when the re-checks end, Main.lua).
+-- link, id (the item ID from the link), name, quality, quest, bind, locked }
+-- (Core/Pass.lua; id and bind nil when not known). Empty when the client
+-- cannot say; a slot it errors on is left out (the window shows when the
+-- re-checks end, Main.lua).
 function Game.Slots()
   local slots = {}
   local okN, n = call({ "GetNumLootItems" })
@@ -203,7 +204,10 @@ function Game.Slots()
         quality = plain(info[6], "number"), locked = flag(info[7]) == true,
         quest = flag(info[8]) == true or (questID ~= nil and questID > 0),
       }
-      if s.kind == "item" and link then s.bind = Game.BindType(link) end
+      if s.kind == "item" and link then
+        s.id = tonumber(link:match("item:(%d+)"))
+        s.bind = Game.BindType(link)
+      end
       slots[#slots + 1] = s
     end
   end
@@ -291,6 +295,31 @@ function Game.ItemInfo(item)
   if not ok or not plain(name, "string") then return nil, nil end
   return plain(quality, "number"), plain(vendor, "number")
 end
+
+-- What the client knows of item `item` (link, ID or name) to show it: its
+-- name, quality and link; each nil when not known yet (asking makes the
+-- client load it: GET_ITEM_INFO_RECEIVED). A name only finds an item the
+-- client has seen (cached).
+function Game.ItemDisplay(item)
+  if item == nil or Game.IsSecret(item) then return nil end
+  local ok, name, link, quality = call({ "C_Item.GetItemInfo", "GetItemInfo" }, item)
+  if not ok or not plain(name, "string") then return nil end
+  return name, plain(quality, "number"), plain(link, "string")
+end
+
+-- The item ID of the item named `name` (only one the client has cached).
+function Game.ItemByName(name)
+  local _, _, link = Game.ItemDisplay(name)
+  return link and tonumber(link:match("item:(%d+)")) or nil
+end
+
+-- The item ID of the item on the cursor (dragged), nil for none.
+function Game.CursorItem()
+  local ok, kind, id = call({ "GetCursorInfo" })
+  if ok and plain(kind, "string") == "item" then return plain(id, "number") end
+end
+
+function Game.ClearCursor() call({ "ClearCursor" }) end
 
 -- The icon of item `id` (the client knows it before the item is loaded); a
 -- question mark when it gives none.

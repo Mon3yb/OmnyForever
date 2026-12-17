@@ -68,3 +68,39 @@ H.test("the price setting and the chip switch are kept; unknown or broken ones f
   local broken = Settings.Open({ prices = 3, chip = "no" })
   H.eq({ broken:Prices(), broken:Chip() }, { "both", true })
 end)
+
+-- Always Yoink ------------------------------------------------------------------------
+
+H.test("first start: the Always Yoink list is empty (no seed entries)", function()
+  local s = Settings.Open({})
+  H.eq({ s:Always(), s:IsAlways(1000013) }, { {}, false })
+end)
+
+H.test("Always Yoink: an item is added once, listed by item ID and removed again", function()
+  local s = Settings.Open({})
+  H.eq({ s:AddAlways(1000013), s:AddAlways(12345), s:AddAlways(1000013) }, { true, true, false })
+  H.eq({ s:Always(), s:IsAlways(1000013), s:IsAlways(2589) }, { { 12345, 1000013 }, true, false })
+  H.eq({ s:RemoveAlways(12345), s:RemoveAlways(12345) }, { true, false })
+  H.eq(s:Always(), { 1000013 })
+end)
+
+H.test("Always Yoink: no item ID, a broken one or a text is refused", function()
+  local s = Settings.Open({})
+  H.eq({ s:AddAlways(nil), s:AddAlways(0), s:AddAlways(-3), s:AddAlways(1.5), s:AddAlways("12345") },
+    { false, false, false, false, false })
+  H.eq({ s:Always(), s:IsAlways("12345"), s:RemoveAlways("x") }, { {}, false, false })
+end)
+
+H.test("Always Yoink: the list is kept in the saved table, per account", function()
+  local db = {}
+  Settings.Open(db):AddAlways(1000013)
+  local again = Settings.Open(db)
+  H.eq({ again:Always(), again:IsAlways(1000013) }, { { 1000013 }, true })
+  H.eq(again:AlwaysSet(), { [1000013] = true })
+end)
+
+H.test("Always Yoink: junk in the saved list is dropped, a broken list is empty", function()
+  local s = Settings.Open({ always = { [1000013] = true, [0] = true, [2.5] = true, x = true, [12345] = "yes", [7] = false } })
+  H.eq(s:Always(), { 1000013 })
+  H.eq(Settings.Open({ always = "junk" }):Always(), {})
+end)

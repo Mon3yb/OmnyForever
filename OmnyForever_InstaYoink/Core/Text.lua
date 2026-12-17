@@ -30,10 +30,11 @@ function Text.Detected(name, loaded)
 end
 
 local REASONS = {
-  bop = "BoP", master = "master loot", full = "bags full", locked = "locked (roll)",
+  bop = "BoP", always = "taken (always yoink)", master = "master loot", full = "bags full", locked = "locked (roll)",
 }
 
--- Why a slot was Left Behind (Rules.LeftBehind, Pass "stuck"), "taken" for none.
+-- Why a slot was Left Behind (Rules.LeftBehind, Pass "stuck"), "taken" for
+-- none; "always": taken only because it is on the Always Yoink list.
 function Text.Reason(reason)
   if reason == nil then return "taken" end
   if reason == "stuck" then return "still there after " .. ns.Pass.MAX_TRIES .. " tries" end

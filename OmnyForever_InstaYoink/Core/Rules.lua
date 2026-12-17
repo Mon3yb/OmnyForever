@@ -36,14 +36,22 @@ local function isBoP(slot)
   return slot.bind == nil or slot.bind == Rules.BIND_ON_PICKUP
 end
 
+-- Whether the item in `slot` is on the Always Yoink list (ctx.always, a set
+-- { [itemID] = true }): a BoP item the player wants looted anyway.
+local function onList(slot, ctx)
+  return type(ctx.always) == "table" and slot.id ~= nil and ctx.always[slot.id] == true
+end
+
 -- The loot threshold when the client does not say: Uncommon (its default).
 Rules.DEFAULT_THRESHOLD = 2
 
 -- Why `slot` is Left Behind ("master", "locked", "full", "bop"), nil when it
--- is Yoinked. slot = { kind ("item", "money", "currency", "other"), quality,
--- quest, bind (GetItemInfo's bind type, nil when not known), locked };
--- ctx = { bop (the BoP setting), inGroup, master (master loot is on),
--- threshold (the loot threshold), bagsFull (the game said so in this window) }.
+-- is Yoinked. slot = { kind ("item", "money", "currency", "other"), id (the
+-- item ID, nil when not known), quality, quest, bind (GetItemInfo's bind
+-- type, nil when not known), locked }; ctx = { bop (the BoP setting),
+-- inGroup, master (master loot is on), threshold (the loot threshold),
+-- bagsFull (the game said so in this window), always (the Always Yoink list,
+-- { [itemID] = true }: BoP items on it are looted anyway; nil: none) }.
 function Rules.LeftBehind(slot, ctx)
   if slot.locked == true then return "locked" end
   if slot.kind ~= "item" then return nil end
@@ -54,8 +62,18 @@ function Rules.LeftBehind(slot, ctx)
   end
   if ctx.bagsFull == true then return "full" end
   local quest = slot.quest == true or slot.bind == Rules.BIND_QUEST
-  if not quest and isBoP(slot) and bopApplies(ctx) then return "bop" end
+  if not quest and isBoP(slot) and bopApplies(ctx) and not onList(slot, ctx) then return "bop" end
   return nil
+end
+
+-- Whether `slot` is Yoinked only because it is on the Always Yoink list: it
+-- would be Left Behind as BoP without the list (for /yoink debug).
+function Rules.AlwaysYoinked(slot, ctx)
+  if not onList(slot, ctx) or Rules.LeftBehind(slot, ctx) ~= nil then return false end
+  local without = {}
+  for k, v in pairs(ctx) do without[k] = v end
+  without.always = nil
+  return Rules.LeftBehind(slot, without) == "bop"
 end
 
 -- Whether `message` (a UI_ERROR_MESSAGE text) is one of the game's texts

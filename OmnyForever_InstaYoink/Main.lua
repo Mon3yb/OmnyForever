@@ -1,7 +1,8 @@
 -- InstaYoink: wiring. InstaYoinkDB, the Yoink of each loot window (from
 -- LOOT_READY to LOOT_CLOSED), the Feed (chat messages in, Toasts out with
 -- their vendor and auction price and DustBuster's Verdict; a BoP hint for a
--- BoP Left Behind), /yoink.
+-- BoP Left Behind), Always Yoink (the list, the BoP items recently Left
+-- Behind), /yoink.
 --
 -- A Yoink: the loot window is hidden, every slot that is not Left Behind is
 -- looted, last to first, and the window is read again every RECHECK seconds
@@ -21,6 +22,7 @@ OmnyForever.RegisterModule({
 
 local Game, Rules, Pass, LootWindow, Auction, Dust = ns.Game, ns.Rules, ns.Pass, ns.LootWindow, ns.Auction, ns.Dust
 local feed = ns.Feed.New()
+local recent = ns.Always.Recent.New() -- the BoP items recently Left Behind (this session)
 local SAMPLE_HINT_LIFE = 10 -- seconds the /yoink test hint shows
 
 local RECHECK = 0.25 -- seconds between two reads of the open window
@@ -48,6 +50,95 @@ end
 function App.SetBoP(mode)
   if App.settings then App.settings:SetBoP(mode) end
   ns.Tab.Refresh()
+end
+
+-- Always Yoink ----------------------------------------------------------------------------
+
+-- An item as chat names it: its link, else its name, else the link it was
+-- given (`given`, a text holding one), else "item <id>".
+local function itemText(id, given)
+  local name, _, link = Game.ItemDisplay(id)
+  local typed = type(given) == "string" and given:match("|c%x+|Hitem:.-|h|r") or nil
+  return link or name or typed or ("item " .. tostring(id))
+end
+
+-- The item ID a text names: an item link (shift-click), an item ID, or the
+-- name of an item the client has cached; nil for none.
+local function idOf(text)
+  if type(text) == "number" then return text end
+  local id = ns.Always.ParseID(text)
+  if not id and type(text) == "string" and text:match("%S") then id = Game.ItemByName(text:match("^%s*(.-)%s*$")) end
+  return id
+end
+
+local function notFound(text)
+  App.Print("No item found for '" .. tostring(text) .. "'. Shift-click it into /yoink always, type its item ID, "
+    .. "or drag it into the tab.")
+end
+
+-- The Always Yoink list (item IDs) and the BoP items recently Left Behind
+-- ({ id, link }, newest first).
+function App.AlwaysList() return App.settings and App.settings:Always() or {} end
+function App.IsAlways(id) return App.settings ~= nil and App.settings:IsAlways(id) end
+function App.Recent() return recent:List() end
+
+-- Adds the item `text` names (a link, an item ID, a cached name, or an item
+-- ID as a number) to the Always Yoink list; its item ID, nil when none.
+function App.AddAlways(text)
+  if not App.settings then return nil end
+  local id = idOf(text)
+  if not id then return notFound(text) end
+  if App.settings:AddAlways(id) then
+    App.Print("Always yoink: " .. itemText(id, text) .. " is looted from now on, also when BoP.")
+  else
+    App.Print(itemText(id, text) .. " is already on the Always yoink list.")
+  end
+  ns.Tab.Refresh()
+  return id
+end
+
+-- Removes the item `text` names; whether it was on the list.
+function App.RemoveAlways(text)
+  if not App.settings then return false end
+  local id = idOf(text)
+  if not id then
+    notFound(text)
+    return false
+  end
+  local removed = App.settings:RemoveAlways(id)
+  App.Print(itemText(id, text) .. (removed and " is off the Always yoink list." or " is not on the Always yoink list."))
+  ns.Tab.Refresh()
+  return removed
+end
+
+-- The item dragged onto the Always Yoink view, if any: added.
+function App.DropAlways()
+  local id = Game.CursorItem()
+  if not id then return end
+  Game.ClearCursor()
+  App.AddAlways(id)
+end
+
+-- /yoink always: the list in chat.
+local function listAlways()
+  local list = App.AlwaysList()
+  if #list == 0 then
+    App.Print("Always yoink: the list is empty. /yoink always <link|id|name> adds an item.")
+    return
+  end
+  App.Print("Always yoink (" .. #list .. "):")
+  for _, id in ipairs(list) do print("  " .. itemText(id) .. " (" .. id .. ")") end
+end
+
+-- The BoP items a Yoink round Left Behind are remembered (whatever the Feed).
+local function remember(slots, plan)
+  for _, l in ipairs(plan.left) do
+    if l.reason == "bop" then
+      for _, s in ipairs(slots) do
+        if s.slot == l.slot and s.id then recent:Add({ id = s.id, link = s.link }) end
+      end
+    end
+  end
 end
 
 -- The Feed --------------------------------------------------------------------------------
@@ -163,6 +254,10 @@ local function itemInfo(id)
   end
   if reappraise(id) then changed = true end
   if changed then ns.FeedUI.Render() end
+  if App.IsAlways(id) then return ns.Tab.Refresh() end
+  for _, e in ipairs(recent:List()) do
+    if e.id == id then return ns.Tab.Refresh() end
+  end
 end
 
 local function slotTaken(slot)
@@ -279,7 +374,7 @@ local function context(w)
   local settings = App.settings
   return {
     bop = settings:BoP(), inGroup = Game.InGroup(), master = Game.MasterLoot(),
-    threshold = Game.LootThreshold(), bagsFull = w.bagsFull,
+    threshold = Game.LootThreshold(), bagsFull = w.bagsFull, always = settings:AlwaysSet(),
   }
 end
 
@@ -289,12 +384,19 @@ local function round()
   w.rounds = w.rounds + 1
   local ok, err = pcall(function()
     local slots = Game.Slots()
-    local plan = w.pass:Round(slots, context(w))
-    w.slots, w.plan = slots, plan
+    local ctx = context(w)
+    local plan = w.pass:Round(slots, ctx)
+    w.slots, w.plan, w.ctx = slots, plan, ctx
     for _, i in ipairs(plan.take) do Game.LootSlot(i) end
     if plan.reveal then reveal(w) end
     local okHints, errHints = pcall(hints, slots, plan) -- the Feed never stops a Yoink
     if not okHints then w.feedError = tostring(errHints) end
+    local okRecent, errRecent = pcall(remember, slots, plan) -- nor does Always Yoink
+    if okRecent then
+      if plan.reveal then pcall(ns.Tab.Refresh) end
+    else
+      w.feedError = tostring(errRecent)
+    end
   end)
   if not ok then return failed(w, err) end
   if window ~= w then return end -- the window closed while looting
@@ -365,10 +467,11 @@ end)
 
 -- /yoink debug --------------------------------------------------------------------------
 
-local function slotText(s, plan)
+local function slotText(s, plan, ctx)
   local reason
   for _, l in ipairs(plan and plan.left or {}) do if l.slot == s.slot then reason = l.reason end end
   for _, i in ipairs(plan and plan.wait or {}) do if i == s.slot then reason = "locked" end end
+  if not reason and ctx and Rules.AlwaysYoinked(s, ctx) then reason = "always" end
   return string.format("    slot %d: %s %s, quality %s, bind %s, quest %s, locked %s -> %s", s.slot, s.kind,
     s.link or s.name or "?", Game.Text(s.quality), Game.Text(s.bind), tostring(s.quest), tostring(s.locked),
     ns.Text.Reason(reason))
@@ -388,6 +491,7 @@ local function debugDump()
       .. ", place = " .. (p and string.format("%s %s %.0f %.0f", p.point, p.relPoint, p.x, p.y) or "default")
       .. (App.feedError and (", error: " .. App.feedError) or ""))
     print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()))
+    print("  Always yoink = " .. #settings:Always() .. " items, recently left behind = " .. #recent:List())
   end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
     .. " (master loot " .. tostring(Game.MasterLoot()) .. "), threshold = " .. Game.Text(Game.LootThreshold()))
@@ -414,20 +518,41 @@ local function debugDump()
     print(string.format("  reads %d, hidden %s, shown %s, bags full %s%s", last.rounds, tostring(last.hidden),
       tostring(last.revealed == true), tostring(last.bagsFull), last.error and (", error: " .. last.error) or "")
       .. (last.feedError and (", hint error: " .. last.feedError) or ""))
-    for _, s in ipairs(last.slots or {}) do print(slotText(s, last.plan)) end
+    for _, s in ipairs(last.slots or {}) do print(slotText(s, last.plan, last.ctx)) end
   end
 end
 
 -- Slash command -------------------------------------------------------------------------
 
 SLASH_INSTAYOINK1, SLASH_INSTAYOINK2 = "/yoink", "/iy"
+-- /yoink always [remove] <link|id|name>: the rest keeps its case (names, links).
+local function always(rest)
+  if rest == "" then return listAlways() end
+  local sub, arg = rest:match("^(%S+)%s*(.-)$")
+  if sub:lower() == "remove" then
+    if arg == "" then return App.Print("/yoink always remove <link|id|name>") end
+    return App.RemoveAlways(arg)
+  end
+  App.AddAlways(rest)
+end
+
+-- Opens the Hub on InstaYoink's tab, on its Always Yoink view or not.
+local function openTab(alwaysView)
+  OmnyForever.OpenHub("InstaYoink")
+  ns.Tab.ShowAlways(alwaysView)
+end
+
 SlashCmdList.INSTAYOINK = function(msg)
-  local cmd = (msg or ""):lower():match("^%s*(%S*)")
-  if cmd == "" then OmnyForever.OpenHub("InstaYoink")
+  local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  cmd = cmd:lower()
+  if cmd == "" then openTab(false)
+  elseif cmd == "tab" then openTab(true)
+  elseif cmd == "always" then always(rest)
   elseif cmd == "debug" then debugDump()
   elseif cmd == "test" then App.Test()
   else
-    App.Print("/yoink - open the InstaYoink tab, /yoink test - sample Toasts in the Feed, "
+    App.Print("/yoink - open the InstaYoink tab, /yoink tab - its Always yoink list, /yoink always [remove] "
+      .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink test - sample Toasts in the Feed, "
       .. "/yoink debug - what the client says about looting")
   end
 end

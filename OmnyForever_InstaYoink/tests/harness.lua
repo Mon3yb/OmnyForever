@@ -5,7 +5,7 @@ local H = { passed = 0, failed = 0 }
 function H.loadCore()
   local ns = {}
   for _, f in ipairs({ "Core/Settings.lua", "Core/Rules.lua", "Core/Pass.lua", "Core/Text.lua", "Core/ClientText.lua",
-    "Core/LootText.lua", "Core/MoneyText.lua", "Core/Format.lua", "Core/Feed.lua" }) do
+    "Core/LootText.lua", "Core/MoneyText.lua", "Core/Format.lua", "Core/Feed.lua", "Core/Always.lua" }) do
     local chunk = assert(loadfile(f))
     chunk("OmnyForever_InstaYoink", ns)
   end

@@ -45,6 +45,7 @@ A new Omny Forever Module, **InstaYoink**. A **Yoink** empties a loot window the
 - **No session totals** (that is GoldDigger's).
 - **Defaults on first start**: Fast Loot on, BoP `group`, Feed on.
 - **Pure core** (tested with LuaJIT): slot decision (Left Behind rules), Yoink gate (CVar/modifier), chat parsing, Feed model (Merge, life, max), price formatting. `Adapter/Game.lua` guards every client call.
+- **Always Yoink** (0.4.0, asked 2026-12-17): an account-wide list of item IDs (`InstaYoinkDB.always`) whose items are never Left Behind for being BoP, e.g. Forever's BoP crafting mats (Mote of Unstable Magic, Scourgestones). Only the BoP rule: master loot, full bags, locked slots and leftovers stay; quest items unchanged; an item on the list with an unknown bind type is looted. No seed entries. The BoP items recently Left Behind are kept for the session (8, newest first) and offered in the tab. Tab: an "Always yoink (n)" button in the BoP section opens a view over the page (the page had no room for a section): the list (icon, name in quality colour, Remove; 12 rows, mouse wheel, `Style.ScrollBar`), a box for an item link, ID or cached name (or a dragged item), the recently Left Behind with Add (hidden when on the list). No click on Toasts. No shift-click into the box: hooking `ChatEdit_InsertLink` tainted the chat edit box on Forever (SnackBar); `/yoink always <link|id|name>` + shift-click in chat instead, `/yoink always remove <...>`, `/yoink always` lists, `/yoink tab` opens the view. The BoP hint's second line: "Stays in the loot window. Always yoink: /yoink tab." `/yoink debug`: the list's size, "-> taken (always yoink)" per slot.
 - **Release**: each slice is committed and installed only. CurseForge only on the user's explicit go after the in-game test.
 
 ## Slices
@@ -60,3 +61,4 @@ A new Omny Forever Module, **InstaYoink**. A **Yoink** empties a loot window the
 - Does hiding the default loot frame and showing it again keep its slots clickable?
 - Group loot: does `LootSlot` on a roll item behave (roll window, nothing lost)?
 - Which inventory-full error text does Forever send?
+- Always Yoink (0.4.0): is a BoP item on the list looted in a group without a confirm popup (the game's "will bind" dialog)? Does dragging an item onto the Always yoink view work, and does `/yoink always` + shift-click give the link?

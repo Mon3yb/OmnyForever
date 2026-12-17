@@ -1,7 +1,8 @@
 -- InstaYoink: its settings in InstaYoinkDB, per account (pure). Fast Loot
 -- (Yoink at all), the BoP setting and the Feed's (on, minimum quality, money,
--- the prices on a Toast, the Verdict chip, its place on screen); a missing or
--- broken value is its default.
+-- the prices on a Toast, the Verdict chip, its place on screen) and the
+-- Always Yoink list (BoP items looted anyway); a missing or broken value is
+-- its default.
 local _, ns = ...
 
 local Settings = {}
@@ -32,6 +33,21 @@ end
 local function validBoP(v) return oneOf(v, Settings.BOP_MODES) end
 local function validPrices(v) return oneOf(v, Settings.PRICE_MODES) end
 
+-- An item ID: a whole number above 0.
+local function validID(v)
+  return type(v) == "number" and v % 1 == 0 and v > 0
+end
+
+-- The Always Yoink list as saved ({ [itemID] = true }), junk left out.
+local function cleanAlways(v)
+  local set = {}
+  if type(v) ~= "table" then return set end
+  for id, on in pairs(v) do
+    if validID(id) and on == true then set[id] = true end
+  end
+  return set
+end
+
 local Methods = {}
 Methods.__index = Methods
 
@@ -45,6 +61,7 @@ function Settings.Open(db)
   if not validPrices(db.prices) then db.prices = DEFAULTS.prices end
   if type(db.chip) ~= "boolean" then db.chip = DEFAULTS.chip end
   if db.position ~= nil and not validPosition(db.position) then db.position = nil end
+  db.always = cleanAlways(db.always)
   db.version = Settings.VERSION
   return setmetatable({ db = db }, Methods)
 end
@@ -96,3 +113,31 @@ function Methods:SetPosition(point, relPoint, x, y)
   if validPosition(p) then self.db.position = p end
 end
 function Methods:ResetPosition() self.db.position = nil end
+
+-- The Always Yoink list: BoP items (by item ID) that are never Left Behind
+-- for being BoP (Rules.LeftBehind). Empty on first start.
+function Methods:Always()
+  local list = {}
+  for id in pairs(self.db.always) do list[#list + 1] = id end
+  table.sort(list)
+  return list
+end
+
+-- The list as a set { [itemID] = true }, for Rules.LeftBehind's ctx.always.
+function Methods:AlwaysSet() return self.db.always end
+function Methods:IsAlways(id) return validID(id) and self.db.always[id] == true end
+
+-- Adds item `id`; false (and nothing changes) for no item ID or one already
+-- on the list.
+function Methods:AddAlways(id)
+  if not validID(id) or self.db.always[id] then return false end
+  self.db.always[id] = true
+  return true
+end
+
+-- Removes item `id`; false when it was not on the list.
+function Methods:RemoveAlways(id)
+  if not self:IsAlways(id) then return false end
+  self.db.always[id] = nil
+  return true
+end

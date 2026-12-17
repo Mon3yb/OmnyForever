@@ -11,8 +11,10 @@
 -- auction price and DustBuster's Verdict chip (without them, both showing up
 -- after login, prices filled in by a scan, the price setting, the chip off),
 -- dragging and resetting its place, /yoink test, a client without the item
--- and tooltip API. Then the Module Tab (Fast Loot, BoP, the Feed), /yoink,
--- /iy and /yoink debug.
+-- and tooltip API. Then the Module Tab (Fast Loot, BoP, the Feed), Always
+-- Yoink (the list in looting, the BoP items recently Left Behind, its view
+-- in the tab, /yoink always, a client without the item API), /yoink, /iy and
+-- /yoink debug.
 -- Run from the Module folder: luajit tests/smoke.lua
 local chat = {}
 local function say(line) chat[#chat + 1] = line end
@@ -85,6 +87,8 @@ function Widget:GetPoint()
   return p[1], nil, p[1], p[2], p[3]
 end
 function Widget:SetAlpha(a) self.alpha = a end
+function Widget:GetFrameLevel() return self.level or 1 end
+function Widget:SetFrameLevel(l) self.level = l end
 function Widget:CreateTexture() return newWidget("Texture", self) end
 function Widget:CreateFontString() return newWidget("FontString", self) end
 _G.UIParent = newWidget("Frame")
@@ -139,10 +143,15 @@ local ITEMS = {
   [2589] = { "Linen Cloth", 1, 0, 13 }, [6948] = { "Hearthstone", 1, 1, 0 }, [12345] = { "Blade of Doom", 3, 1, 2500 },
   [4306] = { "Silk Cloth", 1, 0, 150 }, [5000] = { "Quest Head", 1, 4, 0 }, [7000] = { "Shiny Ring", 3, 2, 800 },
   [8000] = { "Uncached Thing", 2, nil, 100 }, [3300] = { "Rabbit's Foot", 0, 0, 5 },
+  [1000013] = { "Mote of Unstable Magic", 2, 1, 0 },
 }
 local function link(id) return "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[" .. ITEMS[id][1] .. "]|h|r" end
 _G.GetItemInfo = function(l)
-  local id = tonumber(tostring(l):match("item:(%d+)"))
+  local id = type(l) == "number" and l or tonumber(tostring(l):match("item:(%d+)"))
+  if not id then -- a name: only cached items
+    for i, it in pairs(ITEMS) do if it[1] == l and it[3] ~= nil then id = i end end
+  end
+  if id and ITEMS[id] then l = link(id) end
   local it = id and ITEMS[id]
   if not it or it[3] == nil then return nil end
   return it[1], l, it[2], 60, 0, "", "", 20, "", 0, it[4], 0, 0, it[3]
@@ -726,6 +735,139 @@ OmnyForeverHub:Hide()
 SlashCmdList.INSTAYOINK("")
 check(OmnyForeverHub:IsShown(), "/iy is the same command")
 check(_G.SLASH_INSTAYOINK1 == "/yoink" and _G.SLASH_INSTAYOINK2 == "/iy", "/yoink and /iy are registered")
+
+-- Always Yoink ----------------------------------------------------------------------------
+
+-- The button `label` of the shown row that names `name`.
+local function rowButton(name, label)
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == name then
+      local row = w.parent
+      if row and row.button and row.button:IsVisible() and row.button.label.text == label then return row.button end
+    end
+  end
+end
+local MOTE, BLADE = 1000013, 12345
+OmnyForeverHub:Hide()
+check(InstaYoinkDB.always and next(InstaYoinkDB.always) == nil, "first start: the Always yoink list is empty")
+inGroup = true
+open({ { id = MOTE }, { id = BLADE }, { id = 2589 } })
+check(list(looted) == "3" and seen() and shownText("Always yoink: /yoink tab."),
+  "in a group the BoP items stay, the hint points to the tab")
+LootFrame:Hide()
+chat = {}
+SlashCmdList.INSTAYOINK("always " .. link(MOTE))
+check(InstaYoinkDB.always[MOTE] == true and chatHas("Mote of Unstable Magic") and chatHas("looted from now on"),
+  "/yoink always + shift-click adds the item")
+open({ { id = MOTE }, { id = BLADE }, { id = 2589 } })
+check(list(looted) == "3,1" and seen(), "in a group the item on the list is Yoinked, the other BoP stays")
+chat = {}
+SlashCmdList.INSTAYOINK("debug")
+check(chatHas("Always yoink = 1 items, recently left behind = "), "/yoink debug: the list size and the recent ones")
+check(chatHas("slot 1: item |cffffffff|Hitem:1000013") and chatHas("-> taken (always yoink)") and chatHas("-> BoP"),
+  "/yoink debug: the slot taken because of the list says so")
+LootFrame:Hide()
+InstaYoinkDB.bop = "off"
+method, threshold = "master", 2
+open({ { id = MOTE } })
+check(#looted == 0 and seen(), "master loot still wins over the list")
+LootFrame:Hide()
+method = "freeforall"
+InstaYoinkDB.bop = "group"
+open({ { id = MOTE } }, { full = true })
+wait(0.3)
+check(seen() and lootOpen, "full bags still leave it")
+LootFrame:Hide()
+
+-- The tab's view.
+chat = {}
+SlashCmdList.INSTAYOINK("tab")
+check(OmnyForeverHub:IsShown() and shownText("ALWAYS YOINK") and shownText("ON THE LIST (1)"),
+  "/yoink tab opens the Always yoink view")
+check(rowButton("Mote of Unstable Magic", "Remove"), "the list shows the item with a Remove button")
+check(rowButton("Blade of Doom", "Add") and not rowButton("Mote of Unstable Magic", "Add"),
+  "recently left behind: Add for the one not on the list, none for the one on it")
+click(rowButton("Blade of Doom", "Add"))
+check(InstaYoinkDB.always[BLADE] and shownText("ON THE LIST (2)") and not rowButton("Blade of Doom", "Add"),
+  "Add puts it on the list, its Add button goes")
+click(rowButton("Blade of Doom", "Remove"))
+check(not InstaYoinkDB.always[BLADE] and rowButton("Blade of Doom", "Add"), "Remove takes it off again")
+local box
+for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() then box = w end end
+check(box ~= nil, "the view has an input")
+box:SetText("Hearthstone")
+box.scripts.OnEnterPressed(box)
+check(InstaYoinkDB.always[6948] and (box:GetText() or "") == "", "a cached name in the input adds the item")
+box:SetText("4306")
+box.scripts.OnEnterPressed(box)
+check(InstaYoinkDB.always[4306], "an item ID in the input adds it")
+box:SetText("Nothing Like This")
+chat = {}
+box.scripts.OnEnterPressed(box)
+check(chatHas("No item found for 'Nothing Like This'") and box:GetText() == "Nothing Like This",
+  "an unknown name: said in chat, the text stays")
+_G.GetCursorInfo, _G.ClearCursor = function() return "item", 2589 end, function() end
+local view = box.parent
+view.scripts.OnReceiveDrag(view)
+check(InstaYoinkDB.always[2589], "an item dragged onto the view is added")
+_G.GetCursorInfo = function() end
+view.scripts.OnMouseUp(view)
+check(InstaYoinkDB.always[2589], "a click without an item on the cursor does nothing")
+for i = 1, 20 do InstaYoinkDB.always[50000 + i] = true end
+ns.Tab.Refresh()
+local rows = 0
+for _, w in ipairs(widgets) do
+  if w.kind == "Button" and w.button and w:IsVisible() and w.button.label.text == "Remove" then rows = rows + 1 end
+end
+check(rows == 12 and shownText("ON THE LIST (24)"), "a long list shows 12 rows at a time")
+local listFrame = rowButton("item 50001", "Remove").parent.parent
+listFrame.scripts.OnMouseWheel(listFrame, -1)
+check(not rowButton("Linen Cloth", "Remove") and rowButton("item 50001", "Remove"), "the mouse wheel scrolls the list")
+for i = 1, 20 do InstaYoinkDB.always[50000 + i] = nil end
+click(button("Back"))
+check(not shownText("ALWAYS YOINK") and button("Always yoink (4)"), "Back: the settings, the button counts the list")
+click(button("Always yoink (4)"))
+check(shownText("ALWAYS YOINK"), "the button opens the view")
+SlashCmdList.INSTAYOINK("")
+check(not shownText("ALWAYS YOINK") and shownText("FAST LOOT"), "/yoink opens the settings")
+OmnyForeverHub:Hide()
+
+-- /yoink always.
+chat = {}
+SlashCmdList.INSTAYOINK("always")
+check(chatHas("Always yoink (4):") and chatHas("Mote of Unstable Magic") and chatHas("(1000013)"), "/yoink always lists")
+SlashCmdList.INSTAYOINK("always remove Mote of Unstable Magic")
+check(not InstaYoinkDB.always[MOTE] and chatHas("off the Always yoink list"), "/yoink always remove <name>")
+chat = {}
+SlashCmdList.INSTAYOINK("always remove 1000013")
+check(chatHas("not on the Always yoink list"), "removing one not on it says so")
+SlashCmdList.INSTAYOINK("always 2589")
+check(chatHas("already on the Always yoink list"), "adding one already on it says so")
+SlashCmdList.INSTAYOINK("ALWAYS REMOVE")
+check(chatHas("/yoink always remove <link|id|name>"), "remove without an item: how")
+for id in pairs(InstaYoinkDB.always) do InstaYoinkDB.always[id] = nil end
+chat = {}
+SlashCmdList.INSTAYOINK("always")
+check(chatHas("the list is empty"), "an empty list says so")
+
+-- A client without the item API.
+local realInfo3, realItem3 = _G.GetItemInfo, _G.C_Item
+_G.GetItemInfo, _G.C_Item, _G.GetCursorInfo, _G.ClearCursor = nil, nil, nil, nil
+chat = {}
+SlashCmdList.INSTAYOINK("always 1000013")
+check(InstaYoinkDB.always[MOTE] and chatHas("item 1000013"), "without GetItemInfo an item ID still adds")
+SlashCmdList.INSTAYOINK("always Scourgestone")
+check(chatHas("No item found for 'Scourgestone'"), "... a name cannot be looked up")
+SlashCmdList.INSTAYOINK("tab")
+check(rowButton("item 1000013", "Remove"), "... and the list shows it by its ID")
+view.scripts.OnReceiveDrag(view)
+check(not chatHas("went wrong") and not chatHas("stumbled"), "... without errors")
+open({ { id = MOTE } })
+check(list(looted) == "1", "... and looting it in a group works (the bind type unknown, on the list)")
+OmnyForeverHub:Hide()
+_G.GetItemInfo, _G.C_Item = realInfo3, realItem3
+InstaYoinkDB.always[MOTE] = nil
+inGroup = false
 
 -- /yoink debug ---------------------------------------------------------------------------
 

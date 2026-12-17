@@ -145,6 +145,7 @@ local function draw(row, t)
   row.icon:SetShown(not money)
   row.name:SetShown(not money)
   row.prices:SetShown(not money)
+  row.prices:SetWidth(W - TEXT_X - 8 - (hint and 0 or CHIP_W)) -- a hint has no chip: its line may be longer
   row.value:SetShown(not money and not hint)
   row.money:SetShown(money)
   row.edge:SetShown(not hint)
@@ -161,7 +162,7 @@ local function draw(row, t)
       if hint then
         row.name:SetTextColor(C.text[1], C.text[2], C.text[3])
         row.name:SetText("BoP still here: |cff" .. hex(q) .. "[" .. Format.LinkName(t.link) .. "]|r")
-        row.prices:SetText("Stays in the loot window until you take it.")
+        row.prices:SetText("Stays in the loot window. Always yoink: /yoink tab.")
         row.value:SetText("")
       else
         row.name:SetTextColor(q[1], q[2], q[3])

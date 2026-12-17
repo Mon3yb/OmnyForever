@@ -89,6 +89,48 @@ H.test("a locked slot (a roll running on it) is Left Behind", function()
   H.eq(Rules.LeftBehind(item({ locked = true }), ctx()), "locked")
 end)
 
+-- Always Yoink --------------------------------------------------------------------------
+
+local MOTE = 1000013 -- a BoP crafting mat on the Always Yoink list
+local ALWAYS = { [MOTE] = true }
+
+H.test("Always Yoink: a BoP item on the list is looted in a group, also with BoP 'always'", function()
+  H.eq(Rules.LeftBehind(item({ id = MOTE, bind = BOP }), ctx({ inGroup = true, always = ALWAYS })), nil)
+  H.eq(Rules.LeftBehind(item({ id = MOTE, bind = BOP }), ctx({ bop = "always", always = ALWAYS })), nil)
+end)
+
+H.test("Always Yoink: a BoP item not on the list is still Left Behind", function()
+  H.eq(Rules.LeftBehind(item({ id = 12345, bind = BOP }), ctx({ inGroup = true, always = ALWAYS })), "bop")
+  H.eq(Rules.LeftBehind(item({ id = UNKNOWN, bind = BOP }), ctx({ inGroup = true, always = ALWAYS })), "bop")
+end)
+
+H.test("Always Yoink: an unknown bind type counts as BoP unless the item is on the list", function()
+  H.eq(Rules.LeftBehind(item({ id = 12345, bind = UNKNOWN }), ctx({ inGroup = true, always = ALWAYS })), "bop")
+  H.eq(Rules.LeftBehind(item({ id = MOTE, bind = UNKNOWN }), ctx({ inGroup = true, always = ALWAYS })), nil)
+end)
+
+H.test("Always Yoink only touches the BoP rule: master loot, full bags and locked slots stay", function()
+  local on = { id = MOTE, bind = BOP, quality = 3 }
+  H.eq(Rules.LeftBehind(item(on), ctx({ master = true, threshold = 2, inGroup = true, always = ALWAYS })), "master")
+  H.eq(Rules.LeftBehind(item(on), ctx({ bagsFull = true, inGroup = true, always = ALWAYS })), "full")
+  H.eq(Rules.LeftBehind(item({ id = MOTE, bind = BOP, locked = true }), ctx({ inGroup = true, always = ALWAYS })), "locked")
+end)
+
+H.test("Always Yoink: which slots are taken only because of the list", function()
+  local group = ctx({ inGroup = true, always = ALWAYS })
+  H.eq(Rules.AlwaysYoinked(item({ id = MOTE, bind = BOP }), group), true)
+  H.eq(Rules.AlwaysYoinked(item({ id = MOTE, bind = BOP }), ctx({ inGroup = false, always = ALWAYS })), false)
+  H.eq(Rules.AlwaysYoinked(item({ id = MOTE, bind = BOE }), group), false)
+  H.eq(Rules.AlwaysYoinked(item({ id = MOTE, bind = BOP, quest = true }), group), false)
+  H.eq(Rules.AlwaysYoinked(item({ id = MOTE, bind = BOP }), ctx({ inGroup = true, bagsFull = true, always = ALWAYS })), false)
+  H.eq(Rules.AlwaysYoinked(item({ id = 12345, bind = BOP }), group), false)
+end)
+
+H.test("Always Yoink: no list or a broken one changes nothing", function()
+  H.eq(Rules.LeftBehind(item({ id = MOTE, bind = BOP }), ctx({ inGroup = true })), "bop")
+  H.eq(Rules.LeftBehind(item({ id = MOTE, bind = BOP }), ctx({ inGroup = true, always = "junk" })), "bop")
+end)
+
 -- Full bags -----------------------------------------------------------------------------
 
 local BAG_TEXTS = { "Inventory is full.", "You can't carry any more of those items." }
