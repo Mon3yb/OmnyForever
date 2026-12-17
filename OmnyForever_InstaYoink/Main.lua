@@ -1,5 +1,6 @@
 -- InstaYoink: wiring. InstaYoinkDB, the Yoink of each loot window (from
--- LOOT_READY to LOOT_CLOSED), /yoink.
+-- LOOT_READY to LOOT_CLOSED), the Feed (chat messages in, Toasts out; a BoP
+-- hint for a BoP Left Behind), /yoink.
 --
 -- A Yoink: the loot window is hidden, every slot that is not Left Behind is
 -- looted, last to first, and the window is read again every RECHECK seconds
@@ -18,6 +19,8 @@ OmnyForever.RegisterModule({
 })
 
 local Game, Rules, Pass, LootWindow = ns.Game, ns.Rules, ns.Pass, ns.LootWindow
+local feed = ns.Feed.New()
+local SAMPLE_HINT_LIFE = 10 -- seconds the /yoink test hint shows
 
 local RECHECK = 0.25 -- seconds between two reads of the open window
 local ROUNDS = 5 -- reads per window, the first at once
@@ -44,6 +47,128 @@ end
 function App.SetBoP(mode)
   if App.settings then App.settings:SetBoP(mode) end
   ns.Tab.Refresh()
+end
+
+-- The Feed --------------------------------------------------------------------------------
+
+local function feedOn() return App.settings ~= nil and App.settings:Feed() end
+
+local function itemID(link)
+  return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+end
+
+-- A Toast for a looted item { link, id, count } (or a sample: shown whatever
+-- the settings say).
+local function toastItem(item, sample)
+  local quality, vendor = Game.ItemInfo(item.link or item.id)
+  quality = quality or ns.Feed.LinkQuality(item.link)
+  if not sample and not ns.Feed.Shows(quality, App.settings:MinQuality()) then return end
+  feed:Item({ link = item.link, id = item.id or itemID(item.link), quality = quality, count = item.count,
+    vendor = vendor })
+  ns.FeedUI.Render()
+end
+
+-- The BoP hints of a Yoink round: one per BoP slot Left Behind (whatever its
+-- quality: it is about not losing it).
+local function hints(slots, plan)
+  if not feedOn() then return end
+  local changed = false
+  for _, l in ipairs(plan.left) do
+    if l.reason == "bop" then
+      for _, s in ipairs(slots) do
+        if s.slot == l.slot and s.kind == "item" then
+          feed:Hint({ slot = s.slot, link = s.link, id = itemID(s.link),
+            quality = s.quality or ns.Feed.LinkQuality(s.link) })
+          changed = true
+        end
+      end
+    end
+  end
+  if changed then ns.FeedUI.Render() end
+end
+
+local function chatLoot(message)
+  if not feedOn() then return end
+  local item = Game.LootedItem(message)
+  if item then toastItem(item) end
+end
+
+local function chatMoney(message)
+  if not (feedOn() and App.settings:ShowMoney()) then return end
+  local copper = Game.LootedMoney(message)
+  if copper and copper > 0 then
+    feed:Money(copper)
+    ns.FeedUI.Render()
+  end
+end
+
+-- The client now knows item `id`: a Toast waiting for its vendor price gets it.
+local function itemInfo(id)
+  if type(id) ~= "number" or Game.IsSecret(id) then return end
+  for _, t in ipairs(feed:Toasts()) do
+    if t.id == id and t.kind == "item" and t.vendor == nil then
+      local _, vendor = Game.ItemInfo(t.link or id)
+      if feed:Price(id, vendor) then ns.FeedUI.Render() end
+      return
+    end
+  end
+end
+
+local function slotTaken(slot)
+  if type(slot) ~= "number" or Game.IsSecret(slot) then return end
+  feed:Taken(slot)
+  ns.FeedUI.Render()
+end
+
+function App.SetFeed(on)
+  if App.settings then App.settings:SetFeed(on) end
+  if not on then
+    feed:Clear()
+    ns.FeedUI.Render()
+  end
+  ns.Tab.Refresh()
+end
+
+function App.SetShowMoney(on)
+  if App.settings then App.settings:SetShowMoney(on) end
+  ns.Tab.Refresh()
+end
+
+function App.SetMinQuality(q)
+  if App.settings then App.settings:SetMinQuality(q) end
+  ns.Tab.Refresh()
+end
+
+function App.SetUnlocked(on)
+  ns.FeedUI.SetUnlocked(on)
+  ns.Tab.Refresh()
+end
+function App.Unlocked() return ns.FeedUI.Unlocked() end
+
+function App.SavePosition(point, relPoint, x, y)
+  if App.settings then App.settings:SetPosition(point, relPoint, x, y) end
+end
+
+function App.ResetPosition()
+  if App.settings then App.settings:ResetPosition() end
+  ns.FeedUI.Place()
+end
+
+-- Sample Toasts (/yoink test, the tab's Test button): items, a Merge, money
+-- and a BoP hint that goes by itself.
+local SAMPLES = {
+  { link = "|cffffffff|Hitem:2589::::::::::::|h[Linen Cloth]|h|r", count = 2 },
+  { link = "|cff9d9d9d|Hitem:3300::::::::::::|h[Rabbit's Foot]|h|r", count = 1 },
+  { link = "|cff1eff00|Hitem:7909::::::::::::|h[Aquamarine]|h|r", count = 1 },
+  { link = "|cffffffff|Hitem:2589::::::::::::|h[Linen Cloth]|h|r", count = 3 },
+}
+function App.Test()
+  if not App.settings then return end
+  for _, item in ipairs(SAMPLES) do toastItem(item, true) end
+  feed:Money(12345)
+  local hoj = "|cff0070dd|Hitem:11815::::::::::::|h[Hand of Justice]|h|r"
+  feed:Hint({ link = hoj, id = 11815, quality = 3, life = SAMPLE_HINT_LIFE })
+  ns.FeedUI.Render()
 end
 
 -- The Re-check timer: our own OnUpdate, one step waiting at a time (Forever
@@ -104,6 +229,8 @@ local function round()
     w.slots, w.plan = slots, plan
     for _, i in ipairs(plan.take) do Game.LootSlot(i) end
     if plan.reveal then reveal(w) end
+    local okHints, errHints = pcall(hints, slots, plan) -- the Feed never stops a Yoink
+    if not okHints then w.feedError = tostring(errHints) end
   end)
   if not ok then return failed(w, err) end
   if window ~= w then return end -- the window closed while looting
@@ -121,6 +248,7 @@ local function opened(event, autoLoot)
   if not App.settings then return end
   if window and (not window.finished or (now and window.at and now - window.at < SAME_WINDOW)) then return end
   cancel()
+  feed:Closed() -- hints of a window whose LOOT_CLOSED never came
   local w = { event = event, autoLoot = autoLoot, pass = Pass.New(), rounds = 0, bagsFull = false, at = now }
   window, last = w, w
   w.autoLootDefault, w.modifierDown = Game.AutoLootDefault(), Game.ModifierDown()
@@ -137,15 +265,35 @@ local function closed()
   window = nil
   cancel()
   LootWindow.Show()
+  feed:Closed()
+  ns.FeedUI.Render()
 end
 
 local frame = CreateFrame("Frame")
 local registered = Game.Watch(frame)
+-- The Feed's events: an error there is the Feed's alone (never the loot window's).
+local FEED_EVENTS = {
+  CHAT_MSG_LOOT = chatLoot, CHAT_MSG_MONEY = chatMoney, LOOT_SLOT_CLEARED = slotTaken,
+  GET_ITEM_INFO_RECEIVED = itemInfo,
+}
+local feedWarned
 frame:SetScript("OnEvent", function(_, event, ...)
+  if FEED_EVENTS[event] then
+    local ok, err = pcall(FEED_EVENTS[event], ...)
+    if not ok then
+      App.feedError = tostring(err)
+      if not feedWarned then
+        feedWarned = true
+        App.Print("the Feed stumbled (/yoink debug): " .. App.feedError)
+      end
+    end
+    return
+  end
   local ok, err = pcall(function(...)
     if event == "PLAYER_LOGIN" then
       if type(InstaYoinkDB) ~= "table" then InstaYoinkDB = {} end
       App.settings = ns.Settings.Open(InstaYoinkDB)
+      ns.FeedUI.Create(feed)
     elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
       opened(event, ...)
     elseif event == "LOOT_CLOSED" then
@@ -176,6 +324,11 @@ local function debugDump()
     .. " (" .. ns.Text.Modifier(key) .. "), held now = " .. tostring(Game.ModifierDown()))
   if settings then
     print("  Fast Loot = " .. tostring(settings:FastLoot()) .. ", BoP = " .. settings:BoP())
+    local p = settings:Position()
+    print("  Feed = " .. tostring(settings:Feed()) .. ", minimum quality = " .. settings:MinQuality() .. ", money = "
+      .. tostring(settings:ShowMoney()) .. ", Toasts = " .. #feed:Toasts() .. ", unlocked = " .. tostring(App.Unlocked())
+      .. ", place = " .. (p and string.format("%s %s %.0f %.0f", p.point, p.relPoint, p.x, p.y) or "default")
+      .. (App.feedError and (", error: " .. App.feedError) or ""))
   end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
     .. " (master loot " .. tostring(Game.MasterLoot()) .. "), threshold = " .. Game.Text(Game.LootThreshold()))
@@ -197,7 +350,8 @@ local function debugDump()
     last.yoink and "Yoinked" or "not Yoinked"))
   if last.yoink then
     print(string.format("  reads %d, hidden %s, shown %s, bags full %s%s", last.rounds, tostring(last.hidden),
-      tostring(last.revealed == true), tostring(last.bagsFull), last.error and (", error: " .. last.error) or ""))
+      tostring(last.revealed == true), tostring(last.bagsFull), last.error and (", error: " .. last.error) or "")
+      .. (last.feedError and (", hint error: " .. last.feedError) or ""))
     for _, s in ipairs(last.slots or {}) do print(slotText(s, last.plan)) end
   end
 end
@@ -209,5 +363,9 @@ SlashCmdList.INSTAYOINK = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
   if cmd == "" then OmnyForever.OpenHub("InstaYoink")
   elseif cmd == "debug" then debugDump()
-  else App.Print("/yoink - open the InstaYoink tab, /yoink debug - what the client says about looting") end
+  elseif cmd == "test" then App.Test()
+  else
+    App.Print("/yoink - open the InstaYoink tab, /yoink test - sample Toasts in the Feed, "
+      .. "/yoink debug - what the client says about looting")
+  end
 end

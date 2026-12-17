@@ -40,7 +40,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever_DustBuster` | `Omny Forever [DustBuster]` (violet `#A335EE`) | `OmnyForever` (optional: `Auctionator`) | `DustBusterDB` (per account: the Enchanters, the Disenchants, the settings) |
 | `OmnyForever_LockedOut` | `Omny Forever [LockedOut]` (coral red `#F25F5C`) | `OmnyForever` | `LockedOutDB` (per account: the Entries of every character) |
 | `OmnyForever_SnackBar` | `Omny Forever [SnackBar]` (teal `#2EC4B6`) | `OmnyForever` | `SnackBarDB` (per account: each character's Snacks, the Learned Buffs, the Bar's settings and position) |
-| `OmnyForever_InstaYoink` | `Omny Forever [InstaYoink]` (periwinkle `#7C8CFF`) | `OmnyForever` (optional: `Auctionator`, `OmnyForever_DustBuster`) | `InstaYoinkDB` (per account: Fast Loot, the BoP setting) |
+| `OmnyForever_InstaYoink` | `Omny Forever [InstaYoink]` (periwinkle `#7C8CFF`) | `OmnyForever` (optional: `Auctionator`, `OmnyForever_DustBuster`) | `InstaYoinkDB` (per account: Fast Loot, the BoP setting, the Feed: on, minimum quality, money, its place) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -124,8 +124,8 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 
 ### InstaYoink (new, 2026-12-17)
 
-- Empties a loot window the moment it opens (a **Yoink**) whenever the game would auto-loot it: the auto-loot setting, flipped while its modifier (Shift) is held. The default loot window is hidden meanwhile and shows when anything is **Left Behind** (BoP items by the BoP setting Off / In a group / Always, master loot, full bags, leftovers). Later slices: the **Feed** of **Toasts** with vendor and AH price and DustBuster's Verdict.
-- Periwinkle accent `#7C8CFF`; `/yoink` (`/iy`) opens the Hub on its tab, `/yoink debug`. No Minimap Button tooltip section.
+- Empties a loot window the moment it opens (a **Yoink**) whenever the game would auto-loot it: the auto-loot setting, flipped while its modifier (Shift) is held. The default loot window is hidden meanwhile and shows when anything is **Left Behind** (BoP items by the BoP setting Off / In a group / Always, master loot, full bags, leftovers). The **Feed** shows each looted item and the looted money as a **Toast** (bottom right, newest on top, at most 6, 6 s; the same item again **Merges**) with the vendor price of the stack, and a **BoP hint** while a BoP item lies in the loot window. Next slice: the AH price and DustBuster's Verdict on each Toast.
+- Periwinkle accent `#7C8CFF`; `/yoink` (`/iy`) opens the Hub on its tab, `/yoink test` (sample Toasts), `/yoink debug`. No Minimap Button tooltip section.
 - Details: [spec](../.scratch/yoink/spec.md); terms: [InstaYoink GLOSSARY](../OmnyForever_InstaYoink/GLOSSARY.md).
 
 ### SnackBar (new, 2026-12-16)

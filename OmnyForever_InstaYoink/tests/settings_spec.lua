@@ -30,3 +30,25 @@ H.test("an unknown BoP value is refused, a broken saved one falls back to 'group
   H.eq(Settings.Open({ version = 1, fastLoot = "yes", bop = 7 }):BoP(), "group")
   H.eq(Settings.Open({ version = 1, fastLoot = "yes", bop = 7 }):FastLoot(), true)
 end)
+
+H.test("first start: the Feed on, from grey quality, with money, at its default place", function()
+  local s = Settings.Open({})
+  H.eq({ s:Feed(), s:MinQuality(), s:ShowMoney(), s:Position() }, { true, 0, true })
+end)
+
+H.test("the Feed settings are kept; a broken one falls back to its default", function()
+  local db = {}
+  local s = Settings.Open(db)
+  s:SetFeed(false)
+  s:SetShowMoney(false)
+  H.eq(s:SetMinQuality(3), true)
+  H.eq(s:SetMinQuality(9), false)
+  s:SetPosition("BOTTOMRIGHT", "BOTTOMRIGHT", -40.5, 200)
+  local again = Settings.Open(db)
+  H.eq({ again:Feed(), again:ShowMoney(), again:MinQuality(), again:Position() },
+    { false, false, 3, { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -40.5, y = 200 } })
+  again:ResetPosition()
+  H.eq(Settings.Open(db):Position(), nil)
+  local broken = Settings.Open({ feed = 1, minQuality = "rare", money = "yes", position = { point = 3 } })
+  H.eq({ broken:Feed(), broken:MinQuality(), broken:ShowMoney(), broken:Position() }, { true, 0, true })
+end)

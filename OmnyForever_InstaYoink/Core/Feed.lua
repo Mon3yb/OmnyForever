@@ -1,0 +1,174 @@
+-- InstaYoink: the Feed (pure), its Toasts newest on top.
+local _, ns = ...
+
+local Feed = {}
+ns.Feed = Feed
+
+Feed.LIFE = 6 -- seconds a Toast shows at full strength
+Feed.FADE = 0.5 -- seconds it then fades
+Feed.FLASH = 0.4 -- seconds of the accent flash of a Merge
+Feed.MAX = 6 -- Toasts at most
+
+-- Whether an item of `quality` shows with the minimum quality `min` (an
+-- item whose quality is not known shows).
+function Feed.Shows(quality, min)
+  return type(quality) ~= "number" or quality >= (min or 0)
+end
+
+-- The item qualities by their link colours (poor ... legendary).
+local LINK_COLORS = { ["9d9d9d"] = 0, ffffff = 1, ["1eff00"] = 2, ["0070dd"] = 3, a335ee = 4, ff8000 = 5 }
+
+-- An item's quality from its link's colour, nil when it has none we know.
+function Feed.LinkQuality(link)
+  local hex = type(link) == "string" and link:match("^|c%x%x(%x%x%x%x%x%x)")
+  return hex and LINK_COLORS[hex:lower()] or nil
+end
+
+local Methods = {}
+Methods.__index = Methods
+
+function Feed.New()
+  return setmetatable({ toasts = {} }, Methods)
+end
+
+-- The key two looted items Merge by: the item part of the link (the same
+-- item with another random suffix is another item), else the link.
+local function keyOf(link, id)
+  return type(link) == "string" and link:match("item:[%-%d:]+") or link or id
+end
+
+local function find(self, kind, key)
+  for _, t in ipairs(self.toasts) do
+    if t.kind == kind and t.key == key then return t end
+  end
+end
+
+local function restart(t)
+  t.age, t.flash = 0, Feed.FLASH
+end
+
+-- Seconds left until a Toast is gone (a BoP hint: never, while it lasts).
+local function left(t)
+  if not t.life then return math.huge end
+  return t.life + Feed.FADE - t.age
+end
+
+-- Puts t on top; past MAX the Toast closest to its end goes (of equals the
+-- lowest; a BoP hint only when there are nothing but hints).
+local function add(self, t)
+  table.insert(self.toasts, 1, t)
+  if #self.toasts > Feed.MAX then
+    local worst
+    for i, other in ipairs(self.toasts) do
+      if not worst or left(other) <= left(self.toasts[worst]) then worst = i end
+    end
+    table.remove(self.toasts, worst)
+  end
+  return t
+end
+
+-- The oldest BoP hint that still lasts whose `field` is `value` (nil: none).
+local function lastingHint(self, field, value)
+  if value == nil then return nil end
+  for i = #self.toasts, 1, -1 do
+    local t = self.toasts[i]
+    if t.kind == "hint" and not t.life and t[field] == value then return t end
+  end
+end
+
+-- The hint fades from now on.
+local function finish(t)
+  if t and not t.life then t.life = t.age end
+end
+
+-- A looted item: { link, id, quality, count, vendor (what a vendor pays for
+-- one, nil when not known) }. Merges into its Toast while that shows; a
+-- BoP hint of the same item (the oldest) fades: it was taken. Returns the Toast.
+function Methods:Item(item)
+  local key = keyOf(item.link, item.id)
+  finish(lastingHint(self, "key", key))
+  local t = find(self, "item", key)
+  if t then
+    t.count = t.count + (item.count or 1)
+    restart(t)
+    return t
+  end
+  t = { kind = "item", key = key, link = item.link, id = item.id, quality = item.quality, count = item.count or 1,
+    vendor = item.vendor, age = 0, flash = 0, life = Feed.LIFE }
+  return add(self, t)
+end
+
+-- Looted money (copper): one Toast, Merged into while it shows.
+function Methods:Money(copper)
+  local t = find(self, "money", "money")
+  if t then
+    t.copper = t.copper + copper
+    restart(t)
+    return t
+  end
+  return add(self, { kind = "money", key = "money", copper = copper, age = 0, flash = 0, life = Feed.LIFE })
+end
+
+-- A BoP item Left Behind in the open loot window: { slot, link, id, quality,
+-- life }. Its hint never fades and never Merges (one per slot) until the
+-- item is taken (Taken, Item) or the window closes (Closed). A sample hint
+-- (/yoink test) has no slot and a `life` in seconds: it fades by itself.
+function Methods:Hint(item)
+  local t = lastingHint(self, "slot", item.slot)
+  if t then return t end
+  return add(self, { kind = "hint", key = keyOf(item.link, item.id), slot = item.slot, link = item.link, id = item.id,
+    quality = item.quality, age = 0, flash = 0, life = item.life })
+end
+
+-- Slot `slot` of the loot window was taken: its hint fades.
+function Methods:Taken(slot)
+  finish(lastingHint(self, "slot", slot))
+end
+
+-- The loot window closed: every hint fades.
+function Methods:Closed()
+  for _, t in ipairs(self.toasts) do
+    if t.kind == "hint" then finish(t) end
+  end
+end
+
+-- Every Toast goes at once.
+function Methods:Clear()
+  self.toasts, self.hovered = {}, nil
+end
+
+-- `seconds` pass: every Toast ages, those faded out are gone.
+function Methods:Tick(seconds)
+  for i = #self.toasts, 1, -1 do
+    local t = self.toasts[i]
+    if t ~= self.hovered then t.age = t.age + seconds end
+    t.flash = math.max(0, t.flash - seconds)
+    if t.life and t.age >= t.life + Feed.FADE then table.remove(self.toasts, i) end
+  end
+end
+
+-- The vendor price of item `id` arrived (GET_ITEM_INFO_RECEIVED): the Toasts
+-- of that item without one get it. Whether any changed.
+function Methods:Price(id, vendor)
+  if type(vendor) ~= "number" then return false end
+  local changed = false
+  for _, t in ipairs(self.toasts) do
+    if t.kind == "item" and t.id == id and t.vendor == nil then t.vendor, changed = vendor, true end
+  end
+  return changed
+end
+
+-- How strong Toast t shows now: 1, fading towards 0 in its last FADE seconds.
+function Methods:Alpha(t)
+  if not t.life or t.age <= t.life then return 1 end
+  return math.max(0, 1 - (t.age - t.life) / Feed.FADE)
+end
+
+-- The mouse is over Toast t (nil: over none). A hovered Toast does not age;
+-- a fading one shows at full strength again.
+function Methods:Hover(t)
+  self.hovered = t
+  if t and t.life and t.age > t.life then t.age = t.life end
+end
+
+function Methods:Toasts() return self.toasts end

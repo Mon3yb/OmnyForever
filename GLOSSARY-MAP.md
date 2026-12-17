@@ -11,7 +11,7 @@
 - [DustBuster](./OmnyForever_DustBuster/GLOSSARY.md): tells for each Disenchantable Item whether disenchanting, the vendor or the auction house earns most (the Verdict), and keeps the Gain of every Disenchant
 - [LockedOut](./OmnyForever_LockedOut/GLOSSARY.md): counts a character's Entries against the hourly Limit of 5 new instances
 - [SnackBar](./OmnyForever_SnackBar/GLOSSARY.md): shows the player's chosen consumables (Snacks) on the Bar with their counts in the bags and the time left of their Buffs, in the One Bar or the Stacked Layout
-- [InstaYoink](./OmnyForever_InstaYoink/GLOSSARY.md): empties a loot window the moment it opens (a Yoink), leaving some slots Left Behind; later the Feed of Toasts shows what was looted
+- [InstaYoink](./OmnyForever_InstaYoink/GLOSSARY.md): empties a loot window the moment it opens (a Yoink), leaving some slots Left Behind; the Feed of Toasts shows what was looted, with a BoP hint for what stayed
 - [GoldDigger](./OmnyForever_GoldDigger/GLOSSARY.md): measures the Haul and Rate of a farming Session and keeps the Ledger of the account's gold
 
 ## Relationships

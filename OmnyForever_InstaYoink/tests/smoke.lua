@@ -5,8 +5,12 @@
 -- quest item, an unknown bind type, master loot, full bags, a slot that lags
 -- and one that never goes, a locked slot, an empty window that stays open,
 -- the LootFrame already on screen, and a client whose loot API is missing or
--- errors. In every case the window must not stay hidden. Then the Module
--- Tab (Fast Loot, BoP), /yoink, /iy and /yoink debug.
+-- errors. In every case the window must not stay hidden. Then the Feed:
+-- chat messages in, Toasts out (vendor price, Merge, money, minimum quality,
+-- a price filled in later, hover), the BoP hint from taken to closed,
+-- dragging and resetting its place, /yoink test, a client without the item
+-- and tooltip API. Then the Module Tab (Fast Loot, BoP, the Feed), /yoink,
+-- /iy and /yoink debug.
 -- Run from the Module folder: luajit tests/smoke.lua
 local chat = {}
 local function say(line) chat[#chat + 1] = line end
@@ -19,7 +23,8 @@ end
 _G.SlashCmdList = {}
 
 local KNOWN_EVENTS = {}
-for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE" }) do
+for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
+  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -71,6 +76,13 @@ function Widget:GetParent() return self.parent end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
 function Widget:SetPoint(...) self.point = { ... } end
+function Widget:ClearAllPoints() self.point = nil end
+function Widget:GetPoint()
+  local p = self.point or {}
+  if type(p[2]) == "table" then return p[1], p[2], p[3], p[4], p[5] end
+  return p[1], nil, p[1], p[2], p[3]
+end
+function Widget:SetAlpha(a) self.alpha = a end
 function Widget:CreateTexture() return newWidget("Texture", self) end
 function Widget:CreateFontString() return newWidget("FontString", self) end
 _G.UIParent = newWidget("Frame")
@@ -81,7 +93,9 @@ _G.CreateFrame = function(kind, name, parent)
   return w
 end
 _G.UISpecialFrames, _G.tinsert = {}, table.insert
-_G.GameTooltip = { SetOwner = function() end, AddLine = function() end, Show = function() end, Hide = function() end }
+local tooltipLink
+_G.GameTooltip = { SetOwner = function() end, AddLine = function() end, Show = function() end,
+  Hide = function() tooltipLink = nil end, SetHyperlink = function(_, l) tooltipLink = l end }
 _G.C_Timer = { After = function() end }
 _G.C_AddOns = {
   GetNumAddOns = function() return 0 end, GetAddOnInfo = function() end,
@@ -118,19 +132,20 @@ _G.GetLootMethod = function() return method end
 _G.GetLootThreshold = function() return threshold end
 _G.ERR_INV_FULL = "Inventory is full."
 
--- Items: id -> { name, quality, bind } (bind nil: not cached yet).
+-- Items: id -> { name, quality, bind, vendor price } (bind nil: not cached yet).
 local ITEMS = {
-  [2589] = { "Linen Cloth", 1, 0 }, [6948] = { "Hearthstone", 1, 1 }, [12345] = { "Blade of Doom", 3, 1 },
-  [4306] = { "Silk Cloth", 1, 0 }, [5000] = { "Quest Head", 1, 4 }, [7000] = { "Shiny Ring", 3, 2 },
-  [8000] = { "Uncached Thing", 2, nil },
+  [2589] = { "Linen Cloth", 1, 0, 13 }, [6948] = { "Hearthstone", 1, 1, 0 }, [12345] = { "Blade of Doom", 3, 1, 2500 },
+  [4306] = { "Silk Cloth", 1, 0, 150 }, [5000] = { "Quest Head", 1, 4, 0 }, [7000] = { "Shiny Ring", 3, 2, 800 },
+  [8000] = { "Uncached Thing", 2, nil, 100 }, [3300] = { "Rabbit's Foot", 0, 0, 5 },
 }
 local function link(id) return "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[" .. ITEMS[id][1] .. "]|h|r" end
 _G.GetItemInfo = function(l)
   local id = tonumber(tostring(l):match("item:(%d+)"))
   local it = id and ITEMS[id]
   if not it or it[3] == nil then return nil end
-  return it[1], l, it[2], 60, 0, "", "", 20, "", 0, 100, 0, 0, it[3]
+  return it[1], l, it[2], 60, 0, "", "", 20, "", 0, it[4], 0, 0, it[3]
 end
+_G.C_Item = { GetItemIconByID = function(id) return "icon" .. id end }
 
 -- The open loot window: its slots ({ id } an item, { money = copper }, nil emptied).
 local loot, lootOpen, looted = {}, false, {}
@@ -166,6 +181,7 @@ _G.LootSlot = function(i)
     return
   end
   s.gone = true
+  fireEvent("LOOT_SLOT_CLEARED", i)
   for _, other in ipairs(loot) do if not other.gone then return end end
   closeLoot() -- the last slot taken: the game closes the window
 end
@@ -227,11 +243,41 @@ local function button(label)
   end
 end
 local function click(b) b.scripts.OnClick(b) end
+-- A shown FontString whose text holds `text` (plain).
+local function shownText(text)
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find(text, 1, true) then return w end
+  end
+end
+local function shownCount(text)
+  local n = 0
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find(text, 1, true) then n = n + 1 end
+  end
+  return n
+end
+-- The Toast (its row, a Button) that shows `text`.
+local function toastOf(text)
+  local fs = shownText(text)
+  local w = fs and fs.parent
+  while w and w.kind ~= "Button" do w = w.parent end
+  return w
+end
+_G.LOOT_ITEM_SELF, _G.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %s.", "You receive loot: %sx%d."
+_G.LOOT_ITEM_PUSHED_SELF, _G.LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %s.", "You receive item: %sx%d."
+_G.YOU_LOOT_MONEY, _G.LOOT_MONEY_SPLIT = "You loot %s", "Your share of the loot is %s."
+_G.GOLD_AMOUNT, _G.SILVER_AMOUNT, _G.COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
+local function lootMsg(id, count)
+  if count and count > 1 then fireEvent("CHAT_MSG_LOOT", "You receive loot: " .. link(id) .. "x" .. count .. ".")
+  else fireEvent("CHAT_MSG_LOOT", "You receive loot: " .. link(id) .. ".") end
+end
+local function moneyMsg(text) fireEvent("CHAT_MSG_MONEY", text) end
+local NONE = "\226\128\147"
 
 io.write("InstaYoink smoke\n")
 
 loadAddOn("../OmnyForever/", "OmnyForever")
-loadAddOn("", "OmnyForever_InstaYoink")
+local ns = loadAddOn("", "OmnyForever_InstaYoink")
 fireEvent("PLAYER_LOGIN")
 
 local registered = OmnyForever.Modules()
@@ -385,6 +431,150 @@ open({ { id = 2589 } })
 check(not lootOpen, "without Blizzard's LootFrame it still Yoinks")
 _G.LootFrame = LootFrame
 
+-- The Feed ---------------------------------------------------------------------------------
+
+wait(8) -- Toasts of the windows above are gone
+inGroup = false
+chat = {}
+check(not shownText("Linen Cloth"), "no Toast without a loot message")
+lootMsg(2589, 2)
+check(shownText("Linen Cloth|cff8a94a1 x2|r") and shownText("V 26c"), "a looted stack: a Toast with its name, count and vendor price")
+local feedFrame = _G.InstaYoinkFeed
+check(feedFrame and feedFrame.point and feedFrame.point[1] == "BOTTOMRIGHT", "the Feed sits bottom right by default")
+wait(4)
+lootMsg(2589, 3)
+check(shownText("Linen Cloth|cff8a94a1 x5|r") and shownText("V 65c") and shownCount("Linen Cloth") == 1,
+  "the same item again Merges: x5, the price of the stack")
+wait(4)
+check(shownText("Linen Cloth|cff8a94a1 x5|r"), "the Merge started its time over")
+fireEvent("CHAT_MSG_LOOT", "Bonk receives loot: " .. link(4306) .. ".")
+fireEvent("CHAT_MSG_LOOT", "You receive item: " .. link(4306) .. "x2.")
+check(not shownText("Silk Cloth"), "another player's loot and a pushed item are not in the Feed")
+moneyMsg("You loot 5 Silver, 23 Copper")
+check(shownText("5|cffc7c7cfs|r 23|cffeda55fc|r"), "looted money: a Toast in coin colours")
+moneyMsg("Your share of the loot is 1 Silver.")
+check(shownText("6|cffc7c7cfs|r 23|cffeda55fc|r") and shownCount("|cffc7c7cfs|r") == 1, "the share Merges into it")
+wait(7)
+check(not shownText("Linen Cloth") and not shownText("|cffc7c7cfs|r"), "after 6 s and the fade the Toasts are gone")
+
+-- Hover.
+lootMsg(4306)
+local silk = toastOf("Silk Cloth")
+silk.scripts.OnEnter(silk)
+check(tooltipLink == link(4306), "hovering a Toast shows the item's tooltip")
+wait(10)
+check(shownText("Silk Cloth"), "... and holds it")
+silk.scripts.OnLeave(silk)
+check(tooltipLink == nil, "leaving hides the tooltip")
+wait(7)
+check(not shownText("Silk Cloth"), "... and lets it go")
+
+-- A price the client does not know yet.
+lootMsg(8000)
+check(shownText("Uncached Thing") and shownText("V " .. NONE), "a vendor price not known yet is a dash")
+ITEMS[8000][3] = 2
+fireEvent("GET_ITEM_INFO_RECEIVED", 8000, true)
+check(shownText("V 1s") and not shownText("V " .. NONE), "it is filled in when the client knows the item")
+ITEMS[8000][3] = nil
+wait(7)
+
+-- The settings: minimum quality, money.
+InstaYoinkDB.minQuality = 1
+lootMsg(3300)
+lootMsg(2589)
+check(not shownText("Rabbit's Foot") and shownText("Linen Cloth"), "below the minimum quality: no Toast")
+InstaYoinkDB.money = false
+moneyMsg("You loot 7 Copper")
+check(not shownText("|cffeda55fc|r"), "money off: no money Toast")
+InstaYoinkDB.minQuality, InstaYoinkDB.money = 0, true
+wait(7)
+
+-- The BoP hint.
+inGroup, InstaYoinkDB.bop = true, "group"
+open({ { id = 12345 }, { id = 2589 } })
+check(shownText("BoP still here: ") and shownText("Blade of Doom"), "a BoP Left Behind: the hint Toast")
+wait(10)
+check(shownCount("BoP still here: ") == 1, "it does not fade, and the re-checks add no second one")
+local hint = toastOf("BoP still here: ")
+hint.scripts.OnEnter(hint)
+check(tooltipLink == link(12345), "hovering the hint shows the item")
+hint.scripts.OnLeave(hint)
+_G.LootSlot(1) -- the player takes it from the loot window
+check(not lootOpen, "the window closes when the BoP is taken")
+lootMsg(12345)
+wait(0.6)
+check(not shownText("BoP still here: ") and shownText("Blade of Doom") and shownText("V 25s"),
+  "taken: the hint is gone, the item has its own Toast")
+open({ { id = 12345 }, { id = 12345 } })
+check(shownCount("BoP still here: ") == 2, "two BoP items: two hints, never Merged")
+_G.LootSlot(2)
+wait(0.6)
+check(lootOpen and shownCount("BoP still here: ") == 1, "one of them taken: its hint goes, the other stays")
+LootFrame:Hide()
+wait(0.6)
+check(not shownText("BoP still here: "), "the loot window closed: the hints are gone")
+open({ { id = 12345 } })
+wait(2)
+lootOpen = false -- the client drops the window without LOOT_CLOSED
+LootFrame.shown = false
+open({ { id = 6948 } })
+wait(0.6)
+check(shownCount("BoP still here: ") == 1 and shownText("Hearthstone"), "a lost LOOT_CLOSED: the next window's hint replaces the old one")
+LootFrame:Hide()
+wait(0.6)
+inGroup = false
+wait(7)
+
+-- The Feed off.
+InstaYoinkDB.feed = false
+lootMsg(2589)
+inGroup = true
+open({ { id = 12345 } })
+check(not shownText("Linen Cloth") and not shownText("BoP still here: "), "the Feed off: no Toasts, no hint")
+LootFrame:Hide()
+inGroup = false
+InstaYoinkDB.feed = true
+
+-- /yoink test.
+SlashCmdList.INSTAYOINK("test")
+check(shownText("Linen Cloth") and shownText("BoP still here: ") and shownText("|cffffd100g|r"),
+  "/yoink test shows sample Toasts: items, money and a BoP hint")
+wait(15)
+check(not shownText("BoP still here: "), "the sample hint goes by itself")
+
+-- Unlock, drag, Reset position.
+ns.App.SetUnlocked(true)
+local mover = _G.InstaYoinkFeedMover
+check(mover and mover:IsVisible(), "Unlock shows the mover")
+mover.scripts.OnDragStart(mover)
+feedFrame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -300, 400)
+mover.scripts.OnDragStop(mover)
+check(InstaYoinkDB.position and InstaYoinkDB.position.x == -300 and InstaYoinkDB.position.y == 400, "the dragged place is saved")
+ns.App.SetUnlocked(false)
+check(not mover:IsVisible(), "Lock hides the mover")
+ns.App.ResetPosition()
+check(InstaYoinkDB.position == nil and feedFrame.point[4] ~= -300, "Reset position: back to bottom right")
+
+-- A client without the item and tooltip API.
+local realInfo2, realItem2, realTooltip = _G.GetItemInfo, _G.C_Item, _G.GameTooltip
+_G.GetItemInfo, _G.C_Item, _G.GameTooltip = nil, nil, nil
+_G.LOOT_ITEM_SELF, _G.LOOT_ITEM_SELF_MULTIPLE, _G.YOU_LOOT_MONEY = nil, nil, nil
+chat = {}
+lootMsg(4306, 2)
+moneyMsg("You loot 3 Copper")
+local t2 = toastOf("Silk Cloth|cff8a94a1 x2|r")
+check(t2 and shownText("V " .. NONE), "without GetItemInfo and the client's texts: a Toast all the same, its price a dash")
+t2.scripts.OnEnter(t2)
+t2.scripts.OnLeave(t2)
+fireEvent("GET_ITEM_INFO_RECEIVED", 4306, true)
+fireEvent("CHAT_MSG_LOOT", nil)
+fireEvent("CHAT_MSG_MONEY", 42)
+fireEvent("LOOT_SLOT_CLEARED", "x")
+check(not chatHas("went wrong"), "missing APIs and odd messages never error")
+_G.GetItemInfo, _G.C_Item, _G.GameTooltip = realInfo2, realItem2, realTooltip
+_G.LOOT_ITEM_SELF, _G.LOOT_ITEM_SELF_MULTIPLE, _G.YOU_LOOT_MONEY = "You receive loot: %s.", "You receive loot: %sx%d.", "You loot %s"
+wait(7)
+
 -- The Module Tab ---------------------------------------------------------------------------
 
 SlashCmdList.INSTAYOINK("")
@@ -403,6 +593,34 @@ click(button("Always"))
 check(InstaYoinkDB.bop == "always", "the BoP choice 'Always' is saved")
 click(button("In a group"))
 check(InstaYoinkDB.bop == "group", "the BoP choice 'In a group' is saved")
+local function switchOf(label)
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w.label and w.label.text == label and w:IsVisible() and w.SetOn then return w end
+  end
+end
+local feedSwitch, moneySwitch = switchOf("Feed"), switchOf("Show money")
+check(feedSwitch and feedSwitch.on and moneySwitch and moneySwitch.on, "the Feed and Show money switches are on")
+click(feedSwitch)
+check(InstaYoinkDB.feed == false, "the switch turns the Feed off")
+click(feedSwitch)
+click(moneySwitch)
+check(InstaYoinkDB.feed == true and InstaYoinkDB.money == false, "... on again; Show money off")
+click(moneySwitch)
+click(button("Rare"))
+check(InstaYoinkDB.minQuality == 3 and button("Rare").mark.shown and not button("Poor").mark.shown,
+  "the minimum quality 'Rare' is saved and marked")
+click(button("Poor"))
+check(InstaYoinkDB.minQuality == 0, "... back to Poor (everything)")
+click(button("Unlock"))
+check(_G.InstaYoinkFeedMover:IsVisible() and button("Lock"), "Unlock shows the mover, the button now says Lock")
+click(button("Lock"))
+check(not _G.InstaYoinkFeedMover:IsVisible() and button("Unlock"), "Lock hides it")
+InstaYoinkDB.position = { point = "CENTER", relPoint = "CENTER", x = 1, y = 2 }
+click(button("Reset position"))
+check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "Reset position")
+click(button("Test"))
+check(shownText("BoP still here: ") and shownText("Rabbit's Foot"), "the Test button shows sample Toasts")
+wait(15)
 OmnyForeverHub:Hide()
 SlashCmdList.INSTAYOINK("")
 check(OmnyForeverHub:IsShown(), "/iy is the same command")
@@ -416,6 +634,7 @@ chat = {}
 SlashCmdList.INSTAYOINK("debug")
 check(chatHas("auto-loot (autoLootDefault) = true, modifier = SHIFT (Shift)"), "/yoink debug: the auto-loot setting and its key")
 check(chatHas("Fast Loot = true, BoP = group") and chatHas("in a group = true"), "/yoink debug: the settings and the group")
+check(chatHas("Feed = true, minimum quality = 0, money = true") and chatHas("place = default"), "/yoink debug: the Feed")
 check(chatHas("Auctionator: detected, DustBuster: not loaded"), "/yoink debug: the other AddOns")
 check(chatHas("events the client does not know = none"), "/yoink debug: the events")
 check(chatHas("last window: LOOT_READY") and chatHas("-> Yoinked"), "/yoink debug: the last window")
@@ -423,6 +642,6 @@ check(chatHas("slot 1: item |cffffffff|Hitem:12345") and chatHas("-> BoP"), "/yo
 LootFrame:Hide()
 chat = {}
 SlashCmdList.INSTAYOINK("help")
-check(chatHas("/yoink debug"), "an unknown command lists the commands")
+check(chatHas("/yoink debug") and chatHas("/yoink test"), "an unknown command lists the commands")
 
 io.write("\nsmoke passed\n")

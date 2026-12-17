@@ -1,6 +1,6 @@
 # InstaYoink
 
-A **Module** of Omny Forever that empties a loot window the moment it opens, leaves on purpose what the player should decide on, and (from slice 2) shows what was looted and what it is worth.
+A **Module** of Omny Forever that empties a loot window the moment it opens, leaves on purpose what the player should decide on, and shows what was looted and what it is worth.
 
 ## Language
 
@@ -12,14 +12,18 @@ _Avoid_: Auto-loot (that is the game's setting), fast loot (the switch), sweep, 
 A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off / In a group / Always; an item whose bind type the game has not loaded yet counts as BoP; quest items never), an item master loot hands out (at or above the threshold), an item once the bags are full, or a slot still there after its tries (a leftover). As soon as anything is Left Behind the loot window shows with it, so nothing is swallowed.
 _Avoid_: Skipped, ignored, filtered, kept
 
-**Feed** (slice 2):
-The stack of **Toasts** at the bottom right that shows what the player looted, newest on top, at most 6.
+**Feed**:
+The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6. Only the player's own loot from the chat messages "You receive loot" (also roll wins) and their money (also their share); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
-**Toast** (slice 2):
-One line of the **Feed**: a looted item with its icon, name in its quality colour, count, vendor and auction price of the stack and DustBuster's Verdict, or looted money; it fades after a few seconds. The BoP hint Toast names a BoP item still lying in the loot window; it stays until the window closes or the item is taken.
+**Toast**:
+One entry of the **Feed**: a looted item with its icon, name in its quality colour, count and the vendor price of the stack (from slice 3 also its auction price and DustBuster's Verdict), or looted money in coin colours; it shows 6 s, then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
 _Avoid_: Popup, notification, alert (LootBoss's Alert is something else)
 
-**Merge** (slice 2):
+**BoP hint**:
+The **Toast** with a dashed border that names a BoP item **Left Behind** in the open loot window ("BoP still here: [item]"), one per slot, whatever the minimum quality. It never fades and never **Merges**; it goes when the item is taken or the loot window closes.
+_Avoid_: Reminder (LootBoss's), warning
+
+**Merge**:
 The same item (or money) looted again while its **Toast** is shown counts up on that Toast instead of a new one; its time starts over. The BoP hint never merges.
 _Avoid_: Stack (the item stack in the bags), combine, group

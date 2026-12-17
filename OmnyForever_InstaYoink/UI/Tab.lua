@@ -1,7 +1,8 @@
 -- InstaYoink: its Module Tab in the Omny Forever Hub. Fast Loot (Yoink at
 -- all) with what the auto-loot setting and its modifier do, the BoP setting
--- (Off / In a group / Always), and the status: the auto-loot setting,
--- Auctionator and DustBuster.
+-- (Off / In a group / Always), the Feed (on, money, minimum quality, Unlock,
+-- Reset position, Test), and the status: the auto-loot setting, Auctionator
+-- and DustBuster.
 local _, ns = ...
 
 local Style = ns.Style
@@ -20,7 +21,13 @@ local BOP_CHOICES = {
   { mode = "always", label = "Always", width = 70, note = "BoP items always stay in the loot window." },
 }
 
+local QUALITY_CHOICES = {
+  { q = 0, label = "Poor", width = 50 }, { q = 1, label = "Common", width = 64 },
+  { q = 2, label = "Uncommon", width = 76 }, { q = 3, label = "Rare", width = 50 }, { q = 4, label = "Epic", width = 50 },
+}
+
 local page, fastLoot, fastHint, bopButtons, autoLine, auctionatorLine, dustLine
+local feedSwitch, moneySwitch, qualityButtons, unlockButton
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -61,6 +68,17 @@ function Tab.Refresh()
       b.label:SetTextColor(color[1], color[2], color[3])
     end
   end
+  if settings then
+    feedSwitch:SetOn(settings:Feed())
+    moneySwitch:SetOn(settings:ShowMoney())
+    for _, b in ipairs(qualityButtons) do
+      local on = settings:MinQuality() == b.q
+      local color = on and Style.QUALITY[b.q] or C.dim
+      b.label:SetTextColor(color[1], color[2], color[3])
+      b.mark:SetShown(on)
+    end
+  end
+  unlockButton.label:SetText(ns.App.Unlocked() and "Lock" or "Unlock")
   fastHint:SetText("Hold " .. modifier .. " while looting to flip it: the game's auto-loot setting and its key decide, "
     .. "InstaYoink never fights them.")
   autoLine:SetText(ns.Text.AutoLoot(ns.Game.AutoLootDefault(), modifier))
@@ -101,12 +119,50 @@ function Tab.Build(p)
   local bopNote = line(212)
   bopNote:SetText("An item whose bind type the game has not loaded yet counts as BoP. Quest items are always looted.")
 
-  heading("STATUS", 250)
-  autoLine = line(268, C.text)
-  auctionatorLine = line(290)
-  dustLine = line(308)
-  local later = line(334, C.faint, "GameFontDisableSmall")
-  later:SetText("Coming next: the Feed of what you loot, with vendor and auction prices and DustBuster's Verdict.")
+  heading("FEED", 250)
+  feedSwitch = Style.Switch(page, "Feed", function(on) ns.App.SetFeed(on) end)
+  feedSwitch:SetPoint("TOPLEFT", PAD + 4, -268)
+  tooltip(feedSwitch, "Feed", "Shows each item you loot as a Toast at the bottom right, with the vendor price of the "
+    .. "stack. The same item again counts up on its Toast. A BoP item left in the loot window gets a hint.")
+  moneySwitch = Style.Switch(page, "Show money", function(on) ns.App.SetShowMoney(on) end)
+  moneySwitch:SetPoint("TOPLEFT", PAD + 4 + 220, -268)
+  tooltip(moneySwitch, "Show money", "Looted money (also your share in a group) as a Toast in the Feed.")
+  local from = line(298, C.dim)
+  from:SetWidth(60)
+  from:SetText("From")
+  qualityButtons = {}
+  x = PAD + 4 + 44
+  for _, choice in ipairs(QUALITY_CHOICES) do
+    local b = Style.Button(page, choice.label, choice.width, 20, function() ns.App.SetMinQuality(choice.q) end)
+    b:SetPoint("TOPLEFT", x, -294)
+    b.q = choice.q
+    b.mark = Style.Rect(b, C.accent, "OVERLAY")
+    b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+    b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.mark:SetHeight(2)
+    tooltip(b, "From " .. choice.label, "Items below this quality get no Toast. A BoP hint always shows.")
+    qualityButtons[#qualityButtons + 1] = b
+    x = x + choice.width + 4
+  end
+  unlockButton = Style.Button(page, "Unlock", 70, 20, function() ns.App.SetUnlocked(not ns.App.Unlocked()) end)
+  unlockButton:SetPoint("TOPLEFT", PAD + 4, -324)
+  tooltip(unlockButton, "Unlock / Lock", "Unlock to drag the Feed where you want it; Lock when it is in place.")
+  local reset = Style.Button(page, "Reset position", 100, 20, function() ns.App.ResetPosition() end)
+  reset:SetPoint("TOPLEFT", PAD + 4 + 74, -324)
+  tooltip(reset, "Reset position", "Puts the Feed back at the bottom right, above the bags.")
+  local test = Style.Button(page, "Test", 60, 20, function() ns.App.Test() end)
+  test:SetPoint("TOPLEFT", PAD + 4 + 178, -324)
+  tooltip(test, "Test", "Shows sample Toasts: items, money and a BoP hint (also /yoink test).")
+  local feedNote = line(352)
+  feedNote:SetText("Hover a Toast to see the item and keep it. Toasts fade after 6 seconds; a BoP hint stays until "
+    .. "you take the item or close the loot window.")
+
+  heading("STATUS", 384)
+  autoLine = line(402, C.text)
+  auctionatorLine = line(424)
+  dustLine = line(442)
+  local later = line(466, C.faint, "GameFontDisableSmall")
+  later:SetText("Coming next: the auction price and DustBuster's Verdict on each Toast.")
 
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
 end

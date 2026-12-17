@@ -9,10 +9,40 @@ ns.Game = Game
 -- The events InstaYoink listens to (Watch registers those the client knows).
 -- LOOT_READY starts a Yoink; LOOT_OPENED does when the client has no
 -- LOOT_READY or sends it late (whichever comes first, once per window).
-Game.EVENTS = { "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE" }
+-- The Feed: CHAT_MSG_LOOT and CHAT_MSG_MONEY carry the player's looted items
+-- and money, LOOT_SLOT_CLEARED says a slot of the open window was taken (a
+-- BoP hint goes), GET_ITEM_INFO_RECEIVED that the client now knows an item
+-- (its vendor price is filled in).
+Game.EVENTS = { "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
+  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED" }
 -- The client's texts for full bags (UI_ERROR_MESSAGE), by their global names.
 local BAG_TEXTS = { "ERR_INV_FULL", "ERR_BAG_FULL", "ERR_ITEM_MAX_COUNT" }
 local MASTER_LOOT = "master"
+
+-- The client's texts the Feed reads chat messages with (Core/LootText.lua,
+-- Core/MoneyText.lua, after GoldDigger): the global's name and what it says
+-- on an English client, used when the client does not have the global. Only
+-- "loot" shows in the Feed: "pushed" (a quest reward, a bought item) and
+-- "created" (crafted) are read only so they are told apart.
+local ITEM_TEXTS = {
+  { "loot", "LOOT_ITEM_SELF", "You receive loot: %s." },
+  { "loot", "LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d." },
+  { "pushed", "LOOT_ITEM_PUSHED_SELF", "You receive item: %s." },
+  { "pushed", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d." },
+  { "created", "LOOT_ITEM_CREATED_SELF", "You create: %s." },
+  { "created", "LOOT_ITEM_CREATED_SELF_MULTIPLE", "You create: %sx%d." },
+}
+local OWN_MONEY_TEXTS = {
+  { "YOU_LOOT_MONEY", "You loot %s" },
+  { "LOOT_MONEY_SPLIT", "Your share of the loot is %s." },
+  { "YOU_LOOT_MONEY_GUILD", "You loot %s (%s deposited to guild bank)" },
+  { "LOOT_MONEY_SPLIT_GUILD", "Your share of the loot is %s. (%s deposited to guild bank)" },
+}
+local COIN_TEXTS = {
+  gold = { "GOLD_AMOUNT", "%d Gold" }, silver = { "SILVER_AMOUNT", "%d Silver" },
+  copper = { "COPPER_AMOUNT", "%d Copper" },
+}
+local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- Looks up a global path such as "C_CVar.GetCVarBool": the function or nil.
 local function lookup(path)
@@ -219,4 +249,70 @@ function Game.Watch(frame)
     if pcall(frame.RegisterEvent, frame, event) then registered[event] = true end
   end
   return registered
+end
+
+-- The Feed ------------------------------------------------------------------------------
+
+-- A client text: the global `name` when it is readable text, else `english`.
+local function clientText(name, english)
+  local v = plain(_G[name], "string")
+  if v and v ~= "" then return v end
+  return english
+end
+
+-- What a CHAT_MSG_LOOT message says of an item the player looted: { link,
+-- id, count }; nil for anything else (another player's loot, a pushed or
+-- created item, a secret message).
+function Game.LootedItem(message)
+  local m = plain(message, "string")
+  if not m then return nil end
+  local formats = {}
+  for i, t in ipairs(ITEM_TEXTS) do formats[i] = { kind = t[1], text = clientText(t[2], t[3]) } end
+  local read = ns.LootText.Read(m, formats)
+  if read and read.kind == "loot" then return read end
+end
+
+-- The copper of the player's own looted money (or share) in a CHAT_MSG_MONEY
+-- message; nil for anything else.
+function Game.LootedMoney(message)
+  local m = plain(message, "string")
+  if not m then return nil end
+  local texts = { own = {} }
+  for i, t in ipairs(OWN_MONEY_TEXTS) do texts.own[i] = clientText(t[1], t[2]) end
+  for coin, t in pairs(COIN_TEXTS) do texts[coin] = clientText(t[1], t[2]) end
+  return (ns.MoneyText.Copper(m, texts))
+end
+
+-- What the client knows of an item (link or ID): its quality and vendor
+-- price for one (sellPrice, copper); each nil when not known yet (asking
+-- makes the client load it: GET_ITEM_INFO_RECEIVED).
+function Game.ItemInfo(item)
+  local ok, name, _, quality, _, _, _, _, _, _, _, vendor = call({ "C_Item.GetItemInfo", "GetItemInfo" }, item)
+  if not ok or not plain(name, "string") then return nil, nil end
+  return plain(quality, "number"), plain(vendor, "number")
+end
+
+-- The icon of item `id` (the client knows it before the item is loaded); a
+-- question mark when it gives none.
+function Game.ItemIcon(id)
+  if type(id) == "number" then
+    local ok, icon = call({ "C_Item.GetItemIconByID", "GetItemIcon" }, id)
+    if ok and icon ~= nil and not Game.IsSecret(icon) then return icon end
+  end
+  return QUESTION_MARK
+end
+
+-- Shows the game's tooltip of the item `link` at `owner`; nothing when the
+-- client cannot.
+function Game.ShowItemTooltip(owner, link)
+  if type(link) ~= "string" or type(GameTooltip) ~= "table" then return end
+  pcall(function()
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:SetHyperlink(link)
+    GameTooltip:Show()
+  end)
+end
+
+function Game.HideTooltip()
+  if type(GameTooltip) == "table" then pcall(GameTooltip.Hide, GameTooltip) end
 end
