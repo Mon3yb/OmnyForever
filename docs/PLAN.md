@@ -140,6 +140,7 @@ A Battleground Situation, a bigger Hub (840×560) for every Module, and Situatio
   5. **Missing**: mount, put your Trinket 1 into the bank, dismount → one chat line "(Baseline of Trinket 1) is not in your bags", the Carrot stays; take it out of the bank → it comes back by itself.
   6. **Two-handed**: on foot put a two-handed weapon on by hand, later a one-handed one → your Off Hand comes back.
   7. **Fishing**: pole into the Main Hand → fishing gear; pole into the bags → weapon and shield come back.
+  8. **The view**: `/carrot`, click "Baseline" below the list → one card per slot, the count ("5/7") on the row; mount with the tab open → Trinket 1 says "Comes back when Mounted ends"; text fits in the cards (caption, name, state), the list still scrolls; a Situation row brings the Situation back.
 
 # DustBuster (grilled 2026-12-10)
 

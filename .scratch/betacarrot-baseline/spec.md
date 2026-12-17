@@ -1,6 +1,6 @@
 # BetaCarrot – Baseline
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
