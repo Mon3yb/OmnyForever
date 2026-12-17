@@ -7,8 +7,8 @@
 -- place in the priority, Pin, Conditions: a view with the Building Blocks,
 -- each Ignore / Is / Is not with its values) and whether it shows now.
 -- Below: its Snacks in their order on the Bar, each with its count and Buff,
--- move up / down, Forget (the Learned Buff) and Remove. The Layout and
--- direction on the left belong to the Setup shown; the rest to all.
+-- move up / down, Forget (the Learned Buff) and Remove. The settings on the
+-- left are the same for every Setup.
 -- Right, bottom: consumables to add with a click: those in the bags, or the
 -- Common ones (well-known consumables and the other characters' Snacks, no
 -- need to own one); a box takes any item by ID or name; an item
@@ -82,7 +82,7 @@ local function choice(y, label, key, options)
   local list = {}
   local x = 110
   for _, o in ipairs(options) do
-    local b = Style.Button(host(), o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value, Tab.Selected()) end)
+    local b = Style.Button(host(), o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value) end)
     b:SetPoint("TOPLEFT", x, -y)
     if o.note then tooltip(b, o.label, o.note) end
     x = x + (o.width or 80) + 4
@@ -140,7 +140,7 @@ local function createSettings()
   heading("THE BAR", PAD + 4, PAD)
   local own = Style.Text(column, "GameFontDisableSmall", C.faint)
   own:SetPoint("TOPLEFT", PAD + 90, -PAD)
-  own:SetText("Layout and direction: per Setup")
+  own:SetText("The same for every Setup")
   choice(40, "Layout", "layout", {
     { label = "One Bar", value = "one", note = "Each icon shows its count and the time left of its Buff." },
     { label = "Stacked", value = "stacked",
@@ -485,7 +485,7 @@ local function createSetup()
   button("new", "New", 42, function()
     local i = ns.App.NewSetup(Tab.Selected())
     if i then select(i) end
-  end, "New Setup", "Starts with this Setup's Snacks and Layout, on top of the priority. Give it Conditions to make"
+  end, "New Setup", "Starts with this Setup's Snacks, on top of the priority. Give it Conditions to make"
     .. " it show.")
   button("rename", "Rename", 54, function()
     renameBox:SetText(setups()[Tab.Selected()].name)
@@ -749,7 +749,7 @@ end
 -- is shown (the page's OnShow catches up on changes made meanwhile).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
-  local settings = ns.App.Settings(Tab.Selected())
+  local settings = ns.App.Settings()
   for _, refresh in ipairs(controls) do refresh(settings) end
   showSetup()
   showList()

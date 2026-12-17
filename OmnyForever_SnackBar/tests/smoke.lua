@@ -414,7 +414,7 @@ check(barButton(3).count.text == "3" and barButton(3).time.text == "~1:59",
   "in combat a used Snack gets an Estimate from the full time seen before")
 SlashCmdList.SNACKBAR("stacked")
 wait(0.5)
-check(setupOf().layout == "stacked" and not barButton(1).timer:IsShown(),
+check(SnackBarDB.settings.layout == "stacked" and not barButton(1).timer:IsShown(),
   "a Layout change in combat waits (no secure frame changes)")
 check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
   "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
@@ -434,7 +434,7 @@ check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
 click(buttons("Vertical")[1])
-check(setupOf().orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
+check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
 check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar again from the tab")

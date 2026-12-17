@@ -103,8 +103,8 @@ end
 -- Setups --------------------------------------------------------------------------------
 --
 -- Each character has Setups: { name, snacks (item IDs in their order on the
--- Bar), conditions (Core/Conditions.lua), layout, orientation (nil = the
--- account's) }, in their order of priority. The last is the Default Setup
+-- Bar), conditions (Core/Conditions.lua) }, in their order of priority. The
+-- Layout and direction are the account's, the same for every Setup. The last is the Default Setup
 -- ("Default", default = true): it has no Conditions and shows when no other
 -- Setup is active. A Setup can be pinned (`pinned` = its name): it then
 -- shows whatever holds. A list from before Setups (`snacks` of the
@@ -112,7 +112,6 @@ end
 
 Snacks.MAX_SETUPS = 8
 Snacks.NAME_MAX = 24
-Snacks.SETUP_KEYS = { layout = true, orientation = true } -- settings a Setup may have its own
 
 -- The item IDs of a list, valid and each once, at most MAX.
 local function cleanList(list)
@@ -143,6 +142,7 @@ local function character(self, name, create)
       names[s.name:lower()] = true
       s.snacks = cleanList(s.snacks)
       if type(s.conditions) ~= "table" then s.conditions = {} end
+      s.layout, s.orientation = nil, nil -- older builds kept a Layout per Setup
       if s.default then
         s.conditions = {}
         default = default or s
@@ -173,8 +173,7 @@ function Store:Setups(name)
       for j, v in ipairs(type(cond.values) == "table" and cond.values or {}) do values[j] = v end
       conditions[block] = { negated = cond.negated == true, values = values }
     end
-    list[i] = { name = s.name, default = s.default == true, snacks = cleanList(s.snacks), conditions = conditions,
-      layout = s.layout, orientation = s.orientation }
+    list[i] = { name = s.name, default = s.default == true, snacks = cleanList(s.snacks), conditions = conditions }
   end
   return list
 end
@@ -247,7 +246,7 @@ local function nameTaken(c, text, except)
 end
 
 -- A new Setup on top of the priority, named "Setup 2" (the next free
--- number), with the Snacks, layout and orientation of Setup `from` and no
+-- number), with the Snacks of Setup `from` and no
 -- Conditions (so it is not active until it gets one). Returns its index (1),
 -- or nil when there are MAX_SETUPS already.
 function Store:NewSetup(name, from)
@@ -258,14 +257,13 @@ function Store:NewSetup(name, from)
   while nameTaken(c, "Setup " .. n) do n = n + 1 end
   local snacks = {}
   for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
-  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {}, layout = source.layout,
-    orientation = source.orientation })
+  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {} })
   return 1
 end
 
 -- A new Setup on top of the priority named `title` ("Fury Raid", then
--- "Fury Raid 2" when taken) holding `ids` (at most MAX, each once), with the
--- Default's Layout and no Conditions. Returns its index (1), or nil when there
+-- "Fury Raid 2" when taken) holding `ids` (at most MAX, each once), with no
+-- Conditions. Returns its index (1), or nil when there
 -- are MAX_SETUPS already.
 function Store:NewSetupWith(name, title, ids)
   local c = character(self, name, true)
@@ -285,9 +283,7 @@ function Store:NewSetupWith(name, title, ids)
       snacks[#snacks + 1] = id
     end
   end
-  local default = c.setups[#c.setups] or {}
-  table.insert(c.setups, 1, { name = final, snacks = snacks, conditions = {}, layout = default.layout,
-    orientation = default.orientation })
+  table.insert(c.setups, 1, { name = final, snacks = snacks, conditions = {} })
   return 1
 end
 
@@ -350,28 +346,6 @@ function Store:ToggleValue(name, i, block, value)
   end
   cond.values[#cond.values + 1] = value
   return true
-end
-
--- A setting of Setup i (layout, orientation); nil = the account's.
-function Store:SetSetupSetting(name, i, key, value)
-  local s = setup(self, name, i)
-  if not s or not Snacks.SETUP_KEYS[key] then return false end
-  if value ~= nil and not isChoice(key, value) then return false end
-  s[key] = value
-  return true
-end
-
--- The settings with Setup i's own layout and orientation.
-function Store:SettingsFor(name, i)
-  local settings = self:Settings()
-  local c = character(self, name, false)
-  local s = c and c.setups[i or #c.setups]
-  if s then
-    for key in pairs(Snacks.SETUP_KEYS) do
-      if s[key] ~= nil and isChoice(key, s[key]) then settings[key] = s[key] end
-    end
-  end
-  return settings
 end
 
 -- The pinned Setup's name, or nil (Setups chosen by their Conditions).

@@ -187,13 +187,14 @@ H.test("Conditions: Ignore, Is, Is not and their values; none for the Default", 
   H.eq(store:ToggleValue(ME, 1, "Place", "Booty Bay"), false)
 end)
 
-H.test("a Setup can have its own Layout and direction", function()
-  local store = Snacks.Open({})
-  store:NewSetup(ME)
-  store:Set("layout", "one")
-  H.eq(store:SetSetupSetting(ME, 1, "layout", "stacked"), true)
-  H.eq(store:SetSetupSetting(ME, 1, "size", 40), false)
-  H.eq({ store:SettingsFor(ME, 1).layout, store:SettingsFor(ME, 2).layout }, { "stacked", "one" })
+H.test("the Layout is the account's: a Layout an older build kept per Setup is dropped", function()
+  local store = Snacks.Open({ settings = { layout = "one" }, characters = { [ME] = { setups = {
+    { name = "Raid", snacks = { 1 }, conditions = {}, layout = "stacked", orientation = "vertical" },
+    { name = "Default", default = true, snacks = {}, conditions = {} } } } } })
+  store:NewSetup(ME, 1)
+  local raid = store:Setups(ME)[2]
+  H.eq({ raid.name, raid.layout, raid.orientation, store:Settings().layout }, { "Raid", nil, nil, "one" })
+  H.eq({ store.db.characters[ME].setups[2].layout, store.db.characters[ME].setups[1].layout }, { nil, nil })
 end)
 
 H.test("pinning a Setup by name follows a rename and ends with a delete", function()
