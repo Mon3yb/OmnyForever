@@ -44,6 +44,17 @@ local function showNotice(notice)
   end
 end
 
+-- While Loading, look again every second until the state is readable.
+local loadingRecheck = false
+local function recheckWhileLoading()
+  if loadingRecheck then return end
+  loadingRecheck = true
+  C_Timer.After(1, function()
+    loadingRecheck = false
+    App.Evaluate()
+  end)
+end
+
 -- Coalesces bursts of events into one evaluation.
 local scheduled = false
 function App.Schedule(delay)
@@ -67,6 +78,8 @@ function App.Evaluate()
     -- Re-check once the in-flight grace period has passed (also picks up the
     -- remaining actions after a slot exchange).
     C_Timer.After(ns.Engine.IN_FLIGHT_SECONDS + 0.2, App.Evaluate)
+  elseif snapshot.loading then
+    recheckWhileLoading()
   elseif snapshot.busy then
     App.Schedule(0.5) -- cursor busy or Equipment Slots locked: try again shortly
   end

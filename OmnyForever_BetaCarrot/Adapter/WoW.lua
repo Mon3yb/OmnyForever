@@ -193,8 +193,11 @@ end
 -- Loading: from PLAYER_LEAVING_WORLD until LOADING_SETTLE_SECONDS after
 -- PLAYER_ENTERING_WORLD the game state is not reliable (the map, the bags and
 -- the slots can read empty). Also loading: a backpack without slots, or no
--- map outside an instance.
+-- map outside an instance for up to NO_MAP_SECONDS (a place that never has
+-- a map, such as a transport, is decided without one after that).
 WoW.LOADING_SETTLE_SECONDS = 1.5
+WoW.NO_MAP_SECONDS = 5
+WoW.noMapSince = nil -- GetTime() of the first snapshot without a map
 WoW.loadingUntil = nil -- GetTime() until which it counts as loading (math.huge: in the loading screen)
 
 function WoW.LeavingWorld() WoW.loadingUntil = math.huge end
@@ -210,7 +213,12 @@ function WoW.LoadingReason(world)
   end
   if (Container.NumSlots(0) or 0) == 0 then return "no backpack" end
   local inside = world.instanceType ~= nil and world.instanceType ~= "none"
-  if not inside and world.mapID == nil then return "no map" end
+  if inside or world.mapID ~= nil then
+    WoW.noMapSince = nil
+    return nil
+  end
+  WoW.noMapSince = WoW.noMapSince or GetTime()
+  if GetTime() - WoW.noMapSince < WoW.NO_MAP_SECONDS then return "no map" end
   return nil
 end
 

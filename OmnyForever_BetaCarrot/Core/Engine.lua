@@ -202,7 +202,8 @@ end
 -- out: an item that merely sat there must not count as ours later (putting
 -- it back by hand, or with a Blizzard Equipment Set, would otherwise not be
 -- the player's change, and BetaCarrot would swap half of the set back).
-local function expectedSteps(equipped, actions)
+local function expectedSteps(snapshot, actions)
+  local equipped = snapshot.equipped
   local expected, final, now = {}, {}, copySlots(equipped)
   local function note(slot)
     expected[slot] = expected[slot] or {}
@@ -216,6 +217,10 @@ local function expectedSteps(equipped, actions)
     else
       now[action.slot] = action.itemID
       note(action.slot)
+      if action.slot == Slots.MAIN_HAND and isTwoHanded(snapshot, action.itemID) then
+        now[Slots.OFF_HAND] = nil -- the server pushes the Off Hand off
+        note(Slots.OFF_HAND)
+      end
     end
   end
   for slot in pairs(expected) do
@@ -535,8 +540,16 @@ function Engine:Evaluate(snapshot)
   if key == self.issuedKey and now - self.issuedAt < Engine.IN_FLIGHT_SECONDS then
     return result -- still in flight; repeating a slot exchange would undo it
   end
+  local expected, final = expectedSteps(snapshot, actions)
+  -- A slot of the previous issue whose item may still land stays ours: else
+  -- a late Situation item would count as put on by hand (and as Baseline).
+  if self.expectedFinal and self.issuedAt and now - self.issuedAt < Engine.IN_FLIGHT_SECONDS then
+    for slot, itemID in pairs(self.expectedFinal) do
+      if final[slot] == nil then expected[slot], final[slot] = self.expected[slot], itemID end
+    end
+  end
   self.issuedKey, self.issuedAt = key, now
-  self.expected, self.expectedFinal = expectedSteps(snapshot.equipped, actions)
+  self.expected, self.expectedFinal = expected, final
   self:rememberBefore(snapshot, actions)
   result.actions = actions
   return result

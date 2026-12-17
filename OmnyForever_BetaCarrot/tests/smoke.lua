@@ -725,6 +725,11 @@ chat = {}
 SlashCmdList.BETACARROT("debug")
 local dump = table.concat(chat, "\n")
 check(dump:find("Loading = no map", 1, true), "/carrot debug shows why it counts as loading")
+clock = clock + ns.WoW.NO_MAP_SECONDS + 1
+chat = {}
+SlashCmdList.BETACARROT("debug")
+check(table.concat(chat, "\n"):find("Loading = no", 1, true) and not table.concat(chat, "\n"):find("no map", 1, true),
+  "a place that never has a map is decided without one after a few seconds")
 check(dump:find("Baseline: Trinket 1 = Item" .. SET_TRINKET, 1, true), "/carrot debug lists the Baseline")
 _G.C_Map.GetBestMapForUnit = function() return 1429 end
 

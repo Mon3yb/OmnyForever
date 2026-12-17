@@ -645,3 +645,39 @@ test("the Baseline survives every trip: Scholomance, loading screens, Stratholme
   end
   eq(baseline[13], A)
 end)
+
+print("Baseline (review 2026-12-17)")
+
+test("a Situation's item that lands after a newer swap was issued is still ours, not the Baseline", function()
+  local GLOVES, OLD_GLOVES = 2001, 2002
+  local baseline = {}
+  local engine = newEngine(baseline)
+  local assignments = { Mounted = { [13] = CARROT, [10] = GLOVES } }
+  evaluate({ assignments = assignments, world = { mounted = true }, equipped = { [13] = A, [14] = B, [10] = OLD_GLOVES },
+    bags = { [CARROT] = true, [GLOVES] = true } }, engine)
+  -- The gloves have arrived, the Carrot is still on its way; dismounted: the old gloves are issued.
+  evaluate({ assignments = assignments, now = 0.5, equipped = { [13] = A, [14] = B, [10] = GLOVES },
+    bags = { [CARROT] = true, [OLD_GLOVES] = true } }, engine)
+  local r = evaluate({ assignments = assignments, now = 1, equipped = { [13] = CARROT, [14] = B, [10] = GLOVES },
+    bags = { [A] = true, [OLD_GLOVES] = true } }, engine)
+  eq(baseline[13], A)
+  eq(r.actions, { { kind = "equip", slot = 10, itemID = OLD_GLOVES }, { kind = "equip", slot = 13, itemID = A } },
+    "the Carrot that landed late goes again (the old gloves are still on their way)")
+end)
+
+test("an Off Hand that empties before the two-handed Main Hand shows is not taken off by hand", function()
+  local POLE, SWORD, SHIELD = 3001, 3002, 3003
+  local baseline = {}
+  local engine = newEngine(baseline)
+  local o = { order = { "Mounted" }, assignments = { Mounted = { [16] = POLE } }, twoHanded = { [POLE] = true } }
+  local function at(now, mounted, equipped, bags)
+    o.now, o.world, o.equipped, o.bags = now, { mounted = mounted }, equipped, bags
+    return evaluate(o, engine)
+  end
+  at(0, true, { [16] = SWORD, [17] = SHIELD }, { [POLE] = true })
+  at(0.2, true, { [16] = SWORD }, { [POLE] = true, [SHIELD] = true })
+  at(0.4, true, { [16] = POLE }, { [SWORD] = true, [SHIELD] = true })
+  local r = at(5, false, { [16] = POLE }, { [SWORD] = true, [SHIELD] = true })
+  eq(pick(baseline, 16, 17), { [16] = SWORD, [17] = SHIELD })
+  eq(r.actions, { { kind = "equip", slot = 16, itemID = SWORD }, { kind = "equip", slot = 17, itemID = SHIELD } })
+end)

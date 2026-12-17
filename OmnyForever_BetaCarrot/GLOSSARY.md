@@ -71,7 +71,7 @@ What the player wears in each **Equipment Slot** when no **Situation** decides i
 _Avoid_: Remembered Item (until 3.1.0), saved gear, snapshot, Open World, default set
 
 **Loading**:
-The moments in which the game state cannot be read reliably: the loading screen and the first 1.5 s after it, a backpack without slots, or no map outside an instance. BetaCarrot decides nothing while Loading (no swap, nothing remembered or forgotten) and looks again afterwards (since 3.0.2).
+The moments in which the game state cannot be read reliably: the loading screen and the first 1.5 s after it, a backpack without slots, or no map outside an instance (for at most 5 s: a place that never has one is decided without it). BetaCarrot decides nothing while Loading (no swap, nothing remembered or forgotten) and looks again afterwards (since 3.0.2).
 _Avoid_: Zoning, lag
 
 **Blizzard Equipment Set**:

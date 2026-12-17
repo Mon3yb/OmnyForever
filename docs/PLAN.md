@@ -128,7 +128,7 @@ A Battleground Situation, a bigger Hub (840×560) for every Module, and Situatio
 - In-game check (after `install.ps1`, `/reload`):
   1. **The bug**: Scholomance, then Stratholme (several loading screens, a hearth in between is fine), then Ironforge → your trinket from before comes back, no "not in your bags any more" line.
   2. **Swap after a loading screen**: mounted with the Carrot, ride through a portal / into a dungeon → the dungeon's trinkets come within about 2 s after the loading screen.
-  3. `/carrot debug` right after a loading screen says "Loading = settling", a moment later "Loading = no". If it ever says "no map" while you stand somewhere normal, tell us where (BetaCarrot would do nothing there).
+  3. `/carrot debug` right after a loading screen says "Loading = settling", a moment later "Loading = no". If it says "no map" for longer than a few seconds somewhere normal, tell us where (BetaCarrot decides there without the map after 5 s).
 
 ## 3.1.0 – Baseline ✅ built 2026-12-17 (tests green, **not yet verified in game**)
 - What and why: `OmnyForever_BetaCarrot/docs/SPEC.md` ("Extension 2026-12-17"), GLOSSARY (Baseline). Tickets: `.scratch/betacarrot-baseline/`.
