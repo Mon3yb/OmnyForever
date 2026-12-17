@@ -445,13 +445,22 @@ local function setupMenu(owner)
     select(shown < #list and shown + 1 or 1)
     return
   end
-  MenuUtil.CreateContextMenu(owner, function(_, root)
+  GameTooltip:Hide()
+  local function generate(_, root)
     root:CreateTitle("Setups")
     for i, s in ipairs(list) do
       local text = (i == shown and "> " or "   ") .. s.name .. (i == ns.App.active and "  (on the Bar)" or "")
       root:CreateButton(text, function() select(i) end)
     end
-  end)
+  end
+  -- Under the box like a dropdown (a context menu would open at the cursor).
+  if Menu and Menu.GetManager and MenuVariants and AnchorUtil and MenuUtil.CreateRootMenuDescription then
+    local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultMenuMixin())
+    generate(owner, root)
+    Menu.GetManager():OpenMenu(owner, root, AnchorUtil.CreateAnchor("TOPLEFT", owner, "BOTTOMLEFT", 0, -2))
+  else
+    MenuUtil.CreateContextMenu(owner, generate)
+  end
 end
 
 local function startRename()
@@ -485,7 +494,7 @@ local function createSetup()
     local stroke = Style.Rect(nameHit, C.dim, "ARTWORK")
     stroke:SetSize(6, 2)
     stroke:SetPoint("CENTER", nameHit, "RIGHT", -10 + side * 2, -1)
-    stroke:SetRotation(side * -math.pi / 4)
+    stroke:SetRotation(side * math.pi / 4) -- left stroke falls, right one rises: "v"
   end
   nameHit:RegisterForClicks("LeftButtonUp")
   nameButton = nameHit
