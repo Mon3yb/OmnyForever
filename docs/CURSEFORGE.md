@@ -1,19 +1,19 @@
 # CurseForge project page
 
 **Name:** Omny Forever
-**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar and a card duel.
+**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar, fast looting with a loot feed and a card duel.
 **Category:** Bags & Inventory / Miscellaneous. **License:** MIT. **Game version:** WoW Forever.
-**Relations:** AtlasLootClassic and Auctionator as *optional dependency* (UwUnravelator needs both; GoldDigger and DustBuster use Auctionator's prices when it is there).
+**Relations:** AtlasLootClassic and Auctionator as *optional dependency* (UwUnravelator needs both; GoldDigger, DustBuster and InstaYoink use Auctionator's prices when it is there).
 
 ## Description
 
-**Omny Forever** is one Core and nine Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
+**Omny Forever** is one Core and ten Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
 
 ### BetaCarrot (`/carrot`)
 Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot remembers what it swapped out and puts it back when the Situation ends. Sets you put on with the Blizzard Equipment Manager stay whole.
 
 ### NeedyGreedy (`/ng`)
-Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; finished Drops go into a History with Stats per player.
+Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; finished Drops go into a History with Stats per player. Its look (size, background, strata, compact cards) is yours to set.
 
 ### LootBoss (`/lootboss`)
 Reminds you to loot the daily Tarnished Undermine Real after a dungeon boss kill, before you run on. It learns which bosses pay a Real and shows which of them paid you today. In dungeons too low for a Real, and for a boss you marked "No Real", it stays quiet.
@@ -25,13 +25,16 @@ Unravels a Crafted Item into its Reagents and shows what they cost at the auctio
 Counts the new instances you entered this hour against the Limit of 5, so you know before the game refuses you at the portal. The Minimap Button tooltip shows "Instances 3/5, next free in 12:34", a chat line warns at 4/5 and 5/5, and its tab lists every Entry, your other characters and lets you correct the count by hand.
 
 ### GoldDigger (`/gd`)
-Measures what farming earns. Start a Session and a small window shows its running time, its Haul (looted money plus looted items at their auction house price if Auctionator knows one, else at their vendor price) and its Rate per hour. Stopped Sessions are saved to compare farm spots and can be repriced at today's prices. Its Ledger records each character's gold per day and shows the account's total and its change over today, 7 and 30 days.
+Measures what farming earns. Start a Session and a small window shows its running time, its Haul (looted money plus looted items at their auction house price if Auctionator knows one, else at their vendor price) and its Rate per hour. Stopped Sessions are saved to compare farm spots and can be repriced at today's prices, and each one shows where (Places) and from what (mobs, nodes, chests, fishing) its Haul came. Optional Auto-start begins a Session with your first loot; time flagged AFK does not count. Its Ledger records each character's gold per day and shows the account's total and its change over today, 7 and 30 days.
 
 ### DustBuster (`/dust`)
 Disenchant, vendor or auction house? Every green, blue and epic armor and weapon gets a Verdict in its tooltip and a small Badge on its icon in your bags ("DE", "V", "AH"), priced from Auctionator's last scan minus the auction house cut. On a character who cannot disenchant, an unbound item names the Enchanter of your account who can, and a bound one shows its vendor price; an Enchanter whose skill is still too low sees the Disenchant Value and the skill needed. Every Disenchant is logged with what it gained over the vendor price, and your own measured chances replace the default table once you have enough Disenchants.
 
 ### SnackBar (`/snack`)
-Your consumables on one Bar: how many you carry and how long their buffs last. Pick them from your bags, from about 200 common consumables (no need to own one) or by item ID, name or link. One Bar or Stacked, horizontal or vertical; Setups with Conditions (instance type, group, resting, equipment set, place) switch the Bar by themselves, and optional Presets per class and spec start one for you. Food learns its buff ("Well Fed") and counts down the seconds you still have to eat; scrolls that don't stack with a class buff on you are greyed out, and a click on an icon uses it. New in this beta.
+Your consumables on one Bar: how many you carry and how long their buffs last. Pick them from your bags, from about 200 common consumables (no need to own one) or by item ID, name or link. One Bar or Stacked, horizontal or vertical; Setups with Conditions (instance type, group, resting, equipment set, place) switch the Bar by themselves, and optional Presets per class and spec start one for you. Food learns its buff ("Well Fed") and counts down the seconds you still have to eat; scrolls that don't stack with a class buff on you are greyed out, and a click on an icon uses it.
+
+### InstaYoink (`/yoink`)
+Loots fast: every loot window is emptied the moment it opens, whenever the game would auto-loot it (Shift flips it as usual). BoP items stay in the loot window in a group (or always, or never), except those on your Always yoink list, which you pick from your bags; quest items are always looted. The Feed shows each item you loot as a small Toast with what the stack is worth at the vendor and the auction house (Auctionator) and DustBuster's Verdict; size, time, strata and more are yours to set. New in this beta.
 
 ### Arcade (`/oa`), experimental
 Class Duel: a 1v1 card duel against another player who has Arcade, or Practice vs Bot. Early version, expect rough edges.
