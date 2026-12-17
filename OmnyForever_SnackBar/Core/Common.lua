@@ -1,9 +1,8 @@
 -- SnackBar: the Common Snacks (pure): well-known consumables, offered in the
 -- tab so a Snack can be picked without having one in the bags. Classic Era
 -- item IDs (WoW Forever keeps them) plus the items Forever added (marked
--- "Forever"). Cross-checked (Dec 2026) against the item IDs of Nova Consumes
--- Helper's Forever list; the names are only for reading this list, the tab
--- shows the client's own.
+-- "Forever"). The names are only for reading this list, the tab shows the
+-- client's own.
 local _, ns = ...
 
 local Common = {}

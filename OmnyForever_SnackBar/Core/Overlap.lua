@@ -133,9 +133,39 @@ function Overlap.Check(itemID, auras, names, classes, itemSpells)
   return best
 end
 
+-- Another food's Buff of the same name: Well Fed from one food replaces Well
+-- Fed from another, so while another Snack's (or any other) "Well Fed" runs,
+-- a food whose Learned Buff is "Well Fed" is Covered, not missing.
+-- learned = the Snack's Learned Buff ({ spells = { [spellID] = name } }) or
+-- nil; auras = the player's Auras. An Aura with one of the Learned spell IDs
+-- is the Snack's own Buff (not this); one a minute long or shorter is eating.
+function Overlap.SameName(learned, auras)
+  if not learned or type(learned.spells) ~= "table" then return nil end
+  local names = {}
+  for _, name in pairs(learned.spells) do
+    if type(name) == "string" then names[name] = true end
+  end
+  if next(names) == nil then return nil end
+  local short = ns.Buffs and ns.Buffs.SHORT or 60
+  for _, a in ipairs(auras or {}) do
+    if a.name and names[a.name] and not (a.spellId and learned.spells[a.spellId])
+      and (tonumber(a.duration) or 0) > short then
+      local stat = ns.Known and ns.Known.Stat(a.spellId)
+      local amount = type(a.points) == "table" and tonumber(a.points[1]) or nil
+      return { covered = true, by = a.name, label = stat and stat.short, color = stat and stat.color,
+        stat = stat and stat.name, amount = amount }
+    end
+  end
+  return nil
+end
+
 -- The Check in one line for tooltips, or nil.
 function Overlap.Text(check)
   if not check then return nil end
+  if check.covered and check.stat then
+    return string.format("%s (%s%s) is on you: this does not stack with it.", check.by, check.stat,
+      check.amount and (" +" .. check.amount) or "")
+  end
   if check.covered then return check.by .. " is on you: this does not stack with it." end
   if check.self then return "You can cast " .. check.buff .. ": it replaces this." end
   return "A " .. check.ask .. " is in your group: ask for " .. check.buff .. "."

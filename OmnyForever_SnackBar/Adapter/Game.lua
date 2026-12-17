@@ -182,6 +182,14 @@ end
 
 function Game.ClearCursor() call({ "ClearCursor" }) end
 
+-- Whether spellID is one of the player's own spells (a class Buff such as
+-- Lightning Shield: never a consumable's Buff).
+function Game.IsPlayerSpell(spellID)
+  if not spellID then return false end
+  local ok, known = call({ "IsPlayerSpell", "C_SpellBook.IsSpellKnown" }, spellID)
+  return ok and known == true
+end
+
 -- One aura as the Tracker reads it, or nil and "secret" when any value it
 -- needs is secret.
 local function readAura(a)
@@ -198,10 +206,19 @@ local function readAura(a)
   local fromPlayer, source = nil, a.sourceUnit
   if source ~= nil and not Game.IsSecret(source) and type(source) == "string" then fromPlayer = source == "player"
   else source = nil end
+  -- The Aura's values (Well Fed: how much of its stat), as far as readable.
+  local points
+  if type(a.points) == "table" and not Game.IsSecret(a.points) then
+    for _, p in ipairs(a.points) do
+      local n = plain(p, "number")
+      if n then points = points or {}; points[#points + 1] = n end
+    end
+  end
   return {
-    id = id, spellId = plain(spellId, "number"), name = plain(name, "string"),
+    id = id, spellId = plain(spellId, "number"), name = plain(name, "string"), points = points,
     duration = plain(duration, "number") or 0, expires = plain(expires, "number") or 0, fromPlayer = fromPlayer,
     source = source,
+    playerSpell = Game.IsPlayerSpell(plain(spellId, "number")),
   }
 end
 

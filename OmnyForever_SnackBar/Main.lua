@@ -97,6 +97,25 @@ function App.AllSnacks()
   return list
 end
 
+-- The consumables SnackBar watches to learn their Buffs: every Snack of
+-- the Setups plus each consumable seen in the bags this session (kept once
+-- seen, so the last one eaten still learns). Learning needs no Bar.
+local bagSeen, bagOrder = {}, {}
+local function scanBags()
+  for _, id in ipairs(Game.BagConsumables()) do
+    if not bagSeen[id] then bagSeen[id] = true; bagOrder[#bagOrder + 1] = id end
+  end
+end
+
+function App.Watched()
+  local list, seen = {}, {}
+  for _, id in ipairs(App.AllSnacks()) do seen[id] = true; list[#list + 1] = id end
+  for _, id in ipairs(bagOrder) do
+    if not seen[id] then seen[id] = true; list[#list + 1] = id end
+  end
+  return list
+end
+
 -- The item (Game.Item). One whose name the client has not loaded yet is
 -- asked for again at most every ASK_AGAIN seconds (for a client without the
 -- events that say it loaded), and never once the client said it has none.
@@ -148,7 +167,10 @@ end
 
 -- What replaces Snack itemID's Buff now (Overlap.Check), or nil.
 function App.Overlap(itemID)
-  if not ns.Overlap.KindOf(itemID) then return nil end
+  if not ns.Overlap.KindOf(itemID) then
+    -- Another food's Well Fed (a Buff of the same name as the Learned one).
+    return ns.Overlap.SameName(App.store and App.store:Learned(itemID), lastAuras)
+  end
   groupClasses = groupClasses or Game.GroupClasses()
   local itemSpells = {}
   for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
@@ -190,9 +212,9 @@ end
 
 local function trackedSnacks()
   local list = {}
-  for _, id in ipairs(App.AllSnacks()) do
+  for _, id in ipairs(App.Watched()) do
     local item = App.Item(id)
-    list[#list + 1] = { itemID = id, spellID = item.spellID, spellName = item.spellName }
+    list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName }
   end
   return list
 end
@@ -210,11 +232,14 @@ local function readAuras()
   lastAuras = auras
   local store = App.store
   local learned, durations = tracker:Read(trackedSnacks(), auras, Game.Now(), function(id) return store:Learned(id) end)
+  local onBar = {}
+  for _, id in ipairs(App.AllSnacks()) do onBar[id] = true end
   for _, l in ipairs(learned) do
     store:Learn(l.itemID, l.spellId, l.name)
     lastLearned = { itemID = l.itemID, name = l.name }
-    App.Print((App.Item(l.itemID).name or ("item " .. l.itemID)) .. " gives " .. (l.name or ("spell " .. l.spellId))
-      .. ": its Buff is shown from now on.")
+    -- Said in chat only for a Snack on a Setup; the rest learn quietly (/snack debug).
+    if onBar[l.itemID] then App.Print((App.Item(l.itemID).name or ("item " .. l.itemID)) .. " gives " .. (l.name or ("spell " .. l.spellId))
+      .. ": its Buff is shown from now on.") end
   end
   for _, d in ipairs(durations) do store:SetDuration(d.itemID, d.duration) end
   ns.Bar.Update()
@@ -224,10 +249,11 @@ end
 -- the Auras are hidden its Buff gets an Estimate.
 local function readCounts()
   local now = Game.Now()
-  for _, id in ipairs(App.AllSnacks()) do
+  scanBags()
+  for _, id in ipairs(App.Watched()) do
     local before, after = readCount(id)
     if before and after == before - 1 then
-      tracker:Used(id, now)
+      tracker:Used(id, now, "count " .. before .. ">" .. after)
       readAuras() -- are the Auras readable right now?
       if auraState ~= "readable" then
         local learned = App.store and App.store:Learned(id)
@@ -268,6 +294,9 @@ end
 function App.Move(itemID, dir, i)
   if App.store and App.store:Move(Game.Character(), itemID, dir, i or App.active) then changed() end
 end
+
+-- Whether Forget has something to drop (a Buff the account learned itself).
+function App.CanForget(itemID) return App.store ~= nil and App.store:CanForget(itemID) end
 
 -- Forgets the Learned Buff: the next new Aura after using it is learned anew.
 function App.Forget(itemID)
@@ -390,6 +419,8 @@ end
 
 function App.Pinned() return App.store and App.store:Pinned(character()) end
 
+local cleaned -- how many wrong Learned Buffs were dropped this session (nil before the first loading screen)
+
 local frame = CreateFrame("Frame")
 local registered = Game.Watch(frame)
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -399,7 +430,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
+    if App.store then
+      -- At every loading screen: drop Buffs older builds learned by mistake
+      -- (Food, a class spell). An item whose name the client has not loaded
+      -- yet keeps its other Buffs until a later loading screen knows it.
+      cleaned = (cleaned or 0) + App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end)
+    end
     counts, groupClasses, spellNames = {}, nil, nil
+    readCounts() -- every watched count (Bar and bags), none taken as used
     readAuras()
     changed()
   elseif event == "UNIT_AURA" then
@@ -408,12 +446,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "BAG_UPDATE_DELAYED" then
     readCounts()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-    local spellID = Game.CastSpell(...)
-    if spellID then
-      for _, id in ipairs(App.AllSnacks()) do
-        if App.Item(id).spellID == spellID then tracker:Used(id, Game.Now()) end
-      end
-    end
+    -- Not used to tell what was eaten: on Forever the cast spell need not be
+    -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),
+    -- so only the count that drops (BAG_UPDATE_DELAYED) says which item it was.
   elseif WORLD_EVENTS[event] then
     if event == "GROUP_ROSTER_UPDATE" then
       groupClasses = nil
@@ -462,6 +497,8 @@ local function debugDump()
       learned and learned.duration and ns.Format.LongTime(learned.duration) or "unknown", App.Line(id)))
     print("     " .. tracker:Debug(id, Game.Now()))
   end
+  print("  wrong Learned Buffs dropped this session = " .. tostring(cleaned))
+  for _, line in ipairs(tracker.trace or {}) do print("  new Buff: " .. line) end
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
   local auras = Game.Auras()
   if auras then
