@@ -575,6 +575,7 @@ local rename
 for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Setup 2" then rename = w end end
 rename:SetText("Raid night")
 rename.scripts.OnEnterPressed(rename)
+rename.scripts.OnEditFocusLost(rename)
 check(setupOf(1).name == "Raid night", "Rename names the Setup")
 do
   local nameHit
@@ -609,7 +610,19 @@ do
   local box
   for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then box = w end end
   check(root == nil and box ~= nil, "a double click renames instead of opening the menu")
-  box:Hide()
+  box:SetText("Raid nite")
+  box.scripts.OnEditFocusLost(box)
+  check(not box:IsShown() and setupOf(1).name == "Raid nite", "a click elsewhere keeps the name typed and closes the box")
+  nameHit.scripts.OnClick(nameHit)
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  box:SetText("Oops")
+  box.scripts.OnEscapePressed(box)
+  box.scripts.OnEditFocusLost(box)
+  check(not box:IsShown() and setupOf(1).name == "Raid nite", "Escape keeps the old name and closes the box")
+  box:SetText("Raid night")
+  box:Show()
+  box.scripts.OnEditFocusLost(box)
   _G.C_Timer, _G.MenuUtil = { After = function() end }, nil
 end
 click(buttons("Remove")[1])

@@ -510,13 +510,21 @@ local function createSetup()
   renameBox:SetAutoFocus(false)
   renameBox:SetMaxLetters(ns.Snacks.NAME_MAX)
   renameBox:Hide()
-  renameBox:SetScript("OnEnterPressed", function(self)
-    ns.App.RenameSetup(Tab.Selected(), self:GetText())
+  -- Enter or a click elsewhere keeps the name typed, Escape the old one;
+  -- either way the box closes (it would else stay open without focus).
+  local cancel = false
+  renameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  renameBox:SetScript("OnEscapePressed", function(self)
+    cancel = true
     self:ClearFocus()
+  end)
+  renameBox:SetScript("OnEditFocusLost", function(self)
+    if not self:IsShown() then return end
+    if not cancel then ns.App.RenameSetup(Tab.Selected(), self:GetText()) end
+    cancel = false
     self:Hide()
     Tab.Refresh()
   end)
-  renameBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() self:Hide() end)
 
   local x = RIGHT_X + 50 + 18 + 4 + 140 + 4 + 18 + 12
   local function button(key, label, w, onClick, line, note)
