@@ -5,7 +5,7 @@ local H = { passed = 0, failed = 0 }
 function H.loadCore()
   local ns = {}
   for _, f in ipairs({ "Core/Slots.lua", "Core/Conditions.lua", "Core/ZoneList.lua", "Core/Situations.lua", "Core/Engine.lua", "Core/Settings.lua",
-    "Core/TooltipSection.lua", "Core/Editor.lua" }) do
+    "Core/TooltipSection.lua", "Core/Editor.lua", "Core/BaselineView.lua" }) do
     local chunk = assert(loadfile(f))
     chunk("BetaCarrot", ns)
   end

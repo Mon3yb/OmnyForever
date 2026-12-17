@@ -518,10 +518,9 @@ for _ = 1, 5 do ns.Settings.CreateSituation(db) end
 ns.UI.RefreshTab()
 local rowsShown = 0
 for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
-check(#db.order == 16 and rowsShown == 15 and not sideRow("Dungeon"), "the list shows 15 of 16 Situations")
-ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1)
-ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1)
-check(ns.UI.sideRows[1].number.text == 2 and sideRow("Dungeon") ~= nil, "the mouse wheel scrolls the list (to its end)")
+check(#db.order == 16 and rowsShown == 14 and not sideRow("Dungeon"), "the list shows 14 of 16 Situations (the Baseline row is pinned below)")
+for _ = 1, 3 do ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1) end
+check(ns.UI.sideRows[1].number.text == 3 and sideRow("Dungeon") ~= nil, "the mouse wheel scrolls the list (to its end)")
 select("Raid")
 for _ = 1, 3 do click(page.moveDown) end
 check(db.order[16] == "Raid" and db.order[15] == "Dungeon" and sideRow("Raid") ~= nil,
@@ -728,5 +727,23 @@ local dump = table.concat(chat, "\n")
 check(dump:find("Loading = no map", 1, true), "/carrot debug shows why it counts as loading")
 check(dump:find("Baseline: Trinket 1 = Item" .. SET_TRINKET, 1, true), "/carrot debug lists the Baseline")
 _G.C_Map.GetBestMapForUnit = function() return 1429 end
+
+-- The read-only Baseline view: the pinned row below the list.
+ns.App.Evaluate()
+click(page.baselineRow)
+check(page.baselineView.shown and not page.main.shown, "the Baseline row shows the Baseline view instead of a Situation")
+local card = page.baselineCards[13]
+check(card.name.text == "Item" .. SET_TRINKET and card.state.text == "Worn now",
+  "its Trinket 1 card shows the Baseline trinket, worn now")
+local withItem = 0
+for _, itemID in pairs(sdb.baseline) do if itemID then withItem = withItem + 1 end end
+check(withItem > 0 and page.baselineRow.count.text == withItem .. "/7", "the Baseline row counts the slots with an item")
+state.mounted = true
+fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+check(card.state.text == "Comes back when Mounted ends", "while mounted the card says when the trinket comes back")
+state.mounted = false
+fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+click(assert(sideRow("Mounted"), "no list row Mounted"))
+check(not page.baselineView.shown and page.main.shown, "a Situation row goes back to the Situation")
 
 io.write("\nsmoke passed\n")

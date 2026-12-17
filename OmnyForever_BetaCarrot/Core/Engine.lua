@@ -32,6 +32,7 @@
 --   resolved    { [slot] = itemID } what BetaCarrot wants in each slot: the resolved
 --               Assignment, Hand Overrides and Baseline items coming back
 --               (nil = left as it is)
+--   decidedBy   { [slot] = Situation key } the Situation deciding each slot (nil: a Free Slot)
 --   actions     ordered list for the adapter to carry out right now:
 --                 { kind = "swapSlots", slots = { a, b } }  exchange two partner slots
 --                 { kind = "equip", slot = n, itemID = id } equip from the bags
@@ -465,8 +466,8 @@ end
 function Engine:Evaluate(snapshot)
   local active = ns.Situations.Detect(snapshot.world, snapshot.settings, snapshot.now or 0)
   local resolved, decidedBy = resolve(active, snapshot.settings.assignments, snapshot)
-  local result = { active = active, resolved = resolved, actions = {}, notices = {}, handOverrides = {},
-    restoring = {}, missing = {} }
+  local result = { active = active, resolved = resolved, decidedBy = decidedBy, actions = {}, notices = {},
+    handOverrides = {}, restoring = {}, missing = {} }
   if snapshot.loading then
     -- Right after a loading screen the map, the bags and the slots can read
     -- empty: such a snapshot would look like items gone or like a

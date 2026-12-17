@@ -17,6 +17,7 @@ Core\Engine.lua
 Core\Settings.lua
 Core\TooltipSection.lua
 Core\Editor.lua
+Core\BaselineView.lua
 Adapter\WoW.lua
 UI\Style.lua
 UI\PendingNotice.lua

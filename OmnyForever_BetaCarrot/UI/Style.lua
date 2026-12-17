@@ -22,6 +22,9 @@ local Style = OmnyForever.NewStyle({
   changed = { 0.478, 0.290, 0.133, 1 },         -- PRESET, CHANGED tag, "Zones..." button
   popupLine = { 0.227, 0.255, 0.298, 1 },       -- the zone picker's border
   input = { 0.047, 0.055, 0.071, 1 },           -- search / manual entry boxes
+  -- The Baseline view:
+  worn = { 0.502, 0.851, 0.502 },               -- "Worn now"
+  card = { 0.106, 0.125, 0.157, 1 },            -- a slot's card
 })
 UI.Style = Style
 

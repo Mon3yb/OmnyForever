@@ -37,6 +37,7 @@ test("mounting equips the Carrot on a Stick into Trinket Slot 1", function()
   local r = evaluate({ world = { mounted = true } })
   eq(r.active, { "Mounted" })
   eq(r.actions, { { kind = "equip", slot = 13, itemID = CARROT } })
+  eq(r.decidedBy, { [13] = "Mounted" })
 end)
 
 test("a flight path does not count as Mounted", function()
