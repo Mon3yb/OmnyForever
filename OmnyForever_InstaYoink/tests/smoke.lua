@@ -246,15 +246,22 @@ local function button(label)
 end
 local function click(b) b.scripts.OnClick(b) end
 -- A shown FontString whose text holds `text` (plain).
+-- A text as it reads: coin icons as their letter, colour codes left out.
+local function plain(text)
+  return (text:gsub("|T[^|]-GoldIcon[^|]*|t", "g"):gsub("|T[^|]-SilverIcon[^|]*|t", "s")
+    :gsub("|T[^|]-CopperIcon[^|]*|t", "c"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
 local function shownText(text)
+  text = plain(text)
   for _, w in ipairs(widgets) do
-    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find(text, 1, true) then return w end
+    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and plain(w.text):find(text, 1, true) then return w end
   end
 end
 local function shownCount(text)
+  text = plain(text)
   local n = 0
   for _, w in ipairs(widgets) do
-    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find(text, 1, true) then n = n + 1 end
+    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and plain(w.text):find(text, 1, true) then n = n + 1 end
   end
   return n
 end
@@ -274,7 +281,6 @@ local function lootMsg(id, count)
   else fireEvent("CHAT_MSG_LOOT", "You receive loot: " .. link(id) .. ".") end
 end
 local function moneyMsg(text) fireEvent("CHAT_MSG_MONEY", text) end
-local NONE = "\226\128\147"
 
 io.write("InstaYoink smoke\n")
 
@@ -435,29 +441,29 @@ _G.LootFrame = LootFrame
 
 -- The Feed ---------------------------------------------------------------------------------
 
-wait(8) -- Toasts of the windows above are gone
+wait(12) -- Toasts of the windows above are gone
 inGroup = false
 chat = {}
 check(not shownText("Linen Cloth"), "no Toast without a loot message")
 lootMsg(2589, 2)
-check(shownText("Linen Cloth|cff8a94a1 x2|r") and shownText("V 26c"), "a looted stack: a Toast with its name, count and vendor price")
+check(shownText("Linen Cloth|cff8a94a1 x2|r") and shownText("Vendor 26c"), "a looted stack: a Toast with its name, count and vendor price")
 local feedFrame = _G.InstaYoinkFeed
 check(feedFrame and feedFrame.point and feedFrame.point[1] == "BOTTOMRIGHT", "the Feed sits bottom right by default")
-wait(4)
+wait(7)
 lootMsg(2589, 3)
-check(shownText("Linen Cloth|cff8a94a1 x5|r") and shownText("V 65c") and shownCount("Linen Cloth") == 1,
+check(shownText("Linen Cloth|cff8a94a1 x5|r") and shownText("Vendor 65c") and shownCount("Linen Cloth") == 1,
   "the same item again Merges: x5, the price of the stack")
-wait(4)
+wait(7)
 check(shownText("Linen Cloth|cff8a94a1 x5|r"), "the Merge started its time over")
 fireEvent("CHAT_MSG_LOOT", "Bonk receives loot: " .. link(4306) .. ".")
 fireEvent("CHAT_MSG_LOOT", "You receive item: " .. link(4306) .. "x2.")
 check(not shownText("Silk Cloth"), "another player's loot and a pushed item are not in the Feed")
 moneyMsg("You loot 5 Silver, 23 Copper")
-check(shownText("5|cffc7c7cfs|r 23|cffeda55fc|r"), "looted money: a Toast in coin colours")
+check(shownText("+ 5s 23c"), "looted money: a Toast with coin icons")
 moneyMsg("Your share of the loot is 1 Silver.")
-check(shownText("6|cffc7c7cfs|r 23|cffeda55fc|r") and shownCount("|cffc7c7cfs|r") == 1, "the share Merges into it")
-wait(7)
-check(not shownText("Linen Cloth") and not shownText("|cffc7c7cfs|r"), "after 6 s and the fade the Toasts are gone")
+check(shownText("+ 6s 23c") and shownCount("+ ") == 1, "the share Merges into it")
+wait(11)
+check(not shownText("Linen Cloth") and not shownText("+ 6s"), "after 10 s and the fade the Toasts are gone")
 
 -- Hover.
 lootMsg(4306)
@@ -468,17 +474,17 @@ wait(10)
 check(shownText("Silk Cloth"), "... and holds it")
 silk.scripts.OnLeave(silk)
 check(tooltipLink == nil, "leaving hides the tooltip")
-wait(7)
+wait(11)
 check(not shownText("Silk Cloth"), "... and lets it go")
 
 -- A price the client does not know yet.
 lootMsg(8000)
-check(shownText("Uncached Thing") and shownText("V " .. NONE), "a vendor price not known yet is a dash")
+check(shownText("Uncached Thing") and shownText("no price"), "a vendor price not known yet: no price")
 ITEMS[8000][3] = 2
 fireEvent("GET_ITEM_INFO_RECEIVED", 8000, true)
-check(shownText("V 1s") and not shownText("V " .. NONE), "it is filled in when the client knows the item")
+check(shownText("Vendor 1s") and not shownText("no price"), "it is filled in when the client knows the item")
 ITEMS[8000][3] = nil
-wait(7)
+wait(11)
 
 -- The settings: minimum quality, money.
 InstaYoinkDB.minQuality = 1
@@ -487,9 +493,9 @@ lootMsg(2589)
 check(not shownText("Rabbit's Foot") and shownText("Linen Cloth"), "below the minimum quality: no Toast")
 InstaYoinkDB.money = false
 moneyMsg("You loot 7 Copper")
-check(not shownText("|cffeda55fc|r"), "money off: no money Toast")
+check(not shownText("+ 7c"), "money off: no money Toast")
 InstaYoinkDB.minQuality, InstaYoinkDB.money = 0, true
-wait(7)
+wait(11)
 
 -- The BoP hint.
 inGroup, InstaYoinkDB.bop = true, "group"
@@ -505,7 +511,7 @@ _G.LootSlot(1) -- the player takes it from the loot window
 check(not lootOpen, "the window closes when the BoP is taken")
 lootMsg(12345)
 wait(0.6)
-check(not shownText("BoP still here: ") and shownText("Blade of Doom") and shownText("V 25s"),
+check(not shownText("BoP still here: ") and shownText("Blade of Doom") and shownText("Vendor 25s"),
   "taken: the hint is gone, the item has its own Toast")
 open({ { id = 12345 }, { id = 12345 } })
 check(shownCount("BoP still here: ") == 2, "two BoP items: two hints, never Merged")
@@ -525,7 +531,7 @@ check(shownCount("BoP still here: ") == 1 and shownText("Hearthstone"), "a lost 
 LootFrame:Hide()
 wait(0.6)
 inGroup = false
-wait(7)
+wait(11)
 
 -- The Feed off.
 InstaYoinkDB.feed = false
@@ -565,7 +571,7 @@ chat = {}
 lootMsg(4306, 2)
 moneyMsg("You loot 3 Copper")
 local t2 = toastOf("Silk Cloth|cff8a94a1 x2|r")
-check(t2 and shownText("V " .. NONE), "without GetItemInfo and the client's texts: a Toast all the same, its price a dash")
+check(t2 and shownText("no price"), "without GetItemInfo and the client's texts: a Toast all the same, its price a dash")
 t2.scripts.OnEnter(t2)
 t2.scripts.OnLeave(t2)
 fireEvent("GET_ITEM_INFO_RECEIVED", 4306, true)
@@ -575,7 +581,7 @@ fireEvent("LOOT_SLOT_CLEARED", "x")
 check(not chatHas("went wrong"), "missing APIs and odd messages never error")
 _G.GetItemInfo, _G.C_Item, _G.GameTooltip = realInfo2, realItem2, realTooltip
 _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_SELF_MULTIPLE, _G.YOU_LOOT_MONEY = "You receive loot: %s.", "You receive loot: %sx%d.", "You loot %s"
-wait(7)
+wait(11)
 
 -- The auction price and DustBuster's Verdict -------------------------------------------------
 
@@ -593,8 +599,8 @@ local function anyChip() return chipOf("AH") or chipOf("VND") or chipOf("DE") en
 
 check(_G.Auctionator == nil and _G.OmnyForever_DustBuster == nil, "so far without Auctionator's API and DustBuster")
 lootMsg(4306, 2)
-check(shownText("V 3s  AH " .. NONE) and not anyChip(), "without Auctionator: the auction price is a dash; without DustBuster no chip")
-wait(7)
+check(shownText("Vendor 3s") and not shownText("Vendor 3s" .. "  ·  AH") and not anyChip(), "without Auctionator: the auction price is a dash; without DustBuster no chip")
+wait(11)
 
 -- Auctionator (its real signatures) shows up after InstaYoink's login.
 local AH_PRICES = { [4306] = 500, [12345] = 90000 }
@@ -609,15 +615,15 @@ _G.Auctionator = { API = { v1 = {
   RegisterForDBUpdate = function(caller, fn) assert(type(fn) == "function"); scanned = fn end,
 } } }
 lootMsg(4306, 2)
-check(shownText("V 3s  AH 10s") and ahCaller == "InstaYoink", "with Auctionator: V and AH of the stack, asked as InstaYoink")
+check(shownText("Vendor 3s  ·  AH 10s") and ahCaller == "InstaYoink", "with Auctionator: V and AH of the stack, asked as InstaYoink")
 lootMsg(12345)
-check(shownText("V 25s  AH " .. NONE), "a BoP item cannot be sold at the auction house: its AH is a dash")
+check(shownText("Vendor 25s") and not shownText("Vendor 25s  ·  AH"), "a BoP item cannot be sold at the auction house: its AH is a dash")
 lootMsg(2589, 3)
-check(shownText("V 39c  AH " .. NONE), "an item Auctionator has no price for: a dash")
+check(shownText("Vendor 39c") and not shownText("Vendor 39c  ·  AH"), "an item Auctionator has no price for: a dash")
 check(type(scanned) == "function", "InstaYoink hears of Auctionator's scans (registered once it was there)")
 AH_PRICES[2589] = 20
 scanned()
-check(shownText("V 39c  AH 60c"), "a scan fills in the price on the Toast")
+check(shownText("Vendor 39c  ·  AH 60c"), "a scan fills in the price on the Toast")
 
 -- DustBuster shows up later (its public VerdictFor).
 local VERDICTS = { [4306] = "vendor", [2589] = "AH", [12345] = "DE" }
@@ -645,12 +651,12 @@ scanned()
 
 -- The price setting and the chip switch.
 ns.App.SetPrices("vendor")
-check(shownText("V 39c") and not shownText("AH 60c"), "prices 'Vendor': only V")
+check(shownText("Vendor 39c") and not shownText("AH 60c"), "prices 'Vendor': only Vendor")
 ns.App.SetPrices("ah")
-check(shownText("AH 60c") and not shownText("V 39c"), "prices 'AH': only AH")
+check(shownText("AH 60c") and not shownText("Vendor 39c"), "prices 'AH': only AH")
 ns.App.SetPrices("both")
 ns.App.SetChip(false)
-check(not anyChip() and shownText("V 39c  AH 60c"), "the chip off: no chip")
+check(not anyChip() and shownText("Vendor 39c  ·  AH 60c"), "the chip off: no chip")
 ns.App.SetChip(true)
 check(chipOf("AH"), "... on again")
 SlashCmdList.INSTAYOINK("test")

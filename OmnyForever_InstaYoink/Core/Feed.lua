@@ -4,7 +4,7 @@ local _, ns = ...
 local Feed = {}
 ns.Feed = Feed
 
-Feed.LIFE = 6 -- seconds a Toast shows at full strength
+Feed.LIFE = 10 -- seconds a Toast shows at full strength
 Feed.FADE = 0.5 -- seconds it then fades
 Feed.FLASH = 0.4 -- seconds of the accent flash of a Merge
 Feed.MAX = 6 -- Toasts at most

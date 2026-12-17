@@ -8,11 +8,6 @@ H.test("money as gold, silver and copper, empty coins left out", function()
     { "1g 2s 3c", "45c", "7g", "0c", "12s" })
 end)
 
-H.test("a Toast's vendor price is the price of the stack; not known or none is a dash", function()
-  H.eq({ Format.Vendor(13, 4), Format.Vendor(nil, 2), Format.Vendor(0, 5), Format.Vendor(2500, 1) },
-    { "V 52c", "V \226\128\147", "V \226\128\147", "V 25s" })
-end)
-
 H.test("the count after the name only for more than one", function()
   H.eq({ Format.Count(1), Format.Count(7), Format.Count(nil) }, { "", " x7", "" })
 end)
@@ -22,15 +17,45 @@ H.test("an item's name out of its link", function()
     { "Linen Cloth", "Plain", "?" })
 end)
 
-H.test("a Toast's auction price is the price of the stack; none known (or no Auctionator) is a dash", function()
-  H.eq({ Format.AH(1250, 4), Format.AH(nil, 2), Format.AH(0, 1) }, { "AH 50s", "AH \226\128\147", "AH \226\128\147" })
+-- Coin icons as their letter, colour codes left out.
+local function plain(text)
+  return (text:gsub("|T[^|]-GoldIcon[^|]*|t", "g"):gsub("|T[^|]-SilverIcon[^|]*|t", "s")
+    :gsub("|T[^|]-CopperIcon[^|]*|t", "c"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+H.test("money with coin icons: digits, then the game's coin icon", function()
+  H.eq({ plain(Format.Coins(10203)), plain(Format.Coins(0)) }, { "1g 2s 3c", "0c" })
+  H.eq(Format.Coins(45), "45|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:1:0|t")
 end)
 
-H.test("the price line of an item Toast: vendor and auction price by the price setting, both by default", function()
+H.test("the price of a stack; not known or none is nil", function()
+  H.eq({ Format.Stack(13, 4), Format.Stack(nil, 2), Format.Stack(0, 5), Format.Stack(2500) }, { 52, nil, nil, 2500 })
+end)
+
+H.test("an item Toast's known prices by the price setting, both by default", function()
   local t = { kind = "item", vendor = 13, ah = 1250, count = 3 }
-  H.eq({ Format.Prices(t), Format.Prices(t, "both"), Format.Prices(t, "vendor"), Format.Prices(t, "ah") },
-    { "V 39c  AH 37s 50c", "V 39c  AH 37s 50c", "V 39c", "AH 37s 50c" })
-  H.eq(Format.Prices({ kind = "item", count = 1 }), "V \226\128\147  AH \226\128\147")
+  local function labels(list)
+    local out = {}
+    for _, p in ipairs(list) do out[#out + 1] = p.label .. " " .. p.copper end
+    return table.concat(out, ", ")
+  end
+  H.eq({ labels(Format.Prices(t)), labels(Format.Prices(t, "vendor")), labels(Format.Prices(t, "ah")) },
+    { "Vendor 39, AH 3750", "Vendor 39", "AH 3750" })
+  H.eq(labels(Format.Prices({ kind = "item", count = 1, ah = 50 })), "AH 50", "a price not known is left out")
+end)
+
+H.test("what the stack is worth at best: the highest known price shown", function()
+  local t = { kind = "item", vendor = 13, ah = 1250, count = 3 }
+  H.eq({ Format.Best(t), Format.Best(t, "vendor"), Format.Best({ vendor = 500, ah = 100, count = 1 }),
+    Format.Best({ count = 2 }) }, { 3750, 39, 500, nil })
+end)
+
+H.test("the price line: labels and coins, a dot between, 'no price' when none is known", function()
+  local t = { kind = "item", vendor = 13, ah = 1250, count = 3 }
+  H.eq(plain(Format.Detail(t)), "Vendor 39c  \194\183  AH 37s 50c")
+  H.eq(plain(Format.Detail(t, "ah", "|cff5c6471")), "AH 37s 50c")
+  H.eq(Format.Detail({ count = 1 }, "both", "|cff5c6471"), "|cff5c6471no price|r")
+  H.eq(Format.Detail({ count = 1 }), "no price")
 end)
 
 H.test("the Verdict chip: AH, VND or DE for DustBuster's Verdict, nothing without one", function()

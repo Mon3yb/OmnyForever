@@ -1,8 +1,10 @@
 -- InstaYoink: the Feed on screen (variant A, "Toast-Stapel"). A stack of
 -- Toasts at the bottom right, newest on top: an item Toast has a 2px edge in
--- its quality colour, its icon, its name in that colour with the count dim
--- and below it its prices (vendor and auction, by the price setting), on the
--- right DustBuster's Verdict chip when it gives one; a money Toast is one line in coin colours; a BoP
+-- its quality colour, its icon, its name in that colour with the count dim,
+-- on the right what the stack is worth at best (digits with coin icons);
+-- below them the known prices (Vendor, AH by the price setting) and on the
+-- right DustBuster's Verdict chip when it gives one; a money Toast has a
+-- gold edge and the sum with coin icons; a BoP
 -- hint has a dashed accent border. Its own OnUpdate drives the Feed's time
 -- (Forever may run C_Timer callbacks out of order); the frame is hidden,
 -- and so does not tick, while there is nothing to show.
@@ -15,11 +17,12 @@ local Format = ns.Format
 local FeedUI = {}
 ns.FeedUI = FeedUI
 
-local W = 260 -- a Toast's width
-local ITEM_H, MONEY_H, GAP = 34, 20, 3
-local ICON = 22
-local CHIP_W = 34 -- room kept on the right for the Verdict chip
-local CHIP_H = 14
+local W = 290 -- a Toast's width
+local ITEM_H, MONEY_H, GAP = 38, 24, 3
+local ICON = 26
+local CHIP_W = 32 -- room kept on the right for the Verdict chip
+local CHIP_H = 13
+local GOLD = { 1, 0.82, 0 } -- the money Toast's edge
 local TEXT_X = 10 + ICON + 8 -- where name and prices start
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
@@ -34,6 +37,7 @@ local function hex(color)
     math.floor(color[3] * 255 + 0.5))
 end
 local DIM = "|cff" .. hex(C.dim)
+local FAINT = "|cff" .. hex(C.faint)
 
 local function qualityColor(q) return Style.QUALITY[q] or Style.QUALITY[1] end
 
@@ -79,26 +83,31 @@ local function newRow()
   row.edge:SetWidth(2)
   row.icon = Style.Icon(row, ICON)
   row.icon:SetPoint("LEFT", 10, 0)
+  -- What the stack is worth at best, top right (white digits, coin icons).
+  row.value = Style.Text(row, "GameFontHighlight", C.text)
+  row.value:SetPoint("TOPRIGHT", -8, -5)
+  row.value:SetJustifyH("RIGHT")
+  row.value:SetWordWrap(false)
   row.name = Style.Text(row, "GameFontHighlight")
-  row.name:SetPoint("TOPLEFT", TEXT_X, -4)
-  row.name:SetWidth(W - TEXT_X - 8 - CHIP_W)
+  row.name:SetPoint("TOPLEFT", TEXT_X, -5)
+  row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
   row.prices = Style.Text(row, "GameFontHighlightSmall", C.dim)
-  row.prices:SetPoint("BOTTOMLEFT", TEXT_X, 5)
+  row.prices:SetPoint("BOTTOMLEFT", TEXT_X, 6)
   row.prices:SetWidth(W - TEXT_X - 8 - CHIP_W)
   row.prices:SetWordWrap(false)
   row.prices:SetJustifyH("LEFT")
   -- DustBuster's Verdict ("AH", "VND", "DE"): small accent text in a 1px accent border.
   row.chip = CreateFrame("Frame", nil, row)
-  row.chip:SetSize(CHIP_W - 6, CHIP_H)
-  row.chip:SetPoint("RIGHT", -8, 0)
+  row.chip:SetSize(CHIP_W - 4, CHIP_H)
+  row.chip:SetPoint("BOTTOMRIGHT", -8, 5)
   Style.Border(row.chip, C.accent)
   row.chip.text = Style.Text(row.chip, "GameFontHighlightSmall", C.accent)
   row.chip.text:SetPoint("CENTER", 0, 0)
   row.chip:Hide()
-  row.money = Style.Text(row, "GameFontHighlightSmall", C.text)
-  row.money:SetPoint("LEFT", 8, 0)
+  row.money = Style.Text(row, "GameFontHighlight", C.text)
+  row.money:SetPoint("LEFT", 12, 0)
   row:SetScript("OnEnter", function(self)
     hoverRow = self
     showTooltip(self)
@@ -136,13 +145,15 @@ local function draw(row, t)
   row.icon:SetShown(not money)
   row.name:SetShown(not money)
   row.prices:SetShown(not money)
+  row.value:SetShown(not money and not hint)
   row.money:SetShown(money)
-  row.edge:SetShown(not money and not hint)
+  row.edge:SetShown(not hint)
   local chip = t.kind == "item" and chipOn and Format.Chip(t.verdict) or nil
   row.chip:SetShown(chip ~= nil)
   if changed then
     if money then
-      row.money:SetText(DIM .. "+|r " .. Style.Coins(Format.Money(t.copper)))
+      row.edge:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+      row.money:SetText(DIM .. "+|r " .. Format.Coins(t.copper))
     else
       local q = qualityColor(t.quality)
       row.icon.icon:SetTexture(ns.Game.ItemIcon(t.id))
@@ -151,10 +162,13 @@ local function draw(row, t)
         row.name:SetTextColor(C.text[1], C.text[2], C.text[3])
         row.name:SetText("BoP still here: |cff" .. hex(q) .. "[" .. Format.LinkName(t.link) .. "]|r")
         row.prices:SetText("Stays in the loot window until you take it.")
+        row.value:SetText("")
       else
         row.name:SetTextColor(q[1], q[2], q[3])
         row.name:SetText(Format.LinkName(t.link) .. DIM .. Format.Count(t.count) .. "|r")
-        row.prices:SetText(Format.Prices(t, prices))
+        local best = Format.Best(t, prices)
+        row.value:SetText(best and Format.Coins(best) or "")
+        row.prices:SetText(Format.Detail(t, prices, FAINT))
         if chip then row.chip.text:SetText(chip) end
       end
     end

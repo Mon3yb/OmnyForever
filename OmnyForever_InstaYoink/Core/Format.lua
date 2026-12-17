@@ -4,9 +4,6 @@ local _, ns = ...
 local Format = {}
 ns.Format = Format
 
--- Written for a price that is not known or that does not exist.
-Format.NONE = "\226\128\147" -- an en dash
-
 -- Copper as "1g 2s 3c" (rounded to whole copper, empty coins left out, "0c"
 -- for none).
 function Format.Money(copper)
@@ -16,14 +13,6 @@ function Format.Money(copper)
   if c % 10000 >= 100 then parts[#parts + 1] = math.floor(c % 10000 / 100) .. "s" end
   if c % 100 > 0 or #parts == 0 then parts[#parts + 1] = (c % 100) .. "c" end
   return table.concat(parts, " ")
-end
-
--- A Toast's vendor price: "V " and what a vendor pays for the stack (`unit`
--- for one, times `count`); a dash when it is not known (yet) or the item
--- sells for nothing.
-function Format.Vendor(unit, count)
-  if type(unit) ~= "number" or unit <= 0 then return "V " .. Format.NONE end
-  return "V " .. Format.Money(unit * (count or 1))
 end
 
 -- " x7" after an item's name for a stack of more than one, else "".
@@ -39,20 +28,64 @@ function Format.LinkName(link)
   return link:match("|h%[(.-)%]|h") or link:match("^%[(.*)%]$") or link
 end
 
--- A Toast's auction price: "AH " and Auctionator's price for the stack;
--- a dash when there is none (no Auctionator, no scan of the item, an item
--- that cannot be sold there).
-function Format.AH(unit, count)
-  if type(unit) ~= "number" or unit <= 0 then return "AH " .. Format.NONE end
-  return "AH " .. Format.Money(unit * (count or 1))
+-- Coin icons the game ships (sized to the font).
+local ICON = {
+  g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:1:0|t",
+  s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:1:0|t",
+  c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:1:0|t",
+}
+
+-- Copper as digits with coin icons ("1<gold> 2<silver> 3<copper>"), the
+-- coins left out as in Format.Money.
+function Format.Coins(copper)
+  return (Format.Money(copper):gsub("(%d+)([gsc])", function(n, coin) return n .. ICON[coin] end))
 end
 
--- The second line of an item Toast: its prices for the stack by the price
--- setting ("vendor", "ah", "both"; nil: both).
+-- The price of a stack: `unit` for one times `count`; nil when it is not
+-- known (yet) or the item sells for nothing.
+function Format.Stack(unit, count)
+  if type(unit) ~= "number" or unit <= 0 then return nil end
+  return unit * (count or 1)
+end
+
+-- An item Toast's known prices for the stack by the price setting
+-- ("vendor", "ah", "both"; nil: both): a list of { label, copper }, in the
+-- order Vendor, AH; a price not known is left out.
 function Format.Prices(toast, mode)
-  if mode == "vendor" then return Format.Vendor(toast.vendor, toast.count) end
-  if mode == "ah" then return Format.AH(toast.ah, toast.count) end
-  return Format.Vendor(toast.vendor, toast.count) .. "  " .. Format.AH(toast.ah, toast.count)
+  local list = {}
+  if mode ~= "ah" then
+    local v = Format.Stack(toast.vendor, toast.count)
+    if v then list[#list + 1] = { label = "Vendor", copper = v } end
+  end
+  if mode ~= "vendor" then
+    local a = Format.Stack(toast.ah, toast.count)
+    if a then list[#list + 1] = { label = "AH", copper = a } end
+  end
+  return list
+end
+
+-- What the stack is worth at best (the highest known price shown); nil
+-- when no price is known.
+function Format.Best(toast, mode)
+  local best
+  for _, p in ipairs(Format.Prices(toast, mode)) do
+    if not best or p.copper > best then best = p.copper end
+  end
+  return best
+end
+
+-- The second line of an item Toast: "Vendor 12s  ·  AH 5s 85c" with coin
+-- icons, labels and the dot in the colour code `faint` ("" for none);
+-- "no price" when none is known.
+function Format.Detail(toast, mode, faint)
+  faint = faint or ""
+  local close = faint ~= "" and "|r" or ""
+  local parts = {}
+  for _, p in ipairs(Format.Prices(toast, mode)) do
+    parts[#parts + 1] = faint .. p.label .. close .. " " .. Format.Coins(p.copper)
+  end
+  if #parts == 0 then return faint .. "no price" .. close end
+  return table.concat(parts, "  " .. faint .. "\194\183" .. close .. "  ")
 end
 
 -- The Verdict chip's text for DustBuster's Verdict ("AH", "vendor", "DE");

@@ -17,7 +17,7 @@ The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it e
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
 **Toast**:
-One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money in coin colours; it shows 6 s, then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
+One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money with coin icons; it shows 10 s, then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
 _Avoid_: Popup, notification, alert (LootBoss's Alert is something else)
 
 **BoP hint**:
