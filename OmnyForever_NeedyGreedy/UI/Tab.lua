@@ -192,6 +192,8 @@ end
 -- Also before the tab was built: it then opens on that view.
 function Tab.ShowLook(on)
   lookChosen = on == true
+  -- Also while the Hub is closed: left shown, its OnShow would open the Board when the Hub opens.
+  if lookView and not lookChosen then lookView:Hide() end
   Tab.Refresh()
 end
 

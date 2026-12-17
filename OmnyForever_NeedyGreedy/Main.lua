@@ -214,12 +214,10 @@ end
 SLASH_NEEDYGREEDY1 = "/ng"
 SlashCmdList.NEEDYGREEDY = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
-  if cmd == "" then
+  if cmd == "" or cmd == "look" then
+    ns.Tab.ShowLook(cmd == "look") -- before the Hub opens: the Board look's OnShow opens the Board
     OmnyForever.OpenHub("NeedyGreedy")
-    ns.Tab.ShowLook(false)
-  elseif cmd == "look" then
-    OmnyForever.OpenHub("NeedyGreedy")
-    ns.Tab.ShowLook(true)
+    ns.Tab.Refresh()
   elseif cmd == "debug" then debugDump()
   else App.Print("/ng - open the NeedyGreedy tab, /ng look - the Board's look, /ng debug - loot history checks") end
 end

@@ -829,6 +829,12 @@ check(not lookShown() and chosen("History") and NeedyGreedyDB.view == "History",
 NeedyGreedyBoard.close:Click()
 ng("look")
 check(lookShown() and chosen("Board look") and boardShown(), "/ng look opens the Board look (and the Preview)")
+NeedyGreedyBoard.close:Click()
+OmnyForeverHub:Hide()
+ng("")
+check(not lookShown() and chosen("History") and not boardShown(),
+  "/ng with the Hub closed on the Board look opens the History, and not the Board")
+ng("look")
 ng("")
 check(not lookShown() and chosen("History"), "/ng opens the History again")
 NeedyGreedyBoard.close:Click()
