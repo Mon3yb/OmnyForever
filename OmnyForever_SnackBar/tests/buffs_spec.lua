@@ -307,3 +307,22 @@ H.test("the player's own spells are never learned, and old wrong Learned Buffs n
   H.eq(Buffs.Match(SQUID, aura(2, 1131, "Food", 30, 130), junk), false) -- another food's eating
   H.eq(Buffs.Match(SQUID, aura(3, 1249523, "Well Fed", 900, 1000), junk), true)
 end)
+
+H.test("short eating (Roasted Boar Meat): a Buff that comes a little after the eating ran out is learned", function()
+  local BOAR = { itemID = 2888, name = "Roasted Boar Meat", spellID = 433, spellName = "Food" }
+  local t = Buffs.Tracker()
+  t:Read({ BOAR }, {}, 100, none)
+  t:Used(2888, 100)
+  t:Read({ BOAR }, { aura(1, 433, "Food", 6, 106, true) }, 101, none)
+  t:Read({ BOAR }, {}, 106, none) -- the eating ran out
+  local learned = t:Read({ BOAR }, { aura(2, 5000, "Well Fed", 900, 1007) }, 107, none)
+  H.eq(learned, { { itemID = 2888, name = "Well Fed", spellId = 5000 } })
+  -- too late: more than EAT_GRACE after the eating ran out
+  local t2 = Buffs.Tracker()
+  t2:Read({ BOAR }, {}, 100, none)
+  t2:Used(2888, 100)
+  t2:Read({ BOAR }, { aura(1, 433, "Food", 6, 106, true) }, 101, none)
+  t2:Read({ BOAR }, {}, 106, none)
+  t2:Read({ BOAR }, {}, 110, none)
+  H.eq(t2:Read({ BOAR }, { aura(2, 5000, "Well Fed", 900, 1013) }, 113, none), {})
+end)

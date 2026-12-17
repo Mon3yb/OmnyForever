@@ -33,6 +33,7 @@ Buffs.SHORT = 60 -- an eating or drinking Aura is shorter; a real Buff longer
 Buffs.EAT = 10 -- seconds of eating until the food's Buff (Well Fed) comes
 Buffs.EAT_START = 3 -- seconds between a use and the start of its eating Aura
 Buffs.EAT_MIN = 2 -- seconds of eating before a new Aura can be the food's Buff
+Buffs.EAT_GRACE = 5 -- seconds after the eating Aura ends in which its Buff may still come
 
 -- Whether the Aura runs longer than SHORT (or for good): a real Buff.
 local function long(aura)
@@ -158,6 +159,7 @@ end
 -- Estimate; for food the later, longer Buff wins while both run).
 function Tracker:Read(snacks, auras, now, learnedOf)
   local timers, matched, seen, eating, eatingSince, spellOf, nameOf, longNames = {}, {}, {}, {}, {}, {}, {}, {}
+  local eatingEnds = {}
   for _, snack in ipairs(snacks) do spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name end
   for _, aura in ipairs(auras) do
     if aura.name and long(aura) then longNames[aura.name] = true end
@@ -174,7 +176,10 @@ function Tracker:Read(snacks, auras, now, learnedOf)
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
         if kind == "own" and not long(aura) then
           local since = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)
-          if not eatingSince[snack.itemID] or since > eatingSince[snack.itemID] then eatingSince[snack.itemID] = since end
+          if not eatingSince[snack.itemID] or since > eatingSince[snack.itemID] then
+            eatingSince[snack.itemID] = since
+            eatingEnds[snack.itemID] = tonumber(aura.expires) or 0
+          end
         end
         if isEating(kind, aura, learned) then
           eating[snack.itemID] = { buffAt = aura.expires - aura.duration + Buffs.EAT, ends = aura.expires }
@@ -183,11 +188,24 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     end
   end
   self.timers, self.eating = timers, eating
-  -- Eating now, or in the last read: Well Fed may come in the same update
-  -- that ends the eating Aura.
+  -- Eating now, or in the last read (Well Fed may come in the same update
+  -- that ends the eating Aura), or eaten to the end up to EAT_GRACE seconds
+  -- ago: a food with short eating (Roasted Boar Meat) gets its Buff only as
+  -- its eating runs out, maybe a little later. Standing up early ends that.
   local eatingOrJust = {}
   for id, since in pairs(self.wasEating or {}) do eatingOrJust[id] = since end
-  for id, since in pairs(eatingSince) do eatingOrJust[id] = since end
+  self.ate = self.ate or {}
+  for id, since in pairs(eatingSince) do
+    eatingOrJust[id] = since
+    self.ate[id] = { since = since, ends = eatingEnds[id] or 0 }
+  end
+  for id, e in pairs(self.ate) do
+    if not eatingSince[id] then
+      local ranOut = e.ends > 0 and now >= e.ends - 1
+      if ranOut and now - e.ends <= Buffs.EAT_GRACE then eatingOrJust[id] = eatingOrJust[id] or e.since
+      elseif not ranOut or now - e.ends > Buffs.EAT_GRACE then self.ate[id] = nil end
+    end
+  end
   self.wasEating = eatingSince
 
   local learned = {}
