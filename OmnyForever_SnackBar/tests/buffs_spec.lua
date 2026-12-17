@@ -268,3 +268,42 @@ H.test("no countdown when eating stops, for a food not learned yet, or for a fla
   t:Read({ FLASK }, { aura(2, 17626, "Flask of the Titans", 7200, 7300) }, 100, of)
   H.eq(t:EatLeft(13510, 100), nil)
 end)
+
+-- Dragonbreath Chili eaten with a food: two Snacks eaten, two new Buffs.
+local SQUID = { itemID = 13928, name = "Grilled Squid", spellID = 18230, spellName = "Food" }
+local CHILI = { itemID = 12217, name = "Dragonbreath Chili", spellID = 15851, spellName = "Food" }
+
+H.test("food and Dragonbreath Chili eaten together: each learns its own Buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ SQUID, CHILI }, {}, 100, none)
+  t:Used(13928, 100)
+  t:Used(12217, 101)
+  local learned = t:Read({ SQUID, CHILI }, { aura(1, 18230, "Food", 30, 130), aura(2, 15851, "Food", 30, 131),
+    aura(3, 15852, "Dragonbreath Chili", 600, 712, true), aura(4, 1249523, "Well Fed", 900, 1012, true) }, 112, none)
+  table.sort(learned, function(a, b) return a.itemID < b.itemID end)
+  H.eq(learned, { { itemID = 12217, spellId = 15852, name = "Dragonbreath Chili" },
+    { itemID = 13928, spellId = 1249523, name = "Well Fed" } })
+end)
+
+H.test("a Snack that is not eaten learns an Aura with its item's name (a rum)", function()
+  local RUM = { itemID = 21151, name = "Rumsey Rum Black Label", spellID = 25804, spellName = "Drink" }
+  local t = Buffs.Tracker()
+  t:Read({ RUM }, {}, 100, none)
+  t:Used(21151, 100)
+  H.eq(t:Read({ RUM }, { aura(1, 25805, "Rumsey Rum Black Label", 900, 1001, true) }, 101, none),
+    { { itemID = 21151, spellId = 25805, name = "Rumsey Rum Black Label" } })
+end)
+
+H.test("the player's own spells are never learned, and old wrong Learned Buffs no longer match", function()
+  local RUM = { itemID = 21151, name = "Rumsey Rum Black Label", spellID = 1, spellName = "x" }
+  local t = Buffs.Tracker()
+  t:Read({ RUM }, {}, 100, none)
+  t:Used(21151, 100)
+  local shield = aura(1, 10432, "Lightning Shield", 600, 701, true)
+  shield.playerSpell = true
+  H.eq(t:Read({ RUM }, { shield }, 101, none), {})
+  local junk = { spells = { [10432] = "Lightning Shield", [1131] = "Food", [1249523] = "Well Fed" } }
+  H.eq(Buffs.Match(RUM, shield, junk), false)
+  H.eq(Buffs.Match(SQUID, aura(2, 1131, "Food", 30, 130), junk), false) -- another food's eating
+  H.eq(Buffs.Match(SQUID, aura(3, 1249523, "Well Fed", 900, 1000), junk), true)
+end)

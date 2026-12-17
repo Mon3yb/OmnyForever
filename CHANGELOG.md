@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **SnackBar 0.1.3** (fork): food and Dragonbreath Chili eaten together each learn their own buff (the chili the buff with its name, the food Well Fed); before, neither learned anything. A consumable you drink or use without eating (a rum) learns the buff that carries its name. Your own class spells (Lightning Shield after a rum) are never learned, and buffs learned wrongly by older builds (Food, Drink, a class spell) no longer count.
+
 ## v0.9.0-beta7
 
 New Module **InstaYoink**: loot fast, leave BoP behind, see what your loot is worth. NeedyGreedy gets a Board look, GoldDigger learns where its Haul came from, DustBuster shares its Verdict. New and little tested in game: please report what looks wrong.

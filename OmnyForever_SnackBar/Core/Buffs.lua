@@ -45,7 +45,12 @@ end
 -- not; learned = the Snack's Learned Buff or nil.
 function Buffs.MatchKind(snack, aura, learned)
   local id = aura.spellId
-  if id and learned and learned.spells and learned.spells[id] then return "learned" end
+  -- A Learned Buff counts only as a real Buff (long) and never as one of the
+  -- player's own spells: older builds learned "Food", "Drink" or a class
+  -- Buff cast right after (Lightning Shield after a rum) by mistake.
+  if id and learned and learned.spells and learned.spells[id] and long(aura) and not aura.playerSpell then
+    return "learned"
+  end
   if id and snack.spellID and id == snack.spellID then return "own" end
   if aura.name and snack.spellName and aura.name == snack.spellName and long(aura) then return "name" end
   return nil
@@ -111,8 +116,15 @@ end
 -- eaten for EAT_MIN seconds at least (eatingSince[itemID] = when their
 -- eating Aura began: a Buff at the very start is another's). All of them when they cast the same spell (the same
 -- food twice), else none when more than one (food and drink: which gave it?).
-function Tracker:learnable(now, eatingSince, spellOf)
-  local list = {}
+--
+-- aura = the new Aura, nameOf[itemID] = the item's name, longNames = { [name]
+-- = true } of the long Auras running now. When the eaten Snacks cast different
+-- spells (food and Dragonbreath Chili eaten together), the Aura goes to the one
+-- whose item has its name ("Dragonbreath Chili"), else to the only one whose
+-- item does not name another running Aura (the food gets "Well Fed"), else to
+-- none. A Snack used, not eaten, learns an Aura with its item's very name.
+function Tracker:learnable(now, eatingSince, spellOf, aura, nameOf, longNames)
+  local list, named = {}, nil
   for id, t in pairs(self.uses) do
     if now - t > Buffs.LEARN_WINDOW then
       self.uses[id] = nil
@@ -121,12 +133,21 @@ function Tracker:learnable(now, eatingSince, spellOf)
       local running = timer and (timer.permanent or timer.duration > Buffs.SHORT)
       local since = eatingSince[id]
       if not running and since and now - since >= Buffs.EAT_MIN then list[#list + 1] = id end
+      if not running and aura and nameOf and nameOf[id] and nameOf[id] == aura.name then named = id end
     end
   end
+  if named then return { named } end
+  local same = true
   for i = 2, #list do
-    if spellOf[list[i]] ~= spellOf[list[1]] then return {} end
+    if spellOf[list[i]] ~= spellOf[list[1]] then same = false end
   end
-  return list
+  if same then return list end
+  local free = {}
+  for _, id in ipairs(list) do
+    if not (nameOf and nameOf[id] and longNames and longNames[nameOf[id]]) then free[#free + 1] = id end
+  end
+  if #free == 1 then return free end
+  return {}
 end
 
 -- Reads the player's Auras (all readable): sets every Snack's timer from
@@ -136,8 +157,11 @@ end
 -- (the full time of each running Buff, short ones too, to store for the
 -- Estimate; for food the later, longer Buff wins while both run).
 function Tracker:Read(snacks, auras, now, learnedOf)
-  local timers, matched, seen, eating, eatingSince, spellOf = {}, {}, {}, {}, {}, {}
-  for _, snack in ipairs(snacks) do spellOf[snack.itemID] = snack.spellID end
+  local timers, matched, seen, eating, eatingSince, spellOf, nameOf, longNames = {}, {}, {}, {}, {}, {}, {}, {}
+  for _, snack in ipairs(snacks) do spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name end
+  for _, aura in ipairs(auras) do
+    if aura.name and long(aura) then longNames[aura.name] = true end
+  end
   for _, aura in ipairs(auras) do
     -- by instance, with when it began: a refreshed Buff keeps its instance
     if aura.id ~= nil then seen[aura.id] = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0) end
@@ -171,8 +195,8 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     for _, aura in ipairs(auras) do
       local before = aura.id ~= nil and self.seen[aura.id]
       local new = aura.id ~= nil and (not before or seen[aura.id] > before + 1) -- new, or refreshed
-      if new and not matched[aura] and aura.spellId and aura.fromPlayer ~= false and long(aura) then
-        for _, id in ipairs(self:learnable(now, eatingOrJust, spellOf)) do
+      if new and not matched[aura] and aura.spellId and aura.fromPlayer ~= false and long(aura) and not aura.playerSpell then
+        for _, id in ipairs(self:learnable(now, eatingOrJust, spellOf, aura, nameOf, longNames)) do
           self.uses[id] = nil
           learned[#learned + 1] = { itemID = id, spellId = aura.spellId, name = aura.name }
           timers[id] = later(timers[id], timerOf(aura))
