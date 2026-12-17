@@ -338,3 +338,16 @@ H.test("a Well Fed another food has learned is learned by the food just eaten to
   local learned = t:Read({ SOUP, BOAR }, { aura(1, 433, "Food", 18, 118, true), aura(2, 5000, "Well Fed", 900, 1010) }, 110, learnedOf)
   H.eq(learned, { { itemID = 2681, name = "Well Fed", spellId = 5000 } })
 end)
+
+H.test("a second food started while eating the first (one shared Food Aura): the Buff goes to the one eaten last", function()
+  local BOAR = { itemID = 2681, name = "Roasted Boar Meat", spellID = 1248380, spellName = "Nutritious Food" }
+  local DUMP = { itemID = 20452, name = "Smoked Desert Dumplings", spellID = 1248390, spellName = "Nutritious Food" }
+  local t = Buffs.Tracker()
+  t:Read({ BOAR, DUMP }, {}, 100, none)
+  t:Used(2681, 100)
+  t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 18, 118, true) }, 100.5, none)
+  t:Used(20452, 104)
+  t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 30, 134, true) }, 104.5, none)
+  local learned = t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 30, 134, true), aura(2, 1248422, "Well Fed", 900, 1015) }, 115, none)
+  H.eq(learned, { { itemID = 20452, name = "Well Fed", spellId = 1248422 } })
+end)
