@@ -34,7 +34,7 @@ The effect a **Snack** gives the player, as the client lists it among the player
 _Avoid_: Aura (that is any of the player's buffs), effect, timer
 
 **Learned Buff**:
-A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new (or refreshed) Aura of the player longer than a minute within 45 seconds of using the Snack, while the Snack is being eaten (its eating Aura runs: one of its own spell, or on Forever a short Aura that began with the use; for 2 s at least) and has no Buff longer than a minute. A potion learns nothing; nor does food eaten together with a drink (which one gave it?). Kept per item for the account; "Forget" in the tab drops it, the next use learns it again. Until an item is learned, a **Known Buff** stands in.
+A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new (or refreshed) Aura of the player longer than a minute within 45 seconds of using the Snack, while the Snack is being eaten (its eating Aura runs: one of its own spell, or on Forever a short Aura that began with the use; for 2 s at least) and has no Buff longer than a minute. A potion learns nothing; nor does food eaten together with a drink (which one gave it?). Learned for any consumable in the bags, on the Bar or not. Kept per item for the account; "Forget" in the tab drops it, the next use learns it again. Until an item is learned, a **Known Buff** stands in.
 
 **Known Buff**:
 A **Learned Buff** shipped with SnackBar (Core/Known.lua), from Buffs learned in game on Forever, so a food is matched before the account has eaten it. A Learned Buff of the account's own wins; "Forget" goes back to it.

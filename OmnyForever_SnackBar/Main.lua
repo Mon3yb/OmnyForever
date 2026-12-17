@@ -97,6 +97,25 @@ function App.AllSnacks()
   return list
 end
 
+-- The consumables SnackBar watches to learn their Buffs: every Snack of
+-- the Setups plus each consumable seen in the bags this session (kept once
+-- seen, so the last one eaten still learns). Learning needs no Bar.
+local bagSeen, bagOrder = {}, {}
+local function scanBags()
+  for _, id in ipairs(Game.BagConsumables()) do
+    if not bagSeen[id] then bagSeen[id] = true; bagOrder[#bagOrder + 1] = id end
+  end
+end
+
+function App.Watched()
+  local list, seen = {}, {}
+  for _, id in ipairs(App.AllSnacks()) do seen[id] = true; list[#list + 1] = id end
+  for _, id in ipairs(bagOrder) do
+    if not seen[id] then seen[id] = true; list[#list + 1] = id end
+  end
+  return list
+end
+
 -- The item (Game.Item). One whose name the client has not loaded yet is
 -- asked for again at most every ASK_AGAIN seconds (for a client without the
 -- events that say it loaded), and never once the client said it has none.
@@ -193,7 +212,7 @@ end
 
 local function trackedSnacks()
   local list = {}
-  for _, id in ipairs(App.AllSnacks()) do
+  for _, id in ipairs(App.Watched()) do
     local item = App.Item(id)
     list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName }
   end
@@ -227,7 +246,8 @@ end
 -- the Auras are hidden its Buff gets an Estimate.
 local function readCounts()
   local now = Game.Now()
-  for _, id in ipairs(App.AllSnacks()) do
+  scanBags()
+  for _, id in ipairs(App.Watched()) do
     local before, after = readCount(id)
     if before and after == before - 1 then
       tracker:Used(id, now)
@@ -403,6 +423,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Bar.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
     counts, groupClasses, spellNames = {}, nil, nil
+    readCounts() -- every watched count (Bar and bags), none taken as used
     readAuras()
     changed()
   elseif event == "UNIT_AURA" then
@@ -413,7 +434,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local spellID = Game.CastSpell(...)
     if spellID then
-      for _, id in ipairs(App.AllSnacks()) do
+      for _, id in ipairs(App.Watched()) do
         if App.Item(id).spellID == spellID then tracker:Used(id, Game.Now()) end
       end
     end

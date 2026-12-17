@@ -778,6 +778,26 @@ do
   check(point == "CENTER" and x == 0 and y == -180 and SnackBarDB.position == nil, "and after combat it is back")
 end
 
+-- Learning without the Bar: a food in the bags that no Setup has learns its Buff too.
+do
+  local CHEESE = 99123
+  ITEMS[CHEESE] = { name = "Smoked Cheese", spell = 435, spellName = "Food", class = 0, quality = 1 }
+  loaded[CHEESE] = true
+  bags[CHEESE] = 5
+  slots[#slots + 1] = CHEESE
+  hidden = false
+  fireEvent("BAG_UPDATE_DELAYED")
+  local onBar = false
+  for _, x in ipairs(snacks()) do if x == CHEESE then onBar = true end end
+  check(not onBar, "the cheese is in the bags but on no Setup")
+  use(CHEESE)
+  addBuff(435, "Food", 30)
+  wait(11)
+  addBuff(19705, "Well Fed", 900)
+  check(SnackBarDB.buffs[CHEESE] and SnackBarDB.buffs[CHEESE].spells[19705] == "Well Fed",
+    "a food eaten from the bags, not on the Bar, learns its Well Fed")
+end
+
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
 
 io.write("\nsmoke passed\n")
