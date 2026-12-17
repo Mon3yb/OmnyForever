@@ -3,7 +3,7 @@
 -- orientation, icon size, spacing and scale, when a count is low and when a
 -- Buff runs out soon, and switches (Show the Bar, Lock, Background, Click to
 -- use, Hide empty), Reset position.
--- Right, top: the Setup the tab shows (< name >: a click on the name lists
+-- Right, top: the Setup the tab shows (its name as a dropdown: a click lists
 -- the Setups, a double click renames; New, Rename, Delete, its
 -- place in the priority, Pin, Conditions: a view with the Building Blocks,
 -- each Ignore / Is / Is not with its values) and whether it shows now.
@@ -395,7 +395,7 @@ end
 
 -- The Setup ---------------------------------------------------------------------------------
 
-local setupName, setupState, renameBox, prevButton, nextButton
+local setupName, setupState, renameBox, nameButton
 local setupButtons = {}
 local conditionsView
 local Conditions = ns.Conditions
@@ -462,27 +462,34 @@ end
 
 local function createSetup()
   heading("SETUP", RIGHT_X + 4, PAD + 4)
-  prevButton = Style.Button(page, "<", 18, 20, function()
-    local i = Tab.Selected()
-    select(i > 1 and i - 1 or #setups())
-  end)
-  prevButton:SetPoint("TOPLEFT", RIGHT_X + 50, -PAD)
-  setupName = Style.Text(page, "GameFontHighlight", C.text)
-  setupName:SetPoint("LEFT", prevButton, "RIGHT", 4, 0)
-  setupName:SetWidth(140)
-  setupName:SetJustifyH("CENTER")
-  setupName:SetWordWrap(false)
-  nextButton = Style.Button(page, ">", 18, 20, function()
-    local i = Tab.Selected()
-    select(i < #setups() and i + 1 or 1)
-  end)
-  nextButton:SetPoint("LEFT", setupName, "RIGHT", 4, 0)
-  -- A click on the name opens the Setups menu, a double click renames. The
-  -- menu waits a moment, so a double click doesn't open it first.
+  -- The Setup's name as a dropdown: a click opens the Setups menu, a double
+  -- click renames. The menu waits a moment, so a double click doesn't open
+  -- it first.
   local nameHit = CreateFrame("Button", nil, page)
-  nameHit:SetAllPoints(setupName)
+  nameHit:SetSize(184, 20)
+  nameHit:SetPoint("TOPLEFT", RIGHT_X + 50, -PAD)
+  Style.Fill(nameHit, C.button)
+  Style.Border(nameHit, C.line)
+  Style.Highlight(nameHit)
+  setupName = Style.Text(nameHit, "GameFontHighlight", C.text)
+  setupName:SetPoint("LEFT", 8, 0)
+  setupName:SetPoint("RIGHT", -24, 0)
+  setupName:SetJustifyH("LEFT")
+  setupName:SetWordWrap(false)
+  -- The dropdown marker: a divider and a small "v" chevron on the right.
+  local divider = Style.Rect(nameHit, C.line, "BORDER")
+  divider:SetPoint("TOPRIGHT", -20, 0)
+  divider:SetPoint("BOTTOMRIGHT", -20, 0)
+  divider:SetWidth(1)
+  for side = -1, 1, 2 do
+    local stroke = Style.Rect(nameHit, C.dim, "ARTWORK")
+    stroke:SetSize(6, 2)
+    stroke:SetPoint("CENTER", nameHit, "RIGHT", -10 + side * 2, -1)
+    stroke:SetRotation(side * -math.pi / 4)
+  end
   nameHit:RegisterForClicks("LeftButtonUp")
-  tooltip(nameHit, "Setups", "Click: pick a Setup. Double-click: rename it.")
+  nameButton = nameHit
+  tooltip(nameHit, "Setups", "Click: pick a Setup (in their order of priority). Double-click: rename it.")
   local pending
   nameHit:SetScript("OnClick", function(self)
     if pending then
@@ -498,11 +505,10 @@ local function createSetup()
       setupMenu(self)
     end)
   end)
-  tooltip(prevButton, "The Setup before (higher priority)")
-  tooltip(nextButton, "The Setup after (lower priority)")
 
   renameBox = CreateFrame("EditBox", nil, page)
-  renameBox:SetAllPoints(setupName)
+  renameBox:SetAllPoints(nameButton)
+  renameBox:SetFrameLevel(nameButton:GetFrameLevel() + 2)
   Style.Fill(renameBox, C.bg)
   Style.Border(renameBox, C.accent)
   renameBox:SetFontObject("GameFontHighlightSmall")
@@ -526,7 +532,7 @@ local function createSetup()
     Tab.Refresh()
   end)
 
-  local x = RIGHT_X + 50 + 18 + 4 + 140 + 4 + 18 + 12
+  local x = RIGHT_X + 50 + 184 + 12
   local function button(key, label, w, onClick, line, note)
     local b = Style.Button(page, label, w, 20, onClick)
     b:SetPoint("TOPLEFT", x, -PAD)

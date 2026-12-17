@@ -580,8 +580,8 @@ check(setupOf(1).name == "Raid night", "Rename names the Setup")
 do
   local nameHit
   for _, w in ipairs(widgets) do
-    if w.kind == "Button" and w.scripts.OnClick and w.allPoints and w.allPoints.kind == "FontString"
-      and w.allPoints.text == "Raid night" then nameHit = w end
+    if w.kind == "FontString" and w.text == "Raid night" and w.parent and w.parent.kind == "Button"
+      and w.parent.scripts.OnClick then nameHit = w.parent end
   end
   check(nameHit ~= nil, "the Setup's name is a button")
   local later, root = {}, nil
