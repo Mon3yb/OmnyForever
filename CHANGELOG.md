@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **SnackBar 0.1.4** (fork): a food whose Buff is "Well Fed" no longer shows as missing while another food's Well Fed is on you: it is marked "other" (greyed, as a Snack that doesn't stack), its tooltip says which Buff is on you. Known Buffs: a list of food Buffs shipped with SnackBar (Core/Known.lua) stands in until the account has learned an item itself; what is learned wins, Forget goes back to the list.
 - **SnackBar 0.1.3** (fork): food and Dragonbreath Chili eaten together each learn their own buff (the chili the buff with its name, the food Well Fed); before, neither learned anything. A consumable you drink or use without eating (a rum) learns the buff that carries its name. Your own class spells (Lightning Shield after a rum) are never learned, and buffs learned wrongly by older builds (Food, Drink, a class spell) no longer count.
 
 ## v0.9.0-beta7

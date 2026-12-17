@@ -148,7 +148,10 @@ end
 
 -- What replaces Snack itemID's Buff now (Overlap.Check), or nil.
 function App.Overlap(itemID)
-  if not ns.Overlap.KindOf(itemID) then return nil end
+  if not ns.Overlap.KindOf(itemID) then
+    -- Another food's Well Fed (a Buff of the same name as the Learned one).
+    return ns.Overlap.SameName(App.store and App.store:Learned(itemID), lastAuras)
+  end
   groupClasses = groupClasses or Game.GroupClasses()
   local itemSpells = {}
   for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
