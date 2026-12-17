@@ -206,3 +206,18 @@ H.test("pinning a Setup by name follows a rename and ends with a delete", functi
   store:DeleteSetup(ME, 1)
   H.eq(store:Pinned(ME), nil)
 end)
+
+H.test("a Known Buff stands in until the account learns its own, and comes back after Forget", function()
+  ns.Known.BUFFS[99001] = { spells = { [24799] = "Well Fed" }, duration = 900 }
+  local store = Snacks.Open({})
+  H.eq(store:Learned(99001), { duration = 900, known = true, spells = { [24799] = "Well Fed" } })
+  store:Learned(99001).spells[1] = "changed"
+  H.eq(ns.Known.BUFFS[99001].spells[1], nil, "the shipped list is never changed")
+  store:SetDuration(99001, 1800)
+  H.eq(store:Learned(99001), { duration = 1800, known = true, spells = { [24799] = "Well Fed" } })
+  store:Learn(99001, 18192, "Increased Agility")
+  H.eq(store:Learned(99001), { duration = 1800, spells = { [18192] = "Increased Agility" } })
+  H.eq(store:Forget(99001), true)
+  H.eq(store:Learned(99001), { duration = 900, known = true, spells = { [24799] = "Well Fed" } })
+  ns.Known.BUFFS[99001] = nil
+end)

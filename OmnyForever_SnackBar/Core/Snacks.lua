@@ -409,7 +409,19 @@ end
 
 -- The Learned Buff of an item: { spells = { [spellID] = name }, duration }
 -- or nil. duration is the full time of its Buff as last seen (nil unknown).
+-- What the account learned wins; an item it learned no spell for falls back
+-- to the Known Buff shipped with SnackBar (Core/Known.lua), as a copy.
 function Store:Learned(id)
+  local b = self:Own(id)
+  if b and next(b.spells) ~= nil then return b end
+  local known = ns.Known and ns.Known.Of(id)
+  if not known then return b end
+  if b and b.duration then known.duration = b.duration end
+  return known
+end
+
+-- What the account itself learned about the item, without the Known Buff.
+function Store:Own(id)
   local b = self.db.buffs[id]
   if type(b) ~= "table" then return nil end
   if type(b.spells) ~= "table" then b.spells = {} end
@@ -420,7 +432,7 @@ end
 -- Remembers that the item gives the Buff spellID (name for the tab).
 function Store:Learn(id, spellID, name)
   if type(id) ~= "number" or type(spellID) ~= "number" then return false end
-  local b = self:Learned(id) or {}
+  local b = self:Own(id) or {}
   b.spells = b.spells or {}
   b.spells[spellID] = type(name) == "string" and name or true
   self.db.buffs[id] = b
@@ -431,14 +443,14 @@ end
 -- (eating, SHORT seconds or less) never replaces a long one kept before.
 function Store:SetDuration(id, duration)
   if type(id) ~= "number" or type(duration) ~= "number" or duration <= 0 then return end
-  local b = self:Learned(id) or { spells = {} }
+  local b = self:Own(id) or { spells = {} }
   local short = ns.Buffs and ns.Buffs.SHORT or 60
   if b.duration and b.duration > short and duration <= short then return end
   b.duration = duration
   self.db.buffs[id] = b
 end
 
--- Forgets what was learned about the item's Buff.
+-- Forgets what was learned about the item's Buff (a Known Buff stays).
 function Store:Forget(id)
   local had = self.db.buffs[id] ~= nil
   self.db.buffs[id] = nil
