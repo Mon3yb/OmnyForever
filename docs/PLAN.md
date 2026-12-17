@@ -123,6 +123,13 @@ A Battleground Situation, a bigger Hub (840×560) for every Module, and Situatio
   7. **Paused**: mount, `/carrot off`, put set B on, `/carrot on`, dismount → set B stays whole.
   8. **Set while mounting**: mount and click a set without a trinket right away → the Carrot still comes; dismount → your trinket from before comes back.
 
+## 3.0.2 – Loading ✅ built 2026-12-17 (tests green, **not yet verified in game**)
+- Problem: after Scholomance -> Stratholme the Undead Area trinket stayed on outside. Cause and fix: `OmnyForever_BetaCarrot/docs/SPEC.md` ("Fix 2026-12-17"). Ticket: `.scratch/betacarrot-baseline/issues/01-loading-guard.md`.
+- In-game check (after `install.ps1`, `/reload`):
+  1. **The bug**: Scholomance, then Stratholme (several loading screens, a hearth in between is fine), then Ironforge → your trinket from before comes back, no "not in your bags any more" line.
+  2. **Swap after a loading screen**: mounted with the Carrot, ride through a portal / into a dungeon → the dungeon's trinkets come within about 2 s after the loading screen.
+  3. `/carrot debug` right after a loading screen says "Loading = settling", a moment later "Loading = no". If it ever says "no map" while you stand somewhere normal, tell us where (BetaCarrot would do nothing there).
+
 # DustBuster (grilled 2026-12-10)
 
 New Module `OmnyForever_DustBuster`: for every green, blue and epic armor and weapon the Verdict Disenchant / Vendor / Auction (priced from Auctionator, minus the 5 % cut) in its tooltip and as a Badge in the bags; the account's Enchanters; every Disenchant logged with its Gain; Own Rates per Bucket. Spec: [.scratch/dustbuster/spec.md](../.scratch/dustbuster/spec.md), tickets in [.scratch/dustbuster/issues/](../.scratch/dustbuster/issues/), terms: [GLOSSARY](../OmnyForever_DustBuster/GLOSSARY.md).

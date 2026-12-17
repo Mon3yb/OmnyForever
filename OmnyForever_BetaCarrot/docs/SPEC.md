@@ -153,3 +153,10 @@ Reported and fixed by Mon3yb in pull request #1 against 2.4.1 (tested in game th
 - **Known gaps**: a slot of the set that lands only after the evaluation that got "done" is a single change by hand (in a decided slot its memory stays). While a set is running the result carries no Pending Swap, so its notice can vanish for up to 3 s (sets are hardly used in combat).
 - **Dropped from the pull request**: Adopting and every Open World reference (gone in 3.0.0), and with them the "known gap" that an empty slot of a set was not adopted as empty (3.0.0 never fills a Free Slot on its own; only a memory comes back, and a set that empties a slot keeps that slot's memory, see above).
 - `/carrot debug` prints "Last equipment set: …s ago, noticed by EQUIPMENT_SWAP_PENDING / UseEquipmentSet, ended by EQUIPMENT_SWAP_FINISHED / the timeout", to verify the events on Forever.
+
+## Fix 2026-12-17: Loading (3.0.2)
+Reported by the user: after Scholomance -> Stratholme the Undead Area trinket stayed on outside the Plaguelands.
+- **Cause** (reproduced with a test against the 3.0.1 Engine): right after a loading screen one evaluation sees no map ID, so Undead Area is not active and the slot is a Free Slot, plus either empty bags (the Remembered Item counts as gone: forgotten, "not in your bags any more") or empty slots (`lastEquipped` becomes nil, so the Situation's item showing up again counts as put on by hand and the memory is forgotten silently).
+- **Now**: the snapshot says `loading` from `PLAYER_LEAVING_WORLD` until `WoW.LOADING_SETTLE_SECONDS` (1.5 s) after `PLAYER_ENTERING_WORLD`, while the backpack has no slots, and outside an instance without a map ID. The Engine then issues, compares, remembers and forgets nothing (`result.loading`); `lastEquipped` stays the reference. Main evaluates again after the settle time. A Blizzard Equipment Set's "done" is not handed to a loading snapshot.
+- `/carrot debug` prints "Loading = no / loading screen / settling / no backpack / no map".
+- Next: the Baseline (`.scratch/betacarrot-baseline/`).

@@ -101,7 +101,7 @@ end
 
 local frame = CreateFrame("Frame")
 local REEVALUATE_ON = {
-  "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
+  "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
   "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
   "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED",
   "EQUIPMENT_SWAP_PENDING", "EQUIPMENT_SWAP_FINISHED",
@@ -145,6 +145,12 @@ frame:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "EQUIPMENT_SWAP_FINISHED" then
     ns.WoW.SetSwapFinished()
     if App.lastSetSwap then App.lastSetSwap.finished = true end
+  end
+  -- Loading screen: nothing is decided until the game state has settled.
+  if event == "PLAYER_LEAVING_WORLD" then ns.WoW.LeavingWorld()
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    ns.WoW.EnteringWorld()
+    C_Timer.After(ns.WoW.LOADING_SETTLE_SECONDS + 0.2, App.Evaluate)
   end
   if event == "PLAYER_EQUIPMENT_CHANGED" and App.lastSwap then
     App.lastSwap.confirmed = true

@@ -22,6 +22,8 @@
 --   busy        true while the cursor holds an item or an Equipment Slot is locked
 --   setSwap     nil, "running" while a Blizzard Equipment Set is being put on
 --               (Equipment Manager), or "done" for the first evaluation after it
+--   loading     true while the game state is not readable (loading screen and
+--               the moments after it): nothing is decided, see Evaluate
 --
 -- result:
 --   active      active Situation keys, highest Priority first
@@ -33,6 +35,8 @@
 --                 { kind = "equip", slot = n, itemID = id } equip from the bags
 --   waiting     true while a Blizzard Equipment Set is being put on: nothing
 --               is issued, compared or forgotten until it has finished
+--   loading     true for a loading snapshot: nothing is issued, compared,
+--               remembered or forgotten (empty bags or slots there are not real)
 --   pending     nil, or { stillEquipped = {ids}, wanted = {ids} } while a
 --               Pending Swap waits for combat to end
 --   restoring   { [slot] = itemID } Remembered Items that come back into Free Slots
@@ -433,6 +437,14 @@ function Engine:Evaluate(snapshot)
   local resolved, decidedBy = resolve(active, snapshot.settings.assignments, snapshot)
   local result = { active = active, resolved = resolved, actions = {}, notices = {}, handOverrides = {},
     restoring = {} }
+  if snapshot.loading then
+    -- Right after a loading screen the map, the bags and the slots can read
+    -- empty: such a snapshot would forget Remembered Items or look like a
+    -- change by hand. lastEquipped stays; look again once it is readable.
+    result.loading = true
+    result.handOverrides = self:applyHandOverrides(resolved)
+    return result
+  end
   if snapshot.paused then
     -- lastEquipped stays: what changes while Paused counts as by hand on resume.
     self.pendingKey, self.handOverrides = nil, {}

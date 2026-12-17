@@ -18,6 +18,7 @@ local function snap(o)
     equipped = o.equipped or { [13] = A, [14] = B },
     bags = o.bags or { [CARROT] = true, [SEAL] = true },
     twoHanded = o.twoHanded,
+    loading = o.loading,
   }
 end
 
@@ -514,4 +515,42 @@ test("pausing drops Hand Overrides", function()
   evaluate({ paused = true, world = SCHOLO, assignments = UNDEAD, equipped = hand }, engine)
   local r = evaluate({ world = SCHOLO, assignments = UNDEAD, equipped = hand, bags = { [SEAL] = true } }, engine)
   eq(r.actions, { { kind = "equip", slot = 13, itemID = SEAL } })
+end)
+
+-- Loading -------------------------------------------------------------------------
+
+print("Loading")
+
+-- The 3.0.1 bug: Scholomance -> Stratholme, and the Undead Area trinket stayed on
+-- outside. Right after a loading screen one snapshot saw no map (Undead Area
+-- not active, the slot free) and empty bags or empty slots.
+local IRONFORGE = { instanceType = "none", mapID = 1455 }
+
+test("a loading snapshot with empty bags does not forget the Remembered Item", function()
+  local engine = inScholo()
+  local r = evaluate({ loading = true, world = {}, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B },
+    bags = {}, now = 5 }, engine)
+  eq(r.loading, true)
+  eq(r.actions, {})
+  eq(r.notices, {})
+  local out = evaluate({ world = IRONFORGE, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B },
+    bags = { [A] = true }, now = 8 }, engine)
+  eq(out.actions, { { kind = "equip", slot = 13, itemID = A } })
+end)
+
+test("a loading snapshot with empty slots is not taken for a change by hand", function()
+  local engine = inScholo()
+  evaluate({ loading = true, world = {}, assignments = UNDEAD, equipped = {}, bags = {}, now = 5 }, engine)
+  local out = evaluate({ world = IRONFORGE, assignments = UNDEAD, equipped = { [13] = SEAL, [14] = B },
+    bags = { [A] = true }, now = 8 }, engine)
+  eq(out.actions, { { kind = "equip", slot = 13, itemID = A } })
+  eq(out.notices, {})
+end)
+
+test("nothing is issued while loading, the swap follows once the state is readable", function()
+  local engine = newEngine()
+  local r = evaluate({ loading = true, world = { mounted = true } }, engine)
+  eq(r.actions, {})
+  local after = evaluate({ world = { mounted = true }, now = 1 }, engine)
+  eq(after.actions, { { kind = "equip", slot = 13, itemID = CARROT } })
 end)

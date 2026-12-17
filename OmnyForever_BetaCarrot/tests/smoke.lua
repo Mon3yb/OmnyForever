@@ -695,4 +695,35 @@ SlashCmdList.BETACARROT("debug")
 check(table.concat(chat, "\n"):find("Last equipment set: 0s ago, noticed by UseEquipmentSet, ended by EQUIPMENT_SWAP_FINISHED", 1, true),
   "/carrot debug shows the last equipment set")
 
+-- Loading screen (the 3.0.1 bug): the map, the bags and the slots read empty
+-- for a moment. BetaCarrot decides nothing until the state has settled.
+state.mounted = true
+fire("PLAYER_MOUNT_DISPLAY_CHANGED")
+local beforeCarrot = sdb.remembered[13]
+check(state.inv[13] == CARROT and beforeCarrot == SET_TRINKET, "mounting remembers the set's trinket")
+local realInv, realBags = state.inv, state.bags
+local clock = 1e6
+_G.GetTime = function() return clock end
+chat = {}
+fire("PLAYER_LEAVING_WORLD")
+state.inv, state.bags, state.mounted = {}, {}, false
+_G.C_Map.GetBestMapForUnit = function() return nil end
+fire("ZONE_CHANGED_NEW_AREA")
+fire("PLAYER_EQUIPMENT_CHANGED")
+check(sdb.remembered[13] == SET_TRINKET and not table.concat(chat, "\n"):find("not in your bags", 1, true),
+  "in the loading screen empty bags and slots forget nothing")
+state.inv, state.bags = realInv, realBags
+_G.C_Map.GetBestMapForUnit = function() return 1429 end
+fire("PLAYER_ENTERING_WORLD")
+check(state.inv[13] == CARROT, "right after the loading screen nothing is swapped yet (settling)")
+clock = clock + ns.WoW.LOADING_SETTLE_SECONDS + 0.5
+fire("BAG_UPDATE_DELAYED")
+check(state.inv[13] == SET_TRINKET and sdb.remembered[13] == SET_TRINKET,
+  "once settled the Remembered Item comes back")
+_G.C_Map.GetBestMapForUnit = function() return nil end
+chat = {}
+SlashCmdList.BETACARROT("debug")
+check(table.concat(chat, "\n"):find("Loading = no map", 1, true), "/carrot debug shows why it counts as loading")
+_G.C_Map.GetBestMapForUnit = function() return 1429 end
+
 io.write("\nsmoke passed\n")

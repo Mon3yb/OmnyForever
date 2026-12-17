@@ -190,7 +190,33 @@ function WoW.WatchEquipmentSets(onStart)
   end
 end
 
+-- Loading: from PLAYER_LEAVING_WORLD until LOADING_SETTLE_SECONDS after
+-- PLAYER_ENTERING_WORLD the game state is not reliable (the map, the bags and
+-- the slots can read empty). Also loading: a backpack without slots, or no
+-- map outside an instance.
+WoW.LOADING_SETTLE_SECONDS = 1.5
+WoW.loadingUntil = nil -- GetTime() until which it counts as loading (math.huge: in the loading screen)
+
+function WoW.LeavingWorld() WoW.loadingUntil = math.huge end
+function WoW.EnteringWorld() WoW.loadingUntil = GetTime() + WoW.LOADING_SETTLE_SECONDS end
+
+-- Why the snapshot counts as loading right now ("loading screen", "settling",
+-- "no backpack", "no map"), or nil.
+function WoW.LoadingReason(world)
+  if WoW.loadingUntil then
+    if WoW.loadingUntil == math.huge then return "loading screen" end
+    if GetTime() < WoW.loadingUntil then return "settling" end
+    WoW.loadingUntil = nil
+  end
+  if (Container.NumSlots(0) or 0) == 0 then return "no backpack" end
+  local inside = world.instanceType ~= nil and world.instanceType ~= "none"
+  if not inside and world.mapID == nil then return "no map" end
+  return nil
+end
+
 function WoW.Snapshot(db)
+  local world = WoW.World()
+  local loading = WoW.LoadingReason(world) ~= nil
   local bags, twoHanded = {}, {}
   for itemID in pairs(bagIndex()) do
     bags[itemID] = true
@@ -204,12 +230,14 @@ function WoW.Snapshot(db)
     paused = db.paused,
     now = GetTime(),
     settings = db,
-    world = WoW.World(),
+    world = world,
     equipped = equipped,
     bags = bags,
     twoHanded = twoHanded,
     busy = WoW.Busy(),
-    setSwap = WoW.SetSwapState(),
+    loading = loading,
+    -- "done" is handed out once: not into a loading snapshot, which drops it.
+    setSwap = not loading and WoW.SetSwapState() or nil,
   }
 end
 
@@ -296,6 +324,7 @@ function WoW.DebugInfo()
   return {
     { "IsMounted()", tostring(IsMounted()) },
     { "UnitOnTaxi(\"player\")", tostring(UnitOnTaxi("player")) },
+    { "Loading", tostring(WoW.LoadingReason(WoW.World()) or "no") },
     { "InCombatLockdown()", tostring(InCombatLockdown()) },
     { "UnitAffectingCombat(\"player\")", tostring(UnitAffectingCombat("player")) },
     { "GetInstanceInfo()", string.format("name=%s type=%s difficultyID=%s (%s) maxPlayers=%s instanceID=%s",
