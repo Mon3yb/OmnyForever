@@ -12,9 +12,12 @@ ns.Game = Game
 -- The Feed: CHAT_MSG_LOOT and CHAT_MSG_MONEY carry the player's looted items
 -- and money, LOOT_SLOT_CLEARED says a slot of the open window was taken (a
 -- BoP hint goes), GET_ITEM_INFO_RECEIVED that the client now knows an item
--- (its vendor price is filled in).
+-- (its vendor price is filled in). BAG_UPDATE_DELAYED: the bags changed (the
+-- tab's picker shows them).
 Game.EVENTS = { "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
-  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED" }
+  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED" }
+-- The bags the picker reads: the backpack and the four bags (not the bank).
+local BAGS = { 0, 1, 2, 3, 4 }
 -- The client's texts for full bags (UI_ERROR_MESSAGE), by their global names.
 local BAG_TEXTS = { "ERR_INV_FULL", "ERR_BAG_FULL", "ERR_ITEM_MAX_COUNT" }
 local MASTER_LOOT = "master"
@@ -157,8 +160,8 @@ function Game.LootThreshold()
   return ok and plain(threshold, "number") or nil
 end
 
--- GetItemInfo's bind type of an item link (asking makes the client load
--- it); nil when not known yet.
+-- GetItemInfo's bind type of an item (its link or item ID; asking makes the
+-- client load it); nil when not known yet.
 function Game.BindType(link)
   local ok, name, _, _, _, _, _, _, _, _, _, _, _, _, bind = call({ "C_Item.GetItemInfo", "GetItemInfo" }, link)
   if not ok or not plain(name, "string") then return nil end
@@ -321,6 +324,26 @@ end
 
 function Game.ClearCursor() call({ "ClearCursor" }) end
 
+-- What is in the bags, slot by slot in bag order: { id, bind } (the item ID
+-- and its bind type, nil while the client has not loaded the item; asking
+-- makes it load: GET_ITEM_INFO_RECEIVED). Empty when the client cannot say.
+function Game.BagItems()
+  local items, binds = {}, {}
+  for _, bag in ipairs(BAGS) do
+    local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
+    slots = ok and plain(slots, "number") or 0
+    for slot = 1, slots do
+      local okID, id = call({ "C_Container.GetContainerItemID", "GetContainerItemID" }, bag, slot)
+      id = okID and plain(id, "number")
+      if id then
+        if binds[id] == nil then binds[id] = Game.BindType(id) or false end
+        items[#items + 1] = { id = id, bind = binds[id] or nil }
+      end
+    end
+  end
+  return items
+end
+
 -- The icon of item `id` (the client knows it before the item is loaded); a
 -- question mark when it gives none.
 function Game.ItemIcon(id)
@@ -331,13 +354,14 @@ function Game.ItemIcon(id)
   return QUESTION_MARK
 end
 
--- Shows the game's tooltip of the item `link` at `owner`; nothing when the
--- client cannot.
-function Game.ShowItemTooltip(owner, link)
+-- Shows the game's tooltip of the item `link` at `owner`, with `note` (what
+-- a click does) as its last line; nothing when the client cannot.
+function Game.ShowItemTooltip(owner, link, note)
   if type(link) ~= "string" or type(GameTooltip) ~= "table" then return end
   pcall(function()
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:SetHyperlink(link)
+    if note then GameTooltip:AddLine(note, 0.486, 0.549, 1) end
     GameTooltip:Show()
   end)
 end

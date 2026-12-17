@@ -301,7 +301,7 @@ function FeedUI.Create(model)
   frame = CreateFrame("Frame", "InstaYoinkFeed", UIParent)
   frame:SetSize(look.width, look.maxToasts * (ITEM_H + GAP) - GAP)
   frame:SetScale(look.scale)
-  frame:SetFrameStrata("MEDIUM")
+  frame:SetFrameStrata(look.strata)
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   createMover()
@@ -328,7 +328,7 @@ function FeedUI.Place()
   if frame then place() end
 end
 
--- The Feed look { scale, opacity, width, maxToasts, grow, icons, priceLine }
+-- The Feed look { scale, opacity, width, maxToasts, grow, icons, priceLine, strata }
 -- (Settings.Look; its Toast time goes to the Feed model): applied at once,
 -- the Feed's place (and the mover over it) takes the new size and scale.
 function FeedUI.ApplyLook(newLook)
@@ -337,6 +337,7 @@ function FeedUI.ApplyLook(newLook)
   if not frame then return end
   frame:SetSize(look.width, look.maxToasts * (ITEM_H + GAP) - GAP)
   frame:SetScale(look.scale)
+  frame:SetFrameStrata(look.strata) -- the Toasts and the mover are its children: they follow
   place() -- set anew: the client keeps it on screen at the new size
   FeedUI.Render()
 end

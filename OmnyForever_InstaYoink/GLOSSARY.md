@@ -13,15 +13,19 @@ A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off 
 _Avoid_: Skipped, ignored, filtered, kept
 
 **Always Yoink**:
-The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. The tab offers the BoP items recently Left Behind (this session, newest first, at most 8) to add. `/yoink always`.
+The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. Items are added with the **Picker**. `/yoink always`.
 _Avoid_: Whitelist, exceptions, allow list, favourites
 
 **Feed**:
 The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins) and their money (also their share); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
+**Picker**:
+The part of the tab's Always yoink sub-tab that offers items to add to **Always Yoink** as icons, a click adds one: the items in the bags (the BoP items, or Everything with the BoP items first; each item once, none already on the list) and the BoP items recently Left Behind (this session, newest first, at most 8, those not on the list). An item dragged onto the sub-tab is added too.
+_Avoid_: Bag grid, selector, browser, input (there is no box to type into)
+
 **Feed look**:
-How the **Feed** looks, per account (0.5.0): its scale, the Toasts' background opacity, their width, the Toast time (how long a Toast shows before it fades), Max Toasts, the grow direction (Up: the newest at the bottom of the Feed's place, older ones above; Down: the newest at its top, older ones below), the icons and the price line (off: an item **Toast** is one compact line, its name and best value). Its defaults are the look before 0.5.0; Reset look goes back to them. Set in the tab's Feed look view, which shows sample Toasts while it is open.
+How the **Feed** looks, per account (0.5.0): its scale, the Toasts' background opacity, their width, the Toast time (how long a Toast shows before it fades), Max Toasts, the grow direction (Up: the newest at the bottom of the Feed's place, older ones above; Down: the newest at its top, older ones below), the icons, the price line (off: an item **Toast** is one compact line, its name and best value) and the frame strata the Feed stands in (what it covers and what covers it; Dialog at first). Its other defaults are the look before 0.5.0; Reset look goes back to them. Set in the tab's Feed look sub-tab, which shows sample Toasts while it is shown.
 _Avoid_: Skin, theme, style (the Core's Style is the colours and widgets)
 
 **Toast**:

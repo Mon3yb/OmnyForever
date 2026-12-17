@@ -27,6 +27,20 @@ H.test("auto-loot not readable", function()
   H.eq(Text.AutoLoot(nil, "Shift"), "Auto-loot setting not readable: InstaYoink follows Shift as if auto-loot were off.")
 end)
 
+H.test("the state in the tab's header: what InstaYoink does right now", function()
+  H.eq({ Text.State(true, true, "Shift") }, { "Yoinking every loot window", true })
+  H.eq({ Text.State(true, false, "Shift") }, { "Yoinking while Shift is held", true })
+  H.eq({ Text.State(true, nil, "Ctrl") }, { "Yoinking while Ctrl is held", true })
+  H.eq({ Text.State(false, true, "Shift") }, { "Fast Loot is off", false })
+end)
+
+H.test("the sub-tab a name stands for: its key, Loot for anything else", function()
+  H.eq({ Text.View("loot"), Text.View("feed"), Text.View("look"), Text.View("always"), Text.View("stats"), Text.View(nil) },
+    { "loot", "feed", "look", "always", "loot", "loot" })
+  H.eq(Text.VIEWS, { { key = "loot", label = "Loot" }, { key = "feed", label = "Feed" },
+    { key = "look", label = "Feed look" }, { key = "always", label = "Always yoink" } })
+end)
+
 H.test("another AddOn: detected or not", function()
   H.eq(Text.Detected("Auctionator", true), "Auctionator: detected")
   H.eq(Text.Detected("DustBuster", false), "DustBuster: not loaded")

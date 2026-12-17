@@ -96,8 +96,13 @@ function Format.Chip(verdict)
 end
 
 -- A number of the Feed look as the tab shows it: the scale and the
--- background in percent, the width in px, the Toast time in seconds.
+-- background in percent, the width in px, the Toast time in seconds; the
+-- strata by its name ("FULLSCREEN_DIALOG": "Fullscreen dialog").
 function Format.Look(key, value)
+  if key == "strata" then
+    local text = tostring(value):lower():gsub("_", " ")
+    return (text:gsub("^%l", string.upper))
+  end
   if key == "scale" or key == "opacity" then return math.floor(value * 100 + 0.5) .. "%" end
   if key == "width" then return value .. " px" end
   if key == "life" then return value .. " s" end

@@ -2,7 +2,7 @@
 -- LOOT_READY to LOOT_CLOSED), the Feed (chat messages in, Toasts out with
 -- their vendor and auction price and DustBuster's Verdict; a BoP hint for a
 -- BoP Left Behind), Always Yoink (the list, the BoP items recently Left
--- Behind), /yoink.
+-- Behind, the bags for the tab's picker), /yoink.
 --
 -- A Yoink: the loot window is hidden, every slot that is not Left Behind is
 -- looted, last to first, and the window is read again every RECHECK seconds
@@ -72,7 +72,7 @@ end
 
 local function notFound(text)
   App.Print("No item found for '" .. tostring(text) .. "'. Shift-click it into /yoink always, type its item ID, "
-    .. "or drag it into the tab.")
+    .. "or pick it in the tab (/yoink tab).")
 end
 
 -- The Always Yoink list (item IDs) and the BoP items recently Left Behind
@@ -80,6 +80,14 @@ end
 function App.AlwaysList() return App.settings and App.settings:Always() or {} end
 function App.IsAlways(id) return App.settings ~= nil and App.settings:IsAlways(id) end
 function App.Recent() return recent:List() end
+
+-- What the tab's picker offers: the recent ones not on the list yet, and
+-- the items in the bags that are not on it (item IDs, BoP first; `bopOnly`:
+-- only those).
+function App.RecentOffered() return recent:Offered(App.settings and App.settings:AlwaysSet()) end
+function App.BagCandidates(bopOnly)
+  return ns.Always.Candidates(Game.BagItems(), App.settings and App.settings:AlwaysSet(), bopOnly)
+end
 
 -- Adds the item `text` names (a link, an item ID, a cached name, or an item
 -- ID as a number) to the Always Yoink list; its item ID, nil when none.
@@ -110,7 +118,7 @@ function App.RemoveAlways(text)
   return removed
 end
 
--- The item dragged onto the Always Yoink view, if any: added.
+-- The item dragged onto the Always yoink sub-tab, if any: added.
 function App.DropAlways()
   local id = Game.CursorItem()
   if not id then return end
@@ -241,7 +249,7 @@ end
 -- The client now knows item `id`: a Toast waiting for its vendor price gets
 -- it, and its auction price and Verdict are asked again (DustBuster needs
 -- the item loaded; it may also have loaded since).
-local function itemInfo(id)
+local function itemInfo(id, success)
   if type(id) ~= "number" or Game.IsSecret(id) then return end
   local changed = false
   for _, t in ipairs(feed:Toasts()) do
@@ -253,10 +261,9 @@ local function itemInfo(id)
   end
   if reappraise(id) then changed = true end
   if changed then ns.FeedUI.Render() end
-  if App.IsAlways(id) then return ns.Tab.Refresh() end
-  for _, e in ipairs(recent:List()) do
-    if e.id == id then return ns.Tab.Refresh() end
-  end
+  -- Its name on the list, its bind type in the picker. Not for an item the
+  -- client could not load: showing it would ask again, frame after frame.
+  if success ~= false then ns.Tab.ItemsChanged() end
 end
 
 local function slotTaken(slot)
@@ -318,8 +325,8 @@ end
 function App.Look() return App.settings and App.settings:Look() or ns.Settings.LOOK_DEFAULTS end
 
 -- The look goes to the Feed (its Toast time and Max Toasts) and its frame,
--- at once; while the tab's Feed look view is open an empty Feed shows the
--- samples again, to see it.
+-- at once; while the tab's Feed look sub-tab is open an empty Feed shows
+-- the samples again, to see it.
 local function applyLook()
   local look = App.Look()
   feed:SetLife(look.life)
@@ -360,7 +367,7 @@ function App.Test()
   ns.FeedUI.Render()
 end
 
--- The samples, when the Feed shows nothing (the Feed look view: to see it).
+-- The samples, when the Feed shows nothing (the Feed look sub-tab: to see it).
 function App.Preview()
   if #feed:Toasts() == 0 then App.Test() end
 end
@@ -476,6 +483,7 @@ local registered = Game.Watch(frame)
 local FEED_EVENTS = {
   CHAT_MSG_LOOT = chatLoot, CHAT_MSG_MONEY = chatMoney, LOOT_SLOT_CLEARED = slotTaken,
   GET_ITEM_INFO_RECEIVED = itemInfo,
+  BAG_UPDATE_DELAYED = function() ns.Tab.ItemsChanged() end, -- the picker shows the bags
 }
 frame:SetScript("OnEvent", function(_, event, ...)
   if FEED_EVENTS[event] then
@@ -532,8 +540,9 @@ local function debugDump()
     print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()))
     local look = settings:Look()
     print(string.format("  look: scale %.2f, background %.2f, width %d, Toast time %d s, max %d, grow %s, icons %s, "
-      .. "price line %s", look.scale, look.opacity, look.width, look.life, look.maxToasts, look.grow,
-      tostring(look.icons), tostring(look.priceLine)))
+      .. "price line %s, strata %s", look.scale, look.opacity, look.width, look.life, look.maxToasts, look.grow,
+      tostring(look.icons), tostring(look.priceLine), tostring(look.strata)))
+    print("  sub-tab = " .. ns.Tab.View() .. ", items in the bags = " .. #Game.BagItems())
     print("  Always yoink = " .. #settings:Always() .. " items, recently left behind = " .. #recent:List())
   end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
@@ -579,29 +588,28 @@ local function always(rest)
   App.AddAlways(rest)
 end
 
--- Opens the Hub on InstaYoink's tab, on its Always Yoink view or not (the
--- Feed look view closed).
-local function openTab(alwaysView)
+-- Opens the Hub on InstaYoink's tab, on its sub-tab `view` ("loot", "feed",
+-- "look", "always").
+local function openTab(view)
+  ns.Tab.Show(view) -- before the Hub opens: the Feed look's samples only show when it is the one
   OmnyForever.OpenHub("InstaYoink")
-  ns.Tab.ShowLook(false)
-  ns.Tab.ShowAlways(alwaysView)
+  ns.Tab.Refresh()
 end
 
 SlashCmdList.INSTAYOINK = function(msg)
   local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = cmd:lower()
-  if cmd == "" then openTab(false)
-  elseif cmd == "tab" then openTab(true)
+  if cmd == "" then openTab("loot")
+  elseif cmd == "tab" then openTab("always")
   elseif cmd == "always" then always(rest)
   elseif cmd == "debug" then debugDump()
   elseif cmd == "test" then App.Test()
-  elseif cmd == "look" then
-    OmnyForever.OpenHub("InstaYoink")
-    ns.Tab.ShowAlways(false)
-    ns.Tab.ShowLook(true)
+  elseif cmd == "look" then openTab("look")
+  elseif cmd == "feed" then openTab("feed")
   else
-    App.Print("/yoink - open the InstaYoink tab, /yoink tab - its Always yoink list, /yoink always [remove] "
+    App.Print("/yoink - open the InstaYoink tab, /yoink feed - its Feed settings, /yoink look - the Feed's look "
+      .. "(scale, width, time, strata...), /yoink tab - the Always yoink list and its picker, /yoink always [remove] "
       .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink test - sample Toasts in the Feed, "
-      .. "/yoink look - the Feed's look (scale, width, time...), /yoink debug - what the client says about looting")
+      .. "/yoink debug - what the client says about looting")
   end
 end

@@ -21,8 +21,9 @@ Settings.MIN_QUALITY, Settings.MAX_QUALITY = 0, 4
 -- The Feed look (InstaYoinkDB.look): its defaults are the look before 0.5.0.
 -- A number has { min, max, step }; a stored number out of range is fitted
 -- into it, one that is no number is its default.
+-- The strata (0.6.0) is Dialog at first (it was Medium).
 Settings.LOOK_DEFAULTS = { scale = 1, opacity = 0.97, width = 290, life = 10, maxToasts = 6, grow = "up",
-  icons = true, priceLine = true }
+  icons = true, priceLine = true, strata = "DIALOG" }
 Settings.LOOK_RANGES = {
   scale = { 0.6, 1.6, 0.05 }, opacity = { 0.3, 1, 0.05 }, width = { 240, 380, 10 }, life = { 3, 30, 1 },
   maxToasts = { 3, 10, 1 },
@@ -30,6 +31,10 @@ Settings.LOOK_RANGES = {
 -- The grow direction: "up" (the newest at the bottom of the Feed's place,
 -- the stack grows upward) or "down" (the newest at its top, growing downward).
 Settings.GROW_MODES = { "up", "down" }
+-- The frame strata the Feed can stand in, lowest first (the client's names).
+-- Dialog at first: Toasts show above the game's windows and the Hub; the
+-- game's menus (Fullscreen dialog) and tooltips stay above them.
+Settings.STRATA = { "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN_DIALOG", "TOOLTIP" }
 
 local function validQuality(v)
   return type(v) == "number" and v % 1 == 0 and v >= Settings.MIN_QUALITY and v <= Settings.MAX_QUALITY
@@ -76,6 +81,7 @@ local function lookValue(key, v)
     return round(v)
   end
   if key == "grow" then return oneOf(v, Settings.GROW_MODES) and v or nil end
+  if key == "strata" then return oneOf(v, Settings.STRATA) and v or nil end
   if type(Settings.LOOK_DEFAULTS[key]) == "boolean" and type(v) == "boolean" then return v end
   return nil
 end
@@ -189,7 +195,7 @@ end
 -- The Feed look ------------------------------------------------------------------------
 
 -- The look now: { scale, opacity, width, life, maxToasts, grow, icons,
--- priceLine } (a copy, defaults filled in).
+-- priceLine, strata } (a copy, defaults filled in).
 function Methods:Look()
   local look = {}
   for key, default in pairs(Settings.LOOK_DEFAULTS) do
@@ -212,8 +218,19 @@ end
 
 -- One step up (dir 1) or down (dir -1) of a number of the look, to the next
 -- value of its range (from one between two steps, e.g. the background's
--- 0.97: the step next to it). Whether it changed.
+-- 0.97: the step next to it), or of the strata to the next one of STRATA.
+-- Whether it changed.
 function Methods:StepLook(key, dir)
+  if key == "strata" then
+    local now = self:Look().strata
+    for i, name in ipairs(Settings.STRATA) do
+      if name == now then
+        local to = Settings.STRATA[i + (dir > 0 and 1 or -1)]
+        return to ~= nil and self:SetLook("strata", to)
+      end
+    end
+    return false
+  end
   local range = Settings.LOOK_RANGES[key]
   if not range then return false end
   local lo, hi, step = range[1], range[2], range[3]

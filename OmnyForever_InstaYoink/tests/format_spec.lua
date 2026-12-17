@@ -68,3 +68,8 @@ H.test("a number of the Feed look as the tab shows it", function()
     Format.Look("width", 290), Format.Look("life", 10), Format.Look("maxToasts", 6) },
     { "100%", "85%", "97%", "30%", "290 px", "10 s", "6" })
 end)
+
+H.test("the Feed's strata as the tab shows it", function()
+  H.eq({ Format.Look("strata", "LOW"), Format.Look("strata", "DIALOG"), Format.Look("strata", "FULLSCREEN_DIALOG"),
+    Format.Look("strata", "TOOLTIP") }, { "Low", "Dialog", "Fullscreen dialog", "Tooltip" })
+end)

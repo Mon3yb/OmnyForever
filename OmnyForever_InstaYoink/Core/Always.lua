@@ -1,7 +1,8 @@
--- InstaYoink: Always Yoink (pure). What the tab's input and /yoink always
--- take (an item link, an item ID; a name is looked up in the client, Main.lua),
--- and the BoP items recently Left Behind, which the tab offers to add. The
--- list itself is in Settings (InstaYoinkDB).
+-- InstaYoink: Always Yoink (pure). What /yoink always takes (an item link,
+-- an item ID; a name is looked up in the client, Main.lua), the BoP items
+-- recently Left Behind and the items in the bags, which the tab's picker
+-- offers to add (BoP first), and how its grid scrolls. The list itself is in
+-- Settings (InstaYoinkDB).
 local _, ns = ...
 
 local Always = {}
@@ -43,3 +44,44 @@ function Methods:Add(entry)
 end
 
 function Methods:List() return self.list end
+
+-- The recent ones not on the Always Yoink list `onList` ({ [itemID] = true })
+-- yet: what the tab offers to add, newest first.
+function Methods:Offered(onList)
+  local offered = {}
+  for _, e in ipairs(self.list) do
+    if not (onList and onList[e.id]) then offered[#offered + 1] = e end
+  end
+  return offered
+end
+
+-- What the tab's picker offers from the bags: the item IDs of `items`
+-- ({ id, bind } per bag slot, in bag order; bind the item's bind type, nil
+-- when the client has not loaded it), each once, none already on the list
+-- `onList` ({ [itemID] = true }). BoP items (bind type 1) come first: they
+-- are what the list is for; `bopOnly` leaves the others out.
+function Always.Candidates(items, onList, bopOnly)
+  local bop, others, seen = {}, {}, {}
+  for _, item in ipairs(type(items) == "table" and items or {}) do
+    local id = type(item) == "table" and item.id or nil
+    if type(id) == "number" and not seen[id] then
+      seen[id] = true
+      if not (onList and onList[id]) then
+        local into = item.bind == 1 and bop or others
+        into[#into + 1] = id
+      end
+    end
+  end
+  if not bopOnly then
+    for _, id in ipairs(others) do bop[#bop + 1] = id end
+  end
+  return bop
+end
+
+-- A grid of `total` cells in `cols` columns showing `rows` rows from cell
+-- `offset` + 1 on, scrolled by `delta` rows: the new offset, a whole row,
+-- no further than the last row at the bottom (0 when everything fits).
+function Always.Scroll(offset, delta, total, cols, rows)
+  local last = math.max(0, math.ceil(total / cols) - rows) * cols
+  return math.max(0, math.min(last, offset + delta * cols))
+end

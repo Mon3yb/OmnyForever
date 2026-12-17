@@ -107,9 +107,30 @@ end)
 
 -- The Feed look -----------------------------------------------------------------------
 
+H.test("the Feed's strata: one of the client's frame strata, Dialog at first; junk is the default", function()
+  local db = {}
+  local s = Settings.Open(db)
+  H.eq(Settings.STRATA, { "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN_DIALOG", "TOOLTIP" })
+  H.eq(s:Look().strata, "DIALOG")
+  H.eq({ s:SetLook("strata", "HIGH"), s:SetLook("strata", "high"), s:SetLook("strata", 2), s:SetLook("strata", "PARENT") },
+    { true, false, false, false })
+  H.eq(Settings.Open(db):Look().strata, "HIGH")
+  H.eq(Settings.Open({ look = { strata = "TOPMOST" } }):Look().strata, "DIALOG")
+  H.eq(Settings.Open({ look = { strata = {} } }):Look().strata, "DIALOG")
+end)
+
+H.test("a step of the strata goes to the next one of the list, no further than its ends", function()
+  local s = Settings.Open({})
+  H.eq({ s:StepLook("strata", 1), s:Look().strata }, { true, "FULLSCREEN_DIALOG" })
+  H.eq({ s:StepLook("strata", 1), s:Look().strata }, { true, "TOOLTIP" })
+  H.eq({ s:StepLook("strata", 1), s:Look().strata }, { false, "TOOLTIP" })
+  for _ = 1, 9 do s:StepLook("strata", -1) end
+  H.eq({ s:StepLook("strata", -1), s:Look().strata }, { false, "LOW" })
+end)
+
 H.test("first start: the Feed look is today's look", function()
   H.eq(Settings.Open({}):Look(), { scale = 1, opacity = 0.97, width = 290, life = 10, maxToasts = 6, grow = "up",
-    icons = true, priceLine = true })
+    icons = true, priceLine = true, strata = "DIALOG" })
 end)
 
 H.test("the Feed look is kept per account; a number is fitted into its range", function()
@@ -118,7 +139,7 @@ H.test("the Feed look is kept per account; a number is fitted into its range", f
   H.eq({ s:SetLook("scale", 1.25), s:SetLook("width", 999), s:SetLook("life", 1), s:SetLook("grow", "down"),
     s:SetLook("icons", false), s:SetLook("priceLine", false) }, { true, true, true, true, true, true })
   H.eq(Settings.Open(db):Look(), { scale = 1.25, opacity = 0.97, width = 380, life = 3, maxToasts = 6, grow = "down",
-    icons = false, priceLine = false })
+    icons = false, priceLine = false, strata = "DIALOG" })
 end)
 
 H.test("the Feed look refuses an unknown key or a wrong kind of value", function()
@@ -158,6 +179,6 @@ H.test("Reset look: back to today's look; junk in the saved look is dropped", fu
   local broken = Settings.Open({ look = { scale = "x", opacity = 5, width = -1, life = {}, maxToasts = 8.4,
     grow = "sideways", icons = "no", priceLine = false, junk = 1 } })
   H.eq(broken:Look(), { scale = 1, opacity = 1, width = 240, life = 10, maxToasts = 8, grow = "up", icons = true,
-    priceLine = false })
+    priceLine = false, strata = "DIALOG" })
   H.eq(Settings.Open({ look = "junk" }):Look(), Settings.LOOK_DEFAULTS)
 end)

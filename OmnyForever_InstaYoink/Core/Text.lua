@@ -24,6 +24,29 @@ function Text.AutoLoot(on, modifier)
   return "Auto-loot setting not readable: InstaYoink follows " .. modifier .. " as if auto-loot were off."
 end
 
+-- What InstaYoink does right now, for the tab's header, and whether that is
+-- Yoinking at all: by Fast Loot, the auto-loot setting (true, false, nil:
+-- not readable, taken as off) and the modifier's name.
+function Text.State(fastLoot, autoLoot, modifier)
+  if not fastLoot then return "Fast Loot is off", false end
+  if autoLoot == true then return "Yoinking every loot window", true end
+  return "Yoinking while " .. modifier .. " is held", true
+end
+
+-- The tab's sub-tabs, left to right: their key and label.
+Text.VIEWS = {
+  { key = "loot", label = "Loot" }, { key = "feed", label = "Feed" }, { key = "look", label = "Feed look" },
+  { key = "always", label = "Always yoink" },
+}
+
+-- The key of the sub-tab `name` names; "loot" (the first) for anything else.
+function Text.View(name)
+  for _, view in ipairs(Text.VIEWS) do
+    if view.key == name then return name end
+  end
+  return Text.VIEWS[1].key
+end
+
 -- "Auctionator: detected" / "DustBuster: not loaded".
 function Text.Detected(name, loaded)
   return name .. ": " .. (loaded and "detected" or "not loaded")
