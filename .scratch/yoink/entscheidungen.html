@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yoink Entscheidungen</title>
+<style>
+:root{
+  --bg:#101318; --panel:#171B22; --title:#1B2028; --line:#272E38; --track:#353C46;
+  --text:#EFF4FA; --dim:#8A94A1; --faint:#5C6471; --core:#8CD3F5;
+  --accent:#7C8CFF;
+  --q0:#9D9D9D; --q1:#FFFFFF; --q2:#1EFF00; --q3:#0070DD; --q4:#A335EE; --q5:#FF8000;
+  --g:#FFD100; --s:#C7C7CF; --c:#EDA55F;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#0B0D11;color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 16px 80px}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:.2px}
+h1 b{color:var(--accent)}
+.sub{color:var(--dim);margin:0 0 28px}
+section{background:var(--bg);border:1px solid var(--line);margin:0 0 18px}
+section>header{background:var(--title);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:10px;align-items:baseline}
+section>header .n{color:var(--accent);font-weight:700}
+section>header h2{font-size:15px;margin:0;font-weight:600}
+section>header .hint{color:var(--faint);font-size:12px;margin-left:auto}
+.body{padding:16px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.opt{border:1px solid var(--line);background:var(--panel);padding:12px;cursor:pointer;position:relative;transition:border-color .15s}
+.opt:hover{border-color:var(--faint)}
+.opt.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.opt .t{font-weight:600}
+.opt .d{color:var(--dim);font-size:12.5px}
+.opt .tag{position:absolute;top:-8px;right:8px;background:var(--bg);padding:0 5px;font-size:10.5px;color:var(--accent);text-transform:uppercase;letter-spacing:.6px}
+code,.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px}
+.swatch{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;border:1px solid #0006}
+.wheel{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.wheel span{font-size:11px;color:var(--dim);display:flex;align-items:center;padding:2px 6px;border:1px solid var(--line);background:var(--panel)}
+textarea,input[type=text]{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px;font:inherit}
+textarea:focus,input:focus{outline:1px solid var(--accent)}
+
+/* ---- in-game stage ---- */
+.stage{position:relative;height:360px;border:1px solid var(--line);overflow:hidden;
+  background:radial-gradient(ellipse at 30% 40%,#2b3a2c 0%,#1a231b 45%,#0f1410 100%)}
+.stage::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,#ffffff03 0 2px,transparent 2px 9px);pointer-events:none}
+.stage .label{position:absolute;left:10px;top:8px;color:#ffffff55;font-size:11px;letter-spacing:.5px;text-transform:uppercase;z-index:3}
+.bags{position:absolute;right:10px;bottom:10px;display:flex;gap:3px;z-index:1}
+.bags i{width:26px;height:26px;background:#2a2116;border:1px solid #000;display:block}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+button{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{border-color:var(--accent);color:var(--accent)}
+.tabs{display:flex;gap:0;margin-bottom:-1px;flex-wrap:wrap}
+.tabs button{border-bottom:none;color:var(--dim)}
+.tabs button.on{color:var(--text);background:var(--title);box-shadow:inset 0 2px 0 var(--accent)}
+
+/* feed A: toasts */
+.feedA{position:absolute;right:10px;bottom:46px;width:286px;display:flex;flex-direction:column;gap:3px;z-index:2}
+.toast{background:rgba(16,19,24,.97);border:1px solid var(--line);display:flex;gap:8px;padding:5px 8px 5px 0;position:relative;
+  animation:in .22s ease-out;transition:opacity .5s}
+.toast::before{content:"";width:2px;align-self:stretch;background:var(--qc,var(--q1))}
+.toast .ic{width:22px;height:22px;flex:none;border:1px solid #000;display:grid;place-items:center;font-size:10px;font-weight:700;color:#000a}
+.toast .main{flex:1;min-width:0}
+.toast .nm{color:var(--qc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.toast .nm .qty{color:var(--dim)}
+.toast .pr{font-size:11.5px;color:var(--dim);display:flex;gap:10px}
+.toast .chip{align-self:center;font-size:10px;padding:1px 5px;border:1px solid var(--accent);color:var(--accent);letter-spacing:.4px}
+.toast.money{padding:4px 8px;gap:6px}
+.toast.money::before{display:none}
+.toast.bop{border-style:dashed;border-color:var(--accent);animation:in .22s ease-out,pulse 2s infinite}
+.toast.bop .nm{color:var(--text)}
+.toast.flash{animation:flash .45s}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@keyframes flash{0%{background:color-mix(in srgb,var(--accent) 35%,#101318)}}
+@keyframes pulse{50%{border-color:var(--faint)}}
+
+/* feed B: ticker */
+.feedB{position:absolute;left:0;right:0;bottom:0;height:24px;background:rgba(16,19,24,.97);border-top:1px solid var(--line);
+  display:flex;align-items:center;overflow:hidden;z-index:2;font-size:12px}
+.feedB .lead{background:var(--accent);color:#0c0f1c;font-weight:700;padding:0 8px;height:100%;display:flex;align-items:center;letter-spacing:.5px;flex:none}
+.feedB .items{display:flex;white-space:nowrap}
+.feedB .it{display:flex;gap:5px;align-items:center;padding:0 10px;border-right:1px solid var(--line);animation:slide .3s ease-out}
+.feedB .it .ic{width:14px;height:14px;border:1px solid #000}
+@keyframes slide{from{opacity:0;transform:translateX(-20px)}}
+
+/* feed C: card */
+.feedC{position:absolute;right:10px;bottom:46px;width:300px;z-index:2;display:flex;flex-direction:column;gap:6px}
+.card{background:rgba(16,19,24,.97);border:1px solid var(--line);animation:in .22s ease-out;transition:opacity .5s}
+.card .hd{display:flex;justify-content:space-between;padding:4px 8px;background:var(--title);border-bottom:1px solid var(--line);box-shadow:inset 0 2px 0 var(--accent);font-size:11.5px}
+.card .hd b{color:var(--accent);letter-spacing:1px}
+.card .row{display:flex;gap:7px;align-items:center;padding:3px 8px;font-size:12.5px}
+.card .row .ic{width:16px;height:16px;border:1px solid #000;flex:none}
+.card .row .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .row .v{color:var(--faint);font-size:10.5px;width:10px}
+.card .row.bop{border-top:1px dashed var(--accent);color:var(--dim)}
+
+/* loot window */
+.lootwin{position:absolute;left:40px;top:60px;width:190px;background:rgba(16,19,24,.97);border:1px solid var(--line);z-index:2;display:none}
+.lootwin.show{display:block;animation:in .2s}
+.lootwin .hd{background:var(--title);padding:4px 8px;font-size:12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+.lootwin .hd span{color:var(--faint);cursor:pointer}
+.lootwin .slot{display:flex;gap:7px;align-items:center;padding:5px 8px;font-size:12.5px;cursor:pointer}
+.lootwin .slot:hover{background:var(--panel)}
+.lootwin .slot .ic{width:22px;height:22px;border:1px solid #000}
+.lootwin .foot{font-size:11px;color:var(--accent);padding:3px 8px 6px}
+
+.coin-g{color:var(--g)}.coin-s{color:var(--s)}.coin-c{color:var(--c)}
+
+/* hub tab mock */
+.hub{display:grid;grid-template-columns:150px 1fr;border:1px solid var(--line);background:var(--bg);font-size:13px}
+.hub nav{border-right:1px solid var(--line);background:var(--panel)}
+.hub nav div{padding:6px 10px;color:var(--dim);border-left:2px solid transparent}
+.hub nav div.on{color:var(--text);border-left-color:var(--accent);background:var(--title)}
+.hub .pane{padding:12px 16px}
+.hub h4{margin:12px 0 6px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent)}
+.hub h4:first-child{margin-top:0}
+.sw{display:flex;align-items:center;gap:10px;padding:3px 0}
+.sw i{width:28px;height:14px;background:var(--track);position:relative;flex:none}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:10px;height:10px;background:var(--dim)}
+.sw.on i{background:var(--accent)}
+.sw.on i::after{left:16px;background:var(--bg)}
+.sw small{color:var(--faint)}
+.seg{display:inline-flex;border:1px solid var(--line)}
+.seg span{padding:2px 9px;color:var(--dim)}
+.seg span.on{background:var(--accent);color:#0c0f1c}
+.stat{color:var(--dim)}.stat b{color:#5FD38D;font-weight:500}
+
+/* summary */
+.sum{font-family:Consolas,monospace;font-size:12.5px;background:var(--panel);border:1px solid var(--line);padding:12px;white-space:pre-wrap;color:var(--text)}
+.copied{color:var(--accent);margin-left:8px;font-size:12px;opacity:0;transition:opacity .3s}
+.copied.on{opacity:1}
+.note{color:var(--dim);font-size:12.5px;margin:10px 0 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:720px){.two{grid-template-columns:1fr}.hub{grid-template-columns:1fr}.hub nav{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Omny Forever · <b id="hName">YoinkBoink</b></h1>
+  <p class="sub">Ein neues Modul für Fast Loot, eine BoP-Ausnahme und einen Loot Feed. Klick dich durch die Entscheidungen. Die Vorschau färbt sich mit. Unten steht eine Zusammenfassung, die du in den Chat kopieren kannst.</p>
+
+  <!-- 1 name -->
+  <section>
+    <header><span class="n">1</span><h2>Name &amp; Slash-Befehl</h2><span class="hint">vergeben: /carrot /dust /gd /lo /lootboss /ng /oa /snack /uwu /arcade</span></header>
+    <div class="body">
+      <div class="opts" data-q="name">
+        <div class="opt on" data-v="YoinkBoink" data-slash="/yoink, /yb"><span class="tag">Fable-Favorit</span><div class="t">YoinkBoink</div><div class="d"><code>/yoink</code> · <code>/yb</code><br>Reimt sich wie NeedyGreedy</div></div>
+        <div class="opt" data-v="QuickYoink" data-slash="/yoink, /qy"><div class="t">QuickYoink</div><div class="d"><code>/yoink</code> · <code>/qy</code><br>Sagt am klarsten, was es tut</div></div>
+        <div class="opt" data-v="YoinkYard" data-slash="/yoink, /yy"><div class="t">YoinkYard</div><div class="d"><code>/yoink</code> · <code>/yy</code><br>Der Hof, auf dem die Beute landet</div></div>
+        <div class="opt" data-v="InstaYoink" data-slash="/yoink, /iy"><div class="t">InstaYoink</div><div class="d"><code>/yoink</code> · <code>/iy</code><br>Nüchtern</div></div>
+      </div>
+      <p class="note">Eigener Name:</p>
+      <input type="text" id="customName" placeholder="z. B. YoinkSquad">
+    </div>
+  </section>
+
+  <!-- 2 accent -->
+  <section>
+    <header><span class="n">2</span><h2>Akzentfarbe</h2><span class="hint">nur für Rahmen und Kopfzeilen, nie für Itemnamen</span></header>
+    <div class="body">
+      <div class="opts" data-q="accent">
+        <div class="opt on" data-v="#7C8CFF"><span class="tag">Empfohlen</span><div class="t"><span class="swatch" style="background:#7C8CFF"></span>Periwinkle #7C8CFF</div><div class="d">Die letzte freie Lücke (Hue ~230°), zwischen Eisblau und Arcade-Lila</div></div>
+        <div class="opt" data-v="#E63E7B"><div class="t"><span class="swatch" style="background:#E63E7B"></span>Himbeer #E63E7B</div><div class="d">Liegt eng zwischen LockedOut-Coral und UwU-Pink</div></div>
+        <div class="opt" data-v="#C9A0FF"><div class="t"><span class="swatch" style="background:#C9A0FF"></span>Flieder #C9A0FF</div><div class="d">Weicher, aber nah an Arcade</div></div>
+        <div class="opt" data-v="custom"><div class="t">Eigene Farbe</div><div class="d"><input type="color" id="customColor" value="#7C8CFF" style="width:60px;height:22px;border:none;background:none;padding:0"></div></div>
+      </div>
+      <div class="wheel">
+        <span><i class="swatch" style="background:#8CD3F5"></i>Core</span>
+        <span><i class="swatch" style="background:#B98CF5"></i>Arcade</span>
+        <span><i class="swatch" style="background:#FF8A2A"></i>BetaCarrot</span>
+        <span><i class="swatch" style="background:#A335EE"></i>DustBuster</span>
+        <span><i class="swatch" style="background:#B8E04A"></i>GoldDigger</span>
+        <span><i class="swatch" style="background:#F25F5C"></i>LockedOut</span>
+        <span><i class="swatch" style="background:#5FD38D"></i>LootBoss</span>
+        <span><i class="swatch" style="background:#FFD14A"></i>NeedyGreedy</span>
+        <span><i class="swatch" style="background:#2EC4B6"></i>SnackBar</span>
+        <span><i class="swatch" style="background:#FF66CC"></i>UwUnravelator</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 feed -->
+  <section>
+    <header><span class="n">3</span><h2>Loot-Feed-Variante</h2><span class="hint">„Mob looten“ drücken, um sie live zu sehen</span></header>
+    <div class="body">
+      <div class="opts" data-q="feed" style="margin-bottom:14px">
+        <div class="opt on" data-v="A"><span class="tag">Empfohlen</span><div class="t">A · Toast-Stapel</div><div class="d">Rechts unten, eine Zeile pro Item, Vendor- und AH-Preis, Verdict-Chip, verblasst nach 6 s</div></div>
+        <div class="opt" data-v="B"><div class="t">B · Ticker-Leiste</div><div class="d">Eine Zeile am Bildschirmrand, nur der bessere Preis, stört am wenigsten</div></div>
+        <div class="opt" data-v="C"><div class="t">C · Kill-Karte</div><div class="d">Eine Karte pro Mob mit Summe, die beste Übersicht beim Farmen</div></div>
+        <div class="opt" data-v="A+B"><div class="t">A jetzt, B später</div><div class="d">Start mit A, B kommt später als Option im Tab dazu</div></div>
+      </div>
+
+      <div class="tabs" id="stageTabs">
+        <button data-s="A" class="on">Vorschau A</button><button data-s="B">Vorschau B</button><button data-s="C">Vorschau C</button>
+      </div>
+      <div class="stage" id="stage">
+        <div class="label">In-Game-Mockup</div>
+        <div class="lootwin" id="lootwin"><div class="hd">Beute <span id="lootClose">✕</span></div><div id="lootSlots"></div><div class="foot">YoinkBoink: BoP liegen gelassen</div></div>
+        <div class="feedA" id="feedA"></div>
+        <div class="feedC" id="feedC" style="display:none"></div>
+        <div class="feedB" id="feedB" style="display:none"><div class="lead" id="tickLead">YOINK</div><div class="items" id="tickItems"></div></div>
+        <div class="bags" id="bags"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="btnLoot">Mob looten</button>
+        <button id="btnBoss">Boss mit BoP looten</button>
+        <button id="btnStack">Gleiches Item nochmal</button>
+        <button id="btnClear">Leeren</button>
+      </div>
+      <p class="note">Chips: <b style="color:var(--accent)">▲AH</b> lieber ins AH · <b style="color:var(--accent)">VND</b> lieber zum Händler · <b style="color:var(--accent)">DE</b> lieber entzaubern. Die Chips erscheinen nur, wenn DustBuster geladen ist. Preise gelten jeweils für den ganzen Stapel, ein fehlender Preis wird als – angezeigt.</p>
+    </div>
+  </section>
+
+  <!-- 4 BoP -->
+  <section>
+    <header><span class="n">4</span><h2>BoP-Ausnahme</h2><span class="hint">Ist der Bindungstyp unbekannt (Item nicht im Cache), gilt das Item als BoP</span></header>
+    <div class="body">
+      <div class="opts" data-q="bop">
+        <div class="opt on" data-v="aus / in Gruppe / immer"><span class="tag">Fable</span><div class="t">Drei Stufen</div><div class="d">aus · nur in Gruppe · immer</div></div>
+        <div class="opt" data-v="an/aus (immer)"><div class="t">Einfacher Schalter</div><div class="d">BoP liegen lassen: an oder aus, gilt immer</div></div>
+        <div class="opt" data-v="an/aus + Mindestqualität"><div class="t">Schalter + Qualität</div><div class="d">Nur BoP ab einer Qualität liegen lassen (z. B. ab Blau)</div></div>
+      </div>
+      <p class="note">So siehst du ein liegengelassenes Item: Das Lootfenster bleibt offen und zeigt nur noch die BoP-Items. Im Feed steht dazu eine gestrichelte Hinweiszeile, die bleibt, bis du das Fenster schließt. Ein Sound ist nicht geplant, weil auf Forever Sounds fehlen. Zum Ausprobieren in der Vorschau „Boss mit BoP looten“ drücken.</p>
+    </div>
+  </section>
+
+  <!-- 5 prices -->
+  <section>
+    <header><span class="n">5</span><h2>Was steht pro Zeile?</h2><span class="hint">Mehrfachauswahl</span></header>
+    <div class="body">
+      <div class="opts" data-q="show" data-multi="1">
+        <div class="opt on" data-v="Vendor"><div class="t">Vendor-Preis</div><div class="d">Verkaufspreis beim Händler, aus GetItemInfo</div></div>
+        <div class="opt on" data-v="AH"><div class="t">AH-Preis</div><div class="d">Aus Auctionator, falls installiert</div></div>
+        <div class="opt on" data-v="Verdict"><div class="t">Verdict-Chip</div><div class="d">Von DustBuster: AH, Vendor oder DE</div></div>
+        <div class="opt on" data-v="Geld"><div class="t">Geldzeilen</div><div class="d">+3s 41c, mehrere Beträge werden zusammengefasst</div></div>
+        <div class="opt" data-v="Summe"><div class="t">Summe pro Loot</div><div class="d">Σ am Kopf (fest bei C). Die Sitzungssumme bleibt bei GoldDigger.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 hub -->
+  <section>
+    <header><span class="n">6</span><h2>Hub-Tab (Vorschlag)</h2><span class="hint">nur Ansicht, keine Entscheidung nötig</span></header>
+    <div class="body">
+      <div class="hub">
+        <nav><div>Overview</div><div>DustBuster</div><div>GoldDigger</div><div>LootBoss</div><div>SnackBar</div><div class="on" id="hubTabName">YoinkBoink</div></nav>
+        <div class="pane two">
+          <div>
+            <h4>Fast Loot</h4>
+            <div class="sw on"><i></i>Fast Loot</div>
+            <div class="sw on"><i></i>Lootfenster verstecken</div>
+            <div class="sw"><small>Shift (Auto-Loot-Taste) dreht es um</small></div>
+            <h4>Ausnahmen</h4>
+            <div class="sw">BoP liegen lassen&nbsp; <span class="seg"><span>aus</span><span class="on">Gruppe</span><span>immer</span></span></div>
+            <div class="sw on"><i></i>Quest-Items immer nehmen</div>
+            <h4>Status</h4>
+            <div class="stat">Auctionator <b>erkannt</b> · DustBuster <b>erkannt</b></div>
+          </div>
+          <div>
+            <h4>Loot Feed</h4>
+            <div class="sw on"><i></i>Feed anzeigen</div>
+            <div class="sw">Variante&nbsp; <span class="seg"><span class="on">Toasts</span><span>Ticker</span><span>Karte</span></span></div>
+            <div class="sw">Preise&nbsp; <span class="seg"><span>Vendor</span><span>AH</span><span class="on">beide</span></span></div>
+            <div class="sw">Ab Qualität&nbsp; <span class="seg"><span style="color:#9D9D9D">grau</span><span class="on">weiß</span><span style="color:#1EFF00">grün</span></span></div>
+            <div class="sw on"><i></i>Geld zeigen</div>
+            <div class="sw on"><i></i>Verdict-Chip</div>
+            <div class="sw"><button style="padding:3px 10px">Position lösen</button><button style="padding:3px 10px">Test</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 open -->
+  <section>
+    <header><span class="n">7</span><h2>Sonst noch was?</h2></header>
+    <div class="body"><textarea id="notes" rows="3" placeholder="Wünsche, Bedenken, Ideen …"></textarea></div>
+  </section>
+
+  <section>
+    <header><span class="n">✓</span><h2>Zusammenfassung</h2><span class="hint"><button id="btnCopy" class="primary" style="padding:3px 10px">Kopieren</button><span class="copied" id="copied">kopiert</span></span></header>
+    <div class="body"><div class="sum" id="sum"></div></div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const Q = ['#9D9D9D','#FFFFFF','#1EFF00','#0070DD','#A335EE','#FF8000'];
+const state = {};
+const load = () => { try { return JSON.parse(localStorage.getItem('yoink-dec')||'{}'); } catch(e){ return {}; } };
+const save = () => { try { localStorage.setItem('yoink-dec', JSON.stringify({...state, customName:$('#customName').value, notes:$('#notes').value, customColor:$('#customColor').value})); } catch(e){} };
+
+// ---- options ----
+$$('.opts').forEach(g => {
+  const q = g.dataset.q, multi = !!g.dataset.multi;
+  g.addEventListener('click', e => {
+    const o = e.target.closest('.opt'); if (!o || e.target.tagName==='INPUT') { if(o&&e.target.id==='customColor'){} else return; }
+    if (multi) o.classList.toggle('on');
+    else { g.querySelectorAll('.opt').forEach(x=>x.classList.remove('on')); o.classList.add('on'); }
+    read(); apply();
+  });
+});
+function read(){
+  $$('.opts').forEach(g => {
+    const on = [...g.querySelectorAll('.opt.on')].map(o=>o.dataset.v);
+    state[g.dataset.q] = g.dataset.multi ? on : on[0];
+  });
+}
+function nameNow(){ return $('#customName').value.trim() || state.name; }
+function slashNow(){ if ($('#customName').value.trim()) return '/yoink'; return $(`.opt[data-v="${state.name}"]`).dataset.slash; }
+function accentNow(){ return state.accent==='custom' ? $('#customColor').value : state.accent; }
+function apply(){
+  document.documentElement.style.setProperty('--accent', accentNow());
+  const n = nameNow();
+  $('#hName').textContent = n; $('#hubTabName').textContent = n;
+  $('.lootwin .foot').textContent = n + ': BoP liegen gelassen';
+  const f = state.feed==='A+B' ? 'A' : state.feed;
+  showStage(f);
+  summary(); save();
+}
+$('#customName').addEventListener('input', apply);
+$('#notes').addEventListener('input', () => { summary(); save(); });
+$('#customColor').addEventListener('input', () => {
+  $$('.opts[data-q=accent] .opt').forEach(x=>x.classList.toggle('on', x.dataset.v==='custom')); read(); apply();
+});
+
+function summary(){
+  const s = [
+    `Yoink-Entscheidungen`,
+    `1. Name: ${nameNow()} (${slashNow()})`,
+    `2. Akzent: ${accentNow().toUpperCase()}`,
+    `3. Feed: ${({A:'A Toast-Stapel',B:'B Ticker-Leiste',C:'C Kill-Karte','A+B':'A jetzt, B später als Option'})[state.feed]}`,
+    `4. BoP-Ausnahme: ${state.bop}`,
+    `5. Pro Zeile: ${state.show.length?state.show.join(', '):'nur Name'}`,
+  ];
+  const n = $('#notes').value.trim(); if (n) s.push(`7. Notizen: ${n}`);
+  $('#sum').textContent = s.join('\n');
+}
+$('#btnCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#sum').textContent); }
+  catch(e){ const r=document.createRange(); r.selectNode($('#sum')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+  $('#copied').classList.add('on'); setTimeout(()=>$('#copied').classList.remove('on'),1400);
+});
+
+// ---- stage ----
+let cur = 'A';
+function showStage(s){
+  cur = s;
+  $$('#stageTabs button').forEach(b=>b.classList.toggle('on', b.dataset.s===s));
+  $('#feedA').style.display = s==='A'?'flex':'none';
+  $('#feedC').style.display = s==='C'?'flex':'none';
+  $('#feedB').style.display = s==='B'?'flex':'none';
+  $('#bags').style.bottom = s==='B' ? '34px' : '10px';
+}
+$('#stageTabs').addEventListener('click', e => { const b=e.target.closest('button'); if(b) showStage(b.dataset.s); });
+
+const shows = k => (state.show||[]).includes(k);
+const money = c => {
+  if (c==null) return '<span style="color:var(--faint)">–</span>';
+  const g=Math.floor(c/10000), s=Math.floor(c/100)%100, k=c%100, out=[];
+  if(g) out.push(`<span class="coin-g">${g}g</span>`);
+  if(s||g&&k) out.push(`<span class="coin-s">${s}s</span>`);
+  if(k&&!g) out.push(`<span class="coin-c">${k}c</span>`);
+  return out.join(' ')||'<span class="coin-c">0c</span>';
+};
+const ITEMS = {
+  rune:{n:'Runecloth',q:1,v:400,ah:3000,bg:'#c9b48a',l:'RC',ch:'▲AH'},
+  ore:{n:'Thorium Ore',q:1,v:250,ah:1200,bg:'#7d8a7a',l:'TO',ch:'▲AH'},
+  fang:{n:'Broken Fang',q:0,v:341,ah:null,bg:'#8d7a66',l:'BF',ch:'VND'},
+  boots:{n:'Bonecrusher Boots',q:2,v:2210,ah:9500,bg:'#6c5a3e',l:'BB',ch:'DE'},
+  ring:{n:'Band of Flesh',q:3,v:8800,ah:null,bg:'#a33',l:'BoF',ch:'',bop:true},
+  sword:{n:'Hand of Justice',q:3,v:12000,ah:null,bg:'#888',l:'HoJ',ch:'',bop:true},
+  pot:{n:'Major Healing Potion',q:1,v:1000,ah:4500,bg:'#c33',l:'MH',ch:'▲AH'},
+};
+let toasts = [];
+function priceLine(it, qty){
+  const p=[];
+  if (shows('Vendor')) p.push(`<span>V ${money(it.v!=null?it.v*qty:null)}</span>`);
+  if (shows('AH')) p.push(`<span>AH ${money(it.ah!=null?it.ah*qty:null)}</span>`);
+  return p.join('');
+}
+function best(it,qty){ const a=it.ah, v=it.v; const b = (a!=null&&a>v)?a:v; return b!=null?b*qty:null; }
+
+function addToast(key, qty){
+  const it = ITEMS[key];
+  const ex = toasts.find(t=>t.key===key && !t.bop && t.el.isConnected);
+  if (ex){ ex.qty += qty; renderToast(ex); ex.el.classList.remove('flash'); void ex.el.offsetWidth; ex.el.classList.add('flash'); arm(ex); return; }
+  const t = {key, qty, el:document.createElement('div')};
+  t.el.className='toast'; renderToast(t);
+  $('#feedA').prepend(t.el); toasts.push(t); arm(t); trim();
+}
+function renderToast(t){
+  const it=ITEMS[t.key];
+  t.el.style.setProperty('--qc', Q[it.q]);
+  const chip = shows('Verdict') && it.ch ? `<span class="chip">${it.ch}</span>` : '';
+  t.el.innerHTML = `<div class="ic" style="background:${it.bg}">${it.l}</div><div class="main"><div class="nm">${it.n}${t.qty>1?` <span class="qty">x${t.qty}</span>`:''}</div><div class="pr">${priceLine(it,t.qty)}</div></div>${chip}`;
+}
+function addMoney(c){
+  if (!shows('Geld')) return;
+  const ex = toasts.find(t=>t.money && t.el.isConnected);
+  if (ex){ ex.c+=c; ex.el.innerHTML = `<span style="color:var(--dim)">+</span> ${money(ex.c)}`; arm(ex); return; }
+  const t={money:true,c,el:document.createElement('div')}; t.el.className='toast money';
+  t.el.innerHTML = `<span style="color:var(--dim)">+</span> ${money(c)}`;
+  $('#feedA').prepend(t.el); toasts.push(t); arm(t); trim();
+}
+function addBopHint(key){
+  const it=ITEMS[key];
+  const t={bop:true,key,el:document.createElement('div')}; t.el.className='toast bop';
+  t.el.innerHTML = `<div class="ic" style="background:${it.bg};margin-left:8px">${it.l}</div><div class="main"><div class="nm">BoP liegt noch: <span style="color:${Q[it.q]}">[${it.n}]</span></div><div class="pr"><span>Bleibt im Lootfenster, bis du es nimmst</span></div></div>`;
+  $('#feedA').prepend(t.el); toasts.push(t); trim();
+}
+function arm(t){
+  clearTimeout(t.timer); t.el.style.opacity=1;
+  const go = () => { t.timer=setTimeout(()=>{ if(t.el.matches(':hover')) return go(); t.el.style.opacity=0; setTimeout(()=>t.el.remove(),500); },6000); };
+  go();
+}
+function trim(){ const kids=[...$('#feedA').children]; kids.slice(6).forEach(k=>k.remove()); }
+
+// ticker
+function tick(key, qty, c){
+  const el=document.createElement('div'); el.className='it';
+  if (c!=null){ if(!shows('Geld')) return; el.innerHTML=`+ ${money(c)}`; }
+  else { const it=ITEMS[key];
+    el.innerHTML = `<i class="ic" style="background:${it.bg}"></i><span style="color:${Q[it.q]}">${it.bop?'BoP liegt: ':''}${it.n}${qty>1?` x${qty}`:''}</span>${it.bop?'':' '+money(best(it,qty))}`;
+    if(it.bop) el.style.boxShadow='inset 0 -2px 0 var(--accent)';
+  }
+  $('#tickItems').prepend(el);
+  [...$('#tickItems').children].slice(8).forEach(k=>k.remove());
+}
+
+// card
+function card(list, c, title){
+  const el=document.createElement('div'); el.className='card';
+  let sum=0, rows='';
+  list.forEach(([k,q])=>{ const it=ITEMS[k];
+    if (it.bop){ rows+=`<div class="row bop"><i class="ic" style="background:${it.bg}"></i><span class="nm">BoP liegt: <span style="color:${Q[it.q]}">${it.n}</span></span></div>`; return; }
+    const b=best(it,q); sum+=b||0; const vb = it.ah==null||it.v>=it.ah;
+    rows+=`<div class="row"><i class="ic" style="background:${it.bg}"></i><span class="nm" style="color:${Q[it.q]}">${it.n}${q>1?` <span style="color:var(--dim)">x${q}</span>`:''}</span><span class="v">${vb?'V':''}</span><span>${money(b)}</span></div>`;
+  });
+  if (c && shows('Geld')){ sum+=c; rows+=`<div class="row"><span class="nm" style="color:var(--dim)">Geld</span><span>${money(c)}</span></div>`; }
+  el.innerHTML = `<div class="hd"><b>${title}</b><span>Σ ${money(sum)}</span></div>${rows}`;
+  $('#feedC').prepend(el);
+  [...$('#feedC').children].slice(2).forEach(k=>k.remove());
+  if (!list.some(([k])=>ITEMS[k].bop)) setTimeout(()=>{ el.style.opacity=0; setTimeout(()=>el.remove(),500); },8000);
+}
+
+function loot(list, c, title){
+  list.forEach(([k,q],i)=>setTimeout(()=>{
+    if (ITEMS[k].bop) addBopHint(k); else addToast(k,q);
+    tick(k,q);
+  }, i*120));
+  if (c) setTimeout(()=>{ addMoney(c); tick(null,0,c); }, list.length*120);
+  card(list,c,title);
+  const bops = list.filter(([k])=>ITEMS[k].bop);
+  if (bops.length){
+    $('#lootSlots').innerHTML = bops.map(([k])=>{const it=ITEMS[k]; return `<div class="slot" data-k="${k}"><i class="ic" style="background:${it.bg}"></i><span style="color:${Q[it.q]}">${it.n}</span></div>`}).join('');
+    $('#lootwin').classList.add('show');
+  }
+}
+$('#lootSlots').addEventListener('click', e => {
+  const s=e.target.closest('.slot'); if(!s) return;
+  const k=s.dataset.k; s.remove();
+  toasts.filter(t=>t.bop&&t.key===k&&t.el.isConnected).forEach(t=>t.el.remove());
+  const it=ITEMS[k]; ITEMS[k+'_got']={...it,bop:false,ch:''}; addToast(k+'_got',1);
+  if(!$('#lootSlots').children.length) closeLoot();
+});
+function closeLoot(){ $('#lootwin').classList.remove('show'); toasts.filter(t=>t.bop&&t.el.isConnected).forEach(t=>{t.el.style.opacity=0;setTimeout(()=>t.el.remove(),500)}); }
+$('#lootClose').addEventListener('click', closeLoot);
+
+const mobs = [
+  [[['rune',4],['fang',1]], 341],
+  [[['ore',2],['pot',1]], 1287],
+  [[['boots',1],['rune',2]], 2015],
+];
+let mi=0;
+$('#btnLoot').addEventListener('click', ()=>{ const [l,c]=mobs[mi++%mobs.length]; loot(l,c,'YOINK · Mob'); });
+$('#btnBoss').addEventListener('click', ()=>loot([['ring',1],['sword',1],['rune',3]], 4512, 'YOINK · Boss'));
+$('#btnStack').addEventListener('click', ()=>loot([['rune',2]], 0, 'YOINK · Mob'));
+$('#btnClear').addEventListener('click', ()=>{ $('#feedA').innerHTML=''; $('#feedC').innerHTML=''; $('#tickItems').innerHTML=''; toasts=[]; $('#lootwin').classList.remove('show'); });
+
+// ---- restore ----
+const saved = load();
+['name','accent','feed','bop'].forEach(q=>{ if(saved[q]){ const g=$(`.opts[data-q=${q}]`), o=g.querySelector(`.opt[data-v="${saved[q]}"]`); if(o){ g.querySelectorAll('.opt').forEach(x=>x.classList.remove('on')); o.classList.add('on'); } } });
+if (Array.isArray(saved.show)) $$('.opts[data-q=show] .opt').forEach(o=>o.classList.toggle('on', saved.show.includes(o.dataset.v)));
+if (saved.customName) $('#customName').value=saved.customName;
+if (saved.notes) $('#notes').value=saved.notes;
+if (saved.customColor) $('#customColor').value=saved.customColor;
+read(); apply();
+$('#btnLoot').click(); setTimeout(()=>$('#btnBoss').click(), 150);
+</script>
+</body>
+</html>

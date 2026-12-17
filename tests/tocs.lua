@@ -34,6 +34,10 @@ local EXPECTED = {
   OmnyForever_SnackBar = {
     Title = "Omny Forever |cff2ec4b6[SnackBar]|r", Dependencies = "OmnyForever", SavedVariables = "SnackBarDB",
   },
+  OmnyForever_InstaYoink = {
+    Title = "Omny Forever |cff7c8cff[InstaYoink]|r", Dependencies = "OmnyForever",
+    OptionalDeps = "Auctionator, OmnyForever_DustBuster", SavedVariables = "InstaYoinkDB",
+  },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",
   },

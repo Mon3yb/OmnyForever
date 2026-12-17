@@ -1,0 +1,61 @@
+-- InstaYoink: the rules of a Yoink (pure). Whether a loot window is Yoinked
+-- at all, and which of its slots are Left Behind.
+local _, ns = ...
+
+local Rules = {}
+ns.Rules = Rules
+
+-- Whether to Yoink a loot window that opens now: Fast Loot is on and the game
+-- would auto-loot it (the auto-loot setting, flipped while the auto-loot
+-- modifier, Shift by default, is held).
+function Rules.Gate(fastLoot, autoLootDefault, modifierDown)
+  return fastLoot == true and (autoLootDefault == true) ~= (modifierDown == true)
+end
+
+-- GetItemInfo's bind types: Bind on Pickup, and quest items (bound too, but
+-- looted like every quest item).
+Rules.BIND_ON_PICKUP, Rules.BIND_QUEST = 1, 4
+
+-- Whether BoP items are Left Behind now, by the BoP setting ("off",
+-- "group": in a party or raid, "always").
+local function bopApplies(ctx)
+  return ctx.bop == "always" or (ctx.bop == "group" and ctx.inGroup == true)
+end
+
+-- Whether an item counts as BoP: its bind type says so, or it is not known
+-- yet (GetItemInfo has nothing cached): better left than bound by accident.
+local function isBoP(slot)
+  return slot.bind == nil or slot.bind == Rules.BIND_ON_PICKUP
+end
+
+-- The loot threshold when the client does not say: Uncommon (its default).
+Rules.DEFAULT_THRESHOLD = 2
+
+-- Why `slot` is Left Behind ("master", "locked", "full", "bop"), nil when it
+-- is Yoinked. slot = { kind ("item", "money", "currency", "other"), quality,
+-- quest, bind (GetItemInfo's bind type, nil when not known), locked };
+-- ctx = { bop (the BoP setting), inGroup, master (master loot is on),
+-- threshold (the loot threshold), bagsFull (the game said so in this window) }.
+function Rules.LeftBehind(slot, ctx)
+  if slot.locked == true then return "locked" end
+  if slot.kind ~= "item" then return nil end
+  -- Master loot: what the Master Looter hands out is never touched.
+  if ctx.master == true then
+    local threshold = ctx.threshold or Rules.DEFAULT_THRESHOLD
+    if slot.quality == nil or slot.quality >= threshold then return "master" end
+  end
+  if ctx.bagsFull == true then return "full" end
+  local quest = slot.quest == true or slot.bind == Rules.BIND_QUEST
+  if not quest and isBoP(slot) and bopApplies(ctx) then return "bop" end
+  return nil
+end
+
+-- Whether `message` (a UI_ERROR_MESSAGE text) is one of the game's texts
+-- for full bags (`texts`, read from the client: ERR_INV_FULL and co.).
+function Rules.BagFull(message, texts)
+  if type(message) ~= "string" then return false end
+  for _, text in ipairs(texts) do
+    if message == text then return true end
+  end
+  return false
+end

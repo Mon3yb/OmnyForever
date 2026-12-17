@@ -1,0 +1,62 @@
+# InstaYoink – loot fast, leave BoP behind, see what it is worth
+
+Status: ready-for-agent
+
+Terms: InstaYoink GLOSSARY (Yoink, Left Behind, Feed, Toast, Merge; to be written in slice 1) and the Omny Forever GLOSSARY (Module, Core, Hub, Module Tab). Asked 2026-12-17; designs with Fable; decision page `.scratch/yoink/entscheidungen.html`. SpeedyAutoLoot / FasterLoot looked at for ideas only (no code taken).
+
+## Problem Statement
+
+Looting through the default loot window is slow, and when I farm I lose track of what dropped and whether it is worth vendoring, selling on the AH or disenchanting. In a group I do not want BoP items picked up by accident.
+
+## Solution
+
+A new Omny Forever Module, **InstaYoink**. A **Yoink** empties a loot window the moment it opens, hiding the window. Some slots are **Left Behind** on purpose (BoP by setting, master loot, full bags); then the window shows with just those. The **Feed** shows each looted item as a **Toast** in our style, with vendor price, AH price and DustBuster's Verdict; repeats **Merge** into one Toast.
+
+## User Stories
+
+1. As a player, I want every loot window (mobs, herbs, ore, skinning, fishing, chests) emptied instantly when the game would auto-loot it.
+2. As a player, I want my auto-loot setting and its modifier (Shift) respected, so InstaYoink never fights me.
+3. As a player, I want BoP items left behind: off, in a group, or always (default: in a group).
+4. As a player, I want quest items always looted, even when BoP.
+5. As a player, I want the loot window to appear when something is left behind, so nothing is silently swallowed.
+6. As a player, I want a Feed of what I loot, with vendor and AH price of the stack and a Verdict chip.
+7. As a player, I want repeats of an item and money merged into one Toast.
+8. As a player, I want a hint Toast while a BoP item still lies in the loot window.
+9. As a player, I want to move the Feed, test it, and set its minimum quality.
+10. As a player testing the Module, I want `/yoink debug` to print what the client gives.
+
+## Implementation Decisions
+
+- **New Module** `OmnyForever_InstaYoink` (ADR 0001), depends on the Core; OptionalDeps Auctionator, OmnyForever_DustBuster. Account-wide `InstaYoinkDB`. Accent Periwinkle `#7C8CFF` (chrome only: header, 2px edges, switches; never item names, as it is close to rare blue). `/yoink`, alias `/iy`: opens the tab; `/yoink test` shows sample Toasts; `/yoink debug` prints auto-loot CVar, modifier, loot method and threshold, group state, Auctionator, DustBuster.
+- **When to Yoink**: only when `GetCVarBool("autoLootDefault") ~= IsModifiedClick("AUTOLOOTTOGGLE")`. Otherwise the default loot window behaves as usual.
+- **Yoink pass** on `LOOT_READY` (debounced, it can fire twice): walk slots from last to first; `LootSlot` each slot unless it is Left Behind. Re-check until `LOOT_CLOSED` for slots lag left (respect Forever's C_Timer order, see platform facts).
+- **Left Behind**:
+  - BoP by setting: `off` / `group` (`IsInGroup()`, party or raid; solo in an instance is not a group) / `always`. Bind type from `GetItemInfo`; **unknown bind type counts as BoP**.
+  - Quest items are never Left Behind for BoP (no switch).
+  - Master loot: items at or above the loot threshold are never touched. Group loot / need before greed: `LootSlot` only starts the roll, fine.
+  - Full bags (`UI_ERROR_MESSAGE` inventory full) and slots still there after the re-check.
+- **Loot window**: hidden while Yoinking (fixed behaviour, no switch); shown as soon as anything is Left Behind. Only the default loot frame is supported (no XLoot/ElvUI handling).
+- **Feed source**: `CHAT_MSG_LOOT` self loot (`LOOT_ITEM_SELF`, `_MULTIPLE`, includes roll wins) and `CHAT_MSG_MONEY` (own and split share). Not shown: pushed items (purchases, quest rewards), created items. Patterns built from GlobalStrings, after GoldDigger's `Adapter/Game.lua` (copied, Modules stay independent).
+- **Toast** (variant A, "Toast-Stapel"): 1px border, 2px quality-colour edge, 20px icon, name in quality colour, count dim; second line: `V` vendor price × count, `AH` Auctionator price × count, missing price `–` (filled in on `GET_ITEM_INFO_RECEIVED`); Verdict chip right (`▲AH` / `VND` / `DE`), only when DustBuster is loaded. Money Toast: one line in coin colours.
+- **Merge**: same item while its Toast is visible → count up, timer restarts, short accent flash. Money merges the same way. BoP hint Toast (`BoP still here: [item]`, dashed accent border) never merges, no fade, gone on `LOOT_CLOSED` or when the item is taken.
+- **Feed defaults**: on; from grey quality; 6 s life + 0.5 s fade; hover pauses and shows the item tooltip; max 6 Toasts, newest on top; anchored bottom right above the bags; Unlock to drag, Reset position. No minimum value, no life/scale setting (later).
+- **Verdict**: DustBuster gets a small public function (e.g. `OmnyForever_DustBuster.VerdictFor(link, count)`), its own version bump and test. InstaYoink never computes a Verdict itself.
+- **AH price**: InstaYoink's own Auctionator adapter after DustBuster's/GoldDigger's.
+- **No session totals** (that is GoldDigger's).
+- **Defaults on first start**: Fast Loot on, BoP `group`, Feed on.
+- **Pure core** (tested with LuaJIT): slot decision (Left Behind rules), Yoink gate (CVar/modifier), chat parsing, Feed model (Merge, life, max), price formatting. `Adapter/Game.lua` guards every client call.
+- **Release**: each slice is committed and installed only. CurseForge only on the user's explicit go after the in-game test.
+
+## Slices
+
+1. `issues/01-fast-loot.md` – Yoink, Left Behind, loot window, tab, slash commands.
+2. `issues/02-feed.md` – Feed with vendor price, money, Merge, BoP hint, Unlock, test.
+3. `issues/03-ah-verdict.md` – Auctionator adapter, DustBuster `VerdictFor`, chip.
+
+## Open questions for the in-game test
+
+- Does `LOOT_READY` fire twice on Forever, and does looting from last to first leave nothing behind?
+- Is the bind type cached for most drops, or are many unknown (and so Left Behind as BoP)?
+- Does hiding the default loot frame and showing it again keep its slots clickable?
+- Group loot: does `LootSlot` on a roll item behave (roll window, nothing lost)?
+- Which inventory-full error text does Forever send?
