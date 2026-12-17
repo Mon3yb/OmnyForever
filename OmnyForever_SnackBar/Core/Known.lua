@@ -6,8 +6,8 @@
 -- "Well Fed" spell (Stamina 1248406, Agility 1248420, Intellect 1248421,
 -- Strength 1248422, Attack Power 1249519, Spell Damage 1249520, Crit 1249523,
 -- Spirit 1249926, Healing 1249927, ...). Item and spell IDs from Forever's
--- client data as listed by Nova Consumes Helper's Forever DB (build
--- 1.60.1.71309), checked against Buffs learned in game (Dec 2026).
+-- client data (build 1.60.1.71309), checked against Buffs learned in game
+-- (Dec 2026).
 local _, ns = ...
 
 local Known = {}
