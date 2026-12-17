@@ -94,3 +94,12 @@ local CHIPS = { AH = "AH", vendor = "VND", DE = "DE" }
 function Format.Chip(verdict)
   return CHIPS[verdict]
 end
+
+-- A number of the Feed look as the tab shows it: the scale and the
+-- background in percent, the width in px, the Toast time in seconds.
+function Format.Look(key, value)
+  if key == "scale" or key == "opacity" then return math.floor(value * 100 + 0.5) .. "%" end
+  if key == "width" then return value .. " px" end
+  if key == "life" then return value .. " s" end
+  return tostring(value)
+end

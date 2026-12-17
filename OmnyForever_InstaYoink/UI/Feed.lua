@@ -5,7 +5,12 @@
 -- below them the known prices (Vendor, AH by the price setting) and on the
 -- right DustBuster's Verdict chip when it gives one; a money Toast has a
 -- gold edge and the sum with coin icons; a BoP
--- hint has a dashed accent border. Its own OnUpdate drives the Feed's time
+-- hint has a dashed accent border. The Feed look (Settings.Look, applied
+-- live by FeedUI.ApplyLook) sets its scale, the Toasts' background opacity,
+-- width, Max Toasts (the height of its place), the grow direction (up: the
+-- newest at the bottom of its place, older above; down: the newest at the
+-- top, older below), the icons and the price line (off: an item Toast is one
+-- compact line, its name and its best value). Its own OnUpdate drives the Feed's time
 -- (Forever may run C_Timer callbacks out of order); the frame is hidden,
 -- and so does not tick, while there is nothing to show.
 local _, ns = ...
@@ -17,13 +22,11 @@ local Format = ns.Format
 local FeedUI = {}
 ns.FeedUI = FeedUI
 
-local W = 290 -- a Toast's width
-local ITEM_H, MONEY_H, GAP = 38, 24, 3
-local ICON = 26
+local ITEM_H, MONEY_H, COMPACT_H, GAP = 38, 24, 24, 3 -- COMPACT_H: an item Toast without the price line
+local ICON, COMPACT_ICON = 26, 18
 local CHIP_W = 32 -- room kept on the right for the Verdict chip
 local CHIP_H = 13
 local GOLD = { 1, 0.82, 0 } -- the money Toast's edge
-local TEXT_X = 10 + ICON + 8 -- where name and prices start
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
 
@@ -31,6 +34,8 @@ local frame, mover, feed
 local rows = {} -- rows[1] is the bottom one (the oldest), so a new Toast on top moves no row
 local hoverRow, tooltipToast
 local unlocked = false
+local look = ns.Settings.LOOK_DEFAULTS -- the Feed look (FeedUI.ApplyLook)
+local lookStamp = 0 -- counts up with every new look: rows shape and draw anew
 
 local function hex(color)
   return string.format("%02x%02x%02x", math.floor(color[1] * 255 + 0.5), math.floor(color[2] * 255 + 0.5),
@@ -61,6 +66,14 @@ local function dashed(parent, w, h)
   return dashes
 end
 
+-- The row's dashes for its width (made anew when the width changed; a hint
+-- is always ITEM_H high).
+local function dashesFor(row, w)
+  if row.dashW == w then return end
+  if row.dashes then for _, d in ipairs(row.dashes) do d:Hide() end end
+  row.dashes, row.dashW = dashed(row, w, ITEM_H), w
+end
+
 local function setShown(list, shown)
   for _, t in ipairs(list) do t:SetShown(shown) end
 end
@@ -73,10 +86,10 @@ end
 
 local function newRow()
   local row = CreateFrame("Button", nil, frame)
-  row:SetSize(W, ITEM_H)
+  row:SetSize(look.width, ITEM_H)
   row.bg = Style.Fill(row, C.bg)
   row.border = Style.Border(row, C.line)
-  row.dashes = dashed(row, W, ITEM_H)
+  dashesFor(row, look.width)
   row.edge = Style.Rect(row, C.text, "ARTWORK")
   row.edge:SetPoint("TOPLEFT", 1, -1)
   row.edge:SetPoint("BOTTOMLEFT", 1, 1)
@@ -85,17 +98,12 @@ local function newRow()
   row.icon:SetPoint("LEFT", 10, 0)
   -- What the stack is worth at best, top right (white digits, coin icons).
   row.value = Style.Text(row, "GameFontHighlight", C.text)
-  row.value:SetPoint("TOPRIGHT", -8, -5)
   row.value:SetJustifyH("RIGHT")
   row.value:SetWordWrap(false)
   row.name = Style.Text(row, "GameFontHighlight")
-  row.name:SetPoint("TOPLEFT", TEXT_X, -5)
-  row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
   row.prices = Style.Text(row, "GameFontHighlightSmall", C.dim)
-  row.prices:SetPoint("BOTTOMLEFT", TEXT_X, 6)
-  row.prices:SetWidth(W - TEXT_X - 8 - CHIP_W)
   row.prices:SetWordWrap(false)
   row.prices:SetJustifyH("LEFT")
   -- DustBuster's Verdict ("AH", "VND", "DE"): small accent text in a 1px accent border.
@@ -131,7 +139,42 @@ end
 
 local function signature(t, prices, chip)
   return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality),
-    tostring(t.ah), tostring(t.verdict), prices, tostring(chip) }, ":")
+    tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
+end
+
+-- Whether item Toast t is one compact line (the price line off).
+local function compact(t) return t.kind == "item" and not look.priceLine end
+
+local function heightOf(t)
+  if t.kind == "money" then return MONEY_H end
+  return compact(t) and COMPACT_H or ITEM_H
+end
+
+-- Places the row's parts for Toast t by the look (only when its kind, the
+-- compact line or the look changed).
+local function shape(row, t)
+  local small = compact(t)
+  local key = t.kind .. ":" .. tostring(small) .. ":" .. lookStamp
+  if row.shaped == key then return end
+  row.shaped = key
+  local w = look.width
+  row:SetSize(w, heightOf(t))
+  dashesFor(row, w)
+  local textX = look.icons and (10 + (small and COMPACT_ICON or ICON) + 8) or 10
+  row.icon:SetSize(small and COMPACT_ICON or ICON, small and COMPACT_ICON or ICON)
+  row.value:ClearAllPoints()
+  row.name:ClearAllPoints()
+  row.prices:ClearAllPoints()
+  if small then
+    row.value:SetPoint("RIGHT", -8, 0)
+    row.name:SetPoint("LEFT", textX, 0)
+  else
+    row.value:SetPoint("TOPRIGHT", -8, -5)
+    row.name:SetPoint("TOPLEFT", textX, -5)
+  end
+  row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
+  row.prices:SetPoint("BOTTOMLEFT", textX, 6)
+  row.prices:SetWidth(w - textX - 8 - (t.kind == "hint" and 0 or CHIP_W)) -- a hint has no chip: its line may be longer
 end
 
 local function draw(row, t)
@@ -139,17 +182,16 @@ local function draw(row, t)
   local sig = signature(t, prices, chipOn)
   local changed = row.toast ~= t or row.drawn ~= sig
   row.toast, row.drawn = t, sig
-  local money, hint = t.kind == "money", t.kind == "hint"
-  row:SetHeight(money and MONEY_H or ITEM_H)
+  local money, hint, small = t.kind == "money", t.kind == "hint", compact(t)
+  shape(row, t)
   setShown(row.dashes, hint)
-  row.icon:SetShown(not money)
+  row.icon:SetShown(not money and look.icons)
   row.name:SetShown(not money)
-  row.prices:SetShown(not money)
-  row.prices:SetWidth(W - TEXT_X - 8 - (hint and 0 or CHIP_W)) -- a hint has no chip: its line may be longer
+  row.prices:SetShown(not money and not small)
   row.value:SetShown(not money and not hint)
   row.money:SetShown(money)
   row.edge:SetShown(not hint)
-  local chip = t.kind == "item" and chipOn and Format.Chip(t.verdict) or nil
+  local chip = t.kind == "item" and chipOn and not small and Format.Chip(t.verdict) or nil
   row.chip:SetShown(chip ~= nil)
   if changed then
     if money then
@@ -183,29 +225,39 @@ local function draw(row, t)
   end
   local f = (t.flash or 0) / ns.Feed.FLASH * 0.35
   row.bg:SetVertexColor(C.bg[1] + (C.accent[1] - C.bg[1]) * f, C.bg[2] + (C.accent[2] - C.bg[2]) * f,
-    C.bg[3] + (C.accent[3] - C.bg[3]) * f, C.bg[4])
+    C.bg[3] + (C.accent[3] - C.bg[3]) * f, look.opacity)
   row:SetAlpha(feed:Alpha(t))
   row:Show()
 end
 
--- Lays the stack out anew from the Feed: the newest on top, bottom aligned.
+-- Lays the stack out anew from the Feed: the newest on top; growing up
+-- bottom aligned in the Feed's place, growing down top aligned.
 function FeedUI.Render()
   if not frame then return end
   local toasts = feed:Toasts()
   local n = #toasts
-  local y = 0
   for i = 1, math.max(n, #rows) do
-    local t = toasts[n - i + 1] -- the bottom row holds the oldest
+    local t = toasts[n - i + 1] -- rows[1] holds the oldest
     if t then
       rows[i] = rows[i] or newRow()
-      local row = rows[i]
-      draw(row, t)
-      row:ClearAllPoints()
-      row:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, y)
-      y = y + (t.kind == "money" and MONEY_H or ITEM_H) + GAP
+      draw(rows[i], t)
     elseif rows[i] then
       rows[i].toast = nil
       rows[i]:Hide()
+    end
+  end
+  local y = 0
+  if look.grow == "down" then
+    for i = n, 1, -1 do -- the newest first, at the top
+      rows[i]:ClearAllPoints()
+      rows[i]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -y)
+      y = y + heightOf(rows[i].toast) + GAP
+    end
+  else
+    for i = 1, n do -- the oldest first, at the bottom
+      rows[i]:ClearAllPoints()
+      rows[i]:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, y)
+      y = y + heightOf(rows[i].toast) + GAP
     end
   end
   -- The hovered Toast holds; if another one moved under the mouse, its tooltip shows.
@@ -247,7 +299,8 @@ function FeedUI.Create(model)
   if frame then return end
   feed = model
   frame = CreateFrame("Frame", "InstaYoinkFeed", UIParent)
-  frame:SetSize(W, ns.Feed.MAX * (ITEM_H + GAP) - GAP)
+  frame:SetSize(look.width, look.maxToasts * (ITEM_H + GAP) - GAP)
+  frame:SetScale(look.scale)
   frame:SetFrameStrata("MEDIUM")
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
@@ -273,4 +326,17 @@ function FeedUI.Unlocked() return unlocked end
 -- Puts the Feed where the settings say (after Reset position: its default).
 function FeedUI.Place()
   if frame then place() end
+end
+
+-- The Feed look { scale, opacity, width, maxToasts, grow, icons, priceLine }
+-- (Settings.Look; its Toast time goes to the Feed model): applied at once,
+-- the Feed's place (and the mover over it) takes the new size and scale.
+function FeedUI.ApplyLook(newLook)
+  look = newLook or ns.Settings.LOOK_DEFAULTS
+  lookStamp = lookStamp + 1
+  if not frame then return end
+  frame:SetSize(look.width, look.maxToasts * (ITEM_H + GAP) - GAP)
+  frame:SetScale(look.scale)
+  place() -- set anew: the client keeps it on screen at the new size
+  FeedUI.Render()
 end

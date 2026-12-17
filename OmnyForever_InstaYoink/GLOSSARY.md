@@ -17,11 +17,15 @@ The account-wide list of items (by item ID) that are never **Left Behind** for b
 _Avoid_: Whitelist, exceptions, allow list, favourites
 
 **Feed**:
-The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6. Only the player's own loot from the chat messages "You receive loot" (also roll wins) and their money (also their share); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
+The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins) and their money (also their share); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
+**Feed look**:
+How the **Feed** looks, per account (0.5.0): its scale, the Toasts' background opacity, their width, the Toast time (how long a Toast shows before it fades), Max Toasts, the grow direction (Up: the newest at the bottom of the Feed's place, older ones above; Down: the newest at its top, older ones below), the icons and the price line (off: an item **Toast** is one compact line, its name and best value). Its defaults are the look before 0.5.0; Reset look goes back to them. Set in the tab's Feed look view, which shows sample Toasts while it is open.
+_Avoid_: Skin, theme, style (the Core's Style is the colours and widgets)
+
 **Toast**:
-One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money with coin icons; it shows 10 s, then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
+One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money with coin icons; it shows for the Toast time of the **Feed look** (10 s at first), then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
 _Avoid_: Popup, notification, alert (LootBoss's Alert is something else)
 
 **BoP hint**:

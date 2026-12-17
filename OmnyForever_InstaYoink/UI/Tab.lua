@@ -4,7 +4,9 @@
 -- prices on a Toast, the Verdict chip, Unlock, Reset position, Test), and the
 -- status: the auto-loot setting, Auctionator and DustBuster. A view over the
 -- page holds Always Yoink: the list (BoP items looted anyway), a box to add
--- one and the BoP items recently Left Behind.
+-- one and the BoP items recently Left Behind. Another holds the Feed look
+-- (scale, background, width, Toast time, Max Toasts, grow direction, icons,
+-- the price line, Reset look); while it is open the Feed shows sample Toasts.
 --
 -- The box takes an item link, an item ID or a cached name, and an item
 -- dragged onto it. No shift-click into it: hooking the chat's link insertion
@@ -43,6 +45,7 @@ local RIGHT_X = PAD + 4 + 440 -- the Feed's right column: prices and the chip
 local page, priceButtons, chipSwitch, fastLoot, fastHint, bopButtons, autoLine, auctionatorLine, dustLine
 local feedSwitch, moneySwitch, qualityButtons, unlockButton
 local alwaysButton, alwaysView
+local lookView, lookControls, feedNote = nil, {}
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -244,14 +247,146 @@ end
 -- Shows the Always Yoink view over the page (true) or the settings (false).
 function Tab.ShowAlways(on)
   if not alwaysView then return end
+  if on and lookView then lookView:Hide() end
   alwaysView:SetShown(on == true)
   Tab.Refresh()
 end
+
+-- The Feed look view ----------------------------------------------------------------------
+
+local LOOK_TOP = 74
+local LOOK_STEP = 26
+local GROW_CHOICES = {
+  { mode = "up", label = "Up", width = 50, note = "The newest Toast at the bottom of the Feed's place, older ones above it." },
+  { mode = "down", label = "Down", width = 56, note = "The newest Toast at the top of the Feed's place, older ones below it." },
+}
+
+-- A number of the look with - and + (one step of its range each).
+local function lookStepper(y, label, key, note)
+  local text = Style.Text(lookView, "GameFontHighlightSmall", C.dim)
+  text:SetPoint("TOPLEFT", PAD + 4, -y - 4)
+  text:SetText(label)
+  local hit = CreateFrame("Frame", nil, lookView)
+  hit:SetAllPoints(text)
+  hit:EnableMouse(true)
+  tooltip(hit, label, note)
+  local minus = Style.Button(lookView, "-", 20, 20, function() ns.App.StepLook(key, -1) end)
+  minus:SetPoint("TOPLEFT", PAD + 4 + 110, -y)
+  local value = Style.Text(lookView, "GameFontHighlightSmall", C.text)
+  value:SetPoint("LEFT", minus, "RIGHT", 6, 0)
+  value:SetWidth(70)
+  value:SetJustifyH("CENTER")
+  local plus = Style.Button(lookView, "+", 20, 20, function() ns.App.StepLook(key, 1) end)
+  plus:SetPoint("LEFT", value, "RIGHT", 6, 0)
+  lookControls[#lookControls + 1] = function(look) value:SetText(ns.Format.Look(key, look[key])) end
+end
+
+local function lookSwitch(x, y, label, key, note)
+  local sw = Style.Switch(lookView, label, function(on) ns.App.SetLook(key, on) end)
+  sw:SetPoint("TOPLEFT", x, -y)
+  tooltip(sw, label, note)
+  lookControls[#lookControls + 1] = function(look) sw:SetOn(look[key]) end
+end
+
+local function buildLook()
+  lookView = CreateFrame("Frame", nil, page)
+  lookView:SetAllPoints()
+  lookView:SetFrameLevel(page:GetFrameLevel() + 30)
+  lookView:EnableMouse(true)
+  Style.Fill(lookView, C.panel)
+  local h = Style.Text(lookView, "GameFontDisableSmall", C.accent)
+  h:SetPoint("TOPLEFT", PAD + 4, -PAD)
+  h:SetText("FEED LOOK")
+  local back = Style.Button(lookView, "Back", 60, 20, function() Tab.ShowLook(false) end)
+  back:SetPoint("TOPRIGHT", -PAD, -PAD + 4)
+  local note = Style.Text(lookView, "GameFontHighlightSmall", C.dim)
+  note:SetPoint("TOPLEFT", PAD + 4, -PAD - 18)
+  note:SetWidth(TEXT_W - 70)
+  note:SetJustifyH("LEFT")
+  note:SetText("How the Feed's Toasts look, for the whole account. Changes show at once: while this view is open the "
+    .. "Feed shows sample Toasts.")
+
+  local y = LOOK_TOP
+  lookStepper(y, "Scale", "scale", "The size of the whole Feed (60% to 160%).")
+  lookStepper(y + LOOK_STEP, "Background", "opacity", "How solid a Toast's background is (30% to 100%).")
+  lookStepper(y + 2 * LOOK_STEP, "Width", "width", "The width of a Toast (240 to 380 px).")
+  lookStepper(y + 3 * LOOK_STEP, "Toast time", "life", "How long a Toast shows before it fades (3 to 30 s). A "
+    .. "BoP hint stays until you take the item or close the loot window.")
+  lookStepper(y + 4 * LOOK_STEP, "Max Toasts", "maxToasts", "How many Toasts show at once (3 to 10); past that the "
+    .. "one closest to its end goes.")
+
+  local growLabel = Style.Text(lookView, "GameFontHighlightSmall", C.dim)
+  growLabel:SetPoint("TOPLEFT", RIGHT_X, -y - 4)
+  growLabel:SetText("Grow")
+  local x = RIGHT_X + 44
+  for _, choice in ipairs(GROW_CHOICES) do
+    local b = Style.Button(lookView, choice.label, choice.width, 20, function() ns.App.SetLook("grow", choice.mode) end)
+    b:SetPoint("TOPLEFT", x, -y)
+    b.mark = Style.Rect(b, C.accent, "OVERLAY")
+    b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+    b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.mark:SetHeight(2)
+    tooltip(b, "Grow " .. choice.label, choice.note)
+    lookControls[#lookControls + 1] = function(look)
+      local on = look.grow == choice.mode
+      local color = on and C.accent or C.dim
+      b.label:SetTextColor(color[1], color[2], color[3])
+      b.mark:SetShown(on)
+    end
+    x = x + choice.width + 4
+  end
+  lookSwitch(RIGHT_X, y + LOOK_STEP + 2, "Show icons", "icons", "The item's icon on the left of a Toast.")
+  lookSwitch(RIGHT_X, y + 2 * LOOK_STEP + 2, "Show the price line", "priceLine", "The second line of an item "
+    .. "Toast: the vendor and the auction price and the Verdict chip. Off: one compact line with the name and the "
+    .. "best value.")
+
+  y = y + 5 * LOOK_STEP + 16
+  local reset = Style.Button(lookView, "Reset look", 90, 20, function() ns.App.ResetLook() end)
+  reset:SetPoint("TOPLEFT", PAD + 4, -y)
+  tooltip(reset, "Reset look", "Back to the look InstaYoink starts with: 100%, 97%, 290 px, 10 s, 6 Toasts, growing "
+    .. "up, icons and price line on.")
+  local test = Style.Button(lookView, "Test", 60, 20, function() ns.App.Test() end)
+  test:SetPoint("TOPLEFT", PAD + 4 + 94, -y)
+  tooltip(test, "Test", "Shows sample Toasts again (also /yoink test).")
+  local unlock = Style.Button(lookView, "Unlock", 70, 20, function() ns.App.SetUnlocked(not ns.App.Unlocked()) end)
+  unlock:SetPoint("TOPLEFT", PAD + 4 + 158, -y)
+  tooltip(unlock, "Unlock / Lock", "Unlock to drag the Feed where you want it; Lock when it is in place.")
+  lookControls[#lookControls + 1] = function() unlock.label:SetText(ns.App.Unlocked() and "Lock" or "Unlock") end
+  local where = Style.Text(lookView, "GameFontDisableSmall", C.faint)
+  where:SetPoint("TOPLEFT", PAD + 4, -y - 30)
+  where:SetWidth(TEXT_W)
+  where:SetJustifyH("LEFT")
+  where:SetText("Unlocked, the Feed's place shows as a box: it is as big as Max Toasts at the width and scale above. "
+    .. "Growing down, the Toasts start at the top of the box.")
+
+  lookView:SetScript("OnShow", function()
+    Tab.Refresh()
+    ns.App.Preview()
+  end)
+  lookView:Hide()
+end
+
+-- Shows the Feed look view over the page (true) or the settings (false).
+function Tab.ShowLook(on)
+  if not lookView then return end
+  if on and alwaysView then alwaysView:Hide() end
+  lookView:SetShown(on == true)
+  Tab.Refresh()
+end
+
+-- Whether the Feed look view is on screen (the Feed then shows samples).
+function Tab.LookShown() return lookView ~= nil and lookView:IsVisible() end
 
 -- Shows the settings and the status as they are now, while the tab is shown.
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   if alwaysView and alwaysView:IsShown() then showList() end
+  local look = ns.App.Look()
+  if lookView and lookView:IsShown() then
+    for _, show in ipairs(lookControls) do show(look) end
+  end
+  feedNote:SetText("Hover a Toast to see the item and keep it. Toasts fade after " .. look.life .. " seconds; a BoP "
+    .. "hint stays until you take the item or close the loot window.")
   local settings = ns.App.Settings()
   local modifier = modifierName()
   if settings then
@@ -381,9 +516,11 @@ function Tab.Build(p)
   local test = Style.Button(page, "Test", 60, 20, function() ns.App.Test() end)
   test:SetPoint("TOPLEFT", PAD + 4 + 178, -324)
   tooltip(test, "Test", "Shows sample Toasts: items, money and a BoP hint (also /yoink test).")
-  local feedNote = line(352)
-  feedNote:SetText("Hover a Toast to see the item and keep it. Toasts fade after 10 seconds; a BoP hint stays until "
-    .. "you take the item or close the loot window.")
+  local lookButton = Style.Button(page, "Feed look", 80, 20, function() Tab.ShowLook(true) end)
+  lookButton:SetPoint("TOPLEFT", PAD + 4 + 242, -324)
+  tooltip(lookButton, "Feed look", "Scale, background, width, Toast time, Max Toasts, grow direction, icons and the "
+    .. "price line, with sample Toasts to see them (also /yoink look).")
+  feedNote = line(352)
 
   heading("STATUS", 384)
   autoLine = line(402, C.text)
@@ -391,5 +528,6 @@ function Tab.Build(p)
   dustLine = line(442)
 
   buildAlways()
+  buildLook()
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
 end

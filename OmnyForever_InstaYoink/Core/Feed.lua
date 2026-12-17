@@ -4,10 +4,10 @@ local _, ns = ...
 local Feed = {}
 ns.Feed = Feed
 
-Feed.LIFE = 10 -- seconds a Toast shows at full strength
+Feed.LIFE = 10 -- seconds a Toast shows at full strength, by default (the Toast time of the Feed look)
 Feed.FADE = 0.5 -- seconds it then fades
 Feed.FLASH = 0.4 -- seconds of the accent flash of a Merge
-Feed.MAX = 6 -- Toasts at most
+Feed.MAX = 6 -- Toasts at most, by default (Max Toasts of the Feed look)
 
 -- Whether an item of `quality` shows with the minimum quality `min` (an
 -- item whose quality is not known shows).
@@ -27,8 +27,11 @@ end
 local Methods = {}
 Methods.__index = Methods
 
-function Feed.New()
-  return setmetatable({ toasts = {} }, Methods)
+-- A Feed with the Toast time `opts.life` (seconds) and Max Toasts `opts.max`
+-- (both optional: Feed.LIFE, Feed.MAX).
+function Feed.New(opts)
+  opts = opts or {}
+  return setmetatable({ toasts = {}, life = opts.life or Feed.LIFE, max = opts.max or Feed.MAX }, Methods)
 end
 
 -- The key two looted items Merge by: the item part of the link (the same
@@ -43,8 +46,8 @@ local function find(self, kind, key)
   end
 end
 
-local function restart(t)
-  t.age, t.flash = 0, Feed.FLASH
+local function restart(self, t)
+  t.age, t.flash, t.life = 0, Feed.FLASH, self.life
 end
 
 -- Seconds left until a Toast is gone (a BoP hint: never, while it lasts).
@@ -53,18 +56,36 @@ local function left(t)
   return t.life + Feed.FADE - t.age
 end
 
--- Puts t on top; past MAX the Toast closest to its end goes (of equals the
--- lowest; a BoP hint only when there are nothing but hints).
-local function add(self, t)
-  table.insert(self.toasts, 1, t)
-  if #self.toasts > Feed.MAX then
+-- Past Max Toasts the Toast closest to its end goes, one after the other
+-- (of equals the lowest; a BoP hint only when there are nothing but hints).
+local function trim(self)
+  while #self.toasts > self.max do
     local worst
     for i, other in ipairs(self.toasts) do
       if not worst or left(other) <= left(self.toasts[worst]) then worst = i end
     end
+    if self.toasts[worst] == self.hovered then self.hovered = nil end
     table.remove(self.toasts, worst)
   end
+end
+
+-- Puts t on top (and trims).
+local function add(self, t)
+  table.insert(self.toasts, 1, t)
+  trim(self)
   return t
+end
+
+-- The Toast time (seconds a new Toast shows at full strength; one already
+-- shown keeps its own until it Merges) and Max Toasts (a lower one pushes
+-- out the Toasts closest to their end at once).
+function Methods:Life() return self.life end
+function Methods:SetLife(seconds) if type(seconds) == "number" and seconds > 0 then self.life = seconds end end
+function Methods:Max() return self.max end
+function Methods:SetMax(n)
+  if type(n) ~= "number" or n < 1 then return end
+  self.max = math.floor(n)
+  trim(self)
 end
 
 -- The oldest BoP hint that still lasts whose `field` is `value` (nil: none).
@@ -91,11 +112,11 @@ function Methods:Item(item)
   local t = find(self, "item", key)
   if t then
     t.count = t.count + (item.count or 1)
-    restart(t)
+    restart(self, t)
     return t
   end
   t = { kind = "item", key = key, link = item.link, id = item.id, quality = item.quality, count = item.count or 1,
-    vendor = item.vendor, ah = item.ah, verdict = item.verdict, age = 0, flash = 0, life = Feed.LIFE }
+    vendor = item.vendor, ah = item.ah, verdict = item.verdict, age = 0, flash = 0, life = self.life }
   return add(self, t)
 end
 
@@ -104,10 +125,10 @@ function Methods:Money(copper)
   local t = find(self, "money", "money")
   if t then
     t.copper = t.copper + copper
-    restart(t)
+    restart(self, t)
     return t
   end
-  return add(self, { kind = "money", key = "money", copper = copper, age = 0, flash = 0, life = Feed.LIFE })
+  return add(self, { kind = "money", key = "money", copper = copper, age = 0, flash = 0, life = self.life })
 end
 
 -- A BoP item Left Behind in the open loot window: { slot, link, id, quality,

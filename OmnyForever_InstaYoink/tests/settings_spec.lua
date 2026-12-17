@@ -104,3 +104,60 @@ H.test("Always Yoink: junk in the saved list is dropped, a broken list is empty"
   H.eq(s:Always(), { 1000013 })
   H.eq(Settings.Open({ always = "junk" }):Always(), {})
 end)
+
+-- The Feed look -----------------------------------------------------------------------
+
+H.test("first start: the Feed look is today's look", function()
+  H.eq(Settings.Open({}):Look(), { scale = 1, opacity = 0.97, width = 290, life = 10, maxToasts = 6, grow = "up",
+    icons = true, priceLine = true })
+end)
+
+H.test("the Feed look is kept per account; a number is fitted into its range", function()
+  local db = {}
+  local s = Settings.Open(db)
+  H.eq({ s:SetLook("scale", 1.25), s:SetLook("width", 999), s:SetLook("life", 1), s:SetLook("grow", "down"),
+    s:SetLook("icons", false), s:SetLook("priceLine", false) }, { true, true, true, true, true, true })
+  H.eq(Settings.Open(db):Look(), { scale = 1.25, opacity = 0.97, width = 380, life = 3, maxToasts = 6, grow = "down",
+    icons = false, priceLine = false })
+end)
+
+H.test("the Feed look refuses an unknown key or a wrong kind of value", function()
+  local s = Settings.Open({})
+  H.eq({ s:SetLook("colour", 1), s:SetLook("scale", "big"), s:SetLook("grow", "left"), s:SetLook("icons", 1),
+    s:SetLook("maxToasts", 0 / 0) }, { false, false, false, false, false })
+  H.eq(s:Look(), Settings.Open({}):Look())
+end)
+
+H.test("a step goes to the next value of the range, also from one between two steps", function()
+  local s = Settings.Open({})
+  H.eq({ s:StepLook("opacity", 1), s:Look().opacity }, { true, 1 }, "0.97 up: 1")
+  H.eq({ s:StepLook("opacity", 1), s:Look().opacity }, { false, 1 }, "no further than the top")
+  s:SetLook("opacity", 0.97)
+  s:StepLook("opacity", -1)
+  H.eq(s:Look().opacity, 0.95, "0.97 down: 0.95")
+  for _ = 1, 3 do s:StepLook("scale", -1) end
+  H.eq(s:Look().scale, 0.85)
+  for _ = 1, 20 do s:StepLook("scale", 1) end
+  H.eq(s:Look().scale, 1.6)
+  for _ = 1, 30 do s:StepLook("scale", -1) end
+  H.eq(s:Look().scale, 0.6, "steps of 0.05 add up to the bottom exactly")
+  s:StepLook("width", 1)
+  s:StepLook("maxToasts", -1)
+  s:StepLook("life", 1)
+  H.eq({ s:Look().width, s:Look().maxToasts, s:Look().life }, { 300, 5, 11 })
+  H.eq({ s:StepLook("grow", 1), s:StepLook("icons", 1) }, { false, false }, "only numbers step")
+end)
+
+H.test("Reset look: back to today's look; junk in the saved look is dropped", function()
+  local db = {}
+  local s = Settings.Open(db)
+  s:SetLook("width", 340)
+  s:SetLook("grow", "down")
+  s:ResetLook()
+  H.eq(Settings.Open(db):Look(), Settings.LOOK_DEFAULTS)
+  local broken = Settings.Open({ look = { scale = "x", opacity = 5, width = -1, life = {}, maxToasts = 8.4,
+    grow = "sideways", icons = "no", priceLine = false, junk = 1 } })
+  H.eq(broken:Look(), { scale = 1, opacity = 1, width = 240, life = 10, maxToasts = 8, grow = "up", icons = true,
+    priceLine = false })
+  H.eq(Settings.Open({ look = "junk" }):Look(), Settings.LOOK_DEFAULTS)
+end)

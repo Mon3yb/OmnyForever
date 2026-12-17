@@ -23,7 +23,6 @@ OmnyForever.RegisterModule({
 local Game, Rules, Pass, LootWindow, Auction, Dust = ns.Game, ns.Rules, ns.Pass, ns.LootWindow, ns.Auction, ns.Dust
 local feed = ns.Feed.New()
 local recent = ns.Always.Recent.New() -- the BoP items recently Left Behind (this session)
-local SAMPLE_HINT_LIFE = 10 -- seconds the /yoink test hint shows
 
 local RECHECK = 0.25 -- seconds between two reads of the open window
 local ROUNDS = 5 -- reads per window, the first at once
@@ -313,6 +312,37 @@ function App.ResetPosition()
   ns.FeedUI.Place()
 end
 
+-- The Feed look ----------------------------------------------------------------------------
+
+-- The look now (Settings.Look; the defaults before login).
+function App.Look() return App.settings and App.settings:Look() or ns.Settings.LOOK_DEFAULTS end
+
+-- The look goes to the Feed (its Toast time and Max Toasts) and its frame,
+-- at once; while the tab's Feed look view is open an empty Feed shows the
+-- samples again, to see it.
+local function applyLook()
+  local look = App.Look()
+  feed:SetLife(look.life)
+  feed:SetMax(look.maxToasts)
+  ns.FeedUI.ApplyLook(look)
+  if ns.Tab.LookShown() then App.Preview() end
+  ns.Tab.Refresh()
+end
+
+function App.SetLook(key, value)
+  if App.settings and App.settings:SetLook(key, value) then applyLook() end
+end
+
+function App.StepLook(key, dir)
+  if App.settings and App.settings:StepLook(key, dir) then applyLook() end
+end
+
+function App.ResetLook()
+  if not App.settings then return end
+  App.settings:ResetLook()
+  applyLook()
+end
+
 -- Sample Toasts (/yoink test, the tab's Test button): items, a Merge, money
 -- and a BoP hint that goes by itself.
 local SAMPLES = {
@@ -326,8 +356,13 @@ function App.Test()
   for _, item in ipairs(SAMPLES) do toastItem(item, true) end
   feed:Money(12345)
   local hoj = "|cff0070dd|Hitem:11815::::::::::::|h[Hand of Justice]|h|r"
-  feed:Hint({ link = hoj, id = 11815, quality = 3, life = SAMPLE_HINT_LIFE })
+  feed:Hint({ link = hoj, id = 11815, quality = 3, life = feed:Life() }) -- goes by itself after the Toast time
   ns.FeedUI.Render()
+end
+
+-- The samples, when the Feed shows nothing (the Feed look view: to see it).
+function App.Preview()
+  if #feed:Toasts() == 0 then App.Test() end
 end
 
 -- The Re-check timer: our own OnUpdate, one step waiting at a time (Forever
@@ -452,6 +487,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then
       if type(InstaYoinkDB) ~= "table" then InstaYoinkDB = {} end
       App.settings = ns.Settings.Open(InstaYoinkDB)
+      local look = App.settings:Look()
+      feed:SetLife(look.life)
+      feed:SetMax(look.maxToasts)
+      ns.FeedUI.ApplyLook(look) -- before Create: it builds the frame by the look
       ns.FeedUI.Create(feed)
       hookScans()
     elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
@@ -491,6 +530,10 @@ local function debugDump()
       .. ", place = " .. (p and string.format("%s %s %.0f %.0f", p.point, p.relPoint, p.x, p.y) or "default")
       .. (App.feedError and (", error: " .. App.feedError) or ""))
     print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()))
+    local look = settings:Look()
+    print(string.format("  look: scale %.2f, background %.2f, width %d, Toast time %d s, max %d, grow %s, icons %s, "
+      .. "price line %s", look.scale, look.opacity, look.width, look.life, look.maxToasts, look.grow,
+      tostring(look.icons), tostring(look.priceLine)))
     print("  Always yoink = " .. #settings:Always() .. " items, recently left behind = " .. #recent:List())
   end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
@@ -536,9 +579,11 @@ local function always(rest)
   App.AddAlways(rest)
 end
 
--- Opens the Hub on InstaYoink's tab, on its Always Yoink view or not.
+-- Opens the Hub on InstaYoink's tab, on its Always Yoink view or not (the
+-- Feed look view closed).
 local function openTab(alwaysView)
   OmnyForever.OpenHub("InstaYoink")
+  ns.Tab.ShowLook(false)
   ns.Tab.ShowAlways(alwaysView)
 end
 
@@ -550,9 +595,13 @@ SlashCmdList.INSTAYOINK = function(msg)
   elseif cmd == "always" then always(rest)
   elseif cmd == "debug" then debugDump()
   elseif cmd == "test" then App.Test()
+  elseif cmd == "look" then
+    OmnyForever.OpenHub("InstaYoink")
+    ns.Tab.ShowAlways(false)
+    ns.Tab.ShowLook(true)
   else
     App.Print("/yoink - open the InstaYoink tab, /yoink tab - its Always yoink list, /yoink always [remove] "
       .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink test - sample Toasts in the Feed, "
-      .. "/yoink debug - what the client says about looting")
+      .. "/yoink look - the Feed's look (scale, width, time...), /yoink debug - what the client says about looting")
   end
 end

@@ -62,3 +62,9 @@ H.test("the Verdict chip: AH, VND or DE for DustBuster's Verdict, nothing withou
   H.eq({ Format.Chip("AH"), Format.Chip("vendor"), Format.Chip("DE"), Format.Chip(nil), Format.Chip("unknown") },
     { "AH", "VND", "DE" })
 end)
+
+H.test("a number of the Feed look as the tab shows it", function()
+  H.eq({ Format.Look("scale", 1), Format.Look("scale", 0.85), Format.Look("opacity", 0.97), Format.Look("opacity", 0.3),
+    Format.Look("width", 290), Format.Look("life", 10), Format.Look("maxToasts", 6) },
+    { "100%", "85%", "97%", "30%", "290 px", "10 s", "6" })
+end)

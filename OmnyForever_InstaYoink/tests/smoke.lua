@@ -11,7 +11,8 @@
 -- auction price and DustBuster's Verdict chip (without them, both showing up
 -- after login, prices filled in by a scan, the price setting, the chip off),
 -- dragging and resetting its place, /yoink test, a client without the item
--- and tooltip API. Then the Module Tab (Fast Loot, BoP, the Feed), Always
+-- and tooltip API. Then the Module Tab (Fast Loot, BoP, the Feed), the Feed
+-- look (its view, every setting applied live, Reset look), Always
 -- Yoink (the list in looting, the BoP items recently Left Behind, its view
 -- in the tab, /yoink always, a client without the item API), /yoink, /iy and
 -- /yoink debug.
@@ -87,6 +88,11 @@ function Widget:GetPoint()
   return p[1], nil, p[1], p[2], p[3]
 end
 function Widget:SetAlpha(a) self.alpha = a end
+function Widget:SetSize(w, h) self.w, self.h = w, h end
+function Widget:SetWidth(w) self.w = w end
+function Widget:SetHeight(h) self.h = h end
+function Widget:SetScale(s) self.scale = s end
+function Widget:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
 function Widget:GetFrameLevel() return self.level or 1 end
 function Widget:SetFrameLevel(l) self.level = l end
 function Widget:CreateTexture() return newWidget("Texture", self) end
@@ -736,6 +742,101 @@ SlashCmdList.INSTAYOINK("")
 check(OmnyForeverHub:IsShown(), "/iy is the same command")
 check(_G.SLASH_INSTAYOINK1 == "/yoink" and _G.SLASH_INSTAYOINK2 == "/iy", "/yoink and /iy are registered")
 
+-- The Feed look ---------------------------------------------------------------------------
+
+-- The shown Toast rows of the Feed.
+local function feedRows()
+  local out = {}
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w.parent == _G.InstaYoinkFeed and w:IsVisible() then out[#out + 1] = w end
+  end
+  return out
+end
+-- The "+" or "-" button of the stepper whose value says `text`.
+local function stepOf(text, sign)
+  local value
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == text then value = w end
+  end
+  if not value then return nil end
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.label and w.label.text == sign then
+      if sign == "+" and w.point and w.point[2] == value then return w end
+      if sign == "-" and value.point and value.point[2] == w then return w end
+    end
+  end
+end
+
+wait(15)
+check(#feedRows() == 0, "the Feed is empty before the Feed look view")
+click(button("Feed look"))
+check(visibleText("FEED LOOK") and shownText("Rabbit's Foot") and shownText("Vendor"),
+  "the Feed look button opens its view, the Feed shows sample Toasts")
+check(visibleText("100%") and visibleText("97%") and visibleText("290 px") and visibleText("10 s") and visibleText("6"),
+  "the view shows today's look: 100%, 97%, 290 px, 10 s, 6")
+check(feedFrame.w == 290 and feedFrame.h == 6 * 41 - 3 and feedFrame.scale == 1, "the Feed's place: 290 px, 6 Toasts high, 100%")
+click(stepOf("290 px", "+"))
+check(InstaYoinkDB.look.width == 300 and feedFrame.w == 300 and feedRows()[1].w == 300 and visibleText("300 px"),
+  "Width +: saved, the Feed and its Toasts are 300 px at once")
+click(stepOf("100%", "+"))
+check(InstaYoinkDB.look.scale == 1.05 and feedFrame.scale == 1.05, "Scale +: 105%, applied")
+click(stepOf("97%", "-"))
+local bgAlpha
+for _, w in ipairs(widgets) do
+  if w.parent == feedRows()[1] and w.kind == "Texture" and w.color and w.color[4] == 0.95 then bgAlpha = true end
+end
+check(InstaYoinkDB.look.opacity == 0.95 and bgAlpha, "Background -: 95%, the Toasts' background")
+for _ = 1, 5 do click(stepOf(tostring(InstaYoinkDB.look.maxToasts or 6), "-")) end
+check(InstaYoinkDB.look.maxToasts == 3 and feedFrame.h == 3 * 41 - 3 and #feedRows() <= 3,
+  "Max Toasts down to 3 (no lower): the Feed's place and its Toasts")
+local function lowest()
+  local y
+  for _, r in ipairs(feedRows()) do y = y or r.point end
+  return y
+end
+check(lowest()[1] == "BOTTOMRIGHT", "growing up: the Toasts sit at the bottom of the place")
+click(button("Down"))
+check(InstaYoinkDB.look.grow == "down" and lowest()[1] == "TOPRIGHT" and button("Down").mark.shown,
+  "Grow Down: saved, the Toasts sit at the top of the place")
+local iconSwitch, priceSwitch = switchOf("Show icons"), switchOf("Show the price line")
+check(iconSwitch.on and priceSwitch.on, "Show icons and Show the price line are on")
+click(iconSwitch)
+local anyIcon
+for _, r in ipairs(feedRows()) do
+  for _, w in ipairs(widgets) do if w.parent == r and w.icon and w:IsShown() then anyIcon = true end end
+end
+check(InstaYoinkDB.look.icons == false and not anyIcon, "Show icons off: no icon on a Toast")
+SlashCmdList.INSTAYOINK("test")
+click(priceSwitch)
+local compactRow = toastOf("Aquamarine")
+local priceShown
+for _, r in ipairs(feedRows()) do
+  for _, w in ipairs(widgets) do
+    if w.parent == r and w.kind == "FontString" and w:IsVisible() and tostring(w.text):find("Vendor", 1, true) then priceShown = true end
+  end
+end
+check(InstaYoinkDB.look.priceLine == false and not priceShown and compactRow and compactRow.h == 24,
+  "Show the price line off: an item Toast is one compact line")
+check(shownText("BoP still here: ") and toastOf("BoP still here: ").h == 38, "... a BoP hint keeps its two lines")
+for _ = 1, 10 do click(stepOf(InstaYoinkDB.look.life and (InstaYoinkDB.look.life .. " s") or "10 s", "-")) end
+check(InstaYoinkDB.look.life == 3 and visibleText("3 s"), "Toast time down to 3 s")
+wait(12)
+SlashCmdList.INSTAYOINK("test")
+check(#feedRows() > 0, "sample Toasts")
+wait(3.6)
+check(#feedRows() == 0, "a Toast goes after the Toast time of 3 s and the fade")
+click(button("Reset look"))
+check(next(InstaYoinkDB.look) == nil and feedFrame.w == 290 and feedFrame.scale == 1 and feedFrame.h == 6 * 41 - 3
+  and visibleText("290 px") and iconSwitch.on and priceSwitch.on and toastOf("Rabbit's Foot").h == 38,
+  "Reset look: today's look again, applied, the samples back")
+click(button("Back"))
+check(not visibleText("FEED LOOK") and button("Feed look"), "Back: the settings again")
+SlashCmdList.INSTAYOINK("look")
+check(visibleText("FEED LOOK"), "/yoink look opens the view")
+SlashCmdList.INSTAYOINK("")
+check(not visibleText("FEED LOOK") and button("Feed look"), "/yoink opens the settings")
+wait(15)
+
 -- Always Yoink ----------------------------------------------------------------------------
 
 -- The button `label` of the shown row that names `name`.
@@ -882,6 +983,8 @@ check(chatHas("Auctionator: detected, DustBuster: not loaded"), "/yoink debug: t
 check(chatHas("Auctionator.API.v1 = present") and chatHas("OmnyForever_DustBuster.VerdictFor = present"),
   "/yoink debug: Auctionator's and DustBuster's API")
 check(chatHas("prices = both, Verdict chip = true"), "/yoink debug: the price setting and the chip")
+check(chatHas("look: scale 1.00, background 0.97, width 290, Toast time 10 s, max 6, grow up, icons true, price line true"),
+  "/yoink debug: the Feed look")
 _G.Auctionator, _G.OmnyForever_DustBuster = nil, nil
 chat = {}
 SlashCmdList.INSTAYOINK("debug")

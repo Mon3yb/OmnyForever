@@ -1,8 +1,9 @@
 -- InstaYoink: its settings in InstaYoinkDB, per account (pure). Fast Loot
 -- (Yoink at all), the BoP setting and the Feed's (on, minimum quality, money,
 -- the prices on a Toast, the Verdict chip, its place on screen) and the
--- Always Yoink list (BoP items looted anyway); a missing or broken value is
--- its default.
+-- Always Yoink list (BoP items looted anyway) and the Feed look (scale,
+-- background, width, Toast time, Max Toasts, grow direction, icons, the
+-- price line); a missing or broken value is its default.
 local _, ns = ...
 
 local Settings = {}
@@ -16,6 +17,19 @@ Settings.PRICE_MODES = { "vendor", "ah", "both" }
 local DEFAULTS = { fastLoot = true, bop = "group", feed = true, minQuality = 0, money = true, prices = "both", chip = true }
 -- The Feed's minimum quality: poor (grey, everything) ... epic.
 Settings.MIN_QUALITY, Settings.MAX_QUALITY = 0, 4
+
+-- The Feed look (InstaYoinkDB.look): its defaults are the look before 0.5.0.
+-- A number has { min, max, step }; a stored number out of range is fitted
+-- into it, one that is no number is its default.
+Settings.LOOK_DEFAULTS = { scale = 1, opacity = 0.97, width = 290, life = 10, maxToasts = 6, grow = "up",
+  icons = true, priceLine = true }
+Settings.LOOK_RANGES = {
+  scale = { 0.6, 1.6, 0.05 }, opacity = { 0.3, 1, 0.05 }, width = { 240, 380, 10 }, life = { 3, 30, 1 },
+  maxToasts = { 3, 10, 1 },
+}
+-- The grow direction: "up" (the newest at the bottom of the Feed's place,
+-- the stack grows upward) or "down" (the newest at its top, growing downward).
+Settings.GROW_MODES = { "up", "down" }
 
 local function validQuality(v)
   return type(v) == "number" and v % 1 == 0 and v >= Settings.MIN_QUALITY and v <= Settings.MAX_QUALITY
@@ -48,6 +62,35 @@ local function cleanAlways(v)
   return set
 end
 
+-- A number of the look rounded to 1/100 (steps of 0.05 add up to noise).
+local function round(v) return math.floor(v * 100 + 0.5) / 100 end
+
+-- A look value as kept, or nil when it is none: a number fitted into its
+-- range, a choice one of its list, a switch a boolean.
+local function lookValue(key, v)
+  local range = Settings.LOOK_RANGES[key]
+  if range then
+    if type(v) ~= "number" or v ~= v then return nil end
+    v = math.max(range[1], math.min(range[2], v))
+    if range[3] % 1 == 0 then return math.floor(v + 0.5) end -- whole steps: a whole number
+    return round(v)
+  end
+  if key == "grow" then return oneOf(v, Settings.GROW_MODES) and v or nil end
+  if type(Settings.LOOK_DEFAULTS[key]) == "boolean" and type(v) == "boolean" then return v end
+  return nil
+end
+
+-- The look as saved, junk and unknown keys left out (a default is not stored).
+local function cleanLook(v)
+  local look = {}
+  if type(v) ~= "table" then return look end
+  for key in pairs(Settings.LOOK_DEFAULTS) do
+    local value = lookValue(key, v[key])
+    if value ~= nil then look[key] = value end
+  end
+  return look
+end
+
 local Methods = {}
 Methods.__index = Methods
 
@@ -62,6 +105,7 @@ function Settings.Open(db)
   if type(db.chip) ~= "boolean" then db.chip = DEFAULTS.chip end
   if db.position ~= nil and not validPosition(db.position) then db.position = nil end
   db.always = cleanAlways(db.always)
+  db.look = cleanLook(db.look)
   db.version = Settings.VERSION
   return setmetatable({ db = db }, Methods)
 end
@@ -141,3 +185,46 @@ function Methods:RemoveAlways(id)
   self.db.always[id] = nil
   return true
 end
+
+-- The Feed look ------------------------------------------------------------------------
+
+-- The look now: { scale, opacity, width, life, maxToasts, grow, icons,
+-- priceLine } (a copy, defaults filled in).
+function Methods:Look()
+  local look = {}
+  for key, default in pairs(Settings.LOOK_DEFAULTS) do
+    local v = self.db.look[key]
+    if v == nil then v = default end
+    look[key] = v
+  end
+  return look
+end
+
+-- Sets look `key` to `value` (a number fitted into its range); false (and
+-- nothing changes) for an unknown key or a wrong kind of value.
+function Methods:SetLook(key, value)
+  if Settings.LOOK_DEFAULTS[key] == nil then return false end
+  value = lookValue(key, value)
+  if value == nil then return false end
+  self.db.look[key] = value
+  return true
+end
+
+-- One step up (dir 1) or down (dir -1) of a number of the look, to the next
+-- value of its range (from one between two steps, e.g. the background's
+-- 0.97: the step next to it). Whether it changed.
+function Methods:StepLook(key, dir)
+  local range = Settings.LOOK_RANGES[key]
+  if not range then return false end
+  local lo, hi, step = range[1], range[2], range[3]
+  local now = self:Look()[key]
+  local k = (now - lo) / step
+  local eps = 1e-6
+  k = dir > 0 and math.floor(k + eps) + 1 or math.ceil(k - eps) - 1
+  local before = now
+  self:SetLook(key, math.max(lo, math.min(hi, lo + k * step)))
+  return self:Look()[key] ~= before
+end
+
+-- Reset look: back to the defaults (today's look).
+function Methods:ResetLook() self.db.look = {} end
