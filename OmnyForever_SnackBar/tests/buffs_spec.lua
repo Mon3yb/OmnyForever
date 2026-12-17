@@ -247,6 +247,37 @@ H.test("the next readable Read replaces an Estimate", function()
   H.eq(t:Timer(13510, 200), nil)
 end)
 
+H.test("a food is eaten for its Buff, a flask is not", function()
+  H.eq(Buffs.Eaten(FOOD, { spells = { [24799] = "Well Fed" } }), true)
+  H.eq(Buffs.Eaten(FOOD, nil), false)
+  H.eq(Buffs.Eaten(FLASK, { spells = { [17626] = "Flask of the Titans" } }), false)
+  H.eq(Buffs.Eaten(FLASK, { spells = {} }), false)
+end)
+
+H.test("the Estimate of an eaten food counts down the eating, then runs its full time", function()
+  local t = Buffs.Tracker()
+  t:Estimate(12210, 100, 1800, true)
+  H.eq(t:EatLeft(12210, 103), 7)
+  H.eq(t:EatLeft(12210, 110), nil)
+  H.eq(t:Timer(12210, 110), { duration = 1800, estimated = true, remaining = 1800 })
+end)
+
+H.test("a partial Read keeps what it cannot see and reads what it can", function()
+  local t = Buffs.Tracker()
+  t:Read({ FLASK, FOOD }, { aura(1, 17626, "Flask of the Titans", 7200, 7100) }, 100, none)
+  t:Estimate(12210, 100, 1800, true)
+  -- the flask's Aura is hidden now, another flask Aura is not learned
+  local learned = t:Read({ FLASK, FOOD }, { aura(9, 555, "Something", 600, 800) }, 200, none, true)
+  H.eq(learned, {})
+  H.eq(t:Timer(13510, 200).remaining, 6900)
+  H.eq(t:Timer(12210, 200), { duration = 1800, estimated = true, remaining = 1710 })
+  -- readable again: the real Aura replaces the Estimate
+  t:Read({ FLASK, FOOD }, { aura(2, 24799, "Well Fed", 1800, 1905) }, 205, function(id)
+    if id == 12210 then return { spells = { [24799] = "Well Fed" } } end
+  end, true)
+  H.eq(t:Timer(12210, 205), { duration = 1800, estimated = false, name = "Well Fed", remaining = 1700 })
+end)
+
 H.test("eating a food with a Learned Buff counts down the 10 s until its Buff", function()
   local t = Buffs.Tracker()
   local learned = { spells = { [24799] = "Well Fed" } }

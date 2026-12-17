@@ -20,7 +20,7 @@ local items = {} -- itemID -> Game.Item (asked again while its name is missing)
 local failed = {} -- itemID -> true: the client said it has no such item
 local ASK_AGAIN = 5 -- seconds before a nameless item is asked for again
 local counts = {} -- itemID -> count in the bags, as last read
-local auraState = "not read yet" -- "readable", "secret", "no API", "not read yet"
+local auraState = "not read yet" -- "readable", "partly secret", "secret", "no API", "not read yet"
 local lastLearned -- { itemID, name } for /snack debug
 
 -- Store and settings ----------------------------------------------------------------------
@@ -223,15 +223,17 @@ end
 -- Learned Buffs (said in chat), the full time of each running Buff.
 local function readAuras()
   if not App.store then return end
-  local auras, why = Game.Auras()
+  local auras, why, hidden = Game.Auras()
   if not auras then
     auraState = why
     return
   end
-  auraState = "readable"
-  lastAuras = auras
+  local partial = hidden > 0
+  auraState = partial and "partly secret" or "readable"
+  if not partial then lastAuras = auras end
   local store = App.store
-  local learned, durations = tracker:Read(trackedSnacks(), auras, Game.Now(), function(id) return store:Learned(id) end)
+  local learned, durations = tracker:Read(trackedSnacks(), auras, Game.Now(), function(id) return store:Learned(id) end,
+    partial)
   local onBar = {}
   for _, id in ipairs(App.AllSnacks()) do onBar[id] = true end
   for _, l in ipairs(learned) do
@@ -257,7 +259,12 @@ local function readCounts()
       readAuras() -- are the Auras readable right now?
       if auraState ~= "readable" then
         local learned = App.store and App.store:Learned(id)
-        if learned and learned.duration then tracker:Estimate(id, now, learned.duration) end
+        -- Not when its Buff was just read anew among the readable Auras.
+        local t = tracker:Timer(id, now)
+        local fresh = t and not t.estimated and (t.permanent or t.remaining >= (learned and learned.duration or 0) - 3)
+        if learned and learned.duration and not fresh then
+          tracker:Estimate(id, now, learned.duration, ns.Buffs.Eaten(App.Item(id), learned))
+        end
       end
     end
   end
@@ -500,8 +507,11 @@ local function debugDump()
   print("  wrong Learned Buffs dropped this session = " .. tostring(cleaned))
   for _, line in ipairs(tracker.trace or {}) do print("  new Buff: " .. line) end
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
-  local auras = Game.Auras()
-  if auras then
+  local auras, why, hidden = Game.Auras()
+  if not auras then
+    print("  buffs now = " .. tostring(why) .. " (" .. tostring(hidden) .. " hidden by the client)")
+  else
+    if hidden > 0 then print("  " .. hidden .. " buffs are hidden by the client; the readable ones:") end
     local parts = {}
     for _, a in ipairs(auras) do
       local d = tonumber(a.duration) or 0

@@ -420,6 +420,14 @@ check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
   "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
 SlashCmdList.SNACKBAR("debug")
 check(chatHas("Auras = secret") and chatHas("waiting for the end of combat = true"), "/snack debug says the Auras are hidden")
+-- Forever hides the Auras out of combat too (a dungeon): eating is estimated.
+use(FOOD)
+wait(3)
+check(barButton(2).time.text == "eat 7", "a food eaten while the Auras are hidden counts down its eating")
+wait(8)
+check(barButton(2).time.text == "~14m", "then its Buff runs as an Estimate from the end of the eating")
+bags[FOOD] = bags[FOOD] + 1
+fireEvent("BAG_UPDATE_DELAYED")
 inCombat, hidden = false, false
 fireEvent("PLAYER_REGEN_ENABLED")
 wait(0.5)
@@ -427,7 +435,7 @@ wait(0.5)
 -- Stacked ------------------------------------------------------------------------------------------
 
 check(barButton(1).timer:IsShown() and not barButton(1).time:IsShown(), "after combat the Bar is Stacked: a Timer Bar on top")
-check(barButton(1).timer.text.text == "1h42" and barButton(3).timer.text.text == "1:58",
+check(barButton(1).timer.text.text == "1h42" and barButton(3).timer.text.text == "1:47",
   "the Timer Bar shows each Buff's time, read again after combat")
 local ip, tp = barButton(1).point, barButton(1).timer.point
 check(ip[5] < tp[5], "the timer sits above its icon")
