@@ -3,7 +3,8 @@
 -- orientation, icon size, spacing and scale, when a count is low and when a
 -- Buff runs out soon, and switches (Show the Bar, Lock, Background, Click to
 -- use, Hide empty), Reset position.
--- Right, top: the Setup the tab shows (< name >, New, Rename, Delete, its
+-- Right, top: the Setup the tab shows (< name >: a click on the name lists
+-- the Setups, a double click renames; New, Rename, Delete, its
 -- place in the priority, Pin, Conditions: a view with the Building Blocks,
 -- each Ignore / Is / Is not with its values) and whether it shows now.
 -- Below: its Snacks in their order on the Bar, each with its count and Buff,
@@ -436,6 +437,29 @@ local function presetMenu(owner)
   end)
 end
 
+-- The Setups as a menu (MenuUtil), the one the tab shows ticked and the one
+-- on the Bar marked; picking one shows it. Without MenuUtil: the next Setup.
+local function setupMenu(owner)
+  local list, shown = setups(), Tab.Selected()
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then
+    select(shown < #list and shown + 1 or 1)
+    return
+  end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle("Setups")
+    for i, s in ipairs(list) do
+      local text = (i == shown and "> " or "   ") .. s.name .. (i == ns.App.active and "  (on the Bar)" or "")
+      root:CreateButton(text, function() select(i) end)
+    end
+  end)
+end
+
+local function startRename()
+  renameBox:SetText(setups()[Tab.Selected()].name)
+  renameBox:Show()
+  renameBox:SetFocus()
+end
+
 local function createSetup()
   heading("SETUP", RIGHT_X + 4, PAD + 4)
   prevButton = Style.Button(page, "<", 18, 20, function()
@@ -453,6 +477,27 @@ local function createSetup()
     select(i < #setups() and i + 1 or 1)
   end)
   nextButton:SetPoint("LEFT", setupName, "RIGHT", 4, 0)
+  -- A click on the name opens the Setups menu, a double click renames. The
+  -- menu waits a moment, so a double click doesn't open it first.
+  local nameHit = CreateFrame("Button", nil, page)
+  nameHit:SetAllPoints(setupName)
+  nameHit:RegisterForClicks("LeftButtonUp")
+  tooltip(nameHit, "Setups", "Click: pick a Setup. Double-click: rename it.")
+  local pending
+  nameHit:SetScript("OnClick", function(self)
+    if pending then
+      pending = nil
+      startRename()
+      return
+    end
+    local token = {}
+    pending = token
+    C_Timer.After(0.3, function()
+      if pending ~= token then return end
+      pending = nil
+      setupMenu(self)
+    end)
+  end)
   tooltip(prevButton, "The Setup before (higher priority)")
   tooltip(nextButton, "The Setup after (lower priority)")
 
@@ -487,11 +532,7 @@ local function createSetup()
     if i then select(i) end
   end, "New Setup", "Starts with this Setup's Snacks, on top of the priority. Give it Conditions to make"
     .. " it show.")
-  button("rename", "Rename", 54, function()
-    renameBox:SetText(setups()[Tab.Selected()].name)
-    renameBox:Show()
-    renameBox:SetFocus()
-  end, "Rename this Setup")
+  button("rename", "Rename", 54, startRename, "Rename this Setup", "Or double-click its name.")
   button("delete", "Delete", 50, function()
     if ns.App.DeleteSetup(Tab.Selected()) then select(nil) end
   end, "Delete this Setup", "The Default Setup cannot be deleted.")

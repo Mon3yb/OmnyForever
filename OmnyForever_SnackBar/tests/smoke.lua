@@ -109,6 +109,7 @@ function Widget:SetDesaturated(d) self.desaturated = d end
 function Widget:SetTextColor(r, g, b) self.color = { r, g, b } end
 function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
+function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:GetFrameLevel() return 1 end
 -- Where a frame is on screen: only when a test gave it a box.
@@ -575,6 +576,42 @@ for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.te
 rename:SetText("Raid night")
 rename.scripts.OnEnterPressed(rename)
 check(setupOf(1).name == "Raid night", "Rename names the Setup")
+do
+  local nameHit
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w.scripts.OnClick and w.allPoints and w.allPoints.kind == "FontString"
+      and w.allPoints.text == "Raid night" then nameHit = w end
+  end
+  check(nameHit ~= nil, "the Setup's name is a button")
+  local later, root = {}, nil
+  _G.C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen)
+    root = { items = {} }
+    function root:CreateTitle(t) self.items[#self.items + 1] = { title = t } end
+    function root:CreateButton(t, fn) self.items[#self.items + 1] = { text = t, fn = fn } end
+    gen(owner, root)
+  end }
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  later = {}
+  check(root and root.items[2].text:find("Raid night", 1, true) and root.items[3].text:find("(on the Bar)", 1, true),
+    "a click on the name lists the Setups, the shown one and the one on the Bar marked")
+  root.items[3].fn()
+  check(visibleText("Default"), "picking one from the menu shows it")
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  later = {}
+  root.items[2].fn()
+  root = nil
+  nameHit.scripts.OnClick(nameHit)
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  local box
+  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then box = w end end
+  check(root == nil and box ~= nil, "a double click renames instead of opening the menu")
+  box:Hide()
+  _G.C_Timer, _G.MenuUtil = { After = function() end }, nil
+end
 click(buttons("Remove")[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
