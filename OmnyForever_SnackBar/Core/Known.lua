@@ -74,6 +74,26 @@ Known.BUFFS = {
   [250071] = { spells = { [1248422] = "Well Fed" } }, -- Steaming Stag Steak (+20 Strength)
 }
 
+-- Forever's Well Fed spells, one per stat: a short label for the Bar and the
+-- stat's name for tooltips.
+Known.STATS = {
+  [1248406] = { short = "Sta", name = "Stamina" },
+  [1248420] = { short = "Agi", name = "Agility" },
+  [1248421] = { short = "Int", name = "Intellect" },
+  [1248422] = { short = "Str", name = "Strength" },
+  [1249519] = { short = "AP", name = "Attack Power" },
+  [1249520] = { short = "SpD", name = "Spell Damage" },
+  [1249521] = { short = "Fish", name = "Fishing" },
+  [1249523] = { short = "Crit", name = "Crit" },
+  [1249926] = { short = "Spi", name = "Spirit" },
+  [1249927] = { short = "Heal", name = "Healing" },
+  [1319310] = { short = "Arm", name = "Armor" },
+  [1294007] = { short = "Run", name = "Speed in Hyjal" },
+}
+
+-- The stat of a Well Fed spell ({ short, name }), or nil.
+function Known.Stat(spellID) return spellID and Known.STATS[spellID] or nil end
+
 -- A copy of the item's Known Buff ({ spells, duration, known = true }), or nil.
 function Known.Of(id)
   local k = Known.BUFFS[id]

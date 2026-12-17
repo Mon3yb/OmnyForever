@@ -44,6 +44,7 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
   if settings.showOverlap ~= false and overlap and not cell.active then
     cell.covered = overlap.covered == true
     cell.coveredByClass = cell.covered and overlap.byClass == true
+    cell.coveredLabel = cell.covered and overlap.label or nil -- the other food's stat ("Str")
     cell.ask = not cell.covered and overlap.ask ~= nil
   end
   cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active
@@ -66,7 +67,9 @@ end
 -- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
 function View.Line(cell, timer)
   local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
-  local buff = cell.covered and (cell.coveredByClass and "a class Buff replaces it" or "another Snack's Buff replaces it")
+  local buff = cell.covered and (cell.coveredByClass and "a class Buff replaces it"
+    or (cell.coveredLabel and ("another food's Well Fed (" .. cell.coveredLabel .. ") is on you"))
+    or "another Snack's Buff replaces it")
     or "no Buff"
   if cell.eating then buff = cell.timeText .. " s more for the Buff"
   elseif timer and timer.permanent then buff = "Buff on"

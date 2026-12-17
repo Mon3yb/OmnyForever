@@ -150,7 +150,9 @@ function Overlap.SameName(learned, auras)
   for _, a in ipairs(auras or {}) do
     if a.name and names[a.name] and not (a.spellId and learned.spells[a.spellId])
       and (tonumber(a.duration) or 0) > short then
-      return { covered = true, by = a.name }
+      local stat = ns.Known and ns.Known.Stat(a.spellId)
+      local amount = type(a.points) == "table" and tonumber(a.points[1]) or nil
+      return { covered = true, by = a.name, label = stat and stat.short, stat = stat and stat.name, amount = amount }
     end
   end
   return nil
@@ -159,6 +161,10 @@ end
 -- The Check in one line for tooltips, or nil.
 function Overlap.Text(check)
   if not check then return nil end
+  if check.covered and check.stat then
+    return string.format("%s (%s%s) is on you: this does not stack with it.", check.by, check.stat,
+      check.amount and (" +" .. check.amount) or "")
+  end
   if check.covered then return check.by .. " is on you: this does not stack with it." end
   if check.self then return "You can cast " .. check.buff .. ": it replaces this." end
   return "A " .. check.ask .. " is in your group: ask for " .. check.buff .. "."

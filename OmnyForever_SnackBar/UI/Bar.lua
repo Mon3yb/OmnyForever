@@ -135,7 +135,7 @@ local function draw(b, cell, stacked, vertical)
   b.icon:SetDesaturated(cell.stock == "empty" or cell.covered == true)
   b.icon:SetAlpha((cell.stock == "empty" or cell.covered) and 0.6 or 1)
   -- Doesn't stack: a class Buff replaces it ("class") or one can be asked for ("ask").
-  local note = cell.covered and (cell.coveredByClass and "class" or "other") or (cell.ask and "ask") or nil
+  local note = cell.covered and (cell.coveredByClass and "class" or cell.coveredLabel or "other") or (cell.ask and "ask") or nil
   local noteColor = cell.covered and C.dim or C.ask
   b.count:SetText(cell.countText)
   -- Low or empty: a bigger count with a thick outline, in orange or red.
