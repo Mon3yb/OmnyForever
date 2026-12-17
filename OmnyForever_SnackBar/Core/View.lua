@@ -45,6 +45,7 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
     cell.covered = overlap.covered == true
     cell.coveredByClass = cell.covered and overlap.byClass == true
     cell.coveredLabel = cell.covered and overlap.label or nil -- the other food's stat ("Str")
+    cell.coveredColor = cell.coveredLabel and overlap.color or nil -- and its colour
     cell.ask = not cell.covered and overlap.ask ~= nil
   end
   cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active

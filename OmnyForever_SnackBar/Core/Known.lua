@@ -74,21 +74,21 @@ Known.BUFFS = {
   [250071] = { spells = { [1248422] = "Well Fed" } }, -- Steaming Stag Steak (+20 Strength)
 }
 
--- Forever's Well Fed spells, one per stat: a short label for the Bar and the
--- stat's name for tooltips.
+-- Forever's Well Fed spells, one per stat: a short label for the Bar, its
+-- colour and the stat's name for tooltips.
 Known.STATS = {
-  [1248406] = { short = "Sta", name = "Stamina" },
-  [1248420] = { short = "Agi", name = "Agility" },
-  [1248421] = { short = "Int", name = "Intellect" },
-  [1248422] = { short = "Str", name = "Strength" },
-  [1249519] = { short = "AP", name = "Attack Power" },
-  [1249520] = { short = "SpD", name = "Spell Damage" },
-  [1249521] = { short = "Fish", name = "Fishing" },
-  [1249523] = { short = "Crit", name = "Crit" },
-  [1249926] = { short = "Spi", name = "Spirit" },
-  [1249927] = { short = "Heal", name = "Healing" },
-  [1319310] = { short = "Arm", name = "Armor" },
-  [1294007] = { short = "Run", name = "Speed in Hyjal" },
+  [1248406] = { short = "Sta", name = "Stamina", color = { 0.95, 0.95, 0.95 } }, -- white
+  [1248420] = { short = "Agi", name = "Agility", color = { 0.40, 0.85, 0.30 } }, -- green
+  [1248421] = { short = "Int", name = "Intellect", color = { 0.40, 0.65, 1.00 } }, -- blue
+  [1248422] = { short = "Str", name = "Strength", color = { 0.95, 0.30, 0.25 } }, -- red
+  [1249519] = { short = "AP", name = "Attack Power", color = { 1.00, 0.60, 0.20 } }, -- orange
+  [1249520] = { short = "SpD", name = "Spell Damage", color = { 1.00, 0.50, 0.80 } }, -- pink
+  [1249521] = { short = "Fish", name = "Fishing", color = { 0.75, 0.65, 0.45 } }, -- tan
+  [1249523] = { short = "Crit", name = "Crit", color = { 1.00, 0.90, 0.30 } }, -- yellow
+  [1249926] = { short = "Spi", name = "Spirit", color = { 0.75, 0.60, 1.00 } }, -- lilac
+  [1249927] = { short = "Heal", name = "Healing", color = { 0.55, 1.00, 0.75 } }, -- mint
+  [1319310] = { short = "Arm", name = "Armor", color = { 0.65, 0.65, 0.65 } }, -- grey
+  [1294007] = { short = "Run", name = "Speed in Hyjal", color = { 0.75, 0.65, 0.45 } }, -- tan
 }
 
 -- The stat of a Well Fed spell ({ short, name }), or nil.

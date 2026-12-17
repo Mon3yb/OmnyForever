@@ -80,13 +80,13 @@ H.test("another food's Well Fed names its stat: a label for the Bar, stat and am
   local squid = { spells = { [1249523] = "Well Fed" } }
   local strength = { { spellId = 1248422, name = "Well Fed", duration = 900, points = { 3 } } }
   local c = Overlap.SameName(squid, strength)
-  H.eq(c, { amount = 3, by = "Well Fed", covered = true, label = "Str", stat = "Strength" })
+  H.eq(c, { amount = 3, by = "Well Fed", color = { 0.95, 0.30, 0.25 }, covered = true, label = "Str", stat = "Strength" })
   H.eq(Overlap.Text(c), "Well Fed (Strength +3) is on you: this does not stack with it.")
   local hidden = Overlap.SameName(squid, { { spellId = 1248422, name = "Well Fed", duration = 900 } })
   H.eq(Overlap.Text(hidden), "Well Fed (Strength) is on you: this does not stack with it.")
   local settings = { lowCount = 3, warnSeconds = 60, showOverlap = true, highlightMissing = true }
   local cell = View.Cell({ itemID = 13928 }, 5, nil, settings, nil, true, c)
-  H.eq({ cell.covered, cell.coveredLabel, cell.missing }, { true, "Str", false })
+  H.eq({ cell.covered, cell.coveredLabel, cell.missing, cell.coveredColor }, { true, "Str", false, { 0.95, 0.30, 0.25 } })
   H.eq(View.Line(cell, nil), "5 in bags, another food's Well Fed (Str) is on you")
   -- a Well Fed not in the list keeps "other"
   local odd = Overlap.SameName(squid, { { spellId = 19705, name = "Well Fed", duration = 900 } })

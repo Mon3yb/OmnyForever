@@ -152,7 +152,8 @@ function Overlap.SameName(learned, auras)
       and (tonumber(a.duration) or 0) > short then
       local stat = ns.Known and ns.Known.Stat(a.spellId)
       local amount = type(a.points) == "table" and tonumber(a.points[1]) or nil
-      return { covered = true, by = a.name, label = stat and stat.short, stat = stat and stat.name, amount = amount }
+      return { covered = true, by = a.name, label = stat and stat.short, color = stat and stat.color,
+        stat = stat and stat.name, amount = amount }
     end
   end
   return nil

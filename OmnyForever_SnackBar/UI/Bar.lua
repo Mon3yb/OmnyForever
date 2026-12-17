@@ -137,6 +137,7 @@ local function draw(b, cell, stacked, vertical)
   -- Doesn't stack: a class Buff replaces it ("class") or one can be asked for ("ask").
   local note = cell.covered and (cell.coveredByClass and "class" or cell.coveredLabel or "other") or (cell.ask and "ask") or nil
   local noteColor = cell.covered and C.dim or C.ask
+  local labelColor = cell.coveredColor or noteColor -- a stat label in its colour; the border stays dim
   b.count:SetText(cell.countText)
   -- Low or empty: a bigger count with a thick outline, in orange or red.
   local alarm = cell.stock ~= "ok"
@@ -171,7 +172,7 @@ local function draw(b, cell, stacked, vertical)
     elseif note then
       t.bar:Hide()
       t.text:SetText(note)
-      setColor(t.text, noteColor)
+      setColor(t.text, labelColor)
       t.setBorder(noteColor[1], noteColor[2], noteColor[3])
     elseif cell.missing then
       t.bar:Hide()
@@ -187,7 +188,7 @@ local function draw(b, cell, stacked, vertical)
     b.time:SetShown(cell.active or note ~= nil)
     b.strip:SetShown(cell.active or note ~= nil)
     b.time:SetText(note or cell.timeText)
-    setColor(b.time, note and noteColor or (cell.expiring and C.warn or C.text))
+    setColor(b.time, note and labelColor or (cell.expiring and C.warn or C.text))
     if cell.active then b.setBorder(color[1], color[2], color[3])
     elseif note then b.setBorder(noteColor[1], noteColor[2], noteColor[3])
     elseif cell.missing then b.setBorder(C.empty[1], C.empty[2], C.empty[3])
