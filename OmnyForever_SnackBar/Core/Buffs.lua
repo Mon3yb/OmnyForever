@@ -184,7 +184,13 @@ function Tracker:Read(snacks, auras, now, learnedOf)
       if kind then
         -- Another food's Learned Buff may be this food's too (foods of one
         -- stat share their Well Fed): only the item's own spell blocks learning.
-        if kind ~= "learned" then matched[aura] = true else knownBy[aura] = snack.itemID end
+        if kind ~= "learned" then matched[aura] = true else
+          knownBy[aura] = snack.itemID
+          -- the food that knows this Buff was itself just used: it is its
+          -- Buff (a late Well Fed while another food is eaten), not the other's
+          local used = self.uses[snack.itemID]
+          if used and now - used <= Buffs.LEARN_WINDOW then matched[aura] = true end
+        end
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
         if kind == "own" and not long(aura) then
           local since = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)

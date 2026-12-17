@@ -351,3 +351,17 @@ H.test("a second food started while eating the first (one shared Food Aura): the
   local learned = t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 30, 134, true), aura(2, 1248422, "Well Fed", 900, 1015) }, 115, none)
   H.eq(learned, { { itemID = 20452, name = "Well Fed", spellId = 1248422 } })
 end)
+
+H.test("a late Well Fed of a food that knows it, arriving while another food is eaten, is not learned by the other", function()
+  local SOUP = { itemID = 3663, name = "Murloc Fin Soup", spellID = 1248381, spellName = "Nutritious Food" }
+  local STEAK = { itemID = 250072, name = "Swiftstrike Steak", spellID = 1248390, spellName = "Nutritious Food" }
+  local learnedOf = function(id) if id == 3663 then return { spells = { [1248406] = "Well Fed" } } end end
+  local t = Buffs.Tracker()
+  t:Read({ SOUP, STEAK }, {}, 100, learnedOf)
+  t:Used(3663, 100)
+  t:Read({ SOUP, STEAK }, { aura(1, 1131, "Food", 30, 130, true) }, 100.5, learnedOf)
+  t:Used(250072, 109)
+  t:Read({ SOUP, STEAK }, { aura(2, 1131, "Food", 30, 139, true) }, 109.5, learnedOf)
+  local learned = t:Read({ SOUP, STEAK }, { aura(2, 1131, "Food", 30, 139, true), aura(3, 1248406, "Well Fed", 900, 1012) }, 112, learnedOf)
+  H.eq(learned, {})
+end)
