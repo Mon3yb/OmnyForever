@@ -439,6 +439,8 @@ end
 
 -- The Setups as a menu (MenuUtil), the one the tab shows ticked and the one
 -- on the Bar marked; picking one shows it. Without MenuUtil: the next Setup.
+local menuClosedAt -- when the Setups menu last closed (GetTime)
+
 local function setupMenu(owner)
   local list, shown = setups(), Tab.Selected()
   if not (MenuUtil and MenuUtil.CreateContextMenu) then
@@ -457,6 +459,7 @@ local function setupMenu(owner)
   if Menu and Menu.GetManager and MenuVariants and AnchorUtil and MenuUtil.CreateRootMenuDescription then
     local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultMenuMixin())
     generate(owner, root)
+    if root.AddMenuReleasedCallback then root:AddMenuReleasedCallback(function() menuClosedAt = GetTime() end) end
     Menu.GetManager():OpenMenu(owner, root, AnchorUtil.CreateAnchor("TOPLEFT", owner, "BOTTOMLEFT", 0, -2))
   else
     MenuUtil.CreateContextMenu(owner, generate)
@@ -501,6 +504,13 @@ local function createSetup()
   tooltip(nameHit, "Setups", "Click: pick a Setup (in their order of priority). Double-click: rename it.")
   local pending
   nameHit:SetScript("OnClick", function(self)
+    -- A click on the box while the menu is open closes it (the press already
+    -- did) instead of opening it again.
+    if menuClosedAt and GetTime() - menuClosedAt < 0.5 then
+      menuClosedAt = nil
+      return
+    end
+    menuClosedAt = nil
     if pending then
       pending = nil
       startRename()
