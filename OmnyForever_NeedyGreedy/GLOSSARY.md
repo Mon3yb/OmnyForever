@@ -64,6 +64,10 @@ _Avoid_: Favourite, friend, starred player
 The window that opens by itself when a **Drop** the player may roll on comes up, shows every running **Drop** with its **Picks**, **Rolls** and **Winner**, and closes again a while after the last one ends.
 _Avoid_: Popup, overview, roll frame, roll window
 
+**Board look**:
+How the **Board** looks, per account: its scale, the opacity of its background (and its cards'), its width, its maximum height (a share of the screen, then it scrolls) and compact cards. Its defaults are the look before 0.2.0; Reset look goes back to them.
+_Avoid_: Skin, theme, style (the Core's Style is the colours and widgets)
+
 **History**:
 Every finished **Drop** the Module has seen, kept for the account across reloads and logouts, with the character of the player who saw it; shown in the Module Tab.
 _Avoid_: Log, loot history (that is the game's own record)

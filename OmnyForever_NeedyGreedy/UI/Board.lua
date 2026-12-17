@@ -4,8 +4,11 @@
 -- and which cards it shows is the Board timing's (Core/BoardTiming.lua).
 -- Display only: it never rolls and never touches the game's roll popups.
 -- Movable by its title bar; the position is kept in NeedyGreedyDB.board (per
--- account). Grows with its cards up to MAX_SCREEN of the screen height, then
--- scrolls with the mouse wheel.
+-- account). Grows with its cards up to the look's maximum height (a share of
+-- the screen height), then scrolls with the mouse wheel. The Board look
+-- (Core/Look.lua, applied live by Board.ApplyLook): scale, background
+-- opacity (the Board's and its cards' fill; the title bar stays solid),
+-- width, maximum height, compact cards.
 local _, ns = ...
 
 local Style = ns.Style
@@ -14,9 +17,7 @@ local C = Style.COLOR
 local Board = {}
 ns.Board = Board
 
-local WIDTH, PAD, TITLE_H, GAP = 300, 8, 24, 6
-local CARD_W = WIDTH - 2 * PAD
-local MAX_SCREEN = 0.6
+local PAD, TITLE_H, GAP = 8, 24, 6
 local SCROLL_STEP = 40
 -- Seconds between checks of the mouse, and between renders (the time left).
 local HOVER_EVERY, RENDER_EVERY = 0.2, 1
@@ -25,6 +26,9 @@ local frame, scroll, content
 local cards = {} -- card frames, reused
 local timing -- the Board timing (BoardTiming.New), set by Board.Init
 local hovered, scrollOffset, maxScroll = false, 0, 0
+local look = ns.Look.DEFAULTS -- the Board look (Board.ApplyLook)
+
+local function cardWidth() return look.width - 2 * PAD end
 
 -- Position ----------------------------------------------------------------------------
 
@@ -48,7 +52,7 @@ end
 -- Cards (UI/Card.lua) ------------------------------------------------------------------
 
 local function cardFrame(i)
-  cards[i] = cards[i] or ns.Card.New(content, CARD_W)
+  cards[i] = cards[i] or ns.Card.New(content, cardWidth(), look.compact)
   return cards[i]
 end
 
@@ -62,6 +66,7 @@ local function render(now)
   local y = -PAD
   for i, card in ipairs(list) do
     local f = cardFrame(i)
+    f.bg:SetVertexColor(C.panel[1], C.panel[2], C.panel[3], look.opacity)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
     f:Show()
@@ -70,8 +75,9 @@ local function render(now)
   for i = #list + 1, #cards do cards[i]:Hide() end
   local contentHeight = -y - GAP + PAD
   content:SetHeight(contentHeight)
+  -- The screen in the Board's own units (its scale shrinks or grows them).
   local screen = UIParent:GetHeight()
-  local maxBody = (type(screen) == "number" and screen > 0 and screen or 768) * MAX_SCREEN - TITLE_H
+  local maxBody = (type(screen) == "number" and screen > 0 and screen or 768) * look.maxHeight / look.scale - TITLE_H
   local body = math.min(contentHeight, maxBody)
   frame:SetHeight(TITLE_H + body)
   maxScroll = math.max(0, contentHeight - body)
@@ -136,13 +142,15 @@ end
 
 local function create()
   frame = CreateFrame("Frame", "NeedyGreedyBoard", UIParent)
-  frame:SetWidth(WIDTH)
+  frame:SetWidth(look.width)
+  frame:SetScale(look.scale)
   frame:SetFrameStrata("MEDIUM")
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   frame:EnableMouse(true)
   frame:Hide()
-  Style.Fill(frame, C.bg)
+  frame.bg = Style.Fill(frame, C.bg)
+  frame.bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], look.opacity)
   Style.Border(frame, C.line, "OVERLAY")
   createTitle()
 
@@ -152,7 +160,7 @@ local function create()
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, delta) setScroll(scrollOffset - delta * SCROLL_STEP) end)
   content = CreateFrame("Frame", nil, scroll)
-  content:SetWidth(WIDTH)
+  content:SetWidth(look.width)
   scroll:SetScrollChild(content)
 
   frame.sinceHover, frame.sinceRender = 0, 0
@@ -206,6 +214,28 @@ end
 function Board.Preview()
   timing:Preview(samples(), ns.Game.Now())
   Board.Refresh()
+end
+
+-- Whether the Board is open (also with Preview's samples).
+function Board.IsShown() return timing ~= nil and timing:IsShown() end
+
+-- The Board look { scale, opacity, width, maxHeight, compact } (Look:Get()),
+-- applied at once: an open Board takes it on the spot (it stays clamped to
+-- the screen), compact cards are made anew.
+function Board.ApplyLook(newLook)
+  local before = look
+  look = newLook or ns.Look.DEFAULTS
+  if before.compact ~= look.compact then
+    for _, f in ipairs(cards) do f:Hide() end
+    cards = {}
+  end
+  if not frame then return end
+  frame:SetScale(look.scale)
+  frame:SetWidth(look.width)
+  content:SetWidth(look.width)
+  frame.bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], look.opacity)
+  for _, f in ipairs(cards) do ns.Card.Resize(f, cardWidth()) end
+  if frame:IsShown() then render(ns.Game.Now()) end
 end
 
 -- Shows the Board with the Board timing's cards, or hides it.

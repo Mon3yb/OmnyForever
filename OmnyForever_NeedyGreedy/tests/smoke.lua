@@ -3,7 +3,7 @@
 -- Loot Rolls and ForeverDungeonJournal's RunLog read it on Forever) and drives
 -- /ng, /ng debug, the Board from the first Pick of a Drop to its Winner, the
 -- History across a /reload and the Module Tab (History list, close delay,
--- Preview, Clear History). Catches wiring errors the pure tests cannot see.
+-- Preview, the Board look, Clear History). Catches wiring errors the pure tests cannot see.
 -- Run from the Module folder: luajit tests/smoke.lua
 local THUNDERFURY = "|cffff8000|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
 local BINDINGS = "|cffff8000|Hitem:18563::::::::60:::::|h[Bindings of the Windseeker]|h|r"
@@ -77,6 +77,9 @@ function Widget:SetShown(shown) if shown then self:Show() else self:Hide() end e
 function Widget:IsShown() return self.shown end
 function Widget:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
 function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
+function Widget:SetWidth(w) self.sizeW = w end
+function Widget:SetScale(s) self.scale = s end
+function Widget:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
 function Widget:CreateTexture() return newWidget("Texture", self) end
@@ -757,6 +760,64 @@ fireEvent("CANCEL_ALL_LOOT_ROLLS")
 reload()
 ng("")
 check(NeedyGreedyDB.closeDelay == 3 and delayShown() == "3", "the close delay survives a /reload")
+
+-- The Board look: its view opens the Board with the samples, every change shows at once.
+-- The "+" or "-" of the stepper whose value says `text`.
+local function stepOf(text, sign)
+  local value
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w.text == text and w:IsVisible() and isInside(w, OmnyForeverHub) then value = w end
+  end
+  if not value then return nil end
+  if sign == "-" then return value.points[1][2] end
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.points and w.points[1] and w.points[1][2] == value then return w end
+  end
+end
+-- The cards on the Board.
+local function boardCards()
+  local list = {}
+  for _, w in ipairs(widgets) do
+    if w.look and w.width and w:IsVisible() and isInside(w, NeedyGreedyBoard) then list[#list + 1] = w end
+  end
+  return list
+end
+check(not boardShown(), "the Board is closed before the Board look view")
+button("Board look"):Click()
+check(tabHas("BOARD LOOK") and boardShown() and #boardCards() > 0,
+  "the Board look button opens its view and the Board (Preview: a real Drop still runs, so it shows that)")
+check(tabHas("100%") and tabHas("97%") and tabHas("300 px") and tabHas("60%") and not button("Compact cards").on,
+  "the view shows today's look: 100%, 97%, 300 px, 60%, full cards")
+check(NeedyGreedyBoard.sizeW == 300 and NeedyGreedyBoard.scale == 1 and boardCards()[1].width == 284,
+  "the Board: 300 px, 100%, its cards 284 px")
+stepOf("300 px", "+"):Click()
+check(NeedyGreedyDB.look.width == 310 and NeedyGreedyBoard.sizeW == 310 and boardCards()[1].width == 294
+  and tabHas("310 px"), "Width +: saved, the open Board and its cards follow at once")
+stepOf("100%", "+"):Click()
+check(NeedyGreedyDB.look.scale == 1.05 and NeedyGreedyBoard.scale == 1.05, "Scale +: 105%, applied")
+stepOf("97%", "-"):Click()
+check(NeedyGreedyDB.look.opacity == 0.95 and NeedyGreedyBoard.bg.color[4] == 0.95 and boardCards()[1].bg.color[4] == 0.95,
+  "Background -: 95%, the Board and its cards")
+for _ = 1, 8 do stepOf((math.floor((NeedyGreedyDB.look.maxHeight or 0.6) * 100 + 0.5) .. "%"), "-"):Click() end
+check(NeedyGreedyDB.look.maxHeight == 0.3 and NeedyGreedyBoard:GetHeight() <= 768 * 0.3 / 1.05 + 0.01,
+  "Max height down to 30% (no lower): the Board scrolls past it (in its own scale)")
+button("Compact cards"):Click()
+check(NeedyGreedyDB.look.compact == true and boardCards()[1].look.icon == 18 and #boardCards() > 0,
+  "Compact cards: the Board's cards are made anew, compact")
+button("Reset look"):Click()
+check(next(NeedyGreedyDB.look) == nil and NeedyGreedyBoard.sizeW == 300 and NeedyGreedyBoard.scale == 1
+  and boardCards()[1].width == 284 and boardCards()[1].look.icon == 28 and tabHas("300 px")
+  and not button("Compact cards").on, "Reset look: today's look again, on the open Board")
+button("Back"):Click()
+check(not tabHas("BOARD LOOK") and button("Board look") and boardShown(), "Back: the History again, the Board stays open")
+NeedyGreedyBoard.close:Click()
+ng("look")
+check(tabHas("BOARD LOOK") and boardShown(), "/ng look opens the view (and the Preview)")
+ng("")
+check(not tabHas("BOARD LOOK"), "/ng opens the History again")
+NeedyGreedyBoard.close:Click()
+check(has(ng("debug"), "Board look: scale 1.00, background 0.97, width 300, max height 0.60, compact false"),
+  "/ng debug: the Board look")
 
 -- Clear History: asks first.
 local count = storedCount()

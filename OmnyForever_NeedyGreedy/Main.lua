@@ -27,6 +27,29 @@ function App.SetCloseDelay(seconds)
   NeedyGreedyDB.closeDelay = ns.BoardTiming.CloseDelay(seconds)
 end
 
+-- The Board look (Core/Look.lua, NeedyGreedyDB.look, per account): the
+-- defaults before login.
+function App.Look() return App.look and App.look:Get() or ns.Look.DEFAULTS end
+
+local function applyLook()
+  ns.Board.ApplyLook(App.Look())
+  ns.Tab.Refresh()
+end
+
+function App.SetLook(key, value)
+  if App.look and App.look:Set(key, value) then applyLook() end
+end
+
+function App.StepLook(key, dir)
+  if App.look and App.look:Step(key, dir) then applyLook() end
+end
+
+function App.ResetLook()
+  if not App.look then return end
+  App.look:Reset()
+  applyLook()
+end
+
 App.boardTiming = ns.BoardTiming.New(App.CloseDelay)
 ns.Board.Init(App.boardTiming)
 
@@ -101,9 +124,11 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     -- Per account: the Board's position (UI/Board.lua), the close delay, the
-    -- Module Tab's view, the History (Core/History.lua) and the Pinned
-    -- Players (Core/Pins.lua).
+    -- Module Tab's view, the History (Core/History.lua), the Pinned Players
+    -- (Core/Pins.lua) and the Board look (Core/Look.lua).
     if type(NeedyGreedyDB) ~= "table" then NeedyGreedyDB = {} end
+    App.look = ns.Look.Open(NeedyGreedyDB)
+    ns.Board.ApplyLook(App.look:Get())
     App.history = ns.History.Open(NeedyGreedyDB)
     -- The own characters (those of the History and this one) are pinned the first time they show up.
     App.pins = ns.Pins.Open(NeedyGreedyDB)
@@ -175,6 +200,9 @@ local function debugDump()
       resultText(d), d.finished and " (finished)" or ""))
     print("      " .. picksText(d))
   end
+  local look = App.Look()
+  print(string.format("  Board look: scale %.2f, background %.2f, width %d, max height %.2f, compact %s", look.scale,
+    look.opacity, look.width, look.maxHeight, tostring(look.compact)))
   local history = App.history and App.history:Drops() or {}
   local last = history[#history]
   print("  History = " .. #history .. " Drops stored" .. (last and string.format(" (last: %s %s, zone %s, %s)",
@@ -186,7 +214,12 @@ end
 SLASH_NEEDYGREEDY1 = "/ng"
 SlashCmdList.NEEDYGREEDY = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
-  if cmd == "" then OmnyForever.OpenHub("NeedyGreedy")
+  if cmd == "" then
+    OmnyForever.OpenHub("NeedyGreedy")
+    ns.Tab.ShowLook(false)
+  elseif cmd == "look" then
+    OmnyForever.OpenHub("NeedyGreedy")
+    ns.Tab.ShowLook(true)
   elseif cmd == "debug" then debugDump()
-  else App.Print("/ng - open the NeedyGreedy tab, /ng debug - loot history checks") end
+  else App.Print("/ng - open the NeedyGreedy tab, /ng look - the Board's look, /ng debug - loot history checks") end
 end

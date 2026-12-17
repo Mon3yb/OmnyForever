@@ -4,7 +4,9 @@
 -- per Pick (its roll-button art: dice, coin, cross, waiting mark): each
 -- player who rolled on a row of their own, name in class colour and the Roll
 -- in one column for the whole card (the Winner starred), then the others on
--- one line. The History's cards are compact (smaller icon and name).
+-- one line. The History's cards are compact (smaller icon and name), the
+-- Board's too with its look's Compact cards. Card.Resize gives a card a new
+-- width (the Board look's), f.bg is its fill (the Board look's opacity).
 local _, ns = ...
 
 local Style = ns.Style
@@ -120,7 +122,7 @@ function Card.New(parent, width, compact)
   local f = CreateFrame("Frame", nil, parent)
   f:SetWidth(width)
   f.width, f.look = width, look
-  Style.Fill(f, C.panel)
+  f.bg = Style.Fill(f, C.panel)
   Style.Border(f, C.line)
   f.iconFrame = Style.Icon(f, look.icon)
   f.iconFrame:SetPoint("TOPLEFT", look.inset, -look.inset)
@@ -146,6 +148,19 @@ function Card.New(parent, width, compact)
   f.empty = Style.Text(f, "GameFontHighlightSmall", C.faint)
   f.empty:SetText("No Picks yet")
   return f
+end
+
+-- Gives card frame f the width `width` (its name, the item's tooltip area
+-- and the players' lines follow; the next Card.Fill lays it out).
+function Card.Resize(f, width)
+  if f.width == width then return end
+  local look = f.look
+  f.width = width
+  f:SetWidth(width)
+  f.nameMax = width - look.inset - look.icon - 2 * PAD
+  f.name:SetWidth(f.nameMax)
+  f.item:SetSize(look.icon + PAD + f.nameMax, look.icon)
+  for _, line in ipairs(f.lines) do line.names:SetWidth(width - 2 * PAD - LABEL_W) end
 end
 
 -- Fills card frame f with card { drop (ns.Drop.Read's), timeLeft (seconds or
