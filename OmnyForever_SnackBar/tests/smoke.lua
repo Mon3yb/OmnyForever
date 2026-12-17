@@ -35,7 +35,7 @@ local KNOWN_EVENTS = {}
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
-  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }) do
+  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -136,7 +136,9 @@ _G.GameTooltip = {
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
   Show = function() end, Hide = function() end,
 }
-_G.C_Timer = { After = function() end }
+local timers = {}
+local CLOCK_TIMER = { After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end }
+_G.C_Timer = CLOCK_TIMER
 _G.C_AddOns = {
   GetNumAddOns = function() return 0 end,
   GetAddOnInfo = function() end, IsAddOnLoaded = function() end, GetAddOnDependencies = function() end,
@@ -209,7 +211,7 @@ _G.C_Item = {
   end,
   GetItemIconByID = function(id) return "icon" .. id end,
   GetItemSpell = function(id) local i = ITEMS[id]; if i then return i.spellName, i.spell end end,
-  GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", "icon", i.class, 0 end end,
+  GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", "icon", i.class, i.sub or 0 end end,
   RequestLoadItemDataByID = function() end,
 }
 _G.C_Container = {
@@ -300,6 +302,9 @@ end
 local function click(button) button.scripts.OnClick(button) end
 local function wait(seconds)
   clock = clock + seconds
+  local due = {}
+  for i = #timers, 1, -1 do if timers[i].at <= clock then due[#due + 1] = table.remove(timers, i).fn end end
+  for _, fn in ipairs(due) do fn() end
   for _, w in ipairs(widgets) do
     if w.scripts.OnUpdate and w:IsVisible() then w.scripts.OnUpdate(w, seconds) end
   end
@@ -623,7 +628,7 @@ do
   box:SetText("Raid night")
   box:Show()
   box.scripts.OnEditFocusLost(box)
-  _G.C_Timer, _G.MenuUtil = { After = function() end }, nil
+  _G.C_Timer, _G.MenuUtil = CLOCK_TIMER, nil
 end
 click(buttons("Remove")[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
@@ -853,6 +858,130 @@ do
     "a food eaten from the bags, not on the Bar, learns its Well Fed")
   check(not chatHas("Smoked Cheese gives"), "and learns it quietly: it is on no Setup")
   check(not (SnackBarDB.buffs[SWISS] and next(SnackBarDB.buffs[SWISS].spells)), "a food of the same spell left in the bags learns nothing")
+end
+
+
+-- Weapon Snacks: a sharpening stone goes on the main hand, then the off hand;
+-- with both enchanted a click asks first (the Replace popup).
+do
+  local STONE, SWORD, SWORD2, MACE = 12404, 90001, 90002, 90003
+  ITEMS[STONE] = { name = "Dense Sharpening Stone", spell = 16138, spellName = "Sharpen Blade V", class = 0, quality = 1 }
+  ITEMS[SWORD] = { name = "Sword", class = 2, sub = 7, quality = 3 }
+  ITEMS[SWORD2] = { name = "Other Sword", class = 2, sub = 7, quality = 3 }
+  ITEMS[MACE] = { name = "Mace", class = 2, sub = 4, quality = 3 }
+  loaded[STONE] = true
+  bags[STONE] = 6
+  local equipped = { [16] = SWORD, [17] = SWORD2 }
+  local enchants = {} -- slot -> { id, expires }
+  _G.GetInventoryItemID = function(unit, slot) assert(unit == "player"); return equipped[slot] end
+  _G.C_PaperDollInfo = { GetTemporaryEnchantmentInfo = function(slot)
+    local e = enchants[slot]
+    if e and e.expires > clock then
+      return { enchantID = e.id, remainingTimeMs = (e.expires - clock) * 1000, chargesRemaining = 0, hasExpirationTime = true }
+    end
+  end }
+  _G.C_TooltipInfo = { GetInventoryItem = function(_, slot)
+    local e = enchants[slot]
+    return { lines = { { leftText = "Sword" }, e and { leftText = "Sharpened +8 (" .. math.floor((e.expires - clock) / 60) .. " min)" } or nil } }
+  end }
+  local accepted, dialogHidden = 0, 0
+  C_Item.ReplaceEnchant = function() accepted = accepted + 1 end
+  _G.StaticPopup_Hide = function(which) assert(which == "REPLACE_ENCHANT"); dialogHidden = dialogHidden + 1 end
+  -- A secure item button as the client runs it: uses the item (on the
+  -- target-slot, for a weapon Snack), then the addon's PostClick.
+  local function secureClick(b)
+    if b.attributes.type == "item" then
+      local id = tonumber(b.attributes.item:match("item:(%d+)"))
+      local slot = b.attributes["target-slot"]
+      assert(slot, "a weapon Snack's button names its weapon")
+      bags[id] = bags[id] - 1
+      enchants[slot] = { id = 1643, expires = clock + 1800 }
+      fireEvent("UNIT_INVENTORY_CHANGED", "player")
+      fireEvent("BAG_UPDATE_DELAYED")
+    end
+    if b.scripts.PostClick then b.scripts.PostClick(b, "LeftButton", false) end
+  end
+  hidden = false
+  SlashCmdList.SNACKBAR("add " .. STONE)
+  SlashCmdList.SNACKBAR("one")
+  SnackBarDB.settings.highlightMissing = true
+  wait(0.5)
+  local b
+  for i = 1, 12 do if barButton(i) and barButton(i).itemID == STONE and barButton(i):IsShown() then b = barButton(i) end end
+  check(b ~= nil, "a sharpening stone is a Snack on the Bar")
+  check(b.attributes.type == "item" and b.attributes["target-slot"] == 16, "with no enchant on either sword it goes on the main hand")
+  check(b.miss:IsShown(), "a weapon without an enchant marks the stone missing")
+  secureClick(b)
+  wait(0.5)
+  check(enchants[16] and b.time:IsShown() and b.time.text == "29m", "on the main hand: its time left shows on the icon")
+  check(b.attributes["target-slot"] == 17, "the next click goes on the off hand")
+  check(b.miss:IsShown(), "still missing while the off hand has none")
+  wait(60)
+  secureClick(b)
+  wait(0.5)
+  check(enchants[17] and not b.miss:IsShown(), "both swords enchanted: not missing")
+  check(b.time.text == "28m", "the icon shows the one that runs out first")
+  check(b.attributes.type == nil and b.attributes["target-slot"] == nil, "with both enchanted the button applies nothing itself")
+  b.scripts.OnEnter(b)
+  local tip = table.concat(tooltip, " | ")
+  check(tip:find("Main hand: Sharpened +8, 28 min left", 1, true) and tip:find("Off hand: Sharpened +8, 29 min left", 1, true)
+    and tip:find("Click: asks which enchant to replace", 1, true), "the tooltip lists each weapon's enchant and time")
+  secureClick(b)
+  local popup = OmnyForeverSnackBarReplacePopup
+  check(popup:IsShown(), "a click opens the Replace popup")
+  local lines = {}
+  for _, w in ipairs(widgets) do if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find("hand:") then lines[#lines + 1] = w.text end end
+  table.sort(lines)
+  check(lines[1] == "Main hand: Sharpened +8, 28 min left" and lines[2] == "Off hand: Sharpened +8, 29 min left",
+    "the popup shows each weapon's enchant with its time left")
+  local replace2 = OmnyForeverSnackBarReplace2
+  check(replace2.attributes.type == "item" and replace2.attributes["target-slot"] == 17
+    and replace2.attributes.item == "item:" .. STONE, "its Replace button applies the stone to that weapon itself (secure)")
+  local before = bags[STONE]
+  secureClick(replace2)
+  check(bags[STONE] == before - 1 and enchants[17].expires == clock + 1800 and not popup:IsShown(),
+    "Replace on the off hand: the stone goes on it, the popup closes")
+  fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
+  check(accepted == 1, "the game's own question that follows is said yes to")
+  wait(1)
+  check(dialogHidden == 1, "and its dialog closed once the weapon shows the new enchant")
+  wait(10)
+  fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
+  check(accepted == 1, "a later one (not after the popup) is left to the player")
+  local acceptedBefore = accepted
+  fireEvent("REPLACE_ENCHANT", "x", "y")
+  check(accepted == acceptedBefore, "and so is any other")
+  -- In combat: the button keeps what it had; it can't ask.
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  wait(1)
+  secureClick(b)
+  check(chatHas("In combat SnackBar can't ask before replacing") and not popup:IsShown(), "in combat a click that would ask says why in chat")
+  enchants[16] = nil
+  wait(1)
+  check(b.attributes.type == nil, "in combat the button's action stays as it was")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  wait(0.5)
+  check(b.attributes["target-slot"] == 16, "after combat it goes on the main hand again (its enchant ran out)")
+  -- A mace in the off hand: a sharpening stone fits only the main hand.
+  equipped[17] = MACE
+  enchants[17] = nil
+  fireEvent("PLAYER_EQUIPMENT_CHANGED", 17)
+  enchants[16] = { id = 1643, expires = clock + 600 }
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  check(b.attributes.type == nil and not b.miss:IsShown(), "a mace in the off hand doesn't count for a sharpening stone")
+  -- Asking off: the enchant that runs out first is replaced without a popup.
+  SnackBarDB.settings.askReplace = false
+  equipped[17] = SWORD2
+  enchants[17] = { id = 1643, expires = clock + 300 }
+  fireEvent("PLAYER_EQUIPMENT_CHANGED", 17)
+  wait(0.5)
+  check(b.attributes.type == "item" and b.attributes["target-slot"] == 17, "with Ask before replacing off it replaces the one that runs out first")
+  SnackBarDB.settings.askReplace = nil
+  SlashCmdList.SNACKBAR("debug")
+  check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

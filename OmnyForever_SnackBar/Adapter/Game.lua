@@ -14,8 +14,11 @@ Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDAT
 Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",
   "PLAYER_UPDATE_RESTING", "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }
 for _, e in ipairs(Game.WORLD_EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = e end
+-- A weapon's temporary enchant came, went or changed; the game asks to replace one.
+Game.WEAPON_EVENTS = { "WEAPON_ENCHANT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT" }
+for _, e in ipairs(Game.WEAPON_EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = e end
 -- Of those, the ones only wanted for the player (RegisterUnitEvent where the client has it).
-local UNIT_EVENTS = { UNIT_AURA = true, UNIT_SPELLCAST_SUCCEEDED = true }
+local UNIT_EVENTS = { UNIT_AURA = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_INVENTORY_CHANGED = true }
 -- The bags searched for consumables: the backpack and the four bags.
 local BAGS = { 0, 1, 2, 3, 4 }
 local CONSUMABLE = 0 -- Enum.ItemClass.Consumable
@@ -283,6 +286,93 @@ function Game.GroupClasses()
     for i = 1, 4 do add("party" .. i, "group") end
   end
   return classes
+end
+
+-- Weapons -------------------------------------------------------------------------------
+
+-- The temporary enchant on an inventory slot: { id, remaining (seconds, nil
+-- when hidden) }, false when there is none, nil when the client can't say.
+local WEAPON_SLOT_ENUM = { [16] = 0, [17] = 1 } -- Enum.WeaponSlot
+local TEMPORARY, IMBUE = 2, 3 -- Enum.ItemEnchantType
+local function enchantOf(slot)
+  local ok, info = call({ "C_PaperDollInfo.GetTemporaryEnchantmentInfo" }, slot)
+  if ok then
+    if info == nil then return false end
+    if Game.IsSecret(info) or type(info) ~= "table" then return { remaining = nil } end
+    local id, ms = plain(info.enchantID, "number"), plain(info.remainingTimeMs, "number")
+    return { id = id, remaining = ms and ms / 1000 or nil }
+  end
+  local okList, list = call({ "C_Item.GetWeaponEnchantInfo" }, WEAPON_SLOT_ENUM[slot])
+  if okList and type(list) == "table" and not Game.IsSecret(list) then
+    for _, e in pairs(list) do
+      if type(e) == "table" and plain(e.hasEnchant, "boolean") then
+        local kind = plain(e.enchantType, "number")
+        if kind == nil or kind == TEMPORARY or kind == IMBUE then
+          local ms = plain(e.timeLeft, "number")
+          return { id = plain(e.enchantID, "number"), remaining = ms and ms / 1000 or nil }
+        end
+      end
+    end
+    return false
+  end
+  local r = { call({ "GetWeaponEnchantInfo" }) }
+  if not r[1] then return nil end
+  local base = slot == 16 and 2 or 6
+  local has = plain(r[base], "boolean")
+  if has == false then return false end
+  if has == nil then return nil end
+  local ms = plain(r[base + 1], "number")
+  return { id = plain(r[base + 3], "number"), remaining = ms and ms / 1000 or nil }
+end
+
+-- What is in the main and off hand: a list of { slot, itemID, gear =
+-- { classID, subclassID } (nil: empty), enchant (enchantOf; nil: none or
+-- unknown) }.
+function Game.WeaponSlots()
+  local list = {}
+  for _, slot in ipairs({ 16, 17 }) do
+    local entry = { slot = slot }
+    local ok, id = call({ "GetInventoryItemID" }, "player", slot)
+    id = ok and plain(id, "number") or nil
+    if id then
+      entry.itemID = id
+      local okInfo, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, id)
+      if okInfo then entry.gear = { classID = plain(classID, "number"), subclassID = plain(subclassID, "number") } end
+      local e = enchantOf(slot)
+      if e then entry.enchant = e end
+    end
+    list[#list + 1] = entry
+  end
+  return list
+end
+
+-- The name of the temporary enchant on a slot as the item's tooltip shows it
+-- ("Sharpened +8" from "Sharpened +8 (29 min)"), or nil.
+function Game.WeaponEnchantText(slot)
+  local ok, data = call({ "C_TooltipInfo.GetInventoryItem" }, "player", slot)
+  if not ok or type(data) ~= "table" or Game.IsSecret(data) or type(data.lines) ~= "table" then return nil end
+  for _, line in ipairs(data.lines) do
+    local text = type(line) == "table" and plain(line.leftText, "string")
+    local name = text and text:match("^(.-) %(%d+ ?%a+%)$")
+    if name and name ~= "" then return name end
+  end
+  return nil
+end
+
+-- Says yes to the game's own "Do you want to replace ...?" (the player said
+-- yes on SnackBar's popup just before). Whether it worked shows on the weapon.
+function Game.ReplaceEnchant()
+  return (call({ "C_Item.ReplaceEnchant", "ReplaceEnchant" }))
+end
+
+-- Closes the game's "Do you want to replace ...?" dialog.
+function Game.HideReplaceDialog()
+  call({ "StaticPopup_Hide" }, "REPLACE_ENCHANT")
+end
+
+-- Runs fn after seconds (C_Timer), or never on a client without it.
+function Game.After(seconds, fn)
+  call({ "C_Timer.After" }, seconds, fn)
 end
 
 -- UNIT_SPELLCAST_SUCCEEDED's spell ID when it is the player's and readable.
