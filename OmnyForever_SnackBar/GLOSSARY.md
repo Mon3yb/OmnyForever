@@ -40,7 +40,7 @@ A **Buff** that comes from another spell than the item casts (food casts "Food",
 While the player eats a food whose **Learned Buff** is known, the seconds still to eat until the Buff comes (10 s after starting), shown as "eat 7" instead of its time. It ends when the 10 s are up or the player stops eating.
 
 **Missing Buff**:
-A **Snack** known to give a **Buff** (one longer than a minute was seen, or one was learned; plain water's drinking is none) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a red wash and border on its icon, a red "!" in its timer (Stacked).
+A **Snack** known to give a **Buff** (one longer than a minute was seen, or one was learned; plain water's drinking is none) whose Buff is not running. With "Highlight missing Buffs" on (off by default) the Bar marks it red: a double red border on its icon, a red "!" in its timer (Stacked).
 
 **Covered**:
 A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack; elixirs do stack with them): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Snacks that don't stack with each other (one 2% crit elixir, Juju Power over Grizzly, Strength and Agility scrolls with the elixirs of their stat, one attack power drink) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).

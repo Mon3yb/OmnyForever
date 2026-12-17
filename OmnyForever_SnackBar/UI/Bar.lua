@@ -7,8 +7,8 @@
 --   Stacked: the Count Bar (icons and counts) with the Timer Bar on top of
 --     it, one timer per Snack (a fill that shrinks with the time left, and
 --     the time).
--- An icon is grey when none is left in the bags; its count sits on a plate:
--- dark, orange when low, red at 0. A time with "~" is an Estimate (used while the client hid the
+-- An icon is grey when none is left in the bags; its count is bigger and
+-- orange when low, red at 0. A time with "~" is an Estimate (used while the client hid the
 -- Auras). Unlocked, a mover covers the Bar: drag it, right-click locks it.
 --
 -- Secure buttons cannot be shown, hidden, moved or changed in combat: a
@@ -92,21 +92,17 @@ local function newButton(i)
   b.strip:SetPoint("TOPRIGHT", -1, -1)
   b.time = Style.Text(b, "GameFontHighlightSmall", C.text)
   b.time:SetPoint("TOP", 0, -2)
-  b.miss = Style.Rect(b, { C.empty[1], C.empty[2], C.empty[3], 0.3 }, "OVERLAY")
+  -- Highlight missing: a second red border just inside the first (2 px in
+  -- all), so the icon itself stays untinted and its count readable.
+  b.miss = CreateFrame("Frame", nil, b)
   b.miss:SetPoint("TOPLEFT", 1, -1)
   b.miss:SetPoint("BOTTOMRIGHT", -1, 1)
+  Style.Border(b.miss, C.empty, "OVERLAY")
   b.miss:Hide()
-  b.miss:SetDrawLayer("OVERLAY", 0)
-  -- The count on a plate of its own, above the red wash of Highlight missing:
-  -- dark when the stock is fine, orange (dark digits) when low, red at 0.
   b.count = Style.Text(b, "NumberFontNormal", C.text)
-  b.count:SetDrawLayer("OVERLAY", 7)
-  b.count:SetPoint("BOTTOMRIGHT", -3, 3)
+  b.count:SetPoint("BOTTOMRIGHT", -2, 2)
   b.count:SetJustifyH("RIGHT")
-  b.plate = Style.Rect(b, { 0, 0, 0, 0.7 }, "OVERLAY")
-  b.plate:SetDrawLayer("OVERLAY", 5)
-  b.plate:SetPoint("TOPLEFT", b.count, "TOPLEFT", -2, 1)
-  b.plate:SetPoint("BOTTOMRIGHT", b.count, "BOTTOMRIGHT", 2, -1)
+  b.countFont, b.countSize = b.count:GetFont()
   -- The Timer Bar's cell (Stacked), a sibling so it can sit outside the icon.
   local t = CreateFrame("Frame", nil, frame)
   Style.Fill(t, C.panel)
@@ -142,16 +138,12 @@ local function draw(b, cell, stacked, vertical)
   local note = cell.covered and (cell.coveredByClass and "class" or "other") or (cell.ask and "ask") or nil
   local noteColor = cell.covered and C.dim or C.ask
   b.count:SetText(cell.countText)
-  if cell.stock == "low" then
-    b.plate:SetVertexColor(C.warn[1], C.warn[2], C.warn[3], 1)
-    b.count:SetTextColor(0.08, 0.08, 0.08)
-  elseif cell.stock == "empty" then
-    b.plate:SetVertexColor(C.empty[1], C.empty[2], C.empty[3], 1)
-    b.count:SetTextColor(1, 1, 1)
-  else
-    b.plate:SetVertexColor(0, 0, 0, 0.7)
-    setColor(b.count, C.text)
+  -- Low or empty: a bigger count with a thick outline, in orange or red.
+  local alarm = cell.stock ~= "ok"
+  if b.countFont then
+    b.count:SetFont(b.countFont, alarm and b.countSize + 2 or b.countSize, alarm and "THICKOUTLINE" or "OUTLINE")
   end
+  setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or C.text))
   local color = cell.expiring and C.warn or C.accent
   b.miss:SetShown(cell.missing)
   if stacked then
