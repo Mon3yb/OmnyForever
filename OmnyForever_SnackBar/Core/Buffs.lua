@@ -172,7 +172,9 @@ function Tracker:Read(snacks, auras, now, learnedOf)
       local kind = Buffs.MatchKind(snack, aura, learned)
       if not kind and self:eatingAura(snack, aura) then kind = "own" end
       if kind then
-        matched[aura] = true
+        -- Another food's Learned Buff may be this food's too (foods of one
+        -- stat share their Well Fed): only the item's own spell blocks learning.
+        if kind ~= "learned" then matched[aura] = true end
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
         if kind == "own" and not long(aura) then
           local since = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)

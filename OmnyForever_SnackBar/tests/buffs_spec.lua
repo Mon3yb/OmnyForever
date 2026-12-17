@@ -326,3 +326,15 @@ H.test("short eating (Roasted Boar Meat): a Buff that comes a little after the e
   t2:Read({ BOAR }, {}, 110, none)
   H.eq(t2:Read({ BOAR }, { aura(2, 5000, "Well Fed", 900, 1013) }, 113, none), {})
 end)
+
+H.test("a Well Fed another food has learned is learned by the food just eaten too (same stat)", function()
+  local SOUP = { itemID = 3663, name = "Murloc Fin Soup", spellID = 433, spellName = "Food" }
+  local BOAR = { itemID = 2681, name = "Roasted Boar Meat", spellID = 433, spellName = "Food" }
+  local learnedOf = function(id) if id == 3663 then return { spells = { [5000] = "Well Fed" } } end end
+  local t = Buffs.Tracker()
+  t:Read({ SOUP, BOAR }, {}, 100, learnedOf)
+  t:Used(2681, 100)
+  t:Read({ SOUP, BOAR }, { aura(1, 433, "Food", 18, 118, true) }, 101, learnedOf)
+  local learned = t:Read({ SOUP, BOAR }, { aura(1, 433, "Food", 18, 118, true), aura(2, 5000, "Well Fed", 900, 1010) }, 110, learnedOf)
+  H.eq(learned, { { itemID = 2681, name = "Well Fed", spellId = 5000 } })
+end)
