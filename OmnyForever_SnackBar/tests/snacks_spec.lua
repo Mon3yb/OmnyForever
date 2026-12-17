@@ -232,3 +232,20 @@ H.test("the shipped Known Buffs are clean: each a long Buff, none of Food, Drink
     H.eq(k.duration == nil or k.duration > 60, true)
   end
 end)
+
+H.test("Clean drops what older builds learned by mistake and keeps the real Buffs", function()
+  local db = { buffs = {
+    [13928] = { duration = 900, spells = { [1249523] = "Well Fed", [22734] = "Drink", [1238640] = "Ghost Wolf", [1131] = "Food" } },
+    [21151] = { duration = 900, spells = { [10432] = "Lightning Shield" } },
+    [12217] = { duration = 600, spells = {} },
+    [12218] = { spells = { [15852] = "Dragonbreath Chili" } },
+  } }
+  local store = Snacks.Open(db)
+  local n = store:Clean(function(id) return id == 10432 end, function(id) return id == 12218 and "Dragonbreath Chili" or nil end)
+  H.eq(n, 4)
+  H.eq(db.buffs[13928].spells, { [1249523] = "Well Fed" })
+  H.eq(db.buffs[21151].spells, {})
+  H.eq(db.buffs[12217].duration, 600)
+  H.eq(db.buffs[12218].spells, { [15852] = "Dragonbreath Chili" })
+  H.eq(store:Clean(function() return false end), 0, "a second Clean finds nothing")
+end)

@@ -450,6 +450,42 @@ function Store:SetDuration(id, duration)
   self.db.buffs[id] = b
 end
 
+-- Eating and drinking Auras: never a Snack's Buff.
+local EATING_NAMES = { ["Food"] = true, ["Drink"] = true, ["Food & Drink"] = true, ["Refreshment"] = true }
+
+-- Drops what older builds learned by mistake: an eating or drinking Aura
+-- ("Food", "Drink"), one of the player's own spells (isPlayerSpell(spellID),
+-- e.g. Lightning Shield after a rum) and, where an item learned several
+-- Buffs, the ones that are neither "Well Fed" nor named after the item when
+-- such a Buff is among them (Ghost Wolf next to the Squid's Well Fed).
+-- nameOf(itemID) = the item's name or nil. Returns how many were dropped.
+function Store:Clean(isPlayerSpell, nameOf)
+  local dropped = 0
+  for id, b in pairs(self.db.buffs) do
+    if type(b) == "table" and type(b.spells) == "table" then
+      for spellID, name in pairs(b.spells) do
+        if (type(name) == "string" and EATING_NAMES[name]) or (isPlayerSpell and isPlayerSpell(spellID)) then
+          b.spells[spellID] = nil
+          dropped = dropped + 1
+        end
+      end
+      local itemName = nameOf and nameOf(id)
+      local function good(name) return name == "Well Fed" or (itemName ~= nil and name == itemName) end
+      local count, hasGood = 0, false
+      for _, name in pairs(b.spells) do
+        count = count + 1
+        if good(name) then hasGood = true end
+      end
+      if count > 1 and hasGood then
+        for spellID, name in pairs(b.spells) do
+          if not good(name) then b.spells[spellID] = nil; dropped = dropped + 1 end
+        end
+      end
+    end
+  end
+  return dropped
+end
+
 -- Forgets what was learned about the item's Buff (a Known Buff stays).
 function Store:Forget(id)
   local had = self.db.buffs[id] ~= nil

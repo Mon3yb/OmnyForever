@@ -796,6 +796,7 @@ do
   addBuff(19705, "Well Fed", 900)
   check(SnackBarDB.buffs[CHEESE] and SnackBarDB.buffs[CHEESE].spells[19705] == "Well Fed",
     "a food eaten from the bags, not on the Bar, learns its Well Fed")
+  check(not chatHas("Smoked Cheese gives"), "and learns it quietly: it is on no Setup")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

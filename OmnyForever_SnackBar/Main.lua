@@ -232,11 +232,14 @@ local function readAuras()
   lastAuras = auras
   local store = App.store
   local learned, durations = tracker:Read(trackedSnacks(), auras, Game.Now(), function(id) return store:Learned(id) end)
+  local onBar = {}
+  for _, id in ipairs(App.AllSnacks()) do onBar[id] = true end
   for _, l in ipairs(learned) do
     store:Learn(l.itemID, l.spellId, l.name)
     lastLearned = { itemID = l.itemID, name = l.name }
-    App.Print((App.Item(l.itemID).name or ("item " .. l.itemID)) .. " gives " .. (l.name or ("spell " .. l.spellId))
-      .. ": its Buff is shown from now on.")
+    -- Said in chat only for a Snack on a Setup; the rest learn quietly (/snack debug).
+    if onBar[l.itemID] then App.Print((App.Item(l.itemID).name or ("item " .. l.itemID)) .. " gives " .. (l.name or ("spell " .. l.spellId))
+      .. ": its Buff is shown from now on.") end
   end
   for _, d in ipairs(durations) do store:SetDuration(d.itemID, d.duration) end
   ns.Bar.Update()
@@ -413,6 +416,8 @@ end
 
 function App.Pinned() return App.store and App.store:Pinned(character()) end
 
+local cleaned -- how many wrong Learned Buffs this login dropped (nil before)
+
 local frame = CreateFrame("Frame")
 local registered = Game.Watch(frame)
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -422,6 +427,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
+    if not cleaned and App.store then
+      -- Once per login: drop Buffs older builds learned by mistake (Food, a class spell).
+      cleaned = App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end)
+    end
     counts, groupClasses, spellNames = {}, nil, nil
     readCounts() -- every watched count (Bar and bags), none taken as used
     readAuras()
@@ -486,6 +495,7 @@ local function debugDump()
       learned and learned.duration and ns.Format.LongTime(learned.duration) or "unknown", App.Line(id)))
     print("     " .. tracker:Debug(id, Game.Now()))
   end
+  print("  wrong Learned Buffs dropped at login = " .. tostring(cleaned))
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
   local auras = Game.Auras()
   if auras then
