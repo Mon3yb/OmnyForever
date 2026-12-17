@@ -443,13 +443,16 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local spellID = Game.CastSpell(...)
     if spellID then
-      -- Many foods cast the same spell: then only the count that drops
-      -- (BAG_UPDATE_DELAYED) says which one was eaten.
-      local hits = {}
+      -- Many foods cast the same spell, and an item whose data the client has
+      -- not loaded yet has no spell to compare: a cast only counts when every
+      -- watched item's spell is known and just one casts it. Otherwise the
+      -- count that drops (BAG_UPDATE_DELAYED) says which one was used.
+      local hits, unknown = {}, false
       for _, id in ipairs(App.Watched()) do
-        if App.Item(id).spellID == spellID then hits[#hits + 1] = id end
+        local own = App.Item(id).spellID
+        if own == nil then unknown = true elseif own == spellID then hits[#hits + 1] = id end
       end
-      if #hits == 1 then tracker:Used(hits[1], Game.Now()) end
+      if #hits == 1 and not unknown then tracker:Used(hits[1], Game.Now()) end
     end
   elseif WORLD_EVENTS[event] then
     if event == "GROUP_ROSTER_UPDATE" then
