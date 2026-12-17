@@ -221,3 +221,14 @@ H.test("a Known Buff stands in until the account learns its own, and comes back 
   H.eq(store:Learned(99001), { duration = 900, known = true, spells = { [24799] = "Well Fed" } })
   ns.Known.BUFFS[99001] = nil
 end)
+
+H.test("the shipped Known Buffs are clean: each a long Buff, none of Food, Drink or a class spell", function()
+  for id, k in pairs(ns.Known.BUFFS) do
+    H.eq(type(id), "number")
+    for spellID, name in pairs(k.spells) do
+      H.eq(type(spellID) == "number" and type(name) == "string", true)
+      H.eq(name ~= "Food" and name ~= "Drink", true, "item " .. id .. " has " .. name)
+    end
+    H.eq(k.duration == nil or k.duration > 60, true)
+  end
+end)

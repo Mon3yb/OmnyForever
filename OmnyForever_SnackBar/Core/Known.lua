@@ -11,6 +11,7 @@ ns.Known = Known
 
 -- [itemID] = { spells = { [spellID] = "Buff name" }, duration = full seconds }
 Known.BUFFS = {
+  [13928] = { spells = { [1249523] = "Well Fed" }, duration = 900 }, -- Grilled Squid (Forever: Agility)
 }
 
 -- A copy of the item's Known Buff ({ spells, duration, known = true }), or nil.
