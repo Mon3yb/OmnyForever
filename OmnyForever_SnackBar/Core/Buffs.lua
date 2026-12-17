@@ -138,22 +138,13 @@ function Tracker:learnable(now, eatingSince, spellOf, aura, nameOf, longNames)
     end
   end
   if named then return { named } end
-  -- Foods sharing one eating Aura (a second food started while eating the
-  -- first: Forever's "Food" is one Aura): only the one used last is eating.
-  if #list > 1 and self.eatingOn then
-    local last = {}
-    for _, id in ipairs(list) do
-      local on = self.eatingOn[id]
-      if on ~= nil and (not last[on] or self.uses[id] > self.uses[last[on]]) then last[on] = id end
-    end
-    local kept = {}
-    for _, id in ipairs(list) do
-      -- dropped only when another food on the same Aura was used clearly later
-      local on, winner = self.eatingOn[id], nil
-      if on ~= nil then winner = last[on] end
-      if not winner or winner == id or self.uses[winner] - self.uses[id] < Buffs.EAT_MIN then kept[#kept + 1] = id end
-    end
-    list = kept
+  -- Several eaten: the one used last wins when it was used clearly later
+  -- (a second food started while eating the first; on Forever every food's
+  -- eating is the one "Food" Aura). Used together (food and drink at once):
+  -- see below.
+  if #list > 1 then
+    table.sort(list, function(a, b) return self.uses[a] > self.uses[b] end)
+    if self.uses[list[1]] - self.uses[list[2]] >= Buffs.EAT_MIN then list = { list[1] } end
   end
   local same = true
   for i = 2, #list do
@@ -198,8 +189,6 @@ function Tracker:Read(snacks, auras, now, learnedOf)
           if not eatingSince[snack.itemID] or since > eatingSince[snack.itemID] then
             eatingSince[snack.itemID] = since
             eatingEnds[snack.itemID] = tonumber(aura.expires) or 0
-            self.eatingOn = self.eatingOn or {}
-            self.eatingOn[snack.itemID] = aura.id
           end
         end
         if isEating(kind, aura, learned) then
@@ -254,6 +243,12 @@ function Tracker:Read(snacks, auras, now, learnedOf)
         for id in pairs(eatingOrJust) do if self.uses[id] then eatingNow = eatingNow + 1 end end
         why = #list > 0 and ("learned by " .. #list) or (pending == 0 and "nothing used in 45 s")
           or (string.format("%d used, %d eating: %s", pending, eatingNow, eatingNow == 0 and "none eating long enough" or "can't tell which"))
+        if #list == 0 and pending > 0 then
+          local ids = {}
+          for id, t in pairs(self.uses) do ids[#ids + 1] = id .. "@" .. math.floor(now - t + 0.5) .. "s" .. (eatingOrJust[id] and "*" or "") end
+          table.sort(ids)
+          why = why .. " [" .. table.concat(ids, " ") .. "]"
+        end
       end
       if why then
         -- the last few new Buffs and what became of them, for /snack debug
