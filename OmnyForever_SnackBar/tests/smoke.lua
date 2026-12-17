@@ -890,11 +890,14 @@ do
   -- A secure item button as the client runs it: uses the item (on the
   -- target-slot, for a weapon Snack), then the addon's PostClick.
   local function secureClick(b)
+    if b.scripts.PreClick then b.scripts.PreClick(b, "LeftButton", false) end
     if b.attributes.type == "item" then
       local id = tonumber(b.attributes.item:match("item:(%d+)"))
       local slot = b.attributes["target-slot"]
       assert(slot, "a weapon Snack's button names its weapon")
       bags[id] = bags[id] - 1
+      -- The game asks during the use when the weapon has an enchant.
+      if enchants[slot] and enchants[slot].expires > clock then fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8") end
       enchants[slot] = { id = 1643, expires = clock + 1800 }
       fireEvent("UNIT_INVENTORY_CHANGED", "player")
       fireEvent("BAG_UPDATE_DELAYED")
@@ -941,13 +944,11 @@ do
   secureClick(replace2)
   check(bags[STONE] == before - 1 and enchants[17].expires == clock + 1800 and not popup:IsShown(),
     "Replace on the off hand: the stone goes on it, the popup closes")
-  fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
-  check(accepted == 1, "the game's own question that follows is said yes to")
+  check(accepted == 1, "the game's own question during the use is said yes to")
   wait(1)
   check(dialogHidden == 1, "and its dialog closed once the weapon shows the new enchant")
-  wait(10)
   fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
-  check(accepted == 1, "a later one (not after the popup) is left to the player")
+  check(accepted == 1, "the yes is used up: a second question is left to the player")
   local acceptedBefore = accepted
   fireEvent("REPLACE_ENCHANT", "x", "y")
   check(accepted == acceptedBefore, "and so is any other")
@@ -979,6 +980,8 @@ do
   fireEvent("PLAYER_EQUIPMENT_CHANGED", 17)
   wait(0.5)
   check(b.attributes.type == "item" and b.attributes["target-slot"] == 17, "with Ask before replacing off it replaces the one that runs out first")
+  secureClick(b)
+  check(accepted == 2, "and says yes to the game's question for it")
   SnackBarDB.settings.askReplace = nil
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")

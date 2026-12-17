@@ -59,10 +59,12 @@ local function newRow(i)
   b.label = Style.Text(b, "GameFontHighlightSmall", C.text)
   b.label:SetPoint("CENTER")
   b.label:SetText("Replace")
+  -- Before the secure use: the game asks its own question during it.
+  b:SetScript("PreClick", function()
+    if frame:IsShown() then ns.App.ReplaceConfirmed(shownItem, row.slot) end
+  end)
   b:SetScript("PostClick", function()
-    if not frame:IsShown() then return end
-    ns.App.ReplaceConfirmed(shownItem, row.slot)
-    if not ns.Game.InCombat() then frame:Hide() end
+    if frame:IsShown() and not ns.Game.InCombat() then frame:Hide() end
   end)
   row.button = b
   rows[i] = row
