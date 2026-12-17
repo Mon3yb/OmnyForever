@@ -253,7 +253,7 @@ local function readCounts()
   for _, id in ipairs(App.Watched()) do
     local before, after = readCount(id)
     if before and after == before - 1 then
-      tracker:Used(id, now)
+      tracker:Used(id, now, "count " .. before .. ">" .. after)
       readAuras() -- are the Auras readable right now?
       if auraState ~= "readable" then
         local learned = App.store and App.store:Learned(id)
@@ -452,7 +452,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         local own = App.Item(id).spellID
         if own == nil then unknown = true elseif own == spellID then hits[#hits + 1] = id end
       end
-      if #hits == 1 and not unknown then tracker:Used(hits[1], Game.Now()) end
+      if #hits == 1 and not unknown then tracker:Used(hits[1], Game.Now(), "cast " .. spellID) end
     end
   elseif WORLD_EVENTS[event] then
     if event == "GROUP_ROSTER_UPDATE" then

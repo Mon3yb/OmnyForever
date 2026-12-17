@@ -108,8 +108,10 @@ function Tracker:eatingAura(snack, aura)
 end
 
 -- The Snack was used at now (its spell was cast, or its count dropped).
-function Tracker:Used(itemID, now)
+function Tracker:Used(itemID, now, how)
   self.uses[itemID] = now
+  self.usedHow = self.usedHow or {}
+  self.usedHow[itemID] = how
 end
 
 -- The Snacks that may learn a new Aura now: used within LEARN_WINDOW, their
@@ -247,7 +249,8 @@ function Tracker:Read(snacks, auras, now, learnedOf)
           why = "already known by item " .. knownBy[aura]
         elseif #list == 0 and pending > 0 then
           local ids = {}
-          for id, t in pairs(self.uses) do ids[#ids + 1] = id .. "@" .. math.floor(now - t + 0.5) .. "s" .. (eatingOrJust[id] and "*" or "") end
+          for id, t in pairs(self.uses) do ids[#ids + 1] = id .. "@" .. math.floor(now - t + 0.5) .. "s" .. (eatingOrJust[id] and "*" or "")
+            .. (self.usedHow and self.usedHow[id] and ("(" .. self.usedHow[id] .. ")") or "") end
           table.sort(ids)
           why = why .. " [" .. table.concat(ids, " ") .. "]"
         end
