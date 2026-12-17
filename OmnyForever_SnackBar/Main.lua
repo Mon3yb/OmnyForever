@@ -496,6 +496,7 @@ local function debugDump()
     print("     " .. tracker:Debug(id, Game.Now()))
   end
   print("  wrong Learned Buffs dropped at login = " .. tostring(cleaned))
+  for _, line in ipairs(tracker.trace or {}) do print("  new Buff: " .. line) end
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
   local auras = Game.Auras()
   if auras then

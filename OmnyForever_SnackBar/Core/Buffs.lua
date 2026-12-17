@@ -213,12 +213,31 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     for _, aura in ipairs(auras) do
       local before = aura.id ~= nil and self.seen[aura.id]
       local new = aura.id ~= nil and (not before or seen[aura.id] > before + 1) -- new, or refreshed
-      if new and not matched[aura] and aura.spellId and aura.fromPlayer ~= false and long(aura) and not aura.playerSpell then
-        for _, id in ipairs(self:learnable(now, eatingOrJust, spellOf, aura, nameOf, longNames)) do
+      local why
+      if new and long(aura) then
+        if matched[aura] then why = "a Snack's Buff"
+        elseif not aura.spellId then why = "no spell ID"
+        elseif aura.fromPlayer == false then why = "not cast by you"
+        elseif aura.playerSpell then why = "your own spell" end
+      end
+      if new and long(aura) and not why then
+        local pending = 0
+        for _, t in pairs(self.uses) do if now - t <= Buffs.LEARN_WINDOW then pending = pending + 1 end end
+        local list = self:learnable(now, eatingOrJust, spellOf, aura, nameOf, longNames)
+        for _, id in ipairs(list) do
           self.uses[id] = nil
           learned[#learned + 1] = { itemID = id, spellId = aura.spellId, name = aura.name }
           timers[id] = later(timers[id], timerOf(aura))
         end
+        why = #list > 0 and ("learned by " .. #list) or (pending == 0 and "nothing used in 45 s")
+          or (pending .. " used, none eating or several (which?)")
+      end
+      if why then
+        -- the last few new Buffs and what became of them, for /snack debug
+        self.trace = self.trace or {}
+        table.insert(self.trace, 1, string.format("%s (%s, %ds): %s", tostring(aura.name), tostring(aura.spellId),
+          math.floor((tonumber(aura.duration) or 0) + 0.5), why))
+        self.trace[7] = nil
       end
     end
   end
