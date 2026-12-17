@@ -3,7 +3,7 @@
 -- Loot Rolls and ForeverDungeonJournal's RunLog read it on Forever) and drives
 -- /ng, /ng debug, the Board from the first Pick of a Drop to its Winner, the
 -- History across a /reload and the Module Tab (History list, close delay,
--- Preview, the Board look, Clear History). Catches wiring errors the pure tests cannot see.
+-- Preview, the Board look sub-tab, Clear History). Catches wiring errors the pure tests cannot see.
 -- Run from the Module folder: luajit tests/smoke.lua
 local THUNDERFURY = "|cffff8000|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
 local BINDINGS = "|cffff8000|Hitem:18563::::::::60:::::|h[Bindings of the Windseeker]|h|r"
@@ -79,6 +79,7 @@ function Widget:IsVisible() return self.shown and (self.parent == nil or self.pa
 function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
 function Widget:SetWidth(w) self.sizeW = w end
 function Widget:SetScale(s) self.scale = s end
+function Widget:SetFrameStrata(s) self.strata = s end
 function Widget:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
@@ -266,7 +267,8 @@ check(thunderfury.allPassed and thunderfury.winner == nil and hidden and hidden.
 ng("")
 local hub = _G.OmnyForeverHub
 check(hub and hub:IsShown() and has(visibleTexts(hub), "Close the Board") and has(visibleTexts(hub), "History")
-  and has(visibleTexts(hub), "Stats"), "/ng opens the Hub on the NeedyGreedy tab, with the History | Stats switch")
+  and has(visibleTexts(hub), "Stats") and has(visibleTexts(hub), "Board look"),
+  "/ng opens the Hub on the NeedyGreedy tab, with the History | Stats | Board look switch")
 -- The page size: the tab fills its 838x489 page in the 840x560 Hub: the top
 -- row 16 px below the tab row, the History list 806x407 (16 px from the edges).
 local centred, historyScroll, closeLabel
@@ -782,10 +784,15 @@ local function boardCards()
   end
   return list
 end
-check(not boardShown(), "the Board is closed before the Board look view")
+-- The sub-tab `view` of the switch is the chosen one (its line shows).
+local function chosen(view) return button(view).mark:IsShown() end
+local function lookShown() return tabHas("How the Board looks, for the whole account.") end
+check(not boardShown() and not lookShown() and chosen("History"), "the Board is closed before the Board look, the History is shown")
 button("Board look"):Click()
-check(tabHas("BOARD LOOK") and boardShown() and #boardCards() > 0,
-  "the Board look button opens its view and the Board (Preview: a real Drop still runs, so it shows that)")
+check(lookShown() and chosen("Board look") and not chosen("History") and boardShown() and #boardCards() > 0,
+  "the Board look sub-tab shows its view and opens the Board (Preview: a real Drop still runs, so it shows that)")
+check(not button("Back") and tabHas("Close the Board") and button("Preview") and button("Clear History")
+  and NeedyGreedyDB.view == nil, "no Back button: the top row and the switch stay, the stored view is untouched")
 check(tabHas("100%") and tabHas("97%") and tabHas("300 px") and tabHas("60%") and not button("Compact cards").on,
   "the view shows today's look: 100%, 97%, 300 px, 60%, full cards")
 check(NeedyGreedyBoard.sizeW == 300 and NeedyGreedyBoard.scale == 1 and boardCards()[1].width == 284,
@@ -801,22 +808,31 @@ check(NeedyGreedyDB.look.opacity == 0.95 and NeedyGreedyBoard.bg.color[4] == 0.9
 for _ = 1, 8 do stepOf((math.floor((NeedyGreedyDB.look.maxHeight or 0.6) * 100 + 0.5) .. "%"), "-"):Click() end
 check(NeedyGreedyDB.look.maxHeight == 0.3 and NeedyGreedyBoard:GetHeight() <= 768 * 0.3 / 1.05 + 0.01,
   "Max height down to 30% (no lower): the Board scrolls past it (in its own scale)")
+check(tabHas("High") and NeedyGreedyBoard.strata == "HIGH", "the Board stands in the High strata at first")
+stepOf("High", "+"):Click()
+check(NeedyGreedyDB.look.strata == "DIALOG" and NeedyGreedyBoard.strata == "DIALOG" and tabHas("Dialog"),
+  "Strata +: Dialog, saved, the open Board moves there at once")
 button("Compact cards"):Click()
 check(NeedyGreedyDB.look.compact == true and boardCards()[1].look.icon == 18 and #boardCards() > 0,
   "Compact cards: the Board's cards are made anew, compact")
 button("Reset look"):Click()
 check(next(NeedyGreedyDB.look) == nil and NeedyGreedyBoard.sizeW == 300 and NeedyGreedyBoard.scale == 1
   and boardCards()[1].width == 284 and boardCards()[1].look.icon == 28 and tabHas("300 px")
-  and not button("Compact cards").on, "Reset look: today's look again, on the open Board")
-button("Back"):Click()
-check(not tabHas("BOARD LOOK") and button("Board look") and boardShown(), "Back: the History again, the Board stays open")
+  and not button("Compact cards").on and NeedyGreedyBoard.strata == "HIGH" and tabHas("High"),
+  "Reset look: today's look again, on the open Board")
+button("Stats"):Click()
+check(not lookShown() and chosen("Stats") and NeedyGreedyDB.view == "Stats" and boardShown(),
+  "the Stats sub-tab: the Stats, the Board stays open")
+button("Board look"):Click()
+button("History"):Click()
+check(not lookShown() and chosen("History") and NeedyGreedyDB.view == "History", "the History sub-tab: the History again")
 NeedyGreedyBoard.close:Click()
 ng("look")
-check(tabHas("BOARD LOOK") and boardShown(), "/ng look opens the view (and the Preview)")
+check(lookShown() and chosen("Board look") and boardShown(), "/ng look opens the Board look (and the Preview)")
 ng("")
-check(not tabHas("BOARD LOOK"), "/ng opens the History again")
+check(not lookShown() and chosen("History"), "/ng opens the History again")
 NeedyGreedyBoard.close:Click()
-check(has(ng("debug"), "Board look: scale 1.00, background 0.97, width 300, max height 0.60, compact false"),
+check(has(ng("debug"), "Board look: scale 1.00, background 0.97, width 300, max height 0.60, compact false, strata HIGH"),
   "/ng debug: the Board look")
 
 -- Clear History: asks first.
@@ -843,7 +859,7 @@ local function tabShows(text)
   return false
 end
 
-check(NeedyGreedyDB.view == nil and tabHas("No Drops yet. The Board opens by itself") and not tabShows("YOU"),
+check(NeedyGreedyDB.view == "History" and tabHas("No Drops yet. The Board opens by itself") and not tabShows("YOU"),
   "the tab shows the History until the Stats are chosen")
 button("Stats"):Click()
 check(NeedyGreedyDB.view == "Stats" and tabShows("YOU") and not tabHas("No Drops yet. The Board opens by itself"),

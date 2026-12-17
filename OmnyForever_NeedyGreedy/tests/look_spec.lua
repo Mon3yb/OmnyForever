@@ -6,7 +6,7 @@ local Look = ns.Look
 print("Look")
 
 H.test("first start: the Board look is today's look", function()
-  H.eq(Look.Open({}):Get(), { scale = 1, opacity = 0.97, width = 300, maxHeight = 0.6, compact = false })
+  H.eq(Look.Open({}):Get(), { scale = 1, opacity = 0.97, width = 300, maxHeight = 0.6, compact = false, strata = "HIGH" })
 end)
 
 H.test("the Board look is kept per account; a number is fitted into its range", function()
@@ -14,7 +14,7 @@ H.test("the Board look is kept per account; a number is fitted into its range", 
   local look = Look.Open(db)
   H.eq({ look:Set("scale", 1.3), look:Set("width", 9999), look:Set("maxHeight", 0.1), look:Set("compact", true) },
     { true, true, true, true })
-  H.eq(Look.Open(db):Get(), { scale = 1.3, opacity = 0.97, width = 440, maxHeight = 0.3, compact = true })
+  H.eq(Look.Open(db):Get(), { scale = 1.3, opacity = 0.97, width = 440, maxHeight = 0.3, compact = true, strata = "HIGH" })
 end)
 
 H.test("an unknown key or a wrong kind of value is refused", function()
@@ -46,8 +46,34 @@ H.test("Reset: today's look again; junk in the saved look is dropped", function(
   look:Reset()
   H.eq(Look.Open(db):Get(), Look.DEFAULTS)
   H.eq(Look.Open({ look = { scale = "x", opacity = 3, width = 305.4, maxHeight = {}, compact = 1, junk = true } }):Get(),
-    { scale = 1, opacity = 1, width = 305, maxHeight = 0.6, compact = false })
+    { scale = 1, opacity = 1, width = 305, maxHeight = 0.6, compact = false, strata = "HIGH" })
   H.eq(Look.Open({ look = "junk" }):Get(), Look.DEFAULTS)
+end)
+
+H.test("the strata: one of the client's frame strata, kept per account; junk is the default", function()
+  local db = {}
+  local look = Look.Open(db)
+  H.eq(Look.STRATA, { "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN_DIALOG", "TOOLTIP" })
+  H.eq({ look:Set("strata", "DIALOG"), look:Set("strata", "dialog"), look:Set("strata", 3), look:Set("strata", "PARENT") },
+    { true, false, false, false })
+  H.eq(Look.Open(db):Get().strata, "DIALOG")
+  H.eq(Look.Open({ look = { strata = "TOPMOST" } }):Get().strata, "HIGH")
+  H.eq(Look.Open({ look = { strata = 7 } }):Get().strata, "HIGH")
+end)
+
+H.test("a step of the strata goes to the next one of the list, no further than its ends", function()
+  local look = Look.Open({})
+  H.eq({ look:Step("strata", 1), look:Get().strata }, { true, "DIALOG" })
+  look:Step("strata", 1)
+  H.eq({ look:Step("strata", 1), look:Get().strata }, { true, "TOOLTIP" })
+  H.eq({ look:Step("strata", 1), look:Get().strata }, { false, "TOOLTIP" })
+  for _ = 1, 9 do look:Step("strata", -1) end
+  H.eq({ look:Step("strata", -1), look:Get().strata }, { false, "LOW" })
+end)
+
+H.test("the strata as the tab shows it", function()
+  H.eq({ Look.Text("strata", "LOW"), Look.Text("strata", "HIGH"), Look.Text("strata", "FULLSCREEN_DIALOG"),
+    Look.Text("strata", "TOOLTIP") }, { "Low", "High", "Fullscreen dialog", "Tooltip" })
 end)
 
 H.test("a number of the look as the tab shows it", function()

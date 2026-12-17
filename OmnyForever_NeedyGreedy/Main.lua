@@ -201,8 +201,8 @@ local function debugDump()
     print("      " .. picksText(d))
   end
   local look = App.Look()
-  print(string.format("  Board look: scale %.2f, background %.2f, width %d, max height %.2f, compact %s", look.scale,
-    look.opacity, look.width, look.maxHeight, tostring(look.compact)))
+  print(string.format("  Board look: scale %.2f, background %.2f, width %d, max height %.2f, compact %s, strata %s",
+    look.scale, look.opacity, look.width, look.maxHeight, tostring(look.compact), tostring(look.strata)))
   local history = App.history and App.history:Drops() or {}
   local last = history[#history]
   print("  History = " .. #history .. " Drops stored" .. (last and string.format(" (last: %s %s, zone %s, %s)",

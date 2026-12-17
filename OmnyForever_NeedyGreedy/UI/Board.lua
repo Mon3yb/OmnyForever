@@ -144,7 +144,7 @@ local function create()
   frame = CreateFrame("Frame", "NeedyGreedyBoard", UIParent)
   frame:SetWidth(look.width)
   frame:SetScale(look.scale)
-  frame:SetFrameStrata("MEDIUM")
+  frame:SetFrameStrata(look.strata)
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   frame:EnableMouse(true)
@@ -219,7 +219,7 @@ end
 -- Whether the Board is open (also with Preview's samples).
 function Board.IsShown() return timing ~= nil and timing:IsShown() end
 
--- The Board look { scale, opacity, width, maxHeight, compact } (Look:Get()),
+-- The Board look { scale, opacity, width, maxHeight, compact, strata } (Look:Get()),
 -- applied at once: an open Board takes it on the spot (it stays clamped to
 -- the screen), compact cards are made anew.
 function Board.ApplyLook(newLook)
@@ -231,6 +231,7 @@ function Board.ApplyLook(newLook)
   end
   if not frame then return end
   frame:SetScale(look.scale)
+  frame:SetFrameStrata(look.strata) -- its cards are its children: they follow
   frame:SetWidth(look.width)
   content:SetWidth(look.width)
   frame.bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], look.opacity)

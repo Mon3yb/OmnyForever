@@ -1,12 +1,13 @@
 -- NeedyGreedy: its Module Tab in the Omny Forever Hub. Top row: the Board's
--- close delay (a -/+ stepper, 0-60 s), Board look (a view over the page:
--- scale, background, width, maximum height, compact cards, Reset look; it
--- opens the Board with Preview's samples to see them), Preview (the Board
--- with sample Drops) and Clear History (asks first). Below: a History | Stats switch (the last
--- choice kept per account) and the view chosen. The History: newest boss kill
+-- close delay (a -/+ stepper, 0-60 s), Preview (the Board with sample Drops)
+-- and Clear History (asks first). Below: a History | Stats | Board look
+-- switch and the view chosen (History or Stats: the last choice kept per
+-- account; the Board look is for the session). The History: newest boss kill
 -- first, each with its header line and its Drops as compact cards
 -- (UI/Card.lua); the mouse wheel scrolls it one header or card at a time. The
--- Stats: UI/StatsView.lua.
+-- Stats: UI/StatsView.lua. The Board look: scale, background, width, maximum
+-- height, strata, compact cards, Reset look; showing it opens the Board with
+-- Preview's samples to see them.
 local _, ns = ...
 
 local Style = ns.Style
@@ -27,6 +28,7 @@ local historyView, statsView, viewButtons, switchRow -- the two views, the switc
 local headers, cards = {}, {} -- reused widgets of the list
 local offset, atEnd = 0, true -- the first item shown; whether the last one is fully shown
 local lookView, lookControls = nil, {} -- the Board look view and what shows its values
+local lookChosen = false -- the Board look is the view shown (this session)
 
 local function tooltip(owner, title, note)
   owner:SetScript("OnEnter", function(self)
@@ -121,17 +123,13 @@ local function createButtons()
     GameTooltip:Show()
   end)
   preview:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  local lookButton = Style.Button(page, "Board look", 84, 20, function() Tab.ShowLook(true) end)
-  lookButton:SetPoint("RIGHT", preview, "LEFT", -6, 0)
-  tooltip(lookButton, "Board look", "Scale, background, width, maximum height and compact cards of the Board, "
-    .. "with the sample Drops to see them (also /ng look).")
 end
 
 -- Board look ---------------------------------------------------------------------------------
 
-local LOOK_TOP, LOOK_STEP = 74, 26
+local LOOK_TOP, LOOK_STEP = LIST_TOP + 44, 26
 
--- A number of the look with - and + (one step of its range each).
+-- A number of the look, or its strata, with - and + (one step each).
 local function lookStepper(y, label, key, note)
   local text = Style.Text(lookView, "GameFontHighlightSmall", C.dim)
   text:SetPoint("TOPLEFT", PAD + 4, -y - 4)
@@ -144,7 +142,7 @@ local function lookStepper(y, label, key, note)
   minus:SetPoint("TOPLEFT", PAD + 4 + 110, -y)
   local value = Style.Text(lookView, "GameFontHighlightSmall", C.text)
   value:SetPoint("LEFT", minus, "RIGHT", 6, 0)
-  value:SetWidth(70)
+  value:SetWidth(104) -- "Fullscreen dialog" fits
   value:SetJustifyH("CENTER")
   local plus = Style.Button(lookView, "+", 20, 20, function() ns.App.StepLook(key, 1) end)
   plus:SetPoint("LEFT", value, "RIGHT", 6, 0)
@@ -154,17 +152,9 @@ end
 local function createLook()
   lookView = CreateFrame("Frame", nil, page)
   lookView:SetAllPoints()
-  lookView:SetFrameLevel((page:GetFrameLevel() or 0) + 30) -- above the list, its cards and the Stats
-  lookView:EnableMouse(true)
-  Style.Fill(lookView, C.panel)
-  local h = Style.Text(lookView, "GameFontDisableSmall", C.accent)
-  h:SetPoint("TOPLEFT", PAD + 4, -PAD)
-  h:SetText("BOARD LOOK")
-  local back = Style.Button(lookView, "Back", 60, 20, function() Tab.ShowLook(false) end)
-  back:SetPoint("TOPRIGHT", -PAD, -PAD + 4)
   local note = Style.Text(lookView, "GameFontHighlightSmall", C.dim)
-  note:SetPoint("TOPLEFT", PAD + 4, -PAD - 18)
-  note:SetWidth(PAGE_W - 2 * PAD - 90)
+  note:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP - 6)
+  note:SetWidth(PAGE_W - 2 * PAD - 8)
   note:SetJustifyH("LEFT")
   note:SetText("How the Board looks, for the whole account. Changes show at once: this view opens the Board with "
     .. "the sample Drops (drag it by its title bar, close it with its X).")
@@ -175,37 +165,40 @@ local function createLook()
   lookStepper(LOOK_TOP + 2 * LOOK_STEP, "Width", "width", "The width of the Board (260 to 440 px).")
   lookStepper(LOOK_TOP + 3 * LOOK_STEP, "Max height", "maxHeight", "How much of the screen height the Board grows to "
     .. "(30% to 90%); past that it scrolls with the mouse wheel.")
+  lookStepper(LOOK_TOP + 4 * LOOK_STEP, "Strata", "strata", "The frame strata the Board stands in: what it covers "
+    .. "and what covers it. Low and Medium are below most of the game's windows, High (the default) above them, "
+    .. "Dialog level with the game's roll frames and popups, Fullscreen dialog and Tooltip above nearly everything.")
   local compact = Style.Switch(lookView, "Compact cards", function(on) ns.App.SetLook("compact", on) end)
-  compact:SetPoint("TOPLEFT", PAD + 4, -(LOOK_TOP + 4 * LOOK_STEP + 4))
+  compact:SetPoint("TOPLEFT", PAD + 4, -(LOOK_TOP + 5 * LOOK_STEP + 4))
   tooltip(compact, "Compact cards", "A smaller icon and item name on each card, as in the History: more Drops fit.")
   lookControls[#lookControls + 1] = function(look) compact:SetOn(look.compact) end
 
-  local y = LOOK_TOP + 5 * LOOK_STEP + 12
+  local y = LOOK_TOP + 6 * LOOK_STEP + 12
   local reset = Style.Button(lookView, "Reset look", 90, 20, function() ns.App.ResetLook() end)
   reset:SetPoint("TOPLEFT", PAD + 4, -y)
   tooltip(reset, "Reset look", "Back to the look NeedyGreedy starts with: 100%, 97%, 300 px, 60% of the screen, "
-    .. "full cards.")
+    .. "High, full cards.")
   local preview = Style.Button(lookView, "Preview", 70, 20, function() ns.Board.Preview() end)
   preview:SetPoint("TOPLEFT", PAD + 4 + 96, -y)
   tooltip(preview, "Preview", "Opens the Board with sample Drops again.")
 
   lookView:SetScript("OnShow", function()
-    Tab.Refresh()
     if not ns.Board.IsShown() then ns.Board.Preview() end
   end)
   lookView:Hide()
 end
 
--- Shows the Board look view over the page (true) or the History / Stats (false).
+-- Shows the Board look (true) or the History / Stats chosen last (false).
+-- Also before the tab was built: it then opens on that view.
 function Tab.ShowLook(on)
-  if not lookView then return end
-  lookView:SetShown(on == true)
+  lookChosen = on == true
   Tab.Refresh()
 end
 
--- History | Stats ---------------------------------------------------------------------------
+-- History | Stats | Board look -----------------------------------------------------------------
 
-local VIEWS = { "History", "Stats" }
+local LOOK_VIEW = "Board look"
+local VIEWS = { { name = "History", width = 60 }, { name = "Stats", width = 60 }, { name = LOOK_VIEW, width = 84 } }
 
 -- The switch below the top row: one flat button per view, the chosen one in
 -- gold with a gold line under it.
@@ -221,9 +214,10 @@ local function createSwitch()
   switchRow:SetHeight(18)
   viewButtons = {}
   local x = 0
-  for _, view in ipairs(VIEWS) do
+  for _, v in ipairs(VIEWS) do
+    local view = v.name
     local b = CreateFrame("Button", nil, switchRow)
-    b:SetSize(60, 18)
+    b:SetSize(v.width, 18)
     b:SetPoint("TOPLEFT", x, 0)
     Style.Highlight(b)
     b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
@@ -234,12 +228,14 @@ local function createSwitch()
     b.mark:SetPoint("BOTTOMRIGHT")
     b.mark:SetHeight(2)
     b:SetScript("OnClick", function()
-      ns.App.SetView(view)
-      Tab.Refresh()
+      if view ~= LOOK_VIEW then ns.App.SetView(view) end
+      Tab.ShowLook(view == LOOK_VIEW)
     end)
     viewButtons[view] = b
-    x = x + 64
+    x = x + v.width + 4
   end
+  tooltip(viewButtons[LOOK_VIEW], LOOK_VIEW, "Scale, background, width, maximum height and compact cards of the "
+    .. "Board, with the sample Drops to see them (also /ng look).")
 end
 
 -- The switch with view `chosen` marked.
@@ -349,16 +345,20 @@ end
 -- the tab is shown (the page's OnShow catches up on changes made meanwhile).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
-  if lookView and lookView:IsShown() then
-    local look = ns.App.Look()
-    for _, show in ipairs(lookControls) do show(look) end
-  end
   showDelay()
-  local view = ns.App.View()
+  local view = lookChosen and LOOK_VIEW or ns.App.View()
   showSwitch(view)
   historyView:SetShown(view == "History")
   statsView:SetShown(view == "Stats")
-  if view == "Stats" then ns.StatsView.Refresh() else refreshHistory() end
+  lookView:SetShown(view == LOOK_VIEW) -- its OnShow opens the Board with the samples
+  if view == LOOK_VIEW then
+    local look = ns.App.Look()
+    for _, show in ipairs(lookControls) do show(look) end
+  elseif view == "Stats" then
+    ns.StatsView.Refresh()
+  else
+    refreshHistory()
+  end
 end
 
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
