@@ -785,6 +785,11 @@ do
   loaded[CHEESE] = true
   bags[CHEESE] = 5
   slots[#slots + 1] = CHEESE
+  local SWISS = 99124 -- another food casting the same spell, not eaten
+  ITEMS[SWISS] = { name = "Old Swiss", spell = 435, spellName = "Food", class = 0, quality = 1 }
+  loaded[SWISS] = true
+  bags[SWISS] = 3
+  slots[#slots + 1] = SWISS
   hidden = false
   fireEvent("BAG_UPDATE_DELAYED")
   local onBar = false
@@ -797,6 +802,7 @@ do
   check(SnackBarDB.buffs[CHEESE] and SnackBarDB.buffs[CHEESE].spells[19705] == "Well Fed",
     "a food eaten from the bags, not on the Bar, learns its Well Fed")
   check(not chatHas("Smoked Cheese gives"), "and learns it quietly: it is on no Setup")
+  check(not (SnackBarDB.buffs[SWISS] and next(SnackBarDB.buffs[SWISS].spells)), "a food of the same spell left in the bags learns nothing")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
