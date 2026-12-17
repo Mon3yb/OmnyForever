@@ -295,6 +295,9 @@ function App.Move(itemID, dir, i)
   if App.store and App.store:Move(Game.Character(), itemID, dir, i or App.active) then changed() end
 end
 
+-- Whether Forget has something to drop (a Buff the account learned itself).
+function App.CanForget(itemID) return App.store ~= nil and App.store:CanForget(itemID) end
+
 -- Forgets the Learned Buff: the next new Aura after using it is learned anew.
 function App.Forget(itemID)
   if App.store and App.store:Forget(itemID) then
@@ -416,7 +419,7 @@ end
 
 function App.Pinned() return App.store and App.store:Pinned(character()) end
 
-local cleaned -- how many wrong Learned Buffs this login dropped (nil before)
+local cleaned -- how many wrong Learned Buffs were dropped this session (nil before the first loading screen)
 
 local frame = CreateFrame("Frame")
 local registered = Game.Watch(frame)
@@ -427,9 +430,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
-    if not cleaned and App.store then
-      -- Once per login: drop Buffs older builds learned by mistake (Food, a class spell).
-      cleaned = App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end)
+    if App.store then
+      -- At every loading screen: drop Buffs older builds learned by mistake
+      -- (Food, a class spell). An item whose name the client has not loaded
+      -- yet keeps its other Buffs until a later loading screen knows it.
+      cleaned = (cleaned or 0) + App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end)
     end
     counts, groupClasses, spellNames = {}, nil, nil
     readCounts() -- every watched count (Bar and bags), none taken as used
@@ -492,7 +497,7 @@ local function debugDump()
       learned and learned.duration and ns.Format.LongTime(learned.duration) or "unknown", App.Line(id)))
     print("     " .. tracker:Debug(id, Game.Now()))
   end
-  print("  wrong Learned Buffs dropped at login = " .. tostring(cleaned))
+  print("  wrong Learned Buffs dropped this session = " .. tostring(cleaned))
   for _, line in ipairs(tracker.trace or {}) do print("  new Buff: " .. line) end
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
   local auras = Game.Auras()
