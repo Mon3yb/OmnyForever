@@ -33,6 +33,7 @@ Buffs.SHORT = 60 -- an eating or drinking Aura is shorter; a real Buff longer
 Buffs.EAT = 10 -- seconds of eating until the food's Buff (Well Fed) comes
 Buffs.EAT_START = 3 -- seconds between a use and the start of its eating Aura
 Buffs.EAT_MIN = 2 -- seconds of eating before a new Aura can be the food's Buff
+Buffs.EAT_GRACE = 5 -- seconds after the eating Aura ends in which its Buff may still come
 
 -- Whether the Aura runs longer than SHORT (or for good): a real Buff.
 local function long(aura)
@@ -45,7 +46,12 @@ end
 -- not; learned = the Snack's Learned Buff or nil.
 function Buffs.MatchKind(snack, aura, learned)
   local id = aura.spellId
-  if id and learned and learned.spells and learned.spells[id] then return "learned" end
+  -- A Learned Buff counts only as a real Buff (long) and never as one of the
+  -- player's own spells: older builds learned "Food", "Drink" or a class
+  -- Buff cast right after (Lightning Shield after a rum) by mistake.
+  if id and learned and learned.spells and learned.spells[id] and long(aura) and not aura.playerSpell then
+    return "learned"
+  end
   if id and snack.spellID and id == snack.spellID then return "own" end
   if aura.name and snack.spellName and aura.name == snack.spellName and long(aura) then return "name" end
   return nil
@@ -102,8 +108,10 @@ function Tracker:eatingAura(snack, aura)
 end
 
 -- The Snack was used at now (its spell was cast, or its count dropped).
-function Tracker:Used(itemID, now)
+function Tracker:Used(itemID, now, how)
   self.uses[itemID] = now
+  self.usedHow = self.usedHow or {}
+  self.usedHow[itemID] = how
 end
 
 -- The Snacks that may learn a new Aura now: used within LEARN_WINDOW, their
@@ -111,8 +119,15 @@ end
 -- eaten for EAT_MIN seconds at least (eatingSince[itemID] = when their
 -- eating Aura began: a Buff at the very start is another's). All of them when they cast the same spell (the same
 -- food twice), else none when more than one (food and drink: which gave it?).
-function Tracker:learnable(now, eatingSince, spellOf)
-  local list = {}
+--
+-- aura = the new Aura, nameOf[itemID] = the item's name, longNames = { [name]
+-- = true } of the long Auras running now. When the eaten Snacks cast different
+-- spells (food and Dragonbreath Chili eaten together), the Aura goes to the one
+-- whose item has its name ("Dragonbreath Chili"), else to the only one whose
+-- item does not name another running Aura (the food gets "Well Fed"), else to
+-- none. A Snack used, not eaten, learns an Aura with its item's very name.
+function Tracker:learnable(now, eatingSince, spellOf, aura, nameOf, longNames)
+  local list, named = {}, nil
   for id, t in pairs(self.uses) do
     if now - t > Buffs.LEARN_WINDOW then
       self.uses[id] = nil
@@ -121,12 +136,29 @@ function Tracker:learnable(now, eatingSince, spellOf)
       local running = timer and (timer.permanent or timer.duration > Buffs.SHORT)
       local since = eatingSince[id]
       if not running and since and now - since >= Buffs.EAT_MIN then list[#list + 1] = id end
+      if not running and aura and nameOf and nameOf[id] and nameOf[id] == aura.name then named = id end
     end
   end
-  for i = 2, #list do
-    if spellOf[list[i]] ~= spellOf[list[1]] then return {} end
+  if named then return { named } end
+  -- Several eaten: the one used last wins when it was used clearly later
+  -- (a second food started while eating the first; on Forever every food's
+  -- eating is the one "Food" Aura). Used together (food and drink at once):
+  -- see below.
+  if #list > 1 then
+    table.sort(list, function(a, b) return self.uses[a] > self.uses[b] end)
+    if self.uses[list[1]] - self.uses[list[2]] >= Buffs.EAT_MIN then list = { list[1] } end
   end
-  return list
+  local same = true
+  for i = 2, #list do
+    if spellOf[list[i]] ~= spellOf[list[1]] then same = false end
+  end
+  if same then return list end
+  local free = {}
+  for _, id in ipairs(list) do
+    if not (nameOf and nameOf[id] and longNames and longNames[nameOf[id]]) then free[#free + 1] = id end
+  end
+  if #free == 1 then return free end
+  return {}
 end
 
 -- Reads the player's Auras (all readable): sets every Snack's timer from
@@ -136,8 +168,12 @@ end
 -- (the full time of each running Buff, short ones too, to store for the
 -- Estimate; for food the later, longer Buff wins while both run).
 function Tracker:Read(snacks, auras, now, learnedOf)
-  local timers, matched, seen, eating, eatingSince, spellOf = {}, {}, {}, {}, {}, {}
-  for _, snack in ipairs(snacks) do spellOf[snack.itemID] = snack.spellID end
+  local timers, matched, seen, eating, eatingSince, spellOf, nameOf, longNames = {}, {}, {}, {}, {}, {}, {}, {}
+  local eatingEnds, knownBy = {}, {}
+  for _, snack in ipairs(snacks) do spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name end
+  for _, aura in ipairs(auras) do
+    if aura.name and long(aura) then longNames[aura.name] = true end
+  end
   for _, aura in ipairs(auras) do
     -- by instance, with when it began: a refreshed Buff keeps its instance
     if aura.id ~= nil then seen[aura.id] = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0) end
@@ -146,11 +182,22 @@ function Tracker:Read(snacks, auras, now, learnedOf)
       local kind = Buffs.MatchKind(snack, aura, learned)
       if not kind and self:eatingAura(snack, aura) then kind = "own" end
       if kind then
-        matched[aura] = true
+        -- Another food's Learned Buff may be this food's too (foods of one
+        -- stat share their Well Fed): only the item's own spell blocks learning.
+        if kind ~= "learned" then matched[aura] = true else
+          knownBy[aura] = snack.itemID
+          -- the food that knows this Buff was itself just used: it is its
+          -- Buff (a late Well Fed while another food is eaten), not the other's
+          local used = self.uses[snack.itemID]
+          if used and now - used <= Buffs.LEARN_WINDOW then matched[aura] = true end
+        end
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
         if kind == "own" and not long(aura) then
           local since = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)
-          if not eatingSince[snack.itemID] or since > eatingSince[snack.itemID] then eatingSince[snack.itemID] = since end
+          if not eatingSince[snack.itemID] or since > eatingSince[snack.itemID] then
+            eatingSince[snack.itemID] = since
+            eatingEnds[snack.itemID] = tonumber(aura.expires) or 0
+          end
         end
         if isEating(kind, aura, learned) then
           eating[snack.itemID] = { buffAt = aura.expires - aura.duration + Buffs.EAT, ends = aura.expires }
@@ -159,11 +206,24 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     end
   end
   self.timers, self.eating = timers, eating
-  -- Eating now, or in the last read: Well Fed may come in the same update
-  -- that ends the eating Aura.
+  -- Eating now, or in the last read (Well Fed may come in the same update
+  -- that ends the eating Aura), or eaten to the end up to EAT_GRACE seconds
+  -- ago: a food with short eating (Roasted Boar Meat) gets its Buff only as
+  -- its eating runs out, maybe a little later. Standing up early ends that.
   local eatingOrJust = {}
   for id, since in pairs(self.wasEating or {}) do eatingOrJust[id] = since end
-  for id, since in pairs(eatingSince) do eatingOrJust[id] = since end
+  self.ate = self.ate or {}
+  for id, since in pairs(eatingSince) do
+    eatingOrJust[id] = since
+    self.ate[id] = { since = since, ends = eatingEnds[id] or 0 }
+  end
+  for id, e in pairs(self.ate) do
+    if not eatingSince[id] then
+      local ranOut = e.ends > 0 and now >= e.ends - 1
+      if ranOut and now - e.ends <= Buffs.EAT_GRACE then eatingOrJust[id] = eatingOrJust[id] or e.since
+      elseif not ranOut or now - e.ends > Buffs.EAT_GRACE then self.ate[id] = nil end
+    end
+  end
   self.wasEating = eatingSince
 
   local learned = {}
@@ -171,12 +231,42 @@ function Tracker:Read(snacks, auras, now, learnedOf)
     for _, aura in ipairs(auras) do
       local before = aura.id ~= nil and self.seen[aura.id]
       local new = aura.id ~= nil and (not before or seen[aura.id] > before + 1) -- new, or refreshed
-      if new and not matched[aura] and aura.spellId and aura.fromPlayer ~= false and long(aura) then
-        for _, id in ipairs(self:learnable(now, eatingOrJust, spellOf)) do
+      local why
+      if new and long(aura) then
+        if matched[aura] then why = "a Snack's Buff"
+        elseif not aura.spellId then why = "no spell ID"
+        elseif aura.fromPlayer == false then why = "not cast by you"
+        elseif aura.playerSpell then why = "your own spell" end
+      end
+      if new and long(aura) and not why then
+        local pending = 0
+        for _, t in pairs(self.uses) do if now - t <= Buffs.LEARN_WINDOW then pending = pending + 1 end end
+        local list = self:learnable(now, eatingOrJust, spellOf, aura, nameOf, longNames)
+        for _, id in ipairs(list) do
           self.uses[id] = nil
           learned[#learned + 1] = { itemID = id, spellId = aura.spellId, name = aura.name }
           timers[id] = later(timers[id], timerOf(aura))
         end
+        local eatingNow = 0
+        for id in pairs(eatingOrJust) do if self.uses[id] then eatingNow = eatingNow + 1 end end
+        why = #list > 0 and ("learned by " .. #list) or (pending == 0 and "nothing used in 45 s")
+          or (string.format("%d used, %d eating: %s", pending, eatingNow, eatingNow == 0 and "none eating long enough" or "can't tell which"))
+        if #list == 0 and knownBy[aura] then why = "already known by item " .. knownBy[aura] .. "; " .. why end
+        if #list == 0 and pending > 0 then
+          local ids = {}
+          for id, t in pairs(self.uses) do ids[#ids + 1] = id .. "@" .. math.floor(now - t + 0.5) .. "s" .. (eatingOrJust[id] and "*" or "")
+            .. (self.usedHow and self.usedHow[id] and ("(" .. self.usedHow[id] .. ")") or "") end
+          table.sort(ids)
+          why = why .. " [" .. table.concat(ids, " ") .. "]"
+        end
+      end
+      if why then
+        -- the last few new Buffs and what became of them, for /snack debug
+        self.trace = self.trace or {}
+        local values = type(aura.points) == "table" and #aura.points > 0 and (", values " .. table.concat(aura.points, "/")) or ""
+        table.insert(self.trace, 1, string.format("%s (%s, %ds%s): %s", tostring(aura.name), tostring(aura.spellId),
+          math.floor((tonumber(aura.duration) or 0) + 0.5), values, why))
+        self.trace[7] = nil
       end
     end
   end

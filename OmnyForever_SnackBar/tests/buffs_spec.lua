@@ -268,3 +268,100 @@ H.test("no countdown when eating stops, for a food not learned yet, or for a fla
   t:Read({ FLASK }, { aura(2, 17626, "Flask of the Titans", 7200, 7300) }, 100, of)
   H.eq(t:EatLeft(13510, 100), nil)
 end)
+
+-- Dragonbreath Chili eaten with a food: two Snacks eaten, two new Buffs.
+local SQUID = { itemID = 13928, name = "Grilled Squid", spellID = 18230, spellName = "Food" }
+local CHILI = { itemID = 12217, name = "Dragonbreath Chili", spellID = 15851, spellName = "Food" }
+
+H.test("food and Dragonbreath Chili eaten together: each learns its own Buff", function()
+  local t = Buffs.Tracker()
+  t:Read({ SQUID, CHILI }, {}, 100, none)
+  t:Used(13928, 100)
+  t:Used(12217, 101)
+  local learned = t:Read({ SQUID, CHILI }, { aura(1, 18230, "Food", 30, 130), aura(2, 15851, "Food", 30, 131),
+    aura(3, 15852, "Dragonbreath Chili", 600, 712, true), aura(4, 1249523, "Well Fed", 900, 1012, true) }, 112, none)
+  table.sort(learned, function(a, b) return a.itemID < b.itemID end)
+  H.eq(learned, { { itemID = 12217, spellId = 15852, name = "Dragonbreath Chili" },
+    { itemID = 13928, spellId = 1249523, name = "Well Fed" } })
+end)
+
+H.test("a Snack that is not eaten learns an Aura with its item's name (a rum)", function()
+  local RUM = { itemID = 21151, name = "Rumsey Rum Black Label", spellID = 25804, spellName = "Drink" }
+  local t = Buffs.Tracker()
+  t:Read({ RUM }, {}, 100, none)
+  t:Used(21151, 100)
+  H.eq(t:Read({ RUM }, { aura(1, 25805, "Rumsey Rum Black Label", 900, 1001, true) }, 101, none),
+    { { itemID = 21151, spellId = 25805, name = "Rumsey Rum Black Label" } })
+end)
+
+H.test("the player's own spells are never learned, and old wrong Learned Buffs no longer match", function()
+  local RUM = { itemID = 21151, name = "Rumsey Rum Black Label", spellID = 1, spellName = "x" }
+  local t = Buffs.Tracker()
+  t:Read({ RUM }, {}, 100, none)
+  t:Used(21151, 100)
+  local shield = aura(1, 10432, "Lightning Shield", 600, 701, true)
+  shield.playerSpell = true
+  H.eq(t:Read({ RUM }, { shield }, 101, none), {})
+  local junk = { spells = { [10432] = "Lightning Shield", [1131] = "Food", [1249523] = "Well Fed" } }
+  H.eq(Buffs.Match(RUM, shield, junk), false)
+  H.eq(Buffs.Match(SQUID, aura(2, 1131, "Food", 30, 130), junk), false) -- another food's eating
+  H.eq(Buffs.Match(SQUID, aura(3, 1249523, "Well Fed", 900, 1000), junk), true)
+end)
+
+H.test("short eating (Roasted Boar Meat): a Buff that comes a little after the eating ran out is learned", function()
+  local BOAR = { itemID = 2888, name = "Roasted Boar Meat", spellID = 433, spellName = "Food" }
+  local t = Buffs.Tracker()
+  t:Read({ BOAR }, {}, 100, none)
+  t:Used(2888, 100)
+  t:Read({ BOAR }, { aura(1, 433, "Food", 6, 106, true) }, 101, none)
+  t:Read({ BOAR }, {}, 106, none) -- the eating ran out
+  local learned = t:Read({ BOAR }, { aura(2, 5000, "Well Fed", 900, 1007) }, 107, none)
+  H.eq(learned, { { itemID = 2888, name = "Well Fed", spellId = 5000 } })
+  -- too late: more than EAT_GRACE after the eating ran out
+  local t2 = Buffs.Tracker()
+  t2:Read({ BOAR }, {}, 100, none)
+  t2:Used(2888, 100)
+  t2:Read({ BOAR }, { aura(1, 433, "Food", 6, 106, true) }, 101, none)
+  t2:Read({ BOAR }, {}, 106, none)
+  t2:Read({ BOAR }, {}, 110, none)
+  H.eq(t2:Read({ BOAR }, { aura(2, 5000, "Well Fed", 900, 1013) }, 113, none), {})
+end)
+
+H.test("a Well Fed another food has learned is learned by the food just eaten too (same stat)", function()
+  local SOUP = { itemID = 3663, name = "Murloc Fin Soup", spellID = 433, spellName = "Food" }
+  local BOAR = { itemID = 2681, name = "Roasted Boar Meat", spellID = 433, spellName = "Food" }
+  local learnedOf = function(id) if id == 3663 then return { spells = { [5000] = "Well Fed" } } end end
+  local t = Buffs.Tracker()
+  t:Read({ SOUP, BOAR }, {}, 100, learnedOf)
+  t:Used(2681, 100)
+  t:Read({ SOUP, BOAR }, { aura(1, 433, "Food", 18, 118, true) }, 101, learnedOf)
+  local learned = t:Read({ SOUP, BOAR }, { aura(1, 433, "Food", 18, 118, true), aura(2, 5000, "Well Fed", 900, 1010) }, 110, learnedOf)
+  H.eq(learned, { { itemID = 2681, name = "Well Fed", spellId = 5000 } })
+end)
+
+H.test("a second food started while eating the first (one shared Food Aura): the Buff goes to the one eaten last", function()
+  local BOAR = { itemID = 2681, name = "Roasted Boar Meat", spellID = 1248380, spellName = "Nutritious Food" }
+  local DUMP = { itemID = 20452, name = "Smoked Desert Dumplings", spellID = 1248390, spellName = "Nutritious Food" }
+  local t = Buffs.Tracker()
+  t:Read({ BOAR, DUMP }, {}, 100, none)
+  t:Used(2681, 100)
+  t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 18, 118, true) }, 100.5, none)
+  t:Used(20452, 104)
+  t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 30, 134, true) }, 104.5, none)
+  local learned = t:Read({ BOAR, DUMP }, { aura(1, 1131, "Food", 30, 134, true), aura(2, 1248422, "Well Fed", 900, 1015) }, 115, none)
+  H.eq(learned, { { itemID = 20452, name = "Well Fed", spellId = 1248422 } })
+end)
+
+H.test("a late Well Fed of a food that knows it, arriving while another food is eaten, is not learned by the other", function()
+  local SOUP = { itemID = 3663, name = "Murloc Fin Soup", spellID = 1248381, spellName = "Nutritious Food" }
+  local STEAK = { itemID = 250072, name = "Swiftstrike Steak", spellID = 1248390, spellName = "Nutritious Food" }
+  local learnedOf = function(id) if id == 3663 then return { spells = { [1248406] = "Well Fed" } } end end
+  local t = Buffs.Tracker()
+  t:Read({ SOUP, STEAK }, {}, 100, learnedOf)
+  t:Used(3663, 100)
+  t:Read({ SOUP, STEAK }, { aura(1, 1131, "Food", 30, 130, true) }, 100.5, learnedOf)
+  t:Used(250072, 109)
+  t:Read({ SOUP, STEAK }, { aura(2, 1131, "Food", 30, 139, true) }, 109.5, learnedOf)
+  local learned = t:Read({ SOUP, STEAK }, { aura(2, 1131, "Food", 30, 139, true), aura(3, 1248406, "Well Fed", 900, 1012) }, 112, learnedOf)
+  H.eq(learned, {})
+end)
