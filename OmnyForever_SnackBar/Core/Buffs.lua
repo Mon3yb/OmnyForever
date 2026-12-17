@@ -245,9 +245,8 @@ function Tracker:Read(snacks, auras, now, learnedOf)
         for id in pairs(eatingOrJust) do if self.uses[id] then eatingNow = eatingNow + 1 end end
         why = #list > 0 and ("learned by " .. #list) or (pending == 0 and "nothing used in 45 s")
           or (string.format("%d used, %d eating: %s", pending, eatingNow, eatingNow == 0 and "none eating long enough" or "can't tell which"))
-        if #list == 0 and knownBy[aura] then
-          why = "already known by item " .. knownBy[aura]
-        elseif #list == 0 and pending > 0 then
+        if #list == 0 and knownBy[aura] then why = "already known by item " .. knownBy[aura] .. "; " .. why end
+        if #list == 0 and pending > 0 then
           local ids = {}
           for id, t in pairs(self.uses) do ids[#ids + 1] = id .. "@" .. math.floor(now - t + 0.5) .. "s" .. (eatingOrJust[id] and "*" or "")
             .. (self.usedHow and self.usedHow[id] and ("(" .. self.usedHow[id] .. ")") or "") end
