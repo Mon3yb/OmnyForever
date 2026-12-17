@@ -237,8 +237,9 @@ function Tracker:Read(snacks, auras, now, learnedOf)
       if why then
         -- the last few new Buffs and what became of them, for /snack debug
         self.trace = self.trace or {}
-        table.insert(self.trace, 1, string.format("%s (%s, %ds): %s", tostring(aura.name), tostring(aura.spellId),
-          math.floor((tonumber(aura.duration) or 0) + 0.5), why))
+        local values = type(aura.points) == "table" and #aura.points > 0 and (", values " .. table.concat(aura.points, "/")) or ""
+        table.insert(self.trace, 1, string.format("%s (%s, %ds%s): %s", tostring(aura.name), tostring(aura.spellId),
+          math.floor((tonumber(aura.duration) or 0) + 0.5), values, why))
         self.trace[7] = nil
       end
     end

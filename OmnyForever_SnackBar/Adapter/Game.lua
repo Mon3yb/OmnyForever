@@ -206,8 +206,16 @@ local function readAura(a)
   local fromPlayer, source = nil, a.sourceUnit
   if source ~= nil and not Game.IsSecret(source) and type(source) == "string" then fromPlayer = source == "player"
   else source = nil end
+  -- The Aura's values (Well Fed: how much of its stat), as far as readable.
+  local points
+  if type(a.points) == "table" and not Game.IsSecret(a.points) then
+    for _, p in ipairs(a.points) do
+      local n = plain(p, "number")
+      if n then points = points or {}; points[#points + 1] = n end
+    end
+  end
   return {
-    id = id, spellId = plain(spellId, "number"), name = plain(name, "string"),
+    id = id, spellId = plain(spellId, "number"), name = plain(name, "string"), points = points,
     duration = plain(duration, "number") or 0, expires = plain(expires, "number") or 0, fromPlayer = fromPlayer,
     source = source,
     playerSpell = Game.IsPlayerSpell(plain(spellId, "number")),
