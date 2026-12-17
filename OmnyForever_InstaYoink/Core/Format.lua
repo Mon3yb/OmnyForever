@@ -39,8 +39,25 @@ function Format.LinkName(link)
   return link:match("|h%[(.-)%]|h") or link:match("^%[(.*)%]$") or link
 end
 
--- The second line of an item Toast: its prices for the stack. Slice 3 adds
--- the auction price ("AH ...") here.
-function Format.Prices(toast)
-  return Format.Vendor(toast.vendor, toast.count)
+-- A Toast's auction price: "AH " and Auctionator's price for the stack;
+-- a dash when there is none (no Auctionator, no scan of the item, an item
+-- that cannot be sold there).
+function Format.AH(unit, count)
+  if type(unit) ~= "number" or unit <= 0 then return "AH " .. Format.NONE end
+  return "AH " .. Format.Money(unit * (count or 1))
+end
+
+-- The second line of an item Toast: its prices for the stack by the price
+-- setting ("vendor", "ah", "both"; nil: both).
+function Format.Prices(toast, mode)
+  if mode == "vendor" then return Format.Vendor(toast.vendor, toast.count) end
+  if mode == "ah" then return Format.AH(toast.ah, toast.count) end
+  return Format.Vendor(toast.vendor, toast.count) .. "  " .. Format.AH(toast.ah, toast.count)
+end
+
+-- The Verdict chip's text for DustBuster's Verdict ("AH", "vendor", "DE");
+-- nil for none. Plain "AH": the game's font has no triangle.
+local CHIPS = { AH = "AH", vendor = "VND", DE = "DE" }
+function Format.Chip(verdict)
+  return CHIPS[verdict]
 end

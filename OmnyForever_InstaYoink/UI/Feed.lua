@@ -1,7 +1,8 @@
 -- InstaYoink: the Feed on screen (variant A, "Toast-Stapel"). A stack of
 -- Toasts at the bottom right, newest on top: an item Toast has a 2px edge in
 -- its quality colour, its icon, its name in that colour with the count dim
--- and below it its prices; a money Toast is one line in coin colours; a BoP
+-- and below it its prices (vendor and auction, by the price setting), on the
+-- right DustBuster's Verdict chip when it gives one; a money Toast is one line in coin colours; a BoP
 -- hint has a dashed accent border. Its own OnUpdate drives the Feed's time
 -- (Forever may run C_Timer callbacks out of order); the frame is hidden,
 -- and so does not tick, while there is nothing to show.
@@ -17,7 +18,8 @@ ns.FeedUI = FeedUI
 local W = 260 -- a Toast's width
 local ITEM_H, MONEY_H, GAP = 34, 20, 3
 local ICON = 22
-local CHIP_W = 34 -- room kept for the Verdict chip (slice 3)
+local CHIP_W = 34 -- room kept on the right for the Verdict chip
+local CHIP_H = 14
 local TEXT_X = 10 + ICON + 8 -- where name and prices start
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
@@ -84,11 +86,16 @@ local function newRow()
   row.name:SetWordWrap(false)
   row.prices = Style.Text(row, "GameFontHighlightSmall", C.dim)
   row.prices:SetPoint("BOTTOMLEFT", TEXT_X, 5)
-  row.prices:SetWidth(W - TEXT_X - 8)
+  row.prices:SetWidth(W - TEXT_X - 8 - CHIP_W)
+  row.prices:SetWordWrap(false)
   row.prices:SetJustifyH("LEFT")
-  -- Slice 3: DustBuster's Verdict ("▲AH", "VND", "DE") goes here, right.
-  row.chip = Style.Text(row, "GameFontHighlightSmall", C.accent)
+  -- DustBuster's Verdict ("AH", "VND", "DE"): small accent text in a 1px accent border.
+  row.chip = CreateFrame("Frame", nil, row)
+  row.chip:SetSize(CHIP_W - 6, CHIP_H)
   row.chip:SetPoint("RIGHT", -8, 0)
+  Style.Border(row.chip, C.accent)
+  row.chip.text = Style.Text(row.chip, "GameFontHighlightSmall", C.accent)
+  row.chip.text:SetPoint("CENTER", 0, 0)
   row.chip:Hide()
   row.money = Style.Text(row, "GameFontHighlightSmall", C.text)
   row.money:SetPoint("LEFT", 8, 0)
@@ -106,12 +113,21 @@ local function newRow()
 end
 
 -- Draws Toast t into row (texts only set when they change).
-local function signature(t)
-  return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality) }, ":")
+-- The price setting and the chip switch (both when the settings are not there).
+local function view()
+  local settings = ns.App.Settings()
+  if not settings then return "both", true end
+  return settings:Prices(), settings:Chip()
+end
+
+local function signature(t, prices, chip)
+  return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality),
+    tostring(t.ah), tostring(t.verdict), prices, tostring(chip) }, ":")
 end
 
 local function draw(row, t)
-  local sig = signature(t)
+  local prices, chipOn = view()
+  local sig = signature(t, prices, chipOn)
   local changed = row.toast ~= t or row.drawn ~= sig
   row.toast, row.drawn = t, sig
   local money, hint = t.kind == "money", t.kind == "hint"
@@ -122,6 +138,8 @@ local function draw(row, t)
   row.prices:SetShown(not money)
   row.money:SetShown(money)
   row.edge:SetShown(not money and not hint)
+  local chip = t.kind == "item" and chipOn and Format.Chip(t.verdict) or nil
+  row.chip:SetShown(chip ~= nil)
   if changed then
     if money then
       row.money:SetText(DIM .. "+|r " .. Style.Coins(Format.Money(t.copper)))
@@ -136,7 +154,8 @@ local function draw(row, t)
       else
         row.name:SetTextColor(q[1], q[2], q[3])
         row.name:SetText(Format.LinkName(t.link) .. DIM .. Format.Count(t.count) .. "|r")
-        row.prices:SetText(Format.Prices(t))
+        row.prices:SetText(Format.Prices(t, prices))
+        if chip then row.chip.text:SetText(chip) end
       end
     end
   end

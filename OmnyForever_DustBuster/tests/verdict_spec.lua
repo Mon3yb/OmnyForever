@@ -84,3 +84,8 @@ H.test("blue 46-50 with a Large Radiant Shard at 1g 81s: threshold 1g 71s 95c", 
   H.eq(V.Of({ yield = y, price = p, vendor = 17194, disenchant = true }).verdict, "disenchant")
   H.eq(V.Of({ yield = y, price = p, vendor = 17196, disenchant = true }).verdict, "vendor")
 end)
+
+H.test("the Verdict other Modules get (VerdictFor): AH, vendor or DE; Unknown and none are no Verdict", function()
+  H.eq({ V.Public("auction"), V.Public("vendor"), V.Public("disenchant"), V.Public("unknown"), V.Public(nil) },
+    { "AH", "vendor", "DE" })
+end)

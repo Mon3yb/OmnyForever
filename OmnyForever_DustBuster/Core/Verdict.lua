@@ -62,3 +62,11 @@ function Verdict.Of(args)
   r.margin = second and best[2] - second[2] or nil
   return r
 end
+
+-- The Verdict as other Modules get it (OmnyForever_DustBuster.VerdictFor):
+-- "AH", "vendor" or "DE"; nil for Unknown (a price that matters is missing)
+-- and for no Verdict.
+local PUBLIC = { auction = "AH", vendor = "vendor", disenchant = "DE" }
+function Verdict.Public(verdict)
+  return PUBLIC[verdict]
+end

@@ -7,7 +7,9 @@
 -- the LootFrame already on screen, and a client whose loot API is missing or
 -- errors. In every case the window must not stay hidden. Then the Feed:
 -- chat messages in, Toasts out (vendor price, Merge, money, minimum quality,
--- a price filled in later, hover), the BoP hint from taken to closed,
+-- a price filled in later, hover), the BoP hint from taken to closed, the
+-- auction price and DustBuster's Verdict chip (without them, both showing up
+-- after login, prices filled in by a scan, the price setting, the chip off),
 -- dragging and resetting its place, /yoink test, a client without the item
 -- and tooltip API. Then the Module Tab (Fast Loot, BoP, the Feed), /yoink,
 -- /iy and /yoink debug.
@@ -575,6 +577,86 @@ _G.GetItemInfo, _G.C_Item, _G.GameTooltip = realInfo2, realItem2, realTooltip
 _G.LOOT_ITEM_SELF, _G.LOOT_ITEM_SELF_MULTIPLE, _G.YOU_LOOT_MONEY = "You receive loot: %s.", "You receive loot: %sx%d.", "You loot %s"
 wait(7)
 
+-- The auction price and DustBuster's Verdict -------------------------------------------------
+
+-- A Toast's chip: the visible FontString that says exactly `text` inside a Toast row.
+local function chipOf(text)
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == text then
+      local row = w.parent
+      while row and row.kind ~= "Button" do row = row.parent end
+      if row and row.parent == _G.InstaYoinkFeed then return w end
+    end
+  end
+end
+local function anyChip() return chipOf("AH") or chipOf("VND") or chipOf("DE") end
+
+check(_G.Auctionator == nil and _G.OmnyForever_DustBuster == nil, "so far without Auctionator's API and DustBuster")
+lootMsg(4306, 2)
+check(shownText("V 3s  AH " .. NONE) and not anyChip(), "without Auctionator: the auction price is a dash; without DustBuster no chip")
+wait(7)
+
+-- Auctionator (its real signatures) shows up after InstaYoink's login.
+local AH_PRICES = { [4306] = 500, [12345] = 90000 }
+local scanned -- what InstaYoink asked Auctionator to call after a scan
+local ahCaller
+_G.Auctionator = { API = { v1 = {
+  GetAuctionPriceByItemID = function(caller, id)
+    assert(type(caller) == "string" and type(id) == "number", "usage")
+    ahCaller = caller
+    return AH_PRICES[id]
+  end,
+  RegisterForDBUpdate = function(caller, fn) assert(type(fn) == "function"); scanned = fn end,
+} } }
+lootMsg(4306, 2)
+check(shownText("V 3s  AH 10s") and ahCaller == "InstaYoink", "with Auctionator: V and AH of the stack, asked as InstaYoink")
+lootMsg(12345)
+check(shownText("V 25s  AH " .. NONE), "a BoP item cannot be sold at the auction house: its AH is a dash")
+lootMsg(2589, 3)
+check(shownText("V 39c  AH " .. NONE), "an item Auctionator has no price for: a dash")
+check(type(scanned) == "function", "InstaYoink hears of Auctionator's scans (registered once it was there)")
+AH_PRICES[2589] = 20
+scanned()
+check(shownText("V 39c  AH 60c"), "a scan fills in the price on the Toast")
+
+-- DustBuster shows up later (its public VerdictFor).
+local VERDICTS = { [4306] = "vendor", [2589] = "AH", [12345] = "DE" }
+local asked
+_G.OmnyForever_DustBuster = { VerdictFor = function(l, count)
+  local id = tonumber(tostring(l):match("item:(%d+)"))
+  asked = count
+  return VERDICTS[id]
+end }
+check(not anyChip(), "DustBuster loaded after the Toasts: no chip yet")
+fireEvent("GET_ITEM_INFO_RECEIVED", 2589, true)
+check(chipOf("AH"), "... the chip comes as soon as InstaYoink asks again (the item loaded)")
+scanned()
+check(chipOf("VND") and chipOf("DE"), "... and on a scan: VND and DE")
+lootMsg(4306, 1)
+check(asked == 3 and chipOf("VND"), "a Merge asks DustBuster for the whole stack")
+VERDICTS[4306] = nil
+scanned()
+check(not chipOf("VND") and chipOf("DE"), "DustBuster gives no Verdict (any more): no chip")
+_G.OmnyForever_DustBuster.VerdictFor = function() error("DustBuster blew up") end
+lootMsg(8000)
+check(shownText("Uncached Thing") and not chatHas("stumbled"), "a DustBuster that errors: no chip, no error")
+_G.OmnyForever_DustBuster.VerdictFor = function(l) return VERDICTS[tonumber(tostring(l):match("item:(%d+)"))] end
+scanned()
+
+-- The price setting and the chip switch.
+ns.App.SetPrices("vendor")
+check(shownText("V 39c") and not shownText("AH 60c"), "prices 'Vendor': only V")
+ns.App.SetPrices("ah")
+check(shownText("AH 60c") and not shownText("V 39c"), "prices 'AH': only AH")
+ns.App.SetPrices("both")
+ns.App.SetChip(false)
+check(not anyChip() and shownText("V 39c  AH 60c"), "the chip off: no chip")
+ns.App.SetChip(true)
+check(chipOf("AH"), "... on again")
+SlashCmdList.INSTAYOINK("test")
+check(shownText("BoP still here: "), "/yoink test with prices and chips: no error")
+wait(15)
+
 -- The Module Tab ---------------------------------------------------------------------------
 
 SlashCmdList.INSTAYOINK("")
@@ -618,6 +700,19 @@ check(not _G.InstaYoinkFeedMover:IsVisible() and button("Unlock"), "Lock hides i
 InstaYoinkDB.position = { point = "CENTER", relPoint = "CENTER", x = 1, y = 2 }
 click(button("Reset position"))
 check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "Reset position")
+click(button("Vendor"))
+check(InstaYoinkDB.prices == "vendor" and button("Vendor").mark.shown and not button("Both").mark.shown,
+  "the price choice 'Vendor' is saved and marked")
+click(button("AH"))
+check(InstaYoinkDB.prices == "ah", "the price choice 'AH' is saved")
+click(button("Both"))
+check(InstaYoinkDB.prices == "both", "... back to Both")
+local chipSwitch = switchOf("Verdict chip")
+check(chipSwitch and chipSwitch.on, "the Verdict chip switch is on")
+click(chipSwitch)
+check(InstaYoinkDB.chip == false, "the switch turns the chip off")
+click(chipSwitch)
+check(InstaYoinkDB.chip == true, "... and on again")
 click(button("Test"))
 check(shownText("BoP still here: ") and shownText("Rabbit's Foot"), "the Test button shows sample Toasts")
 wait(15)
@@ -636,6 +731,14 @@ check(chatHas("auto-loot (autoLootDefault) = true, modifier = SHIFT (Shift)"), "
 check(chatHas("Fast Loot = true, BoP = group") and chatHas("in a group = true"), "/yoink debug: the settings and the group")
 check(chatHas("Feed = true, minimum quality = 0, money = true") and chatHas("place = default"), "/yoink debug: the Feed")
 check(chatHas("Auctionator: detected, DustBuster: not loaded"), "/yoink debug: the other AddOns")
+check(chatHas("Auctionator.API.v1 = present") and chatHas("OmnyForever_DustBuster.VerdictFor = present"),
+  "/yoink debug: Auctionator's and DustBuster's API")
+check(chatHas("prices = both, Verdict chip = true"), "/yoink debug: the price setting and the chip")
+_G.Auctionator, _G.OmnyForever_DustBuster = nil, nil
+chat = {}
+SlashCmdList.INSTAYOINK("debug")
+check(chatHas("Auctionator.API.v1 = missing") and chatHas("OmnyForever_DustBuster.VerdictFor = missing"),
+  "/yoink debug: without them, missing")
 check(chatHas("events the client does not know = none"), "/yoink debug: the events")
 check(chatHas("last window: LOOT_READY") and chatHas("-> Yoinked"), "/yoink debug: the last window")
 check(chatHas("slot 1: item |cffffffff|Hitem:12345") and chatHas("-> BoP"), "/yoink debug: each slot and why it stayed")

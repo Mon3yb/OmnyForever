@@ -52,3 +52,19 @@ H.test("the Feed settings are kept; a broken one falls back to its default", fun
   local broken = Settings.Open({ feed = 1, minQuality = "rare", money = "yes", position = { point = 3 } })
   H.eq({ broken:Feed(), broken:MinQuality(), broken:ShowMoney(), broken:Position() }, { true, 0, true })
 end)
+
+H.test("first start: both prices on a Toast and the Verdict chip on", function()
+  local s = Settings.Open({})
+  H.eq({ s:Prices(), s:Chip() }, { "both", true })
+end)
+
+H.test("the price setting and the chip switch are kept; unknown or broken ones fall back", function()
+  local db = {}
+  local s = Settings.Open(db)
+  H.eq({ s:SetPrices("ah"), s:SetPrices("gold") }, { true, false })
+  s:SetChip(false)
+  local again = Settings.Open(db)
+  H.eq({ again:Prices(), again:Chip() }, { "ah", false })
+  local broken = Settings.Open({ prices = 3, chip = "no" })
+  H.eq({ broken:Prices(), broken:Chip() }, { "both", true })
+end)

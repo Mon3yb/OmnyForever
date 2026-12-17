@@ -12,6 +12,17 @@ function H.loadCore()
   return ns
 end
 
+-- The Adapters that only read other AddOns (Auctionator, DustBuster), with
+-- Adapter/Game.lua under them.
+function H.loadAdapters()
+  local ns = H.loadCore()
+  for _, f in ipairs({ "Adapter/Game.lua", "Adapter/Auctionator.lua", "Adapter/DustBuster.lua" }) do
+    local chunk = assert(loadfile(f))
+    chunk("OmnyForever_InstaYoink", ns)
+  end
+  return ns
+end
+
 local function show(v)
   if type(v) ~= "table" then return tostring(v) end
   local keys = {}

@@ -17,7 +17,7 @@ The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it e
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
 **Toast**:
-One entry of the **Feed**: a looted item with its icon, name in its quality colour, count and the vendor price of the stack (from slice 3 also its auction price and DustBuster's Verdict), or looted money in coin colours; it shows 6 s, then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
+One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money in coin colours; it shows 6 s, then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
 _Avoid_: Popup, notification, alert (LootBoss's Alert is something else)
 
 **BoP hint**:
@@ -27,3 +27,7 @@ _Avoid_: Reminder (LootBoss's), warning
 **Merge**:
 The same item (or money) looted again while its **Toast** is shown counts up on that Toast instead of a new one; its time starts over. The BoP hint never merges.
 _Avoid_: Stack (the item stack in the bags), combine, group
+
+**Verdict**:
+DustBuster's word (see its GLOSSARY): which of the auction house, the vendor and disenchanting earns the most for an item. InstaYoink only shows it (the chip on a **Toast**, from `OmnyForever_DustBuster.VerdictFor`), it never works one out itself.
+_Avoid_: Recommendation, rating

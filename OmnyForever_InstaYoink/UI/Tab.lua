@@ -1,8 +1,8 @@
 -- InstaYoink: its Module Tab in the Omny Forever Hub. Fast Loot (Yoink at
 -- all) with what the auto-loot setting and its modifier do, the BoP setting
--- (Off / In a group / Always), the Feed (on, money, minimum quality, Unlock,
--- Reset position, Test), and the status: the auto-loot setting, Auctionator
--- and DustBuster.
+-- (Off / In a group / Always), the Feed (on, money, minimum quality, the
+-- prices on a Toast, the Verdict chip, Unlock, Reset position, Test), and the
+-- status: the auto-loot setting, Auctionator and DustBuster.
 local _, ns = ...
 
 local Style = ns.Style
@@ -26,7 +26,14 @@ local QUALITY_CHOICES = {
   { q = 2, label = "Uncommon", width = 76 }, { q = 3, label = "Rare", width = 50 }, { q = 4, label = "Epic", width = 50 },
 }
 
-local page, fastLoot, fastHint, bopButtons, autoLine, auctionatorLine, dustLine
+local PRICE_CHOICES = {
+  { mode = "vendor", label = "Vendor", width = 60, note = "The vendor price of the stack (V)." },
+  { mode = "ah", label = "AH", width = 44, note = "Auctionator's price of the stack (AH), for items that can be sold there." },
+  { mode = "both", label = "Both", width = 54, note = "The vendor and the auction price of the stack." },
+}
+local RIGHT_X = PAD + 4 + 440 -- the Feed's right column: prices and the chip
+
+local page, priceButtons, chipSwitch, fastLoot, fastHint, bopButtons, autoLine, auctionatorLine, dustLine
 local feedSwitch, moneySwitch, qualityButtons, unlockButton
 
 local function tooltip(owner, line, note)
@@ -77,6 +84,13 @@ function Tab.Refresh()
       b.label:SetTextColor(color[1], color[2], color[3])
       b.mark:SetShown(on)
     end
+    for _, b in ipairs(priceButtons) do
+      local on = settings:Prices() == b.mode
+      local color = on and C.accent or C.dim
+      b.label:SetTextColor(color[1], color[2], color[3])
+      b.mark:SetShown(on)
+    end
+    chipSwitch:SetOn(settings:Chip())
   end
   unlockButton.label:SetText(ns.App.Unlocked() and "Lock" or "Unlock")
   fastHint:SetText("Hold " .. modifier .. " while looting to flip it: the game's auto-loot setting and its key decide, "
@@ -122,8 +136,8 @@ function Tab.Build(p)
   heading("FEED", 250)
   feedSwitch = Style.Switch(page, "Feed", function(on) ns.App.SetFeed(on) end)
   feedSwitch:SetPoint("TOPLEFT", PAD + 4, -268)
-  tooltip(feedSwitch, "Feed", "Shows each item you loot as a Toast at the bottom right, with the vendor price of the "
-    .. "stack. The same item again counts up on its Toast. A BoP item left in the loot window gets a hint.")
+  tooltip(feedSwitch, "Feed", "Shows each item you loot as a Toast at the bottom right, with the vendor and auction "
+    .. "price of the stack and DustBuster's Verdict. The same item again counts up on its Toast. A BoP item left in the loot window gets a hint.")
   moneySwitch = Style.Switch(page, "Show money", function(on) ns.App.SetShowMoney(on) end)
   moneySwitch:SetPoint("TOPLEFT", PAD + 4 + 220, -268)
   tooltip(moneySwitch, "Show money", "Looted money (also your share in a group) as a Toast in the Feed.")
@@ -144,6 +158,28 @@ function Tab.Build(p)
     qualityButtons[#qualityButtons + 1] = b
     x = x + choice.width + 4
   end
+  local pricesLabel = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  pricesLabel:SetPoint("TOPLEFT", RIGHT_X, -298)
+  pricesLabel:SetText("Prices")
+  priceButtons = {}
+  x = RIGHT_X + 44
+  for _, choice in ipairs(PRICE_CHOICES) do
+    local b = Style.Button(page, choice.label, choice.width, 20, function() ns.App.SetPrices(choice.mode) end)
+    b:SetPoint("TOPLEFT", x, -294)
+    b.mode = choice.mode
+    b.mark = Style.Rect(b, C.accent, "OVERLAY")
+    b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+    b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.mark:SetHeight(2)
+    tooltip(b, "Prices: " .. choice.label, choice.note .. " A price not known is a dash.")
+    priceButtons[#priceButtons + 1] = b
+    x = x + choice.width + 4
+  end
+  chipSwitch = Style.Switch(page, "Verdict chip", function(on) ns.App.SetChip(on) end)
+  chipSwitch:SetPoint("TOPLEFT", RIGHT_X, -324)
+  tooltip(chipSwitch, "Verdict chip", "DustBuster's Verdict on the right of a Toast: AH (auction house), VND (vendor) "
+    .. "or DE (disenchant). Only with DustBuster, and only for items it gives a Verdict (green, blue and epic armor "
+    .. "and weapons).")
   unlockButton = Style.Button(page, "Unlock", 70, 20, function() ns.App.SetUnlocked(not ns.App.Unlocked()) end)
   unlockButton:SetPoint("TOPLEFT", PAD + 4, -324)
   tooltip(unlockButton, "Unlock / Lock", "Unlock to drag the Feed where you want it; Lock when it is in place.")
@@ -161,8 +197,6 @@ function Tab.Build(p)
   autoLine = line(402, C.text)
   auctionatorLine = line(424)
   dustLine = line(442)
-  local later = line(466, C.faint, "GameFontDisableSmall")
-  later:SetText("Coming next: the auction price and DustBuster's Verdict on each Toast.")
 
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
 end

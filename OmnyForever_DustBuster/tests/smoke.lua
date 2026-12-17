@@ -245,6 +245,13 @@ check(boe[1] and boe[1]:find("DustBuster: ", 1, true) and has(boe, "no enchanter
   "no enchanting: an unbound Mantle gets a Verdict, no enchanter known")
 local link = hover({ id = 9881 })
 check(link[1] ~= nil, "no enchanting: a Mantle link (bind type when equipped) gets a Verdict")
+local VerdictFor = OmnyForever_DustBuster and OmnyForever_DustBuster.VerdictFor
+check(type(VerdictFor) == "function", "DustBuster's public VerdictFor is on its global OmnyForever_DustBuster")
+check(VerdictFor(ITEMS[12927][2], 1) == "vendor", "VerdictFor: no enchanting, a BoP blue (bound by its bind type) -> vendor")
+check(VerdictFor(ITEMS[2589][2], 20) == nil and VerdictFor("|cff1eff00|Hitem:4242::::::::|h[Not Loaded]|h|r") == nil,
+  "VerdictFor: Linen Cloth (not disenchantable) and an item not loaded yet -> nil")
+check(VerdictFor(nil) == nil and VerdictFor("no link") == nil and VerdictFor(SECRET) == nil and VerdictFor(777) == nil,
+  "VerdictFor: no link, a secret one, an item with secret info -> nil, no error")
 
 -- /dust
 chat = {}
@@ -259,6 +266,10 @@ fireEvent("SKILL_LINES_CHANGED")
 SlashCmdList.DUSTBUSTER(ITEMS[9881][2])
 check(chatHas("item 9881: class 4, quality 2, item level 41") and chatHas("DustBuster: Disenchant  +10s 60c"),
   "/dust <item link>: the item and its Verdict")
+check(VerdictFor(ITEMS[9881][2], 1) == "DE" and VerdictFor(9881) == "DE", "VerdictFor: an Enchanter's Mantle -> DE (link or ID)")
+PRICES[9881] = 200000
+check(VerdictFor(ITEMS[9881][2], 3) == "AH", "VerdictFor: an unbound Mantle worth 20g at the auction house -> AH")
+PRICES[9881] = nil
 chat = {}
 SlashCmdList.DUSTBUSTER("nonsense")
 check(chatHas("/dust debug"), "/dust with an unknown word prints the help")
@@ -274,6 +285,7 @@ check(has(unknown, "no prices (Auctionator missing)"), "without Auctionator: say
 chat = {}
 SlashCmdList.DUSTBUSTER("debug")
 check(chatHas("Auctionator.API.v1 = MISSING"), "/dust debug: Auctionator missing")
+check(OmnyForever_DustBuster.VerdictFor(ITEMS[9881][2], 1) == nil, "VerdictFor without Auctionator: Unknown is no Verdict -> nil")
 
 -- An Auctionator that errors.
 _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function() error("boom") end } } }

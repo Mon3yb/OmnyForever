@@ -103,3 +103,9 @@ H.test("other messages, no message or no known texts do not", function()
   H.eq(Rules.BagFull(nil, BAG_TEXTS), false)
   H.eq(Rules.BagFull("Inventory is full.", {}), false)
 end)
+
+H.test("an item can be sold at the auction house unless it is BoP or a quest item; an unknown bind type can", function()
+  local R = ns.Rules
+  H.eq({ R.CanSell(0), R.CanSell(2), R.CanSell(3), R.CanSell(1), R.CanSell(4), R.CanSell(nil) },
+    { true, true, true, false, false, true })
+end)

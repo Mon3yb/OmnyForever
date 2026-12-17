@@ -16,6 +16,14 @@ end
 -- looted like every quest item).
 Rules.BIND_ON_PICKUP, Rules.BIND_QUEST = 1, 4
 
+-- Whether an item of bind type `bind` can be sold at the auction house as
+-- looted (a Toast's auction price, after GoldDigger's ItemValue.CanTrade):
+-- not BoP, not a quest item. An unknown bind type can: only items that were
+-- on the auction house have a price there at all.
+function Rules.CanSell(bind)
+  return bind ~= Rules.BIND_ON_PICKUP and bind ~= Rules.BIND_QUEST
+end
+
 -- Whether BoP items are Left Behind now, by the BoP setting ("off",
 -- "group": in a party or raid, "always").
 local function bopApplies(ctx)

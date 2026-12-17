@@ -117,6 +117,30 @@ function App.TooltipLines(id, bound)
   return nil, why
 end
 
+-- The Verdict of an item (link or ID) for the player's character, as other
+-- Modules get it: "AH", "vendor" or "DE" (Verdict.Public); nil when it gets
+-- none (not disenchantable, not loaded yet, Unknown). Its bound state is its
+-- bind type (an item just looted: BoP is bound). The same for any count.
+function App.VerdictFor(item)
+  if Game.IsSecret(item) then return nil end
+  local id = type(item) == "number" and item or (type(item) == "string" and tonumber(item:match("item:(%d+)"))) or nil
+  if not id then return nil end
+  local a = App.Appraise(id, nil)
+  return a and ns.Verdict.Public(a.result.verdict) or nil
+end
+
+-- DustBuster's public face for other Modules (InstaYoink's Verdict chip).
+-- Side-effect free (it may make the client load the item) and never errors.
+OmnyForever_DustBuster = {
+  -- VerdictFor(link, count): "AH", "vendor", "DE" or nil (App.VerdictFor);
+  -- `count` does not change the Verdict.
+  VerdictFor = function(link, count)
+    local ok, verdict = pcall(App.VerdictFor, link, count)
+    if ok then return verdict end
+    return nil
+  end,
+}
+
 -- Disenchants ---------------------------------------------------------------------------
 
 local watch = ns.Watch.New()

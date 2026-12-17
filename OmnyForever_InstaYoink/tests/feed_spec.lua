@@ -130,6 +130,26 @@ H.test("a vendor price the client did not know yet is filled in when it arrives"
   H.eq(feed:Price(4306, nil), false, "still not known: nothing changes")
 end)
 
+H.test("an item Toast carries its auction price and DustBuster's Verdict", function()
+  local feed = Feed.New()
+  local t = feed:Item({ link = SILK, id = 4306, quality = 1, count = 2, vendor = 150, ah = 900, verdict = "AH" })
+  H.eq({ t.ah, t.verdict }, { 900, "AH" })
+end)
+
+H.test("an auction price or a Verdict that arrives later (or changes) is set on the item's Toasts", function()
+  local feed = Feed.New()
+  local silk = feed:Item({ link = SILK, id = 4306, quality = 1, count = 2 })
+  local lin = feed:Item(linen())
+  H.eq(feed:Appraised(4306, { ah = 900, verdict = "vendor" }), true)
+  H.eq({ silk.ah, silk.verdict, lin.ah, lin.verdict }, { 900, "vendor" })
+  H.eq(feed:Appraised(4306, { ah = 900, verdict = "vendor" }), false, "the same again: nothing changed")
+  H.eq(feed:Appraised(4306, { ah = 1200 }), true, "a new scan; DustBuster gone: no Verdict")
+  H.eq({ silk.ah, silk.verdict }, { 1200 })
+  feed:Hint({ slot = 1, link = SILK, id = 4306, quality = 1 })
+  feed:Appraised(4306, { ah = 5 })
+  H.eq(feed:Toasts()[1].ah, nil, "a BoP hint gets no prices")
+end)
+
 H.test("the minimum quality: an item below it is not shown; one of unknown quality is", function()
   H.eq({ Feed.Shows(0, 0), Feed.Shows(1, 2), Feed.Shows(2, 2), Feed.Shows(4, 2), Feed.Shows(nil, 3) },
     { true, false, true, true, true })

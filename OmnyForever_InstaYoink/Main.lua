@@ -1,6 +1,7 @@
 -- InstaYoink: wiring. InstaYoinkDB, the Yoink of each loot window (from
--- LOOT_READY to LOOT_CLOSED), the Feed (chat messages in, Toasts out; a BoP
--- hint for a BoP Left Behind), /yoink.
+-- LOOT_READY to LOOT_CLOSED), the Feed (chat messages in, Toasts out with
+-- their vendor and auction price and DustBuster's Verdict; a BoP hint for a
+-- BoP Left Behind), /yoink.
 --
 -- A Yoink: the loot window is hidden, every slot that is not Left Behind is
 -- looted, last to first, and the window is read again every RECHECK seconds
@@ -18,7 +19,7 @@ OmnyForever.RegisterModule({
   key = "InstaYoink", name = "InstaYoink", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 
-local Game, Rules, Pass, LootWindow = ns.Game, ns.Rules, ns.Pass, ns.LootWindow
+local Game, Rules, Pass, LootWindow, Auction, Dust = ns.Game, ns.Rules, ns.Pass, ns.LootWindow, ns.Auction, ns.Dust
 local feed = ns.Feed.New()
 local SAMPLE_HINT_LIFE = 10 -- seconds the /yoink test hint shows
 
@@ -57,14 +58,59 @@ local function itemID(link)
   return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end
 
+-- What item Toast t is worth at the auction house and DustBuster's Verdict,
+-- as they are now: { ah (Auctionator's price for one, only for an item that
+-- can be sold there), verdict }. Both read from the other AddOns at the time
+-- of asking: they may be missing or load later.
+local function appraise(t)
+  local ah = Rules.CanSell(Game.BindType(t.link)) and Auction.Price(t.id) or nil
+  return { ah = ah, verdict = Dust.Verdict(t.link or t.id, t.count) }
+end
+
+-- Every item Toast asks again (a scan, an item loaded); whether any changed.
+local function reappraise(id)
+  local changed, done = false, {}
+  for _, t in ipairs(feed:Toasts()) do
+    if t.kind == "item" and t.id and not done[t.id] and (id == nil or t.id == id) then
+      done[t.id] = true
+      if feed:Appraised(t.id, appraise(t)) then changed = true end
+    end
+  end
+  return changed
+end
+
+-- An error of the Feed's (never the loot window's): kept for /yoink debug,
+-- said in chat once.
+local feedWarned
+local function feedFailed(err)
+  App.feedError = tostring(err)
+  if not feedWarned then
+    feedWarned = true
+    App.Print("the Feed stumbled (/yoink debug): " .. App.feedError)
+  end
+end
+
+-- Auctionator's scans: the Toasts' auction prices and Verdicts anew. Hooked
+-- at login or, when Auctionator was not there yet, at the next Toast.
+local scansHooked
+local function hookScans()
+  if scansHooked then return end
+  scansHooked = Auction.OnUpdate(function()
+    local ok, err = pcall(function() if reappraise() then ns.FeedUI.Render() end end)
+    if not ok then feedFailed(err) end
+  end)
+end
+
 -- A Toast for a looted item { link, id, count } (or a sample: shown whatever
 -- the settings say).
 local function toastItem(item, sample)
   local quality, vendor = Game.ItemInfo(item.link or item.id)
   quality = quality or ns.Feed.LinkQuality(item.link)
   if not sample and not ns.Feed.Shows(quality, App.settings:MinQuality()) then return end
-  feed:Item({ link = item.link, id = item.id or itemID(item.link), quality = quality, count = item.count,
+  local t = feed:Item({ link = item.link, id = item.id or itemID(item.link), quality = quality, count = item.count,
     vendor = vendor })
+  hookScans()
+  if t.id then feed:Appraised(t.id, appraise(t)) end
   ns.FeedUI.Render()
 end
 
@@ -102,16 +148,21 @@ local function chatMoney(message)
   end
 end
 
--- The client now knows item `id`: a Toast waiting for its vendor price gets it.
+-- The client now knows item `id`: a Toast waiting for its vendor price gets
+-- it, and its auction price and Verdict are asked again (DustBuster needs
+-- the item loaded; it may also have loaded since).
 local function itemInfo(id)
   if type(id) ~= "number" or Game.IsSecret(id) then return end
+  local changed = false
   for _, t in ipairs(feed:Toasts()) do
     if t.id == id and t.kind == "item" and t.vendor == nil then
       local _, vendor = Game.ItemInfo(t.link or id)
-      if feed:Price(id, vendor) then ns.FeedUI.Render() end
-      return
+      changed = feed:Price(id, vendor)
+      break
     end
   end
+  if reappraise(id) then changed = true end
+  if changed then ns.FeedUI.Render() end
 end
 
 local function slotTaken(slot)
@@ -131,6 +182,19 @@ end
 
 function App.SetShowMoney(on)
   if App.settings then App.settings:SetShowMoney(on) end
+  ns.Tab.Refresh()
+end
+
+-- The prices a Toast shows ("vendor", "ah", "both") and the Verdict chip.
+function App.SetPrices(mode)
+  if App.settings then App.settings:SetPrices(mode) end
+  ns.FeedUI.Render()
+  ns.Tab.Refresh()
+end
+
+function App.SetChip(on)
+  if App.settings then App.settings:SetChip(on) end
+  ns.FeedUI.Render()
   ns.Tab.Refresh()
 end
 
@@ -276,17 +340,10 @@ local FEED_EVENTS = {
   CHAT_MSG_LOOT = chatLoot, CHAT_MSG_MONEY = chatMoney, LOOT_SLOT_CLEARED = slotTaken,
   GET_ITEM_INFO_RECEIVED = itemInfo,
 }
-local feedWarned
 frame:SetScript("OnEvent", function(_, event, ...)
   if FEED_EVENTS[event] then
     local ok, err = pcall(FEED_EVENTS[event], ...)
-    if not ok then
-      App.feedError = tostring(err)
-      if not feedWarned then
-        feedWarned = true
-        App.Print("the Feed stumbled (/yoink debug): " .. App.feedError)
-      end
-    end
+    if not ok then feedFailed(err) end
     return
   end
   local ok, err = pcall(function(...)
@@ -294,6 +351,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       if type(InstaYoinkDB) ~= "table" then InstaYoinkDB = {} end
       App.settings = ns.Settings.Open(InstaYoinkDB)
       ns.FeedUI.Create(feed)
+      hookScans()
     elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
       opened(event, ...)
     elseif event == "LOOT_CLOSED" then
@@ -329,11 +387,15 @@ local function debugDump()
       .. tostring(settings:ShowMoney()) .. ", Toasts = " .. #feed:Toasts() .. ", unlocked = " .. tostring(App.Unlocked())
       .. ", place = " .. (p and string.format("%s %s %.0f %.0f", p.point, p.relPoint, p.x, p.y) or "default")
       .. (App.feedError and (", error: " .. App.feedError) or ""))
+    print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()))
   end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
     .. " (master loot " .. tostring(Game.MasterLoot()) .. "), threshold = " .. Game.Text(Game.LootThreshold()))
   print("  " .. ns.Text.Detected("Auctionator", Game.Loaded("Auctionator")) .. ", "
     .. ns.Text.Detected("DustBuster", Game.Loaded("OmnyForever_DustBuster")))
+  print("  Auctionator.API.v1 = " .. (Auction.Available() and "present" or "missing") .. " (scans heard: "
+    .. tostring(scansHooked == true) .. "), OmnyForever_DustBuster.VerdictFor = "
+    .. (Dust.Available() and "present" or "missing"))
   print("  LootFrame = " .. (type(_G.LootFrame) == "table" and "there" or "missing")
     .. ", hidden by InstaYoink = " .. tostring(LootWindow.Hidden()))
   local missing = {}

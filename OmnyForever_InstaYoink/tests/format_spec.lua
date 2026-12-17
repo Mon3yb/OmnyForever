@@ -22,7 +22,18 @@ H.test("an item's name out of its link", function()
     { "Linen Cloth", "Plain", "?" })
 end)
 
-H.test("the price line of an item Toast: its vendor price (the auction price joins it in slice 3)", function()
-  H.eq(Format.Prices({ kind = "item", vendor = 13, count = 3 }), "V 39c")
-  H.eq(Format.Prices({ kind = "item", count = 1 }), "V \226\128\147")
+H.test("a Toast's auction price is the price of the stack; none known (or no Auctionator) is a dash", function()
+  H.eq({ Format.AH(1250, 4), Format.AH(nil, 2), Format.AH(0, 1) }, { "AH 50s", "AH \226\128\147", "AH \226\128\147" })
+end)
+
+H.test("the price line of an item Toast: vendor and auction price by the price setting, both by default", function()
+  local t = { kind = "item", vendor = 13, ah = 1250, count = 3 }
+  H.eq({ Format.Prices(t), Format.Prices(t, "both"), Format.Prices(t, "vendor"), Format.Prices(t, "ah") },
+    { "V 39c  AH 37s 50c", "V 39c  AH 37s 50c", "V 39c", "AH 37s 50c" })
+  H.eq(Format.Prices({ kind = "item", count = 1 }), "V \226\128\147  AH \226\128\147")
+end)
+
+H.test("the Verdict chip: AH, VND or DE for DustBuster's Verdict, nothing without one", function()
+  H.eq({ Format.Chip("AH"), Format.Chip("vendor"), Format.Chip("DE"), Format.Chip(nil), Format.Chip("unknown") },
+    { "AH", "VND", "DE" })
 end)

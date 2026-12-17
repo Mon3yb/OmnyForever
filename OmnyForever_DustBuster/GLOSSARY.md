@@ -40,7 +40,7 @@ What selling the item itself at the auction house earns: its own auction house p
 _Avoid_: AH price, market value
 
 **Verdict**:
-Which of disenchanting, the vendor and the auction house earns the most for one item: **Disenchant**, **Vendor** or **Auction**; **Unknown** when a price that matters is missing.
+Which of disenchanting, the vendor and the auction house earns the most for one item: **Disenchant**, **Vendor** or **Auction**; **Unknown** when a price that matters is missing. Other Modules get it from `OmnyForever_DustBuster.VerdictFor(link, count)` as "DE", "vendor" or "AH" (Unknown and no Verdict: nil).
 _Avoid_: Recommendation, decision, advice
 
 **Badge**:

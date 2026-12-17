@@ -82,6 +82,7 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
   - A Material outside the Default Table's Yield for its Bucket marks the Bucket "table may be wrong" (naming the Material) and is said in chat when that Disenchant happens.
 - **Module Tab**: the Gain (Session / Today / Total, with counts), the newest Disenchants, the Enchanters, the settings, and the Buckets with Own Rates (n, used or not, "table may be wrong").
 - **Minimap Button tooltip**: "Today +1g 20s (14 disenchants)".
+- **Public for other Modules** (0.7.0, for InstaYoink's Verdict chip): the global `OmnyForever_DustBuster = { VerdictFor = function(link, count) }` returns `"AH"`, `"vendor"` or `"DE"` (`Verdict.Public`), nil for no Verdict (not disenchantable, item not loaded yet, Unknown). It appraises the item (link or ID) for the player's character the way the tooltip does, bound by its bind type (a BoP item just looted is bound: its existing rules apply); `count` does not change the Verdict. Side-effect free (it may make the client load the item) and guarded (never errors).
 - **Not in v1**:
   - No automatic disenchanting or selling, no "disenchant next" button.
   - No bank Badges.

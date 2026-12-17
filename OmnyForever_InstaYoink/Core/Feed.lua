@@ -82,7 +82,8 @@ local function finish(t)
 end
 
 -- A looted item: { link, id, quality, count, vendor (what a vendor pays for
--- one, nil when not known) }. Merges into its Toast while that shows; a
+-- one, nil when not known), ah (its auction price for one, nil: none),
+-- verdict (DustBuster's: "AH", "vendor", "DE"; nil: none) }. Merges into its Toast while that shows; a
 -- BoP hint of the same item (the oldest) fades: it was taken. Returns the Toast.
 function Methods:Item(item)
   local key = keyOf(item.link, item.id)
@@ -94,7 +95,7 @@ function Methods:Item(item)
     return t
   end
   t = { kind = "item", key = key, link = item.link, id = item.id, quality = item.quality, count = item.count or 1,
-    vendor = item.vendor, age = 0, flash = 0, life = Feed.LIFE }
+    vendor = item.vendor, ah = item.ah, verdict = item.verdict, age = 0, flash = 0, life = Feed.LIFE }
   return add(self, t)
 end
 
@@ -154,6 +155,19 @@ function Methods:Price(id, vendor)
   local changed = false
   for _, t in ipairs(self.toasts) do
     if t.kind == "item" and t.id == id and t.vendor == nil then t.vendor, changed = vendor, true end
+  end
+  return changed
+end
+
+-- Item `id`'s auction price and Verdict as they are now ({ ah, verdict },
+-- each nil for none): its item Toasts get them, also when they change (a
+-- new scan) or go. Whether any changed.
+function Methods:Appraised(id, values)
+  local changed = false
+  for _, t in ipairs(self.toasts) do
+    if t.kind == "item" and t.id == id and (t.ah ~= values.ah or t.verdict ~= values.verdict) then
+      t.ah, t.verdict, changed = values.ah, values.verdict, true
+    end
   end
   return changed
 end

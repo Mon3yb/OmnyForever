@@ -1,6 +1,7 @@
 -- InstaYoink: its settings in InstaYoinkDB, per account (pure). Fast Loot
 -- (Yoink at all), the BoP setting and the Feed's (on, minimum quality, money,
--- its place on screen); a missing or broken value is its default.
+-- the prices on a Toast, the Verdict chip, its place on screen); a missing or
+-- broken value is its default.
 local _, ns = ...
 
 local Settings = {}
@@ -9,7 +10,9 @@ ns.Settings = Settings
 Settings.VERSION = 1
 -- The BoP setting: when BoP items are Left Behind (Rules.LeftBehind).
 Settings.BOP_MODES = { "off", "group", "always" }
-local DEFAULTS = { fastLoot = true, bop = "group", feed = true, minQuality = 0, money = true }
+-- The price setting: which prices a Toast shows (Format.Prices).
+Settings.PRICE_MODES = { "vendor", "ah", "both" }
+local DEFAULTS = { fastLoot = true, bop = "group", feed = true, minQuality = 0, money = true, prices = "both", chip = true }
 -- The Feed's minimum quality: poor (grey, everything) ... epic.
 Settings.MIN_QUALITY, Settings.MAX_QUALITY = 0, 4
 
@@ -22,10 +25,12 @@ local function validPosition(p)
     and type(p.x) == "number" and type(p.y) == "number"
 end
 
-local function validBoP(v)
-  for _, mode in ipairs(Settings.BOP_MODES) do if v == mode then return true end end
+local function oneOf(v, list)
+  for _, mode in ipairs(list) do if v == mode then return true end end
   return false
 end
+local function validBoP(v) return oneOf(v, Settings.BOP_MODES) end
+local function validPrices(v) return oneOf(v, Settings.PRICE_MODES) end
 
 local Methods = {}
 Methods.__index = Methods
@@ -37,6 +42,8 @@ function Settings.Open(db)
   if type(db.feed) ~= "boolean" then db.feed = DEFAULTS.feed end
   if not validQuality(db.minQuality) then db.minQuality = DEFAULTS.minQuality end
   if type(db.money) ~= "boolean" then db.money = DEFAULTS.money end
+  if not validPrices(db.prices) then db.prices = DEFAULTS.prices end
+  if type(db.chip) ~= "boolean" then db.chip = DEFAULTS.chip end
   if db.position ~= nil and not validPosition(db.position) then db.position = nil end
   db.version = Settings.VERSION
   return setmetatable({ db = db }, Methods)
@@ -67,6 +74,19 @@ function Methods:SetMinQuality(q)
   self.db.minQuality = q
   return true
 end
+
+-- Which prices a Toast shows: "vendor", "ah" or "both"; false (and nothing
+-- changes) for an unknown value.
+function Methods:Prices() return self.db.prices end
+function Methods:SetPrices(mode)
+  if not validPrices(mode) then return false end
+  self.db.prices = mode
+  return true
+end
+
+-- Whether a Toast shows DustBuster's Verdict chip (when DustBuster gives one).
+function Methods:Chip() return self.db.chip end
+function Methods:SetChip(on) self.db.chip = on == true end
 
 -- Where the Feed was dragged to: { point, relPoint, x, y } on UIParent; nil
 -- for its default place.

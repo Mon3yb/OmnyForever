@@ -1,6 +1,6 @@
 # InstaYoink – loot fast, leave BoP behind, see what it is worth
 
-Status: ready-for-agent
+Status: ready-for-human (in-game test)
 
 Terms: InstaYoink GLOSSARY (Yoink, Left Behind, Feed, Toast, Merge; to be written in slice 1) and the Omny Forever GLOSSARY (Module, Core, Hub, Module Tab). Asked 2026-12-17; designs with Fable; decision page `.scratch/yoink/entscheidungen.html`. SpeedyAutoLoot / FasterLoot looked at for ideas only (no code taken).
 
@@ -37,7 +37,7 @@ A new Omny Forever Module, **InstaYoink**. A **Yoink** empties a loot window the
   - Full bags (`UI_ERROR_MESSAGE` inventory full) and slots still there after the re-check.
 - **Loot window**: hidden while Yoinking (fixed behaviour, no switch); shown as soon as anything is Left Behind. Only the default loot frame is supported (no XLoot/ElvUI handling).
 - **Feed source**: `CHAT_MSG_LOOT` self loot (`LOOT_ITEM_SELF`, `_MULTIPLE`, includes roll wins) and `CHAT_MSG_MONEY` (own and split share). Not shown: pushed items (purchases, quest rewards), created items. Patterns built from GlobalStrings, after GoldDigger's `Adapter/Game.lua` (copied, Modules stay independent).
-- **Toast** (variant A, "Toast-Stapel"): 1px border, 2px quality-colour edge, 20px icon, name in quality colour, count dim; second line: `V` vendor price × count, `AH` Auctionator price × count, missing price `–` (filled in on `GET_ITEM_INFO_RECEIVED`); Verdict chip right (`▲AH` / `VND` / `DE`), only when DustBuster is loaded. Money Toast: one line in coin colours.
+- **Toast** (variant A, "Toast-Stapel"): 1px border, 2px quality-colour edge, 20px icon, name in quality colour, count dim; second line: `V` vendor price × count, `AH` Auctionator price × count, missing price `–` (filled in on `GET_ITEM_INFO_RECEIVED`); Verdict chip right (`AH` / `VND` / `DE`; plain `AH`, as the game's default font has no `▲`), only when DustBuster is loaded and gives a Verdict. Tab: Prices Vendor / AH / Both (default Both), Verdict chip switch (default on). Money Toast: one line in coin colours.
 - **Merge**: same item while its Toast is visible → count up, timer restarts, short accent flash. Money merges the same way. BoP hint Toast (`BoP still here: [item]`, dashed accent border) never merges, no fade, gone on `LOOT_CLOSED` or when the item is taken.
 - **Feed defaults**: on; from grey quality; 6 s life + 0.5 s fade; hover pauses and shows the item tooltip; max 6 Toasts, newest on top; anchored bottom right above the bags; Unlock to drag, Reset position. No minimum value, no life/scale setting (later).
 - **Verdict**: DustBuster gets a small public function (e.g. `OmnyForever_DustBuster.VerdictFor(link, count)`), its own version bump and test. InstaYoink never computes a Verdict itself.
