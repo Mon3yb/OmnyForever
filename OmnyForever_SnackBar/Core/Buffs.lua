@@ -167,7 +167,7 @@ end
 -- Estimate; for food the later, longer Buff wins while both run).
 function Tracker:Read(snacks, auras, now, learnedOf)
   local timers, matched, seen, eating, eatingSince, spellOf, nameOf, longNames = {}, {}, {}, {}, {}, {}, {}, {}
-  local eatingEnds = {}
+  local eatingEnds, knownBy = {}, {}
   for _, snack in ipairs(snacks) do spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name end
   for _, aura in ipairs(auras) do
     if aura.name and long(aura) then longNames[aura.name] = true end
@@ -182,7 +182,7 @@ function Tracker:Read(snacks, auras, now, learnedOf)
       if kind then
         -- Another food's Learned Buff may be this food's too (foods of one
         -- stat share their Well Fed): only the item's own spell blocks learning.
-        if kind ~= "learned" then matched[aura] = true end
+        if kind ~= "learned" then matched[aura] = true else knownBy[aura] = snack.itemID end
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
         if kind == "own" and not long(aura) then
           local since = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)
@@ -243,7 +243,9 @@ function Tracker:Read(snacks, auras, now, learnedOf)
         for id in pairs(eatingOrJust) do if self.uses[id] then eatingNow = eatingNow + 1 end end
         why = #list > 0 and ("learned by " .. #list) or (pending == 0 and "nothing used in 45 s")
           or (string.format("%d used, %d eating: %s", pending, eatingNow, eatingNow == 0 and "none eating long enough" or "can't tell which"))
-        if #list == 0 and pending > 0 then
+        if #list == 0 and knownBy[aura] then
+          why = "already known by item " .. knownBy[aura]
+        elseif #list == 0 and pending > 0 then
           local ids = {}
           for id, t in pairs(self.uses) do ids[#ids + 1] = id .. "@" .. math.floor(now - t + 0.5) .. "s" .. (eatingOrJust[id] and "*" or "") end
           table.sort(ids)
