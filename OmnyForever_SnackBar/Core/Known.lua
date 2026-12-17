@@ -15,6 +15,12 @@ ns.Known = Known
 
 -- [itemID] = { spells = { [spellID] = "Buff name" }, duration = full seconds }
 Known.BUFFS = {
+  -- Low-level food, seen in game on Forever (Dec 2026, /snack debug)
+  [2681] = { spells = { [1248422] = "Well Fed" } }, -- Roasted Boar Meat (+1 Strength)
+  [2682] = { spells = { [1248421] = "Well Fed" } }, -- Cooked Crab Claw (+1 Intellect)
+  [1082] = { spells = { [1248421] = "Well Fed" } }, -- Redridge Goulash (+3 Intellect)
+  [5525] = { spells = { [1248406] = "Well Fed" } }, -- Boiled Clams (+1 Stamina)
+  [5095] = { spells = { [1249520] = "Well Fed" } }, -- Rainbow Fin Albacore (+1 Spell Damage)
   -- Agility
   [12212] = { spells = { [1248420] = "Well Fed" } }, -- Jungle Stew (+15 Agility)
   [18045] = { spells = { [1248420] = "Well Fed" } }, -- Tender Wolf Steak (+15 Agility)
