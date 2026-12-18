@@ -235,6 +235,31 @@ function Game.NameOf(guid)
   end
 end
 
+-- The name of the target when it is a dead NPC whose GUID the client hides
+-- (inside an instance: target GUIDs are secret, the loot window's are not),
+-- so NameOf cannot match it to a corpse; nil else. Second result, for /gd
+-- debug: what the target gave ("named", "GUID readable", "alive", ...).
+function Game.HiddenDeadTarget()
+  for _, fn in ipairs({ "UnitGUID", "UnitName", "UnitIsDead" }) do
+    if type(_G[fn]) ~= "function" then return nil, "no " .. fn end
+  end
+  local ok, guid = pcall(UnitGUID, "target")
+  if not ok then return nil, "no target" end
+  if not Game.IsSecret(guid) then return nil, guid == nil and "no target" or "GUID readable" end
+  local okDead, dead = pcall(UnitIsDead, "target")
+  if not okDead or Game.IsSecret(dead) then return nil, "death secret" end
+  if dead ~= true and dead ~= 1 then return nil, "alive" end
+  if type(UnitIsPlayer) == "function" then
+    local okPlayer, player = pcall(UnitIsPlayer, "target")
+    if okPlayer and not Game.IsSecret(player) and (player == true or player == 1) then return nil, "a player" end
+  end
+  local okName, name = pcall(UnitName, "target")
+  if okName and Game.IsSecret(name) then return nil, "name secret" end
+  name = okName and text(name)
+  if not name then return nil, "no name" end
+  return name, "named"
+end
+
 -- The slots of the open loot window for Core/Source.lua: { { item (item ID)
 -- or money (true), from = { { guid, quantity }, ... } } }, and whether it is
 -- fishing loot. Empty when the client cannot say; a secret value leaves its

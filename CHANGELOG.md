@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GoldDigger 0.14.1**: Loot from reads better in dungeons. Inside an instance the game hides who you target, so the list showed "NPC 7267" instead of a name. Now a corpse you loot alone while its dead body is your target gives its name (once per NPC, a name GoldDigger already knows stays), and an NPC still without a name shows its most valuable item behind its ID ("NPC 7267 · Embrace of the Lycan"). The Each column is wide enough for gold, silver and copper, the kind (Kill, Skinned, ...) is plain coloured text and only shown when the list has more than one kind, and a tiny share reads "<1%" instead of "0%". `/gd debug` says what the dead target gave the last loot window. Not tested in game yet.
+
 ## v0.9.0-beta8
 
 BetaCarrot gets a Baseline: what you wear when no Situation decides a slot, kept for good and shown in its tab, and a loading screen no longer makes it lose your trinket (Scholomance -> Stratholme). SnackBar knows Forever's food out of the box and keeps counting where the game hides your buffs. Little tested in game: please report what looks wrong.

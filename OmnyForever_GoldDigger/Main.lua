@@ -358,8 +358,43 @@ end
 -- (Source.Memory: each counts as looted once; a corpse emptied before is
 -- gathered: skinned, mined, ...).
 local pending, windowOpen, memory = {}, false, ns.Source.Memory()
-local lastWindow -- for /gd debug: { slots, fishing, sources }
+local lastWindow -- for /gd debug: { slots, fishing, sources, target }
+local lastWindowTarget -- for /gd debug: what a dead target gave the last window (Game.HiddenDeadTarget)
 local lastCast -- for /gd debug: the player's last own cast { spellID, at }
+
+-- The one GUID all slots of a loot window come from; nil when there are
+-- more, or a hidden one.
+local function onlyGUID(raw)
+  local only
+  for _, slot in ipairs(raw) do
+    for _, f in ipairs(slot.from) do
+      if f.hidden or (only and only ~= f.guid) then return nil end
+      only = f.guid
+    end
+  end
+  return only
+end
+
+-- The name of the NPC `src` (opened from `guid`, the window's only GUID or
+-- not): the target or the unit under the mouse when its GUID is `guid`
+-- (the book learns it); else, inside an instance, a dead target for the
+-- window's only corpse, when the book has no name for it yet (the target
+-- may be another corpse: a name the book has is the better one).
+local function nameSource(src, guid, only)
+  local name = ns.Game.NameOf(guid)
+  local npc = src.kind == "mob" or src.kind == "gather"
+  if name then
+    if npc then learnName(src.id, name) end
+    return name
+  end
+  if not npc or guid ~= only then return nil end
+  local guess, why = ns.Game.HiddenDeadTarget()
+  lastWindowTarget = why
+  local book = names()
+  if not guess or not book or book[src.id] ~= nil then return nil end
+  learnName(src.id, guess)
+  return guess
+end
 
 -- A loot window opened: its slots wait for their messages, and every
 -- corpse, object or container it holds counts as looted once.
@@ -369,6 +404,8 @@ local function lootOpened()
   local now = ns.Game.Now()
   local raw, fishing = ns.Game.LootSlots()
   local bySlot, sources, counting = {}, {}, {}
+  local only = onlyGUID(raw)
+  lastWindowTarget = nil
   for i, slot in ipairs(raw) do
     local from = {}
     for j, f in ipairs(slot.from) do
@@ -381,8 +418,7 @@ local function lootOpened()
           src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
         else
           src, counts = ns.Source.Open(memory, f.guid, fishing)
-          src.name = ns.Game.NameOf(f.guid)
-          if src.name and (src.kind == "mob" or src.kind == "gather") then learnName(src.id, src.name) end
+          src.name = nameSource(src, f.guid, only)
         end
         sources[key] = src
         if counts then counting[key] = src end
@@ -403,7 +439,7 @@ local function lootOpened()
   -- No running Session yet (Auto-start begins one at this window's first
   -- loot message): its Sources are counted then (autoStart).
   uncounted = not credited and { at = now, sources = counting, group = group } or nil
-  lastWindow = { slots = #raw, fishing = fishing, sources = n }
+  lastWindow = { slots = #raw, fishing = fishing, sources = n, target = lastWindowTarget }
 end
 
 local function lootClosed()
@@ -768,7 +804,8 @@ local function debugDump()
   print("  Place events = " .. table.concat(placeEvents, ", ") .. "; " .. ns.Game.AWAY_EVENT
     .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
-    lastWindow.sources, lastWindow.fishing and ", fishing" or "") or "none yet") .. ", windows waiting = " .. #pending)
+    lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.target and (", dead target = " .. lastWindow.target) or "")
+    or "none yet") .. ", windows waiting = " .. #pending)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
   print("  saved Sessions = " .. #App.Saved())

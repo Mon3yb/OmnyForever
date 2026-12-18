@@ -961,8 +961,8 @@ check(#placeRows == 2 and rowText(placeRows[1]) == "Felwood | 31:00 | 100% | 1g 
 views.views.loot:Click()
 local lootRows = listRows("lootKind")
 check(#lootRows == 2 and rowText(lootRows[1]) == "Other loot |  |  | 1g 35s 57c | 100% | Other"
-  and rowText(lootRows[2]) == "Group money |  |  | 50c | 0% | Group",
-  "Loot from: per Source its kind as a tag, its name, Haul and share, the most valuable first")
+  and rowText(lootRows[2]) == "Group money |  |  | 50c | <1% | Group" and lootRows[1].kind:IsShown(),
+  "Loot from: per Source its kind (more than one kind in the list), its name, Haul and share (<1% for a sliver), the most valuable first")
 listRows("views")[1].views.items:Click()
 listRows("views")[1].views.items:Click()
 check(rowText(sessionRows[4]):sub(1, 1) == "-" and sessionRows[4].stripe:IsShown() and tint(sessionRows[4].fill) == 0.110
@@ -1138,6 +1138,40 @@ local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind
 check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
   and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
   "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
+-- In an instance the target's GUID is secret, the loot window's GUIDs are not:
+-- a dead target names the window's only corpse, unless the book knows it.
+local UKORZ, ZOMBIE = "Creature-0-3110-209-1234-7267-0000ABCDE2", "Creature-0-3110-209-1234-7286-0000ABCDE3"
+local targetDead, targetName = true, "Chief Ukorz Sandscalp"
+_G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
+_G.UnitIsDead = function(unit) return unit == "target" and targetDead end
+_G.UnitIsPlayer = function() return false end
+_G.UnitName = function(unit) if unit == "target" then return targetName end return characterName end
+lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
+lootItem(14047, 1)
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and sourceOf("mob") and s.sources[#s.sources].name == "Chief Ukorz Sandscalp",
+  "a dead target whose GUID is hidden names the only corpse of the loot window, and the book learns it")
+check(has(gd("debug"), "dead target = named"), "/gd debug says what the dead target gave")
+targetName = "Sandfury Shadowhunter"
+lootWindow({ { id = 14047, guid = UKORZ, q = 1 }, { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(14047, 1)
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and GoldDiggerDB.names[7286] == nil,
+  "a window with two corpses names neither by the target")
+lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7267-0000ABCDE4", q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp", "a name the book has is not overwritten by a dead target")
+targetDead = false
+lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = alive"), "a living target names nothing")
+targetName = SECRET
+targetDead = true
+lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = name secret"), "nor a target whose name is secret")
+_G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+_G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+_G.UnitIsDead, _G.UnitIsPlayer = nil, nil
 _G.C_Map.GetBestMapForUnit = function() return 1414 end
 fireEvent("ZONE_CHANGED")
 check(s.place.mapID == 1448 and s.place.subzone == "Jadefire Glen",
