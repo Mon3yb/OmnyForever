@@ -10,14 +10,17 @@
 -- a price filled in later, hover), the BoP hint from taken to closed, the
 -- auction price and DustBuster's Verdict chip (without them, both showing up
 -- after login, prices filled in by a scan, the price setting, the chip off),
--- dragging and resetting its place, /yoink test, a client without the item
--- and tooltip API. Then the Module Tab and its sub-tabs (no view over the
--- page, no Back button): Loot (the header's state, Fast Loot, BoP), Feed,
--- Feed look (every setting applied live, the strata, Reset look, the samples
--- only while it is shown), Always yoink (the list in looting, the BoP items
--- recently Left Behind, the picker with the bags' items, the x and a
--- right-click, a dragged item, /yoink always, a client without the item and
--- bag API), /yoink, /iy and /yoink debug.
+-- dragging and resetting its place, /yoink test, looted currency (the Real:
+-- chat and update one Toast, an update outside looting none, Show currency),
+-- a client without the item and tooltip API. Then the Module Tab and its
+-- sub-tabs (no view over the page, no Back button): Loot (the header's
+-- state, Fast Loot, BoP), Feed, Feed look (every setting applied live, the
+-- strata, Reset look, samples only on Preview), Item lists (Always yoink in
+-- looting, the BoP items recently Left Behind, the picker with the bags'
+-- items, the x and a right-click, a dragged item, the page resized by the
+-- Hub, /yoink always; Never yoink: the box and what it says, moving between
+-- the lists, looting leaves its items, /yoink never; a client without the
+-- item and bag API), /yoink, /iy and /yoink debug.
 -- Run from the Module folder: luajit tests/smoke.lua
 local chat = {}
 local function say(line) chat[#chat + 1] = line end
@@ -31,7 +34,8 @@ _G.SlashCmdList = {}
 
 local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
-  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED" }) do
+  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "CHAT_MSG_CURRENCY",
+  "CURRENCY_DISPLAY_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -594,6 +598,51 @@ check(shownText("Linen Cloth") and shownText("BoP still here: ") and shownText("
 wait(15)
 check(not shownText("BoP still here: "), "the sample hint goes by itself")
 
+-- Looted currency: the Real (LootBoss's Log: CHAT_CURRENCY "You receive currency: [Tarnished Undermine
+-- Real]{currency:3469}x1", then CURRENCY_UPDATE id=3469 qty=93 change=1 at the same time).
+local reals = 92
+_G.C_CurrencyInfo = {
+  GetCurrencyInfo = function(id)
+    if id == 3469 then return { name = "Tarnished Undermine Real", quantity = reals, quality = 2, iconFileID = 4567 } end
+  end,
+  GetCurrencyLink = function(id) if id == 3469 then return REAL_LINK end end,
+}
+REAL_LINK = "|cnIQ2:|Hcurrency:3469:0|h[Tarnished Undermine Real]|h|r"
+local function realLooted(count, opts)
+  opts = opts or {}
+  if not opts.noChat then fireEvent("CHAT_MSG_CURRENCY", "You receive currency: " .. REAL_LINK .. "x" .. count) end
+  reals = reals + count
+  if not opts.noUpdate then fireEvent("CURRENCY_DISPLAY_UPDATE", 3469, reals, count, 9, 18) end
+end
+open({ { id = 2589 } })
+realLooted(1)
+check(shownCount("Tarnished Undermine Real") == 1 and shownText("you have 93"),
+  "a Real looted: one Toast (chat and update are one arrival), with how much you have")
+local realToast = toastOf("Tarnished Undermine Real")
+realToast.scripts.OnEnter(realToast)
+check(tooltipLink == REAL_LINK, "hovering it shows the currency's tooltip")
+realToast.scripts.OnLeave(realToast)
+realLooted(2)
+check(shownCount("Tarnished Undermine Real") == 1 and shownText("Tarnished Undermine Real x3") and shownText("you have 95"),
+  "another arrival Merges: x3, the newest total")
+realLooted(1, { noChat = true })
+check(shownText("Tarnished Undermine Real x4") and shownText("you have 96"),
+  "only the update, while looting: still a Toast (no chat message read)")
+LootFrame:Hide()
+wait(11)
+realLooted(1, { noChat = true })
+check(not shownText("Tarnished Undermine Real"), "an update long after any loot window (bought, a quest): no Toast")
+realLooted(1, { noUpdate = true })
+check(shownText("Tarnished Undermine Real") and not shownText(" x"), "the chat alone: a Toast")
+wait(11)
+InstaYoinkDB.currency = false
+open({ { id = 2589 } })
+realLooted(1)
+check(not shownText("Tarnished Undermine Real"), "Show currency off: no currency Toast")
+LootFrame:Hide()
+InstaYoinkDB.currency = true
+wait(11)
+
 -- Unlock, drag, Reset position (the Feed's own mover: a Core without the layout editor).
 withoutEditor()
 ns.App.SetUnlocked(true)
@@ -728,10 +777,10 @@ end
 
 SlashCmdList.INSTAYOINK("")
 check(OmnyForeverHub and OmnyForeverHub:IsShown(), "/yoink opens the Hub on the InstaYoink tab")
-check(subtab("Loot") and subtab("Feed") and subtab("Feed look") and subtab("Always yoink") and chosen("Loot")
-  and not chosen("Feed") and not chosen("Feed look") and not chosen("Always yoink"),
-  "the tab has four sub-tabs: Loot (chosen), Feed, Feed look, Always yoink")
-check(not button("Back") and not anyEditBox(), "no Back button and no input anywhere")
+check(subtab("Loot") and subtab("Feed") and subtab("Feed look") and subtab("Item lists") and chosen("Loot")
+  and not chosen("Feed") and not chosen("Feed look") and not chosen("Item lists"),
+  "the tab has four sub-tabs: Loot (chosen), Feed, Feed look, Item lists")
+check(not button("Back") and not anyEditBox(), "no Back button and no input on the Loot sub-tab")
 check(visibleText("Yoinking every loot window"), "the header says what InstaYoink does right now")
 check(visibleText("FAST LOOT") and visibleText("BOP ITEMS LEFT BEHIND") and visibleText("STATUS"),
   "the Loot sub-tab: Fast Loot, the BoP setting and the status as cards")
@@ -764,6 +813,12 @@ check(chosen("Feed") and not chosen("Loot") and not visibleText("FAST LOOT") and
   and visibleText("PRICES") and visibleText("PLACE"), "the Feed sub-tab: its cards instead of Loot's")
 local feedSwitch, moneySwitch = switchOf("Feed"), switchOf("Show money")
 check(feedSwitch and feedSwitch.on and moneySwitch and moneySwitch.on, "the Feed and Show money switches are on")
+local currencySwitch = switchOf("Show currency")
+check(currencySwitch and currencySwitch.on, "the Show currency switch is on")
+click(currencySwitch)
+check(InstaYoinkDB.currency == false, "the switch turns the currency Toasts off")
+click(currencySwitch)
+check(InstaYoinkDB.currency == true, "... and on again")
 click(feedSwitch)
 check(InstaYoinkDB.feed == false, "the switch turns the Feed off")
 click(feedSwitch)
@@ -834,8 +889,11 @@ wait(15)
 check(#feedRows() == 0, "the Feed is empty before the Feed look sub-tab")
 click(subtab("Feed look"))
 check(chosen("Feed look") and not chosen("Loot") and visibleText("SIZE AND TIME") and visibleText("LAYOUT")
-  and not visibleText("FAST LOOT") and shownText("Rabbit's Foot") and shownText("Vendor"),
-  "the Feed look sub-tab shows the look, the Feed shows sample Toasts")
+  and not visibleText("FAST LOOT") and #feedRows() == 0,
+  "the Feed look sub-tab shows the look; no samples by themselves")
+click(button("Preview"))
+check(shownText("Rabbit's Foot") and shownText("Vendor") and shownText("Tarnished Undermine Real"),
+  "Preview shows sample Toasts (a Real among them)")
 check(visibleText("100%") and visibleText("97%") and visibleText("290 px") and visibleText("10 s") and visibleText("6")
   and visibleText("Dialog"), "it shows today's look: 100%, 97%, 290 px, 10 s, 6, Dialog")
 check(feedFrame.strata == "DIALOG", "the Feed stands in the Dialog strata at first")
@@ -897,17 +955,20 @@ check(#feedRows() > 0, "sample Toasts")
 wait(3.6)
 check(#feedRows() == 0, "a Toast goes after the Toast time of 3 s and the fade")
 click(button("Reset look"))
+check(#feedRows() == 0, "a look change shows no samples by itself")
+click(button("Preview"))
 check(next(InstaYoinkDB.look) == nil and feedFrame.w == 290 and feedFrame.scale == 1 and feedFrame.h == 6 * 41 - 3
   and visibleText("290 px") and iconSwitch.on and priceSwitch.on and toastOf("Rabbit's Foot").h == 38
   and feedFrame.strata == "DIALOG" and visibleText("Dialog"),
-  "Reset look: today's look again, applied, the samples back")
-check(button("Test") and button("Unlock"), "Test and Unlock are on the Feed look sub-tab too")
+  "Reset look: today's look again, applied; Preview shows the samples")
+check(button("Preview") and button("Unlock"), "Preview and Unlock are on the Feed look sub-tab")
 click(subtab("Loot"))
 check(chosen("Loot") and not visibleText("SIZE AND TIME") and visibleText("FAST LOOT") and not button("Back"),
   "the Loot sub-tab leads away: no Back button")
 wait(15)
 SlashCmdList.INSTAYOINK("look")
-check(chosen("Feed look") and visibleText("SIZE AND TIME") and #feedRows() > 0, "/yoink look opens the Feed look, with samples")
+check(chosen("Feed look") and visibleText("SIZE AND TIME") and #feedRows() == 0,
+  "/yoink look opens the Feed look, without samples")
 OmnyForeverHub:Hide()
 wait(15)
 SlashCmdList.INSTAYOINK("")
@@ -985,12 +1046,14 @@ wait(0.3)
 check(seen() and lootOpen, "full bags still leave it")
 LootFrame:Hide()
 
--- The Always yoink sub-tab.
+-- The Item lists sub-tab.
 chat = {}
 SlashCmdList.INSTAYOINK("tab")
-check(OmnyForeverHub:IsShown() and chosen("Always yoink") and shownText("ON THE LIST (1)")
-  and subtab("Always yoink").label.text == "Always yoink (1)" and not button("Back") and not anyEditBox(),
-  "/yoink tab opens the Always yoink sub-tab; its label counts the list; no Back, no input")
+check(OmnyForeverHub:IsShown() and chosen("Item lists") and shownText("ALWAYS YOINK (1)")
+  and button("Always yoink (1)") and button("Always yoink (1)").mark.shown and button("Never yoink")
+  and not button("Back") and anyEditBox() and button("Add"),
+  "/yoink tab opens the Item lists on Always yoink; the selector counts the list; the box and Add")
+check(shownText("Priority: Never yoink first"), "the priorities are shown beside the selector")
 check(listRowOf("Mote of Unstable Magic") and listRowOf("Mote of Unstable Magic").remove:IsVisible(),
   "the list shows the item with an x to remove it")
 check(ids(pickCells(BAGS_CARD)) == "6948,12345" and button("BoP items").mark.shown,
@@ -1005,9 +1068,9 @@ cell.scripts.OnEnter(cell)
 check(tostring(tooltipLink):find("item:12345", 1, true), "hovering an icon shows the item's tooltip")
 cell.scripts.OnLeave(cell)
 click(cell)
-check(InstaYoinkDB.always[BLADE] and shownText("ON THE LIST (2)") and listRowOf("Blade of Doom")
+check(InstaYoinkDB.always[BLADE] and shownText("ALWAYS YOINK (2)") and listRowOf("Blade of Doom")
   and ids(pickCells(BAGS_CARD)) == "6948" and ids(pickCells(RECENT_CARD)) == "6948,8000"
-  and subtab("Always yoink").label.text == "Always yoink (2)",
+  and button("Always yoink (2)") and shownText("Always yoink: ") and shownText("is looted from now on"),
   "a click on an icon adds the item: on the list, gone from the picker and the recent ones")
 click(listRowOf("Blade of Doom").remove)
 check(not InstaYoinkDB.always[BLADE] and not listRowOf("Blade of Doom") and ids(pickCells(RECENT_CARD)) == "12345,6948,8000",
@@ -1054,31 +1117,48 @@ local rows = 0
 for _, w in ipairs(widgets) do
   if w.kind == "Button" and rawget(w, "remove") and w:IsVisible() then rows = rows + 1 end
 end
-check(rows == 13 and shownText("ON THE LIST (23)") and listRowOf("Linen Cloth"), "a long list shows 13 rows at a time")
+check(rows == 11 and shownText("ALWAYS YOINK (23)") and listRowOf("Linen Cloth"), "a long list shows 11 rows at a time")
 row = listRowOf("item 50001")
 row.scripts.OnMouseWheel(row, -1)
 check(not listRowOf("Linen Cloth") and listRowOf("item 50002") and not listRowOf("item 50001"), "the mouse wheel scrolls the list")
+-- A bigger page (the Hub's OmnyResize): more rows, a wider list.
+local tabPage = cardOf(BAGS_CARD).parent.parent
+check(type(tabPage.OmnyResize) == "function", "the tab hands the Hub its OmnyResize")
+tabPage.OmnyResize(1200, 700)
+rows = 0
+for _, w in ipairs(widgets) do
+  if w.kind == "Button" and rawget(w, "remove") and w:IsVisible() then rows = rows + 1 end
+end
+local listCard = cardOf("ALWAYS YOINK (23)")
+check(rows == 20 and listCard.h == 700 - 112 - 12 and listCard.w == 524 and cardOf(BAGS_CARD).w == 1200 - 16 - 524 - 12 - 16,
+  "1200 x 700: the list takes the height (20 rows) and part of the width (524 px), the picker the rest")
+tabPage.OmnyResize(500, 300)
+check(cardOf("ALWAYS YOINK (23)").w == 380 and cardOf("ALWAYS YOINK (23)").h == 489 - 112 - 12,
+  "never below 838 x 489")
 for i = 1, 20 do InstaYoinkDB.always[50000 + i] = nil end
 bags[2] = {}
-for i = 1, 50 do bags[2][i] = 60000 + i end
+for i = 1, 70 do bags[2][i] = 60000 + i end
 click(button("Everything"))
 local shownCells = pickCells(BAGS_CARD)
-check(#shownCells == 44 and shownCells[1].id == 12345 and shownText("more: scroll with the mouse wheel"),
-  "full bags: the grid shows 4 rows of 11 and says there is more")
+check(#shownCells == 55 and shownCells[1].id == 12345 and shownText("more: scroll with the mouse wheel"),
+  "full bags: the grid shows 5 rows of 11 and says there is more")
+tabPage.OmnyResize(1200, 700)
+check(#pickCells(BAGS_CARD) == 73 and not shownText("more: scroll with the mouse wheel"),
+  "a bigger page: a bigger grid (everything fits)")
+tabPage.OmnyResize(838, 489)
 shownCells[1].scripts.OnMouseWheel(shownCells[1], -1)
-check(pickCells(BAGS_CARD)[1].id ~= 12345 and #pickCells(BAGS_CARD) == 42, "the mouse wheel scrolls the grid by a row")
+check(pickCells(BAGS_CARD)[1].id ~= 12345 and #pickCells(BAGS_CARD) == 55, "the mouse wheel scrolls the grid by a row")
 for _ = 1, 9 do shownCells[1].scripts.OnMouseWheel(shownCells[1], -1) end
-check(#pickCells(BAGS_CARD) == 42, "... and stops at the last row")
+check(#pickCells(BAGS_CARD) == 51, "... and stops at the last row")
 bags[2] = nil
 click(button("BoP items"))
 check(ids(pickCells(BAGS_CARD)) == "12345", "BoP items again")
 click(subtab("Loot"))
-check(chosen("Loot") and not shownText("ON THE LIST") and visibleText("FAST LOOT")
-  and subtab("Always yoink").label.text == "Always yoink (3)", "the Loot sub-tab again; Always yoink still counts the list")
-click(subtab("Always yoink"))
-check(shownText("ON THE LIST (3)"), "the sub-tab opens the list")
+check(chosen("Loot") and not shownText("ALWAYS YOINK (") and visibleText("FAST LOOT"), "the Loot sub-tab again")
+click(subtab("Item lists"))
+check(shownText("ALWAYS YOINK (3)") and button("Always yoink (3)"), "the sub-tab opens the list, the selector counts it")
 SlashCmdList.INSTAYOINK("")
-check(not shownText("ON THE LIST") and visibleText("FAST LOOT"), "/yoink opens the Loot sub-tab")
+check(not shownText("ALWAYS YOINK (") and visibleText("FAST LOOT"), "/yoink opens the Loot sub-tab")
 OmnyForeverHub:Hide()
 
 -- /yoink always.
@@ -1099,6 +1179,104 @@ chat = {}
 SlashCmdList.INSTAYOINK("always")
 check(chatHas("the list is empty"), "an empty list says so")
 
+-- Never yoink: the same editor, the other list.
+local function editBox()
+  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() then return w end end
+end
+local function typeIn(text)
+  local box = editBox()
+  box:SetText(text)
+  box.scripts.OnEnterPressed(box)
+  return box
+end
+SlashCmdList.INSTAYOINK("tab never")
+check(chosen("Item lists") and shownText("NEVER YOINK (0)") and button("Never yoink").mark.shown
+  and not button("Always yoink").mark.shown and shownText("RECENTLY LOOTED") and visibleText("Nothing yet. Items here "
+  .. "are never looted automatically: type one above, click one on the right, or drag one from your bags onto this page."),
+  "/yoink tab never: the editor on Never yoink, its own recent card (the items looted)")
+check(button("Everything").mark.shown, "Never yoink's picker shows everything in the bags at first")
+check(#pickCells("RECENTLY LOOTED") > 0, "the items looted this session are offered")
+chat = {}
+typeIn("")
+check(shownText("Type an item name or item ID, paste an item link, or drag an item here.") and not next(InstaYoinkDB.never),
+  "an empty box: what to type, nothing added")
+typeIn("0")
+check(shownText("'0' is no item ID") and not next(InstaYoinkDB.never), "0 is no item ID")
+typeIn("1.5")
+check(shownText("'1.5' is no item ID"), "a fraction is no item ID")
+typeIn(REAL_LINK)
+check(shownText("That is a currency, not an item"), "a currency link is refused")
+typeIn("|cff71d5ff|Hspell:133|h[Fireball]|h|r")
+check(shownText("That link is not an item"), "a spell link is refused")
+local box = typeIn("Scourgestone")
+check(shownText("No item found for 'Scourgestone'") and box:GetText() == "Scourgestone",
+  "an unknown name: not found, what to do, the text stays in the box")
+box = typeIn("[Linen Cloth]")
+check(InstaYoinkDB.never[2589] and box:GetText() == "" and shownText("NEVER YOINK (1)") and listRowOf("Linen Cloth")
+  and shownText("is never looted automatically from now on"), "a name in brackets adds it; the box empties")
+typeIn("2589")
+check(shownText("already on the Never yoink list"), "an item already on it says so")
+typeIn(link(7000))
+check(InstaYoinkDB.never[7000] and listRowOf("Shiny Ring"), "a pasted item link adds it")
+typeIn(" 777777 ")
+check(InstaYoinkDB.never[777777] and shownText("The client does not know item 777777 yet: check the ID."),
+  "an item ID the client does not know: added, with a warning")
+click(listRowOf("item 777777").remove)
+check(not InstaYoinkDB.never[777777] and not listRowOf("item 777777"), "the x takes it off")
+InstaYoinkDB.always[BLADE] = true
+typeIn("12345")
+check(InstaYoinkDB.never[BLADE] and not InstaYoinkDB.always[BLADE] and shownText("(taken off Always yoink.)"),
+  "an item on Always yoink moves to Never yoink: on one list at most")
+check(button("Never yoink (3)") and button("Always yoink"), "the selector counts both lists")
+click(button("Add"))
+check(shownText("Type an item name"), "Add with an empty box: what to type")
+_G.GetCursorInfo, _G.ClearCursor = function() return "item", 4306 end, function() end
+box = editBox()
+box.scripts.OnReceiveDrag(box)
+check(InstaYoinkDB.never[4306] and not InstaYoinkDB.always[4306], "an item dragged onto the box goes on the list shown")
+_G.GetCursorInfo = function() end
+click(button("Always yoink"))
+check(shownText("ALWAYS YOINK (0)") and not listRowOf("Linen Cloth") and shownText(RECENT_CARD),
+  "the selector goes back to Always yoink: its own list and recent card")
+check(not ids(pickCells(BAGS_CARD)):find("12345", 1, true), "an item on Never yoink is not offered for Always yoink")
+click(button("Never yoink (4)"))
+-- Looting: Never yoink leaves the item, the window shows; the rest is Yoinked; looting by hand works.
+LootFrame:Hide()
+inGroup = false
+InstaYoinkDB.bop = "off"
+open({ { id = 2589 }, { id = 3300 }, { id = 12345 } })
+check(list(looted) == "2" and seen() and lootOpen, "Never yoink leaves its items (also BoP with BoP off), the rest is "
+  .. "Yoinked, the window shows")
+chat = {}
+SlashCmdList.INSTAYOINK("debug")
+check(chatHas("-> never yoink") and chatHas("Never yoink = 4 items"), "/yoink debug: the slot left by Never yoink says so")
+_G.LootSlot(1)
+_G.LootSlot(3)
+check(not lootOpen, "the player loots them by hand")
+open({ { id = 5000, quest = true } })
+check(list(looted) == "1", "a quest item not on the list is looted")
+InstaYoinkDB.never[5000] = true
+open({ { id = 5000, quest = true } })
+check(#looted == 0 and seen(), "Never yoink wins over a quest item too")
+LootFrame:Hide()
+InstaYoinkDB.never[5000] = nil
+InstaYoinkDB.bop = "group"
+-- /yoink never.
+chat = {}
+SlashCmdList.INSTAYOINK("never")
+check(chatHas("Never yoink (4):") and chatHas("Linen Cloth"), "/yoink never lists")
+SlashCmdList.INSTAYOINK("never remove " .. link(2589))
+check(not InstaYoinkDB.never[2589] and chatHas("off the Never yoink list"), "/yoink never remove <link>")
+SlashCmdList.INSTAYOINK("never Hearthstone")
+check(InstaYoinkDB.never[6948] and chatHas("never looted automatically"), "/yoink never <name> adds it")
+SlashCmdList.INSTAYOINK("always 6948")
+check(InstaYoinkDB.always[6948] and not InstaYoinkDB.never[6948] and chatHas("(taken off Never yoink.)"),
+  "/yoink always moves it back from Never yoink")
+for id in pairs(InstaYoinkDB.never) do InstaYoinkDB.never[id] = nil end
+for id in pairs(InstaYoinkDB.always) do InstaYoinkDB.always[id] = nil end
+ns.Tab.ShowList("always")
+OmnyForeverHub:Hide()
+
 -- A client without the item API.
 local realInfo3, realItem3 = _G.GetItemInfo, _G.C_Item
 _G.GetItemInfo, _G.C_Item, _G.GetCursorInfo, _G.ClearCursor = nil, nil, nil, nil
@@ -1106,17 +1284,17 @@ chat = {}
 SlashCmdList.INSTAYOINK("always 1000013")
 check(InstaYoinkDB.always[MOTE] and chatHas("item 1000013"), "without GetItemInfo an item ID still adds")
 SlashCmdList.INSTAYOINK("always Scourgestone")
-check(chatHas("No item found for 'Scourgestone'"), "... a name cannot be looked up")
+check(chatHas("No item found for 'Scourgestone'") and chatHas("item ID"), "... a name cannot be looked up: what to do")
 SlashCmdList.INSTAYOINK("tab")
 check(listRowOf("item 1000013"), "... and the list shows it by its ID")
-check(#pickCells(BAGS_CARD) == 0 and visibleText("No BoP items in your bags that are not on the list. Try Everything."),
+check(#pickCells(BAGS_CARD) == 0 and visibleText("No BoP items in your bags that are not on a list. Try Everything."),
   "... the picker has no BoP items (no bind type), and says so")
 click(button("Everything"))
 check(ids(pickCells(BAGS_CARD)) == "2589,12345,7000,8000", "... Everything still shows the bags")
 local realSlots = _G.GetContainerNumSlots
 _G.GetContainerNumSlots = nil
 ns.Tab.Refresh()
-check(#pickCells(BAGS_CARD) == 0 and visibleText("Nothing in your bags that is not on the list."),
+check(#pickCells(BAGS_CARD) == 0 and visibleText("Nothing in your bags that is not on a list."),
   "... without the bag API the picker is empty")
 _G.GetContainerNumSlots = realSlots
 click(button("BoP items"))
@@ -1143,7 +1321,7 @@ check(chatHas("Auctionator.API.v1 = present") and chatHas("OmnyForever_DustBuste
   "/yoink debug: Auctionator's and DustBuster's API")
 check(chatHas("prices = both, Verdict chip = true"), "/yoink debug: the price setting and the chip")
 check(chatHas("look: scale 1.00, background 0.97, width 290, Toast time 10 s, max 6, grow up, icons true, "
-  .. "price line true, strata DIALOG") and chatHas("sub-tab = always, items in the bags = 5"),
+  .. "price line true, strata DIALOG") and chatHas("sub-tab = always (list always, page 838x489), items in the bags = 5"),
   "/yoink debug: the Feed look, the sub-tab and the bags")
 _G.Auctionator, _G.OmnyForever_DustBuster = nil, nil
 chat = {}

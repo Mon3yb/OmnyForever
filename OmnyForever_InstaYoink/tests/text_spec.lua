@@ -38,7 +38,7 @@ H.test("the sub-tab a name stands for: its key, Loot for anything else", functio
   H.eq({ Text.View("loot"), Text.View("feed"), Text.View("look"), Text.View("always"), Text.View("stats"), Text.View(nil) },
     { "loot", "feed", "look", "always", "loot", "loot" })
   H.eq(Text.VIEWS, { { key = "loot", label = "Loot" }, { key = "feed", label = "Feed" },
-    { key = "look", label = "Feed look" }, { key = "always", label = "Always yoink" } })
+    { key = "look", label = "Feed look" }, { key = "always", label = "Item lists" } })
 end)
 
 H.test("another AddOn: detected or not", function()
@@ -54,4 +54,5 @@ H.test("why a slot was Left Behind", function()
   H.eq(Text.Reason("stuck"), "still there after 3 tries")
   H.eq(Text.Reason(nil), "taken")
   H.eq(Text.Reason("always"), "taken (always yoink)")
+  H.eq(Text.Reason("never"), "never yoink")
 end)

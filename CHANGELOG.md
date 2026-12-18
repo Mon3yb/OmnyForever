@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **InstaYoink** — Add items by name, ID or link to Always yoink or Never yoink. Never yoink takes priority, even for quest items. The Feed shows looted currency including Reals. Preview only shows samples on request.
 - **SnackBar** — Select a Setup to edit its Snacks and Conditions. ON BAR and PINNED identify the active Setup. Bar appearance holds the settings shared by all Setups.
 - **Hub** â€” Drag the lower-right corner to resize the window. Module lists and columns use the extra room. Right-click the corner to restore the default size.
 - **NeedyGreedy** â€” Search History by name, ID, link or dragged item. Enable Players to include names of group members. Preview toggles sample rolls on request and keeps real rolls visible.

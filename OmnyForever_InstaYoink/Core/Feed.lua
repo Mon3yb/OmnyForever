@@ -18,9 +18,14 @@ end
 -- The item qualities by their link colours (poor ... legendary).
 local LINK_COLORS = { ["9d9d9d"] = 0, ffffff = 1, ["1eff00"] = 2, ["0070dd"] = 3, a335ee = 4, ff8000 = 5 }
 
--- An item's quality from its link's colour, nil when it has none we know.
+-- An item's (or a currency's) quality from its link's colour, nil when it
+-- has none we know: |cffRRGGBB, or the newer |cnIQ<quality>: (Forever's
+-- currency links).
 function Feed.LinkQuality(link)
-  local hex = type(link) == "string" and link:match("^|c%x%x(%x%x%x%x%x%x)")
+  if type(link) ~= "string" then return nil end
+  local q = tonumber(link:match("^|cnIQ(%d+):"))
+  if q then return q end
+  local hex = link:match("^|c%x%x(%x%x%x%x%x%x)")
   return hex and LINK_COLORS[hex:lower()] or nil
 end
 
@@ -129,6 +134,32 @@ function Methods:Money(copper)
     return t
   end
   return add(self, { kind = "money", key = "money", copper = copper, age = 0, flash = 0, life = self.life })
+end
+
+-- Looted currency: { id, link, name, quality, icon, count, total (how much
+-- the player has now, nil: not known) }. Merges into its Toast while that
+-- shows (the count adds up, the newest total). Returns the Toast.
+function Methods:Currency(c)
+  local key = "currency:" .. tostring(c.id)
+  local t = find(self, "currency", key)
+  if t then
+    t.count = t.count + (c.count or 1)
+    if c.total ~= nil then t.total = c.total end
+    restart(self, t)
+    return t
+  end
+  return add(self, { kind = "currency", key = key, id = c.id, link = c.link, name = c.name, quality = c.quality,
+    icon = c.icon, count = c.count or 1, total = c.total, age = 0, flash = 0, life = self.life })
+end
+
+-- How much of currency `id` the player has now (CURRENCY_DISPLAY_UPDATE):
+-- its Toast shows it. Whether any changed.
+function Methods:CurrencyTotal(id, total)
+  if type(total) ~= "number" then return false end
+  local t = find(self, "currency", "currency:" .. tostring(id))
+  if not t or t.total == total then return false end
+  t.total = total
+  return true
 end
 
 -- A BoP item Left Behind in the open loot window: { slot, link, id, quality,
