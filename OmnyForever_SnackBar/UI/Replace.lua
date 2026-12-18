@@ -59,11 +59,15 @@ local function newRow(i)
   b.label = Style.Text(b, "GameFontHighlightSmall", C.text)
   b.label:SetPoint("CENTER")
   b.label:SetText("Replace")
-  -- Before the secure use: the game asks its own question during it.
-  b:SetScript("PreClick", function()
+  -- Before the secure use: the game asks its own question during it. Both
+  -- only on the phase the use runs on (Game.IsActionPhase): closing the popup
+  -- on the press would hide the button before a use on the release.
+  b:SetScript("PreClick", function(_, _, down)
+    if not ns.Game.IsActionPhase(down) then return end
     if frame:IsShown() then ns.App.ReplaceConfirmed(shownItem, row.slot) end
   end)
-  b:SetScript("PostClick", function()
+  b:SetScript("PostClick", function(_, _, down)
+    if not ns.Game.IsActionPhase(down) then return end
     if frame:IsShown() and not ns.Game.InCombat() then frame:Hide() end
   end)
   row.button = b

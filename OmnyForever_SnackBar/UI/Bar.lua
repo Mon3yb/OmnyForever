@@ -120,22 +120,22 @@ local function newButton(i)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- A weapon Snack whose button applies nothing itself (every weapon has an
   -- enchant, or none takes it): the Replace popup or a word why (Main.lua).
-  -- Once per click (clicks register on press and release).
+  -- Once per click: only on the phase the secure action runs on (clicks
+  -- register on press and release, Game.IsActionPhase).
   -- A click that goes straight on a weapon with an enchant ("Ask before
   -- replacing" off) has chosen to replace it: armed before the use.
-  b:SetScript("PreClick", function(self)
+  b:SetScript("PreClick", function(self, _, down)
+    if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
     if plan and plan.kind == "apply" and self.itemID then
       local state = ns.App.Weapon(self.itemID)
       if state and state.enchants[plan.slot] then ns.App.ReplaceConfirmed(self.itemID, plan.slot) end
     end
   end)
-  b:SetScript("PostClick", function(self)
+  b:SetScript("PostClick", function(self, _, down)
+    if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
     if not plan or plan.kind == "apply" or not self.itemID then return end
-    local now = ns.Game.Now()
-    if self.clickedAt and now - self.clickedAt < 0.3 and now >= self.clickedAt then return end
-    self.clickedAt = now
     ns.App.WeaponClick(self.itemID, plan)
   end)
   buttons[i] = b

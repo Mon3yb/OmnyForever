@@ -444,7 +444,8 @@ end
 
 -- The Setups as a menu (MenuUtil), the one the tab shows ticked and the one
 -- on the Bar marked; picking one shows it. Without MenuUtil: the next Setup.
-local menuClosedAt -- when the Setups menu last closed (GetTime)
+local menuClosedAt -- when the Setups menu last closed without a pick (GetTime)
+local picked -- a Setup was picked in the open menu
 
 local function setupMenu(owner)
   local list, shown = setups(), Tab.Selected()
@@ -457,14 +458,21 @@ local function setupMenu(owner)
     root:CreateTitle("Setups")
     for i, s in ipairs(list) do
       local text = (i == shown and "> " or "   ") .. s.name .. (i == ns.App.active and "  (on the Bar)" or "")
-      root:CreateButton(text, function() select(i) end)
+      root:CreateButton(text, function()
+        picked = true
+        select(i)
+      end)
     end
   end
   -- Under the box like a dropdown (a context menu would open at the cursor).
   if Menu and Menu.GetManager and MenuVariants and AnchorUtil and MenuUtil.CreateRootMenuDescription then
     local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultMenuMixin())
     generate(owner, root)
-    if root.AddMenuReleasedCallback then root:AddMenuReleasedCallback(function() menuClosedAt = GetTime() end) end
+    picked = false
+    -- Closed by a click on the box (not by a pick): that click only closes it.
+    if root.AddMenuReleasedCallback then
+      root:AddMenuReleasedCallback(function() menuClosedAt = not picked and GetTime() or nil end)
+    end
     Menu.GetManager():OpenMenu(owner, root, AnchorUtil.CreateAnchor("TOPLEFT", owner, "BOTTOMLEFT", 0, -2))
   else
     MenuUtil.CreateContextMenu(owner, generate)

@@ -895,11 +895,15 @@ do
   local accepted, dialogHidden = 0, 0
   C_Item.ReplaceEnchant = function() accepted = accepted + 1 end
   _G.StaticPopup_Hide = function(which) assert(which == "REPLACE_ENCHANT"); dialogHidden = dialogHidden + 1 end
-  -- A secure item button as the client runs it: uses the item (on the
-  -- target-slot, for a weapon Snack), then the addon's PostClick.
-  local function secureClick(b)
-    if b.scripts.PreClick then b.scripts.PreClick(b, "LeftButton", false) end
-    if b.attributes.type == "item" then
+  -- A secure item button as the client runs it: press and release each run
+  -- PreClick and PostClick (and a hidden button gets no release); the item is
+  -- used (on the target-slot, for a weapon Snack) on the phase
+  -- ActionButtonUseKeyDown names.
+  local keyDown = false
+  _G.GetCVarBool = function(name) if name == "ActionButtonUseKeyDown" then return keyDown end end
+  local function securePhase(b, down)
+    if b.scripts.PreClick then b.scripts.PreClick(b, "LeftButton", down) end
+    if down == keyDown and b.attributes.type == "item" then
       local id = tonumber(b.attributes.item:match("item:(%d+)"))
       local slot = b.attributes["target-slot"]
       assert(slot, "a weapon Snack's button names its weapon")
@@ -910,7 +914,11 @@ do
       fireEvent("UNIT_INVENTORY_CHANGED", "player")
       fireEvent("BAG_UPDATE_DELAYED")
     end
-    if b.scripts.PostClick then b.scripts.PostClick(b, "LeftButton", false) end
+    if b.scripts.PostClick then b.scripts.PostClick(b, "LeftButton", down) end
+  end
+  local function secureClick(b)
+    securePhase(b, true)
+    if b:IsVisible() then securePhase(b, false) end
   end
   hidden = false
   SlashCmdList.SNACKBAR("add " .. STONE)
@@ -952,7 +960,7 @@ do
   secureClick(replace2)
   check(bags[STONE] == before - 1 and enchants[17].expires == clock + 1800 and not popup:IsShown(),
     "Replace on the off hand: the stone goes on it, the popup closes")
-  check(accepted == 1, "the game's own question during the use is said yes to")
+  check(accepted == 1, "the game's own question during the use is said yes to (used on the release)")
   wait(1)
   check(dialogHidden == 1, "and its dialog closed once the weapon shows the new enchant")
   fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
@@ -990,7 +998,20 @@ do
   check(b.attributes.type == "item" and b.attributes["target-slot"] == 17, "with Ask before replacing off it replaces the one that runs out first")
   secureClick(b)
   check(accepted == 2, "and says yes to the game's question for it")
+  -- Used on the press (ActionButtonUseKeyDown on): Replace works the same.
+  keyDown = true
   SnackBarDB.settings.askReplace = nil
+  enchants[16] = { id = 1643, expires = clock + 600 }
+  enchants[17] = { id = 1643, expires = clock + 900 }
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  secureClick(b)
+  check(popup:IsShown(), "used on the press: a click opens the Replace popup once")
+  before = bags[STONE]
+  secureClick(OmnyForeverSnackBarReplace1)
+  check(bags[STONE] == before - 1 and enchants[16].expires == clock + 1800 and not popup:IsShown() and accepted == 3,
+    "used on the press: Replace on the main hand puts the stone on, says yes, the popup closes")
+  keyDown = false
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
 end

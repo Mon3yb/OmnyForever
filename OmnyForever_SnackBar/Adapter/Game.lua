@@ -374,6 +374,15 @@ function Game.HideReplaceDialog()
   call({ "StaticPopup_Hide" }, "REPLACE_ENCHANT")
 end
 
+-- Whether this phase of a click (down = pressed, else released) is the one a
+-- secure button acts on: it registers both, and the client uses one of them
+-- by the setting ActionButtonUseKeyDown (pressed when on). Unreadable: released.
+function Game.IsActionPhase(down)
+  local ok, keyDown = call({ "C_CVar.GetCVarBool", "GetCVarBool" }, "ActionButtonUseKeyDown")
+  keyDown = ok and plain(keyDown, "boolean") or false
+  return (down == true) == keyDown
+end
+
 -- Runs fn after seconds (C_Timer), or never on a client without it.
 function Game.After(seconds, fn)
   call({ "C_Timer.After" }, seconds, fn)
