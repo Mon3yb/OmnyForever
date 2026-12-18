@@ -28,7 +28,7 @@ local function rowText(slot)
   local state = shownItem and ns.App.Weapon(shownItem)
   local e = state and state.enchants[slot]
   if not e then return name .. ": no enchant" end
-  local enchant = ns.Weapons.EnchantName(e.id, ns.Game.WeaponEnchantText(slot))
+  local enchant = ns.Weapons.EnchantName(e.id, ns.Game.WeaponEnchantText(slot, ns.Weapons.IsOurName))
   local left = e.remaining and (ns.Format.LongTime(e.remaining) .. " left") or "time unknown"
   return name .. ": " .. enchant .. ", " .. left
 end
