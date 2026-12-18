@@ -109,6 +109,7 @@ function Widget:SetDesaturated(d) self.desaturated = d end
 function Widget:SetTextColor(r, g, b) self.color = { r, g, b } end
 function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
+function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:GetFrameLevel() return 1 end
 -- Where a frame is on screen: only when a test gave it a box.
@@ -414,7 +415,7 @@ check(barButton(3).count.text == "3" and barButton(3).time.text == "~1:59",
   "in combat a used Snack gets an Estimate from the full time seen before")
 SlashCmdList.SNACKBAR("stacked")
 wait(0.5)
-check(setupOf().layout == "stacked" and not barButton(1).timer:IsShown(),
+check(SnackBarDB.settings.layout == "stacked" and not barButton(1).timer:IsShown(),
   "a Layout change in combat waits (no secure frame changes)")
 check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
   "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
@@ -442,7 +443,7 @@ check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
 click(buttons("Vertical")[1])
-check(setupOf().orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
+check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
 check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar again from the tab")
@@ -582,7 +583,56 @@ local rename
 for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Setup 2" then rename = w end end
 rename:SetText("Raid night")
 rename.scripts.OnEnterPressed(rename)
+rename.scripts.OnEditFocusLost(rename)
 check(setupOf(1).name == "Raid night", "Rename names the Setup")
+do
+  local nameHit
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w.text == "Raid night" and w.parent and w.parent.kind == "Button"
+      and w.parent.scripts.OnClick then nameHit = w.parent end
+  end
+  check(nameHit ~= nil, "the Setup's name is a button")
+  local later, root = {}, nil
+  _G.C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen)
+    root = { items = {} }
+    function root:CreateTitle(t) self.items[#self.items + 1] = { title = t } end
+    function root:CreateButton(t, fn) self.items[#self.items + 1] = { text = t, fn = fn } end
+    gen(owner, root)
+  end }
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  later = {}
+  check(root and root.items[2].text:find("Raid night", 1, true) and root.items[3].text:find("(on the Bar)", 1, true),
+    "a click on the name lists the Setups, the shown one and the one on the Bar marked")
+  root.items[3].fn()
+  check(visibleText("Default"), "picking one from the menu shows it")
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  later = {}
+  root.items[2].fn()
+  root = nil
+  nameHit.scripts.OnClick(nameHit)
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  local box
+  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then box = w end end
+  check(root == nil and box ~= nil, "a double click renames instead of opening the menu")
+  box:SetText("Raid nite")
+  box.scripts.OnEditFocusLost(box)
+  check(not box:IsShown() and setupOf(1).name == "Raid nite", "a click elsewhere keeps the name typed and closes the box")
+  nameHit.scripts.OnClick(nameHit)
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  box:SetText("Oops")
+  box.scripts.OnEscapePressed(box)
+  box.scripts.OnEditFocusLost(box)
+  check(not box:IsShown() and setupOf(1).name == "Raid nite", "Escape keeps the old name and closes the box")
+  box:SetText("Raid night")
+  box:Show()
+  box.scripts.OnEditFocusLost(box)
+  _G.C_Timer, _G.MenuUtil = { After = function() end }, nil
+end
 click(buttons("Remove")[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
