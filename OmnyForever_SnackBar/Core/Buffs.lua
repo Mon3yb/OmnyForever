@@ -21,7 +21,10 @@
 --
 -- While the client hides the player's Auras (secret values in combat) the
 -- Tracker keeps counting down the timers it last read, and a Snack used
--- meanwhile gets an Estimate from the full time of its Buff seen before.
+-- meanwhile gets an Estimate from the full time of its Buff seen before
+-- (a food: after the EAT seconds of eating, counted down as well). On
+-- Forever this also happens out of combat (seen in a dungeon). When only
+-- some Auras are hidden, the readable ones are read (a partial Read).
 local _, ns = ...
 
 local Buffs = {}
@@ -161,13 +164,23 @@ function Tracker:learnable(now, eatingSince, spellOf, aura, nameOf, longNames)
   return {}
 end
 
--- Reads the player's Auras (all readable): sets every Snack's timer from
--- them and learns new Buffs. snacks = the Snacks; learnedOf(itemID) = its
--- Learned Buff or nil. Returns two lists: learned = { { itemID, spellId,
+-- Whether the Snack is eaten for its Buff: it has a Learned Buff that
+-- comes from another spell than the one the item casts (food; a flask's
+-- own spell is its Buff).
+function Buffs.Eaten(snack, learned)
+  if not learned or not learned.spells or next(learned.spells) == nil then return false end
+  return not (snack.spellID and learned.spells[snack.spellID])
+end
+
+-- Reads the player's Auras: sets every Snack's timer from them and learns
+-- new Buffs. snacks = the Snacks; learnedOf(itemID) = its Learned Buff or
+-- nil. partial = the client hid some of the Auras (these are the readable
+-- ones): a Snack with none of them keeps the timer it had, and nothing is
+-- learned. Returns two lists: learned = { { itemID, spellId,
 -- name } } (new Learned Buffs, to store), durations = { { itemID, duration } }
 -- (the full time of each running Buff, short ones too, to store for the
 -- Estimate; for food the later, longer Buff wins while both run).
-function Tracker:Read(snacks, auras, now, learnedOf)
+function Tracker:Read(snacks, auras, now, learnedOf, partial)
   local timers, matched, seen, eating, eatingSince, spellOf, nameOf, longNames = {}, {}, {}, {}, {}, {}, {}, {}
   local eatingEnds, knownBy = {}, {}
   for _, snack in ipairs(snacks) do spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name end
@@ -205,7 +218,27 @@ function Tracker:Read(snacks, auras, now, learnedOf)
       end
     end
   end
+  local durations = {}
+  for id, t in pairs(timers) do
+    if not t.permanent then durations[#durations + 1] = { itemID = id, duration = t.duration } end
+  end
+  table.sort(durations, function(a, b) return a.itemID < b.itemID end)
+  if partial then
+    -- Its Buff may be one of the hidden Auras: what was known stands.
+    for id, t in pairs(self.timers) do
+      if not timers[id] then
+        timers[id] = t
+        eating[id] = eating[id] or self.eating[id]
+      end
+    end
+    for id, began in pairs(self.seen or {}) do
+      if seen[id] == nil then seen[id] = began end
+    end
+    self.timers, self.eating, self.seen = timers, eating, seen
+    return {}, durations
+  end
   self.timers, self.eating = timers, eating
+  durations = {}
   -- Eating now, or in the last read (Well Fed may come in the same update
   -- that ends the eating Aura), or eaten to the end up to EAT_GRACE seconds
   -- ago: a food with short eating (Roasted Boar Meat) gets its Buff only as
@@ -272,7 +305,6 @@ function Tracker:Read(snacks, auras, now, learnedOf)
   end
   self.seen = seen
 
-  local durations = {}
   for id, t in pairs(timers) do
     if not t.permanent then durations[#durations + 1] = { itemID = id, duration = t.duration } end
   end
@@ -289,10 +321,19 @@ function Tracker:Debug(itemID, now)
 end
 
 -- The Snack was used while the Auras cannot be read: its Buff runs for
--- duration (the full time seen before) from now, as an Estimate.
-function Tracker:Estimate(itemID, now, duration)
+-- duration (the full time seen before) from now, as an Estimate. eaten =
+-- it is eaten for its Buff (Buffs.Eaten): the EAT seconds of eating are
+-- counted down first, and the Buff runs from their end.
+function Tracker:Estimate(itemID, now, duration, eaten)
   if type(duration) ~= "number" or duration <= 0 then return false end
-  self.timers[itemID] = { expires = now + duration, duration = duration, estimated = true }
+  local start = now
+  if eaten then
+    start = now + Buffs.EAT
+    self.eating[itemID] = { buffAt = start, ends = start, estimated = true }
+  else
+    self.eating[itemID] = nil
+  end
+  self.timers[itemID] = { expires = start + duration, duration = duration, estimated = true }
   return true
 end
 

@@ -242,11 +242,35 @@ H.test("Clean drops what older builds learned by mistake and keeps the real Buff
     [12218] = { spells = { [15852] = "Dragonbreath Chili" } },
   } }
   local store = Snacks.Open(db)
-  local n = store:Clean(function(id) return id == 10432 end, function(id) return id == 12218 and "Dragonbreath Chili" or nil end)
+  local n = store:Clean(function(id) return id == 10432 end, function(id)
+    return ({ [12218] = "Dragonbreath Chili", [13928] = "Grilled Squid" })[id]
+  end)
   H.eq(n, 4)
   H.eq(db.buffs[13928].spells, { [1249523] = "Well Fed" })
   H.eq(db.buffs[21151].spells, {})
   H.eq(db.buffs[12217].duration, 600)
   H.eq(db.buffs[12218].spells, { [15852] = "Dragonbreath Chili" })
   H.eq(store:Clean(function() return false end), 0, "a second Clean finds nothing")
+end)
+
+H.test("Clean keeps an item's other Buffs while its name is not loaded (one may be named after it)", function()
+  local db = { buffs = {
+    [12218] = { spells = { [1248406] = "Well Fed", [15852] = "Dragonbreath Chili", [1131] = "Food" } },
+  } }
+  local store = Snacks.Open(db)
+  H.eq(store:Clean(function() return false end, function() return nil end), 1, "only Food is dropped")
+  H.eq(db.buffs[12218].spells, { [1248406] = "Well Fed", [15852] = "Dragonbreath Chili" })
+end)
+
+H.test("CanForget: only what the account learned itself, not a Known Buff", function()
+  ns.Known.BUFFS[99002] = { spells = { [24799] = "Well Fed" } }
+  local store = Snacks.Open({})
+  H.eq(store:CanForget(99002), false, "a Known Buff alone has nothing to forget")
+  store:SetDuration(99002, 1800)
+  H.eq(store:CanForget(99002), false, "nor a duration without a learned spell")
+  store:Learn(99002, 24799, "Well Fed")
+  H.eq(store:CanForget(99002), true)
+  store:Forget(99002)
+  H.eq(store:CanForget(99002), false)
+  ns.Known.BUFFS[99002] = nil
 end)

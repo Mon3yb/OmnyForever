@@ -5,7 +5,7 @@ local H = { passed = 0, failed = 0 }
 function H.loadCore()
   local ns = {}
   for _, f in ipairs({ "Core/Slots.lua", "Core/Conditions.lua", "Core/ZoneList.lua", "Core/Situations.lua", "Core/Engine.lua", "Core/Settings.lua",
-    "Core/TooltipSection.lua", "Core/Editor.lua" }) do
+    "Core/TooltipSection.lua", "Core/Editor.lua", "Core/BaselineView.lua" }) do
     local chunk = assert(loadfile(f))
     chunk("BetaCarrot", ns)
   end
@@ -27,6 +27,13 @@ function H.eq(actual, expected, msg)
   if show(actual) ~= show(expected) then
     error((msg or "not equal") .. "\n    expected: " .. show(expected) .. "\n    actual:   " .. show(actual), 2)
   end
+end
+
+-- The entries of `t` for the given keys only (e.g. some slots of the Baseline).
+function H.pick(t, ...)
+  local out = {}
+  for _, k in ipairs({ ... }) do out[k] = t[k] end
+  return out
 end
 
 function H.test(name, fn)

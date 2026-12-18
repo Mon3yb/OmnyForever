@@ -5,7 +5,7 @@
 -- TooltipSection.Lines(paused, result, itemName, settings) -> list of lines
 --   paused    true while BetaCarrot is Paused
 --   result    the last Engine result, or nil before the first evaluation
---             (a Hand Override slot ends in " (by hand)", a Remembered Item
+--             (a Hand Override slot ends in " (by hand)", a Baseline item
 --             on its way back in " (back)")
 --   itemName  function(itemID) -> display name
 --   settings  the per-character settings (the Situations' names)

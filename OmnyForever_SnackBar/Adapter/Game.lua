@@ -225,27 +225,31 @@ local function readAura(a)
   }
 end
 
--- The player's buffs: a list of Auras, or nil and why not ("secret": the
--- client hides them now, "no API").
+-- The player's buffs: a list of the readable Auras, nil, and how many more
+-- the client hides (secret values); or nil, why not ("secret": it hides them
+-- all now, "no API") and how many it hides.
 function Game.Auras()
   local get = lookup("C_UnitAuras.GetAuraDataByIndex")
   local filter = "HELPFUL"
   if not get then
     get, filter = lookup("C_UnitAuras.GetBuffDataByIndex"), nil
-    if not get then return nil, "no API" end
+    if not get then return nil, "no API", 0 end
   end
-  local auras = {}
+  local auras, hidden = {}, 0
   for i = 1, MAX_AURAS do
     local ok, a
     if filter then ok, a = pcall(get, "player", i, filter) else ok, a = pcall(get, "player", i) end
-    if not ok then return nil, "secret" end
-    if Game.IsSecret(a) then return nil, "secret" end
-    if type(a) ~= "table" then break end
-    local aura, why = readAura(a)
-    if not aura then return nil, why end
-    auras[#auras + 1] = aura
+    if not ok then return nil, "secret", hidden end
+    if Game.IsSecret(a) then
+      hidden = hidden + 1
+    else
+      if type(a) ~= "table" then break end
+      local aura = readAura(a)
+      if aura then auras[#auras + 1] = aura else hidden = hidden + 1 end
+    end
   end
-  return auras
+  if hidden > 0 and #auras == 0 then return nil, "secret", hidden end
+  return auras, nil, hidden
 end
 
 -- The client's name of a spell, or nil.
