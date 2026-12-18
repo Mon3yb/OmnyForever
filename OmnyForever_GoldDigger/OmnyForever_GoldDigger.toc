@@ -7,7 +7,7 @@
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
 ## Dependencies: OmnyForever
-## OptionalDeps: Auctionator
+## OptionalDeps: Auctionator, QuestieDB
 ## SavedVariables: GoldDiggerDB
 
 Core\ClientText.lua

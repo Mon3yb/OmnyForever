@@ -260,6 +260,30 @@ function Game.HiddenDeadTarget()
   return name, "named"
 end
 
+-- QuestieDB (Questie's database AddOn, optional): its public API at the
+-- contract it was written against. Inside an instance the client hides
+-- every name, so for a corpse looted there this is the only one.
+local QUESTIE_CONTRACT, ADDON_NAME = 6, "OmnyForever_GoldDigger"
+
+local function questieDB()
+  if type(GetLibQuestieDB) ~= "function" then return nil end
+  local ok, lib = pcall(GetLibQuestieDB, QUESTIE_CONTRACT, ADDON_NAME)
+  if ok and type(lib) == "table" and type(lib.Npc) == "table" and type(lib.Npc.Get) == "function" then return lib end
+end
+
+-- The name QuestieDB has for the NPC `id`; nil without QuestieDB or a name.
+function Game.KnownNPCName(id)
+  local lib = type(id) == "number" and questieDB()
+  if not lib then return nil end
+  local ok, name = pcall(lib.Npc.Get, id, "name")
+  if ok then return text(name) end
+end
+
+-- Whether QuestieDB names NPCs (for /gd debug).
+function Game.HasNPCNames()
+  return questieDB() ~= nil
+end
+
 -- The slots of the open loot window for Core/Source.lua: { { item (item ID)
 -- or money (true), from = { { guid, quantity }, ... } } }, and whether it is
 -- fishing loot. Empty when the client cannot say; a secret value leaves its

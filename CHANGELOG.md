@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **GoldDigger 0.14.1**: Loot from reads better in dungeons. Inside an instance the game hides who you target, so the list showed "NPC 7267" instead of a name. Now a corpse you loot alone while its dead body is your target gives its name (once per NPC, a name GoldDigger already knows stays), and an NPC still without a name shows its most valuable item behind its ID ("NPC 7267 · Embrace of the Lycan"). The Each column is wide enough for gold, silver and copper, the kind (Kill, Skinned, ...) is plain coloured text and only shown when the list has more than one kind, and a tiny share reads "<1%" instead of "0%". `/gd debug` says what the dead target gave the last loot window. Not tested in game yet.
+- **GoldDigger 0.14.1**: Loot from reads better in dungeons. Inside an instance the game hides who you target, so the list showed "NPC 7267" instead of a name. Now, with Questie installed, GoldDigger takes the NPC's name from Questie's database (QuestieDB) when it has none of its own. A corpse you loot alone while its dead body is your target would give its name too, but in Blackrock Spire the game hid that as well. An NPC still without a name shows its most valuable item behind its ID ("NPC 7267 · Embrace of the Lycan"). The Each column is wide enough for gold, silver and copper, the kind (Kill, Skinned, ...) is plain coloured text and only shown when the list has more than one kind, and a tiny share reads "<1%" instead of "0%". `/gd debug` says whether QuestieDB names NPCs and what the dead target gave the last loot window. The Questie names are not tested in game yet.
 
 ## v0.9.0-beta8
 

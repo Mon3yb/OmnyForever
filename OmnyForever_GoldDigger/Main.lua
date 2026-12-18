@@ -309,10 +309,15 @@ local function learnName(id, name)
   book[id] = name
 end
 
--- The name the book has of a Source (Breakdown.LootFrom's nameOf).
+-- The name of a Source the Session did not keep (Breakdown.LootFrom's
+-- nameOf): the book's, else QuestieDB's (asked once per NPC and load).
+local known = {}
 function App.NameOf(kind, id)
+  if kind ~= "mob" and kind ~= "gather" then return nil end
   local book = names()
-  if book and (kind == "mob" or kind == "gather") then return book[id] end
+  if book and book[id] then return book[id] end
+  if known[id] == nil then known[id] = ns.Game.KnownNPCName(id) or false end
+  return known[id] or nil
 end
 
 -- Places, Away and Sources ---------------------------------------------------------
@@ -803,6 +808,8 @@ local function debugDump()
   end
   print("  Place events = " .. table.concat(placeEvents, ", ") .. "; " .. ns.Game.AWAY_EVENT
     .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
+  print("  QuestieDB = " .. (ns.Game.HasNPCNames() and "NPC names" or "not there") .. ", names in the book = "
+    .. tostring(names() and (function() local n = 0 for _ in pairs(names()) do n = n + 1 end return n end)() or 0))
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
     lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.target and (", dead target = " .. lastWindow.target) or "")
     or "none yet") .. ", windows waiting = " .. #pending)

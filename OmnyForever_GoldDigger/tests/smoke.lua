@@ -1182,6 +1182,32 @@ s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
 check(#s.places == 2 and s.places[1].subzone == "Irontree Woods" and s.places[1].seconds == 60
   and s.places[2].subzone == "Jadefire Glen" and s.places[2].seconds == 40 and s.away == 100 and s.banked == 100,
   "the saved Session keeps its running time per Place and its Away time, left out of the running time")
+-- With QuestieDB (its public API, contract 6) an NPC the book has no name for is named by it.
+local questieAsks = {}
+_G.GetLibQuestieDB = function(contract, addon)
+  questieAsks[#questieAsks + 1] = tostring(contract) .. " " .. tostring(addon)
+  if contract ~= 6 then return nil, "contract mismatch" end
+  return { Npc = { Get = function(id, key)
+    if key ~= "name" then error("only the name is asked") end
+    if id == 7286 then return "Zul'Farrak Zombie" end
+    if id == 7105 then return "Questie Satyr" end
+  end } }
+end
+reload()
+gd("")
+hub = OmnyForeverHub
+s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+for _, r in ipairs(listRows("date")) do if r.entry.session == s then r:Click() end end
+listRows("views")[1].views.loot:Click()
+local lootTexts = {}
+for _, r in ipairs(listRows("lootKind")) do lootTexts[#lootTexts + 1] = rowText(r) end
+check(has(lootTexts, "Zul'Farrak Zombie") and has(lootTexts, "Jadefire Satyr") and not has(lootTexts, "Questie Satyr")
+  and questieAsks[1] == "6 OmnyForever_GoldDigger",
+  "with QuestieDB an NPC without a name in the Session or the book is named by QuestieDB; a known name stays")
+check(has(gd("debug"), "QuestieDB = NPC names"), "/gd debug says whether QuestieDB names NPCs")
+_G.GetLibQuestieDB = function() error("broken") end
+check(has(gd("debug"), "QuestieDB = not there"), "a QuestieDB that errors names nothing, without an error")
+_G.GetLibQuestieDB = nil
 _G.UnitIsAFK = nil
 
 -- Auto-start (off unless turned on): the first loot starts a Session, which
