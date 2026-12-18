@@ -159,26 +159,79 @@ Common.GROUPS = {
     13930, -- Filet of Redgill
   } },
   { name = "Weapon", ids = {
+    -- Oils
     20749, -- Brilliant Wizard Oil
     20748, -- Brilliant Mana Oil
     23123, -- Blessed Wizard Oil
-    23122, -- Consecrated Sharpening Stone
-    12404, -- Dense Sharpening Stone
-    12643, -- Dense Weightstone
-    18262, -- Elemental Sharpening Stone
-    3829, -- Frost Oil
-    3824, -- Shadow Oil
     20750, -- Wizard Oil
     20747, -- Lesser Mana Oil
+    20746, -- Lesser Wizard Oil
+    20745, -- Minor Mana Oil
+    20744, -- Minor Wizard Oil
+    3829, -- Frost Oil
+    3824, -- Shadow Oil
+    -- Sharpening stones
+    23122, -- Consecrated Sharpening Stone
+    18262, -- Elemental Sharpening Stone
+    12404, -- Dense Sharpening Stone
+    7964, -- Solid Sharpening Stone
+    2871, -- Heavy Sharpening Stone
+    2863, -- Coarse Sharpening Stone
+    2862, -- Rough Sharpening Stone
+    -- Weightstones
+    12643, -- Dense Weightstone
+    7965, -- Solid Weightstone
     3241, -- Heavy Weightstone
+    3240, -- Coarse Weightstone
+    3239, -- Rough Weightstone
+    -- Imbue scrolls (Forever)
     277502, -- Scroll of Imbue Precision (Forever)
     277500, -- Scroll of Imbue Greater Flame (Forever)
     277501, -- Scroll of Imbue Greater Frost (Forever)
-    10922, -- Wound Poison IV
-    9186, -- Mind-numbing Poison III
+    277494, -- Scroll of Imbue Accuracy (Forever)
+    277495, -- Scroll of Imbue Quickening (Forever)
+    277496, -- Scroll of Imbue Balefrost (Forever)
+    277497, -- Scroll of Imbue Flame (Forever)
+    277485, -- Scroll of Imbue Frost (Forever)
+    277486, -- Scroll of Imbue Striking (Forever)
+    277487, -- Scroll of Imbue Baleflame (Forever)
+    277489, -- Scroll of Imbue Spark (Forever)
+    277503, -- Scroll of Imbue Spellbreak (Forever)
+    274947, -- Scroll of Imbue Lesser Flame (Forever)
+    277498, -- Scroll of Imbue Manablade (Forever)
+    277488, -- Scroll of Imbue Iceknife (Forever)
+    275067, -- Scroll of Imbue Chillknife (Forever)
+    -- Poisons
     8928, -- Instant Poison VI
-    3776, -- Crippling Poison II
+    8927, -- Instant Poison V
+    8926, -- Instant Poison IV
+    6950, -- Instant Poison III
+    6949, -- Instant Poison II
+    6947, -- Instant Poison
     20844, -- Deadly Poison V
+    8985, -- Deadly Poison IV
+    8984, -- Deadly Poison III
+    2893, -- Deadly Poison II
+    2892, -- Deadly Poison
+    10922, -- Wound Poison IV
+    10921, -- Wound Poison III
+    10920, -- Wound Poison II
+    10918, -- Wound Poison
+    3776, -- Crippling Poison II
+    3775, -- Crippling Poison
+    9186, -- Mind-numbing Poison III
+    6951, -- Mind-numbing Poison II
+    5237, -- Mind-numbing Poison
+    -- Fishing lures
+    6533, -- Aquadynamic Fish Attractor
+    6532, -- Bright Baubles
+    7307, -- Flesh Eating Worm
+    6811, -- Aquadynamic Fish Lens
+    6530, -- Nightcrawlers
+    6529, -- Shiny Bauble
+    291005, -- Camper's Lure (Forever)
+    268880, -- "Secret" Bait (Forever)
+    -- Warlock stones (held in the off hand)
     13603, -- Major Spellstone
     13701, -- Major Firestone
   } },

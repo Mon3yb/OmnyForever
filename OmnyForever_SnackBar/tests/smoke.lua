@@ -35,7 +35,7 @@ local KNOWN_EVENTS = {}
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
-  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }) do
+  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -109,6 +109,7 @@ function Widget:SetDesaturated(d) self.desaturated = d end
 function Widget:SetTextColor(r, g, b) self.color = { r, g, b } end
 function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
+function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:GetFrameLevel() return 1 end
 -- Where a frame is on screen: only when a test gave it a box.
@@ -135,7 +136,9 @@ _G.GameTooltip = {
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
   Show = function() end, Hide = function() end,
 }
-_G.C_Timer = { After = function() end }
+local timers = {}
+local CLOCK_TIMER = { After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end }
+_G.C_Timer = CLOCK_TIMER
 _G.C_AddOns = {
   GetNumAddOns = function() return 0 end,
   GetAddOnInfo = function() end, IsAddOnLoaded = function() end, GetAddOnDependencies = function() end,
@@ -208,7 +211,7 @@ _G.C_Item = {
   end,
   GetItemIconByID = function(id) return "icon" .. id end,
   GetItemSpell = function(id) local i = ITEMS[id]; if i then return i.spellName, i.spell end end,
-  GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", "icon", i.class, 0 end end,
+  GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", "icon", i.class, i.sub or 0 end end,
   RequestLoadItemDataByID = function() end,
 }
 _G.C_Container = {
@@ -299,6 +302,9 @@ end
 local function click(button) button.scripts.OnClick(button) end
 local function wait(seconds)
   clock = clock + seconds
+  local due = {}
+  for i = #timers, 1, -1 do if timers[i].at <= clock then due[#due + 1] = table.remove(timers, i).fn end end
+  for _, fn in ipairs(due) do fn() end
   for _, w in ipairs(widgets) do
     if w.scripts.OnUpdate and w:IsVisible() then w.scripts.OnUpdate(w, seconds) end
   end
@@ -414,7 +420,7 @@ check(barButton(3).count.text == "3" and barButton(3).time.text == "~1:59",
   "in combat a used Snack gets an Estimate from the full time seen before")
 SlashCmdList.SNACKBAR("stacked")
 wait(0.5)
-check(setupOf().layout == "stacked" and not barButton(1).timer:IsShown(),
+check(SnackBarDB.settings.layout == "stacked" and not barButton(1).timer:IsShown(),
   "a Layout change in combat waits (no secure frame changes)")
 check(barButton(1).time:IsShown() and barButton(3).time.text == "~1:59",
   "meanwhile the Bar keeps drawing the Layout it is in: the times stay on the icons")
@@ -442,7 +448,7 @@ check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
 click(buttons("Vertical")[1])
-check(setupOf().orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
+check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
 check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar again from the tab")
@@ -582,7 +588,56 @@ local rename
 for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Setup 2" then rename = w end end
 rename:SetText("Raid night")
 rename.scripts.OnEnterPressed(rename)
+rename.scripts.OnEditFocusLost(rename)
 check(setupOf(1).name == "Raid night", "Rename names the Setup")
+do
+  local nameHit
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w.text == "Raid night" and w.parent and w.parent.kind == "Button"
+      and w.parent.scripts.OnClick then nameHit = w.parent end
+  end
+  check(nameHit ~= nil, "the Setup's name is a button")
+  local later, root = {}, nil
+  _G.C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen)
+    root = { items = {} }
+    function root:CreateTitle(t) self.items[#self.items + 1] = { title = t } end
+    function root:CreateButton(t, fn) self.items[#self.items + 1] = { text = t, fn = fn } end
+    gen(owner, root)
+  end }
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  later = {}
+  check(root and root.items[2].text:find("Raid night", 1, true) and root.items[3].text:find("(on the Bar)", 1, true),
+    "a click on the name lists the Setups, the shown one and the one on the Bar marked")
+  root.items[3].fn()
+  check(visibleText("Default"), "picking one from the menu shows it")
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  later = {}
+  root.items[2].fn()
+  root = nil
+  nameHit.scripts.OnClick(nameHit)
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  local box
+  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then box = w end end
+  check(root == nil and box ~= nil, "a double click renames instead of opening the menu")
+  box:SetText("Raid nite")
+  box.scripts.OnEditFocusLost(box)
+  check(not box:IsShown() and setupOf(1).name == "Raid nite", "a click elsewhere keeps the name typed and closes the box")
+  nameHit.scripts.OnClick(nameHit)
+  nameHit.scripts.OnClick(nameHit)
+  for _, fn in ipairs(later) do fn() end
+  box:SetText("Oops")
+  box.scripts.OnEscapePressed(box)
+  box.scripts.OnEditFocusLost(box)
+  check(not box:IsShown() and setupOf(1).name == "Raid nite", "Escape keeps the old name and closes the box")
+  box:SetText("Raid night")
+  box:Show()
+  box.scripts.OnEditFocusLost(box)
+  _G.C_Timer, _G.MenuUtil = CLOCK_TIMER, nil
+end
 click(buttons("Remove")[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
@@ -811,6 +866,164 @@ do
     "a food eaten from the bags, not on the Bar, learns its Well Fed")
   check(not chatHas("Smoked Cheese gives"), "and learns it quietly: it is on no Setup")
   check(not (SnackBarDB.buffs[SWISS] and next(SnackBarDB.buffs[SWISS].spells)), "a food of the same spell left in the bags learns nothing")
+end
+
+
+-- Weapon Snacks: a sharpening stone goes on the main hand, then the off hand;
+-- with both enchanted a click asks first (the Replace popup).
+do
+  local STONE, SWORD, SWORD2, MACE = 12404, 90001, 90002, 90003
+  ITEMS[STONE] = { name = "Dense Sharpening Stone", spell = 16138, spellName = "Sharpen Blade V", class = 0, quality = 1 }
+  ITEMS[SWORD] = { name = "Sword", class = 2, sub = 7, quality = 3 }
+  ITEMS[SWORD2] = { name = "Other Sword", class = 2, sub = 7, quality = 3 }
+  ITEMS[MACE] = { name = "Mace", class = 2, sub = 4, quality = 3 }
+  loaded[STONE] = true
+  bags[STONE] = 6
+  local equipped = { [16] = SWORD, [17] = SWORD2 }
+  local enchants = {} -- slot -> { id, expires }
+  _G.GetInventoryItemID = function(unit, slot) assert(unit == "player"); return equipped[slot] end
+  _G.C_PaperDollInfo = { GetTemporaryEnchantmentInfo = function(slot)
+    local e = enchants[slot]
+    if e and e.expires > clock then
+      return { enchantID = e.id, remainingTimeMs = (e.expires - clock) * 1000, chargesRemaining = 0, hasExpirationTime = true }
+    end
+  end }
+  _G.C_TooltipInfo = { GetInventoryItem = function(_, slot)
+    local e = enchants[slot]
+    return { lines = { { leftText = "Sword" }, e and { leftText = "Sharpened +8 (" .. math.floor((e.expires - clock) / 60) .. " min)" } or nil } }
+  end }
+  local accepted, dialogHidden = 0, 0
+  C_Item.ReplaceEnchant = function() accepted = accepted + 1 end
+  _G.StaticPopup_Hide = function(which) assert(which == "REPLACE_ENCHANT"); dialogHidden = dialogHidden + 1 end
+  -- A secure item button as the client runs it: press and release each run
+  -- PreClick and PostClick (and a hidden button gets no release); the item is
+  -- used (on the target-slot, for a weapon Snack) on the phase
+  -- ActionButtonUseKeyDown names.
+  local keyDown = false
+  _G.GetCVarBool = function(name) if name == "ActionButtonUseKeyDown" then return keyDown end end
+  local function securePhase(b, down)
+    if b.scripts.PreClick then b.scripts.PreClick(b, "LeftButton", down) end
+    if down == keyDown and b.attributes.type == "item" then
+      local id = tonumber(b.attributes.item:match("item:(%d+)"))
+      local slot = b.attributes["target-slot"]
+      assert(slot, "a weapon Snack's button names its weapon")
+      bags[id] = bags[id] - 1
+      -- The game asks during the use when the weapon has an enchant.
+      if enchants[slot] and enchants[slot].expires > clock then fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8") end
+      enchants[slot] = { id = 1643, expires = clock + 1800 }
+      fireEvent("UNIT_INVENTORY_CHANGED", "player")
+      fireEvent("BAG_UPDATE_DELAYED")
+    end
+    if b.scripts.PostClick then b.scripts.PostClick(b, "LeftButton", down) end
+  end
+  local function secureClick(b)
+    securePhase(b, true)
+    if b:IsVisible() then securePhase(b, false) end
+  end
+  hidden = false
+  SlashCmdList.SNACKBAR("add " .. STONE)
+  SlashCmdList.SNACKBAR("one")
+  SnackBarDB.settings.highlightMissing = true
+  wait(0.5)
+  local b
+  for i = 1, 12 do if barButton(i) and barButton(i).itemID == STONE and barButton(i):IsShown() then b = barButton(i) end end
+  check(b ~= nil, "a sharpening stone is a Snack on the Bar")
+  check(b.attributes.type == "item" and b.attributes["target-slot"] == 16, "with no enchant on either sword it goes on the main hand")
+  check(b.miss:IsShown(), "a weapon without an enchant marks the stone missing")
+  secureClick(b)
+  wait(0.5)
+  check(enchants[16] and b.time:IsShown() and b.time.text == "29m", "on the main hand: its time left shows on the icon")
+  check(b.attributes["target-slot"] == 17, "the next click goes on the off hand")
+  check(b.miss:IsShown(), "still missing while the off hand has none")
+  wait(60)
+  secureClick(b)
+  wait(0.5)
+  check(enchants[17] and not b.miss:IsShown(), "both swords enchanted: not missing")
+  check(b.time.text == "28m", "the icon shows the one that runs out first")
+  check(b.attributes.type == nil and b.attributes["target-slot"] == nil, "with both enchanted the button applies nothing itself")
+  b.scripts.OnEnter(b)
+  local tip = table.concat(tooltip, " | ")
+  check(tip:find("Main hand: Sharpened +8, 28 min left", 1, true) and tip:find("Off hand: Sharpened +8, 29 min left", 1, true)
+    and tip:find("Click: asks which enchant to replace", 1, true), "the tooltip lists each weapon's enchant and time")
+  secureClick(b)
+  local popup = OmnyForeverSnackBarReplacePopup
+  check(popup:IsShown(), "a click opens the Replace popup")
+  local lines = {}
+  for _, w in ipairs(widgets) do if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find("hand:") then lines[#lines + 1] = w.text end end
+  table.sort(lines)
+  check(lines[1] == "Main hand: Sharpened +8, 28 min left" and lines[2] == "Off hand: Sharpened +8, 29 min left",
+    "the popup shows each weapon's enchant with its time left")
+  local replace2 = OmnyForeverSnackBarReplace2
+  check(replace2.attributes.type == "item" and replace2.attributes["target-slot"] == 17
+    and replace2.attributes.item == "item:" .. STONE, "its Replace button applies the stone to that weapon itself (secure)")
+  local before = bags[STONE]
+  secureClick(replace2)
+  check(bags[STONE] == before - 1 and enchants[17].expires == clock + 1800 and not popup:IsShown(),
+    "Replace on the off hand: the stone goes on it, the popup closes")
+  check(accepted == 1, "the game's own question during the use is said yes to (used on the release)")
+  wait(1)
+  check(dialogHidden == 1, "and its dialog closed once the weapon shows the new enchant")
+  fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
+  check(accepted == 1, "the yes is used up: a second question is left to the player")
+  local acceptedBefore = accepted
+  fireEvent("REPLACE_ENCHANT", "x", "y")
+  check(accepted == acceptedBefore, "and so is any other")
+  -- In combat: the button keeps what it had; it can't ask.
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  wait(1)
+  secureClick(b)
+  check(chatHas("In combat SnackBar can't ask before replacing") and not popup:IsShown(), "in combat a click that would ask says why in chat")
+  enchants[16] = nil
+  wait(1)
+  check(b.attributes.type == nil, "in combat the button's action stays as it was")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  wait(0.5)
+  check(b.attributes["target-slot"] == 16, "after combat it goes on the main hand again (its enchant ran out)")
+  -- A mace in the off hand: a sharpening stone fits only the main hand.
+  equipped[17] = MACE
+  enchants[17] = nil
+  fireEvent("PLAYER_EQUIPMENT_CHANGED", 17)
+  enchants[16] = { id = 1643, expires = clock + 600 }
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  check(b.attributes.type == nil and not b.miss:IsShown(), "a mace in the off hand doesn't count for a sharpening stone")
+  -- Asking off: the enchant that runs out first is replaced without a popup.
+  SnackBarDB.settings.askReplace = false
+  equipped[17] = SWORD2
+  enchants[17] = { id = 1643, expires = clock + 300 }
+  fireEvent("PLAYER_EQUIPMENT_CHANGED", 17)
+  wait(0.5)
+  check(b.attributes.type == "item" and b.attributes["target-slot"] == 17, "with Ask before replacing off it replaces the one that runs out first")
+  secureClick(b)
+  check(accepted == 2, "and says yes to the game's question for it")
+  -- Used on the press (ActionButtonUseKeyDown on): Replace works the same.
+  keyDown = true
+  SnackBarDB.settings.askReplace = nil
+  enchants[16] = { id = 1643, expires = clock + 600 }
+  enchants[17] = { id = 1643, expires = clock + 900 }
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  secureClick(b)
+  check(popup:IsShown(), "used on the press: a click opens the Replace popup once")
+  before = bags[STONE]
+  secureClick(OmnyForeverSnackBarReplace1)
+  check(bags[STONE] == before - 1 and enchants[16].expires == clock + 1800 and not popup:IsShown() and accepted == 3,
+    "used on the press: Replace on the main hand puts the stone on, says yes, the popup closes")
+  keyDown = false
+  -- A weapon Snack of another item class (an oil as Item Enhancement, 8):
+  -- still offered from the bags.
+  local OIL = 20746
+  ITEMS[OIL] = { name = "Lesser Wizard Oil", class = 8, quality = 1 }
+  loaded[OIL], bags[OIL] = true, 2
+  slots[#slots + 1] = OIL
+  fireEvent("BAG_UPDATE_DELAYED")
+  SlashCmdList.SNACKBAR("")
+  click(buttons("In your bags")[1])
+  check(bagIcon(OIL), "an oil the client files as Item Enhancement is offered from the bags")
+  SlashCmdList.SNACKBAR("debug")
+  check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

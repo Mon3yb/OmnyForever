@@ -13,7 +13,7 @@ _Avoid_: Consumable (for a picked one), tracked item, reagent
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
 **Setup**:
-A named set of **Snacks** with its own **Layout** and direction, per character, at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
+A named set of **Snacks**, per character (the **Layout** and direction are the same for every Setup), at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
 _Avoid_: Profile, loadout, preset, page
 
 **Default Setup**:
@@ -32,6 +32,13 @@ A **Setup** the player put on the Bar by hand (Pin in the tab, `/snack use <name
 **Buff**:
 The effect a **Snack** gives the player, as the client lists it among the player's Auras, with its time left. Found by the item's own spell (its ID; its name only for a Buff longer than a minute, as every food casts "Food") or by a **Learned Buff**.
 _Avoid_: Aura (that is any of the player's buffs), effect, timer
+
+**Weapon Snack**:
+A **Snack** that puts a temporary enchant on a weapon (or shield) instead of a **Buff** on the player: sharpening stones, weightstones, oils, poisons, imbue scrolls, fishing lures, shield coatings (`Core/Weapons.lua`, from Forever's client data: the enchant it gives, how long, the weapon types it fits). Its time is the enchant's on the weapons it fits (the shortest). A click puts it on the main hand, on the off hand once the main hand has an enchant; when every weapon it fits has one, it opens the **Replace popup**. It is a **Missing Buff** while a weapon it fits has no enchant; "other" while every one has another enchant.
+_Avoid_: Weapon buff, imbue (that is one kind)
+
+**Replace popup**:
+What a click on a **Weapon Snack** opens when it would replace an enchant: each weapon it fits with its enchant and time left, a Replace button per weapon (the secure button that applies the Snack) and Cancel. Setting "Ask before replacing" (on); off, the enchant that runs out first is replaced. Not in combat: the click says so in chat. When the game asks "Do you want to replace ...?" while a Replace (or a Bar click with asking off) puts the Snack on, and names its enchant, SnackBar says yes once and closes that dialog when the weapon shows the new enchant.
 
 **Learned Buff**:
 A **Buff** that comes from another spell than the item casts (food casts "Food", the Buff is "Well Fed"): the first new (or refreshed) Aura of the player longer than a minute within 45 seconds of using the Snack, while the Snack is being eaten (its eating Aura runs: one of its own spell, or on Forever a short Aura that began with the use; for 2 s at least) and has no Buff longer than a minute. A potion learns nothing; nor does food eaten together with a drink (which one gave it?). Learned for any consumable in the bags, on the Bar or not. Kept per item for the account; "Forget" in the tab drops it, the next use learns it again. Until an item is learned, a **Known Buff** stands in.

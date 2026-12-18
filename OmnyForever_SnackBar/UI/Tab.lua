@@ -3,12 +3,13 @@
 -- orientation, icon size, spacing and scale, when a count is low and when a
 -- Buff runs out soon, and switches (Show the Bar, Lock, Background, Click to
 -- use, Hide empty), Reset position.
--- Right, top: the Setup the tab shows (< name >, New, Rename, Delete, its
+-- Right, top: the Setup the tab shows (its name as a dropdown: a click lists
+-- the Setups, a double click renames; New, Rename, Delete, its
 -- place in the priority, Pin, Conditions: a view with the Building Blocks,
 -- each Ignore / Is / Is not with its values) and whether it shows now.
 -- Below: its Snacks in their order on the Bar, each with its count and Buff,
--- move up / down, Forget (the Learned Buff) and Remove. The Layout and
--- direction on the left belong to the Setup shown; the rest to all.
+-- move up / down, Forget (the Learned Buff) and Remove. The settings on the
+-- left are the same for every Setup.
 -- Right, bottom: consumables to add with a click: those in the bags, or the
 -- Common ones (well-known consumables and the other characters' Snacks, no
 -- need to own one); a box takes any item by ID or name; an item
@@ -82,7 +83,7 @@ local function choice(y, label, key, options)
   local list = {}
   local x = 110
   for _, o in ipairs(options) do
-    local b = Style.Button(host(), o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value, Tab.Selected()) end)
+    local b = Style.Button(host(), o.label, o.width or 80, 20, function() ns.App.SetSetting(key, o.value) end)
     b:SetPoint("TOPLEFT", x, -y)
     if o.note then tooltip(b, o.label, o.note) end
     x = x + (o.width or 80) + 4
@@ -140,7 +141,7 @@ local function createSettings()
   heading("THE BAR", PAD + 4, PAD)
   local own = Style.Text(column, "GameFontDisableSmall", C.faint)
   own:SetPoint("TOPLEFT", PAD + 90, -PAD)
-  own:SetText("Layout and direction: per Setup")
+  own:SetText("The same for every Setup")
   choice(40, "Layout", "layout", {
     { label = "One Bar", value = "one", note = "Each icon shows its count and the time left of its Buff." },
     { label = "Stacked", value = "stacked",
@@ -171,10 +172,15 @@ local function createSettings()
     "Scrolls and some elixirs don't stack with the class Buff of their stat, nor with each other (one crit"
       .. " elixir, Juju Power over Grizzly...). Marked \"class\" or \"other\" (grey) while such a Buff is on you,"
       .. " and \"ask\" (blue) when a class that casts it is in your group or you are one.")
-  local reset = Style.Button(column, "Reset position", 110, 20, function() ns.Bar.ResetPosition() end)
-  reset:SetPoint("TOPLEFT", PAD + 4, -420)
+  switch(418, "Ask before replacing", "askReplace",
+    "Stones, oils and poisons go on the main hand, then on the off hand. When every weapon already has an"
+      .. " enchant, a click opens a popup with the time each has left and asks which to replace (not in"
+      .. " combat). Off: the enchant that runs out first is replaced.")
+  -- Beside "Lock position" (the column has no room below the switches).
+  local reset = Style.Button(column, "Reset position", 100, 20, function() ns.Bar.ResetPosition() end)
+  reset:SetPoint("TOPLEFT", LEFT_W - PAD - 100, -272)
   local hint = Style.Text(column, "GameFontDisableSmall", C.faint)
-  hint:SetPoint("TOPLEFT", PAD + 4, -448)
+  hint:SetPoint("TOPLEFT", PAD + 4, -446)
   hint:SetWidth(LEFT_W - 2 * PAD - 8)
   hint:SetJustifyH("LEFT")
   hint:SetSpacing(2)
@@ -394,7 +400,7 @@ end
 
 -- The Setup ---------------------------------------------------------------------------------
 
-local setupName, setupState, renameBox, prevButton, nextButton
+local setupName, setupState, renameBox, nameButton
 local setupButtons = {}
 local conditionsView
 local Conditions = ns.Conditions
@@ -436,28 +442,105 @@ local function presetMenu(owner)
   end)
 end
 
+-- The Setups as a menu (MenuUtil), the one the tab shows ticked and the one
+-- on the Bar marked; picking one shows it. Without MenuUtil: the next Setup.
+local menuClosedAt -- when the Setups menu last closed without a pick (GetTime)
+local picked -- a Setup was picked in the open menu
+
+local function setupMenu(owner)
+  local list, shown = setups(), Tab.Selected()
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then
+    select(shown < #list and shown + 1 or 1)
+    return
+  end
+  GameTooltip:Hide()
+  local function generate(_, root)
+    root:CreateTitle("Setups")
+    for i, s in ipairs(list) do
+      local text = (i == shown and "> " or "   ") .. s.name .. (i == ns.App.active and "  (on the Bar)" or "")
+      root:CreateButton(text, function()
+        picked = true
+        select(i)
+      end)
+    end
+  end
+  -- Under the box like a dropdown (a context menu would open at the cursor).
+  if Menu and Menu.GetManager and MenuVariants and AnchorUtil and MenuUtil.CreateRootMenuDescription then
+    local root = MenuUtil.CreateRootMenuDescription(MenuVariants.GetDefaultMenuMixin())
+    generate(owner, root)
+    picked = false
+    -- Closed by a click on the box (not by a pick): that click only closes it.
+    if root.AddMenuReleasedCallback then
+      root:AddMenuReleasedCallback(function() menuClosedAt = not picked and GetTime() or nil end)
+    end
+    Menu.GetManager():OpenMenu(owner, root, AnchorUtil.CreateAnchor("TOPLEFT", owner, "BOTTOMLEFT", 0, -2))
+  else
+    MenuUtil.CreateContextMenu(owner, generate)
+  end
+end
+
+local function startRename()
+  renameBox:SetText(setups()[Tab.Selected()].name)
+  renameBox:Show()
+  renameBox:SetFocus()
+end
+
 local function createSetup()
   heading("SETUP", RIGHT_X + 4, PAD + 4)
-  prevButton = Style.Button(page, "<", 18, 20, function()
-    local i = Tab.Selected()
-    select(i > 1 and i - 1 or #setups())
-  end)
-  prevButton:SetPoint("TOPLEFT", RIGHT_X + 50, -PAD)
-  setupName = Style.Text(page, "GameFontHighlight", C.text)
-  setupName:SetPoint("LEFT", prevButton, "RIGHT", 4, 0)
-  setupName:SetWidth(140)
-  setupName:SetJustifyH("CENTER")
+  -- The Setup's name as a dropdown: a click opens the Setups menu, a double
+  -- click renames. The menu waits a moment, so a double click doesn't open
+  -- it first.
+  local nameHit = CreateFrame("Button", nil, page)
+  nameHit:SetSize(184, 20)
+  nameHit:SetPoint("TOPLEFT", RIGHT_X + 50, -PAD)
+  Style.Fill(nameHit, C.button)
+  Style.Border(nameHit, C.line)
+  Style.Highlight(nameHit)
+  setupName = Style.Text(nameHit, "GameFontHighlight", C.text)
+  setupName:SetPoint("LEFT", 8, 0)
+  setupName:SetPoint("RIGHT", -24, 0)
+  setupName:SetJustifyH("LEFT")
   setupName:SetWordWrap(false)
-  nextButton = Style.Button(page, ">", 18, 20, function()
-    local i = Tab.Selected()
-    select(i < #setups() and i + 1 or 1)
+  -- The dropdown marker: a divider and a small "v" chevron on the right.
+  local divider = Style.Rect(nameHit, C.line, "BORDER")
+  divider:SetPoint("TOPRIGHT", -20, 0)
+  divider:SetPoint("BOTTOMRIGHT", -20, 0)
+  divider:SetWidth(1)
+  for side = -1, 1, 2 do
+    local stroke = Style.Rect(nameHit, C.dim, "ARTWORK")
+    stroke:SetSize(6, 2)
+    stroke:SetPoint("CENTER", nameHit, "RIGHT", -10 + side * 2, -1)
+    stroke:SetRotation(side * math.pi / 4) -- left stroke falls, right one rises: "v"
+  end
+  nameHit:RegisterForClicks("LeftButtonUp")
+  nameButton = nameHit
+  tooltip(nameHit, "Setups", "Click: pick a Setup (in their order of priority). Double-click: rename it.")
+  local pending
+  nameHit:SetScript("OnClick", function(self)
+    -- A click on the box while the menu is open closes it (the press already
+    -- did) instead of opening it again.
+    if menuClosedAt and GetTime() - menuClosedAt < 0.5 then
+      menuClosedAt = nil
+      return
+    end
+    menuClosedAt = nil
+    if pending then
+      pending = nil
+      startRename()
+      return
+    end
+    local token = {}
+    pending = token
+    C_Timer.After(0.3, function()
+      if pending ~= token then return end
+      pending = nil
+      setupMenu(self)
+    end)
   end)
-  nextButton:SetPoint("LEFT", setupName, "RIGHT", 4, 0)
-  tooltip(prevButton, "The Setup before (higher priority)")
-  tooltip(nextButton, "The Setup after (lower priority)")
 
   renameBox = CreateFrame("EditBox", nil, page)
-  renameBox:SetAllPoints(setupName)
+  renameBox:SetAllPoints(nameButton)
+  renameBox:SetFrameLevel(nameButton:GetFrameLevel() + 2)
   Style.Fill(renameBox, C.bg)
   Style.Border(renameBox, C.accent)
   renameBox:SetFontObject("GameFontHighlightSmall")
@@ -465,15 +548,23 @@ local function createSetup()
   renameBox:SetAutoFocus(false)
   renameBox:SetMaxLetters(ns.Snacks.NAME_MAX)
   renameBox:Hide()
-  renameBox:SetScript("OnEnterPressed", function(self)
-    ns.App.RenameSetup(Tab.Selected(), self:GetText())
+  -- Enter or a click elsewhere keeps the name typed, Escape the old one;
+  -- either way the box closes (it would else stay open without focus).
+  local cancel = false
+  renameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  renameBox:SetScript("OnEscapePressed", function(self)
+    cancel = true
     self:ClearFocus()
+  end)
+  renameBox:SetScript("OnEditFocusLost", function(self)
+    if not self:IsShown() then return end
+    if not cancel then ns.App.RenameSetup(Tab.Selected(), self:GetText()) end
+    cancel = false
     self:Hide()
     Tab.Refresh()
   end)
-  renameBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() self:Hide() end)
 
-  local x = RIGHT_X + 50 + 18 + 4 + 140 + 4 + 18 + 12
+  local x = RIGHT_X + 50 + 184 + 12
   local function button(key, label, w, onClick, line, note)
     local b = Style.Button(page, label, w, 20, onClick)
     b:SetPoint("TOPLEFT", x, -PAD)
@@ -485,13 +576,9 @@ local function createSetup()
   button("new", "New", 42, function()
     local i = ns.App.NewSetup(Tab.Selected())
     if i then select(i) end
-  end, "New Setup", "Starts with this Setup's Snacks and Layout, on top of the priority. Give it Conditions to make"
+  end, "New Setup", "Starts with this Setup's Snacks, on top of the priority. Give it Conditions to make"
     .. " it show.")
-  button("rename", "Rename", 54, function()
-    renameBox:SetText(setups()[Tab.Selected()].name)
-    renameBox:Show()
-    renameBox:SetFocus()
-  end, "Rename this Setup")
+  button("rename", "Rename", 54, startRename, "Rename this Setup", "Or double-click its name.")
   button("delete", "Delete", 50, function()
     if ns.App.DeleteSetup(Tab.Selected()) then select(nil) end
   end, "Delete this Setup", "The Default Setup cannot be deleted.")
@@ -749,7 +836,7 @@ end
 -- is shown (the page's OnShow catches up on changes made meanwhile).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
-  local settings = ns.App.Settings(Tab.Selected())
+  local settings = ns.App.Settings()
   for _, refresh in ipairs(controls) do refresh(settings) end
   showSetup()
   showList()

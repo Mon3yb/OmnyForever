@@ -46,9 +46,9 @@ function App.Evaluate()
   end
 end
 
--- Setup i's settings (nil: the Setup on the Bar).
-function App.Settings(i)
-  if App.store then return App.store:SettingsFor(Game.Character(), i or App.active) end
+-- The settings (the same for every Setup).
+function App.Settings()
+  if App.store then return App.store:Settings() end
   local s = {}
   for k, v in pairs(Snacks.DEFAULTS) do s[k] = v end
   return s
@@ -64,13 +64,9 @@ local function changed()
 end
 App.Changed = changed
 
--- A setting; the Layout and direction belong to Setup i (nil: the Setup on the Bar).
-function App.SetSetting(key, value, i)
-  if not App.store then return end
-  local ok
-  if Snacks.SETUP_KEYS[key] then ok = App.store:SetSetupSetting(Game.Character(), i or App.active, key, value)
-  else ok = App.store:Set(key, value) end
-  if ok then changed() end
+-- A setting (the same for every Setup).
+function App.SetSetting(key, value)
+  if App.store and App.store:Set(key, value) then changed() end
 end
 
 function App.StepSetting(key, dir)
@@ -177,25 +173,177 @@ function App.Overlap(itemID)
   return ns.Overlap.Check(itemID, lastAuras, overlapNames(), groupClasses, itemSpells)
 end
 
--- What the Bar shows for each Snack (Core/View.lua).
+-- Weapons (Core/Weapons.lua) ------------------------------------------------------------------
+
+-- The main and off hand as last read (read again at most every READ_WEAPONS
+-- seconds, at once after a change). An enchant whose time the client hides
+-- counts down from the last time read ("~").
+local READ_WEAPONS = 0.25
+local weaponSlots, weaponsReadAt
+local lastEnchant = {} -- slot -> { id, expires } as last read with a time
+local replaceLog = {} -- what happened around replacing, for /snack debug
+App.replaceConfirmed = nil -- { at, itemID, slot }: the player said Replace on the popup
+
+function App.WeaponsChanged() weaponsReadAt = nil end
+
+function App.WeaponSlots()
+  local now = Game.Now()
+  if weaponSlots and weaponsReadAt and now - weaponsReadAt < READ_WEAPONS and now >= weaponsReadAt then return weaponSlots end
+  weaponSlots, weaponsReadAt = Game.WeaponSlots(), now
+  for _, s in ipairs(weaponSlots) do
+    local e = s.enchant
+    if e and e.remaining then
+      lastEnchant[s.slot] = { id = e.id, expires = now + e.remaining }
+    elseif e then
+      local last = lastEnchant[s.slot]
+      if last and (e.id == nil or e.id == last.id) and last.expires > now then
+        e.id, e.remaining, e.estimated = last.id, last.expires - now, true
+      end
+    else
+      lastEnchant[s.slot] = nil
+    end
+  end
+  return weaponSlots
+end
+
+-- Weapons.State of a weapon Snack, or nil for any other Snack.
+function App.Weapon(itemID)
+  if not ns.Weapons.Info(itemID) then return nil end
+  return ns.Weapons.State(itemID, App.WeaponSlots())
+end
+
+-- What a click on a weapon Snack does now (Weapons.Plan), or nil.
+function App.WeaponPlan(itemID)
+  local state = App.Weapon(itemID)
+  if not state then return nil end
+  return ns.Weapons.Plan(state, App.Settings().askReplace)
+end
+
+local function weaponTimer(state)
+  local t = state and state.timer
+  if not t then return nil end
+  local estimated = false
+  for slot in pairs(state.own) do
+    local e = state.enchants[slot]
+    if e and e.estimated then estimated = true end
+  end
+  return { remaining = t.remaining, duration = t.duration, estimated = estimated }
+end
+
+-- The lines the Bar's tooltip adds for a weapon Snack: each weapon it fits
+-- with its enchant, and what a click does.
+function App.WeaponLines(itemID)
+  local state = App.Weapon(itemID)
+  if not state then return nil end
+  local lines = {}
+  if #state.eligible == 0 then
+    lines[1] = "No weapon you wear takes it."
+    return lines
+  end
+  for _, slot in ipairs(state.eligible) do
+    local e = state.enchants[slot]
+    local text = ns.Weapons.SLOT_NAMES[slot] .. ": "
+    if not e then text = text .. "no enchant"
+    else
+      text = text .. ns.Weapons.EnchantName(e.id, Game.WeaponEnchantText(slot))
+        .. (e.remaining and (", " .. (e.estimated and "about " or "") .. ns.Format.LongTime(e.remaining) .. " left") or "")
+    end
+    lines[#lines + 1] = text
+  end
+  local plan = ns.Weapons.Plan(state, App.Settings().askReplace)
+  if plan.kind == "apply" then
+    local e = state.enchants[plan.slot]
+    lines[#lines + 1] = "Click: on the " .. ns.Weapons.SLOT_NAMES[plan.slot]:lower() .. (e and " (replaces its enchant)" or "")
+  elseif plan.kind == "ask" then
+    lines[#lines + 1] = "Click: asks which enchant to replace"
+  end
+  return lines
+end
+
+-- A click on a weapon Snack whose button applies nothing itself (Bar.lua):
+-- the Replace popup, or why not.
+function App.WeaponClick(itemID, plan)
+  local name = App.Item(itemID).name or ("item " .. itemID)
+  if not plan or plan.kind == "none" then
+    App.Print("No weapon you wear takes " .. name .. ".")
+    return
+  end
+  if plan.kind ~= "ask" then return end
+  if Game.InCombat() then
+    local parts = {}
+    for _, line in ipairs(App.WeaponLines(itemID) or {}) do
+      if not line:match("^Click") then parts[#parts + 1] = line end
+    end
+    App.Print("In combat SnackBar can't ask before replacing: " .. table.concat(parts, "; ")
+      .. ". Use " .. name .. " after combat, or from your bags.")
+    return
+  end
+  ns.Replace.Open(itemID)
+end
+
+-- The player chose to replace an enchant: Replace on the popup, or a Bar
+-- click that goes on a weapon with an enchant while "Ask before replacing" is
+-- off. Armed in PreClick, before the item is used, as the game asks its own
+-- "Do you want to replace ...?" during the use. That question is said yes to
+-- only when it names this Snack's enchant, within REPLACE_WINDOW seconds;
+-- it is used up by the first question (or dropped when the window ends).
+local REPLACE_WINDOW = 2
+function App.ReplaceConfirmed(itemID, slot)
+  App.replaceConfirmed = { at = Game.Now(), itemID = itemID, slot = slot }
+  replaceLog[#replaceLog + 1] = string.format("%.1f Replace chosen: item %s on slot %s", Game.Now(), tostring(itemID), tostring(slot))
+end
+
+local function onReplaceEnchant(existing, replacement)
+  local c = App.replaceConfirmed
+  App.replaceConfirmed = nil -- one question uses it up, whichever it is
+  local now = Game.Now()
+  local info = c and ns.Weapons.Info(c.itemID)
+  local ours = c ~= nil and now >= c.at and now - c.at <= REPLACE_WINDOW
+    and (info == nil or replacement == nil or replacement == info.name)
+  replaceLog[#replaceLog + 1] = string.format("%.1f game asked: replace '%s' with '%s' -> %s", Game.Now(),
+    tostring(existing), tostring(replacement), ours and "said yes (popup)" or "left to you")
+  if not ours then return end
+  Game.ReplaceEnchant()
+  -- Its dialog is closed only once the weapon shows the new enchant (fresh
+  -- time): if the yes didn't take, the dialog stays for the player.
+  Game.After(0.5, function()
+    App.WeaponsChanged()
+    local info = ns.Weapons.Info(c.itemID)
+    local e
+    for _, w in ipairs(App.WeaponSlots()) do if w.slot == c.slot then e = w.enchant end end
+    local fresh = info and e and e.id == info.enchant and e.remaining and e.remaining >= info.duration - 10
+    replaceLog[#replaceLog + 1] = string.format("%.1f after the yes: %s", Game.Now(),
+      fresh and "the new enchant is on, dialog closed" or "no new enchant yet, dialog left open")
+    if fresh then Game.HideReplaceDialog() end
+  end)
+end
+
+-- What the Bar shows for each Snack (Core/View.lua) ----------------------------------------
+
+local function cellOf(id, settings, now)
+  local weapon = App.Weapon(id)
+  if weapon then
+    local timer = weaponTimer(weapon)
+    return View.Cell(App.Item(id), count(id), timer, settings, nil, true, nil, weapon), timer
+  end
+  local timer = tracker:Timer(id, now)
+  return View.Cell(App.Item(id), count(id), timer, settings, tracker:EatLeft(id, now), App.KnownBuff(id), App.Overlap(id)), timer
+end
+
 function App.Cells()
   local settings, now, cells = App.Settings(), Game.Now(), {}
-  for _, id in ipairs(App.List()) do
-    cells[#cells + 1] = View.Cell(App.Item(id), count(id), tracker:Timer(id, now), settings, tracker:EatLeft(id, now),
-      App.KnownBuff(id), App.Overlap(id))
-  end
+  for _, id in ipairs(App.List()) do cells[#cells + 1] = (cellOf(id, settings, now)) end
   return cells
 end
 
 function App.Cell(itemID)
-  local now = Game.Now()
-  return View.Cell(App.Item(itemID), count(itemID), tracker:Timer(itemID, now), App.Settings(), tracker:EatLeft(itemID, now),
-    App.KnownBuff(itemID), App.Overlap(itemID))
+  return (cellOf(itemID, App.Settings(), Game.Now()))
 end
 
 -- "12 in bags, 1 h 59 min left".
 function App.Line(itemID)
-  return View.Line(App.Cell(itemID), tracker:Timer(itemID, Game.Now()))
+  local cell, timer = cellOf(itemID, App.Settings(), Game.Now())
+  return View.Line(cell, timer)
 end
 
 -- The Learned Buff's name(s) of a Snack, or nil.
@@ -313,11 +461,12 @@ function App.Forget(itemID)
   end
 end
 
--- The consumables in the bags that are not tracked yet.
+-- The consumables in the bags that are not tracked yet, weapon Snacks
+-- (Core/Weapons.lua) of any item class among them.
 function App.BagCandidates(i)
   local tracked, list = {}, {}
   for _, id in ipairs(App.List(i)) do tracked[id] = true end
-  for _, id in ipairs(Game.BagConsumables()) do
+  for _, id in ipairs(Game.BagConsumables(ns.Weapons.Info)) do
     if not tracked[id] then list[#list + 1] = id end
   end
   return list
@@ -436,6 +585,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if type(SnackBarDB) ~= "table" then SnackBarDB = {} end
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
+    ns.Replace.Create()
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
@@ -457,12 +607,19 @@ frame:SetScript("OnEvent", function(_, event, ...)
     -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),
     -- so only the count that drops (BAG_UPDATE_DELAYED) says which item it was.
   elseif WORLD_EVENTS[event] then
+    if event == "PLAYER_EQUIPMENT_CHANGED" then App.WeaponsChanged() end
     if event == "GROUP_ROSTER_UPDATE" then
       groupClasses = nil
       ns.Bar.Update()
     end
     App.Evaluate()
+  elseif event == "WEAPON_ENCHANT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
+    App.WeaponsChanged()
+    ns.Bar.Update()
+  elseif event == "REPLACE_ENCHANT" then
+    onReplaceEnchant(...)
   elseif event == "PLAYER_REGEN_DISABLED" then
+    ns.Replace.Hide() -- holds secure buttons: closed before combat locks it
     ns.Bar.Update()
   elseif event == "PLAYER_REGEN_ENABLED" then
     readAuras()
@@ -505,6 +662,17 @@ local function debugDump()
     print("     " .. tracker:Debug(id, Game.Now()))
   end
   print("  wrong Learned Buffs dropped this session = " .. tostring(cleaned))
+  for _, w in ipairs(Game.WeaponSlots()) do
+    local e = w.enchant
+    print(string.format("  %s: item %s (class %s/%s), temporary enchant %s", ns.Weapons.SLOT_NAMES[w.slot], tostring(w.itemID),
+      tostring(w.gear and w.gear.classID), tostring(w.gear and w.gear.subclassID),
+      e and (tostring(e.id) .. " '" .. tostring(Game.WeaponEnchantText(w.slot)) .. "', " .. tostring(e.remaining and math.floor(e.remaining) or "?") .. " s") or "none"))
+  end
+  for _, id in ipairs(App.List()) do
+    local plan = App.WeaponPlan(id)
+    if plan then print("  weapon Snack " .. id .. ": click = " .. ns.Weapons.PlanKey(plan)) end
+  end
+  for _, line in ipairs(replaceLog) do print("  replace: " .. line) end
   for _, line in ipairs(tracker.trace or {}) do print("  new Buff: " .. line) end
   if lastLearned then print("  last learned: item " .. lastLearned.itemID .. " -> " .. tostring(lastLearned.name)) end
   local auras, why, hidden = Game.Auras()
