@@ -124,8 +124,7 @@ end)
 
 -- /lw debug -----------------------------------------------------------------------------
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   print("  enabled = " .. tostring(App.db and App.db.enabled) .. ", stand-alone LootWatch loaded = " .. tostring(quiet))
   print("  C_PartyInfo.GetLootMethod = " .. tostring(_G.C_PartyInfo ~= nil and _G.C_PartyInfo.GetLootMethod ~= nil)
     .. ", GetLootMethod = " .. tostring(_G.GetLootMethod ~= nil)
@@ -144,6 +143,13 @@ local function debugDump()
     if not registered[event] then missing[#missing + 1] = event end
   end
   print("  events the client does not know = " .. (#missing > 0 and table.concat(missing, ", ") or "none"))
+end
+
+-- In the Core's Debug Window; a Core without one (before 0.4.1, fork) gets chat lines.
+local function debugDump()
+  if OmnyForever.Debug then return OmnyForever.Debug("LootWatch", "OmnyForever_LootWatch", App.Print, debugLines) end
+  App.Print("debug")
+  debugLines(print)
 end
 
 -- Slash command -------------------------------------------------------------------------
