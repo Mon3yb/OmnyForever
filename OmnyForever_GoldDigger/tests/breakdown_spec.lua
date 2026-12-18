@@ -61,6 +61,23 @@ H.test("a Source's name comes from the name book when the Session has none", fun
   H.eq(rows[2].name, "Jadefire Rogue")
 end)
 
+H.test("a Source's label: its name; an NPC without one by its ID and its most valuable item; an object by its item", function()
+  H.eq(Breakdown.Label({ kind = "mob", id = 7105, name = "Jadefire Satyr", topLink = "[Runecloth]" }), "Jadefire Satyr")
+  H.eq(Breakdown.Label({ kind = "mob", id = 7267, topLink = "[Embrace of the Lycan]" }), "NPC 7267 \194\183 Embrace of the Lycan")
+  H.eq(Breakdown.Label({ kind = "mob", id = 7267 }), "NPC 7267")
+  H.eq(Breakdown.Label({ kind = "object", id = 324, topLink = "[Mithril Ore]" }), "Mithril Ore")
+  H.eq(Breakdown.Label({ kind = "object", id = 324 }), "Object 324")
+  H.eq(Breakdown.Label({ kind = "hidden" }), "Loot in the instance")
+  H.eq(Breakdown.Label({ kind = "share" }), "Group money")
+  H.eq(Breakdown.Label({ kind = "roll" }), "Won rolls")
+end)
+
+H.test("how many kinds of Sources the rows have (the tab shows the kind only for more than one)", function()
+  H.eq(Breakdown.Kinds(Breakdown.LootFrom(farmed())), 2)
+  H.eq(Breakdown.Kinds({ { kind = "mob" }, { kind = "mob" } }), 1)
+  H.eq(Breakdown.Kinds({}), 0)
+end)
+
 H.test("an item not valued yet leaves its Source unvalued, not worth 0", function()
   local s = Session.Start(0, { place = GLEN })
   Session.AddItem(s, { id = ORE, count = 2 }, nil, 10)

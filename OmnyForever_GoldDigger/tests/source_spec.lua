@@ -32,6 +32,19 @@ H.test("a loot message takes its item from the window that held it", function()
   H.eq(Source.TakeItem(pending, 14047, 1, 1002), { { source = Source.OTHER, count = 1 } })
 end)
 
+H.test("an item no window holds that was rolled on (in the last 5 minutes) was won by a roll", function()
+  local pending, rolls = {}, {}
+  Source.Rolled(rolls, 7717, 1000)
+  Source.Rolled(rolls, 7717, 1000) -- the same roll seen twice (START_LOOT_ROLL and "You won")
+  Source.Rolled(rolls, 4500, 1000)
+  Source.Window(pending, { { item = 14047, from = { { source = satyr, quantity = 1 } } } }, 1000)
+  H.eq(Source.TakeItem(pending, 14047, 1, 1001, rolls), { { source = satyr, count = 1 } })
+  H.eq(Source.TakeItem(pending, 7717, 1, 1030, rolls), { { source = Source.ROLL, count = 1 } })
+  H.eq(Source.TakeItem(pending, 7717, 1, 1031, rolls), { { source = Source.OTHER, count = 1 } })
+  H.eq(Source.TakeItem(pending, 4500, 1, 1000 + Source.ROLL_AGE + 1, rolls), { { source = Source.OTHER, count = 1 } })
+  H.eq(Source.TakeItem(pending, 14047, 1, 1002), { { source = Source.OTHER, count = 1 } }) -- without rolls as before
+end)
+
 H.test("an item from two corpses (area loot) is shared by their quantities", function()
   local pending, other = {}, { kind = "mob", id = 9 }
   Source.Window(pending, { { item = 14047, from = { { source = satyr, quantity = 1 }, { source = other, quantity = 2 } } } }, 1000)

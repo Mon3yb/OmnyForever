@@ -119,13 +119,14 @@ local PLACE_COLS = {
 }
 local SHARE_X, SHARE_W = 258, 40 -- the Place's share bar, left of its percent
 local LOOT_COLS = {
-  { key = "name", x = 86, width = 150, head = "From" },
-  { key = "looted", right = 280, width = 40, head = "Looted" },
-  { key = "each", right = 340, width = 56, head = "Each" },
-  { key = "haul", right = 420, width = 76, head = "Haul" },
+  { key = "name", x = 80, width = 132, head = "From" },
+  { key = "looted", right = 254, width = 40, head = "Looted" },
+  { key = "each", right = 336, width = 78, head = "Each" },
+  { key = "haul", right = 420, width = 78, head = "Haul" },
   { key = "pct", right = 470, width = 44, head = "%" },
 }
-local KIND_W = 54 -- the kind tag of a Loot from row, at INDENT
+local KIND_W = 50 -- the kind of a Loot from row, at INDENT (only with more than one kind in the list)
+local LOOT_NAME_END = 212 -- the right edge of the From column
 -- The kinds of Sources as the tab names them, and their tag colours.
 local KIND_TAGS = {
   mob = { text = "Kill", color = { 0.93, 0.47, 0.42 } },
@@ -135,12 +136,8 @@ local KIND_TAGS = {
   fishing = { text = "Fishing", color = Style.COLOR.auction },
   hidden = { text = "Instance", color = Style.COLOR.dim },
   share = { text = "Group", color = Style.COLOR.money },
+  roll = { text = "Roll", color = { 0.64, 0.53, 0.93 } },
   other = { text = "Other", color = Style.COLOR.faint },
-}
--- What a Source without a name of its own is called.
-local UNNAMED = {
-  container = "From your bags", fishing = "Fishing loot", hidden = "Loot in the instance",
-  share = "Group money", other = "Other loot",
 }
 
 local page, card, savedText, repriceAll
@@ -599,13 +596,27 @@ local function newHeadRow()
   return row
 end
 
+-- The From column starts behind the kind, or at INDENT when the list has one kind only.
+local function placeLootName(text, showKind)
+  local x = showKind and LOOT_COLS[1].x or INDENT
+  text:ClearAllPoints()
+  text:SetPoint("TOPLEFT", x, -3)
+  text:SetWidth(LOOT_NAME_END - x)
+end
+
 local function fillHead(row, entry)
   row.place:SetShown(entry.of == "place")
   row.loot:SetShown(entry.of == "loot")
+  if entry.of == "loot" then
+    row.kind:SetShown(entry.showKind)
+    placeLootName(row.loot.texts.name, entry.showKind)
+  end
 end
 
 local function percent(share)
-  return share and (math.floor(share * 100 + 0.5) .. "%") or ""
+  if not share then return "" end
+  if share > 0 and share < 0.005 then return "<1%" end
+  return math.floor(share * 100 + 0.5) .. "%"
 end
 
 -- One Place of the opened Session: its subzone (or zone), time, share of
@@ -635,32 +646,25 @@ local function fillPlace(row, entry)
   if w > 0 then row.bar:SetWidth(w) end
 end
 
--- One Source of the opened Session: its kind as a tag, its name (a group
--- tag behind it when some was looted in a group), how many were looted,
--- the value of one, its Haul and share.
+-- One Source of the opened Session: its kind in its colour (only when the
+-- list has more than one kind), its name (a group tag behind it when some
+-- was looted in a group), how many were looted, the value of one, its Haul
+-- and share.
 local function newLootRow()
   local row = columnsRow(LINE_ROW_H, LOOT_COLS, C.text)
   row.lootKind = true
-  row.tag = tagBox(row, KIND_W, 14)
-  row.tag:SetPoint("LEFT", INDENT, 0)
+  row.kind = rowText(row, C.text, "LEFT", INDENT, -3, KIND_W)
   return row
-end
-
-local function lootName(r)
-  if r.name then return r.name end
-  if r.kind == "object" and r.topLink then return ns.Format.LinkName(r.topLink) or "Object" end
-  if (r.kind == "mob" or r.kind == "gather") and r.id then return "NPC " .. r.id end
-  if r.kind == "object" and r.id then return "Object " .. r.id end
-  return UNNAMED[r.kind] or tostring(r.kind)
 end
 
 local function fillLoot(row, entry)
   local r, t = entry.loot, row.texts
   local tag = KIND_TAGS[r.kind] or KIND_TAGS.other
-  row.tag.text:SetText(tag.text)
-  row.tag.text:SetTextColor(tag.color[1], tag.color[2], tag.color[3])
-  row.tag.border(tag.color[1] * 0.45, tag.color[2] * 0.45, tag.color[3] * 0.45)
-  t.name:SetText(lootName(r) .. (r.group and " |cff5c6471\194\183 group|r" or ""))
+  row.kind:SetShown(entry.showKind)
+  row.kind:SetText(tag.text)
+  row.kind:SetTextColor(tag.color[1], tag.color[2], tag.color[3])
+  placeLootName(t.name, entry.showKind)
+  t.name:SetText(ns.Breakdown.Label(r) .. (r.group and " |cff5c6471\194\183 group|r" or ""))
   t.looted:SetText(r.looted > 0 and tostring(r.looted) or "")
   t.each:SetText(r.each and money(r.each) or "")
   t.haul:SetText(money(r.value) .. (r.unvalued and " ?" or ""))
@@ -711,8 +715,9 @@ local function listEntries()
         elseif #loot == 0 then
           list[#list + 1] = { kind = "note", text = "No loot from a known Source." }
         else
-          list[#list + 1] = { kind = "head", of = "loot" }
-          for _, r in ipairs(loot) do list[#list + 1] = { kind = "loot", loot = r } end
+          local showKind = ns.Breakdown.Kinds(loot) > 1
+          list[#list + 1] = { kind = "head", of = "loot", showKind = showKind }
+          for _, r in ipairs(loot) do list[#list + 1] = { kind = "loot", loot = r, showKind = showKind } end
         end
       else
         for _, item in ipairs(items) do list[#list + 1] = { kind = "item", item = item } end

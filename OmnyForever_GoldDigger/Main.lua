@@ -309,10 +309,15 @@ local function learnName(id, name)
   book[id] = name
 end
 
--- The name the book has of a Source (Breakdown.LootFrom's nameOf).
+-- The name of a Source the Session did not keep (Breakdown.LootFrom's
+-- nameOf): the book's, else QuestieDB's (asked once per NPC and load).
+local known = {}
 function App.NameOf(kind, id)
+  if kind ~= "mob" and kind ~= "gather" then return nil end
   local book = names()
-  if book and (kind == "mob" or kind == "gather") then return book[id] end
+  if book and book[id] then return book[id] end
+  if known[id] == nil then known[id] = ns.Game.KnownNPCName(id) or false end
+  return known[id] or nil
 end
 
 -- Places, Away and Sources ---------------------------------------------------------
@@ -358,8 +363,44 @@ end
 -- (Source.Memory: each counts as looted once; a corpse emptied before is
 -- gathered: skinned, mined, ...).
 local pending, windowOpen, memory = {}, false, ns.Source.Memory()
-local lastWindow -- for /gd debug: { slots, fishing, sources }
+local lastWindow -- for /gd debug: { slots, fishing, sources, target }
+local rolls = {} -- the items rolled on, waiting for their loot message (Source.Rolled)
+local lastWindowTarget -- for /gd debug: what a dead target gave the last window (Game.HiddenDeadTarget)
 local lastCast -- for /gd debug: the player's last own cast { spellID, at }
+
+-- The one GUID all slots of a loot window come from; nil when there are
+-- more, or a hidden one.
+local function onlyGUID(raw)
+  local only
+  for _, slot in ipairs(raw) do
+    for _, f in ipairs(slot.from) do
+      if f.hidden or (only and only ~= f.guid) then return nil end
+      only = f.guid
+    end
+  end
+  return only
+end
+
+-- The name of the NPC `src` (opened from `guid`, the window's only GUID or
+-- not): the target or the unit under the mouse when its GUID is `guid`
+-- (the book learns it); else, inside an instance, a dead target for the
+-- window's only corpse, when the book has no name for it yet (the target
+-- may be another corpse: a name the book has is the better one).
+local function nameSource(src, guid, only)
+  local name = ns.Game.NameOf(guid)
+  local npc = src.kind == "mob" or src.kind == "gather"
+  if name then
+    if npc then learnName(src.id, name) end
+    return name
+  end
+  if not npc or guid ~= only then return nil end
+  local guess, why = ns.Game.HiddenDeadTarget()
+  lastWindowTarget = why
+  local book = names()
+  if not guess or not book or book[src.id] ~= nil then return nil end
+  learnName(src.id, guess)
+  return guess
+end
 
 -- A loot window opened: its slots wait for their messages, and every
 -- corpse, object or container it holds counts as looted once.
@@ -369,6 +410,8 @@ local function lootOpened()
   local now = ns.Game.Now()
   local raw, fishing = ns.Game.LootSlots()
   local bySlot, sources, counting = {}, {}, {}
+  local only = onlyGUID(raw)
+  lastWindowTarget = nil
   for i, slot in ipairs(raw) do
     local from = {}
     for j, f in ipairs(slot.from) do
@@ -381,8 +424,7 @@ local function lootOpened()
           src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
         else
           src, counts = ns.Source.Open(memory, f.guid, fishing)
-          src.name = ns.Game.NameOf(f.guid)
-          if src.name and (src.kind == "mob" or src.kind == "gather") then learnName(src.id, src.name) end
+          src.name = nameSource(src, f.guid, only)
         end
         sources[key] = src
         if counts then counting[key] = src end
@@ -403,7 +445,7 @@ local function lootOpened()
   -- No running Session yet (Auto-start begins one at this window's first
   -- loot message): its Sources are counted then (autoStart).
   uncounted = not credited and { at = now, sources = counting, group = group } or nil
-  lastWindow = { slots = #raw, fishing = fishing, sources = n }
+  lastWindow = { slots = #raw, fishing = fishing, sources = n, target = lastWindowTarget }
 end
 
 local function lootClosed()
@@ -417,7 +459,7 @@ end
 -- explains: the current ones).
 local function creditItem(id, count)
   local group = ns.Game.InGroup()
-  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now())) do
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls)) do
     local g = part.group
     if g == nil then g = group end
     sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
@@ -484,6 +526,7 @@ local function lootItem(message)
     if prices then read.value, read.source = ns.ItemValue.Of(prices, read.count) end
   end
   read.prices = prices
+  if read.kind == "won" then ns.Source.Rolled(rolls, read.id, ns.Game.Now()) end
   if read.kind == "loot" and read.id then active(); autoStart(ns.Source.PeekItem(pending, read.id, ns.Game.Now())) end
   local s = App.Session()
   if read.kind ~= "loot" then read.why = "no loot (" .. tostring(read.kind) .. ")"
@@ -502,7 +545,7 @@ local function lootItem(message)
   -- Own loot no Session counted still takes its slots of the waiting
   -- windows, so they cannot take (or keep Auto-start from) later loot.
   if not read.counted and read.kind == "loot" and read.id and type(read.count) == "number" then
-    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now())
+    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls)
   end
   return read
 end
@@ -672,6 +715,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if counted then refresh() end
   elseif event == ns.Game.GOLD_EVENT then
     recordGold()
+  elseif event == ns.Game.ROLL_EVENT then
+    local rollID = ...
+    ns.Source.Rolled(rolls, ns.Game.RollItem(rollID), ns.Game.Now())
   elseif ns.Game.LOOT_OPEN_EVENTS[event] then
     lootOpened()
   elseif event == ns.Game.LOOT_CLOSED_EVENT then
@@ -767,8 +813,11 @@ local function debugDump()
   end
   print("  Place events = " .. table.concat(placeEvents, ", ") .. "; " .. ns.Game.AWAY_EVENT
     .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
+  print("  QuestieDB = " .. (ns.Game.HasNPCNames() and "NPC names" or "not there") .. ", names in the book = "
+    .. tostring(names() and (function() local n = 0 for _ in pairs(names()) do n = n + 1 end return n end)() or 0))
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
-    lastWindow.sources, lastWindow.fishing and ", fishing" or "") or "none yet") .. ", windows waiting = " .. #pending)
+    lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.target and (", dead target = " .. lastWindow.target) or "")
+    or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
   print("  saved Sessions = " .. #App.Saved())

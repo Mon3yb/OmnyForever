@@ -50,8 +50,12 @@ Game.ACTIVITY_EVENTS = { "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAY
 -- (existence on Forever not certain for all).
 Game.EVENTS = {
   "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "CHAT_MSG_CURRENCY", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED",
-  "LOOT_CLOSED", "PLAYER_MONEY",
+  "LOOT_CLOSED", "PLAYER_MONEY", "START_LOOT_ROLL",
 }
+
+-- The event that says the group rolls on an item (argument: the roll's ID).
+Game.ROLL_EVENT = "START_LOOT_ROLL"
+
 
 -- The client's texts the money message is read with (Core/MoneyText.lua):
 -- the global's name and what it says on an English client, used when the
@@ -80,6 +84,9 @@ local ITEM_TEXTS = {
   { "pushed", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d." },
   { "created", "LOOT_ITEM_CREATED_SELF", "You create: %s." },
   { "created", "LOOT_ITEM_CREATED_SELF_MULTIPLE", "You create: %sx%d." },
+  -- "won": the player won a roll on the item; the item itself comes with
+  -- its own "loot" message (Source.Rolled).
+  { "won", "LOOT_ROLL_YOU_WON", "You won: %s" },
 }
 
 -- Whether the client hides v from AddOns.
@@ -233,6 +240,63 @@ function Game.NameOf(guid)
       if okName then return text(name) end
     end
   end
+end
+
+-- The name of the target when it is a dead NPC whose GUID the client hides
+-- (inside an instance: target GUIDs are secret, the loot window's are not),
+-- so NameOf cannot match it to a corpse; nil else. Second result, for /gd
+-- debug: what the target gave ("named", "GUID readable", "alive", ...).
+function Game.HiddenDeadTarget()
+  for _, fn in ipairs({ "UnitGUID", "UnitName", "UnitIsDead" }) do
+    if type(_G[fn]) ~= "function" then return nil, "no " .. fn end
+  end
+  local ok, guid = pcall(UnitGUID, "target")
+  if not ok then return nil, "no target" end
+  if not Game.IsSecret(guid) then return nil, guid == nil and "no target" or "GUID readable" end
+  local okDead, dead = pcall(UnitIsDead, "target")
+  if not okDead or Game.IsSecret(dead) then return nil, "death secret" end
+  if dead ~= true and dead ~= 1 then return nil, "alive" end
+  if type(UnitIsPlayer) == "function" then
+    local okPlayer, player = pcall(UnitIsPlayer, "target")
+    if okPlayer and not Game.IsSecret(player) and (player == true or player == 1) then return nil, "a player" end
+  end
+  local okName, name = pcall(UnitName, "target")
+  if okName and Game.IsSecret(name) then return nil, "name secret" end
+  name = okName and text(name)
+  if not name then return nil, "no name" end
+  return name, "named"
+end
+
+-- The item ID of the roll `rollID`; nil when the client does not say.
+function Game.RollItem(rollID)
+  if type(GetLootRollItemLink) ~= "function" or Game.IsSecret(rollID) then return nil end
+  local ok, link = pcall(GetLootRollItemLink, rollID)
+  link = ok and text(link)
+  return link and tonumber(link:match("item:(%d+)"))
+end
+
+-- QuestieDB (Questie's database AddOn, optional): its public API at the
+-- contract it was written against. Inside an instance the client hides
+-- every name, so for a corpse looted there this is the only one.
+local QUESTIE_CONTRACT, ADDON_NAME = 6, "OmnyForever_GoldDigger"
+
+local function questieDB()
+  if type(GetLibQuestieDB) ~= "function" then return nil end
+  local ok, lib = pcall(GetLibQuestieDB, QUESTIE_CONTRACT, ADDON_NAME)
+  if ok and type(lib) == "table" and type(lib.Npc) == "table" and type(lib.Npc.Get) == "function" then return lib end
+end
+
+-- The name QuestieDB has for the NPC `id`; nil without QuestieDB or a name.
+function Game.KnownNPCName(id)
+  local lib = type(id) == "number" and questieDB()
+  if not lib then return nil end
+  local ok, name = pcall(lib.Npc.Get, id, "name")
+  if ok then return text(name) end
+end
+
+-- Whether QuestieDB names NPCs (for /gd debug).
+function Game.HasNPCNames()
+  return questieDB() ~= nil
 end
 
 -- The slots of the open loot window for Core/Source.lua: { { item (item ID)

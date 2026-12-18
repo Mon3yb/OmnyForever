@@ -961,8 +961,8 @@ check(#placeRows == 2 and rowText(placeRows[1]) == "Felwood | 31:00 | 100% | 1g 
 views.views.loot:Click()
 local lootRows = listRows("lootKind")
 check(#lootRows == 2 and rowText(lootRows[1]) == "Other loot |  |  | 1g 35s 57c | 100% | Other"
-  and rowText(lootRows[2]) == "Group money |  |  | 50c | 0% | Group",
-  "Loot from: per Source its kind as a tag, its name, Haul and share, the most valuable first")
+  and rowText(lootRows[2]) == "Group money |  |  | 50c | <1% | Group" and lootRows[1].kind:IsShown(),
+  "Loot from: per Source its kind (more than one kind in the list), its name, Haul and share (<1% for a sliver), the most valuable first")
 listRows("views")[1].views.items:Click()
 listRows("views")[1].views.items:Click()
 check(rowText(sessionRows[4]):sub(1, 1) == "-" and sessionRows[4].stripe:IsShown() and tint(sessionRows[4].fill) == 0.110
@@ -1138,6 +1138,59 @@ local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind
 check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
   and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
   "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
+-- In an instance the target's GUID is secret, the loot window's GUIDs are not:
+-- a dead target names the window's only corpse, unless the book knows it.
+local UKORZ, ZOMBIE = "Creature-0-3110-209-1234-7267-0000ABCDE2", "Creature-0-3110-209-1234-7286-0000ABCDE3"
+local targetDead, targetName = true, "Chief Ukorz Sandscalp"
+_G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
+_G.UnitIsDead = function(unit) return unit == "target" and targetDead end
+_G.UnitIsPlayer = function() return false end
+_G.UnitName = function(unit) if unit == "target" then return targetName end return characterName end
+lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
+lootItem(14047, 1)
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and sourceOf("mob") and s.sources[#s.sources].name == "Chief Ukorz Sandscalp",
+  "a dead target whose GUID is hidden names the only corpse of the loot window, and the book learns it")
+check(has(gd("debug"), "dead target = named"), "/gd debug says what the dead target gave")
+targetName = "Sandfury Shadowhunter"
+lootWindow({ { id = 14047, guid = UKORZ, q = 1 }, { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(14047, 1)
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and GoldDiggerDB.names[7286] == nil,
+  "a window with two corpses names neither by the target")
+lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7267-0000ABCDE4", q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp", "a name the book has is not overwritten by a dead target")
+targetDead = false
+lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = alive"), "a living target names nothing")
+targetName = SECRET
+targetDead = true
+lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = name secret"), "nor a target whose name is secret")
+_G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+_G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+_G.UnitIsDead, _G.UnitIsPlayer = nil, nil
+-- A roll: an item the group rolled on (START_LOOT_ROLL) or the player won
+-- ("You won: ..."), then received without a window of the player's own.
+KNOWN_EVENTS.START_LOOT_ROLL = true
+reload()
+s = current()
+_G.GetLootRollItemLink = function(rollID) return rollID == 42 and itemLink(7717, "Ravager") or nil end
+fireEvent("START_LOOT_ROLL", 42, 60000)
+_G.LOOT_ROLL_YOU_WON = "Ihr habt gewonnen: %s"
+lootItem(7717, 1, "Ravager")
+fireEvent("CHAT_MSG_LOOT", "Ihr habt gewonnen: " .. itemLink(4500, "Traveler's Backpack"))
+lootItem(4500, 1, "Traveler's Backpack")
+lootItem(14047, 1)
+local function sourcesOf(kind) local n, items = 0, {} for _, e in ipairs(s.sources) do if e.kind == kind then n = n + 1; for id, c in pairs(e.items or {}) do items[id] = (items[id] or 0) + c end end end return n, items end
+local _, rolled = sourcesOf("roll")
+local _, others = sourcesOf("other")
+check(rolled[7717] == 1 and rolled[4500] == 1 and not rolled[14047] and others[14047],
+  "an item rolled on (START_LOOT_ROLL) or won (\"You won\") and received without a window counts as \"roll\"")
+check(has(gd("debug"), "rolls waiting = 0"), "/gd debug shows the rolls waiting for their item")
+_G.GetLootRollItemLink, _G.LOOT_ROLL_YOU_WON = nil, nil
 _G.C_Map.GetBestMapForUnit = function() return 1414 end
 fireEvent("ZONE_CHANGED")
 check(s.place.mapID == 1448 and s.place.subzone == "Jadefire Glen",
@@ -1148,6 +1201,32 @@ s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
 check(#s.places == 2 and s.places[1].subzone == "Irontree Woods" and s.places[1].seconds == 60
   and s.places[2].subzone == "Jadefire Glen" and s.places[2].seconds == 40 and s.away == 100 and s.banked == 100,
   "the saved Session keeps its running time per Place and its Away time, left out of the running time")
+-- With QuestieDB (its public API, contract 6) an NPC the book has no name for is named by it.
+local questieAsks = {}
+_G.GetLibQuestieDB = function(contract, addon)
+  questieAsks[#questieAsks + 1] = tostring(contract) .. " " .. tostring(addon)
+  if contract ~= 6 then return nil, "contract mismatch" end
+  return { Npc = { Get = function(id, key)
+    if key ~= "name" then error("only the name is asked") end
+    if id == 7286 then return "Zul'Farrak Zombie" end
+    if id == 7105 then return "Questie Satyr" end
+  end } }
+end
+reload()
+gd("")
+hub = OmnyForeverHub
+s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+for _, r in ipairs(listRows("date")) do if r.entry.session == s then r:Click() end end
+listRows("views")[1].views.loot:Click()
+local lootTexts = {}
+for _, r in ipairs(listRows("lootKind")) do lootTexts[#lootTexts + 1] = rowText(r) end
+check(has(lootTexts, "Zul'Farrak Zombie") and has(lootTexts, "Jadefire Satyr") and not has(lootTexts, "Questie Satyr")
+  and questieAsks[1] == "6 OmnyForever_GoldDigger",
+  "with QuestieDB an NPC without a name in the Session or the book is named by QuestieDB; a known name stays")
+check(has(gd("debug"), "QuestieDB = NPC names"), "/gd debug says whether QuestieDB names NPCs")
+_G.GetLibQuestieDB = function() error("broken") end
+check(has(gd("debug"), "QuestieDB = not there"), "a QuestieDB that errors names nothing, without an error")
+_G.GetLibQuestieDB = nil
 _G.UnitIsAFK = nil
 
 -- Auto-start (off unless turned on): the first loot starts a Session, which
