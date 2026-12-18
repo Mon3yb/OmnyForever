@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.9.0-beta8
+
+BetaCarrot gets a Baseline: what you wear when no Situation decides a slot, kept for good and shown in its tab, and a loading screen no longer makes it lose your trinket (Scholomance -> Stratholme). SnackBar knows Forever's food out of the box and keeps counting where the game hides your buffs. Little tested in game: please report what looks wrong.
+
 - **BetaCarrot 3.1.0**: the Baseline. BetaCarrot now keeps for every Equipment Slot what you wear there when no Situation decides it, and that is what comes back when a Situation ends. It learns only from you: what you put on by hand while no Situation decides the slot (taking your own item off: empty), a Blizzard Equipment Set, and the first time BetaCarrot changes a slot. It no longer forgets an item once it is back, and an item that is missing (bank, sold) stays in the Baseline: one chat line, and it comes back once it is in your bags again. You can see it: the new row "Baseline" below the Situation list opens a read-only view with a card per slot (Worn now, Comes back when Mounted ends, Missing, Empty, ...). `/carrot debug` lists it too. Your Remembered Items become the Baseline. Untested in game.
 - **BetaCarrot 3.0.2**: a loading screen no longer makes BetaCarrot lose the trinket from before. After Scholomance -> Stratholme the Undead Area trinket could stay on outside, because right after a loading screen the game shows no map and empty bags or slots for a moment and BetaCarrot took that as real. Now it waits until the game has settled (1.5 s after the loading screen) and decides nothing meanwhile. `/carrot debug` shows a "Loading" line. Untested in game.
 - **SnackBar 0.1.4**: eating where the game hides your buffs (seen in a dungeon, also out of combat). A food eaten there now counts down its eating ("eat 7") like everywhere else, and its estimated time ("~29m") runs from the end of the eating instead of from the bite. When the game hides only some of your buffs, SnackBar reads the others instead of none: a Snack whose Buff it cannot see keeps the time it had. `/snack debug` says how many buffs are hidden. Untested in game.
