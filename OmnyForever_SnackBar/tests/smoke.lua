@@ -327,6 +327,18 @@ local function buttons(label)
   return found
 end
 local function click(button) button.scripts.OnClick(button) end
+-- The tab's sub-tabs: "Setups" or "Bar appearance".
+local function subTab(label) click(buttons(label)[1]) end
+-- The row of Setup `name` in the tab's list of Setups.
+local function setupRow(name)
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and rawget(w, "setupIndex") and w.title.text == name then return w end
+  end
+end
+-- The tab's page (it takes the items dragged onto it).
+local function tabPage()
+  for _, w in ipairs(widgets) do if w.scripts.OnReceiveDrag then return w end end
+end
 local function wait(seconds)
   clock = clock + seconds
   local due = {}
@@ -474,6 +486,10 @@ local ip, tp = barButton(1).point, barButton(1).timer.point
 check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
+check(#buttons("Vertical") == 0, "the Bar's settings are not on the Setups sub-tab")
+subTab("Bar appearance")
+check(visibleText("On the Bar: |cff2ec4b6Default|r (automatic)") and #buttons("New") == 0,
+  "Bar appearance is a sub-tab of its own; the sub-tab row still says what the Bar shows")
 click(buttons("Vertical")[1])
 check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
@@ -534,24 +550,28 @@ snackNs.App.Changed()
 -- The list: move, forget, remove, drag ---------------------------------------------------------------
 
 SlashCmdList.SNACKBAR("")
+subTab("Setups")
 click(buttons("^")[2]) -- the potion one up
 check(snacks()[2] == POTION and snacks()[3] == FOOD and barButton(2).itemID == POTION, "^ moves a Snack up on the Bar")
 click(buttons("Forget")[1])
 check(SnackBarDB.buffs[FOOD] == nil or SnackBarDB.buffs[FOOD].spells[24799] == nil,
   "Forget drops the Learned Buff (Forget is only shown for a Snack that has one)")
 do
-  local row = buttons("Remove")[1].parent
+  local row = buttons("x")[1].parent
   row.scripts.OnEnter(row)
   check(tooltip[1] ~= nil and row.itemID ~= nil, "hovering a Snack in the list shows its item tooltip")
 end
-click(buttons("Remove")[1])
-check(snacks()[1] == POTION and #snacks() == 2, "Remove takes a Snack off")
+click(buttons("x")[1])
+check(snacks()[1] == POTION and #snacks() == 2, "x takes a Snack off")
+check(visibleText("2 of 12, in their order"), "the list says how many Snacks the Setup has")
 cursor = BREAD
-OmnyForeverHub.scripts = OmnyForeverHub.scripts
-local page
-for _, w in ipairs(widgets) do if w.scripts.OnReceiveDrag then page = w end end
+local page = tabPage()
+subTab("Bar appearance")
 page.scripts.OnReceiveDrag(page)
-check(snacks()[3] == BREAD and cursor == nil, "an item dragged onto the tab is added")
+check(cursor == BREAD and #snacks() == 2, "an item let go over the Bar appearance sub-tab is not added")
+subTab("Setups")
+page.scripts.OnReceiveDrag(page)
+check(snacks()[3] == BREAD and cursor == nil, "an item dragged onto the Setups sub-tab is added")
 check(visibleText("item " .. BREAD), "an item the client has not loaded yet is listed by its ID")
 loaded[BREAD] = true
 fireEvent("GET_ITEM_INFO_RECEIVED", BREAD, true)
@@ -622,44 +642,37 @@ rename.scripts.OnEnterPressed(rename)
 rename.scripts.OnEditFocusLost(rename)
 check(setupOf(1).name == "Raid night", "Rename names the Setup")
 do
-  local nameHit
-  for _, w in ipairs(widgets) do
-    if w.kind == "FontString" and w.text == "Raid night" and w.parent and w.parent.kind == "Button"
-      and w.parent.scripts.OnClick then nameHit = w.parent end
+  -- The list of Setups: the highlight is the Setup being edited, the tag the one on the Bar.
+  local raid, default = setupRow("Raid night"), setupRow("Default")
+  check(raid and default and raid.setupIndex == 1 and default.setupIndex == 2 and not setupRow("Setup 2"),
+    "the Setups are listed in their order of priority, the Default last")
+  check(raid.sel:IsShown() and not default.sel:IsShown(), "the Setup being edited is highlighted")
+  check(default.tag:IsShown() and default.tag.text.text == "ON BAR" and not raid.tag:IsShown(),
+    "the Setup on the Bar is tagged, apart from the highlight")
+  check(raid.rule.text == "|cffe64c4cno Conditions: never shows|r" and default.rule.text == "when no other Setup shows",
+    "each row says when its Setup shows")
+  check(visibleStart("The Bar shows the first Setup in this list whose Conditions all hold. Default comes last"),
+    "Automatic explains the Conditions, the priority and the Default")
+  click(default)
+  check(snackNs.Tab.Selected() == 2 and default.sel:IsShown() and not raid.sel:IsShown()
+    and visibleText("|cff2ec4b6On the Bar now|r - shows when no other Setup does"), "a click on a row edits that Setup")
+  wait(1)
+  click(raid)
+  check(snackNs.Tab.Selected() == 1 and not default.sel:IsShown() and default.tag:IsShown(),
+    "editing another Setup leaves the one on the Bar where it is")
+  local function renameBox()
+    for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then return w end end
   end
-  check(nameHit ~= nil, "the Setup's name is a button")
-  local later, root = {}, nil
-  _G.C_Timer = { After = function(_, fn) later[#later + 1] = fn end }
-  _G.MenuUtil = { CreateContextMenu = function(owner, gen)
-    root = { items = {} }
-    function root:CreateTitle(t) self.items[#self.items + 1] = { title = t } end
-    function root:CreateButton(t, fn) self.items[#self.items + 1] = { text = t, fn = fn } end
-    gen(owner, root)
-  end }
-  nameHit.scripts.OnClick(nameHit)
-  for _, fn in ipairs(later) do fn() end
-  later = {}
-  check(root and root.items[2].text:find("Raid night", 1, true) and root.items[3].text:find("(on the Bar)", 1, true),
-    "a click on the name lists the Setups, the shown one and the one on the Bar marked")
-  root.items[3].fn()
-  check(visibleText("Default"), "picking one from the menu shows it")
-  nameHit.scripts.OnClick(nameHit)
-  for _, fn in ipairs(later) do fn() end
-  later = {}
-  root.items[2].fn()
-  root = nil
-  nameHit.scripts.OnClick(nameHit)
-  nameHit.scripts.OnClick(nameHit)
-  for _, fn in ipairs(later) do fn() end
-  local box
-  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then box = w end end
-  check(root == nil and box ~= nil, "a double click renames instead of opening the menu")
+  check(renameBox() == nil, "one click does not rename")
+  wait(1)
+  click(raid)
+  click(raid)
+  local box = renameBox()
+  check(box ~= nil, "a double click on a row renames")
   box:SetText("Raid nite")
   box.scripts.OnEditFocusLost(box)
   check(not box:IsShown() and setupOf(1).name == "Raid nite", "a click elsewhere keeps the name typed and closes the box")
-  nameHit.scripts.OnClick(nameHit)
-  nameHit.scripts.OnClick(nameHit)
-  for _, fn in ipairs(later) do fn() end
+  click(buttons("Rename")[1])
   box:SetText("Oops")
   box.scripts.OnEscapePressed(box)
   box.scripts.OnEditFocusLost(box)
@@ -667,14 +680,28 @@ do
   box:SetText("Raid night")
   box:Show()
   box.scripts.OnEditFocusLost(box)
-  _G.C_Timer, _G.MenuUtil = CLOCK_TIMER, nil
+  check(setupOf(1).name == "Raid night", "and back to Raid night")
+
+  -- Automatic or Pinned.
+  click(buttons("Pinned")[1])
+  check(SnackBarDB.characters["Omny Bonk"].pinned == "Raid night" and raid.tag:IsShown() and raid.tag.text.text == "PINNED"
+    and not default.tag:IsShown(), "Pinned puts the Setup being edited on the Bar: its row says PINNED")
+  check(visibleStart("|cff2ec4b6Raid night|r is pinned") and #buttons("Unpin") == 1
+    and visibleText("On the Bar: |cff2ec4b6Raid night|r (pinned)"), "the tab says it is pinned, and offers Unpin")
+  click(buttons("Automatic")[1])
+  check(SnackBarDB.characters["Omny Bonk"].pinned == nil and default.tag:IsShown() and not raid.tag:IsShown(),
+    "Automatic lets the Conditions choose again")
+  click(buttons("Pin to the Bar")[1])
+  check(SnackBarDB.characters["Omny Bonk"].pinned == "Raid night", "Pin to the Bar pins the Setup too")
+  click(buttons("Unpin")[1])
+  check(SnackBarDB.characters["Omny Bonk"].pinned == nil and #buttons("Pin to the Bar") == 1, "Unpin unpins it")
 end
-click(buttons("Remove")[1])
+click(buttons("x")[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
 click(buttons("Conditions")[1])
-check(visibleText("Shows when every row holds (several values: any one)."),
-  "Conditions opens the editor")
+check(visibleText("Shows when every row holds (several values: any one).") and #buttons("x") == 0,
+  "Conditions shows the editor in place of the Snacks")
 click(buttons("Is")[1]) -- the first row: Instance type
 click(buttons("Raid")[1])
 check(setupOf(1).conditions.InstanceType.values[1] == "Raid", "Is and a value make a Condition")
@@ -712,7 +739,8 @@ check(#setupOf(1).conditions.Place.values == 0 and same(barItems(), snacks()),
   "a Place Condition without values never holds")
 click(buttons("Add current zone")[1])
 check(setupOf(1).conditions.Place.values[1] == "Molten Core" and same(barItems(), snacks(1)), "Add current zone adds it")
-click(buttons("Back to Snacks")[1])
+click(buttons("Snacks")[1])
+check(#buttons("Is") == 0 and #buttons("x") > 0, "Snacks shows the Setup's Snacks again")
 
 -- Combat: the Setup changes after it.
 inCombat = true
@@ -732,11 +760,19 @@ SlashCmdList.SNACKBAR("use auto")
 check(same(barItems(), snacks()) and SnackBarDB.characters["Omny Bonk"].pinned == nil, "/snack use auto unpins it")
 click(buttons("New")[1])
 check(setupOf(1).name == "Setup 3" and setupOf(2).name == "Raid night", "another Setup goes on top")
-click(buttons("v")[#buttons("v")])
-check(setupOf(1).name == "Raid night" and setupOf(2).name == "Setup 3", "v lowers its priority (the Default stays last)")
+click(buttons("Down")[1])
+check(setupOf(1).name == "Raid night" and setupOf(2).name == "Setup 3" and snackNs.Tab.Selected() == 2
+  and #buttons("Down") == 0, "Down lowers its priority (the Default stays last)")
+click(buttons("Up")[1])
+check(setupOf(1).name == "Setup 3", "Up raises it again")
+click(buttons("Down")[1])
 click(buttons("Delete")[1])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
-check(visibleText("Default") and #buttons("Delete") == 0 and #buttons("Conditions") == 0, "the Default Setup can be neither deleted nor given Conditions")
+click(setupRow("Default"))
+click(buttons("Conditions")[1])
+check(#buttons("Delete") == 0 and #buttons("Is") == 0 and visibleStart("The Default Setup has no Conditions"),
+  "the Default Setup can be neither deleted nor given Conditions, and the tab says why")
+click(buttons("Snacks")[1])
 
 -- Scrolls that don't stack with a class Buff.
 do
@@ -778,6 +814,7 @@ check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snac
 do
   SlashCmdList.SNACKBAR("")
   local frame = OmnyForeverSnackBar
+  subTab("Bar appearance")
   click(buttons("Vertical")[1])
   check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
   click(buttons("Horizontal")[1])
@@ -818,6 +855,7 @@ do
   _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
   local before = #SnackBarDB.characters["Omny Bonk"].setups
   SlashCmdList.SNACKBAR("")
+  subTab("Setups")
   click(buttons("Presets")[1])
   check(root and root.items[1].title and root.items[2].text == "Warrior", "Presets opens a menu, your class first")
   local shaman
@@ -1115,6 +1153,39 @@ do
   check(editorCalls[#editorCalls] == "close true" and App.Locked(), "/snack lock saves and closes the editor")
   restoreEditor()
   App.Changed()
+end
+
+-- A bigger page (the Hub resized): the tab lays itself out anew.
+do
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  local page = tabPage()
+  local function icons()
+    local n = 0
+    for _, w in ipairs(widgets) do if w.kind == "Button" and w:IsVisible() and w.holder then n = n + 1 end end
+    return n
+  end
+  check(type(rawget(page, "OmnyResize")) == "function", "the page has the Hub's resize callback")
+  click(buttons("New")[1])
+  click(buttons("Common")[1])
+  local small = icons()
+  local row = setupRow("Default")
+  local rowW = row.sizeW
+  check(small > 0 and #buttons("Is") == 0 and #buttons("Conditions") == 1,
+    "at 838 x 489 the Setup's Snacks and Conditions take turns")
+  page.OmnyResize(1500, 800)
+  check(icons() > small and row.sizeW > rowW, "a bigger page has more icons to pick from and a wider list of Setups")
+  check(#buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 0 and #buttons("Snacks") == 0,
+    "a wide page shows the Snacks and the Conditions side by side")
+  click(buttons("Is")[1])
+  check(setupOf(1).conditions.InstanceType ~= nil, "and both work there")
+  subTab("Bar appearance")
+  check(#buttons("Horizontal") == 1, "Bar appearance at the bigger size")
+  subTab("Setups")
+  page.OmnyResize(600, 300)
+  check(icons() == small and row.sizeW == rowW and #buttons("Is") == 0, "a page below 838 x 489 is laid out as 838 x 489")
+  click(buttons("Delete")[1])
+  click(buttons("In your bags")[1])
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
