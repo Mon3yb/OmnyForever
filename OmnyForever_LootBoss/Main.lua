@@ -12,7 +12,7 @@ local Text, Game = ns.Text, ns.Game
 local App = {}
 ns.App = App
 
-App.VERSION = "0.3.0"
+App.VERSION = "0.3.1"
 App.Print = OmnyForever.Printer("LootBoss", "5fd38d")
 
 OmnyForever.RegisterModule({

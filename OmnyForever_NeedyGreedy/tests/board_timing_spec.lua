@@ -279,3 +279,36 @@ H.test("Preview while a Drop the player may not roll on runs opens the Board wit
   b:Preview(samples(), 1)
   H.eq({ b:IsShown(), keys(b, 1) }, { true, { "1:1:100" } })
 end)
+
+-- Preview by the Module Tab's buttons: each click a choice the player made.
+H.test("a second Preview click ends the samples and closes the Board; a third shows them again", function()
+  local b = newTiming(10)
+  b:Read({}, {}, 0)
+  H.eq({ b:TogglePreview(samples(), 0), b:Previewing(), b:IsShown() }, { "shown", true, true })
+  H.eq({ b:TogglePreview(samples(), 1), b:Previewing(), b:IsShown() }, { "ended", false, false })
+  H.eq({ b:TogglePreview(samples(), 2), b:Previewing(), keys(b, 2) }, { "shown", true, { "sample:1", "sample:2", "sample:3" } })
+end)
+
+H.test("Preview clicks during a live roll never hide it: they open the Board with the real Drop, again and again", function()
+  local b = newTiming(10)
+  b:Read({ drop("1:1:100", 100) }, { [7] = own(100, 60) }, 0)
+  b:Close() -- the player closed the Board with the X
+  H.eq({ b:TogglePreview(samples(), 1), b:Previewing(), b:IsShown(), keys(b, 1) }, { "live", false, true, { "1:1:100" } })
+  H.eq({ b:TogglePreview(samples(), 2), b:IsShown(), keys(b, 2) }, { "live", true, { "1:1:100" } })
+end)
+
+H.test("ending the Preview after a real Drop replaced the samples leaves the real Board open", function()
+  local b = newTiming(10)
+  b:Read({}, {}, 0)
+  b:TogglePreview(samples(), 0)
+  b:Read({ drop("1:1:100", 100) }, { [7] = own(100, 60) }, 5)
+  H.eq(b:Previewing(), false, "the real Drop replaced the samples")
+  H.eq({ b:TogglePreview(samples(), 6), b:IsShown(), keys(b, 6) }, { "live", true, { "1:1:100" } })
+end)
+
+H.test("a Drop that finished while the Board was open still counts as live: Preview keeps it, no samples", function()
+  local b = newTiming(10)
+  b:Read({ drop("1:1:100", 100) }, { [7] = own(100, 60) }, 0)
+  b:Read({ drop("1:1:100", 100, true) }, {}, 3) -- it lingers until the Board closes
+  H.eq({ b:TogglePreview(samples(), 4), keys(b, 4) }, { "live", { "1:1:100" } })
+end)

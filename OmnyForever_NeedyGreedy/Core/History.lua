@@ -205,3 +205,69 @@ function History.AsDrop(d)
     winner = d.winner and { name = d.winner.name or SECRET, class = d.winner.class }, allPassed = d.allPassed == true,
   }
 end
+
+-- Search ------------------------------------------------------------------------------
+
+-- The item name of a stored Drop's link ("[Arcanist Belt]" -> "Arcanist Belt"), nil without a link.
+local function itemName(d)
+  return type(d.itemLink) == "string" and d.itemLink:match("|h%[(.-)%]|h") or nil
+end
+
+local function holds(text, part)
+  return type(text) == "string" and text:lower():find(part, 1, true) ~= nil
+end
+
+-- Whether stored Drop d is one search s (History.Search's, made ready) finds.
+local function found(d, s)
+  if s.itemID then return d.itemID == s.itemID end
+  if s.number and d.itemID == s.number then return true end
+  if holds(itemName(d), s.text) then return true end
+  if not s.players then return false end
+  for _, p in ipairs(d.players or {}) do
+    if holds(p.name, s.text) then return true end
+  end
+  return d.winner ~= nil and holds(d.winner.name, s.text)
+end
+
+-- The stored Drops (in their order) that search `text` finds: those whose
+-- item name holds it (any case, plain text, spaces around it ignored); a
+-- whole number also finds the Drop of that item ID exactly; a pasted item
+-- link (or "|Hitem:<id>") only the Drops of its item ID. players: player
+-- names count too (any player of the Drop, by part of the name). No text
+-- (nil, empty or only spaces): drops itself, every Drop.
+function History.Search(drops, text, players)
+  text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+  if text == "" then return drops end
+  local s = { text = text:lower(), players = players == true, itemID = tonumber(text:match("|Hitem:(%d+)")) }
+  s.number = text:match("^%d+$") and tonumber(text) or nil
+  local list = {}
+  for _, d in ipairs(drops) do
+    if found(d, s) then list[#list + 1] = d end
+  end
+  return list
+end
+
+-- The History as the Module Tab lists it for search `text` (History.Search's
+-- text and players): the kills of all stored Drops (History.Kills, so a
+-- kill's header and grouping stay what they are without the search), each
+-- with only its Drops found, kills without one left out; and how many Drops
+-- were found.
+function History.SearchKills(drops, text, players)
+  local hits = History.Search(drops, text, players)
+  local kills = History.Kills(drops)
+  if hits == drops then return kills, #drops end
+  local isHit = {}
+  for _, d in ipairs(hits) do isHit[d] = true end
+  local list = {}
+  for _, kill in ipairs(kills) do
+    local kept = {}
+    for _, d in ipairs(kill.drops) do
+      if isHit[d] then kept[#kept + 1] = d end
+    end
+    if #kept > 0 then
+      kill.drops = kept
+      list[#list + 1] = kill
+    end
+  end
+  return list, #hits
+end

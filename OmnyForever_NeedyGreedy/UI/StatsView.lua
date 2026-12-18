@@ -6,7 +6,8 @@
 -- column header, scrolled with the mouse wheel; the Pinned Players on top
 -- (a pin in front of each name toggles one), a thin line below them, and a
 -- "Pinned only" switch. The columns of both are laid out for BASE_W and
--- spread over the width the view gets. Everything is worked out from the History
+-- spread over the width the view gets; StatsView.Resize lays it out again
+-- when the Hub's page is resized (wider columns, more rows when taller). Everything is worked out from the History
 -- (Core/Stats.lua) each time it shows; the pins are kept by Core/Pins.lua.
 local _, ns = ...
 
@@ -57,9 +58,8 @@ end
 -- You card ------------------------------------------------------------------------------
 
 -- The You card: "YOU" and the name on the left, then three columns of "Label value".
-local function createYou(width)
+local function createYou()
   you = CreateFrame("Frame", nil, view)
-  you:SetSize(width, YOU_H)
   you:SetPoint("TOPLEFT", 0, 0)
   Style.Fill(you, C.panel)
   Style.Border(you, C.line)
@@ -68,7 +68,6 @@ local function createYou(width)
   label:SetText("YOU")
   you.name = Style.Text(you, "GameFontNormal", C.text)
   you.name:SetPoint("TOPLEFT", COLUMN_X[1], -INSET - ROW_H)
-  you.name:SetWidth(COLUMN_X[2] - COLUMN_X[1] - 8)
   you.name:SetJustifyH("LEFT")
   you.name:SetWordWrap(false)
   -- grid[column][row], columns 2 to 4.
@@ -77,12 +76,25 @@ local function createYou(width)
     you.grid[col] = {}
     for row = 1, 3 do
       local fs = Style.Text(you, "GameFontHighlightSmall", C.text)
-      fs:SetPoint("TOPLEFT", COLUMN_X[col], -INSET - (row - 1) * ROW_H)
       fs:SetJustifyH("LEFT")
       you.grid[col][row] = fs
     end
   end
   you.empty = Style.Text(you, "GameFontHighlightSmall", C.dim)
+end
+
+-- Lays the You card out `width` wide, its columns at COLUMN_X (spread).
+local function layoutYou(width)
+  you:SetSize(width, YOU_H)
+  you.name:SetWidth(COLUMN_X[2] - COLUMN_X[1] - 8)
+  for col = 2, 4 do
+    for row = 1, 3 do
+      local fs = you.grid[col][row]
+      fs:ClearAllPoints()
+      fs:SetPoint("TOPLEFT", COLUMN_X[col], -INSET - (row - 1) * ROW_H)
+    end
+  end
+  you.empty:ClearAllPoints()
   you.empty:SetPoint("TOPLEFT", COLUMN_X[2], -INSET)
 end
 
@@ -131,8 +143,6 @@ local function createHeader()
   headerButtons = {}
   for _, column in ipairs(COLUMNS) do
     local b = CreateFrame("Button", nil, tableFrame)
-    b:SetSize(column.w, HEADER_H)
-    b:SetPoint("TOPLEFT", column.x, 0)
     Style.Highlight(b)
     b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
     b.label:SetPoint(column.left and "LEFT" or "RIGHT", column.left and 0 or -2, 0)
@@ -201,23 +211,32 @@ local function createPin(r)
   return b
 end
 
+-- Fits row r to the table's width and its cells to the columns (spread).
+local function layoutRow(r)
+  r:SetSize(tableFrame.width, LINE_H)
+  for c, column in ipairs(COLUMNS) do
+    local fs = r.cells[c]
+    fs:ClearAllPoints()
+    fs:SetPoint("TOPLEFT", column.x, 0)
+    fs:SetWidth(column.w - 2)
+  end
+end
+
 -- The i-th row from the top (made the first time it is needed): its pin and one text per column.
 local function tableRow(i)
   if rows[i] then return rows[i] end
   local r = CreateFrame("Frame", nil, tableFrame)
-  r:SetSize(tableFrame.width, LINE_H)
   r:SetPoint("TOPLEFT", 0, -(HEADER_H + 3 + (i - 1) * LINE_H))
   r.pin = createPin(r)
   r.cells = {}
   for c, column in ipairs(COLUMNS) do
     local fs = Style.Text(r, "GameFontHighlightSmall", C.text)
-    fs:SetPoint("TOPLEFT", column.x, 0)
-    fs:SetWidth(column.w - 2)
     fs:SetJustifyH(column.left and "LEFT" or "RIGHT")
     fs:SetWordWrap(false)
     r.cells[c] = fs
   end
   rows[i] = r
+  layoutRow(r)
   return r
 end
 
@@ -226,13 +245,10 @@ local function clampOffset(value)
   offset = math.max(0, math.min(value, lastPlayers - visibleRows))
 end
 
--- The table below the You card, `width` wide down to `height`; the mouse wheel scrolls it a row at a time.
-local function createTable(width, height)
+-- The table below the You card; the mouse wheel scrolls it a row at a time (layoutTable sizes it).
+local function createTable()
   tableFrame = CreateFrame("Frame", nil, view)
   tableFrame:SetPoint("TOPLEFT", 0, -TABLE_TOP)
-  tableFrame:SetSize(width, height - TABLE_TOP)
-  tableFrame.width = width
-  visibleRows = math.floor((height - TABLE_TOP - HEADER_H - 3) / LINE_H)
   createHeader()
   tableFrame:EnableMouseWheel(true)
   tableFrame:SetScript("OnMouseWheel", function(_, delta)
@@ -245,6 +261,26 @@ local function createTable(width, height)
   tableFrame.pinnedLine = Style.Rect(tableFrame, C.accent, "OVERLAY")
   tableFrame.pinnedLine:SetHeight(1)
   tableFrame.pinnedLine:SetAlpha(0.5)
+end
+
+-- Lays the table out `width` wide down to `height`: its header buttons and
+-- rows at the columns (spread), as many rows as fit (the ones past them hide).
+local function layoutTable(width, height)
+  tableFrame:SetSize(width, height - TABLE_TOP)
+  tableFrame.width = width
+  visibleRows = math.floor((height - TABLE_TOP - HEADER_H - 3) / LINE_H)
+  for _, b in ipairs(headerButtons) do
+    b:SetSize(b.column.w, HEADER_H)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", b.column.x, 0)
+  end
+  for i, r in ipairs(rows) do
+    layoutRow(r)
+    if i > visibleRows then
+      r.player = nil
+      r:Hide()
+    end
+  end
 end
 
 -- "Pinned only" at the right end of row (the History | Stats switch's row), shown with the Stats.
@@ -316,12 +352,23 @@ end
 function StatsView.Build(parent, x, y, width, height, switchRow)
   view = CreateFrame("Frame", nil, parent)
   view:SetPoint("TOPLEFT", x, y)
+  createYou()
+  createTable()
+  createPinnedOnly(switchRow)
+  StatsView.Resize(width, height)
+  return view
+end
+
+-- The view width x height now (the Hub's page was resized): the columns
+-- spread over the new width, as many table rows as fit the new height.
+function StatsView.Resize(width, height)
+  if not view then return end
   view:SetSize(width, height)
   spread(width)
-  createYou(width)
-  createTable(width, height)
-  createPinnedOnly(switchRow)
-  return view
+  layoutYou(width)
+  layoutTable(width, height)
+  clampOffset(offset)
+  if view:IsVisible() then StatsView.Refresh() end
 end
 
 -- Shows the Stats of the History as it is now.

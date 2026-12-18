@@ -216,6 +216,18 @@ function Board.Preview()
   Board.Refresh()
 end
 
+-- A click on a Preview button (Timing:TogglePreview): the samples, or off
+-- again, or the Board with the real Drops while one runs (never hides one).
+-- Returns "shown", "ended" or "live".
+function Board.TogglePreview()
+  local result = timing:TogglePreview(samples(), ns.Game.Now())
+  Board.Refresh()
+  return result
+end
+
+-- Whether the Board shows Preview's samples.
+function Board.Previewing() return timing ~= nil and timing:Previewing() end
+
 -- Whether the Board is open (also with Preview's samples).
 function Board.IsShown() return timing ~= nil and timing:IsShown() end
 
@@ -241,6 +253,7 @@ end
 
 -- Shows the Board with the Board timing's cards, or hides it.
 function Board.Refresh()
+  if ns.Tab and ns.Tab.ShowPreview then ns.Tab.ShowPreview() end -- its Preview buttons follow (X, a real Drop)
   if not timing:IsShown() then
     if frame then frame:Hide() end
     return

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Hub** — Drag the lower-right corner to resize the window. Module lists and columns use the extra room. Right-click the corner to restore the default size.
+- **NeedyGreedy** — Search History by name, ID, link or dragged item. Enable Players to include names of group members. Preview toggles sample rolls on request and keeps real rolls visible.
+- **LootBoss** — The Shaper's Terrace now includes Cinder, Snowtalon, Bolt and Vitrix as Real rewards. Existing boss books receive the correction once. Later manual changes are kept.
+
 ## v0.9.0-beta9
 
 GoldDigger's Loot from reads well in dungeons: NPC names from Questie, won rolls in their own row, columns that fit. SnackBar learns weapon Snacks: stones, oils and poisons on your weapon, with a Replace popup. Little tested in game: please report what looks wrong.

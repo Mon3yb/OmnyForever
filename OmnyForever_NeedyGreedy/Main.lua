@@ -108,6 +108,17 @@ function App.SetView(view)
   NeedyGreedyDB.view = view == "Stats" and "Stats" or "History"
 end
 
+-- Whether the History search counts player names too ("Players"; per
+-- account, NeedyGreedyDB.searchPlayers), off when not set.
+function App.SearchPlayers()
+  return type(NeedyGreedyDB) == "table" and NeedyGreedyDB.searchPlayers == true
+end
+
+function App.SetSearchPlayers(on)
+  if type(NeedyGreedyDB) ~= "table" then return end
+  NeedyGreedyDB.searchPlayers = on == true or nil
+end
+
 -- The stored Drops (oldest first), none before login.
 function App.Drops()
   return App.history and App.history:Drops() or {}
@@ -216,7 +227,7 @@ SLASH_NEEDYGREEDY1 = "/ng"
 SlashCmdList.NEEDYGREEDY = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
   if cmd == "" or cmd == "look" then
-    ns.Tab.ShowLook(cmd == "look") -- before the Hub opens: the Board look's OnShow opens the Board
+    ns.Tab.ShowLook(cmd == "look") -- the Board opens only by its Preview button
     OmnyForever.OpenHub("NeedyGreedy")
     ns.Tab.Refresh()
   elseif cmd == "debug" then debugDump()

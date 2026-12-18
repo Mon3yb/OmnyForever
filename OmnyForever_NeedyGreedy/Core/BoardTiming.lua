@@ -8,7 +8,8 @@
 --     it holds it open, leaving starts the delay again.
 --   * The X closes it at once, until the next new own Drop.
 --   * Preview opens it with made-up sample Drops, which hold it open until the
---     X; a real Drop on the Board replaces them.
+--     X or a second Preview click; a real Drop on the Board replaces them, and
+--     Preview never hides a real Drop.
 local _, ns = ...
 
 local BoardTiming = {}
@@ -158,6 +159,25 @@ function Timing:Preview(samples, now)
     self.preview[#self.preview + 1] = { key = sample.key, drop = sample.drop, startedAt = now, timeLeft = sample.timeLeft }
   end
   self:Tick(now)
+end
+
+-- Whether the Board shows Preview's samples.
+function Timing:Previewing() return self.preview ~= nil end
+
+-- A click on a Preview button at time now, each one meaningful and never
+-- hiding a real Drop: while the samples show it ends them ("ended"; the
+-- Board closes, as nothing real is on it, or the samples would still be
+-- there); while a real Drop runs or lingers it opens the Board with the real
+-- ones ("live", again on every click, also after the X); else it opens the
+-- Board with the samples ("shown").
+function Timing:TogglePreview(samples, now)
+  if self.preview then
+    self.preview = nil
+    if #self:realCards(now) == 0 then self:Close() end
+    return "ended"
+  end
+  self:Preview(samples, now)
+  return self.preview and "shown" or "live"
 end
 
 -- The X: closes the Board at once; the next new own Drop opens it again.

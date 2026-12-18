@@ -396,7 +396,7 @@ check(LootBossDB.collect == true, "the switch is kept across a relog")
 local registered = OmnyForever.Modules()
 check(#registered == 1 and registered[1].key == "LootBoss" and registered[1].tab and registered[1].tooltip,
   "LootBoss registers with the Core: a Module Tab and a Minimap Button tooltip section")
-check(type(LootBossDB) == "table" and logged("SESSION addon=0.3.0 version=1.16.0 build=60123")
+check(type(LootBossDB) == "table" and logged("SESSION addon=0.3.1 version=1.16.0 build=60123")
   and logged('char="Omny Bonk" class=PALADIN level=60 group=5 resetIn=3600'),
   "the session is logged: AddOn, client build, character with surname, group, daily reset")
 check(logged("EVENTS_MISSING events=BOSS_KILL"), "events the client does not have are named, not registered")
@@ -586,6 +586,18 @@ check(from("▾ Lower Blackrock Spire") == "▾ Lower Blackrock Spire | 0 / 0 Re
   "a new dungeon's bosses are listed as ? under their own header; the mouse wheel scrolls the list down to them")
 wheel.scripts.OnMouseWheel(wheel, 5)
 check(bossLines()[1] == "▾ Blackrock Depths | 3 / 10 Reals today", "the mouse wheel scrolls back up")
+-- The Hub's page resized (the Hub calls page.OmnyResize(w, h), set by Tab.Build):
+-- the list fills the new width and shows more lines when taller, and back.
+local tabPage = wheel.parent.parent
+check(type(tabPage.OmnyResize) == "function", "Tab.Build gives the page its OmnyResize")
+tabPage.OmnyResize(1200, 649)
+check(wheel.sizeW == 1168 and wheel.sizeH == 567 and #bossLines() == 23 and not find("FontString", "scroll for more"),
+  "a bigger page: the boss list fills 1168x567 and shows all 23 lines")
+local pill
+for _, w in ipairs(widgets) do if w.kind == "Frame" and w.pill and w:IsVisible() and not w.sum.shown then pill = w.pill; break end end
+check(pill:GetPoint(1) == "LEFT" and select(2, pill:GetPoint(1)) == 584, "the Real column moves to the middle of the wider list")
+tabPage.OmnyResize(500, 300)
+check(wheel.sizeW == 806 and wheel.sizeH == 407 and #bossLines() == 20, "never smaller than the 838x489 page")
 check(tooltip() == "Reals today: 3\nOpen in Lower Blackrock Spire:\n  Highlord Omokk (?)\n  Shadow Hunter Vosh'gajin (?)\n"
   .. "  War Master Voone (?)\n  Mother Smolderweb (?)\n  Urok Doomhowl (?)\n  Quartermaster Zigris (?)\n  Halycon (?)\n"
   .. "  Overlord Wyrmthalak (?)\nCollecting: " .. #LootBossDB.log .. " lines logged",
@@ -661,7 +673,7 @@ local exportBox
 for _, w in ipairs(widgets) do
   if w.kind == "EditBox" and type(w.text) == "string" and w.text:find("EXPORT", 1, true) then exportBox = w end
 end
-check(exportBox and exportBox:IsVisible() and exportBox.text:find("^12%-07 21:14:05 EXPORT addon=0.3.0 lines=%d+")
+check(exportBox and exportBox:IsVisible() and exportBox.text:find("^12%-07 21:14:05 EXPORT addon=0.3.1 lines=%d+")
   and exportBox.text:find("ENCOUNTER_END id=234", 1, true), "the Log view shows the Export: a header, then the Log")
 local exportHolder = exportBox.parent.parent
 check(exportHolder.sizeW == 806 and exportHolder.sizeH == 373 and exportHolder.point[2] == 16

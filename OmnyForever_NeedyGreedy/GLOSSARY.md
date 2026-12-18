@@ -65,7 +65,7 @@ The window that opens by itself when a **Drop** the player may roll on comes up,
 _Avoid_: Popup, overview, roll frame, roll window
 
 **Board look**:
-How the **Board** looks, per account: its scale, the opacity of its background (and its cards'), its width, its maximum height (a share of the screen, then it scrolls), compact cards and its frame strata (what it covers and what covers it; High at first). Its defaults are the look before 0.2.0; Reset look goes back to them. Set in the Module Tab's Board look sub-tab (next to History and Stats), which opens the Board with sample Drops.
+How the **Board** looks, per account: its scale, the opacity of its background (and its cards'), its width, its maximum height (a share of the screen, then it scrolls), compact cards and its frame strata (what it covers and what covers it; High at first). Its defaults are the look before 0.2.0; Reset look goes back to them. Set in the Module Tab's Board look sub-tab (next to History and Stats); its Preview opens the Board with sample Drops.
 _Avoid_: Skin, theme, style (the Core's Style is the colours and widgets)
 
 **History**:
