@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.1.7**: stacking rules follow Forever's (Wowhead's "How Consumables Stack in WoW: Forever"). Single-stat Intellect and Spirit elixirs no longer stack with Arcane Intellect or Divine Spirit: they show grey "class" while that Buff is on you, and "ask" when a class in your group can cast it, like the scrolls. Two-stat elixirs (Sages, Cunning, Owl, Whale, Brute Force) are checked per stat, against the class Buff of their stat and the other elixirs of their crit, Agility or Strength group: Covered only when every stat they give is replaced; otherwise they stay as they are and the tooltip says which part no longer counts. The Blasted Lands buffs (R.O.I.D.S., Lung Juice Cocktail, Ground Scorpok Assay, Cerebral Cortex Compound, Gizzard Gum) count one at a time: "other" while another is on you.
+
 ## v0.9.0-beta10
 
 - **Layout editor** — Open Edit layout or type `/omny unlock` to move module elements together. Snap to guides, fine-tune with the arrow keys and save or cancel. Combat pauses editing.
