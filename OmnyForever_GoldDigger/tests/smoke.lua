@@ -1172,6 +1172,25 @@ check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = name s
 _G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
 _G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
 _G.UnitIsDead, _G.UnitIsPlayer = nil, nil
+-- A roll: an item the group rolled on (START_LOOT_ROLL) or the player won
+-- ("You won: ..."), then received without a window of the player's own.
+KNOWN_EVENTS.START_LOOT_ROLL = true
+reload()
+s = current()
+_G.GetLootRollItemLink = function(rollID) return rollID == 42 and itemLink(7717, "Ravager") or nil end
+fireEvent("START_LOOT_ROLL", 42, 60000)
+_G.LOOT_ROLL_YOU_WON = "Ihr habt gewonnen: %s"
+lootItem(7717, 1, "Ravager")
+fireEvent("CHAT_MSG_LOOT", "Ihr habt gewonnen: " .. itemLink(4500, "Traveler's Backpack"))
+lootItem(4500, 1, "Traveler's Backpack")
+lootItem(14047, 1)
+local function sourcesOf(kind) local n, items = 0, {} for _, e in ipairs(s.sources) do if e.kind == kind then n = n + 1; for id, c in pairs(e.items or {}) do items[id] = (items[id] or 0) + c end end end return n, items end
+local _, rolled = sourcesOf("roll")
+local _, others = sourcesOf("other")
+check(rolled[7717] == 1 and rolled[4500] == 1 and not rolled[14047] and others[14047],
+  "an item rolled on (START_LOOT_ROLL) or won (\"You won\") and received without a window counts as \"roll\"")
+check(has(gd("debug"), "rolls waiting = 0"), "/gd debug shows the rolls waiting for their item")
+_G.GetLootRollItemLink, _G.LOOT_ROLL_YOU_WON = nil, nil
 _G.C_Map.GetBestMapForUnit = function() return 1414 end
 fireEvent("ZONE_CHANGED")
 check(s.place.mapID == 1448 and s.place.subzone == "Jadefire Glen",

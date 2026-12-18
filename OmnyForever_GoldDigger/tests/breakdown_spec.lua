@@ -69,6 +69,7 @@ H.test("a Source's label: its name; an NPC without one by its ID and its most va
   H.eq(Breakdown.Label({ kind = "object", id = 324 }), "Object 324")
   H.eq(Breakdown.Label({ kind = "hidden" }), "Loot in the instance")
   H.eq(Breakdown.Label({ kind = "share" }), "Group money")
+  H.eq(Breakdown.Label({ kind = "roll" }), "Won rolls")
 end)
 
 H.test("how many kinds of Sources the rows have (the tab shows the kind only for more than one)", function()

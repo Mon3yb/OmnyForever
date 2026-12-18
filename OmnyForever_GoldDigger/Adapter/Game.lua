@@ -50,8 +50,12 @@ Game.ACTIVITY_EVENTS = { "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAY
 -- (existence on Forever not certain for all).
 Game.EVENTS = {
   "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "CHAT_MSG_CURRENCY", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED",
-  "LOOT_CLOSED", "PLAYER_MONEY",
+  "LOOT_CLOSED", "PLAYER_MONEY", "START_LOOT_ROLL",
 }
+
+-- The event that says the group rolls on an item (argument: the roll's ID).
+Game.ROLL_EVENT = "START_LOOT_ROLL"
+
 
 -- The client's texts the money message is read with (Core/MoneyText.lua):
 -- the global's name and what it says on an English client, used when the
@@ -80,6 +84,9 @@ local ITEM_TEXTS = {
   { "pushed", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "You receive item: %sx%d." },
   { "created", "LOOT_ITEM_CREATED_SELF", "You create: %s." },
   { "created", "LOOT_ITEM_CREATED_SELF_MULTIPLE", "You create: %sx%d." },
+  -- "won": the player won a roll on the item; the item itself comes with
+  -- its own "loot" message (Source.Rolled).
+  { "won", "LOOT_ROLL_YOU_WON", "You won: %s" },
 }
 
 -- Whether the client hides v from AddOns.
@@ -258,6 +265,14 @@ function Game.HiddenDeadTarget()
   name = okName and text(name)
   if not name then return nil, "no name" end
   return name, "named"
+end
+
+-- The item ID of the roll `rollID`; nil when the client does not say.
+function Game.RollItem(rollID)
+  if type(GetLootRollItemLink) ~= "function" or Game.IsSecret(rollID) then return nil end
+  local ok, link = pcall(GetLootRollItemLink, rollID)
+  link = ok and text(link)
+  return link and tonumber(link:match("item:(%d+)"))
 end
 
 -- QuestieDB (Questie's database AddOn, optional): its public API at the

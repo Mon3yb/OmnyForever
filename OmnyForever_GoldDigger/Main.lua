@@ -364,6 +364,7 @@ end
 -- gathered: skinned, mined, ...).
 local pending, windowOpen, memory = {}, false, ns.Source.Memory()
 local lastWindow -- for /gd debug: { slots, fishing, sources, target }
+local rolls = {} -- the items rolled on, waiting for their loot message (Source.Rolled)
 local lastWindowTarget -- for /gd debug: what a dead target gave the last window (Game.HiddenDeadTarget)
 local lastCast -- for /gd debug: the player's last own cast { spellID, at }
 
@@ -458,7 +459,7 @@ end
 -- explains: the current ones).
 local function creditItem(id, count)
   local group = ns.Game.InGroup()
-  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now())) do
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls)) do
     local g = part.group
     if g == nil then g = group end
     sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
@@ -525,6 +526,7 @@ local function lootItem(message)
     if prices then read.value, read.source = ns.ItemValue.Of(prices, read.count) end
   end
   read.prices = prices
+  if read.kind == "won" then ns.Source.Rolled(rolls, read.id, ns.Game.Now()) end
   if read.kind == "loot" and read.id then active(); autoStart(ns.Source.PeekItem(pending, read.id, ns.Game.Now())) end
   local s = App.Session()
   if read.kind ~= "loot" then read.why = "no loot (" .. tostring(read.kind) .. ")"
@@ -543,7 +545,7 @@ local function lootItem(message)
   -- Own loot no Session counted still takes its slots of the waiting
   -- windows, so they cannot take (or keep Auto-start from) later loot.
   if not read.counted and read.kind == "loot" and read.id and type(read.count) == "number" then
-    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now())
+    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls)
   end
   return read
 end
@@ -713,6 +715,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if counted then refresh() end
   elseif event == ns.Game.GOLD_EVENT then
     recordGold()
+  elseif event == ns.Game.ROLL_EVENT then
+    local rollID = ...
+    ns.Source.Rolled(rolls, ns.Game.RollItem(rollID), ns.Game.Now())
   elseif ns.Game.LOOT_OPEN_EVENTS[event] then
     lootOpened()
   elseif event == ns.Game.LOOT_CLOSED_EVENT then
@@ -812,7 +817,7 @@ local function debugDump()
     .. tostring(names() and (function() local n = 0 for _ in pairs(names()) do n = n + 1 end return n end)() or 0))
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
     lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.target and (", dead target = " .. lastWindow.target) or "")
-    or "none yet") .. ", windows waiting = " .. #pending)
+    or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
   print("  saved Sessions = " .. #App.Saved())

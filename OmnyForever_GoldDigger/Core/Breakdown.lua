@@ -137,7 +137,7 @@ end
 -- What the tab calls a Source that has no name.
 local UNNAMED = {
   container = "From your bags", fishing = "Fishing loot", hidden = "Loot in the instance",
-  share = "Group money", other = "Other loot",
+  share = "Group money", roll = "Won rolls", other = "Other loot",
 }
 
 -- The label of a LootFrom row: its name; an NPC without one (inside an

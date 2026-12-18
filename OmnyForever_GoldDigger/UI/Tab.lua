@@ -136,6 +136,7 @@ local KIND_TAGS = {
   fishing = { text = "Fishing", color = Style.COLOR.auction },
   hidden = { text = "Instance", color = Style.COLOR.dim },
   share = { text = "Group", color = Style.COLOR.money },
+  roll = { text = "Roll", color = { 0.64, 0.53, 0.93 } },
   other = { text = "Other", color = Style.COLOR.faint },
 }
 
