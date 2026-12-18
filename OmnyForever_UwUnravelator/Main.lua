@@ -150,12 +150,13 @@ local function uiDebugRows()
   return rows
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   for _, source in ipairs({ ns.Recipes.DebugRows(), ns.Prices.DebugRows(), ns.Items.DebugRows(), uiDebugRows() }) do
-    printRows(source, " = ")
+    for _, row in ipairs(source) do print("  " .. row[1] .. " = " .. row[2]) end
   end
 end
+
+local function debugDump(...) OmnyForever.Debug("UwUnravelator", "OmnyForever_UwUnravelator", App.Print, debugLines, ...) end
 
 -- Slash commands --------------------------------------------------------------
 

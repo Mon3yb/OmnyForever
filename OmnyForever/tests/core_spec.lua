@@ -44,3 +44,46 @@ H.test("Coins leaves letters alone that are not after a digit or are part of a w
   local Style = H.loadCore().Style
   H.eq(Style.Coins("Craft cost (4gs)"), "Craft cost (4gs)")
 end)
+
+print("Debug Window text")
+
+H.test("DebugPlain drops colours and textures and writes a link as its text and link data", function()
+  local Core = H.loadCore()
+  H.eq(Core.DebugPlain("|cffffffff|Hitem:2589::::::::60:::::|h[Linen Cloth]|h|r x2 |T123:0|t ok"),
+    "[Linen Cloth] (item:2589::::::::60:::::) x2  ok")
+  H.eq(Core.DebugPlain(42), "42")
+end)
+
+H.test("DebugPlain never reads a secret value", function()
+  local Core = H.loadCore()
+  local secret = {}
+  _G.issecretvalue = function(v) return v == secret end
+  H.eq(Core.DebugPlain(secret), "<secret>")
+  H.eq(Core.DebugPlain("fine"), "fine")
+  _G.issecretvalue = nil
+end)
+
+H.test("DebugLines collects what the command prints, line by line, with its arguments", function()
+  local Core = H.loadCore()
+  local lines = Core.DebugLines(function(print, a, b)
+    print("  a = " .. a, b)
+    print("two\nlines")
+  end, "x", "y")
+  H.eq(lines, { "  a = x y", "two", "lines" })
+end)
+
+H.test("an error in the command keeps the lines before it and ends with an ERROR line", function()
+  local Core = H.loadCore()
+  local lines = Core.DebugLines(function(print)
+    print("first")
+    error("boom", 0)
+  end)
+  H.eq(lines, { "first", "ERROR: boom" })
+end)
+
+H.test("DebugHeader names the Module, its version, the client and the time", function()
+  local Core = H.loadCore()
+  H.eq(Core.DebugHeader({ title = "GoldDigger", version = "0.14.0", build = "1.60.1.71346", interface = "16001",
+    time = "2026-12-18 15:00:00" }), "GoldDigger debug, version 0.14.0, client 1.60.1.71346 (16001), 2026-12-18 15:00:00")
+  H.eq(Core.DebugHeader({ title = "Omny Forever" }), "Omny Forever debug")
+end)

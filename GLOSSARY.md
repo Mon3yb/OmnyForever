@@ -40,3 +40,7 @@ _Avoid_: Settings page, panel
 
 **Minimap Button**:
 The single Omny Forever button at the minimap. It opens the **Hub**; its tooltip shows a status section per **Loaded Module**.
+
+**Debug Window**:
+The Core's window that every debug command (`/omny debug`, `/gd debug`, `/snack debug`, ...) fills instead of chat: a header line (Module, version, client, time) and the command's lines as plain text, selected when it opens so Ctrl+C copies it whole. Chat gets one line saying so.
+_Avoid_: Debug popup, copy box, log window

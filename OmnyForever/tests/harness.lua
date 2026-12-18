@@ -5,7 +5,7 @@ local H = { passed = 0, failed = 0 }
 
 -- The Core's files that run without a client: the global table, the pure
 -- logic and the Style (which builds nothing at load).
-local PURE = { "Core.lua", "Logic/Status.lua", "Logic/Position.lua", "Logic/Tabs.lua", "UI/Style.lua" }
+local PURE = { "Core.lua", "Logic/Status.lua", "Logic/Position.lua", "Logic/Tabs.lua", "Logic/Debug.lua", "UI/Style.lua" }
 
 local function load(files)
   _G.OmnyForever = nil
