@@ -334,6 +334,8 @@ local function moneyMsg(text) fireEvent("CHAT_MSG_MONEY", text) end
 io.write("InstaYoink smoke\n")
 
 loadAddOn("../OmnyForever/", "OmnyForever")
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_InstaYoink")
 fireEvent("PLAYER_LOGIN")
 
@@ -1055,7 +1057,7 @@ check(list(looted) == "3,1" and seen(), "in a group the item on the list is Yoin
 chat = {}
 SlashCmdList.INSTAYOINK("debug")
 check(chatHas("Always yoink = 1 items, recently left behind = "), "/yoink debug: the list size and the recent ones")
-check(chatHas("slot 1: item |cffffffff|Hitem:1000013") and chatHas("-> taken (always yoink)") and chatHas("-> BoP"),
+check(chatHas("slot 1: item [" .. ITEMS[1000013][1] .. "] (item:1000013") and chatHas("-> taken (always yoink)") and chatHas("-> BoP"),
   "/yoink debug: the slot taken because of the list says so")
 LootFrame:Hide()
 InstaYoinkDB.bop = "off"
@@ -1354,7 +1356,7 @@ check(chatHas("Auctionator.API.v1 = missing") and chatHas("OmnyForever_DustBuste
   "/yoink debug: without them, missing")
 check(chatHas("events the client does not know = none"), "/yoink debug: the events")
 check(chatHas("last window: LOOT_READY") and chatHas("-> Yoinked"), "/yoink debug: the last window")
-check(chatHas("slot 1: item |cffffffff|Hitem:12345") and chatHas("-> BoP"), "/yoink debug: each slot and why it stayed")
+check(chatHas("slot 1: item [" .. ITEMS[12345][1] .. "] (item:12345") and chatHas("-> BoP"), "/yoink debug: each slot and why it stayed")
 LootFrame:Hide()
 chat = {}
 SlashCmdList.INSTAYOINK("help")
