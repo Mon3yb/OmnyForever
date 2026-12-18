@@ -1012,6 +1012,16 @@ do
   check(bags[STONE] == before - 1 and enchants[16].expires == clock + 1800 and not popup:IsShown() and accepted == 3,
     "used on the press: Replace on the main hand puts the stone on, says yes, the popup closes")
   keyDown = false
+  -- A weapon Snack of another item class (an oil as Item Enhancement, 8):
+  -- still offered from the bags.
+  local OIL = 20746
+  ITEMS[OIL] = { name = "Lesser Wizard Oil", class = 8, quality = 1 }
+  loaded[OIL], bags[OIL] = true, 2
+  slots[#slots + 1] = OIL
+  fireEvent("BAG_UPDATE_DELAYED")
+  SlashCmdList.SNACKBAR("")
+  click(buttons("In your bags")[1])
+  check(bagIcon(OIL), "an oil the client files as Item Enhancement is offered from the bags")
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
 end

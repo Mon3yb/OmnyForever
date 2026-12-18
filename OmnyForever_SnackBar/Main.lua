@@ -461,11 +461,12 @@ function App.Forget(itemID)
   end
 end
 
--- The consumables in the bags that are not tracked yet.
+-- The consumables in the bags that are not tracked yet, weapon Snacks
+-- (Core/Weapons.lua) of any item class among them.
 function App.BagCandidates(i)
   local tracked, list = {}, {}
   for _, id in ipairs(App.List(i)) do tracked[id] = true end
-  for _, id in ipairs(Game.BagConsumables()) do
+  for _, id in ipairs(Game.BagConsumables(ns.Weapons.Info)) do
     if not tracked[id] then list[#list + 1] = id end
   end
   return list

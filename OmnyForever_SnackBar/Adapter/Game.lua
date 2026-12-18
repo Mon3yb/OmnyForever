@@ -160,7 +160,9 @@ function Game.IsConsumable(itemID)
 end
 
 -- The consumables in the bags: their item IDs, each once, in bag order.
-function Game.BagConsumables()
+-- also(itemID) truthy takes an item of another class too (a weapon Snack:
+-- the client may file oils and stones as Item Enhancement or Trade Goods).
+function Game.BagConsumables(also)
   local found, seen = {}, {}
   for _, bag in ipairs(BAGS) do
     local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
@@ -170,7 +172,7 @@ function Game.BagConsumables()
       id = okID and plain(id, "number")
       if id and not seen[id] then
         seen[id] = true
-        if Game.IsConsumable(id) then found[#found + 1] = id end
+        if Game.IsConsumable(id) or (also and also(id)) then found[#found + 1] = id end
       end
     end
   end
