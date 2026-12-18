@@ -9,6 +9,7 @@ App.Print = OmnyForever.Printer("NeedyGreedy", "ffd24a")
 -- A Loaded Module of Omny Forever with its Module Tab (UI/Tab.lua). No Minimap
 -- Button tooltip section: the game already reports Winners.
 OmnyForever.RegisterModule({
+  status = "Group rolls and history   /ng",
   key = "NeedyGreedy", name = "NeedyGreedy", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 

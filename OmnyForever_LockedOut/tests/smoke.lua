@@ -41,7 +41,7 @@ local SECRET = setmetatable({}, {
 _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 
 -- Events this client knows: UI_INFO_MESSAGE is missing on purpose.
-local KNOWN_EVENTS = {}
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
   "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE" }) do
   KNOWN_EVENTS[e] = true

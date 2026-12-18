@@ -201,17 +201,8 @@ local function createViewSwitch()
   viewButtons = {}
   local x = -PAD - 64 * (#VIEWS - 1)
   for _, view in ipairs(VIEWS) do
-    local b = CreateFrame("Button", nil, page)
-    b:SetSize(60, 18)
+    local b = Style.ViewButton(page, view, 60, 18)
     b:SetPoint("TOPRIGHT", x, ROW_Y)
-    Style.Highlight(b)
-    b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
-    b.label:SetPoint("CENTER")
-    b.label:SetText(view)
-    b.mark = Style.Rect(b, C.accent)
-    b.mark:SetPoint("BOTTOMLEFT")
-    b.mark:SetPoint("BOTTOMRIGHT")
-    b.mark:SetHeight(2)
     b:SetScript("OnClick", function()
       ns.App.SetView(view)
       Tab.Refresh()
@@ -227,9 +218,7 @@ local function showSwitches(chosen)
   collectSwitch:SetOn(collecting)
   for view, b in pairs(viewButtons) do
     b:SetShown(collecting)
-    local color = view == chosen and C.accent or C.dim
-    b.label:SetTextColor(color[1], color[2], color[3])
-    b.mark:SetShown(view == chosen)
+    b:SetActive(view == chosen)
   end
 end
 

@@ -471,13 +471,13 @@ check(hub:IsShown() and has(tab, "Craft Choices") and has(tab, "ITEM TOOLTIP") a
   and has(plain(tab), "/uwu debug") and has(tab, "Thorium Bar") and not has(tab, "No Craft Choices yet"),
   "the Module Tab tells what UwUnravelator does and lists the Craft Choices")
 check(#timers == 0, "a list with every name cached schedules no render")
--- The page size: the list stretches over the Core's 838x489 page of the 840x560 Hub.
+-- The page size: the list stretches over the Core's 838x489 page of the 1016x560 Hub.
 local wideRow
 for _, w in ipairs(widgets) do
   if w.kind == "Button" and w.sizeW == 544 and w:IsVisible() and isInside(w, OmnyForeverHub) then wideRow = w end
 end
-check(OmnyForeverHub.sizeW == 840 and OmnyForeverHub.sizeH == 560 and wideRow,
-  "the 840x560 Hub: the Craft Choices rows fill the page right of the info column (838 - 262 - 2 * 16 = 544 wide)")
+check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and wideRow,
+  "the 1016x560 Hub: the Craft Choices rows fill the page right of the info column (838 - 262 - 2 * 16 = 544 wide)")
 
 -- The Craft toggle in the Breakdown Panel shows in the open tab at once.
 buttonWith(ah, "Craft"):Click()
@@ -489,7 +489,7 @@ check(has(visibleTexts(hub), "Thorium Bar"), "one made with the toggle appears i
 -- An uncached name is requested and the list shows it once it has loaded.
 uncached[BRONZE_BAR], requested[BRONZE_BAR] = true, nil
 ns.App.SetCraftChoice(BRONZE_BAR, true)
-OmnyForever.OpenHub()
+OmnyForever.OpenHub("Overview")
 OmnyForever.OpenHub("UwUnravelator") -- back to the tab: it shows the saved choices again
 check(has(visibleTexts(hub), "item:2841") and requested[BRONZE_BAR] and #timers == 1,
   "an uncached Craft Choice shows as its itemID and its name is requested")

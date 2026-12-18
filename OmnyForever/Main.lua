@@ -6,6 +6,28 @@ local Print = Core.Printer("Omny Forever", "8cd3f5")
 
 local DEFAULT_ANGLE = 225 -- lower left
 
+-- Can be edited from /omny edit before the first Hub open.
+local function hubLayout()
+  return ns.Tabs.Layout(UIParent:GetWidth(), UIParent:GetHeight(), ns.Hub.WantedScale())
+end
+Core.RegisterAnchor("Core.Hub", {
+  module = "Core", label = "Hub", accent = Core.Style.COLOR.accent,
+  size = function()
+    local l = hubLayout()
+    return l.width * l.scale, l.height * l.scale
+  end,
+  read = function() return OmnyForeverDB.hub end,
+  default = function() return { point = "CENTER", relPoint = "CENTER", x = 0, y = 0 } end,
+  save = function(p)
+    OmnyForeverDB.hub = p
+    if OmnyForeverHub then
+      local s = hubLayout().scale
+      OmnyForeverHub:ClearAllPoints()
+      OmnyForeverHub:SetPoint(p.point, UIParent, p.relPoint, p.x / s, p.y / s)
+    end
+  end,
+})
+
 -- OmnyForeverDB (per account): { minimap = { angle }, hub = { point, relPoint, x, y } }
 local function loadDB(db)
   if type(db) ~= "table" then db = {} end
@@ -55,6 +77,8 @@ SLASH_OMNYFOREVER1 = "/omny"
 SlashCmdList.OMNYFOREVER = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
   if cmd == "" then Core.OpenHub()
+  elseif cmd == "edit" or cmd == "unlock" then Core.OpenEditor()
+  elseif cmd == "lock" then Core.CloseEditor(true)
   elseif cmd == "debug" then debugDump()
-  else Print("/omny - open the Hub, /omny debug - AddOn API checks") end
+  else Print("/omny - Hub, /omny edit - move windows, /omny lock - save layout, /omny debug - API checks") end
 end

@@ -79,7 +79,7 @@ local SECRET = setmetatable({}, {
 _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 
 -- Events this client knows: BOSS_KILL is missing on purpose.
-local KNOWN_EVENTS = {}
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START",
   "ENCOUNTER_END", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_TARGET_CHANGED", "LOOT_READY", "LOOT_OPENED",
   "LOOT_SLOT_CLEARED", "LOOT_CLOSED", "CHAT_MSG_LOOT", "CHAT_MSG_CURRENCY", "CHAT_MSG_MONEY", "CURRENCY_DISPLAY_UPDATE",
@@ -352,7 +352,7 @@ local function pillOf(name)
 end
 local function list()
   for _, w in ipairs(widgets) do
-    if w.kind == "Frame" and w:IsVisible() and w.scripts.OnMouseWheel and not w.scripts.OnTextChanged then return w end
+    if w.kind == "Frame" and w:IsVisible() and w.scripts.OnMouseWheel and w.sizeW == 806 then return w end
   end
 end
 local function tooltip()
@@ -422,7 +422,7 @@ clickHeader("Blackrock Depths")
 check(bossLines()[1] == "▾ Blackrock Depths | 0 / 10 Reals today" and bossLines()[2] == "Fineous Darkvire | ✓ | open"
   and bossLines()[11] == "Emperor Dagran Thaurissan | ✓ | open" and bossLines()[12] == STRAT_HEAD and #bossLines() == 12,
   "expanded: the ten seeded Blackrock Depths bosses, all ✓ and open")
--- The page size: the tab fills its 838x489 page in the 840x560 Hub. The list
+-- The page size: the tab fills its 838x489 page in the 1016x560 Hub. The list
 -- runs from below the column heads (y -58) to above the scroll hint, 806 wide
 -- (16 px from both edges); 20 lines of 20 px fit in it.
 local bossList, hint = list(), nil
@@ -432,10 +432,10 @@ local centred
 for _, w in ipairs(widgets) do
   if w.sizeW == 598 and w.sizeH == 333 then centred = w end
 end
-check(OmnyForeverHub.sizeW == 840 and OmnyForeverHub.sizeH == 560 and not centred and inside(bossList, OmnyForeverHub)
+check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred and inside(bossList, OmnyForeverHub)
   and bossList.sizeW == 806 and bossList.sizeH == 407 and bossList.point[2] == 16 and bossList.point[3] == -58
   and hintY <= -58 - 407,
-  "the 840x560 Hub: the boss list fills the page (806x407), the scroll hint below it, not over the column heads")
+  "the 1016x560 Hub: the boss list fills the page (806x407), the scroll hint below it, not over the column heads")
 check(tooltip():find("^Reals today: 0") and not tooltip():find("Open in"),
   "the Minimap Button tooltip says the Reals today; outside a dungeon no open bosses")
 

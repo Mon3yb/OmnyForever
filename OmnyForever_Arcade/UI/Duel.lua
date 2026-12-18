@@ -27,6 +27,8 @@ local CONFIRM_FOR = 6 -- seconds the Surrender question stays
 local ME, THEM = { 0.345, 0.761, 0.490 }, { 0.898, 0.392, 0.353 } -- my side green, theirs red
 
 local frame, roundText, surrenderBtn
+OmnyForever.RegisterWindowAnchor("Arcade", "duelWindow", "Duel", C.accent,
+  function() return OmnyArcadeDB end, function() return frame end, W, H, "CENTER", 40)
 local panels = {} -- [1] = mine, [2] = theirs
 local stage, slots, slotLabels, banner, bannerSub, seconds, timerBar, stageBtns, confirmBtns
 local logFrame, logBox, logCount

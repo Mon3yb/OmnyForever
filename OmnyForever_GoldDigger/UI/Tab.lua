@@ -552,7 +552,8 @@ local function newViewsRow()
   local row = listRow("Frame", VIEWS_H)
   row.views = {}
   for i, v in ipairs(VIEWS) do
-    local b = Style.Button(row, v.label, VIEW_W, 16, function()
+    local b = Style.ViewButton(row, v.label, VIEW_W, 18)
+    b:SetScript("OnClick", function()
       openedView = v.key
       Tab.Refresh()
     end)
@@ -566,8 +567,7 @@ local function fillViews(row, entry)
   for _, v in ipairs(VIEWS) do
     local b, n = row.views[v.key], entry.counts[v.key]
     b.label:SetText(v.label .. (n and (" " .. n) or ""))
-    local color = v.key == openedView and C.accent or C.dim
-    b.label:SetTextColor(color[1], color[2], color[3])
+    b:SetActive(v.key == openedView)
   end
 end
 

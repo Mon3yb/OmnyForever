@@ -14,10 +14,12 @@
 Core.lua
 Logic\Status.lua
 Logic\Position.lua
+Logic\Editor.lua
 Logic\Tabs.lua
 Adapter\AddOns.lua
 UI\Style.lua
 UI\Hub.lua
 UI\Overview.lua
 UI\Minimap.lua
+UI\Editor.lua
 Main.lua

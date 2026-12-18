@@ -70,6 +70,27 @@ local function createInfo()
     text:SetText(part.text)
     above = text
   end
+
+  local side, gap
+  local function update()
+    local edgeName, distance = ns.Panel.Dock()
+    side.label:SetText("Dock: " .. edgeName)
+    gap.label:SetText("Gap: " .. distance)
+  end
+  side = Style.Button(info, "", 112, 26, function()
+    UwUnravelatorDB = UwUnravelatorDB or {}
+    UwUnravelatorDB.dockLeft = not UwUnravelatorDB.dockLeft
+    update()
+  end)
+  side:SetPoint("BOTTOMLEFT", PAD, PAD)
+  gap = Style.Button(info, "", 106, 26, function()
+    local _, distance = ns.Panel.Dock()
+    UwUnravelatorDB = UwUnravelatorDB or {}
+    UwUnravelatorDB.dockGap = (distance + 4) % 20
+    update()
+  end)
+  gap:SetPoint("LEFT", side, "RIGHT", 8, 0)
+  update()
 end
 
 -- Craft Choices list ----------------------------------------------------------

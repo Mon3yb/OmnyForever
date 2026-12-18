@@ -341,3 +341,48 @@ function FeedUI.ApplyLook(newLook)
   place() -- set anew: the client keeps it on screen at the new size
   FeedUI.Render()
 end
+
+-- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
+-- The Feed's place in the Core's layout editor. The editor speaks in
+-- UIParent units; the saved offsets are in the Feed's own scale (SetPoint on
+-- a scaled frame), so they are turned by look.scale both ways. Its size is
+-- the whole place of Max Toasts (the reserved stack height), also while the
+-- Feed is empty: the editor draws its stand-in, no Toast is made.
+FeedUI.ANCHOR = "InstaYoink.Feed"
+
+local function scaled(p, s)
+  return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
+end
+
+function FeedUI.AnchorSize()
+  return look.width * look.scale, (look.maxToasts * (ITEM_H + GAP) - GAP) * look.scale
+end
+
+function FeedUI.AnchorRead()
+  local p = ns.App.Settings() and ns.App.Settings():Position()
+  return p and scaled(p, look.scale) or nil
+end
+
+function FeedUI.AnchorDefault() return scaled(DEFAULT, look.scale) end
+
+-- Saves position p (UIParent units; nil: the default place) and moves the Feed there.
+function FeedUI.AnchorSave(p)
+  local settings = ns.App.Settings()
+  if settings then
+    if p then settings:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / look.scale, (p.y or 0) / look.scale)
+    else settings:ResetPosition() end
+  end
+  FeedUI.Place()
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then
+  OmnyForever.RegisterAnchor(FeedUI.ANCHOR, {
+    module = "InstaYoink",
+    label = "Feed",
+    accent = { C.accent[1], C.accent[2], C.accent[3] },
+    size = FeedUI.AnchorSize,
+    read = FeedUI.AnchorRead,
+    default = FeedUI.AnchorDefault,
+    save = FeedUI.AnchorSave,
+  })
+end

@@ -16,6 +16,7 @@ App.VERSION = "0.3.0"
 App.Print = OmnyForever.Printer("LootBoss", "5fd38d")
 
 OmnyForever.RegisterModule({
+  status = "Daily boss rewards   /lootboss",
   key = "LootBoss", name = "LootBoss", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 

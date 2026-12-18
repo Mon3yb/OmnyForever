@@ -28,6 +28,7 @@ local LIMIT, MINUTES = ns.Entries.LIMIT, ns.Entries.WINDOW / 60 -- the Limit as 
 
 local page, status, emptyText, moreText, othersEmpty, othersMore
 local rows, otherRows = {}, {}
+local usage = {}
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -51,6 +52,12 @@ local function createTop()
   local add = Style.Button(page, "Add Entry", 84, 20, function() ns.App.AddEntry() end)
   add:SetPoint("TOPRIGHT", -PAD, -PAD + 2)
   tooltip(add, "Adds an Entry the Module missed.", "It counts as entered now.")
+  for i = 1, LIMIT do
+    local slot = Style.Rect(page, C.track)
+    slot:SetSize(14, 4)
+    slot:SetPoint("TOPLEFT", add, "BOTTOMLEFT", (i - 1) * 17, -8)
+    usage[i] = slot
+  end
   local rule = Style.Rect(page, C.line, "BORDER")
   rule:SetPoint("TOPLEFT", PAD, -LIST_TOP + 6)
   rule:SetPoint("TOPRIGHT", -PAD, -LIST_TOP + 6)
@@ -178,6 +185,11 @@ function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   local view = ns.App.View()
   status:SetText(ns.App.StatusText())
+  local count = view and #view.entries or 0
+  for i, slot in ipairs(usage) do
+    local color = i > count and C.track or (count >= LIMIT and C.accent or OmnyForever.Style.COLOR.accent)
+    slot:SetVertexColor(color[1], color[2], color[3])
+  end
   showEntries(view)
   showOthers(view)
 end

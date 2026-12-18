@@ -249,3 +249,59 @@ function Board.Refresh()
   frame:Show()
   render(ns.Game.Now())
 end
+
+-- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
+-- The Board's place in the Core's layout editor. The editor speaks in
+-- UIParent units; the saved offsets are in the Board's own scale (the look's
+-- Scale), so they are turned both ways. Its size: the Board as it shows
+-- now, else a Board with several rolls (PREVIEW_BODY, within the look's
+-- maximum height). The editor draws its stand-in: no Drop and no Preview
+-- is made, the Board timing is not touched.
+Board.ANCHOR = "NeedyGreedy.Board"
+local DEFAULT = { point = "RIGHT", relPoint = "RIGHT", x = -40, y = 0 }
+local PREVIEW_BODY, PREVIEW_BODY_COMPACT = 260, 150 -- about three cards with their rolls
+
+local function scaled(p, s)
+  return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
+end
+
+function Board.AnchorSize()
+  local s = look.scale
+  local h = frame and frame:IsShown() and frame:GetHeight()
+  if type(h) ~= "number" or h <= 0 then
+    local screen = UIParent:GetHeight()
+    local maxBody = (type(screen) == "number" and screen > 0 and screen or 768) * look.maxHeight / s - TITLE_H
+    h = TITLE_H + math.min(look.compact and PREVIEW_BODY_COMPACT or PREVIEW_BODY, maxBody)
+  end
+  return look.width * s, h * s
+end
+
+function Board.AnchorRead()
+  local p = type(NeedyGreedyDB) == "table" and NeedyGreedyDB.board
+  if type(p) ~= "table" or type(p.point) ~= "string" then return nil end
+  return scaled(p, look.scale)
+end
+
+function Board.AnchorDefault() return scaled(DEFAULT, look.scale) end
+
+-- Saves position p (UIParent units; nil: the default place) and moves the Board there.
+function Board.AnchorSave(p)
+  if type(NeedyGreedyDB) == "table" then
+    local s = look.scale
+    NeedyGreedyDB.board = p and { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) / s,
+      y = (p.y or 0) / s } or nil
+  end
+  if frame then restorePosition() end
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then
+  OmnyForever.RegisterAnchor(Board.ANCHOR, {
+    module = "NeedyGreedy",
+    label = "Roll board",
+    accent = { C.accent[1], C.accent[2], C.accent[3] },
+    size = Board.AnchorSize,
+    read = Board.AnchorRead,
+    default = Board.AnchorDefault,
+    save = Board.AnchorSave,
+  })
+end

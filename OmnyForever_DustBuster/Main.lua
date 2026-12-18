@@ -12,6 +12,7 @@ local Game, Auction = ns.Game, ns.Auction
 
 -- A Loaded Module of Omny Forever with its Module Tab.
 OmnyForever.RegisterModule({
+  status = "Disenchant values and auction prices   /dust",
   key = "DustBuster", name = "DustBuster", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 

@@ -87,6 +87,30 @@ function Core.NewStyle(overrides)
     hl:SetAllPoints()
   end
 
+  -- In-page navigation. The accent marks the selected view while the
+  -- text stays light even for modules with saturated accents.
+  function Style.ViewButton(parent, text, width, height)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, height)
+    Style.Highlight(b)
+    b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
+    b.label:SetPoint("CENTER", 0, 1)
+    b.label:SetText(text)
+    b.mark = Style.Rect(b, C.accent)
+    b.mark:SetPoint("BOTTOMLEFT")
+    b.mark:SetPoint("BOTTOMRIGHT")
+    b.mark:SetHeight(2)
+    local fill = Style.Fill(b, { C.accent[1], C.accent[2], C.accent[3], 0.12 })
+    function b:SetActive(active)
+      local color = active and C.text or C.dim
+      self.label:SetTextColor(color[1], color[2], color[3])
+      self.mark:SetShown(active)
+      fill:SetShown(active)
+    end
+    b:SetActive(false)
+    return b
+  end
+
   -- Flat button with a centred label; onClick(button) on click.
   function Style.Button(parent, label, width, height, onClick)
     local b = CreateFrame("Button", nil, parent)
@@ -193,6 +217,258 @@ function Core.NewStyle(overrides)
     end
     bar:Hide()
     return bar
+  end
+
+  -- Page chrome (docs/UI-Overhaul.md: 16 margin, 12 between groups, 8 in a
+  -- group, 4 between a text and its explanation) ---------------------------
+  Style.PAD, Style.GROUP_GAP, Style.GAP, Style.NOTE_GAP, Style.ROW_H = 16, 12, 8, 4, 32
+
+  -- The primary action: an ice-blue (accent) button with a dark label.
+  function Style.PrimaryButton(parent, label, width, height, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, height)
+    b.fill = Style.Fill(b, C.accent)
+    local hl = Style.Rect(b, { 1, 1, 1, 0.25 }, "HIGHLIGHT")
+    hl:SetAllPoints()
+    b.label = Style.Text(b, "GameFontHighlightSmall", { 0.063, 0.125, 0.173 })
+    b.label:SetPoint("CENTER")
+    b.label:SetText(label)
+    b:SetScript("OnClick", onClick)
+    -- b:SetUsable(false): greyed out and unclickable.
+    function b.SetUsable(self, on)
+      if self.SetEnabled then self:SetEnabled(on) end
+      local c = on and C.accent or C.track
+      self.fill:SetVertexColor(c[1], c[2], c[3], 1)
+    end
+    return b
+  end
+
+  -- A section heading in small capitals ("MODULES").
+  function Style.Heading(parent, text)
+    local fs = Style.Text(parent, "GameFontNormalSmall", C.dim)
+    fs:SetText((text or ""):upper())
+    return fs
+  end
+
+  -- A page's own head: title (GameFontNormalLarge) and one line explaining
+  -- it, from the page's top left (16, -16). Returns the frame holding both
+  -- (head.title, head.text); its height is what the page below starts after.
+  function Style.PageHeader(page, title, text)
+    local head = CreateFrame("Frame", nil, page)
+    head:SetPoint("TOPLEFT", Style.PAD, -Style.PAD)
+    head:SetPoint("TOPRIGHT", -Style.PAD, -Style.PAD)
+    head:SetHeight(text and 38 or 20)
+    head.title = Style.Text(head, "GameFontNormalLarge", C.text)
+    head.title:SetPoint("TOPLEFT")
+    head.title:SetText(title or "")
+    head.text = Style.Text(head, "GameFontHighlightSmall", C.dim)
+    head.text:SetPoint("TOPLEFT", head.title, "BOTTOMLEFT", 0, -Style.NOTE_GAP)
+    head.text:SetText(text or "")
+    return head
+  end
+
+  -- A settings row, ROW_H high, width wide: label left (with an optional
+  -- explanation below it), row.value on the right to put the control in
+  -- (place controls with SetPoint("RIGHT", row.value)). row:SetHint(text)
+  -- changes the explanation; row:SetDisabled(on, why) dims the label and
+  -- says what the option needs.
+  function Style.Row(parent, width, label, hint)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, Style.ROW_H)
+    row.label = Style.Text(row, "GameFontHighlight", C.text)
+    row.label:SetJustifyH("LEFT")
+    row.hint = Style.Text(row, "GameFontHighlightSmall", C.dim)
+    row.hint:SetJustifyH("LEFT")
+    row.value = CreateFrame("Frame", nil, row)
+    row.value:SetPoint("TOPRIGHT")
+    row.value:SetPoint("BOTTOMRIGHT")
+    row.value:SetWidth(1)
+    local line = Style.Rect(row, C.line, "BORDER")
+    line:SetPoint("BOTTOMLEFT"); line:SetPoint("BOTTOMRIGHT"); line:SetHeight(1)
+    function row.SetHint(self, text)
+      self.hintText = text
+      self.label:ClearAllPoints()
+      self.hint:ClearAllPoints()
+      if text and text ~= "" then
+        self.label:SetPoint("TOPLEFT", 0, -3)
+        self.hint:SetPoint("TOPLEFT", self.label, "BOTTOMLEFT", 0, -Style.NOTE_GAP)
+        self.hint:SetText(text)
+        self.hint:Show()
+      else
+        self.label:SetPoint("LEFT", 0, 0)
+        self.hint:Hide()
+      end
+    end
+    function row.SetDisabled(self, on, why)
+      local c = on and C.faint or C.text
+      self.label:SetTextColor(c[1], c[2], c[3])
+      if on and why then self.hint:SetText(why); self.hint:Show()
+      else self:SetHint(self.hintText) end
+    end
+    row.label:SetText(label or "")
+    row:SetHint(hint)
+    return row
+  end
+
+  -- A sample area for a live preview: a dark wintry panel with a 1px frame
+  -- and a faint caption at its top left ("Preview").
+  function Style.Preview(parent, width, height, caption)
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetSize(width, height)
+    Style.Fill(box, { 0.094, 0.137, 0.188, 1 })
+    local glow = Style.Rect(box, { 0.149, 0.239, 0.318, 0.6 }, "BORDER")
+    glow:SetPoint("BOTTOMLEFT", 1, 1); glow:SetPoint("BOTTOMRIGHT", -1, 1)
+    glow:SetHeight(math.floor(height / 2))
+    Style.Border(box, C.line, "OVERLAY")
+    box.caption = Style.Text(box, "GameFontDisableSmall", C.faint)
+    box.caption:SetPoint("TOPLEFT", 8, -6)
+    box.caption:SetText(caption or "Preview")
+    return box
+  end
+
+  -- A window of its own: title bar (28 high) with the title and, if
+  -- closable, a 28 x 28 close target; dragged by the title bar only.
+  -- opts = { name, strata ("HIGH"), closable (true), onClose }. The body
+  -- starts below the title bar (win.body).
+  function Style.Window(width, height, title, opts)
+    opts = opts or {}
+    local win = CreateFrame("Frame", opts.name, UIParent)
+    win:SetSize(width, height)
+    win:SetFrameStrata(opts.strata or "HIGH")
+    if win.SetToplevel then win:SetToplevel(true) end
+    win:SetMovable(true)
+    win:SetClampedToScreen(true)
+    win:EnableMouse(true)
+    Style.Fill(win, { C.bg[1], C.bg[2], C.bg[3], 1 })
+    Style.Border(win, C.line, "OVERLAY")
+    local bar = CreateFrame("Frame", nil, win)
+    bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("TOPRIGHT", -1, -1); bar:SetHeight(28)
+    Style.Fill(bar, C.title)
+    bar:EnableMouse(true)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", function() win:StartMoving() end)
+    bar:SetScript("OnDragStop", function()
+      win:StopMovingOrSizing()
+      if win.SetUserPlaced then win:SetUserPlaced(false) end
+      if opts.onMoved then opts.onMoved(win) end
+    end)
+    win.titleText = Style.Text(bar, "GameFontNormal", C.accent)
+    win.titleText:SetPoint("LEFT", 10, 0)
+    win.titleText:SetText(title or "")
+    if opts.closable ~= false then
+      win.close = Style.CloseButton(bar, function()
+        win:Hide()
+        if opts.onClose then opts.onClose(win) end
+      end)
+      win.close:SetPoint("RIGHT", 0, 0)
+    end
+    win.bar = bar
+    win.body = CreateFrame("Frame", nil, win)
+    win.body:SetPoint("TOPLEFT", 1, -29)
+    win.body:SetPoint("BOTTOMRIGHT", -1, 1)
+    win:Hide()
+    return win
+  end
+
+  -- A 28 x 28 close target with a small x (accent while hovered).
+  function Style.CloseButton(parent, onClick)
+    local close = CreateFrame("Button", nil, parent)
+    close:SetSize(28, 28)
+    local x = Style.Text(close, "GameFontHighlight", C.dim)
+    x:SetPoint("CENTER", 0, 1)
+    x:SetText("x")
+    close.x = x
+    close:SetScript("OnEnter", function() x:SetTextColor(C.accent[1], C.accent[2], C.accent[3]) end)
+    close:SetScript("OnLeave", function() x:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end)
+    close:SetScript("OnClick", onClick)
+    return close
+  end
+
+  -- A drop-down list over `owner` (a click anywhere else on owner closes
+  -- it). menu:Open(anchor, items, width) shows it below anchor; an item is
+  -- { heading = "LOOT" } or { text, accent, active, onClick }. menu:Close().
+  function Style.Menu(owner)
+    local menu = {}
+    local catcher = CreateFrame("Button", nil, owner)
+    catcher:SetAllPoints(owner)
+    catcher:SetFrameLevel((owner:GetFrameLevel() or 0) + 60)
+    catcher:SetScript("OnClick", function() menu:Close() end)
+    catcher:Hide()
+    local box = CreateFrame("Frame", nil, catcher)
+    box:EnableMouse(true)
+    Style.Fill(box, C.panel)
+    Style.Border(box, C.line, "OVERLAY")
+    local entries = {}
+    menu.catcher, menu.box, menu.entries = catcher, box, entries
+
+    local function entry(i)
+      if entries[i] then return entries[i] end
+      local e = CreateFrame("Button", nil, box)
+      e.bg = Style.Fill(e, { 0.153, 0.2, 0.271, 1 })
+      Style.Highlight(e, 0.1)
+      e.mark = Style.Rect(e, C.accent, "ARTWORK")
+      e.mark:SetSize(6, 6)
+      e.mark:SetPoint("LEFT", 10, 0)
+      e.text = Style.Text(e, "GameFontHighlightSmall", C.text)
+      e.text:SetPoint("LEFT", 24, 0)
+      e.text:SetJustifyH("LEFT")
+      entries[i] = e
+      return e
+    end
+
+    function menu.Open(self, anchor, items, width, alignRight)
+      width = width or 180
+      local y = 4
+      for i, item in ipairs(items) do
+        local e = entry(i)
+        e:ClearAllPoints()
+        e:SetPoint("TOPLEFT", 1, -y)
+        e:SetPoint("TOPRIGHT", -1, -y)
+        e.item = item
+        if item.heading then
+          e:SetHeight(20)
+          e.text:SetText(item.heading:upper())
+          e.text:SetTextColor(C.faint[1], C.faint[2], C.faint[3])
+          e.text:ClearAllPoints(); e.text:SetPoint("BOTTOMLEFT", 10, 3)
+          e.mark:Hide(); e.bg:Hide()
+          e:SetScript("OnClick", nil)
+          if e.EnableMouse then e:EnableMouse(false) end
+          y = y + 20
+        else
+          e:SetHeight(24)
+          local a = item.accent or C.accent
+          e.mark:SetVertexColor(a[1], a[2], a[3], 1)
+          e.mark:Show()
+          e.bg:SetShown(item.active and true or false)
+          e.text:SetText(item.text or "")
+          local tc = item.active and C.text or { 0.765, 0.808, 0.855 }
+          e.text:SetTextColor(tc[1], tc[2], tc[3])
+          e.text:ClearAllPoints(); e.text:SetPoint("LEFT", 24, 0)
+          if e.EnableMouse then e:EnableMouse(true) end
+          e:SetScript("OnClick", function()
+            menu:Close()
+            if item.onClick then item.onClick() end
+          end)
+          y = y + 24
+        end
+        e:Show()
+      end
+      for i = #items + 1, #entries do entries[i]:Hide() end
+      box:ClearAllPoints()
+      box:SetPoint(alignRight and "TOPRIGHT" or "TOPLEFT", anchor,
+        alignRight and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -2)
+      box:SetSize(width, y + 4)
+      catcher:Show()
+      self.shown = true
+    end
+
+    function menu.Close(self)
+      catcher:Hide()
+      self.shown = false
+    end
+
+    function menu.IsShown(self) return self.shown and true or false end
+    return menu
   end
 
   -- Money text with the g / s / c letters in coin colours ("1g 20s" ->

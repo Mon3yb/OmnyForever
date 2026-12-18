@@ -121,6 +121,19 @@ H.test("the position is kept and can be cleared", function()
   H.eq(store:Position(), nil)
 end)
 
+H.test("the Replace popup's position is kept apart from the Bar's and can be cleared", function()
+  local db = {}
+  local store = Snacks.Open(db)
+  H.eq(store:ReplacePosition(), nil)
+  store:SetReplacePosition("TOP", nil, 5, -80)
+  H.eq(store:ReplacePosition(), { point = "TOP", relPoint = "TOP", x = 5, y = -80 })
+  H.eq(store:Position(), nil)
+  db.replacePosition.x = "broken"
+  H.eq(Snacks.Open(db):ReplacePosition(), { point = "TOP", relPoint = "TOP", x = 0, y = -80 })
+  store:SetReplacePosition(nil)
+  H.eq(store:ReplacePosition(), nil)
+end)
+
 H.test("Others lists the Snacks of the other characters, each once", function()
   local store = Snacks.Open({})
   store:Add(ME, 1)

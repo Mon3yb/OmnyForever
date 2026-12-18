@@ -31,7 +31,7 @@ local SECRET = setmetatable({}, {
 _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 
 -- Events this client knows: ITEM_DATA_LOAD_RESULT is missing on purpose.
-local KNOWN_EVENTS = {}
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
@@ -263,16 +263,43 @@ local function loadAddOn(dir, addonName)
   end
   return ns
 end
+local snackNs -- SnackBar's addon namespace, of the last login
 local function login()
   for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
   widgets = {}
   loadAddOn("../OmnyForever/", "OmnyForever")
-  loadAddOn("", "OmnyForever_SnackBar")
+  snackNs = loadAddOn("", "OmnyForever_SnackBar")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", true, false)
 end
 
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+
+-- The Core's layout editor (Edit layout): hidden while a test drives the
+-- module's own mover (as with a Core without the editor), then back; or a
+-- recording stand-in for the editor tests.
+local savedEditor
+local function withoutEditor()
+  savedEditor = { OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing }
+  OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing = nil, nil, nil
+end
+local function restoreEditor()
+  OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing = savedEditor[1], savedEditor[2], savedEditor[3]
+end
+local editorCalls = {}
+local function stubEditor()
+  savedEditor = { OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing }
+  local editing = false
+  OmnyForever.OpenEditor = function(id) editorCalls[#editorCalls + 1] = "open " .. tostring(id); editing = true end
+  OmnyForever.CloseEditor = function(save) editorCalls[#editorCalls + 1] = "close " .. tostring(save); editing = false end
+  OmnyForever.IsEditing = function() return editing end
+end
+local function anchorOf(id)
+  if not OmnyForever.GetAnchors then return nil end
+  for _, d in ipairs(OmnyForever.GetAnchors()) do if d.id == id then return d end end
+  return false
+end
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
 local function chatHas(text)
   for _, l in ipairs(chat) do if l:find(text, 1, true) then return true end end
 end
@@ -483,6 +510,8 @@ check(SnackBarDB.settings.highlightMissing == true and barButton(2).miss:IsShown
   "Highlight missing Buffs marks the food and the potion (no Buff running), not the running flask")
 SnackBarDB.settings.highlightMissing = false
 wait(0.5)
+withoutEditor() -- the Bar's own mover: a Core without the layout editor
+snackNs.App.Changed()
 SlashCmdList.SNACKBAR("unlock")
 check(SnackBarDB.settings.locked == false and visibleText("SnackBar"), "/snack unlock shows the mover")
 local mover
@@ -499,6 +528,8 @@ mover.scripts.OnDragStop(mover)
 check(SnackBarDB.position ~= nil, "and its position is kept")
 SlashCmdList.SNACKBAR("lock")
 check(SnackBarDB.settings.locked == true, "/snack lock locks it")
+restoreEditor()
+snackNs.App.Changed()
 
 -- The list: move, forget, remove, drag ---------------------------------------------------------------
 
@@ -1024,6 +1055,66 @@ do
   check(bagIcon(OIL), "an oil the client files as Item Enhancement is offered from the bags")
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
+end
+
+-- Edit layout: the Bar and the Replace popup as anchors of the Core's layout editor.
+do
+  local Bar, Replace, App = snackNs.Bar, snackNs.Replace, snackNs.App
+  local d, dr = anchorOf(Bar.ANCHOR), anchorOf(Replace.ANCHOR)
+  check(d ~= false and dr ~= false and (d == nil or (d.module == "SnackBar" and d.label == "Bar" and d.save == Bar.AnchorSave))
+    and (dr == nil or (dr.module == "SnackBar" and dr.label == "Replace popup")),
+    "the Bar and the Replace popup are registered apart (when the Core has RegisterAnchor)")
+  SnackBarDB.position = nil
+  SnackBarDB.settings.scale = 150
+  App.Changed()
+  local frame = bar()
+  local w, h = Bar.AnchorSize()
+  check(w > 0 and h > 0 and near(w, frame:GetWidth() * 1.5) and near(h, frame:GetHeight() * 1.5),
+    "the Bar's size is the Bar of the Setup shown, in UIParent units (Scale 150)")
+  local def = Bar.AnchorDefault()
+  check(Bar.AnchorRead() == nil and def.point == "CENTER" and near(def.x, 0) and near(def.y, -270),
+    "no saved place: read is nil, the default in UIParent units")
+  Bar.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 150, y = -300 })
+  check(near(SnackBarDB.position.x, 100) and near(SnackBarDB.position.y, -200) and frame.point[1] == "TOPLEFT"
+    and near(frame.point[4], 100), "save keeps the place in the Bar's own scale and moves it at once")
+  local r = Bar.AnchorRead()
+  check(r.point == "TOPLEFT" and near(r.x, 150) and near(r.y, -300), "read gives it back in UIParent units")
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  check(Bar.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -60 }) == false
+    and near(frame.point[4], 100) and near(SnackBarDB.position.x, 20),
+    "in combat save keeps the place but does not move the secure Bar")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(near(frame.point[4], 20) and near(frame.point[5], -40), "... it moves when combat ends")
+  Bar.AnchorSave(nil)
+  check(SnackBarDB.position == nil and frame.point[1] == "CENTER" and frame.point[5] == -180, "save nil: the default place")
+  SnackBarDB.settings.scale = 100
+  App.Changed()
+
+  local popup = _G.OmnyForeverSnackBarReplacePopup
+  local pw, ph = Replace.AnchorSize()
+  check(pw == 320 and ph == popup:GetHeight() and not popup:IsShown(), "the Replace popup's size has both weapon rows; it does not open")
+  local pd = Replace.AnchorDefault()
+  check(Replace.AnchorRead() == nil and pd.point == "CENTER" and pd.y == 120, "no saved place: the default above the middle")
+  Replace.AnchorSave({ point = "TOP", relPoint = "TOP", x = 5, y = -80 })
+  check(SnackBarDB.replacePosition.point == "TOP" and SnackBarDB.replacePosition.y == -80 and popup.point[1] == "TOP"
+    and popup.point[5] == -80 and Replace.AnchorRead().x == 5, "save keeps the popup's place and moves it")
+  Replace.AnchorSave(nil)
+  check(SnackBarDB.replacePosition == nil and popup.point[1] == "CENTER" and popup.point[5] == 120, "save nil: its default place")
+
+  stubEditor()
+  App.Changed()
+  local mover
+  for _, wd in ipairs(widgets) do if wd.scripts.OnDragStart and wd.parent == bar() then mover = wd end end
+  local lockedBefore = SnackBarDB.settings.locked
+  SlashCmdList.SNACKBAR("unlock")
+  check(editorCalls[#editorCalls] == "open SnackBar.Bar" and not App.Locked() and SnackBarDB.settings.locked == lockedBefore
+    and not mover:IsShown(), "with the layout editor, /snack unlock opens it with the Bar selected (no own mover)")
+  SlashCmdList.SNACKBAR("lock")
+  check(editorCalls[#editorCalls] == "close true" and App.Locked(), "/snack lock saves and closes the editor")
+  restoreEditor()
+  App.Changed()
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

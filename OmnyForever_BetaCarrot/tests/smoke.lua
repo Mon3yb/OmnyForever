@@ -214,13 +214,13 @@ SlashCmdList.BETACARROT("debug")
 SlashCmdList.BETACARROT("")
 local page = ns.UI.page
 check(_G.OmnyForeverHub:IsShown() and page and page:IsShown(), "/carrot opens the Hub on the BetaCarrot tab")
-check(_G.OmnyForeverHub.w == 840 and _G.OmnyForeverHub.h == 560 and page.hint.w == 598,
-  "the tab stretches over the Core's page (840x560 Hub): the hint spans 838 - 200 list - 2 * 20 = 598")
+check(_G.OmnyForeverHub.w == 1016 and _G.OmnyForeverHub.h == 560 and page.hint.w == 598,
+  "the tab stretches over the Core's page (1016x560 Hub): the hint spans 838 - 200 list - 2 * 20 = 598")
 check(page.heading.text == "Mounted" and not page.pausedSwitch.on and page.activeText.text:find("Active now:", 1, true),
   "the tab shows the selected Situation, the Paused switch off and the active Situations")
 page.slots[13].button.scripts.OnClick(page.slots[13].button, "LeftButton")
 check(_G.BetaCarrotItemPicker:IsShown(), "a click on a slot opens the item picker")
-OmnyForever.OpenHub()
+OmnyForever.OpenHub("Overview")
 check(not page:IsShown() and not _G.BetaCarrotItemPicker:IsShown(), "switching to the Overview hides the tab and the picker")
 SlashCmdList.BETACARROT("")
 check(page:IsShown(), "/carrot switches the open Hub back to the BetaCarrot tab")

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omny Forever · UI study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 var(--font-sans,Segoe UI,sans-serif);color:var(--foreground,#eff4fa)}
+main{max-width:980px;margin:auto;color:#eff4fa;--ice:#8cd3f5;--line:#303b49;--dim:#a3b1c2;--panel:#171d26}
+header,footer,.row,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{padding:12px 16px;background:#1b222d}header{border-bottom:1px solid var(--line);border-radius:var(--radius,6px) var(--radius,6px) 0 0}
+footer{border-top:1px solid var(--line);border-radius:0 0 var(--radius,6px) var(--radius,6px)}
+b{font-weight:600}header b{font-size:15px;color:var(--ice)}small,p{color:var(--dim);font-size:12px}p{margin:4px 0 16px}
+button,select{cursor:pointer;background:#222d3a;color:inherit;border:1px solid #405165;border-radius:4px;padding:6px 10px;font:inherit}
+button:hover,select:hover{border-color:var(--ice);background:#304458}
+.primary{color:#10202c;background:var(--ice);font-weight:650}.primary:hover{background:#c2edff}
+.end{margin-left:auto}.body{display:grid;grid-template-columns:162px 1fr;background:#101318}
+nav{background:var(--panel);padding:10px 8px;border-right:1px solid var(--line)}
+nav button{display:flex;align-items:center;width:100%;margin:1px 0;gap:10px;text-align:left;background:none;border-color:transparent;color:#c3ceda}
+i{width:7px;height:7px;background:var(--c);transform:rotate(45deg);display:inline-block}
+.active{color:white;background:#273345;box-shadow:inset 3px 0 var(--c)}
+label{display:block;font-size:10px;letter-spacing:1.4px;color:#99abbe;font-weight:650;margin:14px 10px 5px}
+article{padding:20px;min-width:0}h2{font-size:22px;margin:0;letter-spacing:-.4px}h3{font-size:13px;margin:18px 0 8px;color:var(--ice)}
+.row{padding:10px 0;border-bottom:1px solid #262f3b}.row button{padding:4px 9px}
+.sample{padding:16px;background:repeating-linear-gradient(120deg,#1d2b3c,#15212d 80px,#1d2b3c 160px);border:1px solid var(--line)}
+.toast{border-left:3px solid #58df72;background:#10151df5;max-width:315px;margin:auto;padding:9px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 10px #0005}
+.gem{background:radial-gradient(ellipse at 30% 20%,#fff,#94e7c4 10%,#318974 35%,#143737 70%);width:32px;height:32px;border:1px solid #79cc94;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+input{accent-color:var(--ice);width:18px;height:18px;cursor:pointer}
+#field{height:400px;position:relative;overflow:hidden;background:linear-gradient(#6c9cc326 1px,transparent 1px),linear-gradient(90deg,#6c9cc326 1px,transparent 1px),radial-gradient(ellipse at 50% 100%,#263d51,#101824 80%);background-size:20px 20px,20px 20px,auto}
+#field:before,#field:after{content:'';position:absolute;background:#88ceff47;top:50%;width:100%;height:1px}
+#field:after{top:0;left:50%;height:100%;width:1px}
+.mover{position:absolute;background:#10161ff5;border:1px dashed var(--c);cursor:move;touch-action:none;user-select:none;text-align:left;padding:7px;font-size:12px;max-width:95%}
+.mover strong{color:var(--c);display:block}.chosen{z-index:3;outline:2px solid var(--ice);border-style:solid}
+@media(max-width:580px){.body{display:block}nav{display:flex;overflow:auto}nav button{width:auto}nav label{display:none}article{padding:14px}#field{height:480px}header,footer{padding:10px}select{max-width:100%}}
+</style>
+<main id="app"></main>
+<script>
+const app=document.querySelector('main'),ice='#8cd3f5'
+const modules=[
+['Overview',ice,'Manage installed modules and your layout.'],
+['InstaYoink','#7c8cff','Auto-loot items and see their value as you go.','Loot rules|Feed|Appearance|Always loot'],
+['NeedyGreedy','#ffd14a','Follow group rolls and review past drops.','Live rolls|History|Stats|Appearance'],
+['LootBoss','#5fd38d','Track daily boss rewards.','Boss list|Reminders|Data collection'],
+['GoldDigger','#b8e04a','Track farming income across characters.','Session|History|Ledger'],
+['DustBuster','#a335ee','Compare vendor, auction and disenchant values.','Valuation|Tooltips|Bag badges'],
+['UwUnravelator','#ff66cc','Compare crafting costs in the auction house.','Reagents|Price sources|Tooltips'],
+['BetaCarrot','#ff8a2a','Swap gear when your situation changes.','Situations|Conditions|Equipment'],
+['SnackBar','#2ec4b6','Use consumables and track remaining buffs.','Setups|Items|Conditions|Appearance'],
+['LockedOut','#f25f5c','Check the hourly instance limit.','Instance history|Limit'],
+['Arcade','#b98cf5','Play a card duel against a friend or a bot.','Class Duel|Practice|Challenges']]
+const layoutItems=[
+[1,'Feed',96,87,'↑  Loot toasts · 3 slots'],[2,'Roll board',96,40,'Need 2   Greed 1   Pass 2'],[3,'Reward alert',50,29,'Loot your daily reward'],[3,'Boss hint',50,5,'Daily reward available'],[4,'Session',4,35,'12m 04s     38g / hour'],[7,'Gear notice',5,9,'Swap pending'],[8,'Bar',49,92,'◆    ◆    ◆    ◆    ◆    ◆'],[8,'Replace',50,70,'Replace item?'],[10,'Challenge',92,8,'Duel invitation'],[10,'Duel',12,66,'Practice match'],[0,'Hub',50,50,'Omny Forever']]
+let page=1,selected=0,saved=layoutItems.map(a=>a.slice(2,4)),draft,showAll=false,feed=true,money=true,icons=true,up=true
+const mark='<svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="#8cd3f5" stroke-width="2"><path d="M16 1 29 9V23L16 31 3 23V9Z M3 9 16 17 29 9 M16 17V31 M10 5 23 13V21"/></svg>'
+function hub(n=page){
+ page=n;draft=null
+ const [name,color,desc,sections]=modules[n],targets=layoutItems.map((a,j)=>a[0]==n?j:-1).filter(j=>j>=0)
+ app.innerHTML='<header>'+mark+'<b>Omny Forever</b><button class="end primary" onclick="edit(0);showAll=true;draw()">✥　Edit layout</button></header><div class="body"><nav>'+
+ modules.map(([m,c],j)=>([,'LOOT',,,'ECONOMY',,,'CHARACTER',,,'PLAY'][j]?'<label>'+[,'LOOT',,,'ECONOMY',,,'CHARACTER',,,'PLAY'][j]+'</label>':'')+'<button style="--c:'+c+'" class="'+(n==j?'active':'')+'" onclick="hub('+j+')"><i></i>'+m+'</button>').join('')+
+ '</nav><article><h2>'+name+'</h2><p>'+desc+'</p>'+(n===1?example():n===0?modules.slice(1).map(([m,c],j)=>'<div class="row"><i style="--c:'+c+'"></i>'+m+'<small class="end">Loaded</small><button onclick="hub('+(j+1)+')">Open</button></div>').join(''):'<h3>Module sections</h3>'+sections.split('|').map(s=>'<div class="row">'+s+'</div>').join(''))+
+ (n?'<h3>On screen</h3>'+(targets.length?targets.map(j=>'<div class="row">'+layoutItems[j][1]+'<button class="end" onclick="edit('+j+')">Move…</button></div>').join(''):'<p>'+(['','', '', '', '', 'Bag badges and tooltips follow their items.', 'The reagent panel docks to the auction house.', '', '', 'Shown in the Hub and minimap tooltip.'][n]||'')+'</p>'):'')+'</article></div><footer><small>Design preview　/　'+(n>1?'Section outline':'Sample data')+'</small><small class="end">/omny edit</small></footer>'
+}
+function example(){
+ return '<h3>Feed preview</h3><div class="sample">'+(feed?'<div class="toast">'+(icons?'<span class="gem"></span>':'')+'<div><b style="color:#58df72">Jade</b> × 2<br><small>Vendor 10s　 AH 2g 40s</small></div><b class="end" style="color:#ffd071">2g 40s</b></div>':'Feed hidden')+'</div><h3>Loot notifications</h3>'+
+ [['Show feed','feed',feed],['Include money','money',money],['Show item icons','icons',icons]].map(([s,k,v])=>'<div class="row">'+s+'<input aria-label="'+s+'" class="end" type="checkbox" '+(v?'checked':'')+' onchange="'+k+'=this.checked;hub()"></div>').join('')+
+ '<div class="row">Grow direction<button class="end" onclick="up=!up;hub()">'+(up?'↑ Up':'↓ Down')+'</button></div>'
+}
+function edit(j=0){
+ selected=j;draft=saved.map(p=>p.slice());showAll=false
+ app.innerHTML='<header>'+mark+'<b>Edit layout</b><button class="end" onclick="hub()">Cancel</button><button class="primary" onclick="saved=draft;hub()">Save layout</button></header><div id="field"></div><footer><select aria-label="Select anchor" onchange="selected=+this.value;draw()">'+layoutItems.map(([m,s],k)=>'<option value="'+k+'">'+modules[m][0]+' · '+s+'</option>').join('')+'</select><button onclick="showAll=!showAll;draw()" id="scopeBtn"></button><button onclick="draft[selected]=layoutItems[selected].slice(2,4);draw()">Reset selected</button><small>Drag to move · Arrow keys for fine control · Esc cancels</small></footer>'
+ draw()
+}
+function draw(){
+ const field=document.querySelector('#field')
+ field.innerHTML=''
+ document.querySelector('select').value=selected
+ document.querySelector('#scopeBtn').textContent=showAll?'Focus only':'Show all'
+ layoutItems.forEach(([m,s,x,y,note],j)=>{
+ if(!showAll&&j!==selected)return
+ const b=document.createElement('button')
+ b.className='mover';field.append(b);b.style.setProperty('--c',modules[m][1])
+ b.innerHTML='<strong>'+s+'</strong>'+(j===0?(up?'↑':'↓')+note.slice(1):note)
+ const w=field.clientWidth-b.offsetWidth,h=field.clientHeight-b.offsetHeight
+ function place(){b.style.left=w*draft[j][0]/100+'px';b.style.top=h*draft[j][1]/100+'px'}
+ function move(x,y){draft[j]=[Math.min(100,Math.max(0,x*100/w)),Math.min(100,Math.max(0,y*100/h))];place()}
+ function choose(){selected=j;document.querySelector('select').value=j;field.querySelectorAll('button').forEach(e=>e.classList.toggle('chosen',e===b))}
+ b.className='mover'+(j===selected?' chosen':'');place()
+ b.onpointerdown=e=>{
+ choose();b.setPointerCapture(e.pointerId)
+ const dx=e.clientX-b.offsetLeft,dy=e.clientY-b.offsetTop
+ b.onpointermove=t=>move(t.clientX-dx,t.clientY-dy)
+ b.onlostpointercapture=()=>b.onpointermove=null
+ }
+ b.onkeydown=e=>{
+ const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+ if(d){e.preventDefault();choose();move(b.offsetLeft+d[0],b.offsetTop+d[1])}
+ }
+ if(j===selected)b.focus({preventScroll:true})
+ })
+}
+window.addEventListener('keydown',e=>{if(draft&&e.key==='Escape')hub()})
+window.addEventListener('resize',()=>{if(draft)draw()})
+hub()
+</script></html>

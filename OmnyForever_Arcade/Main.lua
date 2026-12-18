@@ -11,7 +11,10 @@ ns.App = App
 
 App.Print = OmnyForever.Printer("Arcade", "b98cf5")
 
-OmnyForever.RegisterModule({ key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build })
+OmnyForever.RegisterModule({
+  key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
+  status = "Class Duel   /oa",
+})
 
 App.lobby = ns.Lobby.New()
 

@@ -218,17 +218,8 @@ local function createSwitch()
   local x = 0
   for _, v in ipairs(VIEWS) do
     local view = v.name
-    local b = CreateFrame("Button", nil, switchRow)
-    b:SetSize(v.width, 18)
+    local b = Style.ViewButton(switchRow, view, v.width, 18)
     b:SetPoint("TOPLEFT", x, 0)
-    Style.Highlight(b)
-    b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
-    b.label:SetPoint("CENTER")
-    b.label:SetText(view)
-    b.mark = Style.Rect(b, C.accent)
-    b.mark:SetPoint("BOTTOMLEFT")
-    b.mark:SetPoint("BOTTOMRIGHT")
-    b.mark:SetHeight(2)
     b:SetScript("OnClick", function()
       if view ~= LOOK_VIEW then ns.App.SetView(view) end
       Tab.ShowLook(view == LOOK_VIEW)
@@ -243,8 +234,7 @@ end
 -- The switch with view `chosen` marked.
 local function showSwitch(chosen)
   for view, b in pairs(viewButtons) do
-    Style.ShowChosen(b.label, view == chosen)
-    b.mark:SetShown(view == chosen)
+    b:SetActive(view == chosen)
   end
 end
 

@@ -18,7 +18,7 @@ local ENCHANTER_ROWS = 12
 local CARD_W, CARD_H, CARD_GAP = 150, 58, 10
 local LIST_TOP, ROW_H, ROWS = 170, 22, 12
 local SETTINGS_TOP = PAD + 44 + ENCHANTER_ROWS * 20 + 28
-local page, status, enchantersEmpty, enchantersMore, listEmpty, listMore, listHead, listHint, viewButton
+local page, status, enchantersEmpty, enchantersMore, listEmpty, listMore, newestButton, listHint, ratesButton
 local useOwnSwitch, sampleText
 local enchanterRows, cards, rows = {}, {}, {}
 -- What the list shows: "newest" (the newest Disenchants) or "rates" (the Buckets with Own Rates).
@@ -126,15 +126,13 @@ local function refreshGain()
     card.value:SetTextColor(gainColor(v.gain))
     card.count:SetText(countText(v.count))
   end
+  newestButton:SetActive(view == "newest")
+  ratesButton:SetActive(view == "rates")
   if view == "rates" then
-    listHead:SetText("Own Rates")
     listHint:SetText("each Material's share of your Disenchants per Bucket; used from the Sample Size on")
-    viewButton.label:SetText("Newest Disenchants")
     refreshRates()
   else
-    listHead:SetText("Newest Disenchants")
     listHint:SetText("Gain: the Materials at auction house prices minus the 5% cut, minus the vendor price")
-    viewButton.label:SetText("Own Rates")
     refreshNewest()
   end
 end
@@ -225,17 +223,16 @@ local function buildGain(width)
     count:SetPoint("TOPLEFT", value, "BOTTOMLEFT", 0, -2)
     cards[card[1]] = { value = value, count = count }
   end
-  listHead = Style.Text(page, "GameFontNormal", C.accent)
-  listHead:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP + 22)
+  newestButton = Style.ViewButton(page, "Newest Disenchants", 132, 22)
+  newestButton:SetPoint("TOPLEFT", PAD, -LIST_TOP + 28)
+  newestButton:SetScript("OnClick", function() view = "newest"; Tab.Refresh() end)
+  ratesButton = Style.ViewButton(page, "Own Rates", 84, 22)
+  ratesButton:SetPoint("LEFT", newestButton, "RIGHT", 4, 0)
+  ratesButton:SetScript("OnClick", function() view = "rates"; Tab.Refresh() end)
   listHint = Style.Text(page, "GameFontDisableSmall", C.dim)
-  listHint:SetPoint("LEFT", listHead, "RIGHT", 10, 0)
-  listHint:SetWidth(width - 280)
+  listHint:SetPoint("LEFT", ratesButton, "RIGHT", 10, 0)
+  listHint:SetWidth(width - 234)
   listHint:SetJustifyH("LEFT")
-  viewButton = Style.Button(page, "Own Rates", 130, 18, function()
-    view = view == "rates" and "newest" or "rates"
-    Tab.Refresh()
-  end)
-  viewButton:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + width, -LIST_TOP + 25)
   for i = 1, ROWS do
     local y = -LIST_TOP - (i - 1) * ROW_H
     local item = Style.Text(page, "GameFontHighlight")

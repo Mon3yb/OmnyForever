@@ -6,6 +6,8 @@ local UI = ns.UI or {}
 ns.UI = UI
 
 local notice
+local restoreAnchor = OmnyForever.RegisterWindowAnchor("BetaCarrot", "notice", "Gear notice", UI.Style.COLOR.accent,
+  function() return BetaCarrotDB end, function() return notice end, 380, 40, "TOP", -170)
 
 local function names(ids)
   local list = {}
@@ -34,7 +36,7 @@ function UI.InitPendingNotice()
   local Style, C = UI.Style, UI.Style.COLOR
   notice = CreateFrame("Frame", "BetaCarrotPendingNotice", UIParent)
   notice:SetSize(380, 40)
-  notice:SetPoint("TOP", UIParent, "TOP", 0, -170)
+  restoreAnchor()
   notice:SetFrameStrata("HIGH")
   Style.Fill(notice, { C.bg[1], C.bg[2], C.bg[3], 0.92 })
   Style.Border(notice, { 0.353, 0.227, 0.110, 1 })

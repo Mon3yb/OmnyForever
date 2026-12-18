@@ -17,6 +17,8 @@ ns.App = App
 App.Print = OmnyForever.Printer("InstaYoink", "7c8cff")
 
 OmnyForever.RegisterModule({
+  status = "Auto-loot and notifications   /yoink",
+  action = { label = "Test feed", onClick = function() App.Test() end },
   key = "InstaYoink", name = "InstaYoink", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 
@@ -304,11 +306,30 @@ function App.SetMinQuality(q)
   ns.Tab.Refresh()
 end
 
+-- The Core's layout editor (Edit layout), when this Core has one.
+local function editor()
+  local core = OmnyForever
+  if core and core.OpenEditor and core.CloseEditor and core.IsEditing then return core end
+end
+
+-- Unlock opens the Core's layout editor with the Feed selected (the same
+-- editor as Move... and /omny edit); Lock saves it. A Core without the
+-- editor: the Feed's own mover.
 function App.SetUnlocked(on)
-  ns.FeedUI.SetUnlocked(on)
+  local core = editor()
+  if core then
+    if on then core.OpenEditor(ns.FeedUI.ANCHOR)
+    elseif core.IsEditing() then core.CloseEditor(true) end
+  else
+    ns.FeedUI.SetUnlocked(on)
+  end
   ns.Tab.Refresh()
 end
-function App.Unlocked() return ns.FeedUI.Unlocked() end
+function App.Unlocked()
+  local core = editor()
+  if core then return core.IsEditing() == true end
+  return ns.FeedUI.Unlocked()
+end
 
 function App.SavePosition(point, relPoint, x, y)
   if App.settings then App.settings:SetPosition(point, relPoint, x, y) end

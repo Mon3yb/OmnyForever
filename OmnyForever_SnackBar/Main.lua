@@ -10,6 +10,7 @@ App.Print = OmnyForever.Printer("SnackBar", "2ec4b6")
 -- A Loaded Module of Omny Forever with its Module Tab and its section in
 -- the Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
+  status = "Consumables and buffs   /snack",
   key = "SnackBar", name = "SnackBar", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
@@ -67,6 +68,27 @@ App.Changed = changed
 -- A setting (the same for every Setup).
 function App.SetSetting(key, value)
   if App.store and App.store:Set(key, value) then changed() end
+end
+
+-- Lock position: with the Core's layout editor, unlocking opens it with the
+-- Bar selected (as Move... and /omny edit do) and locking saves it; without
+-- it, the "locked" setting shows or hides the Bar's own mover.
+function App.SetLocked(on)
+  local core = ns.Bar.Editor()
+  if not core then return App.SetSetting("locked", on == true) end
+  if on then
+    if core.IsEditing() then core.CloseEditor(true) end
+  else
+    core.OpenEditor(ns.Bar.ANCHOR)
+  end
+  ns.Tab.Refresh()
+end
+
+-- Whether the Bar is locked in place (not while the layout editor is open).
+function App.Locked()
+  local core = ns.Bar.Editor()
+  if core then return core.IsEditing() ~= true end
+  return App.Settings().locked
 end
 
 function App.StepSetting(key, dir)
@@ -707,7 +729,7 @@ SlashCmdList.SNACKBAR = function(msg)
   local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
   if cmd == "" then OmnyForever.OpenHub("SnackBar")
-  elseif cmd == "lock" or cmd == "unlock" then App.SetSetting("locked", cmd == "lock")
+  elseif cmd == "lock" or cmd == "unlock" then App.SetLocked(cmd == "lock")
   elseif cmd == "one" or cmd == "stacked" then App.SetSetting("layout", cmd)
   elseif cmd == "reset" then
     if ns.Bar.ResetPosition() then App.Print("The Bar is back at its place.")

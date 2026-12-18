@@ -10,6 +10,7 @@ App.Print = OmnyForever.Printer("UwUnravelator", "ff66cc")
 -- (UI/Tab.lua). No Minimap Button tooltip section: UwUnravelator has no state
 -- worth a glance there.
 OmnyForever.RegisterModule({
+  status = "Crafting costs and reagents   /uwu",
   key = "UwUnravelator", name = "UwUnravelator", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 

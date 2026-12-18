@@ -163,8 +163,8 @@ login()
 check(OmnyForeverDB.minimap.angle == 225 and OmnyForeverMinimapButton ~= nil,
   "login creates OmnyForeverDB and the Minimap Button")
 slash("")
-check(OmnyForever.PAGE_W == 838 and OmnyForever.PAGE_H == 489 and OmnyForeverHub.w == 840 and OmnyForeverHub.h == 560,
-  "the Hub is 840x560 and the Core publishes its page size, 838x489 (minus border, title bar and tab row)")
+check(OmnyForever.PAGE_W == 838 and OmnyForever.PAGE_H == 489 and OmnyForeverHub.w == 1016 and OmnyForeverHub.h == 560,
+  "the Hub is 1016x560 and the Core publishes its page size, 838x489 (minus border, title bar and tab row)")
 check(OmnyForeverHub.points[1][1] == "CENTER", "without a saved position the Hub opens in the centre")
 local hubBackground
 for _, f in ipairs(frames) do
@@ -284,7 +284,7 @@ OmnyForever.ToggleHub()
 OmnyForever.ToggleHub()
 check(tabs[2].bar.shown and not tabs[1].bar.shown, "the Minimap Button reopens the Hub on the tab it last showed")
 slash("")
-check(OmnyForeverHub.shown and tabs[1].bar.shown, "/omny switches the open Hub to the Overview")
+check(OmnyForeverHub.shown and tabs[2].bar.shown, "/omny keeps the last page selected")
 OmnyForever.OpenHub("Nope")
 check(tabs[1].bar.shown, "OpenHub with an unknown key shows the Overview")
 
@@ -330,7 +330,7 @@ OmnyForever.RegisterModule({
 login()
 OmnyForever.OpenHub()
 hubPoint = OmnyForeverHub.points[1]
-check(hubPoint[1] == "TOPLEFT" and hubPoint[4] == 526 and hubPoint[5] == -208,
+check(hubPoint[1] == "TOPLEFT" and hubPoint[4] == 350 and hubPoint[5] == -208,
   "a saved position that would push the bigger Hub off a 1366x768 screen is pulled back on screen")
 check(OmnyForeverDB.hub.x == 700 and OmnyForeverDB.hub.y == -300, "the saved position itself is only replaced by a drag")
 OmnyForever.OpenHub("Snow")
@@ -380,5 +380,48 @@ slash("")
 rows = overviewRows()
 check(#rows == 1 and rows[1].status.text == "Loaded" and rows[1].tick.ticked,
   "with (character, name) the enable state is still read right: BetaCarrot Loaded and ticked")
+
+-- Edit layout, from a compact Hub and from the world.
+UIParent:SetSize(900, 700)
+OmnyForever.OpenHub()
+check(OmnyForeverHub.w == 840 and OmnyForever.PAGE_W == 838, "compact mode keeps the page width")
+local inCombat = false
+_G.InCombatLockdown = function() return inCombat end
+OmnyForever.OpenEditor("Core.Hub")
+check(OmnyForever.IsEditing() and not OmnyForeverHub.shown, "the editor hides the Hub")
+local function key(k) OmnyForeverEditor.scripts.OnKeyDown(OmnyForeverEditor, k) end
+key("RIGHT")
+key("ESCAPE")
+check(not OmnyForever.IsEditing() and OmnyForeverHub.shown and not OmnyForeverDB.hub,
+  "Escape discards the draft and restores the Hub")
+OmnyForever.OpenEditor("Core.Hub")
+key("RIGHT")
+key("DOWN")
+slash("lock")
+check(OmnyForeverDB.hub.x == 1 and OmnyForeverDB.hub.y == -1 and OmnyForeverHub.shown,
+  "saving the Hub applies nudges in screen units")
+OmnyForever.ToggleHub()
+inCombat = true
+slash("edit")
+check(not OmnyForever.IsEditing(), "editing cannot start during combat")
+inCombat = false
+slash("edit")
+check(OmnyForever.IsEditing() and OmnyForeverEditor.shown, "the editor opens from the world")
+inCombat = true
+events.PLAYER_REGEN_DISABLED.scripts.OnEvent(nil, "PLAYER_REGEN_DISABLED")
+check(not OmnyForeverEditor.shown and not OmnyForever.CloseEditor(true), "combat hides the draft and blocks save")
+inCombat = false
+events.PLAYER_REGEN_ENABLED.scripts.OnEvent(nil, "PLAYER_REGEN_ENABLED")
+OmnyForever.CloseEditor(false)
+check(not OmnyForeverHub.shown and not OmnyForever.IsEditing(), "discard returns to the world")
+
+OmnyForeverMinimapButton.scripts.OnClick(OmnyForeverMinimapButton, "RightButton")
+check(OmnyForever.IsEditing(), "right-clicking the minimap opens Edit layout")
+OmnyForever.OpenEditor("Core.Minimap")
+key("RIGHT")
+slash("lock")
+check(math.abs(OmnyForeverDB.minimap.angle - 226) < 0.001, "a minimap nudge moves one degree along the rim")
+local mapPoint = OmnyForeverMinimapButton.points[1]
+check(math.abs(mapPoint[4]^2 + mapPoint[5]^2 - 80^2) < 0.001, "the minimap button stays on its circle")
 
 io.write("\nsmoke passed\n")

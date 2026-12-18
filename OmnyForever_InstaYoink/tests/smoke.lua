@@ -29,7 +29,7 @@ _G.print = function(...)
 end
 _G.SlashCmdList = {}
 
-local KNOWN_EVENTS = {}
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
   "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED" }) do
   KNOWN_EVENTS[e] = true
@@ -247,6 +247,32 @@ local function loadAddOn(dir, addonName)
 end
 
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+
+-- The Core's layout editor (Edit layout): hidden while a test drives the
+-- module's own mover (as with a Core without the editor), then back; or a
+-- recording stand-in for the editor tests.
+local savedEditor
+local function withoutEditor()
+  savedEditor = { OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing }
+  OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing = nil, nil, nil
+end
+local function restoreEditor()
+  OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing = savedEditor[1], savedEditor[2], savedEditor[3]
+end
+local editorCalls = {}
+local function stubEditor()
+  savedEditor = { OmnyForever.OpenEditor, OmnyForever.CloseEditor, OmnyForever.IsEditing }
+  local editing = false
+  OmnyForever.OpenEditor = function(id) editorCalls[#editorCalls + 1] = "open " .. tostring(id); editing = true end
+  OmnyForever.CloseEditor = function(save) editorCalls[#editorCalls + 1] = "close " .. tostring(save); editing = false end
+  OmnyForever.IsEditing = function() return editing end
+end
+local function anchorOf(id)
+  if not OmnyForever.GetAnchors then return nil end
+  for _, d in ipairs(OmnyForever.GetAnchors()) do if d.id == id then return d end end
+  return false
+end
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
 local function chatHas(text)
   for _, l in ipairs(chat) do if l:find(text, 1, true) then return true end end
 end
@@ -568,7 +594,8 @@ check(shownText("Linen Cloth") and shownText("BoP still here: ") and shownText("
 wait(15)
 check(not shownText("BoP still here: "), "the sample hint goes by itself")
 
--- Unlock, drag, Reset position.
+-- Unlock, drag, Reset position (the Feed's own mover: a Core without the layout editor).
+withoutEditor()
 ns.App.SetUnlocked(true)
 local mover = _G.InstaYoinkFeedMover
 check(mover and mover:IsVisible(), "Unlock shows the mover")
@@ -580,6 +607,7 @@ ns.App.SetUnlocked(false)
 check(not mover:IsVisible(), "Lock hides the mover")
 ns.App.ResetPosition()
 check(InstaYoinkDB.position == nil and feedFrame.point[4] ~= -300, "Reset position: back to bottom right")
+restoreEditor()
 
 -- A client without the item and tooltip API.
 local realInfo2, realItem2, realTooltip = _G.GetItemInfo, _G.C_Item, _G.GameTooltip
@@ -747,10 +775,12 @@ check(InstaYoinkDB.minQuality == 3 and button("Rare").mark.shown and not button(
   "the minimum quality 'Rare' is saved and marked")
 click(button("Poor"))
 check(InstaYoinkDB.minQuality == 0, "... back to Poor (everything)")
+withoutEditor()
 click(button("Unlock"))
 check(_G.InstaYoinkFeedMover:IsVisible() and button("Lock"), "Unlock shows the mover, the button now says Lock")
 click(button("Lock"))
 check(not _G.InstaYoinkFeedMover:IsVisible() and button("Unlock"), "Lock hides it")
+restoreEditor()
 InstaYoinkDB.position = { point = "CENTER", relPoint = "CENTER", x = 1, y = 2 }
 click(button("Reset position"))
 check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "Reset position")
@@ -1127,5 +1157,34 @@ LootFrame:Hide()
 chat = {}
 SlashCmdList.INSTAYOINK("help")
 check(chatHas("/yoink debug") and chatHas("/yoink test"), "an unknown command lists the commands")
+
+-- Edit layout: the Feed as an anchor of the Core's layout editor.
+local FeedUI = ns.FeedUI
+local d = anchorOf(FeedUI.ANCHOR)
+check(d ~= false and (d == nil or (d.module == "InstaYoink" and d.label == "Feed" and d.save == FeedUI.AnchorSave)),
+  "the Feed is registered as anchor InstaYoink.Feed (when the Core has RegisterAnchor)")
+InstaYoinkDB.position = nil
+ns.App.SetLook("scale", 1.5)
+local w, h = FeedUI.AnchorSize()
+check(near(w, 290 * 1.5) and near(h, (6 * 41 - 3) * 1.5), "its size is the whole place of Max Toasts, in UIParent units (scale 1.5)")
+local def = FeedUI.AnchorDefault()
+check(FeedUI.AnchorRead() == nil and def.point == "BOTTOMRIGHT" and near(def.x, -24 * 1.5) and near(def.y, 96 * 1.5),
+  "no saved place: read is nil, the default is above the bags in UIParent units")
+FeedUI.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 300, y = -150 })
+check(near(InstaYoinkDB.position.x, 200) and near(InstaYoinkDB.position.y, -100) and feedFrame.point[1] == "TOPLEFT"
+  and near(feedFrame.point[4], 200), "save keeps the place in the Feed's own scale and moves it at once")
+local r = FeedUI.AnchorRead()
+check(r.point == "TOPLEFT" and r.relPoint == "TOPLEFT" and near(r.x, 300) and near(r.y, -150), "read gives it back in UIParent units")
+FeedUI.AnchorSave(nil)
+check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "save nil: the default place")
+ns.App.SetLook("scale", 1)
+SlashCmdList.INSTAYOINK("look")
+stubEditor()
+click(button("Unlock"))
+check(editorCalls[#editorCalls] == "open InstaYoink.Feed" and not _G.InstaYoinkFeedMover:IsVisible() and button("Lock"),
+  "with the layout editor, Unlock opens it with the Feed selected (no own mover); the button says Lock")
+click(button("Lock"))
+check(editorCalls[#editorCalls] == "close true" and button("Unlock"), "Lock saves and closes the editor")
+restoreEditor()
 
 io.write("\nsmoke passed\n")

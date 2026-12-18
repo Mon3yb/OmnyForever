@@ -121,11 +121,14 @@ local function stepper(y, label, key, note)
   controls[#controls + 1] = function(settings) value:SetText(Format.Setting(key, settings[key])) end
 end
 
-local function switch(y, label, key, note)
-  local s = Style.Switch(host(), label, function(on) ns.App.SetSetting(key, on) end)
+-- A switch for setting `key`; `set` and `get` instead of the setting itself when given.
+local function switch(y, label, key, note, set, get)
+  local s = Style.Switch(host(), label, set or function(on) ns.App.SetSetting(key, on) end)
   s:SetPoint("TOPLEFT", PAD + 4, -y)
   if note then tooltip(s, label, note) end
-  controls[#controls + 1] = function(settings) s:SetOn(settings[key]) end
+  controls[#controls + 1] = function(settings)
+    if get then s:SetOn(get() == true) else s:SetOn(settings[key]) end
+  end
 end
 
 local function createSettings()
@@ -162,7 +165,8 @@ local function createSettings()
   stepper(196, "Low count", "lowCount", "A count at or below this is shown bigger and in orange.")
   stepper(220, "Running out", "warnSeconds", "A Buff with this little time left is shown in orange.")
   switch(250, "Show the Bar", "shown")
-  switch(274, "Lock position", "locked", "Unlocked, drag the Bar to move it; right-click it to lock.")
+  switch(274, "Lock position", "locked", "Unlock to move the Bar (Edit layout opens with the Bar"
+    .. " selected); Lock saves its place.", ns.App.SetLocked, ns.App.Locked)
   switch(298, "Background", "background")
   switch(322, "Click to use", "clickToUse", "A click on an icon uses that Snack.")
   switch(346, "Hide empty", "hideEmpty", "A Snack with none left in the bags and no Buff running is left off the Bar.")

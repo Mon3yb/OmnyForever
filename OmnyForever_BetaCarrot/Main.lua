@@ -16,6 +16,7 @@ App.Print = OmnyForever.Printer("BetaCarrot", "ff9933")
 -- A Loaded Module of Omny Forever: its Module Tab in the Hub and its section
 -- in the Minimap Button tooltip.
 OmnyForever.RegisterModule({
+  status = "Situational gear swaps   /carrot",
   key = "BetaCarrot", name = "BetaCarrot", accent = ns.UI.Style.COLOR.accent,
   tab = ns.UI.BuildTab, tooltip = ns.UI.TooltipSection,
 })

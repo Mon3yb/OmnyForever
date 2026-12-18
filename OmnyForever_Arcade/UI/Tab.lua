@@ -152,7 +152,8 @@ local function buildRight()
   rateText:SetPoint("TOPLEFT", RIGHT_X, -50)
   viewButtons = {}
   for i, name in ipairs({ "Classes", "Opponents", "Recent" }) do
-    local b = Style.Button(page, name, VIEW_W, 18, function()
+    local b = Style.ViewButton(page, name, VIEW_W, 18)
+    b:SetScript("OnClick", function()
       view, listOffset = name, 0
       Tab.Refresh()
     end)
@@ -243,8 +244,7 @@ local function refreshStats()
   local streak = stats and stats:Streak()
   rateText:SetText(t.games > 0 and (percent(t) .. "% won" .. (streak and ("  -  streak " .. streak) or "")) or "")
   for name, b in pairs(viewButtons) do
-    local color = name == view and C.accent or C.dim
-    b.label:SetTextColor(color[1], color[2], color[3])
+    b:SetActive(name == view)
   end
   local items = listItems()
   for i, row in ipairs(listRows) do

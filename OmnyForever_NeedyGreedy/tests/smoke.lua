@@ -41,7 +41,7 @@ _G.SlashCmdList = {}
 _G.C_Timer = { After = function() end }
 
 -- Events this client knows; registering any other one errors, as in WoW.
-local KNOWN_EVENTS = { PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true, LOOT_HISTORY_UPDATE_DROP = true,
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true, LOOT_HISTORY_UPDATE_DROP = true,
   START_LOOT_ROLL = true, CANCEL_LOOT_ROLL = true, CANCEL_ALL_LOOT_ROLLS = true, LOOT_HISTORY_FULL_UPDATE = true }
 
 -- Frames, textures and font strings: every widget remembers its parent, shown
@@ -208,9 +208,10 @@ local function loadAddOn(dir, addonName)
   end
   return ns
 end
+local ngNs -- NeedyGreedy's addon namespace, of the last login
 local function login(isInitialLogin)
   loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
-  loadAddOn("", "OmnyForever_NeedyGreedy")
+  ngNs = loadAddOn("", "OmnyForever_NeedyGreedy")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
 end
@@ -227,6 +228,14 @@ local function has(lines, text)
   return false
 end
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+
+-- An anchor of the Core's layout editor: nil for a Core without RegisterAnchor, false when missing.
+local function anchorOf(id)
+  if not OmnyForever.GetAnchors then return nil end
+  for _, d in ipairs(OmnyForever.GetAnchors()) do if d.id == id then return d end end
+  return false
+end
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
 
 io.write("Smoke\n")
 
@@ -269,7 +278,7 @@ local hub = _G.OmnyForeverHub
 check(hub and hub:IsShown() and has(visibleTexts(hub), "Close the Board") and has(visibleTexts(hub), "History")
   and has(visibleTexts(hub), "Stats") and has(visibleTexts(hub), "Board look"),
   "/ng opens the Hub on the NeedyGreedy tab, with the History | Stats | Board look switch")
--- The page size: the tab fills its 838x489 page in the 840x560 Hub: the top
+-- The page size: the tab fills its 838x489 page in the 1016x560 Hub: the top
 -- row 16 px below the tab row, the History list 806x407 (16 px from the edges).
 local centred, historyScroll, closeLabel
 for _, w in ipairs(widgets) do
@@ -279,9 +288,9 @@ for _, w in ipairs(widgets) do
 end
 local _, listX, listY = historyScroll:GetPoint()
 local _, labelX, labelY = closeLabel:GetPoint()
-check(OmnyForeverHub.sizeW == 840 and OmnyForeverHub.sizeH == 560 and not centred and historyScroll.sizeW == 806
+check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred and historyScroll.sizeW == 806
   and historyScroll.sizeH == 407 and listX == 16 and listY == -74 and labelX == 16 and labelY == -19,
-  "the 840x560 Hub: the tab fills the page, the top row at its top edge, the History list 806x407")
+  "the 1016x560 Hub: the tab fills the page, the top row at its top edge, the History list 806x407")
 
 local out = ng("debug")
 check(has(out, "C_LootHistory.GetAllEncounterInfos = yes") and has(out, "GetLootRollTimeLeft = yes")
@@ -1033,5 +1042,32 @@ check(tabShows("No Drops yet for Omny") and not tabShows("Drops 4") and #tableRo
 button("History"):Click()
 check(NeedyGreedyDB.view == "History" and tabHas("No Drops yet. The Board opens by itself") and not tabShows("YOU"),
   "the switch goes back to the History")
+
+-- Edit layout: the Board as an anchor of the Core's layout editor.
+do
+  local Board = ngNs.Board
+  local d = anchorOf(Board.ANCHOR)
+  check(d ~= false and (d == nil or (d.module == "NeedyGreedy" and d.label == "Roll board" and d.save == Board.AnchorSave)),
+    "the Board is registered as anchor NeedyGreedy.Board (when the Core has RegisterAnchor)")
+  Board.Preview() -- the Board's frame of this login (made when it first shows)
+  NeedyGreedyBoard.close:Click()
+  ngNs.App.SetLook("scale", 1.5)
+  local w, h = Board.AnchorSize()
+  check(near(w, 300 * 1.5) and near(h, (24 + 260) * 1.5) and not boardShown() and not Board.IsShown(),
+    "closed, its size is a Board with several rolls in UIParent units (scale 1.5); no Preview opens")
+  NeedyGreedyDB.board = nil
+  local def = Board.AnchorDefault()
+  check(Board.AnchorRead() == nil and def.point == "RIGHT" and near(def.x, -60) and near(def.y, 0),
+    "no saved place: read is nil, the default at the right in UIParent units")
+  Board.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 150, y = -300 })
+  local point, _, _, x, y = NeedyGreedyBoard:GetPoint(1)
+  check(near(NeedyGreedyDB.board.x, 100) and near(NeedyGreedyDB.board.y, -200) and point == "TOPLEFT" and near(x, 100)
+    and near(y, -200), "save keeps the place in the Board's own scale and moves it at once")
+  local r = Board.AnchorRead()
+  check(r.point == "TOPLEFT" and near(r.x, 150) and near(r.y, -300), "read gives it back in UIParent units")
+  Board.AnchorSave(nil)
+  check(NeedyGreedyDB.board == nil and NeedyGreedyBoard:GetPoint(1) == "RIGHT", "save nil: the default place")
+  ngNs.App.SetLook("scale", 1)
+end
 
 io.write("\nsmoke passed\n")

@@ -570,17 +570,8 @@ local function buildHeader()
   rule:SetHeight(1)
   local x = PAD
   for _, v in ipairs(ns.Text.VIEWS) do
-    local b = CreateFrame("Button", nil, page)
-    b:SetSize(SUBTAB_W[v.key], 20)
+    local b = Style.ViewButton(page, v.label, SUBTAB_W[v.key], 20)
     b:SetPoint("TOPLEFT", x, -46)
-    Style.Highlight(b)
-    b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
-    b.label:SetPoint("CENTER")
-    b.label:SetText(v.label)
-    b.mark = Style.Rect(b, C.accent)
-    b.mark:SetPoint("BOTTOMLEFT")
-    b.mark:SetPoint("BOTTOMRIGHT")
-    b.mark:SetHeight(2)
     b:SetScript("OnClick", function() Tab.Show(v.key) end)
     viewButtons[v.key] = b
     x = x + SUBTAB_W[v.key] + 4
@@ -621,8 +612,7 @@ function Tab.Refresh()
   local count = #ns.App.AlwaysList()
   for _, v in ipairs(ns.Text.VIEWS) do
     local b = viewButtons[v.key]
-    setColor(b.label, v.key == view and C.accent or C.dim)
-    b.mark:SetShown(v.key == view)
+    b:SetActive(v.key == view)
     if v.key == "always" then b.label:SetText(count > 0 and (v.label .. " (" .. count .. ")") or v.label) end
   end
   if settings then

@@ -16,6 +16,10 @@ A suite of small AddOns for **WoW Forever** (Interface 16001). One Core, several
 | **UwUnravelator** | Unravels a Crafted Item into its Reagents and shows what they cost at the auction house. Needs AtlasLootClassic and Auctionator. | `/uwu` |
 | **Arcade** *(experimental)* | Class Duel: a 1v1 card duel against another player who has Arcade, or Practice vs Bot. | `/oa`, `/oa duel [name]`, `/oa practice` |
 
+## Layout preview
+
+Open the Hub with `/omny`. Choose **Edit layout** or right-click the Minimap Button to position windows, including alerts that are currently hidden. You can also use `/omny edit`. Save layout applies the changes. Cancel discards them. The Minimap Button itself follows the minimap rim when dragged. The UwUnravelator panel stays attached to the auction house. Its module page controls the side and gap.
+
 ## Install
 
 Unpack the ZIP into `World of Warcraft\_forever_\Interface\AddOns\`. You get one folder per AddOn: `OmnyForever` and one `OmnyForever_<Module>` each. Switch off the Modules you do not want in the AddOn list (they are grouped under "Omny Forever"); only the Core has to stay on.

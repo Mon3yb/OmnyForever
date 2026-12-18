@@ -27,6 +27,42 @@ local function onDragUpdate()
   place()
 end
 
+-- The Minimap always owns the button. The editor works in screen units
+-- while the persisted value remains an angle, even with a scaled minimap.
+local function mapGeometry()
+  local x, y = Minimap:GetCenter()
+  local scale = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  return (x or 0) * scale, (y or 0) * scale, scale
+end
+
+local function atAngle(angle)
+  local x, y, scale = mapGeometry()
+  local r = RADIUS * scale
+  return { point = "CENTER", relPoint = "BOTTOMLEFT",
+    x = x + r * math.cos(math.rad(angle)), y = y + r * math.sin(math.rad(angle)) }
+end
+
+local function angleOf(p)
+  local x, y = mapGeometry()
+  return math.deg(math.atan2(p.y - y, p.x - x))
+end
+
+Core.RegisterAnchor("Core.Minimap", {
+  module = "Core", label = "Minimap button", accent = C.accent,
+  size = function()
+    local _, _, scale = mapGeometry()
+    return 31 * scale, 31 * scale
+  end,
+  read = function() return atAngle(OmnyForeverDB.minimap.angle) end,
+  default = function() return atAngle(225) end,
+  project = function(p) return atAngle(angleOf(p)) end,
+  nudge = function(p, dx, dy) return atAngle(angleOf(p) + dx + dy) end,
+  save = function(p)
+    OmnyForeverDB.minimap.angle = angleOf(p) % 360
+    place()
+  end,
+})
+
 local function showTooltip(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   GameTooltip:AddLine("Omny Forever", C.accent[1], C.accent[2], C.accent[3])
@@ -38,7 +74,7 @@ local function showTooltip(self)
     end
   end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine("Click: open / close   Drag: move", C.faint[1], C.faint[2], C.faint[3])
+  GameTooltip:AddLine("Click: Hub    Right-click: Edit layout    Drag: move", C.dim[1], C.dim[2], C.dim[3])
   GameTooltip:Show()
 end
 
@@ -47,7 +83,7 @@ function MinimapButton.Init()
   button:SetSize(31, 31)
   button:SetFrameStrata("MEDIUM")
   button:SetFrameLevel(8)
-  button:RegisterForClicks("LeftButtonUp")
+  button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:RegisterForDrag("LeftButton")
   button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
@@ -66,7 +102,9 @@ function MinimapButton.Init()
   border:SetSize(53, 53)
   border:SetPoint("TOPLEFT")
 
-  button:SetScript("OnClick", function() Core.ToggleHub() end)
+  button:SetScript("OnClick", function(_, key)
+    if key == "RightButton" then Core.OpenEditor() else Core.ToggleHub() end
+  end)
   button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onDragUpdate) end)
   button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   button:SetScript("OnEnter", showTooltip)

@@ -65,7 +65,7 @@ end
 
 -- Events this client knows; registering any other one errors, as in WoW.
 -- LOOT_READY and CHAT_MSG_CURRENCY are missing here.
-local KNOWN_EVENTS = { PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_LOGOUT = true, ADDON_LOADED = true,
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_LOGOUT = true, ADDON_LOADED = true,
   CHAT_MSG_MONEY = true, CHAT_MSG_LOOT = true, LOOT_OPENED = true, LOOT_SLOT_CLEARED = true, LOOT_CLOSED = true,
   PLAYER_MONEY = true, GET_ITEM_INFO_RECEIVED = true }
 _G.C_EventUtils = { IsEventValid = function(event) return KNOWN_EVENTS[event] == true end }
@@ -200,9 +200,10 @@ local function loadAddOn(dir, addonName)
 end
 -- The AddOns load and the character enters the world: after a login
 -- (isReload false) or a /reload.
+local gdNs -- GoldDigger's addon namespace, of the last load
 local function enter(isReload)
   loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
-  loadAddOn("", "OmnyForever_GoldDigger")
+  gdNs = loadAddOn("", "OmnyForever_GoldDigger")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", not isReload, isReload)
 end
@@ -240,6 +241,14 @@ local function has(lines, text)
   return false
 end
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+
+-- An anchor of the Core's layout editor: nil for a Core without RegisterAnchor, false when missing.
+local function anchorOf(id)
+  if not OmnyForever.GetAnchors then return nil end
+  for _, d in ipairs(OmnyForever.GetAnchors()) do if d.id == id then return d end end
+  return false
+end
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
 local function windowShown() return GoldDiggerSessionWindow ~= nil and GoldDiggerSessionWindow:IsShown() end
 local function windowTexts() return visibleTexts(GoldDiggerSessionWindow) end
 local function current(name) return GoldDiggerDB.current[name or characterName] end
@@ -951,7 +960,9 @@ GameTooltip.SetHyperlink = function(_, link) tooltipLink = link end
 itemRows[1].scripts.OnEnter(itemRows[1])
 check(tooltipLink == itemLink(14047), "the mouse over an item row shows the item's tooltip")
 local views = listRows("views")[1]
-check(views and plain(views.views.items.label.text) == "Items 6" and textTint(views.views.items.label) == ACCENT,
+check(views and plain(views.views.items.label.text) == "Items 6"
+  and textTint(views.views.items.label) == OmnyForever.Style.COLOR.text[1]
+  and views.views.items.mark:IsShown() and not views.views.places.mark:IsShown(),
   "below the split bar the views: Items (shown, with its count), Places and Loot from")
 views.views.places:Click()
 local placeRows = listRows("placeName")
@@ -1427,5 +1438,31 @@ gd("stop")
 gd("")
 check(rowText(listRows("date")[1]):find("Tanaris | no date | 0:00", 1, true) ~= nil,
   "a Session saved without a character name on a client without a date is listed all the same")
+
+-- Edit layout: the Session window as an anchor of the Core's layout editor.
+do
+  local SW = gdNs.SessionWindow
+  local d = anchorOf(SW.ANCHOR)
+  check(d ~= false and (d == nil or (d.module == "GoldDigger" and d.label == "Session window" and d.save == SW.AnchorSave)),
+    "the Session window is registered as anchor GoldDigger.Session (when the Core has RegisterAnchor)")
+  check(gdNs.App.Session() == nil and not windowShown(), "(no Session now)")
+  GoldDiggerDB.compact = nil
+  local w, h = SW.AnchorSize()
+  check(w == 190 and h == 108 + 10 + 4 * 14, "without a Session its size is the normal window with the whole ticker")
+  GoldDiggerDB.compact = true
+  w, h = SW.AnchorSize()
+  check(w == 190 and h == 26, "... or the compact bar")
+  GoldDiggerDB.compact = nil
+  check(gdNs.App.Session() == nil and not windowShown(), "asking its size starts no Session and opens no window")
+  GoldDiggerDB.window = nil
+  local def = SW.AnchorDefault()
+  check(SW.AnchorRead() == nil and def.point == "LEFT" and def.x == 40 and def.y == 120, "no saved place: read is nil, the default at the left")
+  SW.AnchorSave({ point = "TOP", relPoint = "TOP", x = 12, y = -34 })
+  local point, _, relPoint, x, y = GoldDiggerSessionWindow:GetPoint(1)
+  check(GoldDiggerDB.window.point == "TOP" and GoldDiggerDB.window.y == -34 and point == "TOP" and relPoint == "TOP"
+    and x == 12 and y == -34 and SW.AnchorRead().x == 12, "save keeps the place per account and moves the window at once")
+  SW.AnchorSave(nil)
+  check(GoldDiggerDB.window == nil and GoldDiggerSessionWindow:GetPoint(1) == "LEFT", "save nil: the default place")
+end
 
 io.write("\nsmoke passed\n")

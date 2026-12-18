@@ -22,6 +22,26 @@ local shownItem -- the itemID the popup asks about
 
 local function setColor(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
 
+-- Position: kept in SnackBarDB.replacePosition (UIParent units), else above
+-- the middle of the screen.
+local DEFAULT = { point = "CENTER", relPoint = "CENTER", x = 0, y = 120 }
+local FULL_H = TITLE_H + 30 + 2 * ROW_H + 34 -- with both weapon rows
+
+local function position()
+  return ns.App.store and ns.App.store:ReplacePosition() or DEFAULT
+end
+
+local function place()
+  local p = position()
+  frame:ClearAllPoints()
+  frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
+end
+
+local function savePosition()
+  local point, _, relPoint, x, y = frame:GetPoint(1)
+  if point and ns.App.store then ns.App.store:SetReplacePosition(point, relPoint, x, y) end
+end
+
 -- The text of one weapon row: "Main hand: Sharpened +8, 23 min left".
 local function rowText(slot)
   local name = ns.Weapons.SLOT_NAMES[slot] or ("slot " .. slot)
@@ -79,8 +99,8 @@ function Replace.Create()
   if frame then return end
   frame = CreateFrame("Frame", "OmnyForeverSnackBarReplacePopup", UIParent)
   frame:SetFrameStrata("DIALOG")
-  frame:SetSize(W, TITLE_H + 30 + 2 * ROW_H + 34)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+  frame:SetSize(W, FULL_H)
+  place()
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
   frame:EnableMouse(true)
@@ -95,7 +115,11 @@ function Replace.Create()
   heading:SetText("Replace a weapon enchant?")
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", function(self) if not ns.Game.InCombat() then self:StartMoving() end end)
-  frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  frame:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    self:SetUserPlaced(false) -- SnackBarDB keeps the position
+    savePosition()
+  end)
   icon = Style.Icon(frame, 20)
   icon:SetPoint("TOPLEFT", 10, -(TITLE_H + 6))
   itemText = Style.Text(frame, "GameFontHighlight", C.text)
@@ -144,6 +168,7 @@ function Replace.Open(itemID)
     end
   end
   frame:SetHeight(TITLE_H + 30 + #state.eligible * ROW_H + 34)
+  place()
   refresh()
   frame:Show()
   return true
@@ -163,4 +188,41 @@ function Replace.Lines()
     if row:IsShown() and row.slot then lines[#lines + 1] = rowText(row.slot) end
   end
   return lines
+end
+
+-- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
+-- The popup's place in the Core's layout editor, apart from the Bar. Its
+-- size is the popup with both weapon rows; the editor draws its stand-in,
+-- the popup itself does not open (no weapon, no secure button is touched).
+-- It holds secure buttons: in combat (it is closed then) a new place is
+-- only saved and taken when it opens next.
+Replace.ANCHOR = "SnackBar.Replace"
+
+function Replace.AnchorSize() return W, FULL_H end
+
+function Replace.AnchorRead() return ns.App.store and ns.App.store:ReplacePosition() or nil end
+
+function Replace.AnchorDefault()
+  return { point = DEFAULT.point, relPoint = DEFAULT.relPoint, x = DEFAULT.x, y = DEFAULT.y }
+end
+
+-- Saves position p (UIParent units; nil: the default place) and moves the popup there.
+function Replace.AnchorSave(p)
+  if ns.App.store then
+    if p then ns.App.store:SetReplacePosition(p.point, p.relPoint or p.point, p.x or 0, p.y or 0)
+    else ns.App.store:SetReplacePosition(nil) end
+  end
+  if frame and not ns.Game.InCombat() then place() end
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then
+  OmnyForever.RegisterAnchor(Replace.ANCHOR, {
+    module = "SnackBar",
+    label = "Replace popup",
+    accent = { C.accent[1], C.accent[2], C.accent[3] },
+    size = Replace.AnchorSize,
+    read = Replace.AnchorRead,
+    default = Replace.AnchorDefault,
+    save = Replace.AnchorSave,
+  })
 end

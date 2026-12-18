@@ -11,6 +11,8 @@ ns.Popup = Popup
 
 local W, H = 260, 96
 local frame, icon, text, seconds, timer
+OmnyForever.RegisterWindowAnchor("Arcade", "popup", "Challenge", C.accent,
+  function() return OmnyArcadeDB end, function() return frame end, W, H, "TOP", -160)
 
 local function S() return ns.App.session end
 

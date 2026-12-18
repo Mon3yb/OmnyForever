@@ -58,7 +58,7 @@ local timers = {}
 _G.C_Timer = { After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end }
 
 -- Events this client knows; registering any other one errors, as in WoW.
-local KNOWN_EVENTS = { PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true,
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true,
   GROUP_ROSTER_UPDATE = true, CHAT_MSG_ADDON = true }
 
 -- Frames, textures and font strings: every widget remembers its parent, shown
@@ -273,7 +273,7 @@ check(prefixes.OmnyArcade, "the AddOn message prefix is registered")
 oa("")
 check(shows(nil, "CLASS DUEL") and shows(nil, "Join a party or raid to see players here.") and shows(nil, "No Duels yet"),
   "/oa opens the Arcade tab: play column (no group), Stats empty")
--- The page size: the tab fills its 838x489 page in the 840x560 Hub. Two
+-- The page size: the tab fills its 838x489 page in the 1016x560 Hub. Two
 -- columns of 387 (16 px from the edges, 32 between): left Class Duel and the
 -- Group (14 rows of 22, the mouse wheel over all of them), right the Stats
 -- (15 rows of 18) and the settings, the last one 30 px above the page bottom.
@@ -284,7 +284,7 @@ for _, w in ipairs(widgets) do
     if w.sizeW == 598 and w.sizeH == 333 then centred = w end
     if w.status and w.button and w.sizeW == 387 and w.sizeH == 22 then groupRows = groupRows + 1 end
     if w.left and w.right and w.bar and w.sizeW == 387 and w.sizeH == 18 then statsRows = statsRows + 1 end
-    if w.scripts.OnMouseWheel then wheels[#wheels + 1] = w.sizeW .. "x" .. w.sizeH end
+    if w.scripts.OnMouseWheel and w.sizeW == 387 then wheels[#wheels + 1] = w.sizeW .. "x" .. w.sizeH end
     if w.kind == "FontString" and w.points then fontAt[tostring(w.text)] = w.points[1] end
   end
 end
@@ -292,10 +292,10 @@ local lastSwitchY
 for _, w in ipairs(widgets) do
   if w.kind ~= "FontString" and w.label and w.label.text == "Auto-emotes (cheer, bow)" then lastSwitchY = w.points[1][3] end
 end
-check(OmnyForeverHub.sizeW == 840 and OmnyForeverHub.sizeH == 560 and not centred
+check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred
   and fontAt["CLASS DUEL"][2] == 16 and fontAt["STATS"][2] == 435 and groupRows == 14 and statsRows == 15
   and table.concat(wheels, " ") == "387x308 387x270" and lastSwitchY and lastSwitchY >= -(489 - 30),
-  "the 840x560 Hub: the tab fills the page, two columns spread over it, the Group list 14 rows tall")
+  "the 1016x560 Hub: the tab fills the page, two columns spread over it, the Group list 14 rows tall")
 
 -- Practice vs Bot ------------------------------------------------------------------------
 
