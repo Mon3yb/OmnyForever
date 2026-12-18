@@ -5,6 +5,8 @@
 -- options for Instance Type and Gathering, chips and "Zones..." for Place).
 -- A Condition without values is red ("Pick at least one"). Every click goes
 -- through Settings and takes effect at once (UI.Edited re-evaluates).
+-- UI.ResizeConditions follows the Hub's page: the values area gets the
+-- width, Place shows more chip lines on a taller page.
 local _, ns = ...
 
 local UI = ns.UI
@@ -17,13 +19,14 @@ local BAR_H = 30
 local ROW_H = { Mounted = 50, InstanceType = 56, Place = 100, FishingPole = 50, Gathering = 50 }
 local LEFT_W, SEG_X, VALUES_X = 150, 162, 294
 local LINE_H = 24        -- a line of options or chips
-local PLACE_LINES = 3    -- chip lines shown; the rest is "+n more"
+local PLACE_LINES = 3    -- chip lines shown on the Core's page; the rest is "+n more"
 local SEGMENTS = { { "ignore", "Ignore", 46 }, { "is", "Is", 26 }, { "isnot", "Is not", 46 } }
 
 local view            -- the sub-view's frame
 local width           -- its width (the values area takes what is right of VALUES_X)
 local key             -- the Situation shown
 local rows = {}       -- [block] = row frame
+local placeLines = PLACE_LINES -- chip lines shown now (more on a taller page)
 
 local function db() return ns.App.db end
 
@@ -264,13 +267,13 @@ local function refreshPlace(row, condition)
     end
     items[#items + 1] = zones
     if empty then items[#items + 1] = row.warn end
-    if flow(row.values, items, PLACE_LINES, true) then
+    if flow(row.values, items, placeLines, true) then
       for i = 1, #values do chips[i]:SetShown(i <= shown) end
       row.more:SetShown(shown < #values)
       break
     end
   end
-  flow(row.values, items, PLACE_LINES)
+  flow(row.values, items, placeLines)
   return empty
 end
 
@@ -354,6 +357,28 @@ function UI.BuildConditions(frame, w)
     createRow(block, y)
     y = y + ROW_H[block]
   end
+end
+
+-- Lays the sub-view out `w` wide and (up to) `h` high: the rows as wide, the
+-- Place row with as many more chip lines as the height leaves below the
+-- grid. UI.RefreshConditions then flows the values anew.
+function UI.ResizeConditions(w, h)
+  width = w
+  local grid = BAR_H
+  for _, block in ipairs(ns.Conditions.BLOCKS) do grid = grid + ROW_H[block] end
+  placeLines = PLACE_LINES + math.max(0, math.floor(((h or grid) - grid) / LINE_H))
+  view.bar:SetWidth(width)
+  local y = BAR_H
+  for _, block in ipairs(ns.Conditions.BLOCKS) do
+    local row = rows[block]
+    local height = ROW_H[block] + (block == "Place" and (placeLines - PLACE_LINES) * LINE_H or 0)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -y)
+    row:SetSize(width, height)
+    row.values:SetSize(width - VALUES_X, height - 12)
+    y = y + height
+  end
+  UI.conditionsLayout = { width = width, placeLines = placeLines } -- for tests/smoke.lua
 end
 
 local function setTag(text, changed)

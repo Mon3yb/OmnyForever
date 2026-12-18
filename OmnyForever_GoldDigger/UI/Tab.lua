@@ -18,6 +18,10 @@
 --           change), and the gold per character, the richest first, each
 --           with a bar as wide as its share of the richest one's gold, the
 --           logged-in character in the accent
+-- The page grows with the Hub (Tab.Resize, the page's OmnyResize): the
+-- Ledger keeps its width and lists more characters on a taller page; the
+-- left column takes the rest of the width (the zone, item and place names
+-- get it) and shows more rows on a taller page. Texts keep their size.
 local _, ns = ...
 
 local Style = ns.Style
@@ -50,11 +54,14 @@ local GAIN_BAR, LOSS_BAR = { 0.243, 0.29, 0.165 }, { 0.353, 0.184, 0.208 } -- mu
 local CHARACTERS_Y, CHARACTER_H, CHARACTER_GAP = 228, 18, 2
 -- The character rows that fit in the Ledger column of the Core's page (10);
 -- beyond that the poorest are summed in one row.
-local MAX_CHARACTERS = math.floor((OmnyForever.PAGE_H - 2 * PAD - PAD - CHARACTERS_Y + CHARACTER_GAP)
-  / (CHARACTER_H + CHARACTER_GAP))
+local function charactersFor(pageH)
+  return math.floor((pageH - 2 * PAD - PAD - CHARACTERS_Y + CHARACTER_GAP) / (CHARACTER_H + CHARACTER_GAP))
+end
 
--- The left column's width (the card and the list).
-local LIST_W = OmnyForever.PAGE_W - 3 * PAD - LEDGER_W
+-- The left column's width (the card and the list) on the Core's page (500);
+-- on a wider page listW is wider by `extra`. The x positions below are for
+-- the 500 px column; right of the stretching name column they move by `extra`.
+local BASE_LIST_W = OmnyForever.PAGE_W - 3 * PAD - LEDGER_W
 -- The Session card on top of it (y: px down from the card's top). Both
 -- layers fit the same height, so the list below never moves:
 --   running   state line 14-22, Rate (GameFontHighlightHuge, about 20 px)
@@ -67,13 +74,11 @@ local CARD_H, STRIPE_W, CARD_IN = 128, 3, 16 -- height; the stripe on the left; 
 local CARD_STATE_Y, CARD_RATE_Y, CARD_VALUES_Y, CARD_BAR_Y, CARD_BAR_H, CARD_HINT_Y = 14, 30, 58, 92, 6, 104
 local CARD_BUTTON_W, START_W = 80, 120
 local AUTO_LABEL_W = 62 -- room right of the Auto-start switch for its label
-local CARD_BUTTONS_X = LIST_W - CARD_IN - CARD_BUTTON_W
 -- The saved Sessions: the rest of the left column, below the card, a rule
 -- (LIST_TOP - 32) and the heading (LIST_TOP - 22); the header at LIST_TOP,
 -- the rows below it (ROWS_TOP).
 local LIST_TOP, HEAD_H = PAD + CARD_H + 42, 18
 local ROWS_TOP = LIST_TOP + HEAD_H
-local LIST_H = OmnyForever.PAGE_H - ROWS_TOP - PAD
 local SESSION_H, SPLIT_H, NOTE_H, ITEM_H, GAP = 24, 34, 18, 18, 2
 local VIEWS_H, HEAD_ROW_H, LINE_ROW_H = 20, 14, 18 -- the opened Session's view switch, column heads, Place / Loot from rows
 -- The columns of a Session row and the header (x in px from the row's left;
@@ -140,7 +145,13 @@ local KIND_TAGS = {
   other = { text = "Other", color = Style.COLOR.faint },
 }
 
-local page, card, savedText, repriceAll
+-- The layout for the page's size (Tab.Resize): the left column's width and
+-- what it has more than 500 px, the list's height, the character rows.
+local listW, extra = BASE_LIST_W, 0
+local listH = OmnyForever.PAGE_H - ROWS_TOP - PAD
+local maxCharacters = charactersFor(OmnyForever.PAGE_H)
+
+local page, card, savedText, repriceAll, savedRule, savedHead, scroll
 local listEmptyText, content, confirmPopup
 local headers = {} -- the sortable header labels (buttons) by what they sort by
 local view = {} -- per refresh: the best saved Session and its Rate, this year
@@ -211,7 +222,7 @@ end
 local function buildSession()
   card = CreateFrame("Frame", nil, page)
   card:SetPoint("TOPLEFT", PAD, -PAD)
-  card:SetSize(LIST_W, CARD_H)
+  card:SetSize(listW, CARD_H)
   Style.Fill(card, C.bg)
   Style.Border(card, C.line)
   card.stripe = Style.Rect(card, C.track)
@@ -224,7 +235,6 @@ local function buildSession()
   card.dot:SetPoint("TOPLEFT", CARD_IN, -CARD_STATE_Y)
   card.state = Style.Text(card, "GameFontHighlightSmall", C.dim)
   card.state:SetPoint("LEFT", card.dot, "RIGHT", 6, 0)
-  card.state:SetWidth(CARD_BUTTONS_X - CARD_IN - 14 - 16) -- up to the buttons
   card.state:SetJustifyH("LEFT")
   card.state:SetWordWrap(false)
 
@@ -240,12 +250,12 @@ local function buildSession()
   card.time = cardValue("TIME", CARD_IN)
   card.haul = cardValue("HAUL", CARD_IN + 80)
   card.items = cardValue("ITEMS", CARD_IN + 210)
-  card.split = ns.SplitBar.New(live, LIST_W - 2 * CARD_IN, CARD_BAR_H, true)
+  card.split = ns.SplitBar.New(live, listW - 2 * CARD_IN, CARD_BAR_H, true)
   card.split:SetPoint("TOPLEFT", CARD_IN, -CARD_BAR_Y)
   card.pause = Style.Button(live, "Pause", CARD_BUTTON_W, 22, function() ns.App.TogglePause() end)
-  card.pause:SetPoint("TOPLEFT", CARD_BUTTONS_X, -CARD_STATE_Y + 2)
+  card.pause:SetPoint("TOPRIGHT", -CARD_IN, -CARD_STATE_Y + 2)
   card.stop = Style.Button(live, "Stop", CARD_BUTTON_W, 22, function() ns.App.Stop() end)
-  card.stop:SetPoint("TOPLEFT", CARD_BUTTONS_X, -CARD_STATE_Y - 26)
+  card.stop:SetPoint("TOPRIGHT", -CARD_IN, -CARD_STATE_Y - 26)
 
   -- No Session.
   local idle = CreateFrame("Frame", nil, card)
@@ -256,7 +266,6 @@ local function buildSession()
   ready:SetText("Ready to farm?")
   card.best = Style.Text(idle, "GameFontHighlightSmall", C.dim)
   card.best:SetPoint("TOPLEFT", CARD_IN, -CARD_RATE_Y - 24)
-  card.best:SetWidth(LIST_W - 2 * CARD_IN - START_W - 16) -- left of Start Session
   card.best:SetJustifyH("LEFT")
   card.best:SetWordWrap(false)
   card.start = Style.PrimaryButton(idle, "Start Session", START_W, 26, function() ns.App.Start() end)
@@ -276,6 +285,15 @@ local function buildSession()
   local hint = Style.Text(idle, "GameFontHighlightSmall", C.faint)
   hint:SetPoint("TOPLEFT", CARD_IN, -CARD_HINT_Y)
   hint:SetText("/gd start \194\183 /gd pause \194\183 /gd resume \194\183 /gd stop")
+end
+
+-- The card's widths for the column's width: the state line up to the
+-- buttons, the best Rate left of Start Session, the split bar.
+local function layoutSession()
+  card:SetWidth(listW)
+  card.state:SetWidth(listW - 2 * CARD_IN - CARD_BUTTON_W - 14 - 16)
+  card.best:SetWidth(listW - 2 * CARD_IN - START_W - 16)
+  card.split:SetBarWidth(listW - 2 * CARD_IN)
 end
 
 -- Saved Sessions ----------------------------------------------------------------
@@ -358,7 +376,7 @@ end
 -- scrolling the list with the wheel.
 local function listRow(frameType, height)
   local row = CreateFrame(frameType, nil, content)
-  row:SetSize(LIST_W, height)
+  row:SetSize(listW, height)
   row:EnableMouseWheel(true)
   row:SetScript("OnMouseWheel", onWheel)
   return row
@@ -366,10 +384,15 @@ end
 
 -- A text of `row` in one line, `width` wide: from x at the left, or (`justify`
 -- "RIGHT") ending at x from the row's left; `y` down from its top.
-local function rowText(row, color, justify, x, y, width)
-  local text = Style.Text(row, "GameFontHighlightSmall", color)
+local function placeText(row, text, justify, x, y, width)
+  text:ClearAllPoints()
   if justify == "LEFT" then text:SetPoint("TOPLEFT", x, y) else text:SetPoint("TOPRIGHT", row, "TOPLEFT", x, y) end
   text:SetWidth(width)
+end
+
+local function rowText(row, color, justify, x, y, width)
+  local text = Style.Text(row, "GameFontHighlightSmall", color)
+  placeText(row, text, justify, x, y, width)
   text:SetJustifyH(justify)
   text:SetWordWrap(false)
   return text
@@ -420,7 +443,6 @@ local function newSessionRow()
   row.stripe:SetPoint("BOTTOMLEFT")
   row.stripe:SetWidth(2)
   row.rateBar = Style.Rect(row, { C.accent[1], C.accent[2], C.accent[3], 0.15 })
-  row.rateBar:SetPoint("TOPLEFT", COLUMNS.rate.right - COLUMNS.rate.width, -5)
   row.rateBar:SetHeight(SESSION_H - 10)
   row.mark = rowText(row, C.dim, "LEFT", MARK_X, ROW_TEXT_Y, 10)
   row.best = tagBox(row, BEST_W, 14)
@@ -429,10 +451,10 @@ local function newSessionRow()
   row.best.text:SetTextColor(C.money[1], C.money[2], C.money[3])
   row.best.border(BEST_BORDER[1], BEST_BORDER[2], BEST_BORDER[3])
   row.zone = rowText(row, C.text, "LEFT", COLUMNS.zone.x, ROW_TEXT_Y, COLUMNS.zone.width)
-  row.date = rowText(row, C.dim, "LEFT", COLUMNS.date.x, ROW_TEXT_Y, COLUMNS.date.width)
-  row.time = rowText(row, C.dim, "RIGHT", COLUMNS.time.right, ROW_TEXT_Y, COLUMNS.time.width)
-  row.haul = rowText(row, C.text, "RIGHT", COLUMNS.haul.right, ROW_TEXT_Y, COLUMNS.haul.width)
-  row.rate = rowText(row, C.text, "RIGHT", COLUMNS.rate.right - 2, ROW_TEXT_Y, COLUMNS.rate.width - 4)
+  row.date = rowText(row, C.dim, "LEFT", 0, ROW_TEXT_Y, COLUMNS.date.width)
+  row.time = rowText(row, C.dim, "RIGHT", 0, ROW_TEXT_Y, COLUMNS.time.width)
+  row.haul = rowText(row, C.text, "RIGHT", 0, ROW_TEXT_Y, COLUMNS.haul.width)
+  row.rate = rowText(row, C.text, "RIGHT", 0, ROW_TEXT_Y, COLUMNS.rate.width - 4)
   row:SetScript("OnClick", function(self)
     -- The clicked row stays where it is on the page, whatever opens or
     -- closes above it (only this Session is open afterwards, or none).
@@ -446,6 +468,17 @@ local function newSessionRow()
   row.delete = Style.Button(row, "x", 18, 18, function() askDelete(row.entry.session) end)
   row.delete:SetPoint("RIGHT", -6, 0)
   return row
+end
+
+-- The columns right of the zone, moved by `extra`.
+local function layoutSessionRow(row)
+  row:SetWidth(listW)
+  row.rateBar:ClearAllPoints()
+  row.rateBar:SetPoint("TOPLEFT", COLUMNS.rate.right - COLUMNS.rate.width + extra, -5)
+  placeText(row, row.date, "LEFT", COLUMNS.date.x + extra, ROW_TEXT_Y, COLUMNS.date.width)
+  placeText(row, row.time, "RIGHT", COLUMNS.time.right + extra, ROW_TEXT_Y, COLUMNS.time.width)
+  placeText(row, row.haul, "RIGHT", COLUMNS.haul.right + extra, ROW_TEXT_Y, COLUMNS.haul.width)
+  placeText(row, row.rate, "RIGHT", COLUMNS.rate.right - 2 + extra, ROW_TEXT_Y, COLUMNS.rate.width - 4)
 end
 
 local function fillSession(row, entry)
@@ -463,7 +496,7 @@ local function fillSession(row, entry)
   local zoneX = isBest and COLUMNS.zone.x + BEST_W + 6 or COLUMNS.zone.x
   row.zone:ClearAllPoints()
   row.zone:SetPoint("TOPLEFT", zoneX, ROW_TEXT_Y)
-  row.zone:SetWidth(COLUMNS.zone.x + COLUMNS.zone.width - zoneX)
+  row.zone:SetWidth(COLUMNS.zone.x + COLUMNS.zone.width + extra - zoneX)
   row.zone:SetText(zoneOf(s))
   local color = isOpen and C.accent or C.text
   row.zone:SetTextColor(color[1], color[2], color[3])
@@ -484,16 +517,22 @@ end
 -- today's prices; the mouse over it says so and when it was last done).
 local function newSplitRow()
   local row = listRow("Frame", SPLIT_H)
-  row.haulSplit = ns.SplitBar.New(row, LIST_W - INDENT - VALUE_INSET, 6, true)
+  row.haulSplit = ns.SplitBar.New(row, listW - INDENT - VALUE_INSET, 6, true)
   row.haulSplit:SetPoint("TOPLEFT", INDENT, -6)
   row.reprice = Style.Button(row, "Reprice", REPRICE_W, 16, function() ns.App.Reprice(row.session) end)
-  row.reprice:SetPoint("TOPRIGHT", row, "TOPLEFT", LIST_W - VALUE_INSET, -16)
   row.reprice:SetScript("OnEnter", function(self)
     ns.Game.ShowTextTooltip(self, "Reprice", { "Value this Session's items again at today's Auctionator and vendor prices.",
       repricedOf(row.session) })
   end)
   row.reprice:SetScript("OnLeave", ns.Game.HideTooltip)
   return row
+end
+
+local function layoutSplitRow(row)
+  row:SetWidth(listW)
+  row.haulSplit:SetBarWidth(listW - INDENT - VALUE_INSET)
+  row.reprice:ClearAllPoints()
+  row.reprice:SetPoint("TOPRIGHT", row, "TOPLEFT", listW - VALUE_INSET, -16)
 end
 
 local function fillSplit(row, entry)
@@ -504,8 +543,13 @@ end
 -- A line of text below the opened Session ("No items looted.").
 local function newNoteRow()
   local row = listRow("Frame", NOTE_H)
-  row.note = rowText(row, C.dim, "LEFT", INDENT, -3, LIST_W - INDENT - VALUE_INSET)
+  row.note = rowText(row, C.dim, "LEFT", INDENT, -3, listW - INDENT - VALUE_INSET)
   return row
+end
+
+local function layoutNoteRow(row)
+  row:SetWidth(listW)
+  row.note:SetWidth(listW - INDENT - VALUE_INSET)
 end
 
 local function fillNote(row, entry)
@@ -521,12 +565,21 @@ local function newItemRow()
   row.name = rowText(row, C.text, "LEFT", ITEM_NAME_X, -3, ITEM_NAME_W)
   row.count = rowText(row, C.dim, "RIGHT", ITEM_COUNT_RIGHT, -3, 34)
   row.source = tagBox(row, 24, 14)
-  row.source:SetPoint("RIGHT", row, "LEFT", ITEM_TAG_RIGHT, 0)
-  row.value = rowText(row, C.text, "RIGHT", LIST_W - VALUE_INSET, -3, 80)
+  row.value = rowText(row, C.text, "RIGHT", listW - VALUE_INSET, -3, 80)
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link) end)
   row:SetScript("OnLeave", ns.Game.HideTooltip)
   return row
+end
+
+-- The name gets `extra`; count, tag and value move by it.
+local function layoutItemRow(row)
+  row:SetWidth(listW)
+  row.name:SetWidth(ITEM_NAME_W + extra)
+  placeText(row, row.count, "RIGHT", ITEM_COUNT_RIGHT + extra, -3, 34)
+  row.source:ClearAllPoints()
+  row.source:SetPoint("RIGHT", row, "LEFT", ITEM_TAG_RIGHT + extra, 0)
+  placeText(row, row.value, "RIGHT", listW - VALUE_INSET, -3, 80)
 end
 
 local function fillItem(row, entry)
@@ -563,6 +616,8 @@ local function newViewsRow()
   return row
 end
 
+local function layoutWidth(row) row:SetWidth(listW) end
+
 local function fillViews(row, entry)
   for _, v in ipairs(VIEWS) do
     local b, n = row.views[v.key], entry.counts[v.key]
@@ -576,10 +631,21 @@ local function columnsRow(height, cols, color)
   local row = listRow("Frame", height)
   row.texts = {}
   for _, col in ipairs(cols) do
-    row.texts[col.key] = col.x and rowText(row, color, "LEFT", col.x, -3, col.width)
-      or rowText(row, color, "RIGHT", col.right, -3, col.width)
+    row.texts[col.key] = rowText(row, color, col.x and "LEFT" or "RIGHT", col.x or col.right, -3, col.width)
   end
   return row
+end
+
+-- The first column (the name) gets `extra`, the others move by it.
+local function layoutColumns(row, cols)
+  row:SetWidth(listW)
+  for i, col in ipairs(cols) do
+    if i == 1 then
+      placeText(row, row.texts[col.key], "LEFT", col.x, -3, col.width + extra)
+    else
+      placeText(row, row.texts[col.key], col.x and "LEFT" or "RIGHT", (col.x or col.right) + extra, -3, col.width)
+    end
+  end
 end
 
 -- The column heads of the Places or the Loot from view.
@@ -596,12 +662,18 @@ local function newHeadRow()
   return row
 end
 
+local function layoutHeadRow(row)
+  row:SetWidth(listW)
+  layoutColumns(row.place, PLACE_COLS)
+  layoutColumns(row.loot, LOOT_COLS)
+end
+
 -- The From column starts behind the kind, or at INDENT when the list has one kind only.
 local function placeLootName(text, showKind)
   local x = showKind and LOOT_COLS[1].x or INDENT
   text:ClearAllPoints()
   text:SetPoint("TOPLEFT", x, -3)
-  text:SetWidth(LOOT_NAME_END - x)
+  text:SetWidth(LOOT_NAME_END + extra - x)
 end
 
 local function fillHead(row, entry)
@@ -625,9 +697,14 @@ local function newPlaceRow()
   local row = columnsRow(LINE_ROW_H, PLACE_COLS, C.text)
   row.placeName = true
   row.bar = Style.Rect(row, { C.accent[1], C.accent[2], C.accent[3], 0.5 })
-  row.bar:SetPoint("LEFT", SHARE_X, 0)
   row.bar:SetHeight(6)
   return row
+end
+
+local function layoutPlaceRow(row)
+  layoutColumns(row, PLACE_COLS)
+  row.bar:ClearAllPoints()
+  row.bar:SetPoint("LEFT", SHARE_X + extra, 0)
 end
 
 local function fillPlace(row, entry)
@@ -657,6 +734,8 @@ local function newLootRow()
   return row
 end
 
+local function layoutLootRow(row) layoutColumns(row, LOOT_COLS) end
+
 local function fillLoot(row, entry)
   local r, t = entry.loot, row.texts
   local tag = KIND_TAGS[r.kind] or KIND_TAGS.other
@@ -671,17 +750,17 @@ local function fillLoot(row, entry)
   t.pct:SetText(percent(r.share))
 end
 
--- The kinds of entries of the list: a row's height, how one is made and
--- filled, and the rows made so far (reused).
+-- The kinds of entries of the list: a row's height, how one is made, laid
+-- out for the column's width and filled, and the rows made so far (reused).
 local KINDS = {
-  views = { height = VIEWS_H, new = newViewsRow, fill = fillViews, rows = {} },
-  head = { height = HEAD_ROW_H, new = newHeadRow, fill = fillHead, rows = {} },
-  place = { height = LINE_ROW_H, new = newPlaceRow, fill = fillPlace, rows = {} },
-  loot = { height = LINE_ROW_H, new = newLootRow, fill = fillLoot, rows = {} },
-  session = { height = SESSION_H, new = newSessionRow, fill = fillSession, rows = {} },
-  split = { height = SPLIT_H, new = newSplitRow, fill = fillSplit, rows = {} },
-  note = { height = NOTE_H, new = newNoteRow, fill = fillNote, rows = {} },
-  item = { height = ITEM_H, new = newItemRow, fill = fillItem, rows = {} },
+  views = { height = VIEWS_H, new = newViewsRow, layout = layoutWidth, fill = fillViews, rows = {} },
+  head = { height = HEAD_ROW_H, new = newHeadRow, layout = layoutHeadRow, fill = fillHead, rows = {} },
+  place = { height = LINE_ROW_H, new = newPlaceRow, layout = layoutPlaceRow, fill = fillPlace, rows = {} },
+  loot = { height = LINE_ROW_H, new = newLootRow, layout = layoutLootRow, fill = fillLoot, rows = {} },
+  session = { height = SESSION_H, new = newSessionRow, layout = layoutSessionRow, fill = fillSession, rows = {} },
+  split = { height = SPLIT_H, new = newSplitRow, layout = layoutSplitRow, fill = fillSplit, rows = {} },
+  note = { height = NOTE_H, new = newNoteRow, layout = layoutNoteRow, fill = fillNote, rows = {} },
+  item = { height = ITEM_H, new = newItemRow, layout = layoutItemRow, fill = fillItem, rows = {} },
 }
 
 -- The list as it is shown, top first, in the order of the header: per saved
@@ -735,7 +814,7 @@ local function lastOffset(list)
   local y = -GAP
   for i = #list, 1, -1 do
     y = y + KINDS[list[i].kind].height + GAP
-    if y > LIST_H then return i end
+    if y > listH then return i end
   end
   return 0
 end
@@ -744,13 +823,17 @@ end
 local function render(list)
   local y, used = 0, {}
   for i = offset + 1, #list do
-    if y >= LIST_H then break end
+    if y >= listH then break end
     local entry = list[i]
     local kind = KINDS[entry.kind]
     local n = (used[kind] or 0) + 1
     used[kind] = n
     kind.rows[n] = kind.rows[n] or kind.new()
     local row = kind.rows[n]
+    if row.layoutW ~= listW then -- new, or made for another width
+      kind.layout(row)
+      row.layoutW = listW
+    end
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 0, -y)
     kind.fill(row, entry)
@@ -791,11 +874,12 @@ end
 
 -- A label of the header at column `column`: plain text, or (with `by`) a
 -- button that sorts the list by it.
+local headerLabels = {} -- every label of the header with its column and holder, for layoutSaved
+
 local function headerLabel(head, text, column, by)
   local holder = head
   if by then
     holder = CreateFrame("Button", nil, head)
-    holder:SetPoint("TOPLEFT", column.x or (column.right - column.width), 0)
     holder:SetSize(column.width, HEAD_H)
     Style.Highlight(holder, 0.08)
     holder:SetScript("OnClick", function()
@@ -804,16 +888,10 @@ local function headerLabel(head, text, column, by)
     end)
   end
   local label = Style.Text(holder, "GameFontHighlightSmall", C.faint)
-  label:SetWidth(column.width)
   label:SetWordWrap(false)
-  if column.x then
-    label:SetPoint("TOPLEFT", head, "TOPLEFT", column.x, -3)
-    label:SetJustifyH("LEFT")
-  else
-    label:SetPoint("TOPRIGHT", head, "TOPLEFT", column.right, -3)
-    label:SetJustifyH("RIGHT")
-  end
+  label:SetJustifyH(column.x and "LEFT" or "RIGHT")
   label:SetText(text)
+  headerLabels[#headerLabels + 1] = { label = label, column = column, holder = by and holder }
   if by then
     holder.label, holder.text = label, text
     headers[by] = holder
@@ -821,29 +899,28 @@ local function headerLabel(head, text, column, by)
 end
 
 local function buildSaved()
-  local rule = Style.Rect(page, C.line)
-  rule:SetPoint("TOPLEFT", PAD, -LIST_TOP + 32)
-  rule:SetSize(LIST_W, 1)
+  savedRule = Style.Rect(page, C.line)
+  savedRule:SetPoint("TOPLEFT", PAD, -LIST_TOP + 32)
+  savedRule:SetHeight(1)
   local heading = Style.Text(page, "GameFontNormal", C.accent)
   heading:SetPoint("TOPLEFT", PAD, -LIST_TOP + 22)
   heading:SetText("Saved Sessions")
   -- At the heading's right Reprice all (shown while a Session is saved), the
   -- count and total left of it.
   repriceAll = Style.Button(page, "Reprice all", REPRICE_ALL_W, 18, askRepriceAll)
-  repriceAll:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + LIST_W, -LIST_TOP + 24)
   repriceAll:SetScript("OnEnter", function(self)
     ns.Game.ShowTextTooltip(self, "Reprice all", { "Value every saved Session's items again at today's Auctionator and vendor prices." })
   end)
   repriceAll:SetScript("OnLeave", ns.Game.HideTooltip)
   page.repriceAll = repriceAll
   savedText = Style.Text(page, "GameFontHighlightSmall", C.dim)
-  savedText:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + LIST_W - REPRICE_ALL_W - 8, -LIST_TOP + 20)
   savedText:SetJustifyH("RIGHT")
 
   -- The header: the columns' names, a line below them.
   local head = CreateFrame("Frame", nil, page)
   head:SetPoint("TOPLEFT", PAD, -LIST_TOP)
-  head:SetSize(LIST_W, HEAD_H)
+  head:SetHeight(HEAD_H)
+  savedHead = head
   local line = Style.Rect(head, C.line)
   line:SetPoint("BOTTOMLEFT")
   line:SetPoint("BOTTOMRIGHT")
@@ -857,21 +934,48 @@ local function buildSaved()
   page.headers = headers
 
   -- Clips the row that does not fit any more at the bottom.
-  local scroll = CreateFrame("ScrollFrame", nil, page)
+  scroll = CreateFrame("ScrollFrame", nil, page)
   scroll:SetPoint("TOPLEFT", PAD, -ROWS_TOP)
-  scroll:SetSize(LIST_W, LIST_H)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", onWheel)
   content = CreateFrame("Frame", nil, scroll)
-  content:SetSize(LIST_W, LIST_H)
   scroll:SetScrollChild(content)
   page.list = scroll
 
   listEmptyText = Style.Text(page, "GameFontHighlightSmall", C.dim)
   listEmptyText:SetPoint("TOPLEFT", PAD, -ROWS_TOP - 4)
-  listEmptyText:SetWidth(LIST_W)
   listEmptyText:SetJustifyH("LEFT")
   listEmptyText:SetText("No saved Sessions yet. Stop a Session and it is listed here.")
+end
+
+-- The heading line, the header and the list for the column's width and
+-- the list's height (the rows follow when render shows them).
+local function layoutSaved()
+  savedRule:SetWidth(listW)
+  repriceAll:ClearAllPoints()
+  repriceAll:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + listW, -LIST_TOP + 24)
+  savedText:ClearAllPoints()
+  savedText:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + listW - REPRICE_ALL_W - 8, -LIST_TOP + 20)
+  savedHead:SetWidth(listW)
+  for _, h in ipairs(headerLabels) do
+    local column, label = h.column, h.label
+    local width = column == COLUMNS.zone and column.width + extra or column.width
+    local x = column == COLUMNS.zone and column.x or (column.x or column.right) + extra
+    label:ClearAllPoints()
+    label:SetWidth(width)
+    if column.x then
+      label:SetPoint("TOPLEFT", savedHead, "TOPLEFT", x, -3)
+    else
+      label:SetPoint("TOPRIGHT", savedHead, "TOPLEFT", x, -3)
+    end
+    if h.holder then
+      h.holder:ClearAllPoints()
+      h.holder:SetPoint("TOPLEFT", column.x and x or x - width, 0)
+    end
+  end
+  scroll:SetSize(listW, listH)
+  content:SetSize(listW, listH)
+  listEmptyText:SetWidth(listW)
 end
 
 -- Ledger ------------------------------------------------------------------------
@@ -980,7 +1084,7 @@ local function refreshLedger()
   emptyText:SetShown(#characters == 0)
   -- Every character while they fit, else one fewer and the rest summed in the last row.
   local richest = characters[1] and characters[1].gold or 0
-  local named = #characters <= MAX_CHARACTERS and #characters or MAX_CHARACTERS - 1
+  local named = #characters <= maxCharacters and #characters or maxCharacters - 1
   for i = 1, named do
     local c = characters[i]
     setCharacterRow(i, c.character, c.gold, richest > 0 and c.gold / richest or nil, c.character == view.current)
@@ -1084,6 +1188,28 @@ function Tab.Refresh()
   refreshLedger()
 end
 
+-- Lays the tab out for a page `w` x `h` px (the Hub calls p.OmnyResize
+-- after building it and when it is resized; never smaller than the Core's
+-- page): the left column as wide as the Ledger leaves, the list and the
+-- character rows as many as fit.
+function Tab.Resize(w, h)
+  w = math.max(tonumber(w) or OmnyForever.PAGE_W, OmnyForever.PAGE_W)
+  h = math.max(tonumber(h) or OmnyForever.PAGE_H, OmnyForever.PAGE_H)
+  listW = math.floor(w - 3 * PAD - LEDGER_W)
+  extra = listW - BASE_LIST_W
+  listH = math.floor(h - ROWS_TOP - PAD)
+  maxCharacters = charactersFor(h)
+  if not page then return end
+  layoutSession()
+  layoutSaved()
+  Tab.Refresh()
+end
+
+-- The layout now: the left column's width, the list's height, the character rows.
+function Tab.Layout()
+  return { listW = listW, listH = listH, extra = extra, maxCharacters = maxCharacters }
+end
+
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
 -- (OmnyForever.RegisterModule's `tab`; called once, the first time it shows).
 function Tab.Build(p)
@@ -1093,6 +1219,9 @@ function Tab.Build(p)
   buildSession()
   buildSaved()
   buildConfirmPopup()
+  layoutSession()
+  layoutSaved()
+  p.OmnyResize = function(w, h) Tab.Resize(w, h) end
 
   page.sinceRefresh = 0
   page:SetScript("OnUpdate", function(_, elapsed)

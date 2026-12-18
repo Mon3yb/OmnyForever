@@ -1002,6 +1002,29 @@ check(legend == "Money 0c, Vendor 42s 7c, Auction 8g 50s 30c"
   and rowText(itemRows[8]) == "[Angeschlagene Klaue] | x1 | Vendor | 7c",
   "the same item at both price sources has two rows; the split adds each to its part")
 check(has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"), "a list longer than the page says so")
+
+-- A larger Hub page (OmnyResize): the left column takes the width, the list the height.
+local tabPage
+for _, w in ipairs(widgets) do if rawget(w, "card") and isInside(w, hub) then tabPage = w end end
+check(type(tabPage.OmnyResize) == "function", "the tab hands the Hub its OmnyResize")
+tabPage.OmnyResize(1200, 700)
+local layout = gdNs.Tab.Layout()
+local wide = listRows("date")
+check(layout.listW == 862 and layout.extra == 362 and layout.listH == 480 and layout.maxCharacters == 21
+  and list.sizeW == 862 and list.sizeH == 480 and theCard().sizeW == 862 and theCard().split.sizeW == 862 - 32
+  and not has(hubTexts(), "scroll for more") and #wide == 4 and #listRows("count") == 9,
+  "1200 x 700: the column is 862 px wide, the list 480 px high and shows all, the Ledger 21 character rows")
+check(wide[1].sizeW == 862 and wide[1].date.points[1][2] == 150 + 362 and wide[1].rate.points[1][4] == 468 + 362
+  and wide[1].zone.sizeW >= 124 + 362 - 38 and listRows("count")[1].name.sizeW == 230 + 362
+  and listRows("haulSplit")[1].haulSplit.sizeW == 862 - 26 - 30,
+  "its rows: the zone and item names get the width, the columns right of them move along")
+tabPage.OmnyResize(838, 489)
+layout = gdNs.Tab.Layout()
+check(layout.listW == 500 and layout.listH == 269 and listRows("date")[1].sizeW == 500 and list.sizeH == 269
+  and listRows("date")[1].date.points[1][2] == 150 and has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"),
+  "back at 838 x 489 the layout is as before")
+tabPage.OmnyResize(600, 300)
+check(gdNs.Tab.Layout().listW == 500, "never smaller than the Core's page")
 list.scripts.OnMouseWheel(list, -1)
 check(#listRows("date") == 3 and #listRows("count") == 9 and #listRows("haulSplit") == 0
   and listRows("date")[3].entry.session == GoldDiggerDB.saved[1], "the mouse wheel scrolls the list down, to its last row")
