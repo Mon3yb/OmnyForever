@@ -18,7 +18,11 @@ ns.View = View
 -- overlap = Overlap.Check's result or nil: with Show stacking on, `covered`
 -- marks a Snack whose Buff a class Buff on you replaces and `ask` one a class
 -- in the group (or you) can replace; neither is then marked missing.
-function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
+-- weapon = Weapons.State for a weapon Snack (stone, oil, poison ...), else
+-- nil: its timer is its enchant's on the weapon; it is missing while a
+-- weapon it fits has no temporary enchant (also when the other one has its
+-- own), and shows "other" while every such weapon has another enchant.
+function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap, weapon)
   count = math.max(0, math.floor(tonumber(count) or 0))
   local cell = {
     itemID = item.itemID, name = item.name, icon = item.icon,
@@ -50,6 +54,13 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap)
   end
   cell.missing = settings.highlightMissing == true and knownBuff == true and not cell.active
     and not cell.covered and not cell.ask
+  if weapon then
+    cell.weapon = true
+    if not cell.active and weapon.other and settings.showOverlap ~= false then
+      cell.covered, cell.coveredLabel = true, "other"
+    end
+    cell.missing = settings.highlightMissing == true and weapon.missing == true
+  end
   return cell
 end
 
@@ -68,10 +79,11 @@ end
 -- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
 function View.Line(cell, timer)
   local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
-  local buff = cell.covered and (cell.coveredByClass and "a class Buff replaces it"
+  local buff = cell.weapon and cell.covered and "another enchant is on the weapon"
+    or cell.covered and (cell.coveredByClass and "a class Buff replaces it"
     or (cell.coveredLabel and ("another food's Well Fed (" .. cell.coveredLabel .. ") is on you"))
     or "another Snack's Buff replaces it")
-    or "no Buff"
+    or (cell.weapon and "not on a weapon" or "no Buff")
   if cell.eating then buff = cell.timeText .. " s more for the Buff"
   elseif timer and timer.permanent then buff = "Buff on"
   elseif timer then buff = (timer.estimated and "about " or "") .. Format.LongTime(timer.remaining) .. " left" end

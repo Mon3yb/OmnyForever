@@ -172,10 +172,15 @@ local function createSettings()
     "Scrolls and some elixirs don't stack with the class Buff of their stat, nor with each other (one crit"
       .. " elixir, Juju Power over Grizzly...). Marked \"class\" or \"other\" (grey) while such a Buff is on you,"
       .. " and \"ask\" (blue) when a class that casts it is in your group or you are one.")
-  local reset = Style.Button(column, "Reset position", 110, 20, function() ns.Bar.ResetPosition() end)
-  reset:SetPoint("TOPLEFT", PAD + 4, -420)
+  switch(418, "Ask before replacing", "askReplace",
+    "Stones, oils and poisons go on the main hand, then on the off hand. When every weapon already has an"
+      .. " enchant, a click opens a popup with the time each has left and asks which to replace (not in"
+      .. " combat). Off: the enchant that runs out first is replaced.")
+  -- Beside "Lock position" (the column has no room below the switches).
+  local reset = Style.Button(column, "Reset position", 100, 20, function() ns.Bar.ResetPosition() end)
+  reset:SetPoint("TOPLEFT", LEFT_W - PAD - 100, -272)
   local hint = Style.Text(column, "GameFontDisableSmall", C.faint)
-  hint:SetPoint("TOPLEFT", PAD + 4, -448)
+  hint:SetPoint("TOPLEFT", PAD + 4, -446)
   hint:SetWidth(LEFT_W - 2 * PAD - 8)
   hint:SetJustifyH("LEFT")
   hint:SetSpacing(2)
