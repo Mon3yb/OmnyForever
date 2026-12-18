@@ -218,9 +218,14 @@ serveAddOns({
 })
 H.loadAddOn()
 local built = 0
+local pageWidth, pageHeight
 OmnyForever.RegisterModule({
   key = "BetaCarrot", name = "BetaCarrot", accent = { 1, 0.541, 0.165 },
-  tab = function(page) built = built + 1; page.marker = true end,
+  tab = function(page)
+    built = built + 1
+    page.marker = true
+    page.OmnyResize = function(w, h) pageWidth, pageHeight = w, h end
+  end,
   tooltip = function(t) t:AddLine("Active Situations: Open World") end,
 })
 login()
@@ -280,6 +285,17 @@ tabs[2].scripts.OnClick(tabs[2])
 tabs[1].scripts.OnClick(tabs[1])
 tabs[2].scripts.OnClick(tabs[2])
 check(built == 1, "a Module Tab is built once, the first time it is shown")
+check(pageWidth == 838 and pageHeight == 489, "initial module layout uses the minimum dimensions")
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1180, 715)
+  check(pageWidth == 1002 and pageHeight == 644, "module dimensions exclude the sidebar and chrome")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 940, 715)
+  check(pageWidth == 938 and pageHeight == 644, "compact mode releases the sidebar width")
+  grip.scripts.OnMouseUp(grip)
+  check(pageWidth == 838 and pageHeight == 489 and built == 1, "resizing reuses the module page")
+end
 OmnyForever.ToggleHub()
 OmnyForever.ToggleHub()
 check(tabs[2].bar.shown and not tabs[1].bar.shown, "the Minimap Button reopens the Hub on the tab it last showed")

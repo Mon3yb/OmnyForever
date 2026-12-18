@@ -75,8 +75,10 @@ local modules = {}
 --   name     display name
 --   accent   { r, g, b } in 0..1
 --   tab      optional builder of its Module Tab: tab(page), page is an empty
---            frame filling the Hub below the tab row; called once, the first
+--            frame filling the Hub below the context row; called once, the first
 --            time the tab is shown. Without one the Module has no Module Tab.
+--            Set page.OmnyResize = function(width, height) ... end for
+--            layout updates. The dimensions are in unscaled page units.
 --   tooltip  optional: tooltip(GameTooltip) adds the Module's lines to the
 --            Minimap Button tooltip, below a heading with its name.
 function Core.RegisterModule(def)

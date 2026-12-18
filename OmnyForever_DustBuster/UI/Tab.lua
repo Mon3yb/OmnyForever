@@ -97,7 +97,7 @@ local function refreshRates()
   local settings = ns.App.Settings()
   local buckets = ns.Rates.Buckets(ns.App.RateIndex())
   for i, row in ipairs(rows) do
-    local b = buckets[i]
+    local b = i <= ROWS and buckets[i] or nil
     row.item:SetText(b and ns.Table.BucketName(b.key) or "")
     local warning = ""
     if b and #b.surprising > 0 then
@@ -207,6 +207,23 @@ local function buildEnchanters()
   enchantersMore:SetPoint("TOPLEFT", page, "TOPRIGHT", -PAD - RIGHT_W, -PAD - 44 - ENCHANTER_ROWS * 20)
 end
 
+local function createGainRow(i, width)
+  local y = -LIST_TOP - (i - 1) * ROW_H
+  local item = Style.Text(page, "GameFontHighlight")
+  item:SetPoint("TOPLEFT", PAD + 4, y)
+  item:SetWidth(200)
+  item:SetWordWrap(false)
+  item:SetJustifyH("LEFT")
+  local mats = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  mats:SetPoint("TOPLEFT", PAD + 210, y - 1)
+  mats:SetWidth(width - 300)
+  mats:SetWordWrap(false)
+  mats:SetJustifyH("LEFT")
+  local gain = Style.Text(page, "GameFontHighlight")
+  gain:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + width, y)
+  rows[i] = { item = item, mats = mats, gain = gain }
+end
+
 local function buildGain(width)
   for i, card in ipairs({ { "session", "Session" }, { "today", "Today" }, { "total", "Total" } }) do
     local f = CreateFrame("Frame", nil, page)
@@ -221,7 +238,7 @@ local function buildGain(width)
     value:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
     local count = Style.Text(f, "GameFontDisableSmall", C.dim)
     count:SetPoint("TOPLEFT", value, "BOTTOMLEFT", 0, -2)
-    cards[card[1]] = { value = value, count = count }
+    cards[card[1]] = { frame = f, index = i, value = value, count = count }
   end
   newestButton = Style.ViewButton(page, "Newest Disenchants", 132, 22)
   newestButton:SetPoint("TOPLEFT", PAD, -LIST_TOP + 28)
@@ -234,18 +251,7 @@ local function buildGain(width)
   listHint:SetWidth(width - 234)
   listHint:SetJustifyH("LEFT")
   for i = 1, ROWS do
-    local y = -LIST_TOP - (i - 1) * ROW_H
-    local item = Style.Text(page, "GameFontHighlight")
-    item:SetPoint("TOPLEFT", PAD + 4, y)
-    item:SetWidth(200)
-    item:SetJustifyH("LEFT")
-    local mats = Style.Text(page, "GameFontHighlightSmall", C.dim)
-    mats:SetPoint("TOPLEFT", PAD + 210, y - 1)
-    mats:SetWidth(width - 300)
-    mats:SetJustifyH("LEFT")
-    local gain = Style.Text(page, "GameFontHighlight")
-    gain:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + width, y)
-    rows[i] = { item = item, mats = mats, gain = gain }
+    createGainRow(i, width)
   end
   listEmpty = Style.Text(page, "GameFontDisable", C.dim)
   listEmpty:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP)
@@ -269,5 +275,29 @@ function Tab.Build(parent)
   buildGain(width)
   buildEnchanters()
   buildSettings()
+  page.OmnyResize = function(w, h)
+    width = w - 3 * PAD - RIGHT_W
+    status:SetWidth(width)
+    listHint:SetWidth(width - 234)
+    local cardWidth = math.floor((width - 2 * CARD_GAP) / 3)
+    for _, card in pairs(cards) do
+      card.frame:SetSize(cardWidth, CARD_H)
+      card.frame:ClearAllPoints()
+      card.frame:SetPoint("TOPLEFT", PAD + (card.index - 1) * (cardWidth + CARD_GAP), -PAD - 52)
+    end
+    local fit = math.floor((h - LIST_TOP - 46) / ROW_H)
+    for i = #rows + 1, fit do createGainRow(i, width) end
+    for i, row in ipairs(rows) do
+      row.mats:SetWidth(width - 300)
+      row.gain:ClearAllPoints()
+      row.gain:SetPoint("TOPRIGHT", page, "TOPLEFT", PAD + width, -LIST_TOP - (i - 1) * ROW_H)
+    end
+    if ROWS ~= fit then
+      ROWS = fit
+      listMore:ClearAllPoints()
+      listMore:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP - ROWS * ROW_H)
+      Tab.Refresh()
+    end
+  end
   Tab.Refresh()
 end

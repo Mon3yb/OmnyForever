@@ -200,6 +200,7 @@ local function loadAddOn(dir, addonName)
 end
 loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
 local ns = loadAddOn("", "OmnyForever_UwUnravelator")
+fireEvent("PLAYER_LOGIN")
 
 local function runTimers()
   local pending = timers; timers = {}
@@ -478,6 +479,19 @@ for _, w in ipairs(widgets) do
 end
 check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and wideRow,
   "the 1016x560 Hub: the Craft Choices rows fill the page right of the info column (838 - 262 - 2 * 16 = 544 wide)")
+
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1216, 760)
+  local function shrink()
+    OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1016, 560)
+    grip.scripts.OnMouseUp(grip)
+  end
+  check(wideRow.sizeW == 744, "Craft Choices grow into the wider page")
+  shrink()
+  check(wideRow.sizeW == 544, "Craft Choices return to their original width")
+end
 
 -- The Craft toggle in the Breakdown Panel shows in the open tab at once.
 buttonWith(ah, "Craft"):Click()

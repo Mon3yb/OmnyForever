@@ -6,8 +6,8 @@
 --   | Overview | | Module  state text           [Move…] [Action] |  context row 30
 --   | LOOT     +-------------------------------------------------+
 --   |  ◆ Insta |                                                 |
---   | ECONOMY  |          the page: OmnyForever.PAGE_W x PAGE_H  |
---   |  ...     |          (838 x 489, as before)                 |
+--   | ECONOMY  |          the page fills the remaining space     |
+--   |  ...     |          (838 x 489 minimum)                    |
 --   +----------+-------------------------------------------------+
 --     sidebar 176
 --
@@ -37,8 +37,8 @@ ns.Hub = Hub
 local NAV_W, TITLE_H, CONTEXT_H, HEIGHT = T.NAV_W, T.TITLE_H, T.CONTEXT_H, T.HEIGHT
 local NAV_ITEM_H, NAV_HEAD_H, NAV_TOP = 26, 24, 10
 
--- The page a Module Tab gets (838 x 489), unchanged by the sidebar: the Hub
--- minus its border, title bar and context row. Module Tabs lay out from it.
+-- Minimum page size. A module can register page.OmnyResize(width, height)
+-- in its builder to reflow its existing controls at larger dimensions.
 Core.PAGE_W, Core.PAGE_H = T.PAGE_W, T.PAGE_H
 local OVERVIEW = "Overview"
 local OVERVIEW_TEXT = "Your Omny Forever Modules, the Hub's size and your layout."
@@ -93,13 +93,12 @@ local function tabOf(key)
 end
 
 -- The anchors (OmnyForever.GetAnchors, the layout editor) of a Module, by
--- its display name (or key); the Overview has the Core's own ("Core").
+-- its display name (or key). Overview has no movable module windows.
 local function anchorsOf(tab)
-  if type(Core.GetAnchors) ~= "function" then return {} end
+  if not tab.def then return {} end
   local ok, all = pcall(Core.GetAnchors)
   if not ok or type(all) ~= "table" then return {} end
   local a1, a2 = tab.label, tab.key
-  if not tab.def then a1, a2 = "Core", "Core" end
   local list = {}
   for _, a in ipairs(all) do
     if type(a) == "table" and a.id ~= nil and (a.module == a1 or a.module == a2) then list[#list + 1] = a end
@@ -158,6 +157,11 @@ local function refreshContext()
     context.move.label:SetText("Move…")
   end
   context.move:SetWidth(math.max(72, (context.move.label:GetStringWidth() or 0) + 24))
+  context.state:ClearAllPoints()
+  context.state:SetPoint("LEFT", context.name, "RIGHT", 10, 0)
+  if context.move:IsShown() then right = context.move end
+  if right == context then context.state:SetPoint("RIGHT", -8, 0)
+  else context.state:SetPoint("RIGHT", right, "LEFT", -10, 0) end
 end
 
 -- Called by a Module when its state or primary action changed.
@@ -175,6 +179,15 @@ local function paintButton(b, active)
   b.label:SetTextColor(color[1], color[2], color[3])
 end
 
+local function resizePage(tab)
+  if not tab or not tab.built or tab.key == OVERVIEW then return end
+  local w = math.max(T.PAGE_W, math.floor(layout.width) - 2 - (layout.compact and 0 or NAV_W))
+  local h = math.max(T.PAGE_H, math.floor(Hub.PageHeight()))
+  if w == tab.width and h == tab.height then return end
+  tab.width, tab.height = w, h
+  if type(tab.page.OmnyResize) == "function" then tab.page.OmnyResize(w, h) end
+end
+
 local function selectTab(key)
   selected = tabOf(key) and key or OVERVIEW
   if menu then menu:Close() end
@@ -185,6 +198,7 @@ local function selectTab(key)
       tab.build(tab.page)
     end
     tab.page:SetShown(active)
+    if active then resizePage(tab) end
     paintButton(tab.button, active)
   end
   local tab = tabOf(selected)
@@ -334,8 +348,6 @@ local function createContext()
 
   context.name = Style.Text(context, "GameFontNormal", C.accent)
   context.state = Style.Text(context, "GameFontHighlightSmall", C.dim)
-  context.state:SetPoint("LEFT", context.name, "RIGHT", 10, 0)
-  context.state:SetPoint("RIGHT", -230, 0)
   context.state:SetJustifyH("LEFT")
   if context.state.SetWordWrap then context.state:SetWordWrap(false) end
 
@@ -377,7 +389,7 @@ local function arrange()
   body:SetPoint("BOTTOMRIGHT", -1, 1)
   placeNav()
   if menu then menu:Close() end
-  if selected == OVERVIEW then ns.Overview.Refresh() end
+  if selected == OVERVIEW then ns.Overview.Refresh() else resizePage(tabOf(selected)) end
 end
 
 local function applyLayout()
@@ -434,18 +446,18 @@ local function createGrip()
     local oldFit = ns.Overview.VisibleRows()
     local reflow = compact ~= layout.compact
     layout.width, layout.height, layout.compact = w, h, compact
-    if reflow or oldFit ~= ns.Overview.VisibleRows() then arrange() else placeNav() end
+    if reflow or oldFit ~= ns.Overview.VisibleRows() then
+      arrange()
+    else
+      placeNav()
+      resizePage(tabOf(selected))
+    end
   end)
 end
 
 local function addTab(tab)
   tab.page = CreateFrame("Frame", nil, body)
-  if tab.key == OVERVIEW then
-    tab.page:SetAllPoints()
-  else
-    tab.page:SetSize(T.PAGE_W, T.PAGE_H)
-    tab.page:SetPoint("TOP", body, "TOP")
-  end
+  tab.page:SetAllPoints()
   tab.page:Hide()
   tabs[#tabs + 1] = tab
 end
@@ -513,6 +525,7 @@ function Core.OpenHub(key)
   window:Show()
   if key == nil then key = selected end
   selectTab(key)
+  return tabOf(selected).page
 end
 
 -- Shows the Hub on the page it last showed, or hides it.

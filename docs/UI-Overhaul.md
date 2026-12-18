@@ -10,7 +10,9 @@
 
 ## Aufbau und gemeinsamer Stil
 
-Standardgröße 1.016 × 560 UI-Einheiten. Die Ecke unten rechts lässt sich ziehen, ein Rechtsklick setzt die Größe zurück. Der Hub speichert Breite und Höhe. Overview nutzt den zusätzlichen Platz für mehr Zeilen. Bestehende Modulseiten bleiben 838 × 489 groß. Unter 1.016 Einheiten Breite klappt die Navigation zum Menü ein. Nur wenn 840 × 560 nicht auf den Bildschirm passen, verkleinert sich die Darstellung automatisch.
+Standardgröße 1.016 × 560 UI-Einheiten. Die Ecke unten rechts lässt sich ziehen, ein Rechtsklick setzt die Größe zurück. Der Hub speichert Breite und Höhe. Jede Modulseite erhält mindestens 838 × 489 Einheiten. Bei mehr Platz wachsen Spalten und Listen. Unter 1.016 Einheiten Breite klappt die Navigation zum Menü ein. Nur wenn 840 × 560 nicht auf den Bildschirm passen, verkleinert sich die Darstellung automatisch.
+
+Die Auswahl einer Seite bleibt beim Ziehen erhalten. Der Hub meldet die verfügbare Fläche über `page.OmnyResize(width, height)` nach dem Aufbau, beim Ziehen und beim erneuten Anzeigen einer inzwischen anders großen Seite. Modulcode verwendet vorhandene Zeilen erneut und blendet überschüssige Zeilen beim Verkleinern aus. Das Ändern der Fenstergröße darf keine Vorschau, Spielaktion oder Änderung der gespeicherten Modulauswahl auslösen.
 
 Core.Style bleibt die Quelle für alle Basiselemente. Das vorhandene Winter-Thema, Logo und die Modulfarben bleiben erhalten. Der Prototyp verwendet ein Platzhalterlogo. Eisblau kennzeichnet die primäre Aktion. Modulfarben markieren Auswahl, Symbol und schmale Kante. Lesetext bleibt hell, Gegenstandsqualität und Münzfarben behalten ihre Bedeutung. Status immer zusätzlich als Text darstellen.
 

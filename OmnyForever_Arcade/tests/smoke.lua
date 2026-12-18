@@ -297,6 +297,26 @@ check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centr
   and table.concat(wheels, " ") == "387x308 387x270" and lastSwitchY and lastSwitchY >= -(489 - 30),
   "the 1016x560 Hub: the tab fills the page, two columns spread over it, the Group list 14 rows tall")
 
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1216, 760)
+  local function shrink()
+    OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1016, 560)
+    grip.scripts.OnMouseUp(grip)
+  end
+  local function countRows(width)
+    local n = 0
+    for _, widget in ipairs(widgets) do
+      if widget.sizeW == width and widget.sizeH == 22 and widget.status and widget.button then n = n + 1 end
+    end
+    return n
+  end
+  check(countRows(487) == 23, "both columns grow and nine extra group members fit")
+  shrink()
+  check(countRows(387) == 23, "reuses the expanded pool when the Hub shrinks")
+end
+
 -- Practice vs Bot ------------------------------------------------------------------------
 
 oa("practice")

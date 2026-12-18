@@ -52,6 +52,7 @@ function Widget:CreateTexture() return newWidget("Texture", self) end
 function Widget:CreateFontString() return newWidget("FontString", self) end
 function Widget:GetParent() return self.parent end
 function Widget:GetID() return self.id or 0 end
+function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
 function Widget:GetFrameLevel() return 1 end
 _G.UIParent = newWidget("Frame")
 _G.Minimap = newWidget("Frame")
@@ -525,6 +526,24 @@ for _, w in ipairs(widgets) do if w.kind == "FontString" and w.text then texts[#
 check(has(texts, "3x Vision Dust, Lesser Nether Essence") and has(texts, "+31s 86c") and has(texts, ITEMS[9881][2]),
   "the tab lists the newest Disenchants with their Materials and Gain")
 check(has(texts, "2 disenchants"), "the tab's Gain cards")
+
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1216, 760)
+  local function shrink()
+    OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1016, 560)
+    grip.scripts.OnMouseUp(grip)
+  end
+  local function hasCards(width)
+    for _, widget in ipairs(widgets) do
+      if widget.sizeW == width and widget.sizeH == 58 then return true end
+    end
+  end
+  check(hasCards(236), "the three gain cards share the extra width")
+  shrink()
+  check(hasCards(170), "gain cards shrink to the initial width")
+end
 
 -- Own Rates (ticket 05), through the tab's own controls.
 local function button(label)

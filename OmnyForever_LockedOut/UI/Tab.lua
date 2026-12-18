@@ -132,6 +132,22 @@ end
 
 -- Other characters ----------------------------------------------------------------------
 
+local function createOtherRow(i)
+  local row = CreateFrame("Frame", nil, page)
+  row:SetSize(LIST_W, OTHER_ROW_H)
+  row:SetPoint("TOPLEFT", PAD, -OTHERS_TOP - (i - 1) * OTHER_ROW_H)
+  row.name = Style.Text(row, "GameFontHighlightSmall")
+  row.name:SetPoint("LEFT", 8, 0)
+  row.name:SetWidth(COUNT_X - 16)
+  row.name:SetJustifyH("LEFT")
+  row.name:SetWordWrap(false)
+  row.count = Style.Text(row, "GameFontHighlightSmall", C.accent)
+  row.count:SetPoint("LEFT", COUNT_X, 0)
+  row.next = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.next:SetPoint("LEFT", NEXT_X, 0)
+  otherRows[i] = row
+end
+
 local function createOthers()
   local heading = Style.Text(page, "GameFontDisableSmall", C.accent)
   heading:SetPoint("TOPLEFT", PAD + 4, -OTHERS_TOP + 20)
@@ -141,19 +157,7 @@ local function createOthers()
   rule:SetPoint("TOPRIGHT", -PAD, -OTHERS_TOP + 4)
   rule:SetHeight(1)
   for i = 1, OTHER_ROWS do
-    local row = CreateFrame("Frame", nil, page)
-    row:SetSize(LIST_W, OTHER_ROW_H)
-    row:SetPoint("TOPLEFT", PAD, -OTHERS_TOP - (i - 1) * OTHER_ROW_H)
-    row.name = Style.Text(row, "GameFontHighlightSmall")
-    row.name:SetPoint("LEFT", 8, 0)
-    row.name:SetWidth(COUNT_X - 16)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-    row.count = Style.Text(row, "GameFontHighlightSmall", C.accent)
-    row.count:SetPoint("LEFT", COUNT_X, 0)
-    row.next = Style.Text(row, "GameFontHighlightSmall", C.dim)
-    row.next:SetPoint("LEFT", NEXT_X, 0)
-    otherRows[i] = row
+    createOtherRow(i)
   end
   othersEmpty = Style.Text(page, "GameFontHighlightSmall", C.dim)
   othersEmpty:SetPoint("TOPLEFT", PAD + 4, -OTHERS_TOP - 4)
@@ -165,7 +169,7 @@ end
 local function showOthers(view)
   local others = view and view.others or {}
   for i, row in ipairs(otherRows) do
-    local other = others[i]
+    local other = i <= OTHER_ROWS and others[i] or nil
     row:SetShown(other ~= nil)
     if other then
       row.name:SetText(other.character)
@@ -202,6 +206,32 @@ function Tab.Build(p)
   createTop()
   createList()
   createOthers()
+  page.OmnyResize = function(w, h)
+    LIST_W = w - 2 * PAD
+    emptyText:SetWidth(LIST_W - 8)
+    local extra = math.floor((w - PAGE_W) / 2)
+    for _, row in ipairs(rows) do
+      row:SetSize(LIST_W, ROW_H)
+      row.name:SetWidth(ENTERED_X + extra - 16)
+      row.entered:ClearAllPoints()
+      row.entered:SetPoint("LEFT", ENTERED_X + extra, 0)
+      row.free:ClearAllPoints()
+      row.free:SetPoint("LEFT", FREE_X + extra, 0)
+    end
+    OTHER_ROWS = 6 + math.floor((h - OmnyForever.PAGE_H) / OTHER_ROW_H)
+    for i = #otherRows + 1, OTHER_ROWS do createOtherRow(i) end
+    for _, row in ipairs(otherRows) do
+      row:SetSize(LIST_W, OTHER_ROW_H)
+      row.name:SetWidth(COUNT_X + extra - 16)
+      row.count:ClearAllPoints()
+      row.count:SetPoint("LEFT", COUNT_X + extra, 0)
+      row.next:ClearAllPoints()
+      row.next:SetPoint("LEFT", NEXT_X + extra, 0)
+    end
+    othersMore:ClearAllPoints()
+    othersMore:SetPoint("TOPLEFT", PAD + 8, -OTHERS_TOP - OTHER_ROWS * OTHER_ROW_H - 2)
+    Tab.Refresh()
+  end
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
   -- The countdowns: runs only while the page is shown.
   local waited = 0

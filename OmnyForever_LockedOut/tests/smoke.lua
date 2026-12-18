@@ -399,6 +399,26 @@ check(chatHas("at 4/5, a new instance entered next "), "/lo debug says when the 
 SlashCmdList.LOCKEDOUT("")
 check(OmnyForeverHub and OmnyForeverHub:IsShown() and visibleText("Instances 1/5, next free in 60:00"),
   "/lo opens the Hub on the LockedOut tab, which shows the count")
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1216, 760)
+  local function shrink()
+    OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1016, 560)
+    grip.scripts.OnMouseUp(grip)
+  end
+  local function rowsAt(width)
+    local n = 0
+    for _, widget in ipairs(widgets) do
+      if widget.sizeW == width and widget.sizeH == 20 and widget.count and widget.next then n = n + 1 end
+    end
+    return n
+  end
+  check(rowsAt(1006) == 16, "more character rows fit after expanding")
+  shrink()
+  check(rowsAt(806) == 16, "other character rows shrink back to the original width")
+end
+
 check(SLASH_LOCKEDOUT1 == "/lo", "the slash command is /lo")
 chat = {}
 SlashCmdList.LOCKEDOUT("what")

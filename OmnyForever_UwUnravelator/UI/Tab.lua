@@ -175,6 +175,18 @@ local function createList()
 
   scrollHint = Style.Text(list, "GameFontDisableSmall", C.faint)
   scrollHint:SetPoint("BOTTOMLEFT", PAD + 4, 10)
+  page.OmnyResize = function(w, h)
+    LIST_W = w - INFO_W
+    hint:SetWidth(LIST_W - 2 * PAD - 8)
+    emptyText:SetWidth(LIST_W - 2 * PAD - 8)
+    local fit = math.floor((h - LIST_TOP - 30) / ROW_H)
+    for i = #rows + 1, fit do createRow(list, i) end
+    for _, row in ipairs(rows) do row:SetSize(LIST_W - 2 * PAD, ROW_H) end
+    if fit ~= ROWS then
+      ROWS = fit
+      Tab.Refresh()
+    end
+  end
 end
 
 -- Item name and quality as the Craft Choices list needs them (nil while the
@@ -210,7 +222,7 @@ function Tab.Refresh(isScheduled)
   end
 
   for i, row in ipairs(rows) do
-    local entry = entries[offset + i]
+    local entry = i <= ROWS and entries[offset + i] or nil
     row:SetShown(entry ~= nil)
     if entry then
       row.itemID = entry.itemID
