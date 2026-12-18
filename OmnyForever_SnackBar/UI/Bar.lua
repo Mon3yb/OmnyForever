@@ -72,8 +72,13 @@ local function tooltip(button)
   local ok = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, item.itemID)
   if not ok then GameTooltip:AddLine(item.name or ("item " .. item.itemID), 1, 1, 1) end
   GameTooltip:AddLine(ns.App.Line(item.itemID), C.accent[1], C.accent[2], C.accent[3])
-  local overlap = ns.Overlap.Text(ns.App.Overlap(item.itemID))
-  if overlap and ns.App.Settings().showOverlap ~= false then GameTooltip:AddLine(overlap, C.ask[1], C.ask[2], C.ask[3], true) end
+  local weapon = ns.App.WeaponLines(item.itemID)
+  if weapon then
+    for _, line in ipairs(weapon) do GameTooltip:AddLine(line, 1, 1, 1) end
+  else
+    local overlap = ns.Overlap.Text(ns.App.Overlap(item.itemID))
+    if overlap and ns.App.Settings().showOverlap ~= false then GameTooltip:AddLine(overlap, C.ask[1], C.ask[2], C.ask[3], true) end
+  end
   GameTooltip:Show()
 end
 
@@ -113,19 +118,47 @@ local function newButton(i)
   b.timer = t
   b:SetScript("OnEnter", tooltip)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- A weapon Snack whose button applies nothing itself (every weapon has an
+  -- enchant, or none takes it): the Replace popup or a word why (Main.lua).
+  -- Once per click (clicks register on press and release).
+  -- A click that goes straight on a weapon with an enchant ("Ask before
+  -- replacing" off) has chosen to replace it: armed before the use.
+  b:SetScript("PreClick", function(self)
+    local plan = self.plan
+    if plan and plan.kind == "apply" and self.itemID then
+      local state = ns.App.Weapon(self.itemID)
+      if state and state.enchants[plan.slot] then ns.App.ReplaceConfirmed(self.itemID, plan.slot) end
+    end
+  end)
+  b:SetScript("PostClick", function(self)
+    local plan = self.plan
+    if not plan or plan.kind == "apply" or not self.itemID then return end
+    local now = ns.Game.Now()
+    if self.clickedAt and now - self.clickedAt < 0.3 and now >= self.clickedAt then return end
+    self.clickedAt = now
+    ns.App.WeaponClick(self.itemID, plan)
+  end)
   buttons[i] = b
   return b
 end
 
--- The secure part of a button: what a click uses.
+-- The secure part of a button: what a click uses. A weapon Snack goes on
+-- the weapon its plan names (target-slot: main hand first, the off hand once
+-- the main hand has an enchant); when it would replace an enchant (and asks
+-- first) or no weapon takes it, the button uses nothing and PostClick opens
+-- the Replace popup instead. Not in combat (Bar.Rebuild, Bar.Update).
 local function setAction(b, itemID, clickToUse)
   b.itemID = itemID
-  if clickToUse and itemID then
+  local plan = clickToUse and itemID and ns.App.WeaponPlan(itemID) or nil
+  b.plan, b.planKey = plan, plan and ns.Weapons.PlanKey(plan) or nil
+  if clickToUse and itemID and (not plan or plan.kind == "apply") then
     b:SetAttribute("type", "item")
     b:SetAttribute("item", "item:" .. itemID)
+    b:SetAttribute("target-slot", plan and plan.slot or nil)
   else
     b:SetAttribute("type", nil)
     b:SetAttribute("item", nil)
+    b:SetAttribute("target-slot", nil)
   end
 end
 
@@ -357,9 +390,17 @@ function Bar.Update()
   local byID = {}
   for _, cell in ipairs(all) do byID[cell.itemID] = cell end
   local stacked, vertical = applied.layout == "stacked", applied.orientation == "vertical"
+  local combat = ns.Game.InCombat()
   for i, itemID in ipairs(shownCells) do
     local b, cell = buttons[i], byID[itemID] or ns.App.Cell(itemID)
-    if b and cell then draw(b, cell, stacked, vertical) end
+    if b and cell then
+      draw(b, cell, stacked, vertical)
+      -- A weapon Snack's target changes as enchants come and go: out of combat only.
+      if cell.weapon and not combat and settings.clickToUse then
+        local plan = ns.App.WeaponPlan(itemID)
+        if plan and ns.Weapons.PlanKey(plan) ~= b.planKey then setAction(b, itemID, true) end
+      end
+    end
   end
 end
 
