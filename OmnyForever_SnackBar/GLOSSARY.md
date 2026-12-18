@@ -13,7 +13,7 @@ _Avoid_: Consumable (for a picked one), tracked item, reagent
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
 **Setup**:
-A named set of **Snacks** with its own **Layout** and direction, per character, at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
+A named set of **Snacks**, per character (the **Layout** and direction are the same for every Setup), at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
 _Avoid_: Profile, loadout, preset, page
 
 **Default Setup**:

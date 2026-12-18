@@ -46,9 +46,9 @@ function App.Evaluate()
   end
 end
 
--- Setup i's settings (nil: the Setup on the Bar).
-function App.Settings(i)
-  if App.store then return App.store:SettingsFor(Game.Character(), i or App.active) end
+-- The settings (the same for every Setup).
+function App.Settings()
+  if App.store then return App.store:Settings() end
   local s = {}
   for k, v in pairs(Snacks.DEFAULTS) do s[k] = v end
   return s
@@ -64,13 +64,9 @@ local function changed()
 end
 App.Changed = changed
 
--- A setting; the Layout and direction belong to Setup i (nil: the Setup on the Bar).
-function App.SetSetting(key, value, i)
-  if not App.store then return end
-  local ok
-  if Snacks.SETUP_KEYS[key] then ok = App.store:SetSetupSetting(Game.Character(), i or App.active, key, value)
-  else ok = App.store:Set(key, value) end
-  if ok then changed() end
+-- A setting (the same for every Setup).
+function App.SetSetting(key, value)
+  if App.store and App.store:Set(key, value) then changed() end
 end
 
 function App.StepSetting(key, dir)

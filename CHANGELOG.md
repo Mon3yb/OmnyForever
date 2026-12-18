@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **SnackBar 0.1.5**: the Layout (One Bar / Stacked) and direction are one setting for every Setup, like the rest of the Bar's settings. Before, each Setup had its own and the tab changed the Setup it showed, which was easy to mistake for the one on the Bar. A Layout an older build saved per Setup is dropped; the account's applies. The Setup's name in the tab is a dropdown (instead of the < > arrows): a click opens a menu of your Setups (the one on the Bar marked), a double click renames it; Enter or a click elsewhere keeps the new name, Escape the old one.
+
 ## v0.9.0-beta8
 
 BetaCarrot gets a Baseline: what you wear when no Situation decides a slot, kept for good and shown in its tab, and a loading screen no longer makes it lose your trinket (Scholomance -> Stratholme). SnackBar knows Forever's food out of the box and keeps counting where the game hides your buffs. Little tested in game: please report what looks wrong.
