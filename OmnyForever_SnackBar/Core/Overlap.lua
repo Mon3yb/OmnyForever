@@ -1,7 +1,9 @@
 -- SnackBar: Snacks whose Buff does not stack with a class Buff (pure).
--- A Scroll of Stamina does nothing while Power Word: Fortitude is on you, so
--- the Bar shows it as Covered; with no such Buff on you but a class that casts
--- it in the group (or you), it shows who to ask.
+-- A Scroll of Stamina or an Intellect elixir does nothing while the class Buff
+-- of its stat is on you, so the Bar shows it as Covered; with no such Buff on
+-- you but a class that casts it in the group (or you), it shows who to ask.
+-- Rules: Wowhead "How Consumables Stack in WoW: Forever" (Dec 2026); elixirs
+-- of two stats from Forever's client data.
 local _, ns = ...
 
 local Overlap = {}
@@ -10,28 +12,54 @@ ns.Overlap = Overlap
 -- Each Kind: the Snacks (item IDs, all ranks), the class Buffs that replace
 -- them (one spell ID per Buff: every rank has the same name, so an Aura is
 -- matched by name or spell ID) and the classes that cast them.
--- Classic rule: a scroll does not stack with the class Buff of the same stat
--- (elixirs do stack with it).
+-- On Forever an elixir does not stack with the class Buff of its stat either
+-- (unlike Classic). Elixirs of two stats are in PARTS.
 Overlap.KINDS = {
   {
     key = "stamina", label = "Stamina",
-    snacks = { 1180, 1711, 4422, 10307 }, -- Scroll of Stamina I-IV
+    snacks = { 1180, 1711, 4422, 10307 }, -- Scroll of Stamina I-IV (no single-Stamina elixir on Forever)
     buffs = { 1243, 21562 }, -- Power Word: Fortitude, Prayer of Fortitude
     classes = { PRIEST = "Power Word: Fortitude" },
   },
   {
     key = "intellect", label = "Intellect",
-    snacks = { 955, 2290, 4419, 10308 }, -- Scroll of Intellect I-IV
+    snacks = {
+      955, 2290, 4419, 10308, -- Scroll of Intellect I-IV
+      3383, -- Elixir of Wisdom
+      250353, -- Elixir of Lesser Intellect
+      250354, -- Elixir of Intellect
+      9179, -- Elixir of Greater Intellect
+      289082, -- Elixir of Endless Intellect
+    },
     buffs = { 1459, 23028 }, -- Arcane Intellect, Arcane Brilliance
     classes = { MAGE = "Arcane Intellect" },
   },
   {
     key = "spirit", label = "Spirit",
-    snacks = { 1181, 1712, 4424, 10306 }, -- Scroll of Spirit I-IV
+    snacks = {
+      1181, 1712, 4424, 10306, -- Scroll of Spirit I-IV
+      250344, -- Elixir of Minor Spirit
+      250345, -- Elixir of Lesser Spirit
+      250346, -- Elixir of Spirit
+      250347, -- Elixir of Greater Spirit
+    },
     buffs = { 14752, 27681 }, -- Divine Spirit, Prayer of Spirit
     -- Divine Spirit is a Discipline talent: not every Priest has it.
     classes = { PRIEST = "Divine Spirit (if they have the talent)" },
   },
+}
+
+-- Elixirs of two stats (or a stat and crit): a class Buff replaces only the
+-- part of its stat. Covered when every part is replaced and nothing else is
+-- left; else the tooltip names the part lost ("partial"), the Bar marks nothing.
+-- kinds = the KINDS keys of its parts, keeps = what it still gives.
+Overlap.PARTS = {
+  [13447] = { kinds = { "intellect", "spirit" } }, -- Elixir of the Sages (Int + Spi)
+  [250328] = { kinds = { "intellect" }, keeps = "Agility" }, -- Elixir of Cunning (Agi + Int)
+  [250337] = { kinds = { "intellect" }, keeps = "2% crit" }, -- Elixir of the Owl (Int + crit)
+  [250338] = { kinds = { "spirit" }, keeps = "2% crit" }, -- Elixir of Sages (Spi + crit)
+  [250348] = { kinds = { "spirit" }, keeps = "2% crit" }, -- Elixir of the Whale (Spi + crit)
+  [13453] = { kinds = { "stamina" }, keeps = "Strength" }, -- Elixir of Brute Force (Str + Sta)
 }
 
 -- Snacks that don't stack with each other (Icy Veins' Forever consumables
@@ -60,12 +88,21 @@ Overlap.GROUPS = {
     12820, -- Winterfall Firewater
     246948, -- Distilled Firewater
   } },
+  -- Only one Blasted Lands buff at a time on Forever.
+  { label = "Blasted Lands buff", items = {
+    8410, -- R.O.I.D.S.
+    8411, -- Lung Juice Cocktail
+    8412, -- Ground Scorpok Assay
+    8423, -- Cerebral Cortex Compound
+    8424, -- Gizzard Gum
+  } },
 }
 
 local CLASS_NAMES = { PRIEST = "Priest", MAGE = "Mage" }
 
-local byItem = {}
+local byItem, byKey = {}, {}
 for _, kind in ipairs(Overlap.KINDS) do
+  byKey[kind.key] = kind
   for _, id in ipairs(kind.snacks) do byItem[id] = kind end
 end
 
@@ -78,7 +115,10 @@ for _, group in ipairs(Overlap.GROUPS) do
 end
 
 -- Whether a Snack can be replaced by anything (a class Buff or another Snack).
-function Overlap.KindOf(itemID) return byItem[itemID] or (groupsOf[itemID] and groupsOf[itemID][1]) end
+function Overlap.KindOf(itemID)
+  local part = Overlap.PARTS[itemID]
+  return byItem[itemID] or (part and byKey[part.kinds[1]]) or (groupsOf[itemID] and groupsOf[itemID][1])
+end
 
 -- Every item of the GROUPS (whose use spells the caller looks up).
 function Overlap.GroupItems()
@@ -117,6 +157,21 @@ function Overlap.Check(itemID, auras, names, classes, itemSpells)
         end
       end
     end
+  end
+  local part = Overlap.PARTS[itemID]
+  if part then
+    -- Which of its parts a class Buff on you replaces.
+    local by, stats, missing = {}, {}, false
+    for _, key in ipairs(part.kinds) do
+      local found
+      for _, a in ipairs(auras or {}) do
+        if isBuff(byKey[key], a, names) then found = a.name or byKey[key].label break end
+      end
+      if found then by[#by + 1] = found; stats[#stats + 1] = byKey[key].label else missing = true end
+    end
+    if #by == 0 then return nil end
+    if not missing and not part.keeps then return { covered = true, byClass = true, by = table.concat(by, " and ") } end
+    return { partial = true, by = table.concat(by, " and "), stats = table.concat(stats, " and "), keeps = part.keeps }
   end
   local kind = byItem[itemID]
   if not kind then return nil end
@@ -167,6 +222,10 @@ function Overlap.Text(check)
       check.amount and (" +" .. check.amount) or "")
   end
   if check.covered then return check.by .. " is on you: this does not stack with it." end
+  if check.partial then
+    return check.by .. " is on you: this elixir's " .. check.stats .. " does not stack with it"
+      .. (check.keeps and (" (its " .. check.keeps .. " still counts)") or "") .. "."
+  end
   if check.self then return "You can cast " .. check.buff .. ": it replaces this." end
   return "A " .. check.ask .. " is in your group: ask for " .. check.buff .. "."
 end
