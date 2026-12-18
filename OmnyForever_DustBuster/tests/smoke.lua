@@ -157,6 +157,8 @@ local function login()
   widgets, postCalls = {}, {}
   _G.OmnyForever = nil
   loadAddOn("../OmnyForever/", "OmnyForever")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   loadAddOn("", "OmnyForever_DustBuster")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", true, false)
@@ -502,6 +504,8 @@ clockNow = clockNow + 3600
 widgets, postCalls = {}, {}
 _G.OmnyForever = nil
 loadAddOn("../OmnyForever/", "OmnyForever")
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 loadAddOn("", "OmnyForever_DustBuster")
 fireEvent("PLAYER_LOGIN")
 fireEvent("PLAYER_ENTERING_WORLD", true, false)

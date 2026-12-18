@@ -210,6 +210,8 @@ local function loadAddOn(dir, addonName)
 end
 local function login(isInitialLogin)
   loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   loadAddOn("", "OmnyForever_NeedyGreedy")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
@@ -297,24 +299,24 @@ check(has(out, "Encounter fields = duration, encounterID, encounterName, startTi
   "/ng debug names the fields the game sends for an encounter, a drop and a roll info")
 check(has(out, "Zone = Molten Core"), "/ng debug names the zone")
 check(has(out, "Drops = 3"), "/ng debug counts every Drop the loot history reports")
-check(has(out, "672:1:18563 " .. BINDINGS .. " - boss Garr, zone Molten Core - Winner Bonk (finished)")
+check(has(out, "672:1:18563 " .. OmnyForever.DebugPlain(BINDINGS) .. " - boss Garr, zone Molten Core - Winner Bonk (finished)")
   and has(out, "Need: Bonk/WARRIOR 87* | Greed: Ann/MAGE 99 | Pass: Cid/ROGUE"),
   "a finished Drop prints its key, item, boss, zone, Winner and Picks")
-check(has(out, "672:1:18563#2 " .. BINDINGS .. " - boss Garr, zone Molten Core - running")
+check(has(out, "672:1:18563#2 " .. OmnyForever.DebugPlain(BINDINGS) .. " - boss Garr, zone Molten Core - running")
   and has(out, "Need: Ann/MAGE 12 | Waiting: Dee/PRIEST"),
   "a second copy of the item under the same loot list entry (lootListKey) is its own running Drop")
-check(has(out, "663:2:19019 " .. THUNDERFURY .. " - boss Lucifron, zone Molten Core - All Passed (finished)")
+check(has(out, "663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. " - boss Lucifron, zone Molten Core - All Passed (finished)")
   and has(out, "Pass: Ann/MAGE | ?: ?/ROGUE ?"),
   "an All Passed Drop prints so; secret names, Picks and Rolls print as \"?\"")
 check(has(out, "Drops you may roll on = none"), "/ng debug before any roll says there is no Drop the player may roll on")
-check(has(out, "History = 2 Drops stored (last: 663:2:19019 " .. THUNDERFURY .. ", zone Molten Core, Omny-DieAldor)"),
+check(has(out, "History = 2 Drops stored (last: 663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. ", zone Molten Core, Omny-DieAldor)"),
   "/ng debug counts the stored Drops and names the last one")
 
 fireEvent("START_LOOT_ROLL", 41, 60000)
 fireEvent("LOOT_HISTORY_UPDATE_DROP", 672, 1)
 fireEvent("LOOT_HISTORY_UPDATE_DROP", SECRET, 1)
 out = ng("debug")
-check(has(out, "Drops you may roll on = 1") and has(out, "rollID 41: " .. THUNDERFURY .. ", 45 s left"),
+check(has(out, "Drops you may roll on = 1") and has(out, "rollID 41: " .. OmnyForever.DebugPlain(THUNDERFURY) .. ", 45 s left"),
   "a Drop the player may roll on shows with its item and the time left to pick")
 check(has(out, "LOOT_HISTORY_UPDATE_DROP = registered, seen 2x (last: ?, 1)")
   and has(out, "START_LOOT_ROLL = registered, seen 1x (last: 41, 60000)"),
