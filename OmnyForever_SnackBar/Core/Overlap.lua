@@ -49,17 +49,18 @@ Overlap.KINDS = {
   },
 }
 
--- Elixirs of two stats (or a stat and crit): a class Buff replaces only the
--- part of its stat. Covered when every part is replaced and nothing else is
--- left; else the tooltip names the part lost ("partial"), the Bar marks nothing.
--- kinds = the KINDS keys of its parts, keeps = what it still gives.
+-- Elixirs of two stats (or a stat and crit): each part is replaced on its
+-- own, by the class Buff of its stat (kind = a KINDS key) or by another Snack
+-- of its group (group = a GROUPS label, e.g. Mongoose's crit replaces the
+-- Owl's). Covered when every part is replaced; else the tooltip names the
+-- parts lost ("partial") and the Bar marks nothing. stat = the part's name.
 Overlap.PARTS = {
-  [13447] = { kinds = { "intellect", "spirit" } }, -- Elixir of the Sages (Int + Spi)
-  [250328] = { kinds = { "intellect" }, keeps = "Agility" }, -- Elixir of Cunning (Agi + Int)
-  [250337] = { kinds = { "intellect" }, keeps = "2% crit" }, -- Elixir of the Owl (Int + crit)
-  [250338] = { kinds = { "spirit" }, keeps = "2% crit" }, -- Elixir of Sages (Spi + crit)
-  [250348] = { kinds = { "spirit" }, keeps = "2% crit" }, -- Elixir of the Whale (Spi + crit)
-  [13453] = { kinds = { "stamina" }, keeps = "Strength" }, -- Elixir of Brute Force (Str + Sta)
+  [13447] = { { kind = "intellect" }, { kind = "spirit" } }, -- Elixir of the Sages (Int + Spi)
+  [250328] = { { kind = "intellect" }, { group = "Agility", stat = "Agility" } }, -- Elixir of Cunning (Agi + Int)
+  [250337] = { { kind = "intellect" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Owl
+  [250338] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of Sages (Spi + crit)
+  [250348] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Whale
+  [13453] = { { kind = "stamina" }, { group = "Strength", stat = "Strength" } }, -- Elixir of Brute Force (Str + Sta)
 }
 
 -- Snacks that don't stack with each other (Icy Veins' Forever consumables
@@ -106,8 +107,9 @@ for _, kind in ipairs(Overlap.KINDS) do
   for _, id in ipairs(kind.snacks) do byItem[id] = kind end
 end
 
-local groupsOf = {}
+local groupsOf, groupByLabel = {}, {}
 for _, group in ipairs(Overlap.GROUPS) do
+  groupByLabel[group.label] = group
   for _, id in ipairs(group.items) do
     groupsOf[id] = groupsOf[id] or {}
     table.insert(groupsOf[id], group)
@@ -117,7 +119,7 @@ end
 -- Whether a Snack can be replaced by anything (a class Buff or another Snack).
 function Overlap.KindOf(itemID)
   local part = Overlap.PARTS[itemID]
-  return byItem[itemID] or (part and byKey[part.kinds[1]]) or (groupsOf[itemID] and groupsOf[itemID][1])
+  return byItem[itemID] or (part and byKey[part[1].kind]) or (groupsOf[itemID] and groupsOf[itemID][1])
 end
 
 -- Every item of the GROUPS (whose use spells the caller looks up).
@@ -147,37 +149,55 @@ end
 -- above, classes = { [CLASS] = "player" | "group" } of you and your group.
 -- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
 -- Buff of another Snack of a group is on you when an Aura has its spell ID.
-function Overlap.Check(itemID, auras, names, classes, itemSpells)
-  for _, group in ipairs(groupsOf[itemID] or {}) do
-    for _, other in ipairs(group.items) do
-      local spell = other ~= itemID and itemSpells and itemSpells[other]
-      if spell then
-        for _, a in ipairs(auras or {}) do
-          if a.spellId == spell then return { covered = true, by = a.name or group.label } end
-        end
+-- The Aura of another Snack of group on you (not itemID's own), or nil.
+local function groupAura(group, itemID, auras, itemSpells)
+  for _, other in ipairs(group and group.items or {}) do
+    local spell = other ~= itemID and itemSpells and itemSpells[other]
+    if spell then
+      for _, a in ipairs(auras or {}) do
+        if a.spellId == spell then return a end
       end
     end
   end
-  local part = Overlap.PARTS[itemID]
-  if part then
-    -- Which of its parts a class Buff on you replaces.
-    local by, stats, missing = {}, {}, false
-    for _, key in ipairs(part.kinds) do
-      local found
-      for _, a in ipairs(auras or {}) do
-        if isBuff(byKey[key], a, names) then found = a.name or byKey[key].label break end
+end
+
+local function kindAura(kind, auras, names)
+  for _, a in ipairs(auras or {}) do
+    if isBuff(kind, a, names) then return a end
+  end
+end
+
+function Overlap.Check(itemID, auras, names, classes, itemSpells)
+  local parts = Overlap.PARTS[itemID]
+  if parts then
+    -- Which of its parts a class Buff or another Snack on you replaces.
+    local by, stats, keeps, byClass = {}, {}, {}, true
+    for _, part in ipairs(parts) do
+      local kind, group = part.kind and byKey[part.kind], part.group and groupByLabel[part.group]
+      local stat = part.stat or (kind and kind.label) or part.group
+      local a = kind and kindAura(kind, auras, names) or (group and groupAura(group, itemID, auras, itemSpells))
+      if a then
+        local name = a.name or (kind and kind.label) or part.group
+        if not by[name] then by[name] = true; by[#by + 1] = name end
+        stats[#stats + 1] = stat
+        if not kind then byClass = false end
+      else
+        keeps[#keeps + 1] = stat
       end
-      if found then by[#by + 1] = found; stats[#stats + 1] = byKey[key].label else missing = true end
     end
     if #by == 0 then return nil end
-    if not missing and not part.keeps then return { covered = true, byClass = true, by = table.concat(by, " and ") } end
-    return { partial = true, by = table.concat(by, " and "), stats = table.concat(stats, " and "), keeps = part.keeps }
+    if #keeps == 0 then return { covered = true, byClass = byClass, by = table.concat(by, " and ") } end
+    return { partial = true, by = table.concat(by, " and "), stats = table.concat(stats, " and "),
+      keeps = table.concat(keeps, " and ") }
+  end
+  for _, group in ipairs(groupsOf[itemID] or {}) do
+    local a = groupAura(group, itemID, auras, itemSpells)
+    if a then return { covered = true, by = a.name or group.label } end
   end
   local kind = byItem[itemID]
   if not kind then return nil end
-  for _, a in ipairs(auras or {}) do
-    if isBuff(kind, a, names) then return { covered = true, byClass = true, by = a.name or kind.label } end
-  end
+  local a = kindAura(kind, auras, names)
+  if a then return { covered = true, byClass = true, by = a.name or kind.label } end
   local best
   for class, buff in pairs(kind.classes) do
     local who = classes and classes[class]

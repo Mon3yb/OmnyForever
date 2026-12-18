@@ -73,10 +73,10 @@ H.test("an elixir of two stats: covered only when every part is replaced and not
   -- Elixir of the Sages (Int + Spi)
   local half = Overlap.Check(13447, { AI }, names, {})
   H.eq({ half.partial, half.stats, half.covered }, { true, "Intellect", nil })
-  H.eq(Overlap.Text(half), "Arcane Intellect is on you: this elixir's Intellect does not stack with it.")
+  H.eq(Overlap.Text(half), "Arcane Intellect is on you: this elixir's Intellect does not stack with it (its Spirit still counts).")
   local both = Overlap.Check(13447, { AI, DS }, names, {})
   H.eq({ both.covered, both.by }, { true, "Arcane Intellect and Divine Spirit" })
-  -- Elixir of the Owl (Int + 2% crit): never fully covered
+  -- Elixir of the Owl (Int + 2% crit): crit still counts with no other crit elixir
   local owl = Overlap.Check(250337, { AI }, names, {})
   H.eq(Overlap.Text(owl), "Arcane Intellect is on you: this elixir's Intellect does not stack with it (its 2% crit still counts).")
   -- Brute Force (Str + Sta) under Fortitude
@@ -85,6 +85,23 @@ H.test("an elixir of two stats: covered only when every part is replaced and not
   -- the Bar marks a partial one nothing
   local cell = View.Cell({ itemID = 13447 }, 2, nil, { lowCount = 3, warnSeconds = 120, highlightMissing = true }, nil, true, half)
   H.eq({ cell.covered, cell.ask, cell.missing }, { false, false, true })
+end)
+
+H.test("an elixir of two stats: each part is checked against class Buffs and other Snacks", function()
+  local AI = { spellId = 1459, name = "Arcane Intellect" }
+  local MONGOOSE = { spellId = 17538, name = "Elixir of the Mongoose" }
+  local names = { [1459] = "Arcane Intellect" }
+  local spells = { [13452] = 17538 }
+  -- the Owl under Mongoose only: its crit is lost, its Intellect still counts
+  local owl = Overlap.Check(250337, { MONGOOSE }, names, {}, spells)
+  H.eq({ owl.partial, owl.covered, owl.stats, owl.keeps }, { true, nil, "2% crit", "Intellect" })
+  -- the Owl under Mongoose and Arcane Intellect: nothing left
+  local gone = Overlap.Check(250337, { AI, MONGOOSE }, names, {}, spells)
+  H.eq({ gone.covered, gone.byClass, gone.by }, { true, false, "Arcane Intellect and Elixir of the Mongoose" })
+  -- Cunning (Agi + Int) under the same two: its Agility is lost to Mongoose too
+  local cunning = Overlap.Check(250328, { AI, MONGOOSE }, names, {}, spells)
+  H.eq({ cunning.covered, cunning.byClass }, { true, false })
+  H.eq(Overlap.Check(250328, { AI }, names, {}, spells).keeps, "Agility")
 end)
 
 H.test("one Blasted Lands buff at a time", function()
