@@ -1111,8 +1111,28 @@ do
   SlashCmdList.SNACKBAR("")
   click(buttons("In your bags")[1])
   check(bagIcon(OIL), "an oil the client files as Item Enhancement is offered from the bags")
+  -- A client that lists both layers: Windfury (an imbue) stays next to the stone.
+  local imbues = { [16] = { id = 1669, expires = clock + 3600 } }
+  C_Item.GetWeaponEnchantInfo = function(weaponSlot)
+    local slot = weaponSlot == 0 and 16 or 17
+    local list = {}
+    local i, e = imbues[slot], enchants[slot]
+    if i and i.expires > clock then list[#list + 1] = { hasEnchant = true, enchantType = 3, timeLeft = (i.expires - clock) * 1000, enchantID = i.id } end
+    if e and e.expires > clock then list[#list + 1] = { hasEnchant = true, enchantType = 2, timeLeft = (e.expires - clock) * 1000, enchantID = e.id } end
+    return list
+  end
+  enchants[16], enchants[17] = nil, nil
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  check(b.attributes.type == "item" and b.attributes["target-slot"] == 16 and b.miss:IsShown(),
+    "Windfury on the main hand: the stone still goes on it (they stack), no popup")
+  secureClick(b)
+  wait(0.5)
+  check(accepted == 3 and b.time.text == "29m" and b.attributes["target-slot"] == 17,
+    "no question to say yes to, the stone's own time shows, the off hand is next")
   SlashCmdList.SNACKBAR("debug")
-  check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
+  check(chatHas("imbue 1669"), "/snack debug lists the imbue and the temporary enchant apart")
+  check(chatHas("weapon Snack " .. STONE .. ": click = apply:17") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
 end
 
 -- Edit layout: the Bar and the Replace popup as anchors of the Core's layout editor.
