@@ -7,9 +7,10 @@
 --   Situations); version 4 turned the fixed Situations of version 3 into their
 --   Presets (the Plaguelands switch, when on, into two Places of Undead Area).
 --   Version 5 dropped Open World (the fixed base Assignment): what the player
---   wears is their own; db.remembered holds the Remembered Items (see Engine),
---   seeded once from the Open World items a Situation had replaced (`equipped`
---   = the managed Equipment Slots at login).
+--   wears is their own; the items a Situation had replaced were seeded once
+--   from Open World (`equipped` = the managed Equipment Slots at login).
+--   Version 6 renamed the Remembered Items db.remembered to the Baseline
+--   db.baseline (see Engine; the entries are kept).
 --   A fresh character gets the Carrot on a Stick for Mounted. A Desert without
 --   an Assignment (Desert came later) gets The Desert Rose in the Trinket Slot
 --   the Carrot does not use for Mounted.
@@ -38,7 +39,7 @@ ns.Settings = Settings
 
 Settings.CARROT_ON_A_STICK = 11122
 Settings.DESERT_ROSE = 274648
-Settings.VERSION = 5
+Settings.VERSION = 6
 
 -- Version 1 stored only the Trinket Slots, as keys 1 and 2.
 local function migrateFromVersion1(db)
@@ -76,26 +77,26 @@ local function migrateToVersion4(db)
 end
 
 -- Version 5: Open World is gone. Its items that a Situation has replaced
--- right now (anything else in its slots is what it assigned) become Remembered
--- Items, so they still come back when that Situation ends.
+-- right now (anything else in its slots is what it assigned) become Baseline
+-- entries, so they still come back when that Situation ends.
 local function migrateToVersion5(db, equipped)
   local openWorld = db.assignments.OpenWorld or {}
   for _, slot in ipairs(ns.Slots.ORDER) do
     local itemID = openWorld[slot]
-    if itemID and equipped[slot] ~= itemID then db.remembered[slot] = itemID end
+    if itemID and equipped[slot] ~= itemID then db.baseline[slot] = itemID end
   end
   db.assignments.OpenWorld = nil
 end
 
--- Remembered Items: only managed Equipment Slots, an item ID or false.
-local function cleanRemembered(saved)
-  local remembered = {}
-  if type(saved) ~= "table" then return remembered end
+-- The Baseline: only managed Equipment Slots, an item ID or false.
+local function cleanBaseline(saved)
+  local baseline = {}
+  if type(saved) ~= "table" then return baseline end
   for _, slot in ipairs(ns.Slots.ORDER) do
     local itemID = saved[slot]
-    if type(itemID) == "number" or itemID == false then remembered[slot] = itemID end
+    if type(itemID) == "number" or itemID == false then baseline[slot] = itemID end
   end
-  return remembered
+  return baseline
 end
 
 local function indexOf(list, value)
@@ -426,7 +427,9 @@ function Settings.Load(saved, equipped)
   db.assignments = db.assignments or {}
   db.minimap = nil -- BetaCarrot's own minimap button is gone (Omny Forever's replaces it)
   if not fresh and (db.version or 1) < 2 then migrateFromVersion1(db) end
-  db.remembered = cleanRemembered(db.remembered)
+  -- Version 6: the Remembered Items (db.remembered) are the Baseline.
+  if db.baseline == nil then db.baseline = db.remembered end
+  db.baseline, db.remembered = cleanBaseline(db.baseline), nil
   if not fresh and (db.version or 1) < 5 then migrateToVersion5(db, equipped or {}) end
   -- An older version run in between writes version 3 back but leaves the
   -- Situations alone: they are kept (only a missing table is migrated).

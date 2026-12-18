@@ -255,7 +255,7 @@ local function showList()
       row.name:SetTextColor(q[1], q[2], q[3])
       local learned = ns.App.LearnedText(id)
       row.state:SetText(ns.App.Line(id) .. (learned and (" (" .. learned .. ")") or ""))
-      row.forget:SetShown(learned ~= nil)
+      row.forget:SetShown(ns.App.CanForget(id))
       row.up:SetShown(i > 1)
       row.down:SetShown(list[i + 1] ~= nil)
     end

@@ -8,11 +8,12 @@ print("Settings")
 test("a fresh character gets the Carrot for Mounted; what it wears stays its own (no Open World)", function()
   local db = H.loadCore().Settings.Load(nil, { [13] = A, [14] = B })
   eq(db.paused, false)
-  eq(db.version, 5)
+  eq(db.version, 6)
   eq(db.assignments.Mounted, { [13] = CARROT })
   eq(db.assignments.OpenWorld, nil)
   eq(db.assignments.UndeadArea, {})
-  eq(db.remembered, {})
+  eq(db.baseline, {})
+  eq(db.remembered, nil)
 end)
 
 test("saved settings are kept and missing fields are filled in", function()
@@ -58,7 +59,7 @@ test("settings from version 1 (Trinket Slot keys 1/2) are moved to slot IDs 13/1
   local db = H.loadCore().Settings.Load(saved, {})
   eq(db.assignments.Mounted, { [13] = CARROT })
   eq(db.assignments.UndeadArea, { [13] = A, [14] = B })
-  eq(db.version, 5)
+  eq(db.version, 6)
   eq(H.loadCore().Settings.Load(db, {}).assignments.UndeadArea, { [13] = A, [14] = B }, "migrates only once")
 end)
 
@@ -191,7 +192,7 @@ test("version 3 becomes version 4: every Situation is its Preset, Assignments an
     "UndeadArea", "Raid" }
   local db = S.Load({ version = 3, plaguelands = false, order = order,
     assignments = { Mounted = { [13] = CARROT }, Desert = { [14] = ROSE }, Raid = { [14] = SEAL } } }, {})
-  eq(db.version, 5)
+  eq(db.version, 6)
   eq(db.plaguelands, nil, "the Plaguelands switch is gone")
   eq(keys(db.situations), PRESET_KEYS)
   eq({ db.situations.Desert.name, db.situations.Desert.preset }, { "Desert", "Desert" })
@@ -211,7 +212,7 @@ end)
 
 test("a fresh character gets every Preset and version 5", function()
   local db = H.loadCore().Settings.Load(nil, {})
-  eq(db.version, 5)
+  eq(db.version, 6)
   eq(keys(db.situations), PRESET_KEYS)
   eq(placeIDs(db.situations.UndeadArea), { 329, 289, 533 })
 end)
@@ -538,7 +539,7 @@ local function version4()
   local core = H.loadCore()
   local db = core.Settings.Load(nil, {})
   db.version = 4
-  db.remembered = nil
+  db.remembered, db.baseline = nil, nil
   db.order = { "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Dungeon", "Mounted",
     "UndeadArea", "Raid", "OpenWorld" }
   db.assignments.OpenWorld = { [1] = 501, [13] = A, [14] = B, [16] = SWORD }
@@ -550,13 +551,13 @@ test("version 4 becomes version 5: Open World is gone, the other Situations and 
   local S, db = version4()
   local own = S.CreateSituation(db)
   local again = S.Load(db, { [1] = 501, [13] = A, [14] = B, [16] = SWORD })
-  eq(again.version, 5)
+  eq(again.version, 6)
   eq(again.assignments.OpenWorld, nil)
   eq(again.order, { own, "Fishing", "Mining", "Herbalism", "Skinning", "Battleground", "Desert", "Dungeon", "Mounted",
     "UndeadArea", "Raid" })
   eq(again.assignments.Dungeon, { [13] = A })
   eq(again.assignments.Mounted, { [13] = CARROT })
-  eq(again.remembered, {}, "wearing the Open World gear: nothing to bring back")
+  eq(again.baseline, {}, "wearing the Open World gear: nothing to bring back")
 end)
 
 test("Battleground stays above the higher of Desert and Mounted when Open World goes (Q21)", function()
@@ -567,19 +568,31 @@ test("Battleground stays above the higher of Desert and Mounted when Open World 
     "UndeadArea", "Raid", "Dungeon" })
 end)
 
-test("Open World items a Situation has replaced become Remembered Items, so they still come back", function()
+test("Open World items a Situation has replaced become Baseline entries, so they still come back", function()
   local S, db = version4()
   -- Logged in mounted with a fishing pole in hand: Carrot in Trinket 1, the pole in the Main Hand.
   local again = S.Load(db, { [1] = 501, [13] = CARROT, [14] = B, [16] = POLE })
-  eq(again.remembered, { [13] = A, [16] = SWORD })
-  eq(S.Load(again, { [13] = SEAL }).remembered, { [13] = A, [16] = SWORD }, "version 5 is not migrated again")
+  eq(again.baseline, { [13] = A, [16] = SWORD })
+  eq(S.Load(again, { [13] = SEAL }).baseline, { [13] = A, [16] = SWORD }, "version 5 is not migrated again")
 end)
 
-test("Remembered Items of unknown slots or with odd values are dropped at load", function()
+test("Baseline entries of unknown slots or with odd values are dropped at load", function()
   local S = H.loadCore().Settings
   local db = S.Load(nil, {})
-  db.remembered = { [5] = 999, [13] = "x", [14] = false, [16] = SWORD }
-  eq(S.Load(db, {}).remembered, { [14] = false, [16] = SWORD })
-  db.remembered = "broken"
-  eq(S.Load(db, {}).remembered, {})
+  db.baseline = { [5] = 999, [13] = "x", [14] = false, [16] = SWORD }
+  eq(S.Load(db, {}).baseline, { [14] = false, [16] = SWORD })
+  db.baseline = "broken"
+  eq(S.Load(db, {}).baseline, {})
+end)
+
+print("Migration to version 6 (the Baseline)")
+
+test("version 5 becomes version 6: the Remembered Items are the Baseline", function()
+  local S = H.loadCore().Settings
+  local db = S.Load(nil, {})
+  db.version, db.baseline, db.remembered = 5, nil, { [13] = A, [14] = false }
+  local again = S.Load(db, {})
+  eq(again.version, 6)
+  eq(again.baseline, { [13] = A, [14] = false })
+  eq(again.remembered, nil)
 end)

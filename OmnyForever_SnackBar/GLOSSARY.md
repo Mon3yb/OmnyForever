@@ -55,7 +55,7 @@ The side of the **Bar** that stays in place when it grows or shrinks (Hide empty
 A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, Dec 2026), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
 
 **Estimate**:
-A **Buff**'s time while the client hides the player's Auras (in combat): the full time of that Buff seen before, counted from the moment the Snack's count dropped. Shown with "~". Replaced by the real time as soon as the Auras can be read.
+A **Buff**'s time while the client hides the player's Auras (in combat; on Forever also out of combat in a dungeon): the full time of that Buff seen before, counted from the moment the Snack's count dropped, for a food from the end of its 10 s of eating (counted down first). Shown with "~". Replaced by the real time as soon as the Auras can be read.
 _Avoid_: Guess, prediction
 
 **Bar**:

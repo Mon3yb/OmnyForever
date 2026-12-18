@@ -1,5 +1,5 @@
 local H = require("harness")
-local test, eq = H.test, H.eq
+local test, eq, pick = H.test, H.eq, H.pick
 
 local POLE, SWORD, SHIELD, HAT, BOOTS, HELM = 6256, 2001, 2002, 19972, 19969, 2003
 local GLOVES_MINING, GLOVES = 3001, 3002
@@ -70,7 +70,7 @@ local function fishing()
   local r = evaluate({ assignments = assignments, world = { fishingPole = true },
     equipped = { [1] = HELM, [16] = POLE }, bags = { [HAT] = true, [SWORD] = true, [SHIELD] = true }, now = 101 }, engine)
   eq(r.actions, { { kind = "equip", slot = 1, itemID = HAT } })
-  eq(remembered, { [1] = HELM, [16] = SWORD, [17] = SHIELD }, "the pole remembers the weapons it replaced")
+  eq(pick(remembered, 1, 16, 17), { [1] = HELM, [16] = SWORD, [17] = SHIELD }, "the pole remembers the weapons it replaced")
   evaluate({ assignments = assignments, world = { fishingPole = true },
     equipped = { [1] = HAT, [16] = POLE }, bags = { [HELM] = true, [SWORD] = true, [SHIELD] = true }, now = 102 }, engine)
   return engine, assignments
@@ -306,7 +306,7 @@ test("a set that is still being put on is neither compared nor swapped back", fu
   eq(r.waiting, true)
   eq(r.actions, {})
   eq(r.notices, {})
-  eq(remembered, { [13] = A }, "nothing is forgotten while the set is on its way")
+  eq(remembered[13], A, "nothing is learned while the set is on its way")
 end)
 
 test("a finished set is the player's: kept by hand where a Situation decides, and it stays when the Situation ends", function()
@@ -322,7 +322,7 @@ test("a finished set is the player's: kept by hand where a Situation decides, an
     equipped = SET_B, bags = ALL_BAGS, now = 3 }, engine)
   eq(r.actions, {})
   eq(r.handOverrides, { [13] = B })
-  eq(remembered, {}, "the trinket from before the Carrot is forgotten: the set replaced it")
+  eq(remembered[13], B, "the set's trinket is the Baseline now, not the one from before the Carrot")
   local off = evaluate({ assignments = assignments, equipped = SET_B, bags = ALL_BAGS, now = 10 }, engine)
   eq(off.actions, {}, "dismounting keeps the whole set")
 end)
@@ -342,10 +342,10 @@ test("a set puts an item back that BetaCarrot is still bringing: it counts as th
     bags = ALL_BAGS, now = 5.5 }, engine)
   local r = evaluate({ assignments = assignments, setSwap = "done", equipped = SET_A, bags = ALL_BAGS, now = 6 }, engine)
   eq(r.actions, {}, "set A stays whole")
-  eq(remembered, {})
-  -- Mounting again remembers set A's trinket, not B.
+  eq(remembered[13], A, "set A's trinket is the Baseline")
+  -- Mounting again keeps set A's trinket as the Baseline, not B.
   evaluate({ assignments = assignments, world = MOUNTED, equipped = SET_A, bags = ALL_BAGS, now = 20 }, engine)
-  eq(remembered, { [13] = A })
+  eq(remembered[13], A)
 end)
 
 test("BetaCarrot's own change that lands while a set is running is not taken for the set's", function()
@@ -361,7 +361,7 @@ test("BetaCarrot's own change that lands while a set is running is not taken for
     equipped = { [1] = HELM_B, [10] = GLOVES_B, [13] = CARROT }, bags = ALL_BAGS, now = 2 }, engine)
   eq(r.actions, {})
   eq(r.handOverrides, {})
-  eq(remembered, { [13] = A }, "the Carrot was ours: the trinket from before still comes back")
+  eq(remembered[13], A, "the Carrot was ours: the trinket from before still comes back")
   local off = evaluate({ assignments = assignments, equipped = { [1] = HELM_B, [10] = GLOVES_B, [13] = CARROT },
     bags = ALL_BAGS, now = 10 }, engine)
   eq(off.actions, { { kind = "equip", slot = 13, itemID = A } })
@@ -380,7 +380,7 @@ test("a set that finishes while Paused is taken as a set on resume", function()
   engine:Evaluate(paused)
   local r = evaluate({ assignments = assignments, world = MOUNTED, equipped = SET_B, bags = ALL_BAGS, now = 6 }, engine)
   eq(r.handOverrides, { [13] = B })
-  eq(remembered, {})
+  eq(remembered[13], B)
   eq(evaluate({ assignments = assignments, equipped = SET_B, bags = ALL_BAGS, now = 10 }, engine).actions, {},
     "dismounting keeps the whole set")
 end)
@@ -394,7 +394,8 @@ test("a set with a fishing pole remembers the weapons from before, as a pole put
   local r = evaluate({ assignments = assignments, world = { fishingPole = true }, setSwap = "done",
     equipped = { [1] = HAT, [16] = POLE }, bags = { [HELM] = true, [SWORD] = true, [SHIELD] = true }, now = 3 }, engine)
   eq(r.actions, {})
-  eq(remembered, { [16] = SWORD, [17] = SHIELD }, "the hat of the set is the player's; the weapons come back")
+  eq(pick(remembered, 1, 16, 17), { [1] = HAT, [16] = SWORD, [17] = SHIELD },
+    "the hat of the set is the player's; the weapons come back")
 end)
 
 print("Priority order")

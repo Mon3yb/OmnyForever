@@ -10,6 +10,9 @@
 -- Unchanged) and Conditions (UI/Conditions.lua, with the zone picker of
 -- UI/ZonePicker.lua). The chosen sub-view stays when switching Situations.
 -- With every Situation deleted the right side only says how to add one.
+-- Below the list, pinned: "Baseline" (what BetaCarrot falls back to); it shows
+-- the read-only Baseline view on the right, one card per Equipment Slot
+-- (Core/BaselineView.lua decides what each card says).
 -- Bottom: the Situations active right now (or Paused) and the Paused switch.
 local _, ns = ...
 
@@ -24,7 +27,8 @@ local PAGE_W, PAGE_H = OmnyForever.PAGE_W, OmnyForever.PAGE_H -- the Hub's page 
 local FOOT_H, SIDE_W = 34, 200
 local SIDE_ROW_H = 26
 local SIDE_FOOT_H = 40 -- below the list: "+ New" / "+ Preset"
-local SIDE_ROWS = math.floor((PAGE_H - FOOT_H - SIDE_FOOT_H - 8) / SIDE_ROW_H) -- 15 rows visible
+local BASE_ROW_H = SIDE_ROW_H + 9 -- the pinned "Baseline" row above "+ New" / "+ Preset"
+local SIDE_ROWS = math.floor((PAGE_H - FOOT_H - SIDE_FOOT_H - BASE_ROW_H - 8) / SIDE_ROW_H) -- 14 rows visible
 local MAIN_W = PAGE_W - SIDE_W
 local CONTENT_TOP = 96
 local SLOT_SIZE = 36
@@ -51,6 +55,7 @@ local presetMenu   -- the "+ Preset" menu (over a click catcher covering the pag
 local confirm      -- the Delete popup (over a shade covering the page)
 local selected = "Mounted"
 local view = "gear"  -- "gear" | "conditions", kept when switching Situations
+local showBaseline = false -- the Baseline view instead of the selected Situation
 local listOffset = 0 -- first Situation shown in the scrolled list
 local sideRows = {}  -- the visible rows of the list
 local renaming = false -- the heading is the inline rename box
@@ -271,13 +276,20 @@ end
 
 local function selectSituation(situation)
   local renamed = endRename(true)
-  if situation == selected then -- keeps an open picker
+  if situation == selected and not showBaseline then -- keeps an open picker
     if renamed then UI.RefreshTab() end
     return
   end
-  selected = situation
+  selected, showBaseline = situation, false
   closePopups()
   showSelected()
+  UI.RefreshTab()
+end
+
+local function selectBaseline()
+  endRename(true)
+  closePopups()
+  showBaseline = true
   UI.RefreshTab()
 end
 
@@ -286,6 +298,7 @@ end
 local function newSituation()
   endRename(true)
   closePopups()
+  showBaseline = false
   selected = ns.Settings.CreateSituation(ns.App.db)
   view = "conditions"
   showSelected()
@@ -298,6 +311,7 @@ end
 local function addPreset(key)
   closePopups()
   if not ns.Settings.AddPreset(ns.App.db, key) then return end
+  showBaseline = false
   selected = key
   showSelected()
   UI.Edited()
@@ -377,6 +391,35 @@ local function createSidebar(body)
     row:SetScript("OnMouseWheel", function(_, delta) scrollList(delta) end)
     sideRows[i] = row
   end
+
+  -- Pinned below the list: the Baseline, what BetaCarrot falls back to.
+  local baseLine = Style.Rect(side, C.line, "BORDER")
+  baseLine:SetPoint("BOTTOMLEFT", 0, SIDE_FOOT_H + BASE_ROW_H)
+  baseLine:SetPoint("BOTTOMRIGHT", -1, SIDE_FOOT_H + BASE_ROW_H)
+  baseLine:SetHeight(1)
+  local base = CreateFrame("Button", nil, side)
+  base:SetSize(SIDE_W - 1, SIDE_ROW_H)
+  base:SetPoint("BOTTOMLEFT", 0, SIDE_FOOT_H + 4)
+  base.selectedBg = Style.Rect(base, { C.accent[1], C.accent[2], C.accent[3], 0.16 }, "BACKGROUND")
+  base.selectedBg:SetAllPoints()
+  base.bar = Style.Rect(base, C.accent, "ARTWORK")
+  base.bar:SetPoint("TOPLEFT", 0, -4); base.bar:SetPoint("BOTTOMLEFT", 0, 4); base.bar:SetWidth(3)
+  local baseHl = base:CreateTexture(nil, "HIGHLIGHT")
+  baseHl:SetTexture("Interface\\Buttons\\WHITE8X8")
+  baseHl:SetVertexColor(1, 1, 1, 0.05)
+  baseHl:SetAllPoints()
+  base.label = Style.Text(base, "GameFontHighlight")
+  base.label:SetPoint("LEFT", 52, 0)
+  base.label:SetText("Baseline")
+  base.count = Style.Text(base, "GameFontDisableSmall", C.faint)
+  base.count:SetPoint("RIGHT", -10, 0)
+  base:SetScript("OnClick", selectBaseline)
+  base:SetScript("OnEnter", function(self)
+    showTextTooltip(self, "Baseline", "What you wear when no Situation decides a slot: it comes back when a"
+      .. " Situation ends. Read-only: put something on by hand while no Situation decides the slot to change it.")
+  end)
+  base:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  page.baselineRow = base
 
   local footLine = Style.Rect(side, C.line, "BORDER")
   footLine:SetPoint("BOTTOMLEFT", 0, SIDE_FOOT_H); footLine:SetPoint("BOTTOMRIGHT", -1, SIDE_FOOT_H); footLine:SetHeight(1)
@@ -505,7 +548,7 @@ local function refreshSidebar(db)
     row.key = situation
     row:SetShown(situation ~= nil)
     if situation then
-      local isSelected = situation == selected
+      local isSelected = situation == selected and not showBaseline
       local active = isActive(situation)
       row.number:SetText(position)
       row.label:SetText(nameOf(situation))
@@ -704,6 +747,100 @@ local function createMain(body)
   page.empty:SetText("No Situations left: BetaCarrot leaves your gear alone.\nAdd one with + New or + Preset.")
 end
 
+-- Baseline view ----------------------------------------------------------------------
+
+local CARD_H = 52
+local STATE_COLOR = { worn = "worn", situation = "accentSoft", coming = "accentSoft", missing = "bad" }
+
+local function createBaselineCard(parent, slot, w)
+  local card = CreateFrame("Frame", nil, parent)
+  card:SetSize(w, CARD_H - 6)
+  Style.Fill(card, C.card)
+  Style.Border(card, C.line)
+  local item = Style.ItemButton(card, SLOT_SIZE)
+  item:SetPoint("LEFT", 6, 0)
+  item:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if self.itemID then GameTooltip:SetItemByID(self.itemID) else GameTooltip:AddLine(Slots.LABEL[slot]) end
+    GameTooltip:AddLine("Baseline - " .. Slots.LABEL[slot] .. ": " .. (card.stateText or ""), C.dim[1], C.dim[2], C.dim[3], true)
+    GameTooltip:Show()
+  end)
+  item:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  card.item = item
+  card.caption = Style.Text(card, "GameFontDisableSmall", C.dim)
+  card.caption:SetPoint("TOPLEFT", item, "TOPRIGHT", 9, -1)
+  card.caption:SetText(Slots.LABEL[slot]:upper())
+  card.name = Style.Text(card, "GameFontHighlightSmall")
+  card.name:SetPoint("LEFT", item, "RIGHT", 9, 0)
+  card.name:SetPoint("RIGHT", -8, 0)
+  card.name:SetJustifyH("LEFT")
+  card.name:SetWordWrap(false)
+  card.state = Style.Text(card, "GameFontDisableSmall", C.faint)
+  card.state:SetPoint("BOTTOMLEFT", item, "BOTTOMRIGHT", 9, 1)
+  card.state:SetPoint("RIGHT", -8, 0)
+  card.state:SetJustifyH("LEFT")
+  card.state:SetWordWrap(false)
+  page.baselineCards[slot] = card
+  return card
+end
+
+local function createBaselineView(body)
+  local v = CreateFrame("Frame", nil, body)
+  v:SetPoint("TOPLEFT", SIDE_W, 0)
+  v:SetPoint("BOTTOMRIGHT")
+  local heading = Style.Text(v, "GameFontHighlightLarge")
+  heading:SetPoint("TOPLEFT", 20, -16)
+  heading:SetText("Baseline")
+  local hint = Style.Text(v, "GameFontDisableSmall", C.dim)
+  hint:SetPoint("TOPLEFT", 20, -42)
+  hint:SetWidth(MAIN_W - 40)
+  hint:SetJustifyH("LEFT")
+  hint:SetText("What you wear when no Situation decides a slot: it comes back when a Situation ends."
+    .. " Read-only - put something on by hand while no Situation decides the slot to change it.")
+  local rule = Style.Rect(v, C.line, "BORDER")
+  rule:SetPoint("TOPLEFT", 20, -62 - 26)
+  rule:SetSize(MAIN_W - 40, 1)
+  page.baselineCards = {}
+  local w = math.floor((MAIN_W - 40 - 12) / 2)
+  local COLUMNS = {
+    { x = 20, title = "ARMOR", slots = { Slots.HEAD, Slots.HANDS, Slots.FEET } },
+    { x = 20 + w + 12, title = "WEAPONS & TRINKETS", slots = { Slots.MAIN_HAND, Slots.OFF_HAND, Slots.TRINKET_1, Slots.TRINKET_2 } },
+  }
+  for _, column in ipairs(COLUMNS) do
+    local header = Style.Text(v, "GameFontDisableSmall", C.faint)
+    header:SetPoint("TOPLEFT", column.x, -CONTENT_TOP)
+    header:SetText(column.title)
+    for row, slot in ipairs(column.slots) do
+      createBaselineCard(v, slot, w):SetPoint("TOPLEFT", column.x, -CONTENT_TOP - 18 - (row - 1) * CARD_H)
+    end
+  end
+  page.baselineView = v
+end
+
+local function refreshBaseline(db)
+  local result = ns.App.result or {}
+  local equipped = ns.WoW.Equipped()
+  local known = 0
+  for slot, card in pairs(page.baselineCards) do
+    local c = ns.BaselineView.Card(slot, db.baseline, result, equipped, db)
+    if c.itemID then known = known + 1 end
+    card.item:SetItem(c.itemID, UNCHANGED_ICON[slot])
+    if c.itemID then
+      local q = Style.QUALITY[ns.WoW.ItemQuality(c.itemID) or 1] or Style.QUALITY[1]
+      card.name:SetText(ns.WoW.ItemName(c.itemID))
+      card.name:SetTextColor(q[1], q[2], q[3])
+    else
+      card.name:SetText(c.kind == "empty" and "Empty" or "-")
+      card.name:SetTextColor(C.faint[1], C.faint[2], C.faint[3])
+    end
+    card.stateText = c.text
+    card.state:SetText(c.text)
+    local sc = C[STATE_COLOR[c.kind] or "faint"]
+    card.state:SetTextColor(sc[1], sc[2], sc[3])
+  end
+  return known
+end
+
 -- Footer ----------------------------------------------------------------------------
 
 local function createFooter()
@@ -745,6 +882,7 @@ function UI.BuildTab(p)
   body:SetPoint("BOTTOMRIGHT", 0, FOOT_H)
   createSidebar(body)
   createMain(body)
+  createBaselineView(body)
   createPicker()
   UI.BuildZonePicker(page)
   createPresetMenu()
@@ -840,13 +978,18 @@ function UI.RefreshTab()
   end
   refreshSidebar(db)
   refreshSideFoot(db)
-  page.main:SetShown(selected ~= nil)
-  page.empty:SetShown(selected == nil)
+  page.baselineRow.selectedBg:SetShown(showBaseline)
+  page.baselineRow.bar:SetShown(showBaseline)
+  page.baselineView:SetShown(showBaseline)
+  local known = refreshBaseline(db)
+  page.baselineRow.count:SetText(known .. "/" .. #Slots.ORDER)
+  page.main:SetShown(selected ~= nil and not showBaseline)
+  page.empty:SetShown(selected == nil and not showBaseline)
   page.pausedSwitch:SetOn(db.paused)
   local fill = db.paused and C.pausedFoot or C.panel
   page.footFill:SetVertexColor(fill[1], fill[2], fill[3], fill[4] or 1)
   page.activeText:SetText(activeLine())
-  if not selected then
+  if not selected or showBaseline then
     picker:Hide()
     UI.CloseZonePicker()
     return

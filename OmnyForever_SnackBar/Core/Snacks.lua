@@ -450,7 +450,9 @@ function Store:Clean(isPlayerSpell, nameOf)
         count = count + 1
         if good(name) then hasGood = true end
       end
-      if count > 1 and hasGood then
+      -- Only with the item's name: without it a Buff named after the item
+      -- (Dragonbreath Chili) could not be told from a wrong one.
+      if count > 1 and hasGood and itemName ~= nil then
         for spellID, name in pairs(b.spells) do
           if not good(name) then b.spells[spellID] = nil; dropped = dropped + 1 end
         end
@@ -458,6 +460,13 @@ function Store:Clean(isPlayerSpell, nameOf)
     end
   end
   return dropped
+end
+
+-- Whether the account learned a Buff spell for the item itself: only then
+-- has Forget something to drop (a Known Buff alone stays).
+function Store:CanForget(id)
+  local b = self.db.buffs[id]
+  return type(b) == "table" and type(b.spells) == "table" and next(b.spells) ~= nil
 end
 
 -- Forgets what was learned about the item's Buff (a Known Buff stays).
