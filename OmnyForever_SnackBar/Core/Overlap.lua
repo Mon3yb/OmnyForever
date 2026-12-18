@@ -1,7 +1,9 @@
 -- SnackBar: Snacks whose Buff does not stack with a class Buff (pure).
--- A Scroll of Stamina does nothing while Power Word: Fortitude is on you, so
--- the Bar shows it as Covered; with no such Buff on you but a class that casts
--- it in the group (or you), it shows who to ask.
+-- A Scroll of Stamina or an Intellect elixir does nothing while the class Buff
+-- of its stat is on you, so the Bar shows it as Covered; with no such Buff on
+-- you but a class that casts it in the group (or you), it shows who to ask.
+-- Rules: Wowhead "How Consumables Stack in WoW: Forever" (Dec 2026); elixirs
+-- of two stats from Forever's client data.
 local _, ns = ...
 
 local Overlap = {}
@@ -10,28 +12,55 @@ ns.Overlap = Overlap
 -- Each Kind: the Snacks (item IDs, all ranks), the class Buffs that replace
 -- them (one spell ID per Buff: every rank has the same name, so an Aura is
 -- matched by name or spell ID) and the classes that cast them.
--- Classic rule: a scroll does not stack with the class Buff of the same stat
--- (elixirs do stack with it).
+-- On Forever an elixir does not stack with the class Buff of its stat either
+-- (unlike Classic). Elixirs of two stats are in PARTS.
 Overlap.KINDS = {
   {
     key = "stamina", label = "Stamina",
-    snacks = { 1180, 1711, 4422, 10307 }, -- Scroll of Stamina I-IV
+    snacks = { 1180, 1711, 4422, 10307 }, -- Scroll of Stamina I-IV (no single-Stamina elixir on Forever)
     buffs = { 1243, 21562 }, -- Power Word: Fortitude, Prayer of Fortitude
     classes = { PRIEST = "Power Word: Fortitude" },
   },
   {
     key = "intellect", label = "Intellect",
-    snacks = { 955, 2290, 4419, 10308 }, -- Scroll of Intellect I-IV
+    snacks = {
+      955, 2290, 4419, 10308, -- Scroll of Intellect I-IV
+      3383, -- Elixir of Wisdom
+      250353, -- Elixir of Lesser Intellect
+      250354, -- Elixir of Intellect
+      9179, -- Elixir of Greater Intellect
+      289082, -- Elixir of Endless Intellect
+    },
     buffs = { 1459, 23028 }, -- Arcane Intellect, Arcane Brilliance
     classes = { MAGE = "Arcane Intellect" },
   },
   {
     key = "spirit", label = "Spirit",
-    snacks = { 1181, 1712, 4424, 10306 }, -- Scroll of Spirit I-IV
+    snacks = {
+      1181, 1712, 4424, 10306, -- Scroll of Spirit I-IV
+      250344, -- Elixir of Minor Spirit
+      250345, -- Elixir of Lesser Spirit
+      250346, -- Elixir of Spirit
+      250347, -- Elixir of Greater Spirit
+    },
     buffs = { 14752, 27681 }, -- Divine Spirit, Prayer of Spirit
     -- Divine Spirit is a Discipline talent: not every Priest has it.
     classes = { PRIEST = "Divine Spirit (if they have the talent)" },
   },
+}
+
+-- Elixirs of two stats (or a stat and crit): each part is replaced on its
+-- own, by the class Buff of its stat (kind = a KINDS key) or by another Snack
+-- of its group (group = a GROUPS label, e.g. Mongoose's crit replaces the
+-- Owl's). Covered when every part is replaced; else the tooltip names the
+-- parts lost ("partial") and the Bar marks nothing. stat = the part's name.
+Overlap.PARTS = {
+  [13447] = { { kind = "intellect" }, { kind = "spirit" } }, -- Elixir of the Sages (Int + Spi)
+  [250328] = { { kind = "intellect" }, { group = "Agility", stat = "Agility" } }, -- Elixir of Cunning (Agi + Int)
+  [250337] = { { kind = "intellect" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Owl
+  [250338] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of Sages (Spi + crit)
+  [250348] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Whale
+  [13453] = { { kind = "stamina" }, { group = "Strength", stat = "Strength" } }, -- Elixir of Brute Force (Str + Sta)
 }
 
 -- Snacks that don't stack with each other (Icy Veins' Forever consumables
@@ -60,17 +89,27 @@ Overlap.GROUPS = {
     12820, -- Winterfall Firewater
     246948, -- Distilled Firewater
   } },
+  -- Only one Blasted Lands buff at a time on Forever.
+  { label = "Blasted Lands buff", items = {
+    8410, -- R.O.I.D.S.
+    8411, -- Lung Juice Cocktail
+    8412, -- Ground Scorpok Assay
+    8423, -- Cerebral Cortex Compound
+    8424, -- Gizzard Gum
+  } },
 }
 
 local CLASS_NAMES = { PRIEST = "Priest", MAGE = "Mage" }
 
-local byItem = {}
+local byItem, byKey = {}, {}
 for _, kind in ipairs(Overlap.KINDS) do
+  byKey[kind.key] = kind
   for _, id in ipairs(kind.snacks) do byItem[id] = kind end
 end
 
-local groupsOf = {}
+local groupsOf, groupByLabel = {}, {}
 for _, group in ipairs(Overlap.GROUPS) do
+  groupByLabel[group.label] = group
   for _, id in ipairs(group.items) do
     groupsOf[id] = groupsOf[id] or {}
     table.insert(groupsOf[id], group)
@@ -78,7 +117,10 @@ for _, group in ipairs(Overlap.GROUPS) do
 end
 
 -- Whether a Snack can be replaced by anything (a class Buff or another Snack).
-function Overlap.KindOf(itemID) return byItem[itemID] or (groupsOf[itemID] and groupsOf[itemID][1]) end
+function Overlap.KindOf(itemID)
+  local part = Overlap.PARTS[itemID]
+  return byItem[itemID] or (part and byKey[part[1].kind]) or (groupsOf[itemID] and groupsOf[itemID][1])
+end
 
 -- Every item of the GROUPS (whose use spells the caller looks up).
 function Overlap.GroupItems()
@@ -107,22 +149,55 @@ end
 -- above, classes = { [CLASS] = "player" | "group" } of you and your group.
 -- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
 -- Buff of another Snack of a group is on you when an Aura has its spell ID.
-function Overlap.Check(itemID, auras, names, classes, itemSpells)
-  for _, group in ipairs(groupsOf[itemID] or {}) do
-    for _, other in ipairs(group.items) do
-      local spell = other ~= itemID and itemSpells and itemSpells[other]
-      if spell then
-        for _, a in ipairs(auras or {}) do
-          if a.spellId == spell then return { covered = true, by = a.name or group.label } end
-        end
+-- The Aura of another Snack of group on you (not itemID's own), or nil.
+local function groupAura(group, itemID, auras, itemSpells)
+  for _, other in ipairs(group and group.items or {}) do
+    local spell = other ~= itemID and itemSpells and itemSpells[other]
+    if spell then
+      for _, a in ipairs(auras or {}) do
+        if a.spellId == spell then return a end
       end
     end
   end
+end
+
+local function kindAura(kind, auras, names)
+  for _, a in ipairs(auras or {}) do
+    if isBuff(kind, a, names) then return a end
+  end
+end
+
+function Overlap.Check(itemID, auras, names, classes, itemSpells)
+  local parts = Overlap.PARTS[itemID]
+  if parts then
+    -- Which of its parts a class Buff or another Snack on you replaces.
+    local by, stats, keeps, byClass = {}, {}, {}, true
+    for _, part in ipairs(parts) do
+      local kind, group = part.kind and byKey[part.kind], part.group and groupByLabel[part.group]
+      local stat = part.stat or (kind and kind.label) or part.group
+      local a = kind and kindAura(kind, auras, names) or (group and groupAura(group, itemID, auras, itemSpells))
+      if a then
+        local name = a.name or (kind and kind.label) or part.group
+        if not by[name] then by[name] = true; by[#by + 1] = name end
+        stats[#stats + 1] = stat
+        if not kind then byClass = false end
+      else
+        keeps[#keeps + 1] = stat
+      end
+    end
+    if #by == 0 then return nil end
+    if #keeps == 0 then return { covered = true, byClass = byClass, by = table.concat(by, " and ") } end
+    return { partial = true, by = table.concat(by, " and "), stats = table.concat(stats, " and "),
+      keeps = table.concat(keeps, " and ") }
+  end
+  for _, group in ipairs(groupsOf[itemID] or {}) do
+    local a = groupAura(group, itemID, auras, itemSpells)
+    if a then return { covered = true, by = a.name or group.label } end
+  end
   local kind = byItem[itemID]
   if not kind then return nil end
-  for _, a in ipairs(auras or {}) do
-    if isBuff(kind, a, names) then return { covered = true, byClass = true, by = a.name or kind.label } end
-  end
+  local a = kindAura(kind, auras, names)
+  if a then return { covered = true, byClass = true, by = a.name or kind.label } end
   local best
   for class, buff in pairs(kind.classes) do
     local who = classes and classes[class]
@@ -167,6 +242,10 @@ function Overlap.Text(check)
       check.amount and (" +" .. check.amount) or "")
   end
   if check.covered then return check.by .. " is on you: this does not stack with it." end
+  if check.partial then
+    return check.by .. " is on you: this elixir's " .. check.stats .. " does not stack with it"
+      .. (check.keeps and (" (its " .. check.keeps .. " still counts)") or "") .. "."
+  end
   if check.self then return "You can cast " .. check.buff .. ": it replaces this." end
   return "A " .. check.ask .. " is in your group: ask for " .. check.buff .. "."
 end
