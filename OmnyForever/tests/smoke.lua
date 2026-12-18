@@ -309,7 +309,16 @@ check(button.scripts.OnUpdate == nil and type(OmnyForeverDB.minimap.angle) == "n
 
 chat = {}
 slash("debug")
-local text = table.concat(chat, "\n")
+-- The lines are in the Debug Window's text box, chat says so in one line.
+local text
+for _, f in ipairs(frames) do
+  if type(f.text) == "string" and f.text:find("^Omny Forever debug") then text = f.text end
+end
+check(OmnyForeverDebugWindow and OmnyForeverDebugWindow.shown and text ~= nil,
+  "/omny debug opens the Debug Window with the lines in its text box")
+check(#chat == 1 and chat[1]:find("lines in the Debug Window", 1, true),
+  "chat gets one line pointing to the Debug Window: " .. tostring(chat[1]))
+check(has(UISpecialFrames, "OmnyForeverDebugWindow"), "Escape closes the Debug Window")
 check(text:find("C_AddOns = present", 1, true) and text:find("GetAddOnEnableState = C_AddOns", 1, true)
   and text:find("Auctionator", 1, true) and text:find("Overview: UwUnravelator = unavailable", 1, true)
   and text:find("Registered Modules = BetaCarrot (tab yes, tooltip yes)", 1, true),

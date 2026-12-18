@@ -647,8 +647,7 @@ end)
 
 -- /snack debug -----------------------------------------------------------------------------
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   local settings = App.Settings()
   print("  character = " .. tostring(Game.Character()) .. ", in combat = " .. tostring(Game.InCombat()))
   print("  Auras = " .. auraState .. ", Bar shown = " .. tostring(ns.Bar.IsShown())
@@ -704,6 +703,8 @@ local function debugDump()
   end
   print("  events the client does not know = " .. (#missing > 0 and table.concat(missing, ", ") or "none"))
 end
+
+local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBar", App.Print, debugLines, ...) end
 
 -- Slash command ----------------------------------------------------------------------------
 

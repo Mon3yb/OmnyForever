@@ -178,10 +178,10 @@ frame:RegisterEvent("PLAYER_LOGIN")
 
 -- Slash commands --------------------------------------------------------------
 
-local function debugDump()
+local function debugLines(print)
   App.Evaluate() -- a normal evaluation, so notices and swaps are not lost
   local result = App.result
-  App.Print("debug - " .. (App.db.paused and "Paused" or "running"))
+  print("  " .. (App.db.paused and "Paused" or "running"))
   local active = ns.Situations.Labels(result.active, App.db)
   print("  Active Situations: " .. (#active > 0 and table.concat(active, " > ") or "none"))
   -- What a Place Condition is matched against.
@@ -228,6 +228,8 @@ local function debugDump()
   print(set and string.format("  Last equipment set: %.0fs ago, noticed by %s, %s", GetTime() - set.at, set.by,
     set.finished and "ended by EQUIPMENT_SWAP_FINISHED" or "ended by the timeout") or "  Last equipment set: none yet")
 end
+
+local function debugDump() OmnyForever.Debug("BetaCarrot", "OmnyForever_BetaCarrot", App.Print, debugLines) end
 
 SLASH_BETACARROT1 = "/carrot"
 SlashCmdList.BETACARROT = function(msg)

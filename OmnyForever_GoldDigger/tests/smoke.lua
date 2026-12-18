@@ -202,6 +202,8 @@ end
 -- (isReload false) or a /reload.
 local function enter(isReload)
   loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   loadAddOn("", "OmnyForever_GoldDigger")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", not isReload, isReload)
@@ -424,7 +426,7 @@ fireEvent("CHAT_MSG_LOOT", "Ihr stellt her: " .. itemLink(14047) .. ".") -- craf
 fireEvent("CHAT_MSG_LOOT", SECRET)
 check(#s.items == 3 and held(s, 14047).count == 5,
   "another player's loot, a quest reward or bought item, a crafted item and a secret message are not counted")
-check(has(gd("debug"), "last own item message = " .. itemLink(14047) .. " x1, item 14047, created, value 4s (vendor), not counted: no loot (created)"),
+check(has(gd("debug"), "last own item message = " .. OmnyForever.DebugPlain(itemLink(14047)) .. " x1, item 14047, created, value 4s (vendor), not counted: no loot (created)"),
   "/gd debug says what the last item message of the player's own was and why it was not counted")
 gd("pause")
 lootItem(14047, 20)
@@ -454,7 +456,7 @@ check(ticker()[2].name == "|cffffffffGromsblut x2|r" and ticker()[2].value == "+
   "and its ticker line shows its value then and moves up")
 lootItem(13463, 1, "Traumblatt") -- still unknown at the /reload below
 lootItem(14047, 1)
-check(has(gd("debug"), "last own item message = " .. itemLink(14047) .. " x1, item 14047, loot, value 4s (vendor), counted")
+check(has(gd("debug"), "last own item message = " .. OmnyForever.DebugPlain(itemLink(14047)) .. " x1, item 14047, loot, value 4s (vendor), counted")
   and has(chat, "loot: Ihr erhaltet Beute: %sx%d.") and has(chat, "pushed: Ihr bekommt den Gegenstand: %s.")
   and has(chat, "items = 5 (value 29s 7c)"),
   "/gd debug prints the item texts, the last item message (item, count, value, counted) and the Session's items")

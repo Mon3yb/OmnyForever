@@ -267,6 +267,8 @@ local function login()
   for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
   widgets = {}
   loadAddOn("../OmnyForever/", "OmnyForever")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   loadAddOn("", "OmnyForever_SnackBar")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", true, false)

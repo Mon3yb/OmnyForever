@@ -23,8 +23,7 @@ end)
 frame:RegisterEvent("PLAYER_LOGIN")
 
 -- /omny debug: what the client's AddOn API offers and answers for the group.
-local function debugDump()
-  Print("debug")
+local function debugLines(print)
   local installed = ns.AddOns.Installed()
   local rows = ns.Status.Overview(installed, Core.Modules())
   -- The Modules and every requirement they name, in full.
@@ -50,6 +49,8 @@ local function debugDump()
   end
   print("  Registered Modules = " .. (#registered > 0 and table.concat(registered, ", ") or "none"))
 end
+
+local function debugDump() Core.Debug("Omny Forever", "OmnyForever", Print, debugLines) end
 
 SLASH_OMNYFOREVER1 = "/omny"
 SlashCmdList.OMNYFOREVER = function(msg)
