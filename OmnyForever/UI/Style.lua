@@ -207,7 +207,11 @@ function Core.NewStyle(overrides)
     Style.Fill(bar, C.line)
     local thumb = Style.Rect(bar, C.accent, "ARTWORK")
     bar.thumb = thumb
-    function bar.SetView(self, first, visible, total)
+    function bar.SetView(self, first, visible, total, newLength)
+      if newLength and newLength ~= length then
+        length = newLength
+        self:SetSize(width, length)
+      end
       local offset, size = Core.ScrollThumb(first, visible, total, length)
       if not offset then self:Hide() return end
       thumb:ClearAllPoints()
@@ -230,7 +234,8 @@ function Core.NewStyle(overrides)
     b.fill = Style.Fill(b, C.accent)
     local hl = Style.Rect(b, { 1, 1, 1, 0.25 }, "HIGHLIGHT")
     hl:SetAllPoints()
-    b.label = Style.Text(b, "GameFontHighlightSmall", { 0.063, 0.125, 0.173 })
+    b.label = Style.Text(b, "GameFontHighlight", { 0.063, 0.125, 0.173 })
+    b.label:SetShadowOffset(0, 0)
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
     b:SetScript("OnClick", onClick)

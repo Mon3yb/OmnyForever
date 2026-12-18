@@ -11,13 +11,8 @@
 --   +----------+-------------------------------------------------+
 --     sidebar 176
 --
--- 1016 x 560. On a screen too narrow for that the sidebar folds into a
--- Modules menu in the context row (840 x 560); when even that does not fit
--- the Hub scales down (Logic/Tabs.lua). The scale the player asks for
--- (Overview, Hub scale) is kept in OmnyForeverDB.hubScale, the position in
--- OmnyForeverDB.hub in UIParent units (so it survives a scale change) and
--- kept on screen. The page last shown is remembered for the session.
---
+-- The bottom-right grip changes the saved window dimensions. The sidebar
+-- folds below 1016 and the Overview grows with the available page area.
 -- Optional fields of a Module's registration (OmnyForever.RegisterModule)
 -- the Hub reads besides key, name, accent and tab:
 --   group    sidebar group ("Loot", "Economy", "Character", "Play", or
@@ -61,15 +56,8 @@ local function screenSize()
   return tonumber(w) or 0, tonumber(h) or 0
 end
 
--- The scale the player asked for (OmnyForeverDB.hubScale, 70..130 %).
-function Hub.WantedScale()
-  return T.ClampScale(OmnyForeverDB and OmnyForeverDB.hubScale)
-end
-
--- The scale the Hub is shown at (smaller than the wanted one on a small
--- screen) and whether it is compact.
-function Hub.ShownScale()
-  return layout.scale, layout.compact
+function Hub.PageHeight()
+  return layout.height - TITLE_H - CONTEXT_H - 1
 end
 
 local function savePosition()
@@ -207,7 +195,7 @@ end
 -- Sidebar ----------------------------------------------------------------------
 
 local function placeNav()
-  local avail = HEIGHT - TITLE_H - 1 - NAV_TOP
+  local avail = layout.height - TITLE_H - 1 - NAV_TOP
   navOverflow = math.max(0, (navContent.total or 0) - avail)
   navScroll = math.max(0, math.min(navScroll, navOverflow))
   navContent:ClearAllPoints()
@@ -372,13 +360,9 @@ local function createContext()
   context.move:Hide()
 end
 
--- Sizes the Hub for the screen: full or compact, its scale, and its
--- position (kept on screen). Also after the screen or the wanted scale changed.
-local function applyLayout()
-  local sw, sh = screenSize()
-  layout = T.Layout(sw, sh, Hub.WantedScale())
-  window:SetSize(layout.width, layout.height)
-  if window.SetScale then window:SetScale(layout.scale) end
+local resizing = false
+
+local function arrange()
   local left = layout.compact and 1 or 1 + NAV_W
   nav:SetShown(not layout.compact)
   context.menu:SetShown(layout.compact)
@@ -390,14 +374,78 @@ local function applyLayout()
   context:SetPoint("TOPRIGHT", -1, -TITLE_H)
   body:ClearAllPoints()
   body:SetPoint("TOPLEFT", left, -(TITLE_H + CONTEXT_H))
-  body:SetSize(T.PAGE_W, T.PAGE_H)
+  body:SetPoint("BOTTOMRIGHT", -1, 1)
+  placeNav()
   if menu then menu:Close() end
+  if selected == OVERVIEW then ns.Overview.Refresh() end
+end
+
+local function applyLayout()
+  local sw, sh = screenSize()
+  layout = T.Layout(sw, sh, OmnyForeverDB and OmnyForeverDB.hubSize)
+  if window.SetScale then window:SetScale(layout.scale) end
+  if window.SetResizeBounds and sw > 0 and sh > 0 then
+    window:SetResizeBounds(T.COMPACT_W, HEIGHT, math.max(T.COMPACT_W, sw / layout.scale),
+      math.max(HEIGHT, sh / layout.scale))
+  end
+  window:SetSize(layout.width, layout.height)
+  arrange()
   restorePosition()
+end
+
+local function stopResize()
+  if not resizing then return end
+  resizing = false
+  window:StopMovingOrSizing()
+  window:SetUserPlaced(false)
+  OmnyForeverDB.hubSize = { width = window:GetWidth(), height = window:GetHeight() }
+  savePosition()
+  applyLayout()
+end
+
+local function createGrip()
+  window:SetResizable(true)
+  if not window.SetResizeBounds and window.SetMinResize then window:SetMinResize(T.COMPACT_W, HEIGHT) end
+  local grip = CreateFrame("Button", "OmnyForeverHubResize", window)
+  grip:SetPoint("BOTTOMRIGHT", -1, 1)
+  grip:SetSize(20, 20)
+  grip:SetFrameLevel((window:GetFrameLevel() or 0) + 35)
+  Style.Highlight(grip)
+  for i = 0, 2 do
+    for j = 0, 2 - i do
+      local dot = Style.Rect(grip, C.accent)
+      dot:SetSize(2, 2)
+      dot:SetPoint("BOTTOMRIGHT", -4 - i * 4, 4 + j * 4)
+    end
+  end
+  grip:SetScript("OnMouseDown", function(_, key)
+    if key == "RightButton" then
+      OmnyForeverDB.hubSize = nil
+      applyLayout()
+    elseif key == "LeftButton" then
+      resizing = true
+      window:StartSizing("BOTTOMRIGHT")
+    end
+  end)
+  grip:SetScript("OnMouseUp", stopResize)
+  window:SetScript("OnSizeChanged", function(_, w, h)
+    if not resizing then return end
+    local compact = w < T.FULL_W
+    local oldFit = ns.Overview.VisibleRows()
+    local reflow = compact ~= layout.compact
+    layout.width, layout.height, layout.compact = w, h, compact
+    if reflow or oldFit ~= ns.Overview.VisibleRows() then arrange() else placeNav() end
+  end)
 end
 
 local function addTab(tab)
   tab.page = CreateFrame("Frame", nil, body)
-  tab.page:SetAllPoints()
+  if tab.key == OVERVIEW then
+    tab.page:SetAllPoints()
+  else
+    tab.page:SetSize(T.PAGE_W, T.PAGE_H)
+    tab.page:SetPoint("TOP", body, "TOP")
+  end
   tab.page:Hide()
   tabs[#tabs + 1] = tab
 end
@@ -415,7 +463,7 @@ local function createWindow()
     self:SetUserPlaced(false) -- OmnyForeverDB keeps the position, not the layout cache
     savePosition()
   end)
-  window:SetScript("OnHide", function() if menu then menu:Close() end end)
+  window:SetScript("OnHide", function() stopResize(); if menu then menu:Close() end end)
   window:SetScript("OnEvent", function(self)
     if self:IsShown() then applyLayout() end
   end)
@@ -441,15 +489,8 @@ local function createWindow()
     end
   end
   buildNav(groups)
+  createGrip()
   applyLayout()
-end
-
--- Applies a new wanted scale (Overview, Hub scale): saved, then the Hub
--- resized. Returns the wanted and the shown scale.
-function Hub.SetWantedScale(scale)
-  if OmnyForeverDB then OmnyForeverDB.hubScale = T.ClampScale(scale) end
-  if window then applyLayout() end
-  return Hub.WantedScale(), layout.scale
 end
 
 -- A w x h frame centred on a Module Tab's page, for a Module Tab laid out for
@@ -467,7 +508,7 @@ end
 -- the Overview.
 function Core.OpenHub(key)
   if not window then createWindow() end
-  window.title.edit:SetShown(type(Core.OpenEditor) == "function")
+  window.title.edit:SetShown(type(Core.OpenEditor) == "function" and #Core.GetAnchors() > 0)
   applyLayout()
   window:Show()
   if key == nil then key = selected end

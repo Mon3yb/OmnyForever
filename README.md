@@ -18,6 +18,8 @@ A suite of small AddOns for **WoW Forever** (Interface 16001). One Core, several
 
 ## Layout preview
 
+Drag the lower-right corner to resize the Hub. Right-click that corner to restore the default size. The Overview shows more rows as the window grows. Drag the title bar to move the Hub. Only module windows appear in Edit layout.
+
 Open the Hub with `/omny`. Choose **Edit layout** or right-click the Minimap Button to position windows, including alerts that are currently hidden. You can also use `/omny edit`. Save layout applies the changes. Cancel discards them. The Minimap Button itself follows the minimap rim when dragged. The UwUnravelator panel stays attached to the auction house. Its module page controls the side and gap.
 
 ## Install

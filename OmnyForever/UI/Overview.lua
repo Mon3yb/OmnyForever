@@ -8,9 +8,6 @@
 --            characters and reloads at once (WoW Forever keeps no
 --            per-character state and shows no change before the reload).
 --            More rows than fit scroll with the mouse wheel.
---   Hub      the Hub scale the player asks for (the Hub may be shown
---            smaller to fit the screen) and Edit layout with the number of
---            movable elements of the Loaded Modules.
 local _, ns = ...
 
 local Core = OmnyForever
@@ -21,21 +18,21 @@ local Overview = {}
 ns.Overview = Overview
 
 local PAD = Style.PAD
-local ROW_H, TOP = 50, 44
-local FOOT_H = 84 -- the Hub section at the bottom of the page
+local ROW_H, TOP = 54, 44
+local FOOT_H = 44
 
 local LABEL = { loaded = "Loaded", disabled = "Disabled", unavailable = "Unavailable" }
 local COLOR = { loaded = { 0.45, 0.85, 0.45 }, disabled = C.dim, unavailable = { 1, 0.42, 0.42 } }
 
-local page, empty, confirmPopup, scrollBar, scaleRow, layoutRow
+local page, empty, confirmPopup, scrollBar, footer
 local rowWidgets = {}
 local first = 0 -- the first row on screen (0-based): the list scrolls by the mouse wheel
-local shownRows -- how many rows fit on the page
 
 local function visibleRows()
-  shownRows = shownRows or math.max(1, math.floor((Core.PAGE_H - TOP - FOOT_H - 4) / ROW_H))
-  return shownRows
+  return math.max(1, math.floor((ns.Hub.PageHeight() - TOP - FOOT_H - 4) / ROW_H))
 end
+
+Overview.VisibleRows = visibleRows
 
 local function onWheel(_, delta)
   first = first - delta
@@ -122,44 +119,6 @@ local function pagesByKey()
   return byKey
 end
 
-local function percent(scale) return string.format("%d %%", math.floor(scale * 100 + 0.5)) end
-
-local function setScale(dir)
-  ns.Hub.SetWantedScale(ns.Tabs.StepScale(ns.Hub.WantedScale(), dir))
-  Overview.Refresh()
-end
-
--- The Hub section: Hub scale and Edit layout.
-local function createHubSection()
-  local top = Core.PAGE_H - FOOT_H
-  local rule = Style.Rect(page, C.line, "BORDER")
-  rule:SetPoint("TOPLEFT", PAD, -top)
-  rule:SetPoint("TOPRIGHT", -PAD, -top)
-  rule:SetHeight(1)
-  local heading = Style.Heading(page, "Hub")
-  heading:SetPoint("TOPLEFT", PAD + 4, -top - Style.GROUP_GAP)
-
-  local width = math.floor((Core.PAGE_W - 2 * PAD - 3 * Style.GROUP_GAP) / 2)
-  local rowTop = top + Style.GROUP_GAP + 12 + Style.GAP
-  scaleRow = Style.Row(page, width, "Hub scale")
-  scaleRow:SetPoint("TOPLEFT", PAD + 4, -rowTop)
-  local plus = Style.Button(scaleRow, "+", 24, 22, function() setScale(1) end)
-  plus:SetPoint("RIGHT", scaleRow.value, "RIGHT", 0, 0)
-  scaleRow.text = Style.Text(scaleRow, "GameFontHighlight", C.text)
-  scaleRow.text:SetPoint("RIGHT", plus, "LEFT", -8, 0)
-  scaleRow.text:SetWidth(44)
-  scaleRow.text:SetJustifyH("CENTER")
-  local minus = Style.Button(scaleRow, "-", 24, 22, function() setScale(-1) end)
-  minus:SetPoint("RIGHT", scaleRow.text, "LEFT", -8, 0)
-
-  layoutRow = Style.Row(page, width, "Layout")
-  layoutRow:SetPoint("TOPRIGHT", -PAD - 4, -rowTop)
-  layoutRow.edit = Style.PrimaryButton(layoutRow, "Edit layout", 104, 22, function()
-    if type(Core.OpenEditor) == "function" then Core.OpenEditor() end
-  end)
-  layoutRow.edit:SetPoint("RIGHT", layoutRow.value, "RIGHT", 0, 0)
-end
-
 function Overview.Build(parent)
   page = parent
   local heading = Style.Heading(page, "Modules")
@@ -180,38 +139,12 @@ function Overview.Build(parent)
   page.scrollBar = scrollBar
   page:EnableMouseWheel(true)
   page:SetScript("OnMouseWheel", onWheel)
-  createHubSection()
+  footer = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  footer:SetPoint("BOTTOMLEFT", PAD + 4, PAD)
+  local hintResize = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  hintResize:SetPoint("BOTTOMRIGHT", -32, PAD)
+  hintResize:SetText("Drag the corner to resize. Right-click to reset.")
   createConfirmPopup()
-end
-
-local function refreshHubSection()
-  local wanted = ns.Hub.WantedScale()
-  local shown, compact = ns.Hub.ShownScale()
-  scaleRow.text:SetText(percent(wanted))
-  if math.abs(shown - wanted) > 0.001 then
-    scaleRow:SetHint("Shown at " .. percent(shown) .. " to fit your screen.")
-  elseif compact then
-    scaleRow:SetHint("The screen is narrow: the Modules list is a menu.")
-  else
-    scaleRow:SetHint("Smaller screens fold the Modules list into a menu.")
-  end
-
-  local editor = type(Core.OpenEditor) == "function"
-  local count = 0
-  if editor and type(Core.GetAnchors) == "function" then
-    local ok, anchors = pcall(Core.GetAnchors)
-    if ok and type(anchors) == "table" then count = #anchors end
-  end
-  layoutRow.edit:SetShown(editor)
-  if not editor then
-    layoutRow:SetDisabled(true, "The layout editor is not available.")
-  elseif count == 0 then
-    layoutRow:SetDisabled(false)
-    layoutRow:SetHint("No Loaded Module shows elements to move.")
-  else
-    layoutRow:SetDisabled(false)
-    layoutRow:SetHint(count .. (count == 1 and " element" or " elements") .. " of the Loaded Modules.")
-  end
 end
 
 -- Shows every Module as it is since the last reload (also closes an open
@@ -242,6 +175,7 @@ function Overview.Refresh()
   end
   for i = shown + 1, #rowWidgets do rowWidgets[i]:Hide() end
   empty:SetShown(#rows == 0)
-  scrollBar:SetView(first, fit, #rows)
-  refreshHubSection()
+  scrollBar:SetView(first, fit, #rows, fit * ROW_H)
+  local n = #Core.GetAnchors()
+  footer:SetText(n .. (n == 1 and " movable element" or " movable elements") .. "   /omny edit")
 end

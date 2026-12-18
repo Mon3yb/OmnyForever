@@ -10,7 +10,7 @@
 
 ## Aufbau und gemeinsamer Stil
 
-Im ersten Schritt wächst der Hub auf 1.016 × 560 UI-Einheiten. 176 Einheiten entfallen auf die Navigation, 838 × 489 bleiben für bestehende Seiten. Titelzeile 40, Kontextzeile 30, Rahmen 1. Unterhalb der verfügbaren Breite klappt die Navigation zum Menü über dem Inhalt ein. Reichen auch 840 × 560 nicht aus, passt sich die Skalierung an die verfügbare Fläche an. Die gewünschte Skalierung in Overview bleibt separat gespeichert. Nach jeder Änderung Größe und Position in UIParent-Einheiten begrenzen.
+Standardgröße 1.016 × 560 UI-Einheiten. Die Ecke unten rechts lässt sich ziehen, ein Rechtsklick setzt die Größe zurück. Der Hub speichert Breite und Höhe. Overview nutzt den zusätzlichen Platz für mehr Zeilen. Bestehende Modulseiten bleiben 838 × 489 groß. Unter 1.016 Einheiten Breite klappt die Navigation zum Menü ein. Nur wenn 840 × 560 nicht auf den Bildschirm passen, verkleinert sich die Darstellung automatisch.
 
 Core.Style bleibt die Quelle für alle Basiselemente. Das vorhandene Winter-Thema, Logo und die Modulfarben bleiben erhalten. Der Prototyp verwendet ein Platzhalterlogo. Eisblau kennzeichnet die primäre Aktion. Modulfarben markieren Auswahl, Symbol und schmale Kante. Lesetext bleibt hell, Gegenstandsqualität und Münzfarben behalten ihre Bedeutung. Status immer zusätzlich als Text darstellen.
 
@@ -36,7 +36,7 @@ Core.Style bleibt die Quelle für alle Basiselemente. Das vorhandene Winter-Them
 | Character | SnackBar · Setups | Items, Conditions, Appearance | Bar und Replace-Dialog getrennt |
 | Character | LockedOut · Instance history | Limit und verbleibende Zeit | Im Hub und Minimap-Tooltip integriert |
 | Play | Arcade · Class Duel | Practice, Challenges | Duel und Challenge getrennt |
-| Core | Overview · Module | Hub scale, Minimap | Hub als Umriss, Minimap-Button auf seinem Kreis |
+| Core | Overview · Module | Fenstergröße per Ziehgriff | Keine Anker. Zum Verschieben Titelleiste oder Minimap-Button direkt ziehen. |
 
 Tooltips, Slot-Markierungen und eingebettete Listen folgen ihrem Bezugselement. Für diese Elemente bietet die Modulseite eine Vorschau am Beispielobjekt. Der HTML-Entwurf simuliert die elf frei beweglichen Anker. Kreisbewegung und Andocken sind für die Spielversion spezifiziert.
 

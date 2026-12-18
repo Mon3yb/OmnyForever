@@ -365,6 +365,14 @@ local labels = {}
 for _, r in ipairs(overviewRows()) do labels[#labels + 1] = r.label.text end
 check(#labels == 7 and has(labels, "M10") and not has(labels, "M03") and has(labels, "M04"),
   "the mouse wheel scrolls to the last rows, and stops there")
+local corner = OmnyForeverHubResize
+corner.scripts.OnMouseDown(corner, "LeftButton")
+OmnyForeverHub:SetSize(1120, 760)
+OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1120, 760)
+check(#overviewRows() == 10 and not wheel.scrollBar.shown, "a taller Overview fits all ten modules")
+corner.scripts.OnMouseUp(corner)
+corner.scripts.OnMouseDown(corner, "RightButton")
+check(#overviewRows() == 7 and wheel.scrollBar.shown, "reset restores scrolling")
 
 -- An older client: GetAddOnEnableState takes (character, name) ----------------
 
@@ -385,21 +393,28 @@ check(#rows == 1 and rows[1].status.text == "Loaded" and rows[1].tick.ticked,
 UIParent:SetSize(900, 700)
 OmnyForever.OpenHub()
 check(OmnyForeverHub.w == 840 and OmnyForever.PAGE_W == 838, "compact mode keeps the page width")
+check(#OmnyForever.GetAnchors() == 0, "Core does not expose Hub or minimap anchors")
+local saved
+OmnyForever.RegisterAnchor("Test.Bar", {
+  label = "Bar", module = "Test", size = function() return 100, 40 end,
+  read = function() return saved end, save = function(p) saved = p end,
+  default = function() return { point="CENTER", relPoint="CENTER", x=0, y=0 } end,
+})
 local inCombat = false
 _G.InCombatLockdown = function() return inCombat end
-OmnyForever.OpenEditor("Core.Hub")
+OmnyForever.OpenEditor("Test.Bar")
 check(OmnyForever.IsEditing() and not OmnyForeverHub.shown, "the editor hides the Hub")
 local function key(k) OmnyForeverEditor.scripts.OnKeyDown(OmnyForeverEditor, k) end
 key("RIGHT")
 key("ESCAPE")
-check(not OmnyForever.IsEditing() and OmnyForeverHub.shown and not OmnyForeverDB.hub,
+check(not OmnyForever.IsEditing() and OmnyForeverHub.shown and not saved,
   "Escape discards the draft and restores the Hub")
-OmnyForever.OpenEditor("Core.Hub")
+OmnyForever.OpenEditor("Test.Bar")
 key("RIGHT")
 key("DOWN")
 slash("lock")
-check(OmnyForeverDB.hub.x == 1 and OmnyForeverDB.hub.y == -1 and OmnyForeverHub.shown,
-  "saving the Hub applies nudges in screen units")
+check(saved.x == 1 and saved.y == -1 and OmnyForeverHub.shown,
+  "saving the module applies nudges in screen units")
 OmnyForever.ToggleHub()
 inCombat = true
 slash("edit")
@@ -417,11 +432,17 @@ check(not OmnyForeverHub.shown and not OmnyForever.IsEditing(), "discard returns
 
 OmnyForeverMinimapButton.scripts.OnClick(OmnyForeverMinimapButton, "RightButton")
 check(OmnyForever.IsEditing(), "right-clicking the minimap opens Edit layout")
-OmnyForever.OpenEditor("Core.Minimap")
-key("RIGHT")
-slash("lock")
-check(math.abs(OmnyForeverDB.minimap.angle - 226) < 0.001, "a minimap nudge moves one degree along the rim")
-local mapPoint = OmnyForeverMinimapButton.points[1]
-check(math.abs(mapPoint[4]^2 + mapPoint[5]^2 - 80^2) < 0.001, "the minimap button stays on its circle")
+OmnyForever.CloseEditor(false)
+OmnyForever.OpenHub()
+UIParent:SetSize(1600, 900)
+local grip = OmnyForeverHubResize
+grip.scripts.OnMouseDown(grip, "LeftButton")
+OmnyForeverHub:SetSize(1150, 760)
+OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1150, 760)
+grip.scripts.OnMouseUp(grip)
+OmnyForever.OpenHub()
+check(OmnyForeverHub.w == 1150 and OmnyForeverHub.h == 760, "drag resize persists across opens")
+grip.scripts.OnMouseDown(grip, "RightButton")
+check(OmnyForeverHub.w == 1016 and OmnyForeverHub.h == 560, "right click restores the default size")
 
 io.write("\nsmoke passed\n")

@@ -160,9 +160,7 @@ end
 
 local function setPos(e, pos)
   local sw, sh = screen()
-  if e.anchor.project then pos = e.anchor.project(pos)
-  else pos = E.Clamp(pos, e.w, e.h, sw, sh) end
-  S.draft:Set(e.id, pos)
+  S.draft:Set(e.id, E.Clamp(pos, e.w, e.h, sw, sh))
   layoutEntry(e)
 end
 
@@ -171,8 +169,8 @@ local function nudge(dx, dy)
   if not e then return end
   local sw, sh = screen()
   local p = S.draft:Get(e.id)
-  if e.anchor.nudge then setPos(e, e.anchor.nudge(p, dx, dy))
-  else setPos(e, E.Nudge(p, dx, dy, e.w, e.h, sw, sh)) end
+  S.draft:Set(e.id, E.Nudge(p, dx, dy, e.w, e.h, sw, sh))
+  layoutEntry(e)
   refreshAll()
 end
 
@@ -857,11 +855,6 @@ function Core.OpenEditor(id)
   S.focus = byId[id] ~= nil
   controls.focus:SetOn(S.focus)
   S.selected = byId[id] and id or entries[1].id
-  if not S.focus then
-    for _, e in ipairs(entries) do
-      if e.anchor.module ~= "Core" then S.selected = e.id; break end
-    end
-  end
   local hub = OmnyForeverHub
   S.hubWasShown = hub and hub:IsShown() and true or false
   if S.hubWasShown then hub:Hide() end
