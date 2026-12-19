@@ -130,12 +130,15 @@ local function newButton(i)
   -- enchant, or none takes it): the Replace popup or a word why (Main.lua).
   -- Once per click: only on the phase the secure action runs on (clicks
   -- register on press and release, Game.IsActionPhase).
-  -- A click that goes straight on a weapon with an enchant ("Ask before
-  -- replacing" off) has chosen to replace it: armed before the use.
+  -- A click whose plan replaces an enchant ("Ask before replacing" off) has
+  -- chosen to replace it: armed before the use. Only that plan: a button
+  -- keeps its plan through combat, so "apply to the free main hand" can meet
+  -- the enchant its own first click put there; the game's question is then
+  -- left to the player. The setting is read again, it may have changed since.
   b:SetScript("PreClick", function(self, _, down)
     if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
-    if plan and plan.kind == "apply" and self.itemID then
+    if plan and plan.kind == "apply" and plan.replaces and self.itemID and not ns.App.Settings().askReplace then
       local state = ns.App.Weapon(self.itemID)
       if state and state.enchants[plan.slot] then ns.App.ReplaceConfirmed(self.itemID, plan.slot) end
     end

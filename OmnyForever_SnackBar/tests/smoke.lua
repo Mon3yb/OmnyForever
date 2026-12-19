@@ -1012,7 +1012,7 @@ do
   ITEMS[SWORD2] = { name = "Other Sword", class = 2, sub = 7, quality = 3 }
   ITEMS[MACE] = { name = "Mace", class = 2, sub = 4, quality = 3 }
   loaded[STONE] = true
-  bags[STONE] = 6
+  bags[STONE] = 8
   local equipped = { [16] = SWORD, [17] = SWORD2 }
   local enchants = {} -- slot -> { id, expires }
   _G.GetInventoryItemID = function(unit, slot) assert(unit == "player"); return equipped[slot] end
@@ -1115,6 +1115,19 @@ do
   fireEvent("PLAYER_REGEN_ENABLED")
   wait(0.5)
   check(b.attributes["target-slot"] == 16, "after combat it goes on the main hand again (its enchant ran out)")
+  -- In combat the button keeps "apply: main hand"; a second click meets the
+  -- enchant its first click put there. Asking is on: the game's question is
+  -- left to the player, never said yes to by SnackBar.
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  local acceptedInCombat = accepted
+  secureClick(b)
+  wait(0.5)
+  secureClick(b)
+  check(accepted == acceptedInCombat, "in combat a second click on a stale plan doesn't replace the fresh enchant by itself")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  wait(0.5)
   -- A mace in the off hand: a sharpening stone fits only the main hand.
   equipped[17] = MACE
   enchants[17] = nil
