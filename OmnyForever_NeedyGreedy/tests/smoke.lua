@@ -698,6 +698,27 @@ for _, w in ipairs(widgets) do
   if w.look and w.width and w:IsVisible() and isInside(w, OmnyForeverHub) then cardWidths[w.width] = true end
 end
 check(cardWidths[806] and next(cardWidths, next(cardWidths)) == nil, "the History's cards are as wide as the list (806)")
+local function dragBar(parent, afterDrag)
+  local bar
+  for _, w in ipairs(widgets) do
+    if w.parent == parent and w.thumb and w.scripts.OnMouseDown and w:IsVisible() then bar = w end
+  end
+  check(bar ~= nil, "overflowing list has a draggable scrollbar")
+  local saved, y = GetCursorPosition, 800
+  bar.GetTop = function() return 400 end
+  bar.GetEffectiveScale = function() return 2 end
+  _G.GetCursorPosition = function() return 0, y end
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  y = 0
+  bar.scripts.OnUpdate(bar)
+  afterDrag()
+  y = 800
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar)
+  check(not bar.scripts.OnUpdate, "release ends scrollbar tracking")
+  _G.GetCursorPosition = saved
+end
+dragBar(historyList().parent, function() check(headers()[1] ~= majordomo, "drag moves the History") end)
 local top = table.concat(tabTexts(), "|")
 wheel(1)
 check(table.concat(tabTexts(), "|") == top, "the mouse wheel does not scroll above the newest kill")
@@ -777,6 +798,12 @@ check(searchBox().text == "" and tabHas(total .. " Drops  -  scroll for more") a
 local tabPage = historyList().parent.parent
 local fewer = cardsShown()
 check(type(tabPage.OmnyResize) == "function", "Tab.Build gives the page its OmnyResize")
+local searchKills = ngNs.History.SearchKills
+ngNs.History.SearchKills = function() error("resize searched History again") end
+local fillCard = ngNs.Card.Fill
+ngNs.Card.Fill = function() error("unchanged wrapping should reuse card content") end
+tabPage.OmnyResize(839, 489)
+ngNs.Card.Fill = fillCard
 tabPage.OmnyResize(1200, 789)
 local wideCards = {}
 for _, w in ipairs(widgets) do
@@ -785,6 +812,7 @@ end
 check(historyList().sizeW == 1168 and historyList().sizeH == 707 and cardsShown() > fewer and wideCards[1168]
   and next(wideCards, next(wideCards)) == nil, "a bigger page: the list 1168x707, its cards 1168 wide, more of them")
 tabPage.OmnyResize(400, 300)
+ngNs.History.SearchKills = searchKills
 check(historyList().sizeW == 806 and historyList().sizeH == 407 and cardsShown() == fewer,
   "never smaller than the 838x489 page: back to 806x407")
 
@@ -1045,7 +1073,10 @@ check(tableFrame.sizeW == 806 and tableFrame.sizeH == 341 and rollX + rollHeader
   and rollX + rollHeader.sizeW <= 806, "the Stats table fills the page: 806x341, its columns spread to the right edge")
 do
   local page = tableFrame.parent.parent
+  local players = ngNs.Stats.Players
+  ngNs.Stats.Players = function() error("resize aggregated Stats again") end
   page.OmnyResize(1200, 789)
+  ngNs.Stats.Players = players
   local _, wideX = rollHeader:GetPoint()
   check(tableFrame.sizeW == 1168 and tableFrame.sizeH == 641 and wideX + rollHeader.sizeW > 1130
     and wideX + rollHeader.sizeW <= 1168 and tableNames() == "Omny Ann Dee",
@@ -1098,6 +1129,7 @@ local crowd = {}
 for i = 1, 24 do crowd[i] = roller(string.format("Zed%02d", i), "WARRIOR", S.Pass) end
 table.insert(DROPS[950], finished(6, crowd))
 update(950, 6)
+dragBar(tableFrame, function() check(tableNames():find("Zed24$"), "drag reaches the last player") end)
 local rowsShown = #tableRows()
 check(rowsShown == 21 and tableNames():find("^Ann Cid Dee Omny Zed01"),
   "28 players: the table shows the first 21, as many as fit")

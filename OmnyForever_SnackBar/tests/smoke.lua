@@ -703,7 +703,9 @@ click(buttons("Conditions")[1])
 check(visibleText("Shows when every row holds (several values: any one).") and #buttons("x") == 0,
   "Conditions shows the editor in place of the Snacks")
 click(buttons("Is")[1]) -- the first row: Instance type
+check(visibleText("Pick at least one") and not buttons("Raid")[1].mark:IsShown(), "empty condition warns and offers unchecked options")
 click(buttons("Raid")[1])
+check(buttons("Raid")[1].mark:IsShown() and not visibleText("Pick at least one"), "chosen option is checked and clears warning")
 check(setupOf(1).conditions.InstanceType.values[1] == "Raid", "Is and a value make a Condition")
 check(visibleText("Not on the Bar - shows when: Raid"), "the tab shows the Setup's rule")
 

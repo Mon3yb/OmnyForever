@@ -47,6 +47,8 @@ local view, you, tableFrame, headerButtons, emptyTable, pinnedOnlySwitch
 local rows = {} -- reused row widgets
 local visibleRows = 0 -- how many rows fit below the header
 local sort = ns.Stats.DEFAULT_SORT -- for this session
+local cachedList, cachedCount, cachedOnly, bar, tableHeight
+local fillTable
 local offset = 0 -- the first player shown
 local lastPlayers = 0 -- how many players the table had last time
 
@@ -250,10 +252,15 @@ local function createTable()
   tableFrame = CreateFrame("Frame", nil, view)
   tableFrame:SetPoint("TOPLEFT", 0, -TABLE_TOP)
   createHeader()
+  local function seek(n)
+    clampOffset(n)
+    if cachedList then fillTable(cachedList, cachedCount, cachedOnly) end
+  end
+  bar = Style.ListBar(tableFrame, seek)
+  bar:SetPoint("TOPLEFT", tableFrame, "TOPRIGHT", 3, -HEADER_H)
   tableFrame:EnableMouseWheel(true)
   tableFrame:SetScript("OnMouseWheel", function(_, delta)
-    clampOffset(offset - (delta > 0 and 1 or -1))
-    StatsView.Refresh()
+    seek(offset - (delta > 0 and 1 or -1))
   end)
   emptyTable = Style.Text(tableFrame, "GameFontHighlightSmall", C.dim)
   emptyTable:SetPoint("TOPLEFT", COLUMNS[1].x, -(HEADER_H + 4))
@@ -267,6 +274,7 @@ end
 -- rows at the columns (spread), as many rows as fit (the ones past them hide).
 local function layoutTable(width, height)
   tableFrame:SetSize(width, height - TABLE_TOP)
+  tableHeight = height - TABLE_TOP - HEADER_H
   tableFrame.width = width
   visibleRows = math.floor((height - TABLE_TOP - HEADER_H - 3) / LINE_H)
   for _, b in ipairs(headerButtons) do
@@ -298,9 +306,10 @@ end
 
 -- Fills the table with its rows (Stats.Table's), from offset + 1 on, the
 -- line below the first pinnedCount; pinnedOnly: only Pinned Players asked for.
-local function fillTable(players, pinnedCount, pinnedOnly)
+fillTable = function(players, pinnedCount, pinnedOnly)
   lastPlayers = #players
   clampOffset(offset)
+  bar:SetView(offset, visibleRows, lastPlayers, tableHeight)
   showHeader()
   for i = 1, visibleRows do
     local s = players[offset + i]
@@ -361,14 +370,16 @@ end
 
 -- The view width x height now (the Hub's page was resized): the columns
 -- spread over the new width, as many table rows as fit the new height.
+local lastWidth, lastHeight
 function StatsView.Resize(width, height)
-  if not view then return end
+  if not view or (width == lastWidth and height == lastHeight) then return end
+  lastWidth, lastHeight = width, height
   view:SetSize(width, height)
   spread(width)
   layoutYou(width)
   layoutTable(width, height)
   clampOffset(offset)
-  if view:IsVisible() then StatsView.Refresh() end
+  if view:IsVisible() and cachedList then fillTable(cachedList, cachedCount, cachedOnly) end
 end
 
 -- Shows the Stats of the History as it is now.
@@ -383,5 +394,6 @@ function StatsView.Refresh()
   pinnedOnlySwitch:SetOn(pinnedOnly)
   local list, pinnedCount = ns.Stats.Table(players, sort, function(player) return pins ~= nil and pins:IsPinned(player.name) end,
     pinnedOnly)
+  cachedList, cachedCount, cachedOnly = list, pinnedCount, pinnedOnly
   fillTable(list, pinnedCount, pinnedOnly)
 end

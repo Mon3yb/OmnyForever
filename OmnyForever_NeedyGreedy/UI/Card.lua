@@ -158,7 +158,7 @@ function Card.Resize(f, width)
   f.width = width
   f:SetWidth(width)
   f.nameMax = width - look.inset - look.icon - 2 * PAD
-  f.name:SetWidth(f.nameMax)
+  f.name:SetWidth(math.max(f.nameMax - (f.stateWidth or 0), 20))
   f.item:SetSize(look.icon + PAD + f.nameMax, look.icon)
   for _, line in ipairs(f.lines) do line.names:SetWidth(width - 2 * PAD - LABEL_W) end
 end
@@ -173,6 +173,7 @@ function Card.Fill(f, card)
   f.state:SetText(stateText(card))
   local stateW = f.state:GetStringWidth()
   stateW = (type(stateW) == "number" and stateW > 0) and stateW + PAD or 0
+  f.stateWidth = stateW
   f.name:SetWidth(math.max(f.nameMax - stateW, 20))
   local y = -(2 * look.inset + look.icon)
   local nRows = 0
@@ -209,11 +210,13 @@ function Card.Fill(f, card)
       end
     end
     line.names:SetShown(rest[1] ~= nil)
+    line.wrapHeight = nil
     if rest[1] then
       line.names:SetText(restText(rest))
       line.names:ClearAllPoints()
       line.names:SetPoint("TOPLEFT", PAD + LABEL_W, y)
-      y = y - textHeight(line.names)
+      line.wrapHeight = textHeight(line.names)
+      y = y - line.wrapHeight
     end
     y = math.min(y, top - PICK_ICON) - 3
   end
@@ -235,4 +238,14 @@ function Card.Fill(f, card)
   local height = -y + 4
   f:SetHeight(height)
   return height
+end
+
+-- Only the names without rolls wrap. A width change that leaves their
+-- heights alone needs no new item lookup, player formatting or row layout.
+function Card.WrapChanged(f, card)
+  for i = 1, #card.drop.groups do
+    local line = f.lines[i]
+    if line.wrapHeight and line.wrapHeight ~= textHeight(line.names) then return true end
+  end
+  return false
 end

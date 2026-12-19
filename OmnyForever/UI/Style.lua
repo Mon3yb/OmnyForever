@@ -223,6 +223,76 @@ function Core.NewStyle(overrides)
     return bar
   end
 
+  -- Condition controls shared by BetaCarrot and SnackBar.
+  local SEGMENTS = { { "ignore", "Ignore", 46 }, { "is", "Is", 26 }, { "isnot", "Is not", 46 } }
+  function Style.ConditionSegments(row, xOffset, onChange)
+    local seg = CreateFrame("Frame", nil, row)
+    seg:SetPoint("TOPLEFT", xOffset, -8)
+    seg:SetSize(2, 22)
+    Style.Fill(seg, C.line)
+    local x = 1
+    row.segments = {}
+    for _, def in ipairs(SEGMENTS) do
+      local state, label, w = def[1], def[2], def[3]
+      local b = CreateFrame("Button", nil, seg)
+      b:SetSize(w, 20)
+      b:SetPoint("TOPLEFT", x, -1)
+      b.fill = Style.Fill(b, C.button)
+      Style.Highlight(b, 0.12)
+      b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
+      b.label:SetPoint("CENTER")
+      b.label:SetText(label)
+      b:SetScript("OnClick", function() onChange(state) end)
+      row.segments[state] = b
+      x = x + w + 1
+    end
+    seg:SetWidth(x)
+  end
+
+  function Style.PaintSegments(row, state)
+    for s, b in pairs(row.segments) do
+      local fill, text = C.button, C.dim
+      if s == state then
+        fill = (s == "ignore" and C.ignored) or (s == "isnot" and C.negated) or C.accent
+        text = s == "is" and C.onAccent or { 1, 1, 1 }
+      end
+      b.fill:SetVertexColor(fill[1], fill[2], fill[3], 1)
+      b.label:SetTextColor(text[1], text[2], text[3])
+    end
+  end
+
+  -- Toggle options (Instance Type, Gathering) ---------------------------------------
+
+  function Style.ConditionOption(holder, onClick)
+    local b = CreateFrame("Button", nil, holder)
+    b:SetHeight(22)
+    b.fill = Style.Fill(b, C.button)
+    b.setBorder = Style.Border(b, C.line)
+    Style.Highlight(b, 0.10)
+    b.tick = CreateFrame("Frame", nil, b)
+    b.tick:SetSize(12, 12)
+    b.tick:SetPoint("LEFT", 6, 0)
+    Style.Fill(b.tick, C.panel)
+    Style.Border(b.tick, C.track)
+    b.mark = Style.Rect(b.tick, C.accent, "OVERLAY")
+    b.mark:SetPoint("TOPLEFT", 3, -3)
+    b.mark:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
+    b.label:SetPoint("LEFT", b.tick, "RIGHT", 6, 0)
+    b:SetScript("OnClick", onClick)
+    return b
+  end
+
+  function Style.PaintOption(b, on)
+    local fill = on and C.picked or C.button
+    b.fill:SetVertexColor(fill[1], fill[2], fill[3], 1)
+    local line = on and C.accent or C.line
+    b.setBorder(line[1], line[2], line[3], 1)
+    b.mark:SetShown(on)
+    local text = on and C.text or C.dim
+    b.label:SetTextColor(text[1], text[2], text[3])
+  end
+
   -- Page chrome (docs/UI-Overhaul.md: 16 margin, 12 between groups, 8 in a
   -- group, 4 between a text and its explanation) ---------------------------
   Style.PAD, Style.GROUP_GAP, Style.GAP, Style.NOTE_GAP, Style.ROW_H = 16, 12, 8, 4, 32

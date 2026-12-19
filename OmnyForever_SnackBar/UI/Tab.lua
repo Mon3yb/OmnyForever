@@ -811,9 +811,10 @@ end
 
 -- Conditions --------------------------------------------------------------------------------
 
-local SEGMENTS = { { "ignore", "Ignore", 46 }, { "is", "Is", 28 }, { "isnot", "Is not", 46 } }
-local BLOCK_H = { InstanceType = 54, Group = 30, Resting = 30, EquipmentSet = 56, Place = 92 }
-local LABEL_X, SEG_X, VALUES_X = 4, 104, 238
+local BLOCK_H = { InstanceType = 58, Group = 48, Resting = 48, EquipmentSet = 58, Place = 90 }
+local DESC = { InstanceType = "Where you are", Group = "Party size", Resting = "Inn or city",
+  EquipmentSet = "Gear worn", Place = "Zone or area" }
+local LABEL_X, SEG_X, VALUES_X = 0, 110, 242
 local valuesW = 280 -- the room for a row's values (set by the layout)
 local blockRows = {}
 local rulesIntro, defaultNote
@@ -829,7 +830,8 @@ local function pooled(row, k)
   row.pool = row.pool or {}
   local b = row.pool[k]
   if not b then
-    b = Style.Button(row, "", 40, 20, function(self) self.onClick() end)
+    local click = function(self) self.onClick() end
+    b = row.place and Style.Button(row, "", 40, 22, click) or Style.ConditionOption(row, click)
     row.pool[k] = b
   end
   return b
@@ -837,24 +839,38 @@ end
 
 -- Lays out buttons for values (text, ticked, onClick) from VALUES_X, wrapping.
 local function flow(row, items, top)
-  local x, y = 0, 0
+  local x, line = 0, 0
+  local room = valuesW - 8
   for k, item in ipairs(items) do
     local b = pooled(row, k)
+    b.label:SetWidth(0)
     b.label:SetText(item.text)
-    -- The text's real width where the client gives it (a guess from its length else).
-    local textW = b.label.GetStringWidth and b.label:GetStringWidth()
+    local textW = b.label:GetStringWidth()
     if type(textW) ~= "number" or textW <= 0 then textW = #item.text * 6 end
-    local w = math.max(30, math.ceil(textW) + 16)
-    if x > 0 and x + w > valuesW then x, y = 0, y + 24 end
-    b:SetSize(w, 20)
-    b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", VALUES_X + x, -(top or 4) - y)
-    setChosen(b, item.ticked)
-    b.onClick = item.onClick
-    b:Show()
+    local pad = row.place and 16 or 33
+    local w = math.min(room, math.ceil(textW) + pad)
+    if x > 0 and x + w > room then x, line = 0, line + 1 end
+    b:SetSize(w, 22)
+    b.label:SetWidth(w - pad)
+    b.label:SetWordWrap(false)
+    b.line, b.x, b.onClick = line, x, item.onClick
+    if row.place then setChosen(b, true) else Style.PaintOption(b, item.ticked) end
+    b:SetEnabled(row.enabled)
     x = x + w + 4
   end
-  for k = #items + 1, #(row.pool or {}) do row.pool[k]:Hide() end
+  local lines = #items > 0 and line + 1 or 0
+  row.maxOffset = math.max(0, lines - row.capacity)
+  row.offset = math.min(row.offset, row.maxOffset)
+  for k, b in ipairs(row.pool or {}) do
+    local n = b.line - row.offset
+    local show = k <= #items and n >= 0 and n < row.capacity
+    b:SetShown(show)
+    if show then
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", VALUES_X + b.x, -top - n * 24)
+    end
+  end
+  row.bar:SetView(row.offset, row.capacity, lines, row.capacity * 24)
 end
 
 local function createConditions()
@@ -873,17 +889,25 @@ local function createConditions()
     row:SetPoint("TOPLEFT", 0, -y)
     row:SetPoint("TOPRIGHT", 0, -y)
     row:SetHeight(BLOCK_H[block])
-    local label = Style.Text(row, "GameFontHighlightSmall", C.text)
+    local label = Style.Text(row, "GameFontHighlight", C.text)
     label:SetPoint("TOPLEFT", LABEL_X, -8)
     label:SetText(Conditions.LABELS[block])
-    row.segments = {}
-    local x = SEG_X
-    for _, seg in ipairs(SEGMENTS) do
-      local b = Style.Button(row, seg[2], seg[3], 20, function() ns.App.SetBlock(Tab.Selected(), block, seg[1]) end)
-      b:SetPoint("TOPLEFT", x, -4)
-      x = x + seg[3] + 2
-      row.segments[seg[1]] = b
-    end
+    local desc = Style.Text(row, "GameFontDisableSmall", C.faint)
+    desc:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
+    desc:SetText(DESC[block])
+    Style.ConditionSegments(row, SEG_X, function(state) ns.App.SetBlock(Tab.Selected(), block, state) end)
+    row.warn = Style.Text(row, "GameFontHighlightSmall", C.empty)
+    row.warn:SetPoint("TOPLEFT", SEG_X, -31)
+    row.warn:SetText("Pick at least one")
+    row.place = block == "Place"
+    row.offset, row.capacity = 0, block == "Group" and 1 or 2
+    row.bar = Style.ScrollBar(row, 3, 48)
+    row.bar:SetPoint("TOPRIGHT", -1, -6)
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta)
+      row.offset = math.max(0, math.min(row.maxOffset or 0, row.offset - delta))
+      Tab.Refresh()
+    end)
     row.note = Style.Text(row, "GameFontDisableSmall", C.faint)
     row.note:SetPoint("TOPLEFT", VALUES_X, -8)
     row.note:SetJustifyH("LEFT")
@@ -898,7 +922,7 @@ local function createConditions()
   local row = blockRows.Place
   placeBox = CreateFrame("EditBox", nil, row)
   placeBox:SetSize(110, 20)
-  placeBox:SetPoint("TOPLEFT", VALUES_X, -(BLOCK_H.Place - 26))
+  placeBox:SetPoint("TOPRIGHT", -158, -(BLOCK_H.Place - 26))
   Style.Fill(placeBox, C.bg)
   Style.Border(placeBox, C.line)
   placeBox:SetFontObject("GameFontHighlightSmall")
@@ -934,7 +958,9 @@ local function showConditions()
   for _, block in ipairs(Conditions.BLOCKS) do
     local row, cond = blockRows[block], s.conditions[block]
     local state = stateOf(cond)
-    for key, b in pairs(row.segments) do setChosen(b, key == state) end
+    Style.PaintSegments(row, state)
+    if row.setup ~= s then row.setup, row.offset = s, 0 end
+    row.enabled = cond ~= nil
     local items = {}
     local values = cond and cond.values or {}
     local function has(v)
@@ -942,7 +968,7 @@ local function showConditions()
       return false
     end
     local noteText
-    if cond and Conditions.HAS_VALUES[block] then
+    if Conditions.HAS_VALUES[block] and (cond or block ~= "Place") then
       if block == "InstanceType" or block == "Group" then
         for _, v in ipairs(Conditions.OPTIONS[block]) do
           items[#items + 1] = { text = Conditions.LABELS[v], ticked = has(v),
@@ -964,15 +990,16 @@ local function showConditions()
         end
         if #values == 0 then noteText = "Type a place below, or add the current zone." end
       end
-      if not noteText and #values == 0 then noteText = RED .. "Pick at least one.|r" end
+
     elseif cond then
       noteText = "In an inn or a city." -- Resting
     else
       noteText = "Ignored."
     end
-    flow(row, items, 4)
+    row.warn:SetShown(cond ~= nil and Conditions.HAS_VALUES[block] and #values == 0 or false)
+    flow(row, items, 6)
     row.note:ClearAllPoints()
-    row.note:SetPoint("TOPLEFT", VALUES_X, #items > 0 and -(4 + 24) or -8)
+    row.note:SetPoint("TOPLEFT", VALUES_X, -10)
     row.note:SetWidth(valuesW)
     row.note:SetText(noteText or "")
     if block == "Place" then
@@ -1039,6 +1066,7 @@ local function layoutSetups()
   rulesPane:SetPoint("TOPLEFT", wide and (PAD + itemsW + 24) or PAD, -top)
   rulesPane:SetSize(rulesW, ch)
   valuesW = rulesW - VALUES_X - 4
+  placeBox:SetWidth(valuesW - 154)
   defaultNote:SetWidth(rulesW - 8)
 
   -- The Snacks and, beside them, the picker.

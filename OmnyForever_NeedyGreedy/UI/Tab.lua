@@ -35,6 +35,7 @@ local headers, cards = {}, {} -- reused widgets of the list
 local offset, atEnd = 0, true -- the first item shown; whether the last one is fully shown
 local lookView, lookControls = nil, {} -- the Board look view and what shows its values
 local lookChosen = false -- the Board look is the view shown (this session)
+local historyBar, cachedHistory, drawHistory
 local scroll, lookNote -- the History list's scroll frame, the Board look's note
 local searchBox, searchClear, searchPlayers -- the History search, its clear button, its "Players" switch
 local searchText = "" -- what the History is searched for (this session; kept across views and Hub openings)
@@ -352,11 +353,16 @@ local function createList()
   scroll = CreateFrame("ScrollFrame", nil, historyView)
   scroll:SetPoint("TOPLEFT", PAD, -LIST_TOP)
   scroll:SetSize(LIST_W, LIST_H)
+  local function seek(n)
+    offset = math.max(0, n)
+    if cachedHistory then drawHistory() end
+  end
+  historyBar = Style.ListBar(historyView, seek)
+  historyBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 3, 0)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, delta)
     if delta < 0 and atEnd then return end
-    offset = math.max(0, offset - (delta > 0 and 1 or -1))
-    Tab.Refresh()
+    seek(offset - (delta > 0 and 1 or -1))
   end)
   content = CreateFrame("Frame", nil, scroll)
   content:SetSize(LIST_W, LIST_H)
@@ -419,10 +425,18 @@ local function render(list)
       f:ClearAllPoints()
       f:SetPoint("TOPLEFT", 0, -y)
       f:Show()
-      y = y + ns.Card.Fill(f, item.card) + GAP
+      local resized = f.width ~= LIST_W
+      if resized then ns.Card.Resize(f, LIST_W) end
+      if f.historyItem ~= item or (resized and ns.Card.WrapChanged(f, item.card)) then
+        f.historyHeight = ns.Card.Fill(f, item.card)
+        f.historyItem = item
+      end
+      y = y + f.historyHeight + GAP
     end
   end
-  if y - GAP > LIST_H then atEnd = false end
+  local visible = headerCount + cardCount
+  if y - GAP > LIST_H then atEnd = false; visible = visible - 1 end
+  historyBar:SetView(offset, math.max(1, visible), #list, LIST_H)
   for i = headerCount + 1, #headers do headers[i]:Hide() end
   for i = cardCount + 1, #cards do cards[i]:Hide() end
 end
@@ -432,8 +446,8 @@ local function dropCount(n) return n == 1 and "1 Drop" or (n .. " Drops") end
 
 -- Shows the search, the History list and its Drop count: "12 Drops", or
 -- while searching "3 of 12 Drops" (the Drops found of those stored).
-local function refreshHistory()
-  local list, found, total = historyItems()
+drawHistory = function()
+  local list, found, total = unpack(cachedHistory)
   if (searchBox:GetText() or "") ~= searchText then searchBox:SetText(searchText) end
   searchBox.placeholder:SetShown(searchText == "")
   searchClear:SetShown(searchText ~= "")
@@ -465,9 +479,11 @@ function Tab.Refresh()
     local look = ns.App.Look()
     for _, show in ipairs(lookControls) do show(look) end
   elseif view == "Stats" then
+    ns.StatsView.Resize(LIST_W, LIST_H)
     ns.StatsView.Refresh()
   else
-    refreshHistory()
+    cachedHistory = { historyItems() }
+    drawHistory()
   end
 end
 
@@ -478,15 +494,15 @@ function Tab.Resize(w, h)
   if not page then return end
   w = math.max(PAGE_W, type(w) == "number" and w or PAGE_W)
   h = math.max(PAGE_H, type(h) == "number" and h or PAGE_H)
+  if LIST_W == w - 2 * PAD and LIST_H == h - LIST_TOP - 8 then return end
   LIST_W, LIST_H = w - 2 * PAD, h - LIST_TOP - 8
   scroll:SetSize(LIST_W, LIST_H)
   content:SetSize(LIST_W, LIST_H)
   emptyText:SetWidth(LIST_W)
   for _, fs in ipairs(headers) do fs:SetWidth(LIST_W) end
-  for _, f in ipairs(cards) do ns.Card.Resize(f, LIST_W) end
   lookNote:SetWidth(LIST_W - 8)
-  ns.StatsView.Resize(LIST_W, LIST_H)
-  Tab.Refresh()
+  if statsView:IsVisible() then ns.StatsView.Resize(LIST_W, LIST_H)
+  elseif historyView:IsVisible() and cachedHistory then drawHistory() end
 end
 
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
