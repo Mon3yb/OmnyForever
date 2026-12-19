@@ -8,7 +8,9 @@
 -- whose use spell enchants an item temporarily. enchant = the temporary
 -- enchant it gives (what the weapon reports), duration in seconds, mask =
 -- the weapon types (item subclasses) it fits, 0 = any weapon; shield = goes
--- on a shield only; imbue = an imbue (poisons, imbue scrolls), see below.
+-- on a shield only; imbue = an imbue (poisons, imbue scrolls), see below;
+-- charges = uses per item (wizard and mana oils: 5, one per bag slot), so
+-- the Bar counts the uses left in the bags, not the items.
 --
 -- A weapon holds two temporary enchants at once on Forever, one of each
 -- layer: an imbue (spell effect 360: poisons, imbue scrolls and the Shaman's
@@ -63,13 +65,13 @@ Weapons.ITEMS = {
   [12404] = { enchant = 1643, duration = 1800, mask = 33219, name = "Sharpened +8" }, -- Dense Sharpening Stone
   [12643] = { enchant = 1703, duration = 1800, mask = 9264, name = "Weighted +8" }, -- Dense Weightstone
   [18262] = { enchant = 2506, duration = 1800, mask = 42483, name = "Critical +2%" }, -- Elemental Sharpening Stone
-  [20744] = { enchant = 2623, duration = 1800, mask = 0, name = "Minor Wizard Oil" }, -- Minor Wizard Oil
-  [20745] = { enchant = 2624, duration = 1800, mask = 0, name = "Minor Mana Oil" }, -- Minor Mana Oil
-  [20746] = { enchant = 2626, duration = 1800, mask = 0, name = "Lesser Wizard Oil" }, -- Lesser Wizard Oil
-  [20747] = { enchant = 2625, duration = 1800, mask = 0, name = "Lesser Mana Oil" }, -- Lesser Mana Oil
-  [20748] = { enchant = 2629, duration = 1800, mask = 0, name = "Brilliant Mana Oil" }, -- Brilliant Mana Oil
-  [20749] = { enchant = 2628, duration = 1800, mask = 0, name = "Brilliant Wizard Oil" }, -- Brilliant Wizard Oil
-  [20750] = { enchant = 2627, duration = 1800, mask = 0, name = "Wizard Oil" }, -- Wizard Oil
+  [20744] = { enchant = 2623, duration = 1800, mask = 0, charges = 5, name = "Minor Wizard Oil" }, -- Minor Wizard Oil
+  [20745] = { enchant = 2624, duration = 1800, mask = 0, charges = 5, name = "Minor Mana Oil" }, -- Minor Mana Oil
+  [20746] = { enchant = 2626, duration = 1800, mask = 0, charges = 5, name = "Lesser Wizard Oil" }, -- Lesser Wizard Oil
+  [20747] = { enchant = 2625, duration = 1800, mask = 0, charges = 5, name = "Lesser Mana Oil" }, -- Lesser Mana Oil
+  [20748] = { enchant = 2629, duration = 1800, mask = 0, charges = 5, name = "Brilliant Mana Oil" }, -- Brilliant Mana Oil
+  [20749] = { enchant = 2628, duration = 1800, mask = 0, charges = 5, name = "Brilliant Wizard Oil" }, -- Brilliant Wizard Oil
+  [20750] = { enchant = 2627, duration = 1800, mask = 0, charges = 5, name = "Wizard Oil" }, -- Wizard Oil
   [20844] = { enchant = 2630, duration = 1800, mask = 173555, imbue = true, name = "Deadly Poison V" }, -- Deadly Poison V
   [23122] = { enchant = 2684, duration = 3600, mask = 1097203, name = "+100 Attack Power vs Undead" }, -- Consecrated Sharpening Stone
   [23123] = { enchant = 2685, duration = 3600, mask = 0, name = "+60 Spell Damage vs Undead" }, -- Blessed Wizard Oil
@@ -78,8 +80,8 @@ Weapons.ITEMS = {
   [217346] = { enchant = 7255, duration = 1800, mask = 173555, name = "Numbing Poison" }, -- Numbing Poison
   [217347] = { enchant = 7256, duration = 1800, mask = 173555, name = "Atrophic Poison" }, -- Atrophic Poison
   [226374] = { enchant = 7542, duration = 1800, mask = 173555, name = "Occult Poison I" }, -- Occult Poison I
-  [228980] = { enchant = 7602, duration = 1800, mask = 0, shield = true, name = "Conductive Shield Coating" }, -- Conductive Shield Coating
-  [232611] = { enchant = 7644, duration = 1800, mask = 0, shield = true, name = "Magnificent Trollshine" }, -- Magnificent Trollshine
+  [228980] = { enchant = 7602, duration = 1800, mask = 0, charges = 5, shield = true, name = "Conductive Shield Coating" }, -- Conductive Shield Coating
+  [232611] = { enchant = 7644, duration = 1800, mask = 0, charges = 5, shield = true, name = "Magnificent Trollshine" }, -- Magnificent Trollshine
   [234444] = { enchant = 7651, duration = 1800, mask = 173555, name = "Occult Poison II" }, -- Occult Poison II
   [268880] = { enchant = 263, duration = 600, mask = 1048576, name = "Fishing Lure +25" }, -- "Secret" Bait
   [274947] = { enchant = 8700, duration = 3600, mask = 1024, imbue = true, name = "Lesser Flame" }, -- Scroll of Imbue Lesser Flame
@@ -99,7 +101,7 @@ Weapons.ITEMS = {
   [277502] = { enchant = 8718, duration = 3600, mask = 1024, imbue = true, name = "Precision" }, -- Scroll of Imbue Precision
   [277503] = { enchant = 8700, duration = 3600, mask = 1024, imbue = true, name = "Lesser Flame" }, -- Scroll of Imbue Spellbreak
   [287978] = { enchant = 40, duration = 1800, mask = 33219, name = "Sharpened +2" }, -- Rough Sharpening Stone
-  [287979] = { enchant = 2626, duration = 1800, mask = 0, name = "Lesser Wizard Oil" }, -- Lesser Wizard Oil
+  [287979] = { enchant = 2626, duration = 1800, mask = 0, charges = 5, name = "Lesser Wizard Oil" }, -- Lesser Wizard Oil
   [287980] = { enchant = 2506, duration = 1800, mask = 42483, name = "Critical +2%" }, -- Elemental Sharpening Stone
   [291005] = { enchant = 8773, duration = 300, mask = 1048576, name = "Fishing Lure +" }, -- Camper's Lure
 }
