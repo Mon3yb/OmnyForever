@@ -150,7 +150,8 @@ function App.Item(itemID)
 end
 
 local function readCount(itemID)
-  local before, now = counts[itemID], Game.Count(itemID)
+  local info = ns.Weapons.Info(itemID)
+  local before, now = counts[itemID], Game.Count(itemID, info ~= nil and info.charges ~= nil)
   counts[itemID] = now
   return before, now
 end

@@ -194,10 +194,11 @@ local ITEMS = {
   [10307] = { name = "Scroll of Stamina IV", spell = 12178, spellName = "Stamina", class = 0, quality = 1 },
 }
 local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
+local CHARGES = { [20749] = 5 } -- Brilliant Wizard Oil: 5 uses per item
 local bags = { [FLASK] = 3, [FOOD] = 10, [POTION] = 5, [BREAD] = 20, [HEARTH] = 1 }
 local slots = { HEARTH, FLASK, FOOD, POTION, BREAD }
 _G.C_Item = {
-  GetItemCount = function(id) return bags[id] or 0 end,
+  GetItemCount = function(id, _, uses) return (bags[id] or 0) * (uses and (CHARGES[id] or 1) or 1) end,
   GetItemInfo = function(id)
     if type(id) == "string" then -- by name: only items the client has cached
       for itemID, i in pairs(ITEMS) do
@@ -1132,6 +1133,17 @@ do
   wait(0.5)
   check(accepted == 3 and b.time.text == "29m" and b.attributes["target-slot"] == 17,
     "no question to say yes to, the stone's own time shows, the off hand is next")
+  -- Wizard oil: 5 uses per item, the Bar counts the uses.
+  local WIZARD_OIL = 20749
+  ITEMS[WIZARD_OIL] = { name = "Brilliant Wizard Oil", spell = 25122, spellName = "Brilliant Wizard Oil", class = 0, quality = 1 }
+  loaded[WIZARD_OIL] = true
+  bags[WIZARD_OIL] = 3
+  OmnyForeverHub:Hide() -- with the tab shut, /snack add goes to the Setup on the Bar
+  SlashCmdList.SNACKBAR("add " .. WIZARD_OIL)
+  wait(0.5)
+  local oilButton
+  for i = 1, 12 do if barButton(i) and barButton(i).itemID == WIZARD_OIL and barButton(i):IsShown() then oilButton = barButton(i) end end
+  check(oilButton ~= nil and oilButton.count.text == "15", "a wizard oil shows its uses left (3 oils x 5 charges)")
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("imbue 1669"), "/snack debug lists the imbue and the temporary enchant apart")
   check(chatHas("weapon Snack " .. STONE .. ": click = apply:17") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")

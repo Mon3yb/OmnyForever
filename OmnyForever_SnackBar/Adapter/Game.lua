@@ -117,9 +117,10 @@ function Game.InCombat()
   return ok and yes == true
 end
 
--- How many of the item are in the bags (not the bank).
-function Game.Count(itemID)
-  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, false, false)
+-- How many of the item are in the bags (not the bank); uses = count the
+-- charges left instead (an item with 5 uses counts 5).
+function Game.Count(itemID, uses)
+  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, false, uses == true)
   return ok and plain(n, "number") or 0
 end
 

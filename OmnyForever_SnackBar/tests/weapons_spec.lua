@@ -112,6 +112,20 @@ H.test("the Bar's cell: the time on the weapon, missing while the off hand has n
   H.eq(View.Line(none, nil), "5 in bags, not on a weapon")
 end)
 
+H.test("wizard and mana oils have 5 charges: the Bar counts the uses left", function()
+  H.eq({ Weapons.Info(WIZARD_OIL).charges, Weapons.Info(20746).charges, Weapons.Info(COATING).charges }, { 5, 5, 5 })
+  H.eq({ Weapons.Info(DENSE_STONE).charges, Weapons.Info(INSTANT).charges, Weapons.Info(23123).charges }, { nil, nil, nil })
+  local settings = { lowCount = 3, warnSeconds = 120, highlightMissing = true }
+  local s = Weapons.State(WIZARD_OIL, slots({ gear = SWORD }))
+  local c = View.Cell({ itemID = WIZARD_OIL }, 13, nil, settings, nil, true, nil, s)
+  H.eq({ c.count, c.countText, c.charges, c.stock }, { 13, "13", 5, "ok" })
+  H.eq(View.Line(c), "13 charges in bags (5 per item), not on a weapon")
+  local one = View.Cell({ itemID = WIZARD_OIL }, 1, nil, settings, nil, true, nil, s)
+  H.eq({ one.stock, View.Line(one) }, { "low", "1 charge in bags (5 per item), not on a weapon" })
+  local stone = View.Cell({ itemID = DENSE_STONE }, 4, nil, settings, nil, true, nil, Weapons.State(DENSE_STONE, slots({ gear = SWORD })))
+  H.eq({ stone.charges, View.Line(stone) }, { nil, "4 in bags, not on a weapon" })
+end)
+
 H.test("the name of an enchant: ours, else the game's, else generic", function()
   H.eq(Weapons.EnchantName(SHARPENED), "Sharpened +8")
   H.eq(Weapons.EnchantName(9999, "Rockbiter 3"), "Rockbiter 3")
