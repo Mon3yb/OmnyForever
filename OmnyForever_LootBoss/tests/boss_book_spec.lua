@@ -75,7 +75,7 @@ H.test("the seed holds the dungeons of the runs so far, in the order first run, 
   for _, dungeon in ipairs(book:Dungeons(at(90000))) do
     list[#list + 1] = dungeon.name .. " " .. dungeon.reals .. "/" .. #dungeon.bosses
   end
-  H.eq(list, { "Blackrock Depths 10/19", "Stratholme 13/17", "Scholomance 13/13", "The Shaper's Terrace 6/10",
+  H.eq(list, { "Blackrock Depths 10/19", "Stratholme 13/17", "Scholomance 13/13", "The Shaper's Terrace 10/10",
     "Blackrock Spire 12/14", "Krol'dok Stronghold 0/4", "Dire Maul 5/6", "Stormwind Stockade 0/5",
     "Blackfathom Deeps 0/5", "Excavation Site: Wetlands 0/3", "City of Dalaran 0/7", "Gnomeregan 0/5",
     "Zul'Farrak 0/5" })
@@ -367,4 +367,53 @@ H.test("whether a Boss may pay a Real: by its status, a dungeon with a Real Boss
   H.eq(may(2756, { player = 60 }), { true, "player level 60" })
   H.eq(may(2756), { true, "no level known" })
   H.eq(may(999), { false, "not in the book" })
+end)
+
+-- The Shaper's Terrace: Snowtalon, Cinder, Vitrix and Bolt were seeded as no and do pay Reals
+-- (the player's Boss Book of 2026-12-19: all four yes, no NPC learned yet).
+local SHAPERS_NO = { 3597, 3503, 3600, 3505 }
+
+H.test("the seed has Snowtalon, Cinder, Vitrix and Bolt as yes, with no NPC", function()
+  local db = {}
+  BossBook.Open(db, CHAR):Seed()
+  for _, id in ipairs(SHAPERS_NO) do
+    H.eq({ db.bosses[id].status, next(db.bosses[id].npcs) }, { "yes", nil }, "boss " .. id)
+  end
+end)
+
+H.test("an old book's no for the four Shaper's Terrace Bosses becomes yes once; their yes, NPCs and others stay", function()
+  local db = { bosses = {
+    [3503] = { name = "Cinder", dungeon = "The Shaper's Terrace", order = 1, status = "no", before = "unknown", npcs = {} },
+    [3597] = { name = "Snowtalon", dungeon = "The Shaper's Terrace", order = 2, status = "yes", npcs = { [999001] = true } },
+    [3505] = { name = "Bolt", dungeon = "The Shaper's Terrace", order = 3, status = "unknown", npcs = {} },
+    [3600] = { name = "Vitrix", dungeon = "The Shaper's Terrace", order = 4, status = "no", npcs = {} },
+    [228] = { name = "Lord Roccor", dungeon = "Blackrock Depths", order = 5, status = "no", npcs = {} },
+  } }
+  BossBook.Open(db, CHAR):Seed()
+  local b = db.bosses
+  H.eq({ b[3503].status, b[3503].before, b[3505].status, b[3600].status }, { "yes", nil, "yes", "yes" })
+  H.eq({ b[3597].status, b[3597].npcs }, { "yes", { [999001] = true } }) -- a known yes keeps what it learned
+  H.eq(b[228].status, "no") -- not one of the four
+end)
+
+H.test("after the correction the player may mark a Shaper's Terrace Boss no again: later logins keep it", function()
+  local db = {}
+  local book = BossBook.Open(db, CHAR)
+  book:Seed()
+  H.eq(book:Toggle(3503), "no")
+  book:Seed()
+  BossBook.Open(db, CHAR):Seed()
+  H.eq(db.bosses[3503].status, "no")
+  H.eq(book:Toggle(3503), "yes")
+end)
+
+H.test("a corrected Shaper's Terrace Boss learns its corpse from the first Real after its kill", function()
+  local book = BossBook.Open({ bosses = {
+    [3600] = { name = "Vitrix", dungeon = "The Shaper's Terrace", order = 1, status = "no", npcs = {} },
+  } }, CHAR)
+  book:Seed()
+  book:Kill(3600, "Vitrix", "The Shaper's Terrace", at(90000))
+  H.eq(book:Real(262000, "The Shaper's Terrace", at(90010)), 3600)
+  book:Kill(3502, "Nanaya", "The Shaper's Terrace", at(91000))
+  H.eq(book:Real(262000, "The Shaper's Terrace", at(91010)), 3600) -- by its NPC, not the last kill
 end)

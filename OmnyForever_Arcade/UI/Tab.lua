@@ -27,7 +27,8 @@ local VIEW_W = math.floor((RIGHT_W - 4) / 3) -- a Classes | Opponents | Recent b
 
 local page, nameBox, groupRows, groupEmpty, pendingText, cancelBtn
 local totalsText, rateText, viewButtons, listRows, listEmpty
-local switches = {}
+local switches, settingsOrder = {}, {}
+local refreshButton, wheel, statsHeader, list, settingsHeader
 local view, listOffset, groupOffset = "Classes", 0, 0
 
 local function S() return ns.App.session end
@@ -51,6 +52,23 @@ local function challengeTyped()
   if name == "" then return end
   if ns.App.Challenge(name) then nameBox:SetText("") end
   nameBox:ClearFocus()
+end
+
+local function addGroupRow(i)
+  local row = CreateFrame("Frame", nil, page)
+  row:SetSize(LEFT_W, ROW_H)
+  row:SetPoint("TOPLEFT", PAD, -GROUP_TOP - (i - 1) * ROW_H)
+  if i % 2 == 0 then Style.Fill(row, C.panel) end
+  row.name = Style.Text(row, "GameFontHighlightSmall", C.text)
+  row.name:SetPoint("LEFT", 6, 0)
+  row.name:SetPoint("RIGHT", row, "LEFT", STATUS_X - 6, 0)
+  row.name:SetJustifyH("LEFT")
+  row.name:SetWordWrap(false)
+  row.status = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.status:SetPoint("LEFT", STATUS_X, 0)
+  row.button = Style.Button(row, "Challenge", 76, 18, function() ns.App.Challenge(row.player) end)
+  row.button:SetPoint("RIGHT", -2, 0)
+  groupRows[i] = row
 end
 
 local function buildLeft()
@@ -81,24 +99,14 @@ local function buildLeft()
   hint:SetText("or /oa duel <name>, or /oa duel with a player targeted")
 
   header("GROUP", PAD, -GROUP_TOP + 16)
-  local refresh = Style.Button(page, "Refresh", 60, 16, function() ns.App.AskGroup() end)
-  refresh:SetPoint("TOPLEFT", PAD + LEFT_W - 60, -GROUP_TOP + 18)
+  refreshButton = Style.Button(page, "Refresh", 60, 16, function() ns.App.AskGroup() end)
+  refreshButton:SetPoint("TOPLEFT", PAD + LEFT_W - 60, -GROUP_TOP + 18)
   groupRows = {}
   for i = 1, ROWS do
-    local row = CreateFrame("Frame", nil, page)
-    row:SetSize(LEFT_W, ROW_H)
-    row:SetPoint("TOPLEFT", PAD, -GROUP_TOP - (i - 1) * ROW_H)
-    if i % 2 == 0 then Style.Fill(row, C.panel) end
-    row.name = Style.Text(row, "GameFontHighlightSmall", C.text)
-    row.name:SetPoint("LEFT", 6, 0)
-    row.status = Style.Text(row, "GameFontHighlightSmall", C.dim)
-    row.status:SetPoint("LEFT", STATUS_X, 0)
-    row.button = Style.Button(row, "Challenge", 76, 18, function() ns.App.Challenge(row.player) end)
-    row.button:SetPoint("RIGHT", -2, 0)
-    groupRows[i] = row
+    addGroupRow(i)
   end
   -- A raid has more members than rows: the mouse wheel scrolls them.
-  local wheel = CreateFrame("Frame", nil, page)
+  wheel = CreateFrame("Frame", nil, page)
   wheel:SetSize(LEFT_W, ROWS * ROW_H)
   wheel:SetPoint("TOPLEFT", PAD, -GROUP_TOP)
   wheel:EnableMouseWheel(true)
@@ -144,22 +152,37 @@ local function listItems()
   return items
 end
 
+local function addStatRow(i)
+  local row = CreateFrame("Frame", nil, list)
+  row:SetSize(RIGHT_W, LIST_ROW_H)
+  row:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_ROW_H)
+  if i % 2 == 1 then Style.Fill(row, C.panel) end
+  row.left = Style.Text(row, "GameFontHighlightSmall", C.text)
+  row.left:SetPoint("LEFT", 6, 0)
+  row.right = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.right:SetPoint("RIGHT", -6, 0)
+  row.bar = Style.Bar(row, 40, 3)
+  row.bar:SetPoint("BOTTOMRIGHT", -6, 1)
+  listRows[i] = row
+end
+
 local function buildRight()
-  header("STATS", RIGHT_X, -12)
+  statsHeader = header("STATS", RIGHT_X, -12)
   totalsText = Style.Text(page, "GameFontNormalLarge", C.text)
   totalsText:SetPoint("TOPLEFT", RIGHT_X, -28)
   rateText = Style.Text(page, "GameFontHighlightSmall", C.dim)
   rateText:SetPoint("TOPLEFT", RIGHT_X, -50)
   viewButtons = {}
   for i, name in ipairs({ "Classes", "Opponents", "Recent" }) do
-    local b = Style.Button(page, name, VIEW_W, 18, function()
+    local b = Style.ViewButton(page, name, VIEW_W, 18)
+    b:SetScript("OnClick", function()
       view, listOffset = name, 0
       Tab.Refresh()
     end)
     b:SetPoint("TOPLEFT", RIGHT_X + (i - 1) * (VIEW_W + 2), -70)
     viewButtons[name] = b
   end
-  local list = CreateFrame("Frame", nil, page)
+  list = CreateFrame("Frame", nil, page)
   list:SetSize(RIGHT_W, LIST_ROWS * LIST_ROW_H)
   list:SetPoint("TOPLEFT", RIGHT_X, -LIST_TOP)
   list:EnableMouseWheel(true)
@@ -170,17 +193,7 @@ local function buildRight()
   end)
   listRows = {}
   for i = 1, LIST_ROWS do
-    local row = CreateFrame("Frame", nil, list)
-    row:SetSize(RIGHT_W, LIST_ROW_H)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_ROW_H)
-    if i % 2 == 1 then Style.Fill(row, C.panel) end
-    row.left = Style.Text(row, "GameFontHighlightSmall", C.text)
-    row.left:SetPoint("LEFT", 6, 0)
-    row.right = Style.Text(row, "GameFontHighlightSmall", C.dim)
-    row.right:SetPoint("RIGHT", -6, 0)
-    row.bar = Style.Bar(row, 40, 3)
-    row.bar:SetPoint("BOTTOMRIGHT", -6, 1)
-    listRows[i] = row
+    addStatRow(i)
   end
   listEmpty = Style.Text(list, "GameFontDisableSmall", C.faint)
   listEmpty:SetPoint("TOPLEFT", 6, -4)
@@ -188,13 +201,14 @@ local function buildRight()
   listEmpty:SetJustifyH("LEFT")
   listEmpty:SetText("No Duels yet. Practice does not count.")
 
-  header("SETTINGS", RIGHT_X, -SETTINGS_TOP)
+  settingsHeader = header("SETTINGS", RIGHT_X, -SETTINGS_TOP)
   local settings = { { "dnd", "Do not disturb" }, { "sounds", "Sounds" }, { "emotes", "Auto-emotes (cheer, bow)" } }
   for i, s in ipairs(settings) do
     local key = s[1]
     local sw = Style.Switch(page, s[2], function(on) ns.App.SetSetting(key, on) end)
     sw:SetPoint("TOPLEFT", RIGHT_X, -SETTINGS_TOP - 18 - (i - 1) * 22)
     switches[key] = sw
+    settingsOrder[i] = sw
   end
 end
 
@@ -206,7 +220,7 @@ local function refreshGroup()
   local free = S():IsFree()
   groupOffset = math.max(0, math.min(groupOffset, #members - ROWS))
   for i, row in ipairs(groupRows) do
-    local m = members[i + groupOffset]
+    local m = i <= ROWS and members[i + groupOffset] or nil
     if m then
       row.player = m.name
       row.name:SetText(Style.PlayerName(Style.Short(m.name), m.class))
@@ -243,12 +257,12 @@ local function refreshStats()
   local streak = stats and stats:Streak()
   rateText:SetText(t.games > 0 and (percent(t) .. "% won" .. (streak and ("  -  streak " .. streak) or "")) or "")
   for name, b in pairs(viewButtons) do
-    local color = name == view and C.accent or C.dim
-    b.label:SetTextColor(color[1], color[2], color[3])
+    b:SetActive(name == view)
   end
   local items = listItems()
+  listOffset = math.min(listOffset, math.max(0, #items - LIST_ROWS))
   for i, row in ipairs(listRows) do
-    local item = items[i + listOffset]
+    local item = i <= LIST_ROWS and items[i + listOffset] or nil
     if item then
       row.left:SetText(item.left)
       row.right:SetText(item.right)
@@ -272,7 +286,48 @@ function Tab.Refresh()
   for key, sw in pairs(switches) do sw:SetOn(ns.App.Setting(key)) end
 end
 
+local function resize(w, h)
+  local function at(frame, point, x, y)
+    frame:ClearAllPoints()
+    frame:SetPoint(point, x, y)
+  end
+  LEFT_W = math.floor((w - 2 * PAD - GAP) / 2)
+  RIGHT_X, RIGHT_W = PAD + LEFT_W + GAP, LEFT_W
+  STATUS_X = math.floor(LEFT_W * 0.4)
+  ROWS = math.floor((h - GROUP_TOP - 36) / ROW_H)
+  LIST_ROWS = math.floor((h - LIST_TOP - SETTINGS_H) / LIST_ROW_H)
+  SETTINGS_TOP = LIST_TOP + LIST_ROWS * LIST_ROW_H + 12
+  VIEW_W = math.floor((RIGHT_W - 4) / 3)
+  at(refreshButton, "TOPLEFT", PAD + LEFT_W - 60, -GROUP_TOP + 18)
+  at(cancelBtn, "BOTTOMLEFT", PAD + LEFT_W - 60, 11)
+  wheel:SetSize(LEFT_W, ROWS * ROW_H)
+  for i = #groupRows + 1, ROWS do addGroupRow(i) end
+  for _, row in ipairs(groupRows) do
+    row:SetSize(LEFT_W, ROW_H)
+    row.name:SetPoint("RIGHT", row, "LEFT", STATUS_X - 6, 0)
+    at(row.status, "LEFT", STATUS_X, 0)
+  end
+  at(statsHeader, "TOPLEFT", RIGHT_X, -12)
+  at(totalsText, "TOPLEFT", RIGHT_X, -28)
+  at(rateText, "TOPLEFT", RIGHT_X, -50)
+  for i, key in ipairs({ "Classes", "Opponents", "Recent" }) do
+    viewButtons[key]:SetSize(VIEW_W, 18)
+    at(viewButtons[key], "TOPLEFT", RIGHT_X + (i - 1) * (VIEW_W + 2), -70)
+  end
+  list:SetSize(RIGHT_W, LIST_ROWS * LIST_ROW_H)
+  at(list, "TOPLEFT", RIGHT_X, -LIST_TOP)
+  listEmpty:SetWidth(RIGHT_W - 12)
+  for i = #listRows + 1, LIST_ROWS do addStatRow(i) end
+  for _, row in ipairs(listRows) do row:SetSize(RIGHT_W, LIST_ROW_H) end
+  at(settingsHeader, "TOPLEFT", RIGHT_X, -SETTINGS_TOP)
+  for i, sw in ipairs(settingsOrder) do
+    at(sw, "TOPLEFT", RIGHT_X, -SETTINGS_TOP - 18 - (i - 1) * 22)
+  end
+  Tab.Refresh()
+end
+
 function Tab.Build(p)
+  p.OmnyResize = resize
   page = p
   buildLeft()
   buildRight()

@@ -2,12 +2,15 @@
 -- close delay (a -/+ stepper, 0-60 s), Preview (the Board with sample Drops)
 -- and Clear History (asks first). Below: a History | Stats | Board look
 -- switch and the view chosen (History or Stats: the last choice kept per
--- account; the Board look is for the session). The History: newest boss kill
--- first, each with its header line and its Drops as compact cards
--- (UI/Card.lua); the mouse wheel scrolls it one header or card at a time. The
--- Stats: UI/StatsView.lua. The Board look: scale, background, width, maximum
--- height, strata, compact cards, Reset look; showing it opens the Board with
--- Preview's samples to see them.
+-- account; the Board look is for the session). The History: a live search
+-- (item name, item ID or a pasted item link; player names too with
+-- "Players"), then newest boss kill first, each with its header line and its
+-- Drops found as compact cards (UI/Card.lua); the mouse wheel scrolls it one
+-- header or card at a time. The Stats: UI/StatsView.lua. The Board look:
+-- scale, background, width, maximum height, strata, compact cards, Reset
+-- look, Preview. Preview opens the Board only when clicked; a second click
+-- ends the samples; while a real Drop runs it shows that one and never hides
+-- it. The tab fills the Hub's page and follows its size (page.OmnyResize).
 local _, ns = ...
 
 local Style = ns.Style
@@ -16,9 +19,12 @@ local C = Style.COLOR
 local Tab = {}
 ns.Tab = Tab
 
+local previewButton -- function(parent): a Preview button (defined below)
+
 local PAGE_W, PAGE_H = OmnyForever.PAGE_W, OmnyForever.PAGE_H -- the Hub's page area (838 x 489), published by the Core
 local PAD = 16
 local LIST_TOP = 74
+-- The History list's size: the page's less its margins, set again when the Hub resizes the page (Tab.Resize).
 local LIST_W, LIST_H = PAGE_W - 2 * PAD, PAGE_H - LIST_TOP - 8
 local HEADER_H, GAP = 18, 4
 local SHIFT_STEP = 5 -- seconds a Shift-click on - or + moves the close delay
@@ -29,6 +35,11 @@ local headers, cards = {}, {} -- reused widgets of the list
 local offset, atEnd = 0, true -- the first item shown; whether the last one is fully shown
 local lookView, lookControls = nil, {} -- the Board look view and what shows its values
 local lookChosen = false -- the Board look is the view shown (this session)
+local historyBar, cachedHistory, drawHistory
+local scroll, lookNote -- the History list's scroll frame, the Board look's note
+local searchBox, searchClear, searchPlayers -- the History search, its clear button, its "Players" switch
+local searchText = "" -- what the History is searched for (this session; kept across views and Hub openings)
+local previewButtons = {} -- the Preview buttons (the top row's and the Board look's)
 
 local function tooltip(owner, title, note)
   owner:SetScript("OnEnter", function(self)
@@ -111,18 +122,42 @@ local function createConfirmPopup()
   confirmPopup:Hide()
 end
 
+-- The Preview buttons say what a click does: "End preview" while the samples show.
+function Tab.ShowPreview()
+  local on = ns.Board.Previewing()
+  for _, b in ipairs(previewButtons) do b.label:SetText(on and "End preview" or "Preview") end
+end
+
+local function clickPreview()
+  ns.Board.TogglePreview()
+  Tab.ShowPreview()
+end
+
+-- A Preview button: only its click opens the samples, a second click ends
+-- them; while a real Drop runs it opens the Board with that one instead.
+previewButton = function(parent)
+  local b = Style.Button(parent, "Preview", 84, 20, clickPreview)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    if ns.Board.Previewing() then
+      GameTooltip:AddLine("Ends the sample Drops and closes the Board.", 1, 1, 1)
+    else
+      GameTooltip:AddLine("Opens the Board with sample Drops to place and judge it.", 1, 1, 1)
+      GameTooltip:AddLine("Click again to end them. A real Drop replaces them; while one runs, Preview shows "
+        .. "that one and never hides it.", 0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  previewButtons[#previewButtons + 1] = b
+  return b
+end
+
 local function createButtons()
   local clear = Style.Button(page, "Clear History", 96, 20, function() confirmPopup:Show() end)
   clear:SetPoint("TOPRIGHT", -PAD, -PAD + 2)
-  local preview = Style.Button(page, "Preview", 70, 20, function() ns.Board.Preview() end)
+  local preview = previewButton(page)
   preview:SetPoint("RIGHT", clear, "LEFT", -6, 0)
-  preview:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Opens the Board with sample Drops to place and judge it.", 1, 1, 1)
-    GameTooltip:AddLine("A real Drop replaces them.", 0.7, 0.7, 0.7)
-    GameTooltip:Show()
-  end)
-  preview:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 -- Board look ---------------------------------------------------------------------------------
@@ -154,10 +189,11 @@ local function createLook()
   lookView:SetAllPoints()
   local note = Style.Text(lookView, "GameFontHighlightSmall", C.dim)
   note:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP - 6)
-  note:SetWidth(PAGE_W - 2 * PAD - 8)
+  note:SetWidth(LIST_W - 8)
   note:SetJustifyH("LEFT")
-  note:SetText("How the Board looks, for the whole account. Changes show at once: this view opens the Board with "
-    .. "the sample Drops (drag it by its title bar, close it with its X).")
+  note:SetText("How the Board looks, for the whole account. Changes show at once on the open Board: Preview opens "
+    .. "it with sample Drops (drag it by its title bar, close it with its X or End preview).")
+  lookNote = note
 
   lookStepper(LOOK_TOP, "Scale", "scale", "The size of the whole Board (60% to 160%).")
   lookStepper(LOOK_TOP + LOOK_STEP, "Background", "opacity", "How solid the Board and its cards are (30% to 100%); "
@@ -178,13 +214,8 @@ local function createLook()
   reset:SetPoint("TOPLEFT", PAD + 4, -y)
   tooltip(reset, "Reset look", "Back to the look NeedyGreedy starts with: 100%, 97%, 300 px, 60% of the screen, "
     .. "High, full cards.")
-  local preview = Style.Button(lookView, "Preview", 70, 20, function() ns.Board.Preview() end)
+  local preview = previewButton(lookView)
   preview:SetPoint("TOPLEFT", PAD + 4 + 96, -y)
-  tooltip(preview, "Preview", "Opens the Board with sample Drops again.")
-
-  lookView:SetScript("OnShow", function()
-    if not ns.Board.IsShown() then ns.Board.Preview() end
-  end)
   lookView:Hide()
 end
 
@@ -192,7 +223,6 @@ end
 -- Also before the tab was built: it then opens on that view.
 function Tab.ShowLook(on)
   lookChosen = on == true
-  -- Also while the Hub is closed: left shown, its OnShow would open the Board when the Hub opens.
   if lookView and not lookChosen then lookView:Hide() end
   Tab.Refresh()
 end
@@ -218,17 +248,8 @@ local function createSwitch()
   local x = 0
   for _, v in ipairs(VIEWS) do
     local view = v.name
-    local b = CreateFrame("Button", nil, switchRow)
-    b:SetSize(v.width, 18)
+    local b = Style.ViewButton(switchRow, view, v.width, 18)
     b:SetPoint("TOPLEFT", x, 0)
-    Style.Highlight(b)
-    b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
-    b.label:SetPoint("CENTER")
-    b.label:SetText(view)
-    b.mark = Style.Rect(b, C.accent)
-    b.mark:SetPoint("BOTTOMLEFT")
-    b.mark:SetPoint("BOTTOMRIGHT")
-    b.mark:SetHeight(2)
     b:SetScript("OnClick", function()
       if view ~= LOOK_VIEW then ns.App.SetView(view) end
       Tab.ShowLook(view == LOOK_VIEW)
@@ -236,19 +257,90 @@ local function createSwitch()
     viewButtons[view] = b
     x = x + v.width + 4
   end
-  tooltip(viewButtons[LOOK_VIEW], LOOK_VIEW, "Scale, background, width, maximum height and compact cards of the "
-    .. "Board, with the sample Drops to see them (also /ng look).")
+  tooltip(viewButtons[LOOK_VIEW], LOOK_VIEW, "Scale, background, width, maximum height, strata and compact cards "
+    .. "of the Board; its Preview shows them on sample Drops (also /ng look).")
 end
 
 -- The switch with view `chosen` marked.
 local function showSwitch(chosen)
   for view, b in pairs(viewButtons) do
-    Style.ShowChosen(b.label, view == chosen)
-    b.mark:SetShown(view == chosen)
+    b:SetActive(view == chosen)
   end
 end
 
 -- History list ---------------------------------------------------------------------------
+
+-- Search -------------------------------------------------------------------------------
+
+local SEARCH_X, SEARCH_W = 232, 220 -- in the switch's row, after its buttons
+local EMPTY = "No Drops yet. The Board opens by itself when your group rolls on loot."
+
+local function setSearch(text)
+  searchText = text or ""
+  offset = 0
+  Tab.Refresh()
+end
+
+-- The search box in the History | Stats row (shown with the History): it
+-- searches as it is typed; its x clears it; "Players" makes player names
+-- count too (kept per account).
+local function createSearch()
+  local box = CreateFrame("EditBox", nil, historyView)
+  box:SetSize(SEARCH_W, 18)
+  box:SetPoint("TOPLEFT", PAD + SEARCH_X, -50)
+  box:SetAutoFocus(false)
+  box:SetFontObject(GameFontHighlightSmall)
+  box:SetTextInsets(6, 20, 0, 0)
+  box:SetMaxLetters(120)
+  Style.Fill(box, C.bg)
+  Style.Border(box, C.line)
+  local placeholder = Style.Text(box, "GameFontDisableSmall", C.faint)
+  placeholder:SetPoint("LEFT", 6, 0)
+  placeholder:SetText("Search item or item ID")
+  box.placeholder = placeholder
+  box:SetScript("OnTextChanged", function(self)
+    local text = self:GetText() or ""
+    placeholder:SetShown(text == "")
+    searchClear:SetShown(text ~= "")
+    if text ~= searchText then setSearch(text) end
+  end)
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  tooltip(box, "Search the History", "Type part of an item name or its ID, paste a link or drag an item here.")
+  searchBox = box
+  box:SetScript("OnReceiveDrag", function(self)
+    local id = ns.Game.DroppedItem()
+    if not id then return end
+    self:SetText(tostring(id))
+    if searchText ~= tostring(id) then setSearch(tostring(id)) end
+  end)
+
+  searchClear = CreateFrame("Button", nil, box)
+  searchClear:SetSize(16, 16)
+  searchClear:SetPoint("RIGHT", -2, 0)
+  local x = Style.Text(searchClear, "GameFontHighlightSmall", C.dim)
+  x:SetPoint("CENTER")
+  x:SetText("x")
+  searchClear.label = x
+  Style.Highlight(searchClear)
+  searchClear:SetScript("OnClick", function()
+    searchBox:SetText("")
+    searchBox:ClearFocus()
+    setSearch("")
+  end)
+  tooltip(searchClear, "Clear search", "Shows the whole History again.")
+  searchClear:Hide()
+
+  searchPlayers = Style.Switch(historyView, "Players", function(on)
+    ns.App.SetSearchPlayers(on)
+    offset = 0
+    Tab.Refresh()
+  end)
+  searchPlayers:SetPoint("LEFT", box, "RIGHT", 10, 0)
+  searchPlayers:SetHitRectInsets(0, -50, -3, -3)
+  tooltip(searchPlayers, "Players", "Player names count for the search too: every Drop someone of that name "
+    .. "picked, rolled on or won.")
+end
 
 local function createList()
   historyView = CreateFrame("Frame", nil, page)
@@ -258,14 +350,19 @@ local function createList()
   countText:SetJustifyH("RIGHT")
 
   -- Clips the card that does not fit any more at the bottom.
-  local scroll = CreateFrame("ScrollFrame", nil, historyView)
+  scroll = CreateFrame("ScrollFrame", nil, historyView)
   scroll:SetPoint("TOPLEFT", PAD, -LIST_TOP)
   scroll:SetSize(LIST_W, LIST_H)
+  local function seek(n)
+    offset = math.max(0, n)
+    if cachedHistory then drawHistory() end
+  end
+  historyBar = Style.ListBar(historyView, seek)
+  historyBar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 3, 0)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, delta)
     if delta < 0 and atEnd then return end
-    offset = math.max(0, offset - (delta > 0 and 1 or -1))
-    Tab.Refresh()
+    seek(offset - (delta > 0 and 1 or -1))
   end)
   content = CreateFrame("Frame", nil, scroll)
   content:SetSize(LIST_W, LIST_H)
@@ -275,7 +372,8 @@ local function createList()
   emptyText:SetPoint("TOPLEFT", PAD, -LIST_TOP - 4)
   emptyText:SetWidth(LIST_W)
   emptyText:SetJustifyH("LEFT")
-  emptyText:SetText("No Drops yet. The Board opens by itself when your group rolls on loot.")
+  emptyText:SetText(EMPTY)
+  createSearch()
 end
 
 local function header(i)
@@ -292,14 +390,17 @@ local function card(i)
   return cards[i]
 end
 
--- The History as the list shows it, top first: per kill a header, then its Drops' cards.
+-- The History as the list shows it for the search, top first: per kill a
+-- header, then the cards of its Drops found; with how many Drops were found
+-- and how many are stored.
 local function historyItems()
   local list, drops = {}, ns.App.Drops()
-  for _, kill in ipairs(ns.History.Kills(drops)) do
+  local kills, found = ns.History.SearchKills(drops, searchText, ns.App.SearchPlayers())
+  for _, kill in ipairs(kills) do
     list[#list + 1] = { header = ns.History.Header(kill, ns.Game.DateText) }
     for _, d in ipairs(kill.drops) do list[#list + 1] = { card = { drop = ns.History.AsDrop(d) } } end
   end
-  return list, #drops
+  return list, found, #drops
 end
 
 -- Fills the list from item offset + 1 on, down to the bottom of the list.
@@ -324,21 +425,41 @@ local function render(list)
       f:ClearAllPoints()
       f:SetPoint("TOPLEFT", 0, -y)
       f:Show()
-      y = y + ns.Card.Fill(f, item.card) + GAP
+      local resized = f.width ~= LIST_W
+      if resized then ns.Card.Resize(f, LIST_W) end
+      if f.historyItem ~= item or (resized and ns.Card.WrapChanged(f, item.card)) then
+        f.historyHeight = ns.Card.Fill(f, item.card)
+        f.historyItem = item
+      end
+      y = y + f.historyHeight + GAP
     end
   end
-  if y - GAP > LIST_H then atEnd = false end
+  local visible = headerCount + cardCount
+  if y - GAP > LIST_H then atEnd = false; visible = visible - 1 end
+  historyBar:SetView(offset, math.max(1, visible), #list, LIST_H)
   for i = headerCount + 1, #headers do headers[i]:Hide() end
   for i = cardCount + 1, #cards do cards[i]:Hide() end
 end
 
--- Shows the History list and its Drop count.
-local function refreshHistory()
-  local list, count = historyItems()
+-- "1 Drop", "12 Drops".
+local function dropCount(n) return n == 1 and "1 Drop" or (n .. " Drops") end
+
+-- Shows the search, the History list and its Drop count: "12 Drops", or
+-- while searching "3 of 12 Drops" (the Drops found of those stored).
+drawHistory = function()
+  local list, found, total = unpack(cachedHistory)
+  if (searchBox:GetText() or "") ~= searchText then searchBox:SetText(searchText) end
+  searchBox.placeholder:SetShown(searchText == "")
+  searchClear:SetShown(searchText ~= "")
+  searchPlayers:SetOn(ns.App.SearchPlayers())
+  local searching = searchText:match("%S") ~= nil
   offset = math.max(0, math.min(offset, #list - 1))
   render(list)
-  emptyText:SetShown(count == 0)
-  local text = count == 0 and "" or (count == 1 and "1 Drop" or (count .. " Drops"))
+  emptyText:SetShown(found == 0)
+  emptyText:SetText((total > 0 and searching) and ("No Drops match \"" .. searchText:match("^%s*(.-)%s*$") .. "\".")
+    or EMPTY)
+  local text = ""
+  if total > 0 then text = searching and (found .. " of " .. dropCount(total)) or dropCount(total) end
   if offset > 0 or not atEnd then text = text .. "  -  scroll for more" end
   countText:SetText(text)
 end
@@ -348,19 +469,40 @@ end
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   showDelay()
+  Tab.ShowPreview()
   local view = lookChosen and LOOK_VIEW or ns.App.View()
   showSwitch(view)
   historyView:SetShown(view == "History")
   statsView:SetShown(view == "Stats")
-  lookView:SetShown(view == LOOK_VIEW) -- its OnShow opens the Board with the samples
+  lookView:SetShown(view == LOOK_VIEW)
   if view == LOOK_VIEW then
     local look = ns.App.Look()
     for _, show in ipairs(lookControls) do show(look) end
   elseif view == "Stats" then
+    ns.StatsView.Resize(LIST_W, LIST_H)
     ns.StatsView.Refresh()
   else
-    refreshHistory()
+    cachedHistory = { historyItems() }
+    drawHistory()
   end
+end
+
+-- Lays the tab out for a page w x h (the Hub's page area, at least PAGE_W x
+-- PAGE_H; smaller is taken as that): the History list and its cards, the
+-- Stats and the Board look's note fill it, and a taller page shows more.
+function Tab.Resize(w, h)
+  if not page then return end
+  w = math.max(PAGE_W, type(w) == "number" and w or PAGE_W)
+  h = math.max(PAGE_H, type(h) == "number" and h or PAGE_H)
+  if LIST_W == w - 2 * PAD and LIST_H == h - LIST_TOP - 8 then return end
+  LIST_W, LIST_H = w - 2 * PAD, h - LIST_TOP - 8
+  scroll:SetSize(LIST_W, LIST_H)
+  content:SetSize(LIST_W, LIST_H)
+  emptyText:SetWidth(LIST_W)
+  for _, fs in ipairs(headers) do fs:SetWidth(LIST_W) end
+  lookNote:SetWidth(LIST_W - 8)
+  if statsView:IsVisible() then ns.StatsView.Resize(LIST_W, LIST_H)
+  elseif historyView:IsVisible() and cachedHistory then drawHistory() end
 end
 
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
@@ -375,6 +517,11 @@ function Tab.Build(p)
   statsView = ns.StatsView.Build(page, PAD, -LIST_TOP, LIST_W, LIST_H, switchRow)
   createConfirmPopup()
   createLook()
+  -- The Hub calls p.OmnyResize(w, h) on build and whenever its page is
+  -- resized (at least 838 x 489); also taken as p:OmnyResize(w, h).
+  p.OmnyResize = function(a, b, c)
+    if type(a) == "table" then Tab.Resize(b, c) else Tab.Resize(a, b) end
+  end
   page:SetScript("OnShow", function()
     confirmPopup:Hide()
     Tab.Refresh()

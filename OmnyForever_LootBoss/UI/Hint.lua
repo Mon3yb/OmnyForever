@@ -16,6 +16,8 @@ ns.Hint = Hint
 local WIDTH, LINE_H = 460, 28
 
 local banner
+local restoreAnchor = OmnyForever.RegisterWindowAnchor("LootBoss", "hint", "Boss hint", C.accent,
+  function() return LootBossDB end, function() return banner end, WIDTH, LINE_H + 2, "TOP", -150)
 local lines = {}
 
 local function line(i)
@@ -51,7 +53,7 @@ end
 local function create()
   banner = CreateFrame("Frame", "LootBossHint", UIParent)
   banner:SetWidth(WIDTH)
-  banner:SetPoint("TOP", UIParent, "TOP", 0, -150)
+  restoreAnchor()
   banner:SetFrameStrata("HIGH")
   banner:EnableMouse(false)
   Style.Fill(banner, { C.bg[1], C.bg[2], C.bg[3], 0.92 })

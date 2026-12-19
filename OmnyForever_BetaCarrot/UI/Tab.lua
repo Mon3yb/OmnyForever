@@ -14,6 +14,10 @@
 -- the read-only Baseline view on the right, one card per Equipment Slot
 -- (Core/BaselineView.lua decides what each card says).
 -- Bottom: the Situations active right now (or Paused) and the Paused switch.
+-- The page grows with the Hub (UI.ResizeTab, the page's OmnyResize): the
+-- list keeps its 200 px and shows more Situations on a taller page; the
+-- right side takes the rest of the width (the gear and Baseline columns,
+-- the Conditions' values) and Place more chip lines. Texts keep their size.
 local _, ns = ...
 
 local UI = ns.UI or {}
@@ -28,13 +32,16 @@ local FOOT_H, SIDE_W = 34, 200
 local SIDE_ROW_H = 26
 local SIDE_FOOT_H = 40 -- below the list: "+ New" / "+ Preset"
 local BASE_ROW_H = SIDE_ROW_H + 9 -- the pinned "Baseline" row above "+ New" / "+ Preset"
-local SIDE_ROWS = math.floor((PAGE_H - FOOT_H - SIDE_FOOT_H - BASE_ROW_H - 8) / SIDE_ROW_H) -- 14 rows visible
+local function sideRowsFor(pageH) -- the list's rows that fit (14 on the Core's page)
+  return math.floor((pageH - FOOT_H - SIDE_FOOT_H - BASE_ROW_H - 8) / SIDE_ROW_H)
+end
 local MAIN_W = PAGE_W - SIDE_W
 local CONTENT_TOP = 96
 local SLOT_SIZE = 36
 local PICKER_ROWS, PICKER_ROW_H = 12, 24
 local MENU_ROW_H = 32 -- a row of the "+ Preset" menu
-local HEADING_MAX = 300 -- px; a wider name is cut, so Up / Down / Reset stay left of Rename / Delete
+local HEADING_MAX = 300 -- px on the Core's page; a wider name is cut, so Up / Down / Reset stay left of Rename / Delete
+local NAME_W = 200 -- a gear slot's item name on the Core's page
 
 -- Empty paper-doll icon per Equipment Slot, shown for Unchanged.
 local UNCHANGED_ICON = {
@@ -60,6 +67,10 @@ local listOffset = 0 -- first Situation shown in the scrolled list
 local sideRows = {}  -- the visible rows of the list
 local renaming = false -- the heading is the inline rename box
 local togglePresetMenu -- below the list's "+ Preset" button
+-- The layout for the page's size (UI.ResizeTab).
+local sideRowCount = sideRowsFor(PAGE_H) -- Situations the list shows
+local mainW, pageH = MAIN_W, PAGE_H      -- the right side's width; the page's height
+local headingMax = HEADING_MAX
 
 local function assignmentOf(situation)
   return ns.App.db.assignments[situation]
@@ -206,7 +217,7 @@ local function showSelected()
   local at = indexOf(ns.App.db.order, selected)
   if not at then return end
   if at <= listOffset then listOffset = at - 1
-  elseif at > listOffset + SIDE_ROWS then listOffset = at - SIDE_ROWS end
+  elseif at > listOffset + sideRowCount then listOffset = at - sideRowCount end
 end
 
 -- Rename (inline in the heading) ------------------------------------------------------
@@ -343,9 +354,42 @@ local function doDelete()
 end
 
 local function scrollList(delta)
-  local maxOffset = math.max(0, #ns.App.db.order - SIDE_ROWS)
+  local maxOffset = math.max(0, #ns.App.db.order - sideRowCount)
   listOffset = math.max(0, math.min(maxOffset, listOffset - delta))
   UI.RefreshTab()
+end
+
+-- Row i of the list (made when the list first needs it).
+local function createSideRow(side, i)
+  local row = CreateFrame("Button", nil, side)
+  row:SetSize(SIDE_W - 1, SIDE_ROW_H)
+  row:SetPoint("TOPLEFT", 0, -8 - (i - 1) * SIDE_ROW_H)
+  row.selectedBg = Style.Rect(row, { C.accent[1], C.accent[2], C.accent[3], 0.16 }, "BACKGROUND")
+  row.selectedBg:SetAllPoints()
+  row.bar = Style.Rect(row, C.accent, "ARTWORK")
+  row.bar:SetPoint("TOPLEFT", 0, -4); row.bar:SetPoint("BOTTOMLEFT", 0, 4); row.bar:SetWidth(3)
+  local hl = row:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetTexture("Interface\\Buttons\\WHITE8X8")
+  hl:SetVertexColor(1, 1, 1, 0.05)
+  hl:SetAllPoints()
+  row.number = Style.Text(row, "GameFontDisableSmall", C.faint)
+  row.number:SetPoint("LEFT", 8, 0)
+  row.number:SetWidth(18)
+  row.number:SetJustifyH("RIGHT")
+  row.dot = row:CreateTexture(nil, "ARTWORK")
+  row.dot:SetSize(12, 12)
+  row.dot:SetPoint("LEFT", row.number, "RIGHT", 7, 0)
+  row.count = Style.Text(row, "GameFontDisableSmall", C.faint)
+  row.count:SetPoint("RIGHT", -10, 0)
+  row.label = Style.Text(row, "GameFontHighlight")
+  row.label:SetPoint("LEFT", row.dot, "RIGHT", 7, 0)
+  row.label:SetPoint("RIGHT", row.count, "LEFT", -4, 0) -- a long own name is cut
+  row.label:SetJustifyH("LEFT")
+  row.label:SetWordWrap(false)
+  row:SetScript("OnClick", function(self) if self.key then selectSituation(self.key) end end)
+  row:EnableMouseWheel(true)
+  row:SetScript("OnMouseWheel", function(_, delta) scrollList(delta) end)
+  sideRows[i] = row
 end
 
 local function createSidebar(body)
@@ -359,38 +403,8 @@ local function createSidebar(body)
   local edge = Style.Rect(side, C.line, "BORDER")
   edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
   UI.sideRows = sideRows -- for tests/smoke.lua
-
-  for i = 1, SIDE_ROWS do
-    local row = CreateFrame("Button", nil, side)
-    row:SetSize(SIDE_W - 1, SIDE_ROW_H)
-    row:SetPoint("TOPLEFT", 0, -8 - (i - 1) * SIDE_ROW_H)
-    row.selectedBg = Style.Rect(row, { C.accent[1], C.accent[2], C.accent[3], 0.16 }, "BACKGROUND")
-    row.selectedBg:SetAllPoints()
-    row.bar = Style.Rect(row, C.accent, "ARTWORK")
-    row.bar:SetPoint("TOPLEFT", 0, -4); row.bar:SetPoint("BOTTOMLEFT", 0, 4); row.bar:SetWidth(3)
-    local hl = row:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetTexture("Interface\\Buttons\\WHITE8X8")
-    hl:SetVertexColor(1, 1, 1, 0.05)
-    hl:SetAllPoints()
-    row.number = Style.Text(row, "GameFontDisableSmall", C.faint)
-    row.number:SetPoint("LEFT", 8, 0)
-    row.number:SetWidth(18)
-    row.number:SetJustifyH("RIGHT")
-    row.dot = row:CreateTexture(nil, "ARTWORK")
-    row.dot:SetSize(12, 12)
-    row.dot:SetPoint("LEFT", row.number, "RIGHT", 7, 0)
-    row.count = Style.Text(row, "GameFontDisableSmall", C.faint)
-    row.count:SetPoint("RIGHT", -10, 0)
-    row.label = Style.Text(row, "GameFontHighlight")
-    row.label:SetPoint("LEFT", row.dot, "RIGHT", 7, 0)
-    row.label:SetPoint("RIGHT", row.count, "LEFT", -4, 0) -- a long own name is cut
-    row.label:SetJustifyH("LEFT")
-    row.label:SetWordWrap(false)
-    row:SetScript("OnClick", function(self) if self.key then selectSituation(self.key) end end)
-    row:EnableMouseWheel(true)
-    row:SetScript("OnMouseWheel", function(_, delta) scrollList(delta) end)
-    sideRows[i] = row
-  end
+  page.side = side
+  for i = 1, sideRowCount do createSideRow(side, i) end
 
   -- Pinned below the list: the Baseline, what BetaCarrot falls back to.
   local baseLine = Style.Rect(side, C.line, "BORDER")
@@ -540,11 +554,11 @@ local function createConfirm()
 end
 
 local function refreshSidebar(db)
-  local maxOffset = math.max(0, #db.order - SIDE_ROWS)
+  local maxOffset = math.max(0, #db.order - sideRowCount)
   listOffset = math.min(listOffset, maxOffset)
   for i, row in ipairs(sideRows) do
     local position = i + listOffset
-    local situation = db.order[position]
+    local situation = i <= sideRowCount and db.order[position] or nil -- rows past the page's height stay hidden
     row.key = situation
     row:SetShown(situation ~= nil)
     if situation then
@@ -647,7 +661,6 @@ local function createHeading(main)
 
   page.hint = Style.Text(main, "GameFontDisableSmall", C.dim)
   page.hint:SetPoint("TOPLEFT", 20, -42)
-  page.hint:SetWidth(MAIN_W - 40)
   page.hint:SetJustifyH("LEFT")
   page.hint:SetWordWrap(false)
 end
@@ -673,9 +686,9 @@ local function createSubTabs(main)
   page.subTabs = {}
   page.subTabs.gear = createSubTab(main, "gear", "Gear", 20)
   page.subTabs.conditions = createSubTab(main, "conditions", "Conditions", 20 + 2 + 72)
-  local rule = Style.Rect(main, C.line, "BORDER")
-  rule:SetPoint("TOPLEFT", 20, -88)
-  rule:SetSize(MAIN_W - 40, 1)
+  page.subTabRule = Style.Rect(main, C.line, "BORDER")
+  page.subTabRule:SetPoint("TOPLEFT", 20, -88)
+  page.subTabRule:SetHeight(1)
 end
 
 -- Gear sub-view ------------------------------------------------------------------
@@ -694,35 +707,54 @@ local function createSlot(parent, slot)
   caption:SetText(Slots.LABEL[slot]:upper())
   caption:SetPoint("BOTTOMLEFT", button, "RIGHT", 9, 1)
   local name = Style.Text(parent, "GameFontHighlightSmall")
-  name:SetWidth(200)
+  name:SetWidth(NAME_W)
   name:SetPoint("TOPLEFT", button, "RIGHT", 9, -1)
   name:SetJustifyH("LEFT")
   page.slots[slot] = { button = button, name = name }
   return button
 end
 
-local function createGear(content, w)
+-- Two columns: armor on the left, weapons and trinkets on the right; each
+-- half of the sub-view's width (layoutGear places them).
+local GEAR_COLUMNS = {
+  { title = "ARMOR", slots = { Slots.HEAD, Slots.HANDS, Slots.FEET } },
+  { title = "WEAPONS & TRINKETS", slots = { Slots.MAIN_HAND, Slots.OFF_HAND, Slots.TRINKET_1, Slots.TRINKET_2 } },
+}
+
+local function createGear(content)
   page.gear = CreateFrame("Frame", nil, content)
   page.gear:SetAllPoints()
-  -- Two columns: armor on the left, weapons and trinkets on the right.
-  local COLUMNS = {
-    { x = 0, title = "ARMOR", slots = { Slots.HEAD, Slots.HANDS, Slots.FEET } },
-    { x = w / 2, title = "WEAPONS & TRINKETS", slots = { Slots.MAIN_HAND, Slots.OFF_HAND, Slots.TRINKET_1, Slots.TRINKET_2 } },
-  }
-  for _, column in ipairs(COLUMNS) do
+  page.gearColumns = {}
+  for i, column in ipairs(GEAR_COLUMNS) do
     local header = Style.Text(page.gear, "GameFontDisableSmall", C.faint)
-    header:SetPoint("TOPLEFT", column.x, 0)
     header:SetText(column.title)
     local rule = Style.Rect(page.gear, C.line, "BORDER")
-    rule:SetPoint("TOPLEFT", column.x, -14)
-    rule:SetSize(w / 2 - 16, 1)
-    for row, slot in ipairs(column.slots) do
-      createSlot(page.gear, slot):SetPoint("TOPLEFT", column.x, -24 - (row - 1) * 50)
-    end
+    rule:SetHeight(1)
+    for _, slot in ipairs(column.slots) do createSlot(page.gear, slot) end
+    page.gearColumns[i] = { header = header, rule = rule, slots = column.slots }
   end
   local note = Style.Text(page.gear, "GameFontDisableSmall", C.faint)
   note:SetPoint("TOPLEFT", 0, -24 - 4 * 50)
   note:SetText("Unchanged: a lower Situation decides the slot; if none does, your own gear stays.")
+end
+
+-- The gear columns for the sub-view's width `w`: the right one at w / 2;
+-- a slot's item name gets what its half leaves.
+local function layoutGear(w)
+  for i, column in ipairs(page.gearColumns) do
+    local x = (i - 1) * w / 2
+    column.header:ClearAllPoints()
+    column.header:SetPoint("TOPLEFT", x, 0)
+    column.rule:ClearAllPoints()
+    column.rule:SetPoint("TOPLEFT", x, -14)
+    column.rule:SetWidth(w / 2 - 16)
+    for row, slot in ipairs(column.slots) do
+      local s = page.slots[slot]
+      s.button:ClearAllPoints()
+      s.button:SetPoint("TOPLEFT", x, -24 - (row - 1) * 50)
+      s.name:SetWidth(math.max(NAME_W, math.floor(w / 2 - SLOT_SIZE - 9 - 48)))
+    end
+  end
 end
 
 local function createMain(body)
@@ -734,11 +766,10 @@ local function createMain(body)
   local content = CreateFrame("Frame", nil, main)
   content:SetPoint("TOPLEFT", 20, -CONTENT_TOP)
   content:SetPoint("BOTTOMRIGHT", -12, 6)
-  local contentW = MAIN_W - 20 - 12
-  createGear(content, contentW - 20)
+  createGear(content)
   page.conditionsView = CreateFrame("Frame", nil, content)
   page.conditionsView:SetAllPoints()
-  UI.BuildConditions(page.conditionsView, contentW)
+  UI.BuildConditions(page.conditionsView, MAIN_W - 20 - 12)
   page.main = main
   -- Every Situation deleted: the right side only says how to add one.
   page.empty = Style.Text(body, "GameFontHighlight", C.dim)
@@ -793,28 +824,41 @@ local function createBaselineView(body)
   heading:SetText("Baseline")
   local hint = Style.Text(v, "GameFontDisableSmall", C.dim)
   hint:SetPoint("TOPLEFT", 20, -42)
-  hint:SetWidth(MAIN_W - 40)
   hint:SetJustifyH("LEFT")
+  v.hint = hint
   hint:SetText("What you wear when no Situation decides a slot: it comes back when a Situation ends."
     .. " Read-only - put something on by hand while no Situation decides the slot to change it.")
-  local rule = Style.Rect(v, C.line, "BORDER")
-  rule:SetPoint("TOPLEFT", 20, -62 - 26)
-  rule:SetSize(MAIN_W - 40, 1)
+  v.rule = Style.Rect(v, C.line, "BORDER")
+  v.rule:SetPoint("TOPLEFT", 20, -62 - 26)
+  v.rule:SetHeight(1)
   page.baselineCards = {}
-  local w = math.floor((MAIN_W - 40 - 12) / 2)
-  local COLUMNS = {
-    { x = 20, title = "ARMOR", slots = { Slots.HEAD, Slots.HANDS, Slots.FEET } },
-    { x = 20 + w + 12, title = "WEAPONS & TRINKETS", slots = { Slots.MAIN_HAND, Slots.OFF_HAND, Slots.TRINKET_1, Slots.TRINKET_2 } },
-  }
-  for _, column in ipairs(COLUMNS) do
-    local header = Style.Text(v, "GameFontDisableSmall", C.faint)
-    header:SetPoint("TOPLEFT", column.x, -CONTENT_TOP)
-    header:SetText(column.title)
-    for row, slot in ipairs(column.slots) do
-      createBaselineCard(v, slot, w):SetPoint("TOPLEFT", column.x, -CONTENT_TOP - 18 - (row - 1) * CARD_H)
-    end
+  v.headers = {}
+  for i, column in ipairs(GEAR_COLUMNS) do
+    v.headers[i] = Style.Text(v, "GameFontDisableSmall", C.faint)
+    v.headers[i]:SetText(column.title)
+    for _, slot in ipairs(column.slots) do createBaselineCard(v, slot, 0) end
   end
   page.baselineView = v
+end
+
+-- The Baseline view for the right side's width: hint and rule across it,
+-- two columns of cards, each half of it.
+local function layoutBaseline()
+  local v = page.baselineView
+  v.hint:SetWidth(mainW - 40)
+  v.rule:SetWidth(mainW - 40)
+  local w = math.floor((mainW - 40 - 12) / 2)
+  for i, column in ipairs(GEAR_COLUMNS) do
+    local x = 20 + (i - 1) * (w + 12)
+    v.headers[i]:ClearAllPoints()
+    v.headers[i]:SetPoint("TOPLEFT", x, -CONTENT_TOP)
+    for row, slot in ipairs(column.slots) do
+      local card = page.baselineCards[slot]
+      card:SetWidth(w)
+      card:ClearAllPoints()
+      card:SetPoint("TOPLEFT", x, -CONTENT_TOP - 18 - (row - 1) * CARD_H)
+    end
+  end
 end
 
 local function refreshBaseline(db)
@@ -864,6 +908,38 @@ local function createFooter()
   page.activeText:SetWordWrap(false)
 end
 
+-- Everything whose size follows the page: the list's rows, the right
+-- side's hint and rule, the gear columns, the Conditions, the Baseline view.
+local function layoutTab()
+  for i = #sideRows + 1, sideRowCount do createSideRow(page.side, i) end
+  page.hint:SetWidth(mainW - 40)
+  page.subTabRule:SetWidth(mainW - 40)
+  local contentW = mainW - 20 - 12
+  layoutGear(contentW - 20)
+  UI.ResizeConditions(contentW, pageH - FOOT_H - CONTENT_TOP - 6)
+  layoutBaseline()
+end
+
+-- Lays the tab out for a page `w` x `h` px (the Hub calls p.OmnyResize
+-- after building it and when it is resized; never smaller than the Core's
+-- page): the list as many rows as fit, the right side the rest of the width.
+function UI.ResizeTab(w, h)
+  w = math.max(tonumber(w) or PAGE_W, PAGE_W)
+  pageH = math.floor(math.max(tonumber(h) or PAGE_H, PAGE_H))
+  mainW = math.floor(w - SIDE_W)
+  headingMax = HEADING_MAX + mainW - MAIN_W
+  sideRowCount = sideRowsFor(pageH)
+  if not page then return end
+  layoutTab()
+  showSelected()
+  UI.RefreshTab()
+end
+
+-- The layout now (for tests/smoke.lua).
+function UI.TabLayout()
+  return { mainW = mainW, sideRows = sideRowCount, headingMax = headingMax }
+end
+
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
 -- (OmnyForever.RegisterModule's `tab`; called once, the first time it shows).
 function UI.BuildTab(p)
@@ -887,6 +963,8 @@ function UI.BuildTab(p)
   UI.BuildZonePicker(page)
   createPresetMenu()
   createConfirm()
+  layoutTab()
+  p.OmnyResize = function(w, h) UI.ResizeTab(w, h) end
 end
 
 local function hex(c)
@@ -917,7 +995,7 @@ local function refreshHeading(db)
   page.heading:SetText(name)
   page.headingMeasure:SetText(name)
   local w = page.headingMeasure:GetStringWidth()
-  page.heading:SetWidth(math.min(math.ceil((type(w) == "number" and w > 0) and w or #name * 9) + 2, HEADING_MAX))
+  page.heading:SetWidth(math.min(math.ceil((type(w) == "number" and w > 0) and w or #name * 9) + 2, headingMax))
   page.heading:SetShown(not renaming)
   page.renameBox:SetShown(renaming)
   page.headingButton:SetShown(not renaming)

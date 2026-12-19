@@ -479,15 +479,26 @@ end
 
 -- Position ------------------------------------------------------------------------------
 
-function Store:Position()
-  local p = self.db.position
+local function readPosition(p)
   if type(p) == "table" and type(p.point) == "string" then
     return { point = p.point, relPoint = type(p.relPoint) == "string" and p.relPoint or p.point,
       x = tonumber(p.x) or 0, y = tonumber(p.y) or 0 }
   end
 end
 
+-- The Bar's position (in its own scale); nil: its default place.
+function Store:Position() return readPosition(self.db.position) end
+
 function Store:SetPosition(point, relPoint, x, y)
   if point == nil then self.db.position = nil return end
   self.db.position = { point = point, relPoint = relPoint, x = x, y = y }
+end
+
+-- The Replace popup's position (UIParent units, it has no scale of its
+-- own); nil: its default place.
+function Store:ReplacePosition() return readPosition(self.db.replacePosition) end
+
+function Store:SetReplacePosition(point, relPoint, x, y)
+  if point == nil then self.db.replacePosition = nil return end
+  self.db.replacePosition = { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 }
 end

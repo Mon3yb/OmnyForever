@@ -443,3 +443,52 @@ function SessionWindow.Refresh()
   frame:Show()
   render()
 end
+
+-- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
+-- The window's place in the Core's layout editor (no scale of its own: its
+-- position is in UIParent units as saved). Its size: the window as it shows
+-- now; without a Session the normal window with the whole ticker (the
+-- details hanging below it), or the compact bar. The editor draws its
+-- stand-in: no Session is started, the window does not open.
+SessionWindow.ANCHOR = "GoldDigger.Session"
+local DEFAULT = { point = "LEFT", relPoint = "LEFT", x = 40, y = 120 }
+
+function SessionWindow.AnchorSize()
+  if frame and frame:IsShown() then
+    local w, h = frame:GetWidth(), frame:GetHeight()
+    if type(w) == "number" and w > 0 and type(h) == "number" and h > 0 then return w, h end
+  end
+  if ns.App.Compact() then return WIDTH, COMPACT_H end
+  return WIDTH, HEIGHT + TICKER_TOP + (ns.Session.RECENT + 1) * LINE_H
+end
+
+function SessionWindow.AnchorRead()
+  local p = type(GoldDiggerDB) == "table" and GoldDiggerDB.window
+  if type(p) ~= "table" or type(p.point) ~= "string" then return nil end
+  return { point = p.point, relPoint = type(p.relPoint) == "string" and p.relPoint or p.point,
+    x = tonumber(p.x) or 0, y = tonumber(p.y) or 0 }
+end
+
+function SessionWindow.AnchorDefault()
+  return { point = DEFAULT.point, relPoint = DEFAULT.relPoint, x = DEFAULT.x, y = DEFAULT.y }
+end
+
+-- Saves position p (UIParent units; nil: the default place) and moves the window there.
+function SessionWindow.AnchorSave(p)
+  if type(GoldDiggerDB) == "table" then
+    GoldDiggerDB.window = p and { point = p.point, relPoint = p.relPoint or p.point, x = p.x or 0, y = p.y or 0 } or nil
+  end
+  if frame then restorePosition() end
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then
+  OmnyForever.RegisterAnchor(SessionWindow.ANCHOR, {
+    module = "GoldDigger",
+    label = "Session window",
+    accent = { C.accent[1], C.accent[2], C.accent[3] },
+    size = SessionWindow.AnchorSize,
+    read = SessionWindow.AnchorRead,
+    default = SessionWindow.AnchorDefault,
+    save = SessionWindow.AnchorSave,
+  })
+end

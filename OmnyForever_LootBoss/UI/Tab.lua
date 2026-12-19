@@ -20,9 +20,10 @@ local VIEW_TOP = 42 -- below the top row and its rule
 local ROW_Y = -PAD + 4 -- the top row
 local REMINDER_W = 110 -- the top row's room for the "Reminder" switch
 local BOX_TOP = VIEW_TOP + 66
+-- The Export's size: the page's less its margins, set again when the Hub resizes the page (Tab.Resize).
 local BOX_W, BOX_H = PAGE_W - 2 * PAD, PAGE_H - BOX_TOP - 8
 
-local page, statusText, exportBox, scroll, clearButton, noteBox
+local page, statusText, exportBox, exportHolder, scroll, clearButton, noteBox
 local bossesView, logView, viewButtons, collectSwitch, reminderSwitch
 local exportText = ""
 local clearArmed = false
@@ -81,6 +82,7 @@ end
 -- The Export: a read-only multi-line box in a scroll frame (mouse wheel).
 local function createExport()
   local holder = CreateFrame("Frame", nil, logView)
+  exportHolder = holder
   holder:SetSize(BOX_W, BOX_H)
   holder:SetPoint("TOPLEFT", PAD, -BOX_TOP)
   Style.Fill(holder, C.panel)
@@ -201,17 +203,8 @@ local function createViewSwitch()
   viewButtons = {}
   local x = -PAD - 64 * (#VIEWS - 1)
   for _, view in ipairs(VIEWS) do
-    local b = CreateFrame("Button", nil, page)
-    b:SetSize(60, 18)
+    local b = Style.ViewButton(page, view, 60, 18)
     b:SetPoint("TOPRIGHT", x, ROW_Y)
-    Style.Highlight(b)
-    b.label = Style.Text(b, "GameFontNormalSmall", C.dim)
-    b.label:SetPoint("CENTER")
-    b.label:SetText(view)
-    b.mark = Style.Rect(b, C.accent)
-    b.mark:SetPoint("BOTTOMLEFT")
-    b.mark:SetPoint("BOTTOMRIGHT")
-    b.mark:SetHeight(2)
     b:SetScript("OnClick", function()
       ns.App.SetView(view)
       Tab.Refresh()
@@ -227,9 +220,7 @@ local function showSwitches(chosen)
   collectSwitch:SetOn(collecting)
   for view, b in pairs(viewButtons) do
     b:SetShown(collecting)
-    local color = view == chosen and C.accent or C.dim
-    b.label:SetTextColor(color[1], color[2], color[3])
-    b.mark:SetShown(view == chosen)
+    b:SetActive(view == chosen)
   end
 end
 
@@ -248,6 +239,20 @@ function Tab.Refresh()
   end
 end
 
+-- Lays the tab out for a page w x h (the Hub's page area, at least
+-- PAGE_W x PAGE_H): the boss list, the note box and the Export fill it.
+function Tab.Resize(w, h)
+  if not page then return end
+  w = math.max(PAGE_W, type(w) == "number" and w or PAGE_W)
+  h = math.max(PAGE_H, type(h) == "number" and h or PAGE_H)
+  BOX_W, BOX_H = w - 2 * PAD, h - BOX_TOP - 8
+  noteBox:SetSize(BOX_W - 90, 22)
+  statusText:SetWidth(BOX_W - 250)
+  exportHolder:SetSize(BOX_W, BOX_H)
+  exportBox:SetWidth(BOX_W - 12)
+  ns.BossList.Resize(w - 2 * PAD, h - VIEW_TOP - 8)
+end
+
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
 -- (OmnyForever.RegisterModule's `tab`; called once, the first time it shows).
 function Tab.Build(p)
@@ -257,6 +262,11 @@ function Tab.Build(p)
   createViewSwitch()
   bossesView = ns.BossList.Build(page, PAD, -VIEW_TOP, PAGE_W - 2 * PAD, PAGE_H - VIEW_TOP - 8)
   createLogView()
+  -- The Hub calls this on build and whenever its page is resized (at least 838 x 489).
+  -- p.OmnyResize(w, h); also taken as p:OmnyResize(w, h).
+  p.OmnyResize = function(a, b, c)
+    if type(a) == "table" then Tab.Resize(b, c) else Tab.Resize(a, b) end
+  end
   -- Both hidden until Refresh shows the chosen one (its OnShow fills it).
   bossesView:Hide()
   logView:Hide()

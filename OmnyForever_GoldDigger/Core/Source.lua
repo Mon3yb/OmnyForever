@@ -26,6 +26,39 @@ Source.SHARE = { kind = "share" }
 -- origin of (secret GUIDs, as in instances).
 Source.HIDDEN = { kind = "hidden" }
 
+-- The Source of an item won by a roll in a group (Need / Greed): rolled on
+-- (Source.Rolled), then received without a window of the player's own.
+Source.ROLL = { kind = "roll" }
+-- How long (seconds) an item rolled on waits for its loot message.
+Source.ROLL_AGE = 5 * 60
+
+-- Item `id` was rolled on or won at `now` (START_LOOT_ROLL, "You won: ..."):
+-- `rolls` (a list) keeps it until its loot message takes it or ROLL_AGE
+-- passed. The same item seen again only waits from `now` on.
+function Source.Rolled(rolls, id, now)
+  if type(rolls) ~= "table" or type(id) ~= "number" then return end
+  for _, r in ipairs(rolls) do
+    if r.id == id then r.at = now; return end
+  end
+  rolls[#rolls + 1] = { id = id, at = now }
+end
+
+-- Takes the roll of item `id` from `rolls` at `now`; whether there was one.
+local function takeRoll(rolls, id, now)
+  if type(rolls) ~= "table" then return false end
+  local i, found = 1, false
+  while rolls[i] do
+    local r = rolls[i]
+    if now - r.at > Source.ROLL_AGE or (not found and r.id == id) then
+      found = found or (r.id == id and now - r.at <= Source.ROLL_AGE)
+      table.remove(rolls, i)
+    else
+      i = i + 1
+    end
+  end
+  return found
+end
+
 -- The GUID types whose 6th part is the ID of the NPC or object.
 local NPC = { Creature = true, Vehicle = true, Pet = true }
 
@@ -193,8 +226,9 @@ end
 -- Whose `count` of item `id` a loot message at `now` is: { { source, count,
 -- place, group }, ... } (place and group: of the window), taken from the
 -- pending windows, oldest first; what no window holds comes from
--- Source.OTHER (no place and group: the current ones).
-function Source.TakeItem(pending, id, count, now)
+-- Source.OTHER (no place and group: the current ones), or Source.ROLL when
+-- `rolls` (optional, Source.Rolled) has a roll of it.
+function Source.TakeItem(pending, id, count, now, rolls)
   Source.Prune(pending, now)
   local result, left = {}, count
   for _, window in ipairs(pending) do
@@ -209,7 +243,9 @@ function Source.TakeItem(pending, id, count, now)
     end
     if left <= 0 then break end
   end
-  if left > 0 then result[#result + 1] = { source = Source.OTHER, count = left } end
+  if left > 0 then
+    result[#result + 1] = { source = takeRoll(rolls, id, now) and Source.ROLL or Source.OTHER, count = left }
+  end
   return result
 end
 

@@ -31,6 +31,8 @@ A family of WoW Forever AddOns: the **Core** `OmnyForever` and the **Modules** `
 
 Runs the TOC check and, for the Core and each Module, `tests/run.lua` (pure Lua, test-first) and `tests/smoke.lua` (whole AddOn against a stubbed WoW API). LuaJIT path is a parameter (`-LuaJIT`).
 
+For each module, `tests/module_resize.lua` runs the smoke test and then drives the Hub grip across several window sizes. Run it from a module folder with `luajit ../tests/module_resize.lua`. A builder assigns `page.OmnyResize = function(width, height) ... end`. The Hub supplies the available page area after the first build, during a drag and when switching back to a page that changed size while hidden. The minimum is 838 × 489. Reuse existing widgets and keep the current selection when the size changes.
+
 ## Install
     powershell -ExecutionPolicy Bypass -File install.ps1
 

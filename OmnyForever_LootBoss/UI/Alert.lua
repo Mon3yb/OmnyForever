@@ -14,6 +14,8 @@ ns.Alert = Alert
 local WIDTH, PAD, TITLE_H, ROW_H, FOOT_H = 360, 8, 24, 38, 34
 
 local frame, closeButton
+OmnyForever.RegisterWindowAnchor("LootBoss", "alert", "Reward alert", C.accent,
+  function() return LootBossDB end, function() return frame end, WIDTH, TITLE_H + 4 + ROW_H + FOOT_H, "TOP", -190)
 local rows = {} -- row frames, reused
 
 -- Position ----------------------------------------------------------------------------

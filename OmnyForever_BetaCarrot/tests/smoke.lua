@@ -140,6 +140,8 @@ local function loadAddOn(dir, addonName)
   return ns
 end
 loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_BetaCarrot")
 
 local function fire(event, ...)
@@ -214,13 +216,13 @@ SlashCmdList.BETACARROT("debug")
 SlashCmdList.BETACARROT("")
 local page = ns.UI.page
 check(_G.OmnyForeverHub:IsShown() and page and page:IsShown(), "/carrot opens the Hub on the BetaCarrot tab")
-check(_G.OmnyForeverHub.w == 840 and _G.OmnyForeverHub.h == 560 and page.hint.w == 598,
-  "the tab stretches over the Core's page (840x560 Hub): the hint spans 838 - 200 list - 2 * 20 = 598")
+check(_G.OmnyForeverHub.w == 1016 and _G.OmnyForeverHub.h == 560 and page.hint.w == 598,
+  "the tab stretches over the Core's page (1016x560 Hub): the hint spans 838 - 200 list - 2 * 20 = 598")
 check(page.heading.text == "Mounted" and not page.pausedSwitch.on and page.activeText.text:find("Active now:", 1, true),
   "the tab shows the selected Situation, the Paused switch off and the active Situations")
 page.slots[13].button.scripts.OnClick(page.slots[13].button, "LeftButton")
 check(_G.BetaCarrotItemPicker:IsShown(), "a click on a slot opens the item picker")
-OmnyForever.OpenHub()
+OmnyForever.OpenHub("Overview")
 check(not page:IsShown() and not _G.BetaCarrotItemPicker:IsShown(), "switching to the Overview hides the tab and the picker")
 SlashCmdList.BETACARROT("")
 check(page:IsShown(), "/carrot switches the open Hub back to the BetaCarrot tab")
@@ -519,6 +521,28 @@ ns.UI.RefreshTab()
 local rowsShown = 0
 for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
 check(#db.order == 16 and rowsShown == 14 and not sideRow("Dungeon"), "the list shows 14 of 16 Situations (the Baseline row is pinned below)")
+-- A larger Hub page (OmnyResize): the list keeps its width and shows more
+-- rows, the right side takes the width, Place more chip lines.
+check(type(page.OmnyResize) == "function", "the tab hands the Hub its OmnyResize")
+page.OmnyResize(1200, 700)
+rowsShown = 0
+for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
+local layout = ns.UI.TabLayout()
+check(layout.mainW == 1000 and layout.sideRows == 22 and layout.headingMax == 662 and rowsShown == 16 and sideRow("Dungeon") ~= nil
+  and page.hint.w == 960 and page.subTabRule.w == 960 and page.slots[1].name.w == 381 and page.gearColumns[2].rule.w == 458,
+  "1200 x 700: the list shows all 16 Situations, the right side is 1000 px wide (hint 960, gear columns 474)")
+check(ns.UI.conditionsLayout.width == 968 and ns.UI.conditionsLayout.placeLines == 12 and ns.UI.conditions.Place.w == 968
+  and ns.UI.conditions.Place.h == 100 + 9 * 24 and page.baselineCards[1].w == 474 and page.baselineView.hint.w == 960,
+  "the Conditions are 968 px wide with 12 chip lines for Place, the Baseline cards 474 px")
+page.OmnyResize(838, 489)
+rowsShown = 0
+for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
+check(rowsShown == 14 and page.hint.w == 598 and page.slots[1].name.w == 200 and ns.UI.conditionsLayout.placeLines == 3
+  and ns.UI.conditions.Place.h == 100 and page.baselineCards[1].w == 293 and ns.UI.TabLayout().headingMax == 300,
+  "back at 838 x 489: 14 rows, the hint 598, Place 3 chip lines, as before")
+page.OmnyResize(500, 300)
+check(ns.UI.TabLayout().mainW == 638, "never smaller than the Core's page")
+ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], 5) -- back to the list's top
 for _ = 1, 3 do ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], -1) end
 check(ns.UI.sideRows[1].number.text == 3 and sideRow("Dungeon") ~= nil, "the mouse wheel scrolls the list (to its end)")
 select("Raid")

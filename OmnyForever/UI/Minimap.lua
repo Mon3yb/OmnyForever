@@ -38,7 +38,7 @@ local function showTooltip(self)
     end
   end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine("Click: open / close   Drag: move", C.faint[1], C.faint[2], C.faint[3])
+  GameTooltip:AddLine("Click: Hub    Right-click: Edit layout    Drag: move", C.dim[1], C.dim[2], C.dim[3])
   GameTooltip:Show()
 end
 
@@ -47,7 +47,7 @@ function MinimapButton.Init()
   button:SetSize(31, 31)
   button:SetFrameStrata("MEDIUM")
   button:SetFrameLevel(8)
-  button:RegisterForClicks("LeftButtonUp")
+  button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:RegisterForDrag("LeftButton")
   button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
 
@@ -66,7 +66,9 @@ function MinimapButton.Init()
   border:SetSize(53, 53)
   border:SetPoint("TOPLEFT")
 
-  button:SetScript("OnClick", function() Core.ToggleHub() end)
+  button:SetScript("OnClick", function(_, key)
+    if key == "RightButton" then Core.OpenEditor() else Core.ToggleHub() end
+  end)
   button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onDragUpdate) end)
   button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   button:SetScript("OnEnter", showTooltip)

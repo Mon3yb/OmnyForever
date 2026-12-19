@@ -12,10 +12,11 @@ local Text, Game = ns.Text, ns.Game
 local App = {}
 ns.App = App
 
-App.VERSION = "0.3.0"
+App.VERSION = "0.3.1"
 App.Print = OmnyForever.Printer("LootBoss", "5fd38d")
 
 OmnyForever.RegisterModule({
+  status = "Daily boss rewards   /lootboss",
   key = "LootBoss", name = "LootBoss", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
@@ -568,21 +569,23 @@ local STATUS = { yes = "✓", unknown = "?", no = "✗" }
 
 local function levelText(v) return v == -1 and "??" or tostring(v or "?") end
 
-function App.Debug()
+local function debugLines(print)
   local name, kind = Game.Instance()
   local low, high = Game.DungeonLevels()
-  App.Print("debug: level " .. levelText(Game.PlayerLevel()) .. " in " .. tostring(name or "?") .. " ("
+  print("  level " .. levelText(Game.PlayerLevel()) .. " in " .. tostring(name or "?") .. " ("
     .. tostring(kind or "?") .. "), dungeon level " .. (low and (low .. "-" .. levelText(high)) or "?") .. "; Reminder "
     .. (App.ReminderOn() and "on" or "off") .. "; a Real comes from bosses of level "
     .. ns.BossBook.REAL_LEVEL .. " and up.")
-  if #debugKills == 0 then return App.Print("debug: no boss killed since login.") end
+  if #debugKills == 0 then return print("  no boss killed since login.") end
   for _, k in ipairs(debugKills) do
     local verdict = k.silence and ("no Reminder - " .. k.silence) or ("Reminder - " .. k.why)
-    App.Print("debug: " .. Game.Clock(k.at) .. " " .. k.name .. " (" .. k.id .. "): " .. (STATUS[k.status] or "?") .. ", "
+    print("  " .. Game.Clock(k.at) .. " " .. k.name .. " (" .. k.id .. "): " .. (STATUS[k.status] or "?") .. ", "
       .. verdict .. " (boss " .. levelText(k.levels.boss) .. ", dungeon " .. levelText(k.levels.dungeon) .. ", player "
       .. levelText(k.levels.player) .. ")")
   end
 end
+
+function App.Debug() OmnyForever.Debug("LootBoss", "OmnyForever_LootBoss", App.Print, debugLines) end
 
 -- /lootboss ------------------------------------------------------------------------------
 

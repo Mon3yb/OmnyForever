@@ -53,6 +53,7 @@ function SplitBar.New(parent, width, height, withLegend)
   -- Draws `split` ({ money, vendor, auction } in copper): each part as wide
   -- as its share, left to right; the legend names each part's copper.
   function bar:SetSplit(split)
+    self.split = split
     local widths = ns.Split.Widths(split, width, GAP)
     local x = 0
     for _, part in ipairs(ns.Split.PARTS) do
@@ -74,6 +75,14 @@ function SplitBar.New(parent, width, height, withLegend)
         self.legend[part]:SetText(LABELS[part] .. " " .. Style.Coins(ns.Format.Money(split[part] or 0)))
       end
     end
+  end
+
+  -- A new width (the Hub's page resized): the bar redraws its last split.
+  function bar:SetBarWidth(w)
+    if w == width then return end
+    width = w
+    self:SetWidth(w)
+    if self.split then self:SetSplit(self.split) end
   end
 
   -- `on`: the parts in greys (the Session's clock stands), else in their colours.

@@ -10,6 +10,7 @@ App.Print = OmnyForever.Printer("LockedOut", "f25f5c")
 -- A Loaded Module of Omny Forever with its Module Tab and its section in
 -- the Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
+  status = "Hourly instance limit   /lo",
   key = "LockedOut", name = "LockedOut", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
@@ -170,8 +171,7 @@ local function seenText(seen)
     tostring(seen.count))
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   local store, character, now = state()
   print("  character = " .. tostring(Game.Character()) .. ", time = " .. tostring(Game.Now()))
   print("  " .. App.StatusText())
@@ -209,6 +209,8 @@ local function debugDump()
   end
   for _, seen in ipairs(otherMessages) do print("  other message = " .. seenText(seen)) end
 end
+
+local function debugDump(...) OmnyForever.Debug("LockedOut", "OmnyForever_LockedOut", App.Print, debugLines, ...) end
 
 -- Slash command -------------------------------------------------------------------
 

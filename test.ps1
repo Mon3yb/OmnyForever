@@ -21,7 +21,12 @@ Invoke-Lua "." "tests/tocs.lua"
 $folders = Get-ChildItem -Directory $root | Where-Object { Test-Path (Join-Path $_.FullName "$($_.Name).toc") }
 foreach ($addon in $folders) {
   Invoke-Lua $addon.Name "tests/run.lua"
-  Invoke-Lua $addon.Name "tests/smoke.lua"
+  if ($addon.Name -eq "OmnyForever") {
+    Invoke-Lua $addon.Name "tests/smoke.lua"
+  } else {
+    # Runs the module's smoke test first, then exercises the populated page.
+    Invoke-Lua $addon.Name "../tests/module_resize.lua"
+  }
 }
 
 Write-Host ""

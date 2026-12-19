@@ -9,6 +9,7 @@ App.Print = OmnyForever.Printer("NeedyGreedy", "ffd24a")
 -- A Loaded Module of Omny Forever with its Module Tab (UI/Tab.lua). No Minimap
 -- Button tooltip section: the game already reports Winners.
 OmnyForever.RegisterModule({
+  status = "Group rolls and history   /ng",
   key = "NeedyGreedy", name = "NeedyGreedy", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 
@@ -107,6 +108,17 @@ function App.SetView(view)
   NeedyGreedyDB.view = view == "Stats" and "Stats" or "History"
 end
 
+-- Whether the History search counts player names too ("Players"; per
+-- account, NeedyGreedyDB.searchPlayers), off when not set.
+function App.SearchPlayers()
+  return type(NeedyGreedyDB) == "table" and NeedyGreedyDB.searchPlayers == true
+end
+
+function App.SetSearchPlayers(on)
+  if type(NeedyGreedyDB) ~= "table" then return end
+  NeedyGreedyDB.searchPlayers = on == true or nil
+end
+
 -- The stored Drops (oldest first), none before login.
 function App.Drops()
   return App.history and App.history:Drops() or {}
@@ -177,8 +189,7 @@ local function resultText(d)
   return "running"
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   for _, row in ipairs(ns.LootHistory.DebugRows()) do print("  " .. row[1] .. " = " .. row[2]) end
   for _, event in ipairs(ns.LootHistory.EVENTS) do
     local s = seen[event]
@@ -209,13 +220,15 @@ local function debugDump()
     last.key, tostring(last.itemLink), tostring(last.zone), tostring(last.character)) or ""))
 end
 
+local function debugDump(...) OmnyForever.Debug("NeedyGreedy", "OmnyForever_NeedyGreedy", App.Print, debugLines, ...) end
+
 -- Slash command -------------------------------------------------------------------
 
 SLASH_NEEDYGREEDY1 = "/ng"
 SlashCmdList.NEEDYGREEDY = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
   if cmd == "" or cmd == "look" then
-    ns.Tab.ShowLook(cmd == "look") -- before the Hub opens: the Board look's OnShow opens the Board
+    ns.Tab.ShowLook(cmd == "look") -- the Board opens only by its Preview button
     OmnyForever.OpenHub("NeedyGreedy")
     ns.Tab.Refresh()
   elseif cmd == "debug" then debugDump()

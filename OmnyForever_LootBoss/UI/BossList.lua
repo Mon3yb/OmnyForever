@@ -5,7 +5,8 @@
 -- Today ("looted 21:32" or "open" for ✓ and ?, "–" for ✗). A click on a
 -- header collapses it to that line (▸) or expands it again (Core/Fold.lua
 -- decides which are expanded). The columns spread with the list's width
--- (Real at its middle). The mouse wheel scrolls it a few lines at a time;
+-- (Real at its middle) and follow the Hub's page when it is resized; a taller
+-- page shows more lines. The mouse wheel scrolls it a few lines at a time;
 -- "scroll for more" below the list says when it is longer than the view.
 local _, ns = ...
 
@@ -35,6 +36,8 @@ local LOOK = {
 }
 
 local view, list, emptyText, moreText, todayHead
+local heads = {} -- the column heads: { fs, x (a function of the columns) }
+local originX, originY = 0, 0 -- the list's top left in the page (Build's x, y)
 local listW, listH = 0, 0
 local COL_REAL, COL_TODAY = 0, 0 -- x of the Real and Today columns, set by Build from the width
 local lines = {} -- the line widgets, top first
@@ -85,24 +88,31 @@ local function showPill(pill, id, status)
   setColor(pill.label, look.border)
 end
 
+-- Fits line f to the list's width and columns (again after a resize); its
+-- name's width is showHeader's or showRow's.
+local function placeLine(f)
+  f:SetSize(listW - 2, LINE_H)
+  f.pill:ClearAllPoints()
+  f.pill:SetPoint("LEFT", COL_REAL, 0)
+  f.today:ClearAllPoints()
+  f.today:SetPoint("LEFT", COL_TODAY, 0)
+  f.today:SetWidth(listW - COL_TODAY - 8)
+end
+
 -- Line i of the list: a dungeon header or a Boss row, filled by render.
 local function line(i)
   if lines[i] then return lines[i] end
   local f = CreateFrame("Frame", nil, list)
-  f:SetSize(listW - 2, LINE_H)
   f:SetPoint("TOPLEFT", 1, -1 - (i - 1) * LINE_H)
   f.bg = Style.Fill(f, C.title)
   f.name = Style.Text(f, "GameFontHighlightSmall", C.text)
   f.name:SetPoint("LEFT", NAME_X, 0)
-  f.name:SetWidth(COL_REAL - 16)
   f.name:SetJustifyH("LEFT")
   f.sum = Style.Text(f, "GameFontHighlightSmall", C.dim)
   f.sum:SetPoint("RIGHT", -8, 0)
   f.sum:SetJustifyH("RIGHT")
   f.pill = newPill(f)
-  f.pill:SetPoint("LEFT", COL_REAL, 0)
   f.today = Style.Text(f, "GameFontHighlightSmall", C.dim)
-  f.today:SetPoint("LEFT", COL_TODAY, 0)
   f.today:SetJustifyH("LEFT")
   f.arrow = f:CreateTexture(nil, "OVERLAY")
   f.arrow:SetSize(12, 12)
@@ -114,6 +124,7 @@ local function line(i)
   Style.Highlight(f.toggle, 0.08)
   f.toggle:SetScript("OnClick", function(self) if self.dungeon then ns.App.ToggleDungeon(self.dungeon) end end)
   lines[i] = f
+  placeLine(f)
   return f
 end
 
@@ -124,6 +135,7 @@ local function showHeader(f, item, expanded)
   f.arrow:SetVertexColor(tint[1], tint[2], tint[3])
   f.arrow:Show()
   f.name:SetPoint("LEFT", HEADER_X, 0)
+  f.name:SetWidth(listW - HEADER_X - 140)
   f.name:SetText(item.name)
   setColor(f.name, C.text)
   f.sum:SetText(hex(C.accent) .. item.paid .. "|r / " .. item.reals .. " Reals today")
@@ -140,6 +152,7 @@ local function showRow(f, boss)
   f.arrow:Hide()
   f.toggle:Hide()
   f.name:SetPoint("LEFT", NAME_X, 0)
+  f.name:SetWidth(COL_REAL - 16)
   f.name:SetText(boss.name)
   setColor(f.name, look.name)
   f.sum:Hide()
@@ -181,32 +194,47 @@ function BossList.Refresh()
   moreText:SetShown(#all > shown)
 end
 
+-- Lays the view out for w x h at the list's top left: the Real column at
+-- the middle, Today after it, the list as wide and high as given (more
+-- lines show when it is taller); the lines made so far follow.
+local function layout(w, h)
+  COL_REAL = math.floor(w / 2)
+  COL_TODAY = COL_REAL + TODAY_GAP
+  for _, head in ipairs(heads) do
+    head.fs:ClearAllPoints()
+    head.fs:SetPoint("TOPLEFT", originX + head.x(), originY)
+  end
+  todayHead:SetWidth(w - COL_TODAY - 8) -- a long character name stops at the list's edge
+  listW, listH = w, h - HEAD_H - HINT_H
+  moreText:ClearAllPoints()
+  moreText:SetPoint("TOPRIGHT", view, "TOPLEFT", originX + w, originY - HEAD_H - listH - 3)
+  list:SetSize(listW, listH)
+  for _, f in ipairs(lines) do placeLine(f) end
+  for i = visibleLines() + 1, #lines do lines[i]:Hide() end
+end
+
 -- Builds the view into page at x, y (TOPLEFT), w x h; returns its frame.
 function BossList.Build(page, x, y, w, h)
   view = CreateFrame("Frame", nil, page)
   view:SetAllPoints()
-  COL_REAL = math.floor(w / 2)
-  COL_TODAY = COL_REAL + TODAY_GAP
+  originX, originY = x, y
 
-  local heads = { { "Boss", 8 }, { "Real", COL_REAL }, { "Today", COL_TODAY } }
-  for _, head in ipairs(heads) do
+  local columns = { { "Boss", function() return 8 end }, { "Real", function() return COL_REAL end },
+    { "Today", function() return COL_TODAY end } }
+  for _, column in ipairs(columns) do
     local fs = Style.Text(view, "GameFontDisableSmall", C.faint)
-    fs:SetPoint("TOPLEFT", x + head[2], y)
-    fs:SetText(head[1])
-    if head[1] == "Today" then todayHead = fs end
+    fs:SetText(column[1])
+    heads[#heads + 1] = { fs = fs, x = column[2] }
+    if column[1] == "Today" then todayHead = fs end
   end
-  todayHead:SetWidth(w - COL_TODAY - 8) -- a long character name stops at the list's edge
   todayHead:SetJustifyH("LEFT")
   todayHead:SetWordWrap(false)
 
-  listW, listH = w, h - HEAD_H - HINT_H
   -- Below the list, at its right end: clear of the column heads.
   moreText = Style.Text(view, "GameFontDisableSmall", C.faint)
-  moreText:SetPoint("TOPRIGHT", view, "TOPLEFT", x + w, y - HEAD_H - listH - 3)
   moreText:SetText("scroll for more")
   list = CreateFrame("Frame", nil, view)
   list:SetPoint("TOPLEFT", x, y - HEAD_H)
-  list:SetSize(listW, listH)
   Style.Fill(list, C.panel)
   Style.Border(list, C.line)
   list:EnableMouseWheel(true)
@@ -218,5 +246,14 @@ function BossList.Build(page, x, y, w, h)
   emptyText = Style.Text(list, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", 8, -8)
   emptyText:SetText("No bosses yet. Kill a dungeon boss and it shows up here.")
+  layout(w, h)
   return view
+end
+
+-- The view w x h now (the Hub's page was resized): the columns spread over
+-- the new width, as many lines as fit the new height.
+function BossList.Resize(w, h)
+  if not view then return end
+  layout(w, h)
+  BossList.Refresh()
 end

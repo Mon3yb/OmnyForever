@@ -65,7 +65,7 @@ end
 
 -- Events this client knows; registering any other one errors, as in WoW.
 -- LOOT_READY and CHAT_MSG_CURRENCY are missing here.
-local KNOWN_EVENTS = { PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_LOGOUT = true, ADDON_LOADED = true,
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, PLAYER_LOGOUT = true, ADDON_LOADED = true,
   CHAT_MSG_MONEY = true, CHAT_MSG_LOOT = true, LOOT_OPENED = true, LOOT_SLOT_CLEARED = true, LOOT_CLOSED = true,
   PLAYER_MONEY = true, GET_ITEM_INFO_RECEIVED = true }
 _G.C_EventUtils = { IsEventValid = function(event) return KNOWN_EVENTS[event] == true end }
@@ -200,9 +200,12 @@ local function loadAddOn(dir, addonName)
 end
 -- The AddOns load and the character enters the world: after a login
 -- (isReload false) or a /reload.
+local gdNs -- GoldDigger's addon namespace, of the last load
 local function enter(isReload)
   loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
-  loadAddOn("", "OmnyForever_GoldDigger")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
+  gdNs = loadAddOn("", "OmnyForever_GoldDigger")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", not isReload, isReload)
 end
@@ -240,6 +243,14 @@ local function has(lines, text)
   return false
 end
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+
+-- An anchor of the Core's layout editor: nil for a Core without RegisterAnchor, false when missing.
+local function anchorOf(id)
+  if not OmnyForever.GetAnchors then return nil end
+  for _, d in ipairs(OmnyForever.GetAnchors()) do if d.id == id then return d end end
+  return false
+end
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
 local function windowShown() return GoldDiggerSessionWindow ~= nil and GoldDiggerSessionWindow:IsShown() end
 local function windowTexts() return visibleTexts(GoldDiggerSessionWindow) end
 local function current(name) return GoldDiggerDB.current[name or characterName] end
@@ -424,7 +435,7 @@ fireEvent("CHAT_MSG_LOOT", "Ihr stellt her: " .. itemLink(14047) .. ".") -- craf
 fireEvent("CHAT_MSG_LOOT", SECRET)
 check(#s.items == 3 and held(s, 14047).count == 5,
   "another player's loot, a quest reward or bought item, a crafted item and a secret message are not counted")
-check(has(gd("debug"), "last own item message = " .. itemLink(14047) .. " x1, item 14047, created, value 4s (vendor), not counted: no loot (created)"),
+check(has(gd("debug"), "last own item message = " .. OmnyForever.DebugPlain(itemLink(14047)) .. " x1, item 14047, created, value 4s (vendor), not counted: no loot (created)"),
   "/gd debug says what the last item message of the player's own was and why it was not counted")
 gd("pause")
 lootItem(14047, 20)
@@ -454,7 +465,7 @@ check(ticker()[2].name == "|cffffffffGromsblut x2|r" and ticker()[2].value == "+
   "and its ticker line shows its value then and moves up")
 lootItem(13463, 1, "Traumblatt") -- still unknown at the /reload below
 lootItem(14047, 1)
-check(has(gd("debug"), "last own item message = " .. itemLink(14047) .. " x1, item 14047, loot, value 4s (vendor), counted")
+check(has(gd("debug"), "last own item message = " .. OmnyForever.DebugPlain(itemLink(14047)) .. " x1, item 14047, loot, value 4s (vendor), counted")
   and has(chat, "loot: Ihr erhaltet Beute: %sx%d.") and has(chat, "pushed: Ihr bekommt den Gegenstand: %s.")
   and has(chat, "items = 5 (value 29s 7c)"),
   "/gd debug prints the item texts, the last item message (item, count, value, counted) and the Session's items")
@@ -951,7 +962,9 @@ GameTooltip.SetHyperlink = function(_, link) tooltipLink = link end
 itemRows[1].scripts.OnEnter(itemRows[1])
 check(tooltipLink == itemLink(14047), "the mouse over an item row shows the item's tooltip")
 local views = listRows("views")[1]
-check(views and plain(views.views.items.label.text) == "Items 6" and textTint(views.views.items.label) == ACCENT,
+check(views and plain(views.views.items.label.text) == "Items 6"
+  and textTint(views.views.items.label) == OmnyForever.Style.COLOR.text[1]
+  and views.views.items.mark:IsShown() and not views.views.places.mark:IsShown(),
   "below the split bar the views: Items (shown, with its count), Places and Loot from")
 views.views.places:Click()
 local placeRows = listRows("placeName")
@@ -961,8 +974,8 @@ check(#placeRows == 2 and rowText(placeRows[1]) == "Felwood | 31:00 | 100% | 1g 
 views.views.loot:Click()
 local lootRows = listRows("lootKind")
 check(#lootRows == 2 and rowText(lootRows[1]) == "Other loot |  |  | 1g 35s 57c | 100% | Other"
-  and rowText(lootRows[2]) == "Group money |  |  | 50c | 0% | Group",
-  "Loot from: per Source its kind as a tag, its name, Haul and share, the most valuable first")
+  and rowText(lootRows[2]) == "Group money |  |  | 50c | <1% | Group" and lootRows[1].kind:IsShown(),
+  "Loot from: per Source its kind (more than one kind in the list), its name, Haul and share (<1% for a sliver), the most valuable first")
 listRows("views")[1].views.items:Click()
 listRows("views")[1].views.items:Click()
 check(rowText(sessionRows[4]):sub(1, 1) == "-" and sessionRows[4].stripe:IsShown() and tint(sessionRows[4].fill) == 0.110
@@ -991,6 +1004,29 @@ check(legend == "Money 0c, Vendor 42s 7c, Auction 8g 50s 30c"
   and rowText(itemRows[8]) == "[Angeschlagene Klaue] | x1 | Vendor | 7c",
   "the same item at both price sources has two rows; the split adds each to its part")
 check(has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"), "a list longer than the page says so")
+
+-- A larger Hub page (OmnyResize): the left column takes the width, the list the height.
+local tabPage
+for _, w in ipairs(widgets) do if rawget(w, "card") and isInside(w, hub) then tabPage = w end end
+check(type(tabPage.OmnyResize) == "function", "the tab hands the Hub its OmnyResize")
+tabPage.OmnyResize(1200, 700)
+local layout = gdNs.Tab.Layout()
+local wide = listRows("date")
+check(layout.listW == 862 and layout.extra == 362 and layout.listH == 480 and layout.maxCharacters == 21
+  and list.sizeW == 862 and list.sizeH == 480 and theCard().sizeW == 862 and theCard().split.sizeW == 862 - 32
+  and not has(hubTexts(), "scroll for more") and #wide == 4 and #listRows("count") == 9,
+  "1200 x 700: the column is 862 px wide, the list 480 px high and shows all, the Ledger 21 character rows")
+check(wide[1].sizeW == 862 and wide[1].date.points[1][2] == 150 + 362 and wide[1].rate.points[1][4] == 468 + 362
+  and wide[1].zone.sizeW >= 124 + 362 - 38 and listRows("count")[1].name.sizeW == 230 + 362
+  and listRows("haulSplit")[1].haulSplit.sizeW == 862 - 26 - 30,
+  "its rows: the zone and item names get the width, the columns right of them move along")
+tabPage.OmnyResize(838, 489)
+layout = gdNs.Tab.Layout()
+check(layout.listW == 500 and layout.listH == 269 and listRows("date")[1].sizeW == 500 and list.sizeH == 269
+  and listRows("date")[1].date.points[1][2] == 150 and has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"),
+  "back at 838 x 489 the layout is as before")
+tabPage.OmnyResize(600, 300)
+check(gdNs.Tab.Layout().listW == 500, "never smaller than the Core's page")
 list.scripts.OnMouseWheel(list, -1)
 check(#listRows("date") == 3 and #listRows("count") == 9 and #listRows("haulSplit") == 0
   and listRows("date")[3].entry.session == GoldDiggerDB.saved[1], "the mouse wheel scrolls the list down, to its last row")
@@ -1138,6 +1174,59 @@ local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind
 check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
   and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
   "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
+-- In an instance the target's GUID is secret, the loot window's GUIDs are not:
+-- a dead target names the window's only corpse, unless the book knows it.
+local UKORZ, ZOMBIE = "Creature-0-3110-209-1234-7267-0000ABCDE2", "Creature-0-3110-209-1234-7286-0000ABCDE3"
+local targetDead, targetName = true, "Chief Ukorz Sandscalp"
+_G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
+_G.UnitIsDead = function(unit) return unit == "target" and targetDead end
+_G.UnitIsPlayer = function() return false end
+_G.UnitName = function(unit) if unit == "target" then return targetName end return characterName end
+lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
+lootItem(14047, 1)
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and sourceOf("mob") and s.sources[#s.sources].name == "Chief Ukorz Sandscalp",
+  "a dead target whose GUID is hidden names the only corpse of the loot window, and the book learns it")
+check(has(gd("debug"), "dead target = named"), "/gd debug says what the dead target gave")
+targetName = "Sandfury Shadowhunter"
+lootWindow({ { id = 14047, guid = UKORZ, q = 1 }, { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(14047, 1)
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and GoldDiggerDB.names[7286] == nil,
+  "a window with two corpses names neither by the target")
+lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7267-0000ABCDE4", q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp", "a name the book has is not overwritten by a dead target")
+targetDead = false
+lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = alive"), "a living target names nothing")
+targetName = SECRET
+targetDead = true
+lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
+lootItem(8170, 1, "Unbekannt")
+check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = name secret"), "nor a target whose name is secret")
+_G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+_G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+_G.UnitIsDead, _G.UnitIsPlayer = nil, nil
+-- A roll: an item the group rolled on (START_LOOT_ROLL) or the player won
+-- ("You won: ..."), then received without a window of the player's own.
+KNOWN_EVENTS.START_LOOT_ROLL = true
+reload()
+s = current()
+_G.GetLootRollItemLink = function(rollID) return rollID == 42 and itemLink(7717, "Ravager") or nil end
+fireEvent("START_LOOT_ROLL", 42, 60000)
+_G.LOOT_ROLL_YOU_WON = "Ihr habt gewonnen: %s"
+lootItem(7717, 1, "Ravager")
+fireEvent("CHAT_MSG_LOOT", "Ihr habt gewonnen: " .. itemLink(4500, "Traveler's Backpack"))
+lootItem(4500, 1, "Traveler's Backpack")
+lootItem(14047, 1)
+local function sourcesOf(kind) local n, items = 0, {} for _, e in ipairs(s.sources) do if e.kind == kind then n = n + 1; for id, c in pairs(e.items or {}) do items[id] = (items[id] or 0) + c end end end return n, items end
+local _, rolled = sourcesOf("roll")
+local _, others = sourcesOf("other")
+check(rolled[7717] == 1 and rolled[4500] == 1 and not rolled[14047] and others[14047],
+  "an item rolled on (START_LOOT_ROLL) or won (\"You won\") and received without a window counts as \"roll\"")
+check(has(gd("debug"), "rolls waiting = 0"), "/gd debug shows the rolls waiting for their item")
+_G.GetLootRollItemLink, _G.LOOT_ROLL_YOU_WON = nil, nil
 _G.C_Map.GetBestMapForUnit = function() return 1414 end
 fireEvent("ZONE_CHANGED")
 check(s.place.mapID == 1448 and s.place.subzone == "Jadefire Glen",
@@ -1148,6 +1237,32 @@ s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
 check(#s.places == 2 and s.places[1].subzone == "Irontree Woods" and s.places[1].seconds == 60
   and s.places[2].subzone == "Jadefire Glen" and s.places[2].seconds == 40 and s.away == 100 and s.banked == 100,
   "the saved Session keeps its running time per Place and its Away time, left out of the running time")
+-- With QuestieDB (its public API, contract 6) an NPC the book has no name for is named by it.
+local questieAsks = {}
+_G.GetLibQuestieDB = function(contract, addon)
+  questieAsks[#questieAsks + 1] = tostring(contract) .. " " .. tostring(addon)
+  if contract ~= 6 then return nil, "contract mismatch" end
+  return { Npc = { Get = function(id, key)
+    if key ~= "name" then error("only the name is asked") end
+    if id == 7286 then return "Zul'Farrak Zombie" end
+    if id == 7105 then return "Questie Satyr" end
+  end } }
+end
+reload()
+gd("")
+hub = OmnyForeverHub
+s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+for _, r in ipairs(listRows("date")) do if r.entry.session == s then r:Click() end end
+listRows("views")[1].views.loot:Click()
+local lootTexts = {}
+for _, r in ipairs(listRows("lootKind")) do lootTexts[#lootTexts + 1] = rowText(r) end
+check(has(lootTexts, "Zul'Farrak Zombie") and has(lootTexts, "Jadefire Satyr") and not has(lootTexts, "Questie Satyr")
+  and questieAsks[1] == "6 OmnyForever_GoldDigger",
+  "with QuestieDB an NPC without a name in the Session or the book is named by QuestieDB; a known name stays")
+check(has(gd("debug"), "QuestieDB = NPC names"), "/gd debug says whether QuestieDB names NPCs")
+_G.GetLibQuestieDB = function() error("broken") end
+check(has(gd("debug"), "QuestieDB = not there"), "a QuestieDB that errors names nothing, without an error")
+_G.GetLibQuestieDB = nil
 _G.UnitIsAFK = nil
 
 -- Auto-start (off unless turned on): the first loot starts a Session, which
@@ -1348,5 +1463,31 @@ gd("stop")
 gd("")
 check(rowText(listRows("date")[1]):find("Tanaris | no date | 0:00", 1, true) ~= nil,
   "a Session saved without a character name on a client without a date is listed all the same")
+
+-- Edit layout: the Session window as an anchor of the Core's layout editor.
+do
+  local SW = gdNs.SessionWindow
+  local d = anchorOf(SW.ANCHOR)
+  check(d ~= false and (d == nil or (d.module == "GoldDigger" and d.label == "Session window" and d.save == SW.AnchorSave)),
+    "the Session window is registered as anchor GoldDigger.Session (when the Core has RegisterAnchor)")
+  check(gdNs.App.Session() == nil and not windowShown(), "(no Session now)")
+  GoldDiggerDB.compact = nil
+  local w, h = SW.AnchorSize()
+  check(w == 190 and h == 108 + 10 + 4 * 14, "without a Session its size is the normal window with the whole ticker")
+  GoldDiggerDB.compact = true
+  w, h = SW.AnchorSize()
+  check(w == 190 and h == 26, "... or the compact bar")
+  GoldDiggerDB.compact = nil
+  check(gdNs.App.Session() == nil and not windowShown(), "asking its size starts no Session and opens no window")
+  GoldDiggerDB.window = nil
+  local def = SW.AnchorDefault()
+  check(SW.AnchorRead() == nil and def.point == "LEFT" and def.x == 40 and def.y == 120, "no saved place: read is nil, the default at the left")
+  SW.AnchorSave({ point = "TOP", relPoint = "TOP", x = 12, y = -34 })
+  local point, _, relPoint, x, y = GoldDiggerSessionWindow:GetPoint(1)
+  check(GoldDiggerDB.window.point == "TOP" and GoldDiggerDB.window.y == -34 and point == "TOP" and relPoint == "TOP"
+    and x == 12 and y == -34 and SW.AnchorRead().x == 12, "save keeps the place per account and moves the window at once")
+  SW.AnchorSave(nil)
+  check(GoldDiggerDB.window == nil and GoldDiggerSessionWindow:GetPoint(1) == "LEFT", "save nil: the default place")
+end
 
 io.write("\nsmoke passed\n")

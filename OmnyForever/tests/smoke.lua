@@ -163,8 +163,8 @@ login()
 check(OmnyForeverDB.minimap.angle == 225 and OmnyForeverMinimapButton ~= nil,
   "login creates OmnyForeverDB and the Minimap Button")
 slash("")
-check(OmnyForever.PAGE_W == 838 and OmnyForever.PAGE_H == 489 and OmnyForeverHub.w == 840 and OmnyForeverHub.h == 560,
-  "the Hub is 840x560 and the Core publishes its page size, 838x489 (minus border, title bar and tab row)")
+check(OmnyForever.PAGE_W == 838 and OmnyForever.PAGE_H == 489 and OmnyForeverHub.w == 1016 and OmnyForeverHub.h == 560,
+  "the Hub is 1016x560 and the Core publishes its page size, 838x489 (minus border, title bar and tab row)")
 check(OmnyForeverHub.points[1][1] == "CENTER", "without a saved position the Hub opens in the centre")
 local hubBackground
 for _, f in ipairs(frames) do
@@ -218,9 +218,14 @@ serveAddOns({
 })
 H.loadAddOn()
 local built = 0
+local pageWidth, pageHeight
 OmnyForever.RegisterModule({
   key = "BetaCarrot", name = "BetaCarrot", accent = { 1, 0.541, 0.165 },
-  tab = function(page) built = built + 1; page.marker = true end,
+  tab = function(page)
+    built = built + 1
+    page.marker = true
+    page.OmnyResize = function(w, h) pageWidth, pageHeight = w, h end
+  end,
   tooltip = function(t) t:AddLine("Active Situations: Open World") end,
 })
 login()
@@ -280,11 +285,22 @@ tabs[2].scripts.OnClick(tabs[2])
 tabs[1].scripts.OnClick(tabs[1])
 tabs[2].scripts.OnClick(tabs[2])
 check(built == 1, "a Module Tab is built once, the first time it is shown")
+check(pageWidth == 838 and pageHeight == 489, "initial module layout uses the minimum dimensions")
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1180, 715)
+  check(pageWidth == 1002 and pageHeight == 644, "module dimensions exclude the sidebar and chrome")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 940, 715)
+  check(pageWidth == 938 and pageHeight == 644, "compact mode releases the sidebar width")
+  grip.scripts.OnMouseUp(grip)
+  check(pageWidth == 838 and pageHeight == 489 and built == 1, "resizing reuses the module page")
+end
 OmnyForever.ToggleHub()
 OmnyForever.ToggleHub()
 check(tabs[2].bar.shown and not tabs[1].bar.shown, "the Minimap Button reopens the Hub on the tab it last showed")
 slash("")
-check(OmnyForeverHub.shown and tabs[1].bar.shown, "/omny switches the open Hub to the Overview")
+check(OmnyForeverHub.shown and tabs[2].bar.shown, "/omny keeps the last page selected")
 OmnyForever.OpenHub("Nope")
 check(tabs[1].bar.shown, "OpenHub with an unknown key shows the Overview")
 
@@ -309,7 +325,16 @@ check(button.scripts.OnUpdate == nil and type(OmnyForeverDB.minimap.angle) == "n
 
 chat = {}
 slash("debug")
-local text = table.concat(chat, "\n")
+-- The lines are in the Debug Window's text box, chat says so in one line.
+local text
+for _, f in ipairs(frames) do
+  if type(f.text) == "string" and f.text:find("^Omny Forever debug") then text = f.text end
+end
+check(OmnyForeverDebugWindow and OmnyForeverDebugWindow.shown and text ~= nil,
+  "/omny debug opens the Debug Window with the lines in its text box")
+check(#chat == 1 and chat[1]:find("lines in the Debug Window", 1, true),
+  "chat gets one line pointing to the Debug Window: " .. tostring(chat[1]))
+check(has(UISpecialFrames, "OmnyForeverDebugWindow"), "Escape closes the Debug Window")
 check(text:find("C_AddOns = present", 1, true) and text:find("GetAddOnEnableState = C_AddOns", 1, true)
   and text:find("Auctionator", 1, true) and text:find("Overview: UwUnravelator = unavailable", 1, true)
   and text:find("Registered Modules = BetaCarrot (tab yes, tooltip yes)", 1, true),
@@ -330,7 +355,7 @@ OmnyForever.RegisterModule({
 login()
 OmnyForever.OpenHub()
 hubPoint = OmnyForeverHub.points[1]
-check(hubPoint[1] == "TOPLEFT" and hubPoint[4] == 526 and hubPoint[5] == -208,
+check(hubPoint[1] == "TOPLEFT" and hubPoint[4] == 350 and hubPoint[5] == -208,
   "a saved position that would push the bigger Hub off a 1366x768 screen is pulled back on screen")
 check(OmnyForeverDB.hub.x == 700 and OmnyForeverDB.hub.y == -300, "the saved position itself is only replaced by a drag")
 OmnyForever.OpenHub("Snow")
@@ -365,6 +390,14 @@ local labels = {}
 for _, r in ipairs(overviewRows()) do labels[#labels + 1] = r.label.text end
 check(#labels == 7 and has(labels, "M10") and not has(labels, "M03") and has(labels, "M04"),
   "the mouse wheel scrolls to the last rows, and stops there")
+local corner = OmnyForeverHubResize
+corner.scripts.OnMouseDown(corner, "LeftButton")
+OmnyForeverHub:SetSize(1120, 760)
+OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1120, 760)
+check(#overviewRows() == 10 and not wheel.scrollBar.shown, "a taller Overview fits all ten modules")
+corner.scripts.OnMouseUp(corner)
+corner.scripts.OnMouseDown(corner, "RightButton")
+check(#overviewRows() == 7 and wheel.scrollBar.shown, "reset restores scrolling")
 
 -- An older client: GetAddOnEnableState takes (character, name) ----------------
 
@@ -380,5 +413,61 @@ slash("")
 rows = overviewRows()
 check(#rows == 1 and rows[1].status.text == "Loaded" and rows[1].tick.ticked,
   "with (character, name) the enable state is still read right: BetaCarrot Loaded and ticked")
+
+-- Edit layout, from a compact Hub and from the world.
+UIParent:SetSize(900, 700)
+OmnyForever.OpenHub()
+check(OmnyForeverHub.w == 840 and OmnyForever.PAGE_W == 838, "compact mode keeps the page width")
+check(#OmnyForever.GetAnchors() == 0, "Core does not expose Hub or minimap anchors")
+local saved
+OmnyForever.RegisterAnchor("Test.Bar", {
+  label = "Bar", module = "Test", size = function() return 100, 40 end,
+  read = function() return saved end, save = function(p) saved = p end,
+  default = function() return { point="CENTER", relPoint="CENTER", x=0, y=0 } end,
+})
+local inCombat = false
+_G.InCombatLockdown = function() return inCombat end
+OmnyForever.OpenEditor("Test.Bar")
+check(OmnyForever.IsEditing() and not OmnyForeverHub.shown, "the editor hides the Hub")
+local function key(k) OmnyForeverEditor.scripts.OnKeyDown(OmnyForeverEditor, k) end
+key("RIGHT")
+key("ESCAPE")
+check(not OmnyForever.IsEditing() and OmnyForeverHub.shown and not saved,
+  "Escape discards the draft and restores the Hub")
+OmnyForever.OpenEditor("Test.Bar")
+key("RIGHT")
+key("DOWN")
+slash("lock")
+check(saved.x == 1 and saved.y == -1 and OmnyForeverHub.shown,
+  "saving the module applies nudges in screen units")
+OmnyForever.ToggleHub()
+inCombat = true
+slash("edit")
+check(not OmnyForever.IsEditing(), "editing cannot start during combat")
+inCombat = false
+slash("edit")
+check(OmnyForever.IsEditing() and OmnyForeverEditor.shown, "the editor opens from the world")
+inCombat = true
+events.PLAYER_REGEN_DISABLED.scripts.OnEvent(nil, "PLAYER_REGEN_DISABLED")
+check(not OmnyForeverEditor.shown and not OmnyForever.CloseEditor(true), "combat hides the draft and blocks save")
+inCombat = false
+events.PLAYER_REGEN_ENABLED.scripts.OnEvent(nil, "PLAYER_REGEN_ENABLED")
+OmnyForever.CloseEditor(false)
+check(not OmnyForeverHub.shown and not OmnyForever.IsEditing(), "discard returns to the world")
+
+OmnyForeverMinimapButton.scripts.OnClick(OmnyForeverMinimapButton, "RightButton")
+check(OmnyForever.IsEditing(), "right-clicking the minimap opens Edit layout")
+OmnyForever.CloseEditor(false)
+OmnyForever.OpenHub()
+UIParent:SetSize(1600, 900)
+local grip = OmnyForeverHubResize
+grip.scripts.OnMouseDown(grip, "LeftButton")
+OmnyForeverHub:SetSize(1150, 760)
+OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1150, 760)
+grip.scripts.OnMouseUp(grip)
+OmnyForever.OpenHub()
+check(OmnyForeverHub.w == 1150 and OmnyForeverHub.h == 760, "drag resize persists across opens")
+grip.scripts.OnMouseDown(grip, "RightButton")
+check(OmnyForeverHub.w == 1016 and OmnyForeverHub.h == 560, "right click restores the default size")
 
 io.write("\nsmoke passed\n")

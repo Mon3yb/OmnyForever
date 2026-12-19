@@ -36,7 +36,7 @@ end
 -- The tab's sub-tabs, left to right: their key and label.
 Text.VIEWS = {
   { key = "loot", label = "Loot" }, { key = "feed", label = "Feed" }, { key = "look", label = "Feed look" },
-  { key = "always", label = "Always yoink" },
+  { key = "always", label = "Item lists" },
 }
 
 -- The key of the sub-tab `name` names; "loot" (the first) for anything else.
@@ -53,7 +53,7 @@ function Text.Detected(name, loaded)
 end
 
 local REASONS = {
-  bop = "BoP", always = "taken (always yoink)", master = "master loot", full = "bags full", locked = "locked (roll)",
+  bop = "BoP", never = "never yoink", always = "taken (always yoink)", master = "master loot", full = "bags full", locked = "locked (roll)",
 }
 
 -- Why a slot was Left Behind (Rules.LeftBehind, Pass "stuck"), "taken" for

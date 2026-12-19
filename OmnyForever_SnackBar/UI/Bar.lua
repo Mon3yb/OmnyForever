@@ -35,6 +35,14 @@ local applied = { layout = "one", orientation = "horizontal" }
 
 local function setColor(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
 
+-- The Core's layout editor (Edit layout), when this Core has one: then it
+-- moves the Bar, and the Bar's own mover stays hidden.
+local function editor()
+  local core = OmnyForever
+  if core and core.OpenEditor and core.CloseEditor and core.IsEditing then return core end
+end
+Bar.Editor = editor
+
 -- Position ------------------------------------------------------------------------------
 
 local function restorePosition()
@@ -120,22 +128,22 @@ local function newButton(i)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- A weapon Snack whose button applies nothing itself (every weapon has an
   -- enchant, or none takes it): the Replace popup or a word why (Main.lua).
-  -- Once per click (clicks register on press and release).
+  -- Once per click: only on the phase the secure action runs on (clicks
+  -- register on press and release, Game.IsActionPhase).
   -- A click that goes straight on a weapon with an enchant ("Ask before
   -- replacing" off) has chosen to replace it: armed before the use.
-  b:SetScript("PreClick", function(self)
+  b:SetScript("PreClick", function(self, _, down)
+    if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
     if plan and plan.kind == "apply" and self.itemID then
       local state = ns.App.Weapon(self.itemID)
       if state and state.enchants[plan.slot] then ns.App.ReplaceConfirmed(self.itemID, plan.slot) end
     end
   end)
-  b:SetScript("PostClick", function(self)
+  b:SetScript("PostClick", function(self, _, down)
+    if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
     if not plan or plan.kind == "apply" or not self.itemID then return end
-    local now = ns.Game.Now()
-    if self.clickedAt and now - self.clickedAt < 0.3 and now >= self.clickedAt then return end
-    self.clickedAt = now
     ns.App.WeaponClick(self.itemID, plan)
   end)
   buttons[i] = b
@@ -177,7 +185,8 @@ local function draw(b, cell, stacked, vertical)
   if b.countFont then
     b.count:SetFont(b.countFont, alarm and b.countSize + 2 or b.countSize, alarm and "THICKOUTLINE" or "OUTLINE")
   end
-  setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or C.text))
+  -- Charges (wizard and mana oils): the uses left, in the accent colour.
+  setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or (cell.charges and C.accent or C.text)))
   local color = cell.expiring and C.warn or C.accent
   b.miss:SetShown(cell.missing)
   if stacked then
@@ -359,8 +368,9 @@ function Bar.Rebuild()
       end
     end
   end
-  mover:SetShown(not settings.locked)
-  frame:SetShown(settings.shown and #ns.App.List() > 0 and (#cells > 0 or not settings.locked))
+  local unlocked = not settings.locked and not editor()
+  mover:SetShown(unlocked)
+  frame:SetShown(settings.shown and #ns.App.List() > 0 and (#cells > 0 or unlocked))
   Bar.Update()
 end
 
@@ -427,3 +437,62 @@ end
 -- Whether the Bar is on screen (for /snack debug).
 function Bar.IsShown() return frame ~= nil and frame:IsShown() end
 function Bar.Pending() return pending end
+
+-- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
+-- The Bar's place in the Core's layout editor. The editor speaks in
+-- UIParent units; the saved offsets are in the Bar's own scale (Scale), so
+-- they are turned both ways. Its size is the Bar of the Setup shown now (at
+-- least one icon, also while no Snack shows): the editor draws its
+-- stand-in, no button changes. Saved, the Bar is pinned by its Anchor side
+-- again (savePosition), so it keeps growing from there. In combat the Bar
+-- (secure buttons) moves when combat ends.
+Bar.ANCHOR = "SnackBar.Bar"
+
+local function scaleNow() return ns.App.Settings().scale / 100 end
+
+local function scaled(p, s)
+  return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
+end
+
+function Bar.AnchorSize()
+  local settings = ns.App.Settings()
+  local n = #ns.View.Shown(ns.App.Cells(), settings)
+  if n == 0 then n = math.max(1, #ns.App.List()) end
+  local layout = ns.Layout.Compute(settings, n)
+  local s = settings.scale / 100
+  return layout.width * s, layout.height * s
+end
+
+function Bar.AnchorRead()
+  local p = ns.App.store and ns.App.store:Position()
+  return p and scaled(p, scaleNow()) or nil
+end
+
+function Bar.AnchorDefault() return scaled({ point = "CENTER", relPoint = "CENTER", x = 0, y = -180 }, scaleNow()) end
+
+-- Saves position p (UIParent units; nil: the default place) and moves the Bar there.
+function Bar.AnchorSave(p)
+  if not p then return Bar.ResetPosition() end
+  local s = scaleNow()
+  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / s, (p.y or 0) / s) end
+  if not frame then return true end
+  if ns.Game.InCombat() then
+    resetPending = true -- restorePosition when combat ends
+    return false
+  end
+  restorePosition()
+  savePosition()
+  return true
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then
+  OmnyForever.RegisterAnchor(Bar.ANCHOR, {
+    module = "SnackBar",
+    label = "Bar",
+    accent = { C.accent[1], C.accent[2], C.accent[3] },
+    size = Bar.AnchorSize,
+    read = Bar.AnchorRead,
+    default = Bar.AnchorDefault,
+    save = Bar.AnchorSave,
+  })
+end

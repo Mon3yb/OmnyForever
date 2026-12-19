@@ -23,8 +23,7 @@ end)
 frame:RegisterEvent("PLAYER_LOGIN")
 
 -- /omny debug: what the client's AddOn API offers and answers for the group.
-local function debugDump()
-  Print("debug")
+local function debugLines(print)
   local installed = ns.AddOns.Installed()
   local rows = ns.Status.Overview(installed, Core.Modules())
   -- The Modules and every requirement they name, in full.
@@ -51,10 +50,14 @@ local function debugDump()
   print("  Registered Modules = " .. (#registered > 0 and table.concat(registered, ", ") or "none"))
 end
 
+local function debugDump() Core.Debug("Omny Forever", "OmnyForever", Print, debugLines) end
+
 SLASH_OMNYFOREVER1 = "/omny"
 SlashCmdList.OMNYFOREVER = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
   if cmd == "" then Core.OpenHub()
+  elseif cmd == "edit" or cmd == "unlock" then Core.OpenEditor()
+  elseif cmd == "lock" then Core.CloseEditor(true)
   elseif cmd == "debug" then debugDump()
-  else Print("/omny - open the Hub, /omny debug - AddOn API checks") end
+  else Print("/omny - Hub, /omny edit - move windows, /omny lock - save layout, /omny debug - API checks") end
 end

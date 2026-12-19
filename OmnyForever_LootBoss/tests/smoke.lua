@@ -79,7 +79,7 @@ local SECRET = setmetatable({}, {
 _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 
 -- Events this client knows: BOSS_KILL is missing on purpose.
-local KNOWN_EVENTS = {}
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_START",
   "ENCOUNTER_END", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_TARGET_CHANGED", "LOOT_READY", "LOOT_OPENED",
   "LOOT_SLOT_CLEARED", "LOOT_CLOSED", "CHAT_MSG_LOOT", "CHAT_MSG_CURRENCY", "CHAT_MSG_MONEY", "CURRENCY_DISPLAY_UPDATE",
@@ -262,6 +262,8 @@ local function login(isInitialLogin)
   for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
   widgets = {}
   loadAddOn("../OmnyForever/", "OmnyForever")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   smokeSeed(loadAddOn("", "OmnyForever_LootBoss").BossBook)
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
@@ -352,7 +354,7 @@ local function pillOf(name)
 end
 local function list()
   for _, w in ipairs(widgets) do
-    if w.kind == "Frame" and w:IsVisible() and w.scripts.OnMouseWheel and not w.scripts.OnTextChanged then return w end
+    if w.kind == "Frame" and w:IsVisible() and w.scripts.OnMouseWheel and w.sizeW == 806 then return w end
   end
 end
 local function tooltip()
@@ -396,7 +398,7 @@ check(LootBossDB.collect == true, "the switch is kept across a relog")
 local registered = OmnyForever.Modules()
 check(#registered == 1 and registered[1].key == "LootBoss" and registered[1].tab and registered[1].tooltip,
   "LootBoss registers with the Core: a Module Tab and a Minimap Button tooltip section")
-check(type(LootBossDB) == "table" and logged("SESSION addon=0.3.0 version=1.16.0 build=60123")
+check(type(LootBossDB) == "table" and logged("SESSION addon=0.3.1 version=1.16.0 build=60123")
   and logged('char="Omny Bonk" class=PALADIN level=60 group=5 resetIn=3600'),
   "the session is logged: AddOn, client build, character with surname, group, daily reset")
 check(logged("EVENTS_MISSING events=BOSS_KILL"), "events the client does not have are named, not registered")
@@ -422,7 +424,7 @@ clickHeader("Blackrock Depths")
 check(bossLines()[1] == "▾ Blackrock Depths | 0 / 10 Reals today" and bossLines()[2] == "Fineous Darkvire | ✓ | open"
   and bossLines()[11] == "Emperor Dagran Thaurissan | ✓ | open" and bossLines()[12] == STRAT_HEAD and #bossLines() == 12,
   "expanded: the ten seeded Blackrock Depths bosses, all ✓ and open")
--- The page size: the tab fills its 838x489 page in the 840x560 Hub. The list
+-- The page size: the tab fills its 838x489 page in the 1016x560 Hub. The list
 -- runs from below the column heads (y -58) to above the scroll hint, 806 wide
 -- (16 px from both edges); 20 lines of 20 px fit in it.
 local bossList, hint = list(), nil
@@ -432,10 +434,10 @@ local centred
 for _, w in ipairs(widgets) do
   if w.sizeW == 598 and w.sizeH == 333 then centred = w end
 end
-check(OmnyForeverHub.sizeW == 840 and OmnyForeverHub.sizeH == 560 and not centred and inside(bossList, OmnyForeverHub)
+check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred and inside(bossList, OmnyForeverHub)
   and bossList.sizeW == 806 and bossList.sizeH == 407 and bossList.point[2] == 16 and bossList.point[3] == -58
   and hintY <= -58 - 407,
-  "the 840x560 Hub: the boss list fills the page (806x407), the scroll hint below it, not over the column heads")
+  "the 1016x560 Hub: the boss list fills the page (806x407), the scroll hint below it, not over the column heads")
 check(tooltip():find("^Reals today: 0") and not tooltip():find("Open in"),
   "the Minimap Button tooltip says the Reals today; outside a dungeon no open bosses")
 
@@ -586,6 +588,18 @@ check(from("▾ Lower Blackrock Spire") == "▾ Lower Blackrock Spire | 0 / 0 Re
   "a new dungeon's bosses are listed as ? under their own header; the mouse wheel scrolls the list down to them")
 wheel.scripts.OnMouseWheel(wheel, 5)
 check(bossLines()[1] == "▾ Blackrock Depths | 3 / 10 Reals today", "the mouse wheel scrolls back up")
+-- The Hub's page resized (the Hub calls page.OmnyResize(w, h), set by Tab.Build):
+-- the list fills the new width and shows more lines when taller, and back.
+local tabPage = wheel.parent.parent
+check(type(tabPage.OmnyResize) == "function", "Tab.Build gives the page its OmnyResize")
+tabPage.OmnyResize(1200, 649)
+check(wheel.sizeW == 1168 and wheel.sizeH == 567 and #bossLines() == 23 and not find("FontString", "scroll for more"),
+  "a bigger page: the boss list fills 1168x567 and shows all 23 lines")
+local pill
+for _, w in ipairs(widgets) do if w.kind == "Frame" and w.pill and w:IsVisible() and not w.sum.shown then pill = w.pill; break end end
+check(pill:GetPoint(1) == "LEFT" and select(2, pill:GetPoint(1)) == 584, "the Real column moves to the middle of the wider list")
+tabPage.OmnyResize(500, 300)
+check(wheel.sizeW == 806 and wheel.sizeH == 407 and #bossLines() == 20, "never smaller than the 838x489 page")
 check(tooltip() == "Reals today: 3\nOpen in Lower Blackrock Spire:\n  Highlord Omokk (?)\n  Shadow Hunter Vosh'gajin (?)\n"
   .. "  War Master Voone (?)\n  Mother Smolderweb (?)\n  Urok Doomhowl (?)\n  Quartermaster Zigris (?)\n  Halycon (?)\n"
   .. "  Overlord Wyrmthalak (?)\nCollecting: " .. #LootBossDB.log .. " lines logged",
@@ -661,7 +675,7 @@ local exportBox
 for _, w in ipairs(widgets) do
   if w.kind == "EditBox" and type(w.text) == "string" and w.text:find("EXPORT", 1, true) then exportBox = w end
 end
-check(exportBox and exportBox:IsVisible() and exportBox.text:find("^12%-07 21:14:05 EXPORT addon=0.3.0 lines=%d+")
+check(exportBox and exportBox:IsVisible() and exportBox.text:find("^12%-07 21:14:05 EXPORT addon=0.3.1 lines=%d+")
   and exportBox.text:find("ENCOUNTER_END id=234", 1, true), "the Log view shows the Export: a header, then the Log")
 local exportHolder = exportBox.parent.parent
 check(exportHolder.sizeW == 806 and exportHolder.sizeH == 373 and exportHolder.point[2] == 16

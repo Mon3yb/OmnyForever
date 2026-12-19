@@ -1,8 +1,9 @@
 -- InstaYoink: wiring. InstaYoinkDB, the Yoink of each loot window (from
 -- LOOT_READY to LOOT_CLOSED), the Feed (chat messages in, Toasts out with
 -- their vendor and auction price and DustBuster's Verdict; a BoP hint for a
--- BoP Left Behind), Always Yoink (the list, the BoP items recently Left
--- Behind, the bags for the tab's picker), /yoink.
+-- BoP Left Behind; looted currency, the Reals too), the item lists (Always
+-- Yoink and Never Yoink, the BoP items recently Left Behind and the items
+-- recently Yoinked, the bags for the tab's picker), /yoink.
 --
 -- A Yoink: the loot window is hidden, every slot that is not Left Behind is
 -- looted, last to first, and the window is read again every RECHECK seconds
@@ -17,12 +18,17 @@ ns.App = App
 App.Print = OmnyForever.Printer("InstaYoink", "7c8cff")
 
 OmnyForever.RegisterModule({
+  status = "Auto-loot and notifications   /yoink",
+  action = { label = "Test feed", onClick = function() App.Test() end },
   key = "InstaYoink", name = "InstaYoink", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 
 local Game, Rules, Pass, LootWindow, Auction, Dust = ns.Game, ns.Rules, ns.Pass, ns.LootWindow, ns.Auction, ns.Dust
 local feed = ns.Feed.New()
 local recent = ns.Always.Recent.New() -- the BoP items recently Left Behind (this session)
+local yoinked = ns.Always.Recent.New() -- the items recently looted (this session), for Never Yoink's picker
+local arrivals = ns.Currency.Arrivals.New() -- currency told by chat and by its update: one Toast
+local closedAt -- when the last loot window closed (a currency change just after still counts as looted)
 
 local RECHECK = 0.25 -- seconds between two reads of the open window
 local ROUNDS = 5 -- reads per window, the first at once
@@ -51,89 +57,152 @@ function App.SetBoP(mode)
   ns.Tab.Refresh()
 end
 
--- Always Yoink ----------------------------------------------------------------------------
+-- The item lists --------------------------------------------------------------------------
+-- "always" (Always Yoink: BoP items looted anyway) and "never" (Never Yoink:
+-- never auto-looted; it wins over Always Yoink). An item is on one at most.
+
+local LIST_NAMES = { always = "Always yoink", never = "Never yoink" }
+App.LIST_NAMES = LIST_NAMES
+local function listKind(kind) return kind == "never" and "never" or "always" end
 
 -- An item as chat names it: its link, else its name, else the link it was
 -- given (`given`, a text holding one), else "item <id>".
 local function itemText(id, given)
   local name, _, link = Game.ItemDisplay(id)
-  local typed = type(given) == "string" and given:match("|c%x+|Hitem:.-|h|r") or nil
+  local typed = type(given) == "string" and given:match("|c[^|]*|Hitem:.-|h|r") or nil
   return link or name or typed or ("item " .. tostring(id))
 end
 
--- The item ID a text names: an item link (shift-click), an item ID, or the
--- name of an item the client has cached; nil for none.
-local function idOf(text)
-  if type(text) == "number" then return text end
-  local id = ns.Always.ParseID(text)
-  if not id and type(text) == "string" and text:match("%S") then id = Game.ItemByName(text:match("^%s*(.-)%s*$")) end
-  return id
+-- What `text` names, checked (Always.Read; a name looked up in the client):
+-- { id, how, known (the client knows the item) } or { error, typed }.
+local function resolve(text)
+  local read = ns.Always.Read(text)
+  if read.name then
+    local id = Game.ItemByName(read.name)
+    if not id then return { error = "notfound", typed = read.name } end
+    return { id = id, how = "name", known = true }
+  end
+  if read.id then read.known = Game.ItemDisplay(read.id) ~= nil end
+  read.typed = type(text) == "string" and text:match("^%s*(.-)%s*$") or tostring(text)
+  return read
 end
 
-local function notFound(text)
-  App.Print("No item found for '" .. tostring(text) .. "'. Shift-click it into /yoink always, type its item ID, "
-    .. "or pick it in the tab (/yoink tab).")
+-- The words for what is wrong with what was typed (Always.Read's error).
+local function readError(err, typed)
+  if err == "empty" then return "Type an item name or item ID, paste an item link, or drag an item here." end
+  if err == "currency" then return "That is a currency, not an item: only items go on a list." end
+  if err == "link" then return "That link is not an item: only items go on a list." end
+  if err == "number" then return "'" .. tostring(typed) .. "' is no item ID: item IDs are whole numbers from 1 up." end
+  return "No item found for '" .. tostring(typed) .. "': a name only works for an item the client has seen (your "
+    .. "bags, this session). Type its item ID, drag it here, or shift-click it into /yoink always in chat."
 end
+
+-- List `kind`'s item IDs, and which list an item is on ("always", "never", nil).
+function App.List(kind) return App.settings and App.settings:List(listKind(kind)) or {} end
+function App.ListOf(id) return App.settings and App.settings:ListOf(id) or nil end
 
 -- The Always Yoink list (item IDs) and the BoP items recently Left Behind
--- ({ id, link }, newest first).
-function App.AlwaysList() return App.settings and App.settings:Always() or {} end
+-- ({ id, link }, newest first); the items recently looted.
+function App.AlwaysList() return App.List("always") end
+function App.NeverList() return App.List("never") end
 function App.IsAlways(id) return App.settings ~= nil and App.settings:IsAlways(id) end
 function App.Recent() return recent:List() end
+function App.Yoinked() return yoinked:List() end
 
--- What the tab's picker offers: the recent ones not on the list yet, and
--- the items in the bags that are not on it (item IDs, BoP first; `bopOnly`:
--- only those).
-function App.RecentOffered() return recent:Offered(App.settings and App.settings:AlwaysSet()) end
-function App.BagCandidates(bopOnly)
-  return ns.Always.Candidates(Game.BagItems(), App.settings and App.settings:AlwaysSet(), bopOnly)
-end
-
--- Adds the item `text` names (a link, an item ID, a cached name, or an item
--- ID as a number) to the Always Yoink list; its item ID, nil when none.
-function App.AddAlways(text)
-  if not App.settings then return nil end
-  local id = idOf(text)
-  if not id then return notFound(text) end
-  if App.settings:AddAlways(id) then
-    App.Print("Always yoink: " .. itemText(id, text) .. " is looted from now on, also when BoP.")
-  else
-    App.Print(itemText(id, text) .. " is already on the Always yoink list.")
+-- Both lists as one set: an item on either is not offered by a picker.
+local function onAny()
+  local set = {}
+  if not App.settings then return set end
+  for _, kind in ipairs(ns.Settings.LISTS) do
+    for id in pairs(App.settings:Set(kind)) do set[id] = true end
   end
-  ns.Tab.Refresh()
-  return id
+  return set
 end
 
--- Removes the item `text` names; whether it was on the list.
-function App.RemoveAlways(text)
+-- What the tab's picker of list `kind` offers: for Always Yoink the BoP
+-- items recently Left Behind, for Never Yoink the items recently looted,
+-- each without those on a list; the items in the bags that are on no list
+-- (item IDs, BoP first; `bopOnly`: only those).
+function App.RecentOffered(kind)
+  return (listKind(kind) == "never" and yoinked or recent):Offered(onAny())
+end
+function App.BagCandidates(bopOnly) return ns.Always.Candidates(Game.BagItems(), onAny(), bopOnly) end
+
+-- Puts the item `text` names (a link, an item ID, a cached name, or an item
+-- ID as a number) on list `kind`. Returns { ok, id, text (what is said in
+-- chat and on the tab), level ("ok", "warn": added but the client does not
+-- know the item yet, "same": already on it, "error") }.
+function App.Add(kind, text)
+  kind = listKind(kind)
+  if not App.settings then return { ok = false, level = "error", text = "Not ready yet: log in first." } end
+  local r = resolve(text)
+  if r.error then
+    local result = { ok = false, level = "error", text = readError(r.error, r.typed) }
+    App.Print(result.text)
+    return result
+  end
+  local id = r.id
+  local added, from = App.settings:Add(kind, id)
+  local result = { ok = added, id = id, level = added and "ok" or "same" }
+  if not added then
+    result.text = itemText(id, text) .. " is already on the " .. LIST_NAMES[kind] .. " list."
+  elseif kind == "always" then
+    result.text = "Always yoink: " .. itemText(id, text) .. " is looted from now on, also when BoP."
+  else
+    result.text = "Never yoink: " .. itemText(id, text) .. " is never looted automatically from now on: it stays "
+      .. "in the loot window for you to loot by hand."
+  end
+  if from then result.text = result.text .. " (taken off " .. LIST_NAMES[from] .. ".)" end
+  if added and not r.known then
+    result.level = "warn"
+    result.text = result.text .. " The client does not know item " .. id .. " yet: check the ID."
+  end
+  App.Print(result.text)
+  ns.Tab.Refresh()
+  return result
+end
+
+-- Takes the item `text` names off list `kind`; whether it was on it.
+function App.Remove(kind, text)
+  kind = listKind(kind)
   if not App.settings then return false end
-  local id = idOf(text)
-  if not id then
-    notFound(text)
+  local r = resolve(text)
+  if r.error then
+    App.Print(readError(r.error, r.typed))
     return false
   end
-  local removed = App.settings:RemoveAlways(id)
-  App.Print(itemText(id, text) .. (removed and " is off the Always yoink list." or " is not on the Always yoink list."))
+  local removed = App.settings:Remove(kind, r.id)
+  App.Print(itemText(r.id, text) .. (removed and " is off the " or " is not on the ") .. LIST_NAMES[kind] .. " list.")
   ns.Tab.Refresh()
   return removed
 end
 
--- The item dragged onto the Always yoink sub-tab, if any: added.
-function App.DropAlways()
-  local id = Game.CursorItem()
-  if not id then return end
-  Game.ClearCursor()
-  App.AddAlways(id)
+-- Always Yoink as before: its item ID (nil when none was added or found).
+function App.AddAlways(text)
+  local r = App.Add("always", text)
+  return r.id
 end
+function App.RemoveAlways(text) return App.Remove("always", text) end
 
--- /yoink always: the list in chat.
-local function listAlways()
-  local list = App.AlwaysList()
+-- The item dragged onto the tab's list editor, if any: put on list `kind`.
+-- Returns the result (App.Add), nil when nothing was on the cursor.
+function App.Drop(kind)
+  local id = Game.CursorItem()
+  if not id then return nil end
+  Game.ClearCursor()
+  return App.Add(kind, id)
+end
+function App.DropAlways() return App.Drop("always") end
+
+-- /yoink always, /yoink never: list `kind` in chat.
+local function listItems(kind)
+  local list = App.List(kind)
+  local name = LIST_NAMES[kind]
   if #list == 0 then
-    App.Print("Always yoink: the list is empty. /yoink always <link|id|name> adds an item.")
+    App.Print(name .. ": the list is empty. /yoink " .. kind .. " <link|id|name> adds an item.")
     return
   end
-  App.Print("Always yoink (" .. #list .. "):")
+  App.Print(name .. " (" .. #list .. "):")
   for _, id in ipairs(list) do print("  " .. itemText(id) .. " (" .. id .. ")") end
 end
 
@@ -232,9 +301,42 @@ local function hints(slots, plan)
 end
 
 local function chatLoot(message)
-  if not feedOn() then return end
   local item = Game.LootedItem(message)
-  if item then toastItem(item) end
+  if not item then return end
+  local id = item.id or itemID(item.link)
+  if id then
+    yoinked:Add({ id = id, link = item.link })
+    ns.Tab.ItemsChanged()
+  end
+  if feedOn() then toastItem(item) end
+end
+
+-- Looted currency: a Toast (Merged while it shows), with how much the
+-- player has now. `link`: the one the chat message carried.
+local function toastCurrency(id, count, link)
+  if not (feedOn() and App.settings:ShowCurrency()) then return end
+  local info = Game.CurrencyInfo(id) or {}
+  link = link or info.link
+  feed:Currency({ id = id, count = count, link = link, name = info.name, icon = info.icon, total = info.quantity,
+    quality = info.quality or ns.Feed.LinkQuality(link) })
+  ns.FeedUI.Render()
+end
+
+-- CHAT_MSG_CURRENCY: the player got currency (Forever: "You receive
+-- currency: [Tarnished Undermine Real]x1").
+local function chatCurrency(message)
+  local c = Game.LootedCurrency(message)
+  if c and arrivals:Arrive("chat", c.id, c.count, Game.Now()) then toastCurrency(c.id, c.count, c.link) end
+end
+
+-- CURRENCY_DISPLAY_UPDATE: how much the player has (its Toast shows it);
+-- a gain while looting that the chat did not tell is a Toast too.
+local function currencyUpdate(id, quantity, change)
+  if Game.IsSecret(id) or type(id) ~= "number" then return end
+  if not Game.IsSecret(quantity) and feed:CurrencyTotal(id, quantity) then ns.FeedUI.Render() end
+  if Game.IsSecret(change) or type(change) ~= "number" or change <= 0 then return end
+  if not ns.Currency.Looting(window ~= nil, closedAt, Game.Now()) then return end
+  if arrivals:Arrive("update", id, change, Game.Now()) then toastCurrency(id, change) end
 end
 
 local function chatMoney(message)
@@ -286,6 +388,11 @@ function App.SetShowMoney(on)
   ns.Tab.Refresh()
 end
 
+function App.SetShowCurrency(on)
+  if App.settings then App.settings:SetShowCurrency(on) end
+  ns.Tab.Refresh()
+end
+
 -- The prices a Toast shows ("vendor", "ah", "both") and the Verdict chip.
 function App.SetPrices(mode)
   if App.settings then App.settings:SetPrices(mode) end
@@ -304,11 +411,30 @@ function App.SetMinQuality(q)
   ns.Tab.Refresh()
 end
 
+-- The Core's layout editor (Edit layout), when this Core has one.
+local function editor()
+  local core = OmnyForever
+  if core and core.OpenEditor and core.CloseEditor and core.IsEditing then return core end
+end
+
+-- Unlock opens the Core's layout editor with the Feed selected (the same
+-- editor as Move... and /omny edit); Lock saves it. A Core without the
+-- editor: the Feed's own mover.
 function App.SetUnlocked(on)
-  ns.FeedUI.SetUnlocked(on)
+  local core = editor()
+  if core then
+    if on then core.OpenEditor(ns.FeedUI.ANCHOR)
+    elseif core.IsEditing() then core.CloseEditor(true) end
+  else
+    ns.FeedUI.SetUnlocked(on)
+  end
   ns.Tab.Refresh()
 end
-function App.Unlocked() return ns.FeedUI.Unlocked() end
+function App.Unlocked()
+  local core = editor()
+  if core then return core.IsEditing() == true end
+  return ns.FeedUI.Unlocked()
+end
 
 function App.SavePosition(point, relPoint, x, y)
   if App.settings then App.settings:SetPosition(point, relPoint, x, y) end
@@ -325,14 +451,12 @@ end
 function App.Look() return App.settings and App.settings:Look() or ns.Settings.LOOK_DEFAULTS end
 
 -- The look goes to the Feed (its Toast time and Max Toasts) and its frame,
--- at once; while the tab's Feed look sub-tab is open an empty Feed shows
--- the samples again, to see it.
+-- at once. No samples by themselves: Preview (or Test) shows them.
 local function applyLook()
   local look = App.Look()
   feed:SetLife(look.life)
   feed:SetMax(look.maxToasts)
   ns.FeedUI.ApplyLook(look)
-  if ns.Tab.LookShown() then App.Preview() end
   ns.Tab.Refresh()
 end
 
@@ -352,6 +476,7 @@ end
 
 -- Sample Toasts (/yoink test, the tab's Test button): items, a Merge, money
 -- and a BoP hint that goes by itself.
+local REAL = "|cnIQ2:|Hcurrency:3469:0|h[Tarnished Undermine Real]|h|r"
 local SAMPLES = {
   { link = "|cffffffff|Hitem:2589::::::::::::|h[Linen Cloth]|h|r", count = 2 },
   { link = "|cff9d9d9d|Hitem:3300::::::::::::|h[Rabbit's Foot]|h|r", count = 1 },
@@ -360,6 +485,8 @@ local SAMPLES = {
 }
 function App.Test()
   if not App.settings then return end
+  local real = Game.CurrencyInfo(3469) or {} -- the oldest: with few Max Toasts it goes first
+  feed:Currency({ id = 3469, link = REAL, name = "Tarnished Undermine Real", quality = 2, count = 1, icon = real.icon })
   for _, item in ipairs(SAMPLES) do toastItem(item, true) end
   feed:Money(12345)
   local hoj = "|cff0070dd|Hitem:11815::::::::::::|h[Hand of Justice]|h|r"
@@ -367,10 +494,9 @@ function App.Test()
   ns.FeedUI.Render()
 end
 
--- The samples, when the Feed shows nothing (the Feed look sub-tab: to see it).
-function App.Preview()
-  if #feed:Toasts() == 0 then App.Test() end
-end
+-- The samples, on the Feed look sub-tab's Preview: only on a click, never
+-- by themselves.
+function App.Preview() App.Test() end
 
 -- The Re-check timer: our own OnUpdate, one step waiting at a time (Forever
 -- may run C_Timer callbacks of the same delay out of order).
@@ -417,6 +543,7 @@ local function context(w)
   return {
     bop = settings:BoP(), inGroup = Game.InGroup(), master = Game.MasterLoot(),
     threshold = Game.LootThreshold(), bagsFull = w.bagsFull, always = settings:AlwaysSet(),
+    never = settings:NeverSet(),
   }
 end
 
@@ -471,6 +598,7 @@ end
 
 local function closed()
   window = nil
+  closedAt = Game.Now()
   cancel()
   LootWindow.Show()
   feed:Closed()
@@ -484,6 +612,7 @@ local FEED_EVENTS = {
   CHAT_MSG_LOOT = chatLoot, CHAT_MSG_MONEY = chatMoney, LOOT_SLOT_CLEARED = slotTaken,
   GET_ITEM_INFO_RECEIVED = itemInfo,
   BAG_UPDATE_DELAYED = function() ns.Tab.ItemsChanged() end, -- the picker shows the bags
+  CHAT_MSG_CURRENCY = chatCurrency, CURRENCY_DISPLAY_UPDATE = currencyUpdate,
 }
 frame:SetScript("OnEvent", function(_, event, ...)
   if FEED_EVENTS[event] then
@@ -524,8 +653,7 @@ local function slotText(s, plan, ctx)
     ns.Text.Reason(reason))
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   local settings = App.settings
   local key = Game.ModifierKey()
   print("  auto-loot (autoLootDefault) = " .. Game.Text(Game.AutoLootDefault()) .. ", modifier = " .. Game.Text(key)
@@ -537,13 +665,17 @@ local function debugDump()
       .. tostring(settings:ShowMoney()) .. ", Toasts = " .. #feed:Toasts() .. ", unlocked = " .. tostring(App.Unlocked())
       .. ", place = " .. (p and string.format("%s %s %.0f %.0f", p.point, p.relPoint, p.x, p.y) or "default")
       .. (App.feedError and (", error: " .. App.feedError) or ""))
-    print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()))
+    print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()) .. ", currency = "
+      .. tostring(settings:ShowCurrency()))
     local look = settings:Look()
     print(string.format("  look: scale %.2f, background %.2f, width %d, Toast time %d s, max %d, grow %s, icons %s, "
       .. "price line %s, strata %s", look.scale, look.opacity, look.width, look.life, look.maxToasts, look.grow,
       tostring(look.icons), tostring(look.priceLine), tostring(look.strata)))
-    print("  sub-tab = " .. ns.Tab.View() .. ", items in the bags = " .. #Game.BagItems())
-    print("  Always yoink = " .. #settings:Always() .. " items, recently left behind = " .. #recent:List())
+    local w, h = ns.Tab.Size()
+    print("  sub-tab = " .. ns.Tab.View() .. " (list " .. ns.Tab.List() .. ", page " .. w .. "x" .. h
+      .. "), items in the bags = " .. #Game.BagItems())
+    print("  Always yoink = " .. #settings:Always() .. " items, recently left behind = " .. #recent:List()
+      .. ", Never yoink = " .. #settings:Never() .. " items, recently looted = " .. #yoinked:List())
   end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
     .. " (master loot " .. tostring(Game.MasterLoot()) .. "), threshold = " .. Game.Text(Game.LootThreshold()))
@@ -574,24 +706,28 @@ local function debugDump()
   end
 end
 
+local function debugDump(...) OmnyForever.Debug("InstaYoink", "OmnyForever_InstaYoink", App.Print, debugLines, ...) end
+
 -- Slash command -------------------------------------------------------------------------
 
 SLASH_INSTAYOINK1, SLASH_INSTAYOINK2 = "/yoink", "/iy"
--- /yoink always [remove] <link|id|name>: the rest keeps its case (names, links).
-local function always(rest)
-  if rest == "" then return listAlways() end
+-- /yoink always|never [remove] <link|id|name>: the rest keeps its case
+-- (names, links).
+local function editList(kind, rest)
+  if rest == "" then return listItems(kind) end
   local sub, arg = rest:match("^(%S+)%s*(.-)$")
   if sub:lower() == "remove" then
-    if arg == "" then return App.Print("/yoink always remove <link|id|name>") end
-    return App.RemoveAlways(arg)
+    if arg == "" then return App.Print("/yoink " .. kind .. " remove <link|id|name>") end
+    return App.Remove(kind, arg)
   end
-  App.AddAlways(rest)
+  App.Add(kind, rest)
 end
 
 -- Opens the Hub on InstaYoink's tab, on its sub-tab `view` ("loot", "feed",
--- "look", "always").
-local function openTab(view)
-  ns.Tab.Show(view) -- before the Hub opens: the Feed look's samples only show when it is the one
+-- "look", "always": the item lists, on list `list`).
+local function openTab(view, list)
+  if list then ns.Tab.ShowList(list) end
+  ns.Tab.Show(view)
   OmnyForever.OpenHub("InstaYoink")
   ns.Tab.Refresh()
 end
@@ -600,16 +736,18 @@ SlashCmdList.INSTAYOINK = function(msg)
   local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = cmd:lower()
   if cmd == "" then openTab("loot")
-  elseif cmd == "tab" then openTab("always")
-  elseif cmd == "always" then always(rest)
+  elseif cmd == "tab" or cmd == "lists" then openTab("always", rest:lower() == "never" and "never" or nil)
+  elseif cmd == "always" then editList("always", rest)
+  elseif cmd == "never" then editList("never", rest)
   elseif cmd == "debug" then debugDump()
   elseif cmd == "test" then App.Test()
   elseif cmd == "look" then openTab("look")
   elseif cmd == "feed" then openTab("feed")
   else
     App.Print("/yoink - open the InstaYoink tab, /yoink feed - its Feed settings, /yoink look - the Feed's look "
-      .. "(scale, width, time, strata...), /yoink tab - the Always yoink list and its picker, /yoink always [remove] "
-      .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink test - sample Toasts in the Feed, "
+      .. "(scale, width, time, strata...), /yoink tab - the item lists and their picker, /yoink always [remove] "
+      .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink never [remove] <link|id|name> - items "
+      .. "never looted automatically (wins over always; no name: the list), /yoink test - sample Toasts in the Feed, "
       .. "/yoink debug - what the client says about looting")
   end
 end

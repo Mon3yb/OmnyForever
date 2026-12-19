@@ -41,7 +41,7 @@ local SECRET = setmetatable({}, {
 _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 
 -- Events this client knows: UI_INFO_MESSAGE is missing on purpose.
-local KNOWN_EVENTS = {}
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
   "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE" }) do
   KNOWN_EVENTS[e] = true
@@ -158,6 +158,8 @@ local function login(isInitialLogin)
   for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
   widgets = {}
   loadAddOn("../OmnyForever/", "OmnyForever")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   loadAddOn("", "OmnyForever_LockedOut")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
@@ -399,6 +401,26 @@ check(chatHas("at 4/5, a new instance entered next "), "/lo debug says when the 
 SlashCmdList.LOCKEDOUT("")
 check(OmnyForeverHub and OmnyForeverHub:IsShown() and visibleText("Instances 1/5, next free in 60:00"),
   "/lo opens the Hub on the LockedOut tab, which shows the count")
+do
+  local grip = OmnyForeverHubResize
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1216, 760)
+  local function shrink()
+    OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1016, 560)
+    grip.scripts.OnMouseUp(grip)
+  end
+  local function rowsAt(width)
+    local n = 0
+    for _, widget in ipairs(widgets) do
+      if widget.sizeW == width and widget.sizeH == 20 and widget.count and widget.next then n = n + 1 end
+    end
+    return n
+  end
+  check(rowsAt(1006) == 16, "more character rows fit after expanding")
+  shrink()
+  check(rowsAt(806) == 16, "other character rows shrink back to the original width")
+end
+
 check(SLASH_LOCKEDOUT1 == "/lo", "the slash command is /lo")
 chat = {}
 SlashCmdList.LOCKEDOUT("what")

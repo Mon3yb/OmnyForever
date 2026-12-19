@@ -13,9 +13,11 @@ ns.Game = Game
 -- and money, LOOT_SLOT_CLEARED says a slot of the open window was taken (a
 -- BoP hint goes), GET_ITEM_INFO_RECEIVED that the client now knows an item
 -- (its vendor price is filled in). BAG_UPDATE_DELAYED: the bags changed (the
--- tab's picker shows them).
+-- tab's picker shows them). CHAT_MSG_CURRENCY and CURRENCY_DISPLAY_UPDATE:
+-- looted currency, the Reals too (Core/Currency.lua: one arrival told twice).
 Game.EVENTS = { "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
-  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED" }
+  "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "CHAT_MSG_CURRENCY",
+  "CURRENCY_DISPLAY_UPDATE" }
 -- The bags the picker reads: the backpack and the four bags (not the bank).
 local BAGS = { 0, 1, 2, 3, 4 }
 -- The client's texts for full bags (UI_ERROR_MESSAGE), by their global names.
@@ -44,6 +46,12 @@ local OWN_MONEY_TEXTS = {
 local COIN_TEXTS = {
   gold = { "GOLD_AMOUNT", "%d Gold" }, silver = { "SILVER_AMOUNT", "%d Silver" },
   copper = { "COPPER_AMOUNT", "%d Copper" },
+}
+-- The client's texts of the player's own currency (CHAT_MSG_CURRENCY).
+local CURRENCY_TEXTS = {
+  { "CURRENCY_GAINED", "You receive currency: %s." },
+  { "CURRENCY_GAINED_MULTIPLE", "You receive currency: %s x%d." },
+  { "CURRENCY_GAINED_MULTIPLE_BONUS", "You receive currency: %s x%d. (Bonus Objective)" },
 }
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -288,6 +296,40 @@ function Game.LootedMoney(message)
   for i, t in ipairs(OWN_MONEY_TEXTS) do texts.own[i] = clientText(t[1], t[2]) end
   for coin, t in pairs(COIN_TEXTS) do texts[coin] = clientText(t[1], t[2]) end
   return (ns.MoneyText.Copper(m, texts))
+end
+
+-- What a CHAT_MSG_CURRENCY message says of currency the player got: { id,
+-- link, count }; nil for anything else (a secret message, no currency link).
+function Game.LootedCurrency(message)
+  local m = plain(message, "string")
+  if not m then return nil end
+  local formats = {}
+  for i, t in ipairs(CURRENCY_TEXTS) do formats[i] = clientText(t[1], t[2]) end
+  return ns.Currency.Read(m, formats)
+end
+
+-- What the client knows of currency `id`: { name, icon, quality, quantity
+-- (how much the player has), link }, each nil when not readable; nil when
+-- it knows nothing.
+function Game.CurrencyInfo(id)
+  if type(id) ~= "number" or Game.IsSecret(id) then return nil end
+  local info = {}
+  local ok, t = call({ "C_CurrencyInfo.GetCurrencyInfo" }, id)
+  if ok and type(t) == "table" then
+    info.name, info.quantity = plain(t.name, "string"), plain(t.quantity, "number")
+    info.quality = plain(t.quality, "number")
+    info.icon = plain(t.iconFileID, "number") or plain(t.icon, "string") or plain(t.iconFileID, "string")
+  else
+    local okOld, name, amount, icon, _, _, _, _, quality = call({ "GetCurrencyInfo" }, id)
+    if okOld then
+      info.name, info.quantity = plain(name, "string"), plain(amount, "number")
+      info.icon, info.quality = icon ~= nil and not Game.IsSecret(icon) and icon or nil, plain(quality, "number")
+    end
+  end
+  local okLink, link = call({ "C_CurrencyInfo.GetCurrencyLink", "GetCurrencyLink" }, id, 0)
+  info.link = okLink and plain(link, "string") or nil
+  if next(info) == nil then return nil end
+  return info
 end
 
 -- What the client knows of an item (link or ID): its quality and vendor

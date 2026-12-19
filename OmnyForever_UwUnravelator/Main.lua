@@ -10,6 +10,7 @@ App.Print = OmnyForever.Printer("UwUnravelator", "ff66cc")
 -- (UI/Tab.lua). No Minimap Button tooltip section: UwUnravelator has no state
 -- worth a glance there.
 OmnyForever.RegisterModule({
+  status = "Crafting costs and reagents   /uwu",
   key = "UwUnravelator", name = "UwUnravelator", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 
@@ -149,12 +150,13 @@ local function uiDebugRows()
   return rows
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   for _, source in ipairs({ ns.Recipes.DebugRows(), ns.Prices.DebugRows(), ns.Items.DebugRows(), uiDebugRows() }) do
-    printRows(source, " = ")
+    for _, row in ipairs(source) do print("  " .. row[1] .. " = " .. row[2]) end
   end
 end
+
+local function debugDump(...) OmnyForever.Debug("UwUnravelator", "OmnyForever_UwUnravelator", App.Print, debugLines, ...) end
 
 -- Slash commands --------------------------------------------------------------
 

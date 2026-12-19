@@ -9,6 +9,16 @@ ns.Game = Game
 
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
+-- Only accept items explicitly dropped on the search field. Leave spell
+-- and other cursor payloads alone and avoid hooks into the chat system.
+function Game.DroppedItem()
+  local ok, kind, id = pcall(GetCursorInfo)
+  if not ok or ns.LootHistory.IsSecret(kind) or kind ~= "item" then return end
+  if ns.LootHistory.IsSecret(id) or type(id) ~= "number" then return end
+  pcall(ClearCursor)
+  return id
+end
+
 -- Seconds since an arbitrary point (GetTime()); 0 when the client gives none.
 function Game.Now()
   local ok, now = pcall(GetTime)

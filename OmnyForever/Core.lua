@@ -3,6 +3,57 @@
 local Core = {}
 OmnyForever = Core
 
+-- Descriptors are registered at file load. Only inspect saved variables and
+-- live frames when editing, after login, including for lazily built windows.
+local anchors, byId = {}, {}
+function Core.RegisterAnchor(id, descriptor)
+  assert(type(id) == "string" and not byId[id], "Invalid or duplicate anchor: " .. tostring(id))
+  for _, key in ipairs({ "size", "read", "default", "save" }) do
+    assert(type(descriptor[key]) == "function", id .. " missing " .. key)
+  end
+  descriptor.id = id
+  byId[id] = descriptor
+  anchors[#anchors + 1] = descriptor
+  return descriptor
+end
+
+function Core.GetAnchors()
+  local result = {}
+  for i, descriptor in ipairs(anchors) do result[i] = descriptor end
+  return result
+end
+
+-- Unscaled windows with a single position field in their existing DB.
+-- Returns a restore function for windows that used to have fixed positions.
+function Core.RegisterWindowAnchor(module, field, label, accent, database, window, width, height, point, y)
+  local function default() return { point = point, relPoint = point, x = 0, y = y } end
+  local function read()
+    local db = database()
+    local p = db and db[field]
+    if type(p) == "table" and type(p.point) == "string" then return p end
+  end
+  local function restore()
+    local f = window()
+    if not f then return end
+    local p = read() or default()
+    f:ClearAllPoints()
+    f:SetClampedToScreen(true)
+    f:SetPoint(p.point, UIParent, p.relPoint or p.point, tonumber(p.x) or 0, tonumber(p.y) or 0)
+  end
+  Core.RegisterAnchor(module .. "." .. field, {
+    module = module, label = label, accent = accent, default = default, read = read,
+    size = function()
+      local f = window()
+      return width, f and f:IsShown() and f:GetHeight() or height
+    end,
+    save = function(p)
+      database()[field] = p
+      restore()
+    end,
+  })
+  return restore
+end
+
 -- The logo (candle and infinity, Media/Icon.tga): Minimap Button, AddOn list (TOC IconTexture) and Hub title.
 Core.ICON = "Interface\\AddOns\\OmnyForever\\Media\\Icon"
 
@@ -24,8 +75,10 @@ local modules = {}
 --   name     display name
 --   accent   { r, g, b } in 0..1
 --   tab      optional builder of its Module Tab: tab(page), page is an empty
---            frame filling the Hub below the tab row; called once, the first
+--            frame filling the Hub below the context row; called once, the first
 --            time the tab is shown. Without one the Module has no Module Tab.
+--            Set page.OmnyResize = function(width, height) ... end for
+--            layout updates. The dimensions are in unscaled page units.
 --   tooltip  optional: tooltip(GameTooltip) adds the Module's lines to the
 --            Minimap Button tooltip, below a heading with its name.
 function Core.RegisterModule(def)

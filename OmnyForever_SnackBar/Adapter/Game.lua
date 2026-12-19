@@ -92,10 +92,14 @@ function Game.World()
   local world = { instanceType = "none", group = "Solo", resting = false, sets = {} }
   local r = { call({ "GetInstanceInfo" }) }
   if r[1] then world.instanceType = plain(r[3], "string") or "none" end
+  world.instanceID = r[1] and plain(r[9], "number") or nil
+  local okMap, map = call({ "C_Map.GetBestMapForUnit" }, "player")
+  world.mapID = okMap and plain(map, "number") or nil
   local ok, zone = call({ "GetRealZoneText" })
   world.zone = ok and plain(zone, "string") or nil
   local okSub, sub = call({ "GetSubZoneText" })
   world.subZone = okSub and plain(sub, "string") or nil
+  world.zoneText, world.subZoneText = world.zone, world.subZone
   local okRaid, raid = call({ "IsInRaid" })
   local okGroup, group = call({ "IsInGroup" })
   if okRaid and raid == true then world.group = "Raid" elseif okGroup and group == true then world.group = "Party" end
@@ -107,23 +111,16 @@ function Game.World()
   return world
 end
 
--- The name of the place the player stands in, for "Add current zone": the
--- subzone when there is one, else the zone.
-function Game.CurrentPlace()
-  local w = Game.World()
-  if w.subZone and w.subZone ~= "" then return w.subZone end
-  return w.zone
-end
-
 -- Whether the player is in combat (no secure frame may change then).
 function Game.InCombat()
   local ok, yes = call({ "InCombatLockdown" })
   return ok and yes == true
 end
 
--- How many of the item are in the bags (not the bank).
-function Game.Count(itemID)
-  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, false, false)
+-- How many of the item are in the bags (not the bank); uses = count the
+-- charges left instead (an item with 5 uses counts 5).
+function Game.Count(itemID, uses)
+  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, false, uses == true)
   return ok and plain(n, "number") or 0
 end
 
@@ -160,7 +157,9 @@ function Game.IsConsumable(itemID)
 end
 
 -- The consumables in the bags: their item IDs, each once, in bag order.
-function Game.BagConsumables()
+-- also(itemID) truthy takes an item of another class too (a weapon Snack:
+-- the client may file oils and stones as Item Enhancement or Trade Goods).
+function Game.BagConsumables(also)
   local found, seen = {}, {}
   for _, bag in ipairs(BAGS) do
     local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
@@ -170,7 +169,7 @@ function Game.BagConsumables()
       id = okID and plain(id, "number")
       if id and not seen[id] then
         seen[id] = true
-        if Game.IsConsumable(id) then found[#found + 1] = id end
+        if Game.IsConsumable(id) or (also and also(id)) then found[#found + 1] = id end
       end
     end
   end
@@ -294,30 +293,37 @@ end
 
 -- Weapons -------------------------------------------------------------------------------
 
--- The temporary enchant on an inventory slot: { id, remaining (seconds, nil
--- when hidden) }, false when there is none, nil when the client can't say.
+-- The temporary enchants on an inventory slot. Returns enchant, layers:
+-- enchant = { id, remaining (seconds, nil when hidden) } of the one the
+-- weapon reports first (an imbue before a temporary enchant), false when
+-- there is none, nil when the client can't say; layers = { imbue,
+-- temporary } (each such an enchant or nil) when the client lists them
+-- apart (C_Item.GetWeaponEnchantInfo), else nil. See Core/Weapons.lua.
 local WEAPON_SLOT_ENUM = { [16] = 0, [17] = 1 } -- Enum.WeaponSlot
 local TEMPORARY, IMBUE = 2, 3 -- Enum.ItemEnchantType
 local function enchantOf(slot)
+  local okList, list = call({ "C_Item.GetWeaponEnchantInfo" }, WEAPON_SLOT_ENUM[slot])
+  if okList and type(list) == "table" and not Game.IsSecret(list) then
+    local layers = {}
+    for _, e in pairs(list) do
+      if type(e) == "table" and plain(e.hasEnchant, "boolean") then
+        local kind = plain(e.enchantType, "number")
+        local id = plain(e.enchantID, "number")
+        if kind == nil and id then kind = ns.Weapons.IMBUE_ENCHANTS[id] and IMBUE or TEMPORARY end
+        local ms = plain(e.timeLeft, "number")
+        local entry = { id = id, remaining = ms and ms / 1000 or nil }
+        if kind == IMBUE then layers.imbue = layers.imbue or entry
+        elseif kind == TEMPORARY or kind == nil then layers.temporary = layers.temporary or entry end
+      end
+    end
+    return layers.imbue or layers.temporary or false, layers
+  end
   local ok, info = call({ "C_PaperDollInfo.GetTemporaryEnchantmentInfo" }, slot)
   if ok then
     if info == nil then return false end
     if Game.IsSecret(info) or type(info) ~= "table" then return { remaining = nil } end
     local id, ms = plain(info.enchantID, "number"), plain(info.remainingTimeMs, "number")
     return { id = id, remaining = ms and ms / 1000 or nil }
-  end
-  local okList, list = call({ "C_Item.GetWeaponEnchantInfo" }, WEAPON_SLOT_ENUM[slot])
-  if okList and type(list) == "table" and not Game.IsSecret(list) then
-    for _, e in pairs(list) do
-      if type(e) == "table" and plain(e.hasEnchant, "boolean") then
-        local kind = plain(e.enchantType, "number")
-        if kind == nil or kind == TEMPORARY or kind == IMBUE then
-          local ms = plain(e.timeLeft, "number")
-          return { id = plain(e.enchantID, "number"), remaining = ms and ms / 1000 or nil }
-        end
-      end
-    end
-    return false
   end
   local r = { call({ "GetWeaponEnchantInfo" }) }
   if not r[1] then return nil end
@@ -331,7 +337,7 @@ end
 
 -- What is in the main and off hand: a list of { slot, itemID, gear =
 -- { classID, subclassID } (nil: empty), enchant (enchantOf; nil: none or
--- unknown) }.
+-- unknown), layers (enchantOf) }.
 function Game.WeaponSlots()
   local list = {}
   for _, slot in ipairs({ 16, 17 }) do
@@ -342,8 +348,9 @@ function Game.WeaponSlots()
       entry.itemID = id
       local okInfo, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, id)
       if okInfo then entry.gear = { classID = plain(classID, "number"), subclassID = plain(subclassID, "number") } end
-      local e = enchantOf(slot)
+      local e, layers = enchantOf(slot)
       if e then entry.enchant = e end
+      entry.layers = layers
     end
     list[#list + 1] = entry
   end
@@ -351,14 +358,15 @@ function Game.WeaponSlots()
 end
 
 -- The name of the temporary enchant on a slot as the item's tooltip shows it
--- ("Sharpened +8" from "Sharpened +8 (29 min)"), or nil.
-function Game.WeaponEnchantText(slot)
+-- ("Sharpened +8" from "Sharpened +8 (29 min)"), or nil. skip(name) = true
+-- passes over a line (a weapon can show two: an imbue and an oil).
+function Game.WeaponEnchantText(slot, skip)
   local ok, data = call({ "C_TooltipInfo.GetInventoryItem" }, "player", slot)
   if not ok or type(data) ~= "table" or Game.IsSecret(data) or type(data.lines) ~= "table" then return nil end
   for _, line in ipairs(data.lines) do
     local text = type(line) == "table" and plain(line.leftText, "string")
     local name = text and text:match("^(.-) %(%d+ ?%a+%)$")
-    if name and name ~= "" then return name end
+    if name and name ~= "" and not (skip and skip(name)) then return name end
   end
   return nil
 end
@@ -372,6 +380,15 @@ end
 -- Closes the game's "Do you want to replace ...?" dialog.
 function Game.HideReplaceDialog()
   call({ "StaticPopup_Hide" }, "REPLACE_ENCHANT")
+end
+
+-- Whether this phase of a click (down = pressed, else released) is the one a
+-- secure button acts on: it registers both, and the client uses one of them
+-- by the setting ActionButtonUseKeyDown (pressed when on). Unreadable: released.
+function Game.IsActionPhase(down)
+  local ok, keyDown = call({ "C_CVar.GetCVarBool", "GetCVarBool" }, "ActionButtonUseKeyDown")
+  keyDown = ok and plain(keyDown, "boolean") or false
+  return (down == true) == keyDown
 end
 
 -- Runs fn after seconds (C_Timer), or never on a client without it.

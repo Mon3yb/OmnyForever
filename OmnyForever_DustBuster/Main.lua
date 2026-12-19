@@ -12,6 +12,7 @@ local Game, Auction = ns.Game, ns.Auction
 
 -- A Loaded Module of Omny Forever with its Module Tab.
 OmnyForever.RegisterModule({
+  status = "Disenchant values and auction prices   /dust",
   key = "DustBuster", name = "DustBuster", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
@@ -267,8 +268,7 @@ end)
 
 -- /dust ---------------------------------------------------------------------------------
 
-local function debugDump(link)
-  App.Print("debug")
+local function debugLines(print, link)
   print("  character = " .. tostring(Game.Character()))
   print("  enchanting skill = " .. tostring(App.skill) .. " (" .. App.skillHow .. ")")
   print("  skill reads: " .. (#skillReads > 0 and table.concat(skillReads, ", ") or "none"))
@@ -308,6 +308,8 @@ local function debugDump(link)
     for _, l in ipairs(lines) do print("  " .. l.left .. (l.right and ("  " .. l.right) or "")) end
   end
 end
+
+local function debugDump(...) OmnyForever.Debug("DustBuster", "OmnyForever_DustBuster", App.Print, debugLines, ...) end
 
 SLASH_DUSTBUSTER1 = "/dust"
 SlashCmdList.DUSTBUSTER = function(msg)

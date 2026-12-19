@@ -28,6 +28,30 @@ H.test("a key registered twice is an error naming the key", function()
   H.eq(#Core.Modules(), 1)
 end)
 
+H.test("a window anchor reads the current DB lazily and applies a saved draft even before first show", function()
+  local Core = H.loadCore()
+  local db, window
+  local restore = Core.RegisterWindowAnchor("Test", "hint", "Hint", ORANGE,
+    function() return db end, function() return window end, 150, 30, "TOP", -60)
+  local a = Core.GetAnchors()[1]
+  H.eq(a.id, "Test.hint")
+  H.eq(a.read(), nil)
+  H.eq({ a.size() }, { 150, 30 })
+  H.eq(a.default(), { point = "TOP", relPoint = "TOP", x = 0, y = -60 })
+  db = {}
+  a.save({ point = "LEFT", relPoint = "LEFT", x = 14, y = 22 })
+  H.eq(db.hint.x, 14)
+  window = { ClearAllPoints = function() end, SetClampedToScreen = function() end,
+    SetPoint = function(self, point, _, rel, x, y) self.position = {point, rel, x, y} end }
+  restore()
+  H.eq(window.position, { "LEFT", "LEFT", 14, 22 })
+  a.save(a.default())
+  H.eq(window.position, { "TOP", "TOP", 0, -60 })
+  table.remove(Core.GetAnchors(), 1)
+  H.eq(#Core.GetAnchors(), 1)
+  H.eq(pcall(Core.RegisterAnchor, a.id, a), false)
+end)
+
 H.test("a registration without key, name or accent is an error", function()
   local Core = H.loadCore()
   H.eq(pcall(Core.RegisterModule, { name = "X", accent = ORANGE }), false, "no key")

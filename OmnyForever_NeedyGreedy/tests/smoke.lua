@@ -41,7 +41,7 @@ _G.SlashCmdList = {}
 _G.C_Timer = { After = function() end }
 
 -- Events this client knows; registering any other one errors, as in WoW.
-local KNOWN_EVENTS = { PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true, LOOT_HISTORY_UPDATE_DROP = true,
+local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true, LOOT_HISTORY_UPDATE_DROP = true,
   START_LOOT_ROLL = true, CANCEL_LOOT_ROLL = true, CANCEL_ALL_LOOT_ROLLS = true, LOOT_HISTORY_FULL_UPDATE = true }
 
 -- Frames, textures and font strings: every widget remembers its parent, shown
@@ -208,9 +208,12 @@ local function loadAddOn(dir, addonName)
   end
   return ns
 end
+local ngNs -- NeedyGreedy's addon namespace, of the last login
 local function login(isInitialLogin)
   loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
-  loadAddOn("", "OmnyForever_NeedyGreedy")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
+  ngNs = loadAddOn("", "OmnyForever_NeedyGreedy")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
 end
@@ -227,6 +230,14 @@ local function has(lines, text)
   return false
 end
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+
+-- An anchor of the Core's layout editor: nil for a Core without RegisterAnchor, false when missing.
+local function anchorOf(id)
+  if not OmnyForever.GetAnchors then return nil end
+  for _, d in ipairs(OmnyForever.GetAnchors()) do if d.id == id then return d end end
+  return false
+end
+local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-6 end
 
 io.write("Smoke\n")
 
@@ -269,7 +280,7 @@ local hub = _G.OmnyForeverHub
 check(hub and hub:IsShown() and has(visibleTexts(hub), "Close the Board") and has(visibleTexts(hub), "History")
   and has(visibleTexts(hub), "Stats") and has(visibleTexts(hub), "Board look"),
   "/ng opens the Hub on the NeedyGreedy tab, with the History | Stats | Board look switch")
--- The page size: the tab fills its 838x489 page in the 840x560 Hub: the top
+-- The page size: the tab fills its 838x489 page in the 1016x560 Hub: the top
 -- row 16 px below the tab row, the History list 806x407 (16 px from the edges).
 local centred, historyScroll, closeLabel
 for _, w in ipairs(widgets) do
@@ -279,9 +290,9 @@ for _, w in ipairs(widgets) do
 end
 local _, listX, listY = historyScroll:GetPoint()
 local _, labelX, labelY = closeLabel:GetPoint()
-check(OmnyForeverHub.sizeW == 840 and OmnyForeverHub.sizeH == 560 and not centred and historyScroll.sizeW == 806
+check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred and historyScroll.sizeW == 806
   and historyScroll.sizeH == 407 and listX == 16 and listY == -74 and labelX == 16 and labelY == -19,
-  "the 840x560 Hub: the tab fills the page, the top row at its top edge, the History list 806x407")
+  "the 1016x560 Hub: the tab fills the page, the top row at its top edge, the History list 806x407")
 
 local out = ng("debug")
 check(has(out, "C_LootHistory.GetAllEncounterInfos = yes") and has(out, "GetLootRollTimeLeft = yes")
@@ -297,24 +308,24 @@ check(has(out, "Encounter fields = duration, encounterID, encounterName, startTi
   "/ng debug names the fields the game sends for an encounter, a drop and a roll info")
 check(has(out, "Zone = Molten Core"), "/ng debug names the zone")
 check(has(out, "Drops = 3"), "/ng debug counts every Drop the loot history reports")
-check(has(out, "672:1:18563 " .. BINDINGS .. " - boss Garr, zone Molten Core - Winner Bonk (finished)")
+check(has(out, "672:1:18563 " .. OmnyForever.DebugPlain(BINDINGS) .. " - boss Garr, zone Molten Core - Winner Bonk (finished)")
   and has(out, "Need: Bonk/WARRIOR 87* | Greed: Ann/MAGE 99 | Pass: Cid/ROGUE"),
   "a finished Drop prints its key, item, boss, zone, Winner and Picks")
-check(has(out, "672:1:18563#2 " .. BINDINGS .. " - boss Garr, zone Molten Core - running")
+check(has(out, "672:1:18563#2 " .. OmnyForever.DebugPlain(BINDINGS) .. " - boss Garr, zone Molten Core - running")
   and has(out, "Need: Ann/MAGE 12 | Waiting: Dee/PRIEST"),
   "a second copy of the item under the same loot list entry (lootListKey) is its own running Drop")
-check(has(out, "663:2:19019 " .. THUNDERFURY .. " - boss Lucifron, zone Molten Core - All Passed (finished)")
+check(has(out, "663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. " - boss Lucifron, zone Molten Core - All Passed (finished)")
   and has(out, "Pass: Ann/MAGE | ?: ?/ROGUE ?"),
   "an All Passed Drop prints so; secret names, Picks and Rolls print as \"?\"")
 check(has(out, "Drops you may roll on = none"), "/ng debug before any roll says there is no Drop the player may roll on")
-check(has(out, "History = 2 Drops stored (last: 663:2:19019 " .. THUNDERFURY .. ", zone Molten Core, Omny-DieAldor)"),
+check(has(out, "History = 2 Drops stored (last: 663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. ", zone Molten Core, Omny-DieAldor)"),
   "/ng debug counts the stored Drops and names the last one")
 
 fireEvent("START_LOOT_ROLL", 41, 60000)
 fireEvent("LOOT_HISTORY_UPDATE_DROP", 672, 1)
 fireEvent("LOOT_HISTORY_UPDATE_DROP", SECRET, 1)
 out = ng("debug")
-check(has(out, "Drops you may roll on = 1") and has(out, "rollID 41: " .. THUNDERFURY .. ", 45 s left"),
+check(has(out, "Drops you may roll on = 1") and has(out, "rollID 41: " .. OmnyForever.DebugPlain(THUNDERFURY) .. ", 45 s left"),
   "a Drop the player may roll on shows with its item and the time left to pick")
 check(has(out, "LOOT_HISTORY_UPDATE_DROP = registered, seen 2x (last: ?, 1)")
   and has(out, "START_LOOT_ROLL = registered, seen 1x (last: 41, 60000)"),
@@ -689,6 +700,27 @@ for _, w in ipairs(widgets) do
   if w.look and w.width and w:IsVisible() and isInside(w, OmnyForeverHub) then cardWidths[w.width] = true end
 end
 check(cardWidths[806] and next(cardWidths, next(cardWidths)) == nil, "the History's cards are as wide as the list (806)")
+local function dragBar(parent, afterDrag)
+  local bar
+  for _, w in ipairs(widgets) do
+    if w.parent == parent and w.thumb and w.scripts.OnMouseDown and w:IsVisible() then bar = w end
+  end
+  check(bar ~= nil, "overflowing list has a draggable scrollbar")
+  local saved, y = GetCursorPosition, 800
+  bar.GetTop = function() return 400 end
+  bar.GetEffectiveScale = function() return 2 end
+  _G.GetCursorPosition = function() return 0, y end
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  y = 0
+  bar.scripts.OnUpdate(bar)
+  afterDrag()
+  y = 800
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar)
+  check(not bar.scripts.OnUpdate, "release ends scrollbar tracking")
+  _G.GetCursorPosition = saved
+end
+dragBar(historyList().parent, function() check(headers()[1] ~= majordomo, "drag moves the History") end)
 local top = table.concat(tabTexts(), "|")
 wheel(1)
 check(table.concat(tabTexts(), "|") == top, "the mouse wheel does not scroll above the newest kill")
@@ -701,6 +733,90 @@ check(seenHeaders:find("Lucifron · Molten Core", 1, true) and tabHas("|cfffff46
   "scrolled down: the oldest kills; a name the game hid shows as \"?\"")
 wheel(1, 60)
 check(headers()[1] == majordomo, "and back up to the newest kill")
+
+-- The History search: live, by item name, item ID or player; x clears it.
+local function searchBox()
+  for _, w in ipairs(widgets) do
+    if w.kind == "EditBox" and w:IsVisible() and isInside(w, OmnyForeverHub) then return w end
+  end
+end
+local function typeSearch(text)
+  local box = searchBox()
+  box:SetText(text)
+  box.scripts.OnTextChanged(box, true)
+end
+local function cardsShown()
+  local n = 0
+  for _, w in ipairs(widgets) do
+    if w.look and w.width and w:IsVisible() and isInside(w, historyList()) then n = n + 1 end
+  end
+  return n
+end
+local total, sulfurasCount, annCount = storedCount(), 0, 0
+for _, d in ipairs(NeedyGreedyDB.history) do
+  if d.itemID == 17182 then sulfurasCount = sulfurasCount + 1 end
+  for _, p in ipairs(d.players) do
+    if p.name and p.name:lower():find("ann", 1, true) then annCount = annCount + 1; break end
+  end
+end
+check(searchBox() and tabHas("Search item or item ID") and sulfurasCount > 1 and sulfurasCount < total,
+  "the History has a search box")
+typeSearch("sulfuras")
+check(tabHas(sulfurasCount .. " of " .. total .. " Drops") and cardsShown() == sulfurasCount and headers()[1] == majordomo
+  and not tabHas("Search item or item ID") and button("x"),
+  "typing searches at once: the Drops of that item, under their kills' headers, counted of all stored")
+typeSearch("17182")
+check(tabHas(sulfurasCount .. " of " .. total .. " Drops") and cardsShown() == sulfurasCount, "an item ID finds the same Drops")
+do
+  local cleared = false
+  _G.GetCursorInfo = function() return "spell", 16922 end
+  _G.ClearCursor = function() cleared = true end
+  searchBox().scripts.OnReceiveDrag(searchBox())
+  check(not cleared and searchBox().text == "17182", "dragging a spell leaves the search alone")
+  _G.GetCursorInfo = function() return "item", 16922 end
+  searchBox().scripts.OnReceiveDrag(searchBox())
+  check(cleared and searchBox().text == "16922" and cardsShown() > 0, "an item dropped on the search filters by ID")
+  _G.GetCursorInfo, _G.ClearCursor = nil, nil
+end
+typeSearch("Ann")
+check(tabHas("No Drops match \"Ann\".") and cardsShown() == 0 and #headers() == 0 and tabHas("0 of " .. total .. " Drops"),
+  "a player's name finds nothing while Players is off")
+button("Players"):Click()
+check(NeedyGreedyDB.searchPlayers == true and annCount > 0 and tabHas(annCount .. " of " .. total .. " Drops")
+  and not tabHas("No Drops match \"Ann\"."), "with Players on, the Drops Ann was in")
+local viewBefore = NeedyGreedyDB.view
+button("Stats"):Click()
+button("History"):Click()
+check(searchBox().text == "Ann" and tabHas(annCount .. " of " .. total .. " Drops"), "the search stays across the views")
+NeedyGreedyDB.view = viewBefore -- as before the two clicks (the Board look below checks it is not touched)
+button("Players"):Click()
+check(NeedyGreedyDB.searchPlayers == nil, "Players off again (not stored when off)")
+button("x"):Click()
+check(searchBox().text == "" and tabHas(total .. " Drops  -  scroll for more") and headers()[1] == majordomo
+  and tabHas("Search item or item ID") and not button("x"), "x clears the search: the whole History again")
+
+-- The Hub's page resized (the Hub calls page.OmnyResize(w, h), set by Tab.Build):
+-- the History list fills the new size and shows more; never below 838x489.
+local tabPage = historyList().parent.parent
+local fewer = cardsShown()
+check(type(tabPage.OmnyResize) == "function", "Tab.Build gives the page its OmnyResize")
+local searchKills = ngNs.History.SearchKills
+ngNs.History.SearchKills = function() error("resize searched History again") end
+local fillCard = ngNs.Card.Fill
+ngNs.Card.Fill = function() error("unchanged wrapping should reuse card content") end
+tabPage.OmnyResize(839, 489)
+ngNs.Card.Fill = fillCard
+tabPage.OmnyResize(1200, 789)
+local wideCards = {}
+for _, w in ipairs(widgets) do
+  if w.look and w.width and w:IsVisible() and isInside(w, historyList()) then wideCards[w.width] = true end
+end
+check(historyList().sizeW == 1168 and historyList().sizeH == 707 and cardsShown() > fewer and wideCards[1168]
+  and next(wideCards, next(wideCards)) == nil, "a bigger page: the list 1168x707, its cards 1168 wide, more of them")
+tabPage.OmnyResize(400, 300)
+ngNs.History.SearchKills = searchKills
+check(historyList().sizeW == 806 and historyList().sizeH == 407 and cardsShown() == fewer,
+  "never smaller than the 838x489 page: back to 806x407")
 
 -- The close delay: -/+ (Shift: 5), 0 to 60, saved per account, read by the Board at once.
 check(tabHas("Close the Board") and tabHas("s after the last Winner") and delayShown() == "10", "the close delay shows 10 s by default")
@@ -748,12 +864,22 @@ check(boardShown() and boardHas("Leggings of Transcendence") and boardHas("42 s"
   "Preview opens the Board with samples: one running with Picks and Waiting, one with a Winner, one All Passed")
 at(9100)
 check(boardShown() and boardHas("Arcanist Belt"), "the Preview stays open past the close delay")
+check(button("End preview") and not button("Preview"), "while the samples show, the button says End preview")
+button("End preview"):Click()
+check(not boardShown() and button("Preview"), "a second click ends the samples and closes the Board")
+button("Preview"):Click()
+check(boardShown() and boardHas("Arcanist Belt") and button("End preview"), "a third click shows them again")
 local zg = { lootListID = 2, itemHyperlink = HELM, allPassed = false, rollInfos = { roller("Ann", "MAGE", S.NoRoll) } }
 DROPS[900] = { ingot, zg }
 ROLLS = { [61] = { link = HELM, ms = 60000 } }
 fireEvent("START_LOOT_ROLL", 61, 60000)
 check(boardShown() and boardHas("Halo of Transcendence") and not boardHas("Arcanist Belt")
   and not boardHas("Leggings of Transcendence"), "a real Drop replaces the samples")
+check(button("Preview") and not button("End preview"), "the button says Preview again once a real Drop replaced the samples")
+button("Preview"):Click()
+button("Preview"):Click()
+check(boardShown() and boardHas("Halo of Transcendence") and not boardHas("Arcanist Belt"),
+  "Preview clicks during a live roll keep the real Drop on the Board, no samples, never hidden")
 NeedyGreedyBoard.close:Click()
 ROLLS = {}
 fireEvent("CANCEL_ALL_LOOT_ROLLS")
@@ -763,7 +889,7 @@ reload()
 ng("")
 check(NeedyGreedyDB.closeDelay == 3 and delayShown() == "3", "the close delay survives a /reload")
 
--- The Board look: its view opens the Board with the samples, every change shows at once.
+-- The Board look: its Preview opens the Board, every change shows at once.
 -- The "+" or "-" of the stepper whose value says `text`.
 local function stepOf(text, sign)
   local value
@@ -789,8 +915,11 @@ local function chosen(view) return button(view).mark:IsShown() end
 local function lookShown() return tabHas("How the Board looks, for the whole account.") end
 check(not boardShown() and not lookShown() and chosen("History"), "the Board is closed before the Board look, the History is shown")
 button("Board look"):Click()
-check(lookShown() and chosen("Board look") and not chosen("History") and boardShown() and #boardCards() > 0,
-  "the Board look sub-tab shows its view and opens the Board (Preview: a real Drop still runs, so it shows that)")
+check(lookShown() and chosen("Board look") and not chosen("History") and not boardShown(),
+  "the Board look sub-tab shows its view; the Board opens only by Preview")
+button("Preview"):Click()
+check(boardShown() and #boardCards() > 0 and boardHas("Halo of Transcendence") and not boardHas("Arcanist Belt"),
+  "its Preview opens the Board (a real Drop still runs, so it shows that, no samples)")
 check(not button("Back") and tabHas("Close the Board") and button("Preview") and button("Clear History")
   and NeedyGreedyDB.view == nil, "no Back button: the top row and the switch stay, the stored view is untouched")
 check(tabHas("100%") and tabHas("97%") and tabHas("300 px") and tabHas("60%") and not button("Compact cards").on,
@@ -828,8 +957,7 @@ button("History"):Click()
 check(not lookShown() and chosen("History") and NeedyGreedyDB.view == "History", "the History sub-tab: the History again")
 NeedyGreedyBoard.close:Click()
 ng("look")
-check(lookShown() and chosen("Board look") and boardShown(), "/ng look opens the Board look (and the Preview)")
-NeedyGreedyBoard.close:Click()
+check(lookShown() and chosen("Board look") and not boardShown(), "/ng look opens the Board look, not the Board")
 OmnyForeverHub:Hide()
 ng("")
 check(not lookShown() and chosen("History") and not boardShown(),
@@ -945,6 +1073,20 @@ local rollHeader = columnHeader("Ø Roll")
 local _, rollX = rollHeader:GetPoint()
 check(tableFrame.sizeW == 806 and tableFrame.sizeH == 341 and rollX + rollHeader.sizeW > 780
   and rollX + rollHeader.sizeW <= 806, "the Stats table fills the page: 806x341, its columns spread to the right edge")
+do
+  local page = tableFrame.parent.parent
+  local players = ngNs.Stats.Players
+  ngNs.Stats.Players = function() error("resize aggregated Stats again") end
+  page.OmnyResize(1200, 789)
+  ngNs.Stats.Players = players
+  local _, wideX = rollHeader:GetPoint()
+  check(tableFrame.sizeW == 1168 and tableFrame.sizeH == 641 and wideX + rollHeader.sizeW > 1130
+    and wideX + rollHeader.sizeW <= 1168 and tableNames() == "Omny Ann Dee",
+    "a bigger page: the Stats table 1168x641, its columns spread to the new right edge, the same rows")
+  page.OmnyResize(838, 489)
+  local _, backX = rollHeader:GetPoint()
+  check(tableFrame.sizeW == 806 and backX == rollX, "and back")
+end
 
 -- Pinned Players: the logged-in character was pinned by itself at login.
 check(NeedyGreedyDB.pins.pinned.Omny == true and tableNames() == "Omny Ann Dee" and rowOf("Omny").pin.pinned
@@ -989,6 +1131,7 @@ local crowd = {}
 for i = 1, 24 do crowd[i] = roller(string.format("Zed%02d", i), "WARRIOR", S.Pass) end
 table.insert(DROPS[950], finished(6, crowd))
 update(950, 6)
+dragBar(tableFrame, function() check(tableNames():find("Zed24$"), "drag reaches the last player") end)
 local rowsShown = #tableRows()
 check(rowsShown == 21 and tableNames():find("^Ann Cid Dee Omny Zed01"),
   "28 players: the table shows the first 21, as many as fit")
@@ -1033,5 +1176,32 @@ check(tabShows("No Drops yet for Omny") and not tabShows("Drops 4") and #tableRo
 button("History"):Click()
 check(NeedyGreedyDB.view == "History" and tabHas("No Drops yet. The Board opens by itself") and not tabShows("YOU"),
   "the switch goes back to the History")
+
+-- Edit layout: the Board as an anchor of the Core's layout editor.
+do
+  local Board = ngNs.Board
+  local d = anchorOf(Board.ANCHOR)
+  check(d ~= false and (d == nil or (d.module == "NeedyGreedy" and d.label == "Roll board" and d.save == Board.AnchorSave)),
+    "the Board is registered as anchor NeedyGreedy.Board (when the Core has RegisterAnchor)")
+  Board.Preview() -- the Board's frame of this login (made when it first shows)
+  NeedyGreedyBoard.close:Click()
+  ngNs.App.SetLook("scale", 1.5)
+  local w, h = Board.AnchorSize()
+  check(near(w, 300 * 1.5) and near(h, (24 + 260) * 1.5) and not boardShown() and not Board.IsShown(),
+    "closed, its size is a Board with several rolls in UIParent units (scale 1.5); no Preview opens")
+  NeedyGreedyDB.board = nil
+  local def = Board.AnchorDefault()
+  check(Board.AnchorRead() == nil and def.point == "RIGHT" and near(def.x, -60) and near(def.y, 0),
+    "no saved place: read is nil, the default at the right in UIParent units")
+  Board.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 150, y = -300 })
+  local point, _, _, x, y = NeedyGreedyBoard:GetPoint(1)
+  check(near(NeedyGreedyDB.board.x, 100) and near(NeedyGreedyDB.board.y, -200) and point == "TOPLEFT" and near(x, 100)
+    and near(y, -200), "save keeps the place in the Board's own scale and moves it at once")
+  local r = Board.AnchorRead()
+  check(r.point == "TOPLEFT" and near(r.x, 150) and near(r.y, -300), "read gives it back in UIParent units")
+  Board.AnchorSave(nil)
+  check(NeedyGreedyDB.board == nil and NeedyGreedyBoard:GetPoint(1) == "RIGHT", "save nil: the default place")
+  ngNs.App.SetLook("scale", 1)
+end
 
 io.write("\nsmoke passed\n")

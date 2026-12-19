@@ -1,4 +1,4 @@
--- UwUnravelator: Breakdown Panel. Docked to the right of AuctionHouseFrame,
+-- UwUnravelator: Breakdown Panel. Docked to either side of AuctionHouseFrame,
 -- shows the Breakdown of the item selected in the browse results.
 -- Blizzard_AuctionHouseUI is load-on-demand, so the panel is built once
 -- AuctionHouseFrame exists (ADDON_LOADED, or AUCTION_HOUSE_SHOW as a fallback).
@@ -20,6 +20,20 @@ local INNER = WIDTH - 2 * PAD
 local VENDOR_HEX, STALE_HEX = "|cffe6c35c", "|cff808080"
 
 local frame
+
+function Panel.Dock()
+  local db = UwUnravelatorDB or {}
+  local gap = math.max(0, math.min(32, tonumber(db.dockGap) or 4))
+  if frame then
+    frame:ClearAllPoints()
+    if db.dockLeft then
+      frame:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPLEFT", -gap, 0)
+    else
+      frame:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", gap, 0)
+    end
+  end
+  return db.dockLeft and "Left" or "Right", gap
+end
 local header, hintText, reagentsLabel, summaryCard, searchAll, footer
 local reagentRows, summaryRows = {}, {}
 local itemID -- the item the panel shows, nil before the first selection
@@ -317,7 +331,8 @@ end
 local function create()
   frame = CreateFrame("Frame", "UwUnravelatorPanel", AuctionHouseFrame)
   frame:SetWidth(WIDTH)
-  frame:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 4, 0)
+  frame:SetClampedToScreen(true)
+  Panel.Dock()
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)

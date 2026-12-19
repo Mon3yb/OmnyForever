@@ -4,7 +4,8 @@
 -- on the right what the stack is worth at best (digits with coin icons);
 -- below them the known prices (Vendor, AH by the price setting) and on the
 -- right DustBuster's Verdict chip when it gives one; a money Toast has a
--- gold edge and the sum with coin icons; a BoP
+-- gold edge and the sum with coin icons; a currency Toast (a Real) its
+-- icon, name and count with how much the player has below; a BoP
 -- hint has a dashed accent border. The Feed look (Settings.Look, applied
 -- live by FeedUI.ApplyLook) sets its scale, the Toasts' background opacity,
 -- width, Max Toasts (the height of its place), the grow direction (up: the
@@ -139,11 +140,11 @@ end
 
 local function signature(t, prices, chip)
   return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality),
-    tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
+    tostring(t.total), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
 end
 
 -- Whether item Toast t is one compact line (the price line off).
-local function compact(t) return t.kind == "item" and not look.priceLine end
+local function compact(t) return (t.kind == "item" or t.kind == "currency") and not look.priceLine end
 
 local function heightOf(t)
   if t.kind == "money" then return MONEY_H end
@@ -174,7 +175,8 @@ local function shape(row, t)
   end
   row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
   row.prices:SetPoint("BOTTOMLEFT", textX, 6)
-  row.prices:SetWidth(w - textX - 8 - (t.kind == "hint" and 0 or CHIP_W)) -- a hint has no chip: its line may be longer
+  local chipless = t.kind == "hint" or t.kind == "currency" -- no chip: the line may be longer
+  row.prices:SetWidth(w - textX - 8 - (chipless and 0 or CHIP_W))
 end
 
 local function draw(row, t)
@@ -183,12 +185,13 @@ local function draw(row, t)
   local changed = row.toast ~= t or row.drawn ~= sig
   row.toast, row.drawn = t, sig
   local money, hint, small = t.kind == "money", t.kind == "hint", compact(t)
+  local currency = t.kind == "currency"
   shape(row, t)
   setShown(row.dashes, hint)
   row.icon:SetShown(not money and look.icons)
   row.name:SetShown(not money)
   row.prices:SetShown(not money and not small)
-  row.value:SetShown(not money and not hint)
+  row.value:SetShown(not money and not hint and not currency)
   row.money:SetShown(money)
   row.edge:SetShown(not hint)
   local chip = t.kind == "item" and chipOn and not small and Format.Chip(t.verdict) or nil
@@ -201,7 +204,15 @@ local function draw(row, t)
       local q = qualityColor(t.quality)
       row.icon.icon:SetTexture(ns.Game.ItemIcon(t.id))
       row.edge:SetVertexColor(q[1], q[2], q[3], 1)
-      if hint then
+      if currency then
+        -- Currency (a Real): its icon and name in its quality colour, the
+        -- count, and below how much the player has now.
+        row.icon.icon:SetTexture(t.icon or ns.Game.ItemIcon(nil))
+        row.name:SetTextColor(q[1], q[2], q[3])
+        row.name:SetText((t.name or Format.LinkName(t.link)) .. DIM .. Format.Count(t.count) .. "|r")
+        row.prices:SetText(FAINT .. "Currency|r" .. (t.total and ("  ·  you have " .. t.total) or ""))
+        row.value:SetText("")
+      elseif hint then
         row.name:SetTextColor(C.text[1], C.text[2], C.text[3])
         row.name:SetText("BoP still here: |cff" .. hex(q) .. "[" .. Format.LinkName(t.link) .. "]|r")
         row.prices:SetText("Stays in the loot window. Always yoink: /yoink tab.")
@@ -340,4 +351,49 @@ function FeedUI.ApplyLook(newLook)
   frame:SetFrameStrata(look.strata) -- the Toasts and the mover are its children: they follow
   place() -- set anew: the client keeps it on screen at the new size
   FeedUI.Render()
+end
+
+-- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
+-- The Feed's place in the Core's layout editor. The editor speaks in
+-- UIParent units; the saved offsets are in the Feed's own scale (SetPoint on
+-- a scaled frame), so they are turned by look.scale both ways. Its size is
+-- the whole place of Max Toasts (the reserved stack height), also while the
+-- Feed is empty: the editor draws its stand-in, no Toast is made.
+FeedUI.ANCHOR = "InstaYoink.Feed"
+
+local function scaled(p, s)
+  return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
+end
+
+function FeedUI.AnchorSize()
+  return look.width * look.scale, (look.maxToasts * (ITEM_H + GAP) - GAP) * look.scale
+end
+
+function FeedUI.AnchorRead()
+  local p = ns.App.Settings() and ns.App.Settings():Position()
+  return p and scaled(p, look.scale) or nil
+end
+
+function FeedUI.AnchorDefault() return scaled(DEFAULT, look.scale) end
+
+-- Saves position p (UIParent units; nil: the default place) and moves the Feed there.
+function FeedUI.AnchorSave(p)
+  local settings = ns.App.Settings()
+  if settings then
+    if p then settings:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / look.scale, (p.y or 0) / look.scale)
+    else settings:ResetPosition() end
+  end
+  FeedUI.Place()
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then
+  OmnyForever.RegisterAnchor(FeedUI.ANCHOR, {
+    module = "InstaYoink",
+    label = "Feed",
+    accent = { C.accent[1], C.accent[2], C.accent[3] },
+    size = FeedUI.AnchorSize,
+    read = FeedUI.AnchorRead,
+    default = FeedUI.AnchorDefault,
+    save = FeedUI.AnchorSave,
+  })
 end

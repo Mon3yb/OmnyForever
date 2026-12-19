@@ -1,5 +1,6 @@
--- InstaYoink: Always Yoink (pure). What /yoink always takes (an item link,
--- an item ID; a name is looked up in the client, Main.lua), the BoP items
+-- InstaYoink: the item lists, Always Yoink and Never Yoink (pure). What an
+-- item is given by (Always.Read: an item link, an item ID, a name, which
+-- Main.lua looks up in the client), the BoP items
 -- recently Left Behind and the items in the bags, which the tab's picker
 -- offers to add (BoP first), and how its grid scrolls. The list itself is in
 -- Settings (InstaYoinkDB).
@@ -14,6 +15,38 @@ function Always.ParseID(text)
   if type(text) ~= "string" then return nil end
   local id = tonumber(text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$"))
   if id and id > 0 then return id end
+end
+
+-- The highest item ID taken (a 32-bit whole number; Forever's go past 1000000).
+Always.MAX_ID = 2147483647
+
+-- What the player typed (or the link given), checked: { id, how = "link" |
+-- "id" } for an item link or an item ID, { name } for a name to look up (its
+-- brackets and the spaces around it left out), or { error } with what is
+-- wrong: "empty" (nothing), "currency" (a currency link: only items go on a
+-- list), "link" (a link of anything else: a spell, a quest...), "number"
+-- (a number that is no item ID: 0, below 0, a fraction, too big).
+function Always.Read(text)
+  if type(text) == "number" then text = tostring(text) end
+  if type(text) ~= "string" or not text:match("%S") then return { error = "empty" } end
+  local item = text:match("|Hitem:(%d+)") or text:match("^%s*item:(%d+)")
+  if item then
+    local id = tonumber(item)
+    if id > 0 and id <= Always.MAX_ID then return { id = id, how = "link" } end
+    return { error = "number" }
+  end
+  if text:find("|Hcurrency:", 1, true) or text:match("^%s*currency:%d") then return { error = "currency" } end
+  if text:find("|H", 1, true) then return { error = "link" } end
+  local trimmed = text:match("^%s*(.-)%s*$")
+  if trimmed:match("^[%-%+]?[%d%.,]+$") then
+    local id = trimmed:match("^%d+$") and tonumber(trimmed)
+    if id and id > 0 and id <= Always.MAX_ID then return { id = id, how = "id" } end
+    return { error = "number" }
+  end
+  local name = trimmed:match("^%[(.-)%]$") or trimmed
+  name = name:match("^%s*(.-)%s*$")
+  if name == "" then return { error = "empty" } end
+  return { name = name }
 end
 
 -- The BoP items recently Left Behind, for this session: newest first, each

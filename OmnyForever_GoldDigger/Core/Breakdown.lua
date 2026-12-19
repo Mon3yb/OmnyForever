@@ -133,3 +133,30 @@ function Breakdown.LootFrom(s, nameOf)
   table.sort(rows, function(a, b) return a.value > b.value end)
   return rows
 end
+
+-- What the tab calls a Source that has no name.
+local UNNAMED = {
+  container = "From your bags", fishing = "Fishing loot", hidden = "Loot in the instance",
+  share = "Group money", roll = "Won rolls", other = "Other loot",
+}
+
+-- The label of a LootFrom row: its name; an NPC without one (inside an
+-- instance the client hides who was targeted) "NPC 7267 · <its most valuable
+-- item>"; an object its most valuable item.
+function Breakdown.Label(r)
+  if r.name then return r.name end
+  local top = r.topLink and ns.Format.LinkName(r.topLink)
+  if r.kind == "object" and top then return top end
+  if (r.kind == "mob" or r.kind == "gather") and r.id then return "NPC " .. r.id .. (top and (" \194\183 " .. top) or "") end
+  if r.kind == "object" and r.id then return "Object " .. r.id end
+  return UNNAMED[r.kind] or tostring(r.kind)
+end
+
+-- How many kinds of Sources `rows` has.
+function Breakdown.Kinds(rows)
+  local seen, n = {}, 0
+  for _, r in ipairs(rows) do
+    if not seen[r.kind] then seen[r.kind], n = true, n + 1 end
+  end
+  return n
+end

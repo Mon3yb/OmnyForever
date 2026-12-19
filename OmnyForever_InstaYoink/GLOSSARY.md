@@ -13,23 +13,31 @@ A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off 
 _Avoid_: Skipped, ignored, filtered, kept
 
 **Always Yoink**:
-The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. Items are added with the **Picker**. `/yoink always`.
+The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. Items are added in the **List editor**. `/yoink always`.
 _Avoid_: Whitelist, exceptions, allow list, favourites
 
+**Never Yoink**:
+The account-wide list of items (by item ID) that a **Yoink** never loots: they are **Left Behind** (the loot window shows) for the player to loot by hand. It wins over everything but a locked slot: over **Always Yoink**, master loot, full bags, quest items and the BoP setting. An item is on one of the two lists at most: putting it on one takes it off the other (and a saved item on both stays on Never Yoink). Empty at first. `/yoink never`.
+_Avoid_: Blacklist (in code comments only as a synonym), block list, ignore list
+
+**List editor**:
+The tab's Item lists sub-tab: one editor for both lists, a selector on top picks **Always Yoink** or **Never Yoink**, the priorities beside it. The list (the x or a right-click removes an item), a box that takes an item name (only an item the client has seen), an item ID or an item link (Enter or Add; what was wrong or what happened shows below it: nothing typed, a currency or other link, a number that is no item ID, a name not found, already on it, moved from the other list, an ID the client does not know yet), and the **Picker**. It takes the page's size: a wider Hub makes the list and the grid wider, a taller one shows more rows.
+_Avoid_: Settings page, manager
+
 **Feed**:
-The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins) and their money (also their share); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
+The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins), their money (also their share) and their currency ("You receive currency", the Reals too; Show currency); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
 **Picker**:
-The part of the tab's Always yoink sub-tab that offers items to add to **Always Yoink** as icons, a click adds one: the items in the bags (the BoP items, or Everything with the BoP items first; each item once, none already on the list) and the BoP items recently Left Behind (this session, newest first, at most 8, those not on the list). An item dragged onto the sub-tab is added too.
-_Avoid_: Bag grid, selector, browser, input (there is no box to type into)
+The part of the **List editor** that offers items to add to the list shown as icons, a click adds one: the items in the bags (the BoP items, or Everything with the BoP items first; Always Yoink starts on BoP items, Never Yoink on Everything; each item once, none already on a list) and the items of this session (Always Yoink: the BoP items recently Left Behind; Never Yoink: the items recently looted; newest first, at most 8, those not on a list). An item dragged onto the sub-tab or the box is added too.
+_Avoid_: Bag grid, selector, browser
 
 **Feed look**:
-How the **Feed** looks, per account (0.5.0): its scale, the Toasts' background opacity, their width, the Toast time (how long a Toast shows before it fades), Max Toasts, the grow direction (Up: the newest at the bottom of the Feed's place, older ones above; Down: the newest at its top, older ones below), the icons, the price line (off: an item **Toast** is one compact line, its name and best value) and the frame strata the Feed stands in (what it covers and what covers it; Dialog at first). Its other defaults are the look before 0.5.0; Reset look goes back to them. Set in the tab's Feed look sub-tab, which shows sample Toasts while it is shown.
+How the **Feed** looks, per account (0.5.0): its scale, the Toasts' background opacity, their width, the Toast time (how long a Toast shows before it fades), Max Toasts, the grow direction (Up: the newest at the bottom of the Feed's place, older ones above; Down: the newest at its top, older ones below), the icons, the price line (off: an item **Toast** is one compact line, its name and best value) and the frame strata the Feed stands in (what it covers and what covers it; Dialog at first). Its other defaults are the look before 0.5.0; Reset look goes back to them. Set in the tab's Feed look sub-tab; its Preview button shows sample Toasts (only on that click, never when the sub-tab opens or a value changes).
 _Avoid_: Skin, theme, style (the Core's Style is the colours and widgets)
 
 **Toast**:
-One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money with coin icons; it shows for the Toast time of the **Feed look** (10 s at first), then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
+One entry of the **Feed**: a looted item with its icon, name in its quality colour, count, the vendor and the auction price of the stack (Auctionator's, only for an item that can be sold there; which of them by the price setting) and on the right DustBuster's **Verdict** as a chip (`AH`, `VND`, `DE`; only with DustBuster and when it gives one), or looted money with coin icons, or looted currency (a Real: its icon, name, count and how much the player has now; the game tells one arrival twice, by chat and by the currency's update, and it is one Toast); it shows for the Toast time of the **Feed look** (10 s at first), then fades for 0.5 s, and holds while the mouse is over it (which shows the item's tooltip).
 _Avoid_: Popup, notification, alert (LootBoss's Alert is something else)
 
 **BoP hint**:

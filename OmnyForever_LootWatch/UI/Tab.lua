@@ -10,7 +10,7 @@ local Tab = {}
 ns.Tab = Tab
 
 local PAD = 16
-local page, switch, rulesText, stateText
+local page, switch, rulesText, stateText, about
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -70,7 +70,7 @@ function Tab.Build(p)
   rulesText:SetSpacing(3)
 
   heading("POPUP", -180)
-  local about = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  about = Style.Text(page, "GameFontHighlightSmall", C.dim)
   about:SetPoint("TOPLEFT", PAD + 4, -204)
   about:SetWidth(OmnyForever.PAGE_W - 2 * PAD - 8)
   about:SetJustifyH("LEFT")
@@ -86,6 +86,11 @@ function Tab.Build(p)
   reset:SetPoint("LEFT", change, "RIGHT", 8, 0)
   tooltip(reset, "Puts the Popup back at the top of the screen.", "/lw reset")
 
+  -- The Hub resized: the texts take the page's width.
+  page.OmnyResize = function(w)
+    stateText:SetWidth(w - 2 * PAD - 8)
+    about:SetWidth(w - 2 * PAD - 8)
+  end
   page:SetScript("OnShow", Tab.Refresh)
 end
 

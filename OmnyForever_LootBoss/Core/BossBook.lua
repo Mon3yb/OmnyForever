@@ -17,7 +17,10 @@ ns.BossBook = BossBook
 -- killed without a Real; entries set right: docs/SPEC.md, ## Findings (Boss
 -- Book, 2026-12-15)). Hearthsinger Forresten (no) holds NPC 11143, Postmaster
 -- Malown's corpse (no encounter of its own): his Real goes to no Boss rather
--- than to the last kill.
+-- than to the last kill. The Shaper's Terrace's Cinder, Snowtalon, Bolt and
+-- Vitrix were no until 0.3.1: the player's Boss Book of 2026-12-19 has all
+-- four yes (no NPC learned yet), so they are yes, and CORRECTIONS sets an
+-- older book right.
 BossBook.SEED = {
   { dungeon = "Blackrock Depths", bosses = {
     { 234, "Fineous Darkvire", "yes", 9056 }, { 232, "Lord Incendius", "yes", 9017 },
@@ -50,9 +53,9 @@ BossBook.SEED = {
     { 2804, "Jandice Barov", "yes", 10503 },
   } },
   { dungeon = "The Shaper's Terrace", bosses = {
-    { 3503, "Cinder", "no" }, { 3498, "Titanosaur", "yes", 253201 }, { 3597, "Snowtalon", "no" },
-    { 3501, "Venomridge", "yes", 261813 }, { 3505, "Bolt", "no" }, { 3500, "Thunderhoof", "yes", 261812 },
-    { 3499, "Ravasaur Hunters", "yes", 261811 }, { 3600, "Vitrix", "no" },
+    { 3503, "Cinder", "yes" }, { 3498, "Titanosaur", "yes", 253201 }, { 3597, "Snowtalon", "yes" },
+    { 3501, "Venomridge", "yes", 261813 }, { 3505, "Bolt", "yes" }, { 3500, "Thunderhoof", "yes", 261812 },
+    { 3499, "Ravasaur Hunters", "yes", 261811 }, { 3600, "Vitrix", "yes" },
     { 3507, "Direhorn Matriarch", "yes", 262127 }, { 3502, "Nanaya", "yes", 261809 },
   } },
   { dungeon = "Blackrock Spire", bosses = {
@@ -219,11 +222,33 @@ local function seedOrder(bosses, entries, i, before)
   return nextOrder(bosses)
 end
 
+-- Seeded statuses found wrong later: each sets the status of its Bosses
+-- once per book (LootBossDB.corrections[key]), for a Boss in the book that
+-- has another status; a Boss already so keeps everything it learned. After
+-- that the player's own marks stand (Toggle), also on later logins.
+BossBook.CORRECTIONS = {
+  -- The four were seeded no; Reals came from all of them (Boss Book of 2026-12-19).
+  { key = "shapers-terrace-reals-2026-12-19", status = "yes", ids = { 3503, 3597, 3505, 3600 } },
+}
+
+local function correct(db)
+  if type(db.corrections) ~= "table" then db.corrections = {} end
+  for _, c in ipairs(BossBook.CORRECTIONS) do
+    if not db.corrections[c.key] then
+      for _, id in ipairs(c.ids) do
+        local boss = db.bosses[id]
+        if boss and boss.status ~= c.status then boss.status, boss.before = c.status, nil end
+      end
+      db.corrections[c.key] = true
+    end
+  end
+end
+
 -- Adds the SEED Bosses that are missing, with their seeded status and NPC,
 -- each in its dungeon's route (before the next seeded Boss the book has).
 -- A Boss already in the book keeps its name, status and order; it only
 -- learns its seeded NPC, unless some Boss has learned that NPC already
--- (an NPC belongs to one Boss).
+-- (an NPC belongs to one Boss). Then applies the CORRECTIONS not applied yet.
 function Book:Seed()
   local bosses = self.db.bosses
   for _, seed in ipairs(BossBook.SEED) do
@@ -242,6 +267,7 @@ function Book:Seed()
       before = type(boss.order) == "number" and boss.order or before
     end
   end
+  correct(self.db)
 end
 
 -- Marks Boss id "no", or puts a "no" Boss back to the status it had before.

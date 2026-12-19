@@ -28,3 +28,36 @@ function Style.ShowChosen(label, chosen)
   local color = chosen and Style.COLOR.accent or Style.COLOR.dim
   label:SetTextColor(color[1], color[2], color[3])
 end
+
+-- Scroll in rows. Freeze the thumb geometry during a drag because History
+-- cards have different heights and the number of visible rows can change.
+function Style.ListBar(parent, seek)
+  local bar = Style.ScrollBar(parent, 7, 1)
+  local update = bar.SetView
+  local start, size, travel, limit
+  function bar:SetView(first, visible, total, length)
+    update(self, first, visible, total, length)
+    start, size = OmnyForever.ScrollThumb(first, visible, total, length)
+    travel, limit = length - (size or length), total - visible
+  end
+  local function cursor()
+    return bar:GetTop() - select(2, GetCursorPosition()) / bar:GetEffectiveScale()
+  end
+  bar:EnableMouse(true)
+  bar:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" or not start or travel <= 0 then return end
+    local pos, span, max = cursor(), travel, limit
+    local grab = pos >= start and pos <= start + size and pos - start or size / 2
+    local last
+    local function move()
+      local n = math.floor(math.max(0, math.min(1, (cursor() - grab) / span)) * max + 0.5)
+      if n ~= last then last = n; seek(n) end
+    end
+    self:SetScript("OnUpdate", move)
+    move()
+  end)
+  local function stop(self) self:SetScript("OnUpdate", nil) end
+  bar:SetScript("OnMouseUp", stop)
+  bar:SetScript("OnHide", stop)
+  return bar
+end

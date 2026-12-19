@@ -24,7 +24,7 @@ _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 -- says so, as the real client would for an event it does not have).
 local KNOWN_EVENTS = {}
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PARTY_LOOT_METHOD_CHANGED",
-  "GROUP_JOINED" }) do
+  "GROUP_JOINED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
   KNOWN_EVENTS[e] = true
 end
 _G.C_EventUtils = { IsEventValid = function(e) return KNOWN_EVENTS[e] == true end }

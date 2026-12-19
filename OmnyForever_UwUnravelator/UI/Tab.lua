@@ -70,6 +70,27 @@ local function createInfo()
     text:SetText(part.text)
     above = text
   end
+
+  local side, gap
+  local function update()
+    local edgeName, distance = ns.Panel.Dock()
+    side.label:SetText("Dock: " .. edgeName)
+    gap.label:SetText("Gap: " .. distance)
+  end
+  side = Style.Button(info, "", 112, 26, function()
+    UwUnravelatorDB = UwUnravelatorDB or {}
+    UwUnravelatorDB.dockLeft = not UwUnravelatorDB.dockLeft
+    update()
+  end)
+  side:SetPoint("BOTTOMLEFT", PAD, PAD)
+  gap = Style.Button(info, "", 106, 26, function()
+    local _, distance = ns.Panel.Dock()
+    UwUnravelatorDB = UwUnravelatorDB or {}
+    UwUnravelatorDB.dockGap = (distance + 4) % 20
+    update()
+  end)
+  gap:SetPoint("LEFT", side, "RIGHT", 8, 0)
+  update()
 end
 
 -- Craft Choices list ----------------------------------------------------------
@@ -154,6 +175,18 @@ local function createList()
 
   scrollHint = Style.Text(list, "GameFontDisableSmall", C.faint)
   scrollHint:SetPoint("BOTTOMLEFT", PAD + 4, 10)
+  page.OmnyResize = function(w, h)
+    LIST_W = w - INFO_W
+    hint:SetWidth(LIST_W - 2 * PAD - 8)
+    emptyText:SetWidth(LIST_W - 2 * PAD - 8)
+    local fit = math.floor((h - LIST_TOP - 30) / ROW_H)
+    for i = #rows + 1, fit do createRow(list, i) end
+    for _, row in ipairs(rows) do row:SetSize(LIST_W - 2 * PAD, ROW_H) end
+    if fit ~= ROWS then
+      ROWS = fit
+      Tab.Refresh()
+    end
+  end
 end
 
 -- Item name and quality as the Craft Choices list needs them (nil while the
@@ -189,7 +222,7 @@ function Tab.Refresh(isScheduled)
   end
 
   for i, row in ipairs(rows) do
-    local entry = entries[offset + i]
+    local entry = i <= ROWS and entries[offset + i] or nil
     row:SetShown(entry ~= nil)
     if entry then
       row.itemID = entry.itemID

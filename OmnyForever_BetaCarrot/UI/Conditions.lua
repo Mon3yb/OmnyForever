@@ -5,6 +5,8 @@
 -- options for Instance Type and Gathering, chips and "Zones..." for Place).
 -- A Condition without values is red ("Pick at least one"). Every click goes
 -- through Settings and takes effect at once (UI.Edited re-evaluates).
+-- UI.ResizeConditions follows the Hub's page: the values area gets the
+-- width, Place shows more chip lines on a taller page.
 local _, ns = ...
 
 local UI = ns.UI
@@ -17,13 +19,13 @@ local BAR_H = 30
 local ROW_H = { Mounted = 50, InstanceType = 56, Place = 100, FishingPole = 50, Gathering = 50 }
 local LEFT_W, SEG_X, VALUES_X = 150, 162, 294
 local LINE_H = 24        -- a line of options or chips
-local PLACE_LINES = 3    -- chip lines shown; the rest is "+n more"
-local SEGMENTS = { { "ignore", "Ignore", 46 }, { "is", "Is", 26 }, { "isnot", "Is not", 46 } }
+local PLACE_LINES = 3    -- chip lines shown on the Core's page; the rest is "+n more"
 
 local view            -- the sub-view's frame
 local width           -- its width (the values area takes what is right of VALUES_X)
 local key             -- the Situation shown
 local rows = {}       -- [block] = row frame
+local placeLines = PLACE_LINES -- chip lines shown now (more on a taller page)
 
 local function db() return ns.App.db end
 
@@ -88,80 +90,17 @@ local function setState(block, state)
   UI.Edited()
 end
 
-local function createSegments(row, block)
-  local seg = CreateFrame("Frame", nil, row)
-  seg:SetPoint("TOPLEFT", SEG_X, -8)
-  seg:SetSize(2, 22)
-  Style.Fill(seg, C.line)
-  local x = 1
-  row.segments = {}
-  for _, def in ipairs(SEGMENTS) do
-    local state, label, w = def[1], def[2], def[3]
-    local b = CreateFrame("Button", nil, seg)
-    b:SetSize(w, 20)
-    b:SetPoint("TOPLEFT", x, -1)
-    b.fill = Style.Fill(b, C.button)
-    Style.Highlight(b, 0.12)
-    b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
-    b.label:SetPoint("CENTER")
-    b.label:SetText(label)
-    b:SetScript("OnClick", function() setState(block, state) end)
-    row.segments[state] = b
-    x = x + w + 1
-  end
-  seg:SetWidth(x)
-end
-
-local function paintSegments(row, state)
-  for s, b in pairs(row.segments) do
-    local fill, text = C.button, C.dim
-    if s == state then
-      fill = (s == "ignore" and C.ignored) or (s == "isnot" and C.negated) or C.accent
-      text = s == "is" and C.onAccent or { 1, 1, 1 }
-    end
-    b.fill:SetVertexColor(fill[1], fill[2], fill[3], 1)
-    b.label:SetTextColor(text[1], text[2], text[3])
-  end
-end
-
--- Toggle options (Instance Type, Gathering) ---------------------------------------
-
 local function createOption(holder, block, value)
-  local b = CreateFrame("Button", nil, holder)
   local name = Editor.VALUE_NAME[value]
-  b:SetHeight(22)
-  b.fill = Style.Fill(b, C.button)
-  b.setBorder = Style.Border(b, C.line)
-  Style.Highlight(b, 0.10)
-  b.tick = CreateFrame("Frame", nil, b)
-  b.tick:SetSize(12, 12)
-  b.tick:SetPoint("LEFT", 6, 0)
-  Style.Fill(b.tick, C.panel)
-  Style.Border(b.tick, C.track)
-  b.mark = Style.Rect(b.tick, C.accent, "OVERLAY")
-  b.mark:SetPoint("TOPLEFT", 3, -3)
-  b.mark:SetPoint("BOTTOMRIGHT", -3, 3)
-  b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
-  b.label:SetPoint("LEFT", b.tick, "RIGHT", 6, 0)
-  b.label:SetText(name)
-  b.w = 6 + 12 + 6 + textWidth(b.label, name) + 9
-  b:SetWidth(b.w)
-  b.value = value
-  b:SetScript("OnClick", function()
+  local b = Style.ConditionOption(holder, function()
     ns.Settings.ToggleValue(db(), key, block, value)
     UI.Edited()
   end)
+  b.label:SetText(name)
+  b.w = 33 + textWidth(b.label, name)
+  b:SetWidth(b.w)
+  b.value = value
   return b
-end
-
-local function paintOption(b, on)
-  local fill = on and C.picked or C.button
-  b.fill:SetVertexColor(fill[1], fill[2], fill[3], 1)
-  local line = on and C.accent or C.line
-  b.setBorder(line[1], line[2], line[3], 1)
-  b.mark:SetShown(on)
-  local text = on and C.text or C.dim
-  b.label:SetTextColor(text[1], text[2], text[3])
 end
 
 local function warning(holder, text)
@@ -177,7 +116,7 @@ local function refreshOptions(row, block, condition)
   for _, b in ipairs(row.options) do
     local on = false
     for _, v in ipairs(values) do if v == b.value then on = true end end
-    paintOption(b, on)
+    Style.PaintOption(b, on)
     b:SetEnabled(condition ~= nil)
     items[#items + 1] = b
   end
@@ -264,13 +203,13 @@ local function refreshPlace(row, condition)
     end
     items[#items + 1] = zones
     if empty then items[#items + 1] = row.warn end
-    if flow(row.values, items, PLACE_LINES, true) then
+    if flow(row.values, items, placeLines, true) then
       for i = 1, #values do chips[i]:SetShown(i <= shown) end
       row.more:SetShown(shown < #values)
       break
     end
   end
-  flow(row.values, items, PLACE_LINES)
+  flow(row.values, items, placeLines)
   return empty
 end
 
@@ -301,7 +240,7 @@ local function createRow(block, y)
   row.desc:SetWidth(LEFT_W)
   row.desc:SetJustifyH("LEFT")
   row.desc:SetText(Editor.BLOCK_DESC[block])
-  createSegments(row, block)
+  Style.ConditionSegments(row, SEG_X, function(state) setState(block, state) end)
   row.values = CreateFrame("Frame", nil, row)
   row.values:SetPoint("TOPLEFT", VALUES_X, -8)
   row.values:SetSize(width - VALUES_X, ROW_H[block] - 12)
@@ -356,6 +295,28 @@ function UI.BuildConditions(frame, w)
   end
 end
 
+-- Lays the sub-view out `w` wide and (up to) `h` high: the rows as wide, the
+-- Place row with as many more chip lines as the height leaves below the
+-- grid. UI.RefreshConditions then flows the values anew.
+function UI.ResizeConditions(w, h)
+  width = w
+  local grid = BAR_H
+  for _, block in ipairs(ns.Conditions.BLOCKS) do grid = grid + ROW_H[block] end
+  placeLines = PLACE_LINES + math.max(0, math.floor(((h or grid) - grid) / LINE_H))
+  view.bar:SetWidth(width)
+  local y = BAR_H
+  for _, block in ipairs(ns.Conditions.BLOCKS) do
+    local row = rows[block]
+    local height = ROW_H[block] + (block == "Place" and (placeLines - PLACE_LINES) * LINE_H or 0)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -y)
+    row:SetSize(width, height)
+    row.values:SetSize(width - VALUES_X, height - 12)
+    y = y + height
+  end
+  UI.conditionsLayout = { width = width, placeLines = placeLines } -- for tests/smoke.lua
+end
+
 local function setTag(text, changed)
   local tag = view.bar.tag
   tag.text:SetText(text)
@@ -377,7 +338,7 @@ function UI.RefreshConditions(situationKey)
   for _, block in ipairs(ns.Conditions.BLOCKS) do
     local row, condition = rows[block], situation.conditions[block]
     local state = stateOf(condition)
-    paintSegments(row, state)
+    Style.PaintSegments(row, state)
     row.state = state -- for tests/smoke.lua
     local empty = false
     if Editor.VALUES[block] then empty = refreshOptions(row, block, condition)
