@@ -52,36 +52,9 @@ local VALUE_PHRASE = {
   Mining = "ore veins", Herbalism = "herbs", Skinning = "skinnable corpses",
 }
 
--- A Place entry's text on a chip and in the hint: a list or current entry by
--- its (enUS) name, a typed name in quotes, a typed number as it is.
-function Editor.EntryLabel(entry)
-  if entry.kind == "name" then return '"' .. entry.text .. '"' end
-  if entry.kind == "id" then return tostring(entry.id) end
-  if entry.kind == "current" then return entry.name or ("map ID " .. tostring(entry.mapID)) end
-  return entry.names[1]
-end
-
--- The small tag on a chip: nil for a Zone List entry.
-local TAG = { name = "NAME", id = "ID", current = "HERE" }
-function Editor.EntryTag(entry)
-  return TAG[entry.kind]
-end
-
--- The tooltip lines of a chip (and of a "Your entries" row in the picker).
-function Editor.EntryDetail(entry)
-  local kind = entry.kind
-  if kind == "zone" or kind == "instance" then
-    local id = kind == "zone" and ("Zone, map ID " .. entry.mapID) or ("Instance, instance ID " .. entry.instanceID)
-    return { entry.names[1] .. " / " .. (entry.names[2] or entry.names[1]), id }
-  elseif kind == "current" then
-    local where = entry.instanceID and ("instance ID " .. entry.instanceID .. " (an instance)")
-      or ("map ID " .. tostring(entry.mapID) .. " (a zone)")
-    return { Editor.EntryLabel(entry), "Taken from where you stood: " .. where }
-  elseif kind == "id" then
-    return { "Number " .. entry.id, "Matches the map ID outside instances, the instance ID inside." }
-  end
-  return { "Name " .. Editor.EntryLabel(entry),
-    "Matches the zone or subzone name outside instances, the instance name inside; any case." }
+local places = ns.Places or OmnyForever.Places
+for _, name in ipairs({ "EntryLabel", "EntryTag", "EntryDetail", "PickerRows", "AddedMessage" }) do
+  Editor[name] = places[name]
 end
 
 local function placeList(values)
@@ -130,75 +103,6 @@ function Editor.Hint(definition)
   if #empty > 1 then return "Never active until " .. joinNames(empty) .. " have values.", true end
   if #parts == 0 then return "No Conditions yet: never active.", true end
   return "Active when " .. table.concat(parts, " and ") .. ".", false
-end
-
-local function isTicked(values, entry)
-  for _, value in ipairs(values) do
-    if ns.Conditions.SameValue(value, entry) then return true end
-  end
-  return false
-end
-
--- Editor.PickerRows(values, search, collapsed) -> rows of the zone picker for a
--- Place Condition's `values`, the search text and the collapsed groups
--- ({ [group key] = true }):
---   { kind = "group", key, name, count, open }  a group header; count = ticked
---       entries of the whole group; a search opens every group with a hit
---   { kind = "entry", entry, ticked, id, other? } a Zone List entry; id = "1446"
---       (map ID) or "i209" (instance ID); other = the deDE name while searching
---   { kind = "own", entry, label, tag }  "Your entries" (group key "Own", on
---       top): typed, current and other entries the Zone List does not know
---   { kind = "none" }  the search found nothing in the Zone List
-function Editor.PickerRows(values, search, collapsed)
-  local ZoneList = ns.ZoneList
-  local rows, own = {}, {}
-  for _, value in ipairs(values) do
-    if not ZoneList.GroupOf(value) then own[#own + 1] = value end
-  end
-  if #own > 0 then
-    rows[1] = { kind = "group", key = "Own", name = "Your entries", count = #own, open = true }
-    for _, entry in ipairs(own) do
-      rows[#rows + 1] = { kind = "own", entry = entry, label = Editor.EntryLabel(entry), tag = Editor.EntryTag(entry) or "" }
-    end
-  end
-  local searching = (search or ""):match("%S") ~= nil
-  local groups = ZoneList.Search(search)
-  for _, group in ipairs(groups) do
-    local count = 0
-    for _, value in ipairs(values) do
-      if ZoneList.GroupOf(value) == group.key then count = count + 1 end
-    end
-    local open = searching or not (collapsed or {})[group.key]
-    rows[#rows + 1] = { kind = "group", key = group.key, name = group.name, count = count, open = open }
-    if open then
-      for _, entry in ipairs(group.entries) do
-        local other = entry.names[2]
-        rows[#rows + 1] = {
-          kind = "entry", entry = entry, ticked = isTicked(values, entry),
-          id = entry.mapID and tostring(entry.mapID) or ("i" .. entry.instanceID),
-          other = searching and other ~= entry.names[1] and other or nil,
-        }
-      end
-    end
-  end
-  if #groups == 0 then rows[#rows + 1] = { kind = "none" } end
-  return rows
-end
-
--- Editor.AddedMessage(text | nil, entry, added) -> the picker's one-line
--- message after the player typed `text` (nil: "Add current zone") and it
--- became `entry`; `added` is false when the entry was already picked.
-function Editor.AddedMessage(text, entry, added)
-  local listed = entry.kind == "zone" or entry.kind == "instance"
-  if listed then
-    local what = text and ('"' .. text .. '" is ' .. entry.names[1]) or (entry.names[1] .. " is")
-    return what .. " in the Zone List: " .. (added and "ticked there." or "already ticked.")
-  end
-  if not added then return (text and ('"' .. text .. '"') or Editor.EntryLabel(entry)) .. " is already picked." end
-  if entry.kind == "id" then return "Added the number " .. entry.id .. " (map ID or instance ID)." end
-  if entry.kind == "name" then return "Added the name " .. Editor.EntryLabel(entry) .. " (zone or subzone, any case)." end
-  local id = entry.instanceID and ("instance ID " .. entry.instanceID) or ("map ID " .. tostring(entry.mapID))
-  return "Added " .. Editor.EntryLabel(entry) .. " (" .. id .. ") from where you stand."
 end
 
 -- Editor.DeleteQuestion(definition, gearCount) -> question, detail

@@ -16,8 +16,10 @@ Logic\Status.lua
 Logic\Position.lua
 Logic\Editor.lua
 Logic\Tabs.lua
+Logic\Places.lua
 Adapter\AddOns.lua
 UI\Style.lua
+UI\ZonePicker.lua
 UI\Hub.lua
 UI\Overview.lua
 UI\Minimap.lua

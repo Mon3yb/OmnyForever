@@ -41,6 +41,18 @@ local INSTANCE_TYPE = { none = "OpenWorld", party = "Dungeon", raid = "Raid", pv
 
 local function fold(text) return type(text) == "string" and text:lower() or nil end
 
+-- Keep existing Setup strings intact. Resolve catalogue aliases once, and
+-- continue to accept free-form subzone names (including inside instances).
+local Places = ns.Places or OmnyForever.Places
+local byName = {}
+for _, entry in ipairs(Places.ZoneList.ENTRIES) do
+  byName[tostring(entry.mapID or entry.instanceID)] = entry
+  for _, name in ipairs(entry.names) do byName[Places.Fold(name)] = entry end
+end
+function Conditions.PlaceEntry(text)
+  return byName[Places.Fold(text)] or Places.EntryFromText(text)
+end
+
 local function contains(list, value)
   for _, v in ipairs(list) do if v == value then return true end end
   return false
@@ -61,9 +73,15 @@ local HOLDS = {
   end,
   Place = function(values, world)
     local zone, subZone = fold(world.zone), fold(world.subZone)
+    local location = { zoneText = world.zone, subZoneText = world.subZone,
+      instanceType = world.instanceType, instanceID = world.instanceID, mapID = world.mapID }
     for _, name in ipairs(values) do
       local n = fold(name)
       if n and (n == zone or n == subZone) then return true end
+      if n then
+        local entry = Conditions.PlaceEntry(name)
+        if entry and Places.Matches(entry, location) then return true end
+      end
     end
     return false
   end,

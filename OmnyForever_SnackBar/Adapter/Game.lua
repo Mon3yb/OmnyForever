@@ -92,10 +92,14 @@ function Game.World()
   local world = { instanceType = "none", group = "Solo", resting = false, sets = {} }
   local r = { call({ "GetInstanceInfo" }) }
   if r[1] then world.instanceType = plain(r[3], "string") or "none" end
+  world.instanceID = r[1] and plain(r[9], "number") or nil
+  local okMap, map = call({ "C_Map.GetBestMapForUnit" }, "player")
+  world.mapID = okMap and plain(map, "number") or nil
   local ok, zone = call({ "GetRealZoneText" })
   world.zone = ok and plain(zone, "string") or nil
   local okSub, sub = call({ "GetSubZoneText" })
   world.subZone = okSub and plain(sub, "string") or nil
+  world.zoneText, world.subZoneText = world.zone, world.subZone
   local okRaid, raid = call({ "IsInRaid" })
   local okGroup, group = call({ "IsInGroup" })
   if okRaid and raid == true then world.group = "Raid" elseif okGroup and group == true then world.group = "Party" end
@@ -105,14 +109,6 @@ function Game.World()
     if set.equipped then world.sets[set.name] = true end
   end
   return world
-end
-
--- The name of the place the player stands in, for "Add current zone": the
--- subzone when there is one, else the zone.
-function Game.CurrentPlace()
-  local w = Game.World()
-  if w.subZone and w.subZone ~= "" then return w.subZone end
-  return w.zone
 end
 
 -- Whether the player is in combat (no secure frame may change then).

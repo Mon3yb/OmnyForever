@@ -818,7 +818,48 @@ local LABEL_X, SEG_X, VALUES_X = 0, 110, 242
 local valuesW = 280 -- the room for a row's values (set by the layout)
 local blockRows = {}
 local rulesIntro, defaultNote
-local placeBox
+local Places = OmnyForever.Places
+
+-- Bind to the unique Setup name so a reorder or selection change can never
+-- write into another Setup while the picker is open.
+local function currentPlace(setup)
+  if view ~= "setups" or not rulesPane:IsShown() then return end
+  local current = setups()[Tab.Selected()]
+  if current and current.name == setup.name then return current.conditions.Place end
+end
+
+local function changePlace(setup, entry, addOnly)
+  local cond = currentPlace(setup)
+  if not cond then return end
+  for _, name in ipairs(cond.values or {}) do
+    if Places.SameValue(Conditions.PlaceEntry(name), entry) then
+      if not addOnly then ns.App.ToggleValue(Tab.Selected(), "Place", name) end
+      return false
+    end
+  end
+  local name = entry.names and entry.names[1] or entry.text or entry.name
+  local id = entry.id or entry.instanceID or entry.mapID
+  if not name or name == "" then name = id and tostring(id) end
+  if not name then return end
+  ns.App.ToggleValue(Tab.Selected(), "Place", name)
+  return true
+end
+
+local picker = OmnyForever.NewZonePicker(Style, {
+  frameName = "SnackBarZonePicker",
+  title = function(setup) return setup.name end,
+  world = ns.Game.World,
+  condition = function(setup)
+    local cond = currentPlace(setup)
+    if not cond then return end
+    local values = {}
+    for _, name in ipairs(cond.values or {}) do values[#values + 1] = Conditions.PlaceEntry(name) end
+    return { values = values }
+  end,
+  toggle = changePlace,
+  add = function(setup, entry) return changePlace(setup, entry, true) end,
+  edited = function() Tab.Refresh() end,
+})
 
 local function stateOf(cond)
   if not cond then return "ignore" end
@@ -895,7 +936,12 @@ local function createConditions()
     local desc = Style.Text(row, "GameFontDisableSmall", C.faint)
     desc:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
     desc:SetText(DESC[block])
-    Style.ConditionSegments(row, SEG_X, function(state) ns.App.SetBlock(Tab.Selected(), block, state) end)
+    Style.ConditionSegments(row, SEG_X, function(state)
+      local setup = setups()[Tab.Selected()]
+      local newPlace = block == "Place" and not setup.conditions.Place
+      ns.App.SetBlock(Tab.Selected(), block, state)
+      if newPlace and state ~= "ignore" then picker.OpenZonePicker(setup) end
+    end)
     row.warn = Style.Text(row, "GameFontHighlightSmall", C.empty)
     row.warn:SetPoint("TOPLEFT", SEG_X, -31)
     row.warn:SetText("Pick at least one")
@@ -918,32 +964,12 @@ local function createConditions()
     blockRows[block] = row
     y = y + BLOCK_H[block]
   end
-  -- Place: a box for a name and "Add current zone".
   local row = blockRows.Place
-  placeBox = CreateFrame("EditBox", nil, row)
-  placeBox:SetSize(110, 20)
-  placeBox:SetPoint("TOPRIGHT", -158, -(BLOCK_H.Place - 26))
-  Style.Fill(placeBox, C.bg)
-  Style.Border(placeBox, C.line)
-  placeBox:SetFontObject("GameFontHighlightSmall")
-  placeBox:SetTextInsets(6, 6, 0, 0)
-  placeBox:SetAutoFocus(false)
-  local function addPlace()
-    local text = (placeBox:GetText() or ""):match("^%s*(.-)%s*$")
-    if text ~= "" then ns.App.ToggleValue(Tab.Selected(), "Place", text) end
-    placeBox:SetText("")
-    placeBox:ClearFocus()
-  end
-  placeBox:SetScript("OnEnterPressed", addPlace)
-  placeBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  row.add = Style.Button(row, "Add", 40, 20, addPlace)
-  row.add:SetPoint("LEFT", placeBox, "RIGHT", 4, 0)
-  row.current = Style.Button(row, "Add current zone", 110, 20, function()
-    local here = ns.Game.CurrentPlace()
-    if here then ns.App.ToggleValue(Tab.Selected(), "Place", here) end
+  row.zones = Style.Button(row, "Zones...", 120, 22, function()
+    picker.OpenZonePicker(setups()[Tab.Selected()])
   end)
-  row.current:SetPoint("LEFT", row.add, "RIGHT", 4, 0)
-  tooltip(row.add, "Add a place", "A zone, subzone or instance name, as the game shows it (any case).")
+  row.zones:SetPoint("TOPLEFT", VALUES_X, -60)
+  picker.BuildZonePicker(page)
 end
 
 local function showConditions()
@@ -959,7 +985,7 @@ local function showConditions()
     local row, cond = blockRows[block], s.conditions[block]
     local state = stateOf(cond)
     Style.PaintSegments(row, state)
-    if row.setup ~= s then row.setup, row.offset = s, 0 end
+    if row.setup ~= s.name then row.setup, row.offset = s.name, 0 end
     row.enabled = cond ~= nil
     local items = {}
     local values = cond and cond.values or {}
@@ -988,7 +1014,7 @@ local function showConditions()
         for _, v in ipairs(values) do
           items[#items + 1] = { text = v .. "  x", ticked = true, onClick = function() ns.App.ToggleValue(i, block, v) end }
         end
-        if #values == 0 then noteText = "Type a place below, or add the current zone." end
+        if #values == 0 then noteText = "Choose zones or add a custom place." end
       end
 
     elseif cond then
@@ -1003,10 +1029,8 @@ local function showConditions()
     row.note:SetWidth(valuesW)
     row.note:SetText(noteText or "")
     if block == "Place" then
-      local on = cond ~= nil
-      placeBox:SetShown(on)
-      row.add:SetShown(on)
-      row.current:SetShown(on)
+      row.zones:SetShown(cond ~= nil)
+      row.zones.label:SetText(#values > 0 and "Zones..." or "+ Choose zones...")
     end
   end
 end
@@ -1066,7 +1090,6 @@ local function layoutSetups()
   rulesPane:SetPoint("TOPLEFT", wide and (PAD + itemsW + 24) or PAD, -top)
   rulesPane:SetSize(rulesW, ch)
   valuesW = rulesW - VALUES_X - 4
-  placeBox:SetWidth(valuesW - 154)
   defaultNote:SetWidth(rulesW - 8)
 
   -- The Snacks and, beside them, the picker.
@@ -1121,6 +1144,7 @@ function Tab.Refresh()
   barState:SetText("On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
     .. (ns.App.Pinned() and " (pinned)" or " (automatic)"))
   if view == "bar" then
+    picker.CloseZonePicker()
     local settings = ns.App.Settings()
     for _, refresh in ipairs(controls) do refresh(settings) end
     return
@@ -1130,6 +1154,7 @@ function Tab.Refresh()
   showList()
   showBags()
   showConditions()
+  picker.RefreshZonePicker()
 end
 
 -- Builds the Module Tab into `p` (OmnyForever.RegisterModule's `tab`; once).
@@ -1170,6 +1195,7 @@ function Tab.Build(p)
   page:SetScript("OnReceiveDrag", drop)
   page:SetScript("OnMouseUp", drop)
   page:SetScript("OnShow", Tab.Refresh)
+  page:SetScript("OnHide", picker.CloseZonePicker)
   -- The times in the list run while it is shown.
   local waited = 0
   page:SetScript("OnUpdate", function(_, elapsed)

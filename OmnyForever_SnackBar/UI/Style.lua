@@ -5,6 +5,9 @@ local _, ns = ...
 
 ns.Style = OmnyForever.NewStyle({
   accent = { 0.180, 0.769, 0.714 },
+  accentSoft = { 0.39, 0.86, 0.80 },
+  input = { 0.063, 0.075, 0.094 },
+  popupLine = { 0.227, 0.255, 0.298 },
   ignored = { 0.294, 0.322, 0.361 },
   negated = { 0.706, 0.278, 0.165 },
   onAccent = { 0.035, 0.106, 0.102 },

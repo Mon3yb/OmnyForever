@@ -730,19 +730,37 @@ check(setupOf(1).conditions.EquipmentSet == nil and same(barItems(), snacks(1)),
 
 -- Place.
 click(buttons("Is")[5])
-local placeBox
-for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and not w.itemBox then placeBox = w end end
-placeBox:SetText("molten core")
-placeBox.scripts.OnEnterPressed(placeBox)
-check(setupOf(1).conditions.Place.values[1] == "molten core" and same(barItems(), snacks(1)),
-  "a typed place matches the zone in any case")
-click(buttons("molten core  x")[1])
-check(#setupOf(1).conditions.Place.values == 0 and same(barItems(), snacks()),
-  "a Place Condition without values never holds")
-click(buttons("Add current zone")[1])
-check(setupOf(1).conditions.Place.values[1] == "Molten Core" and same(barItems(), snacks(1)), "Add current zone adds it")
+do
+  local picker = SnackBarZonePicker
+  check(picker:IsVisible(), "enabling Place opens the shared zone picker")
+  picker.search:SetText("Geschmolzener Kern")
+  picker.search.scripts.OnTextChanged(picker.search)
+  local raid = picker.rows[2]
+  check(raid.label.text == "Molten Core", "German search finds the English raid")
+  click(raid)
+  check(raid.mark:IsShown() and same(barItems(), snacks(1)), "ticking a raid updates the Setup")
+  click(picker.addCurrent)
+  check(#setupOf(1).conditions.Place.values == 1, "current zone does not duplicate a selection")
+  click(raid)
+  check(#setupOf(1).conditions.Place.values == 0 and same(barItems(), snacks()), "unticking removes the raid")
+  picker.manual:SetText("Booty Bay")
+  picker.manual.scripts.OnEnterPressed(picker.manual)
+  check(setupOf(1).conditions.Place.values[1] == "Booty Bay", "custom places stay editable")
+  click(picker.close)
+  click(buttons("Booty Bay  x")[1])
+  click(buttons("+ Choose zones...")[1])
+  click(picker.addCurrent)
+  check(setupOf(1).conditions.Place.values[1] == "Molten Core" and same(barItems(), snacks(1)), "Add current zone adds it")
+  wait(1)
+  click(setupRow("Default"))
+  check(not picker:IsShown(), "switching Setups closes the zone picker")
+  wait(1)
+  click(setupRow("Raid night"))
+  click(buttons("Zones...")[1])
+  check(picker:IsShown(), "Zones reopens an existing Place selection")
+end
 click(buttons("Snacks")[1])
-check(#buttons("Is") == 0 and #buttons("x") > 0, "Snacks shows the Setup's Snacks again")
+check(not SnackBarZonePicker:IsShown() and #buttons("Is") == 0 and #buttons("x") > 0, "Snacks shows the Setup's Snacks again")
 
 -- Combat: the Setup changes after it.
 inCombat = true

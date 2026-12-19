@@ -50,53 +50,14 @@ Conditions.GATHERING_HOLD = 10
 -- instanceType of GetInstanceInfo() -> Instance Type value.
 local INSTANCE_TYPE = { party = "Dungeon", raid = "Raid", pvp = "Battleground" }
 
-local function inInstance(world)
-  return world.instanceType ~= nil and world.instanceType ~= "none"
-end
-
--- Case-insensitive comparison key; also folds the German umlauts, which
--- string.lower leaves alone.
-local UPPER_UMLAUT = { ["Ä"] = "ä", ["Ö"] = "ö", ["Ü"] = "ü" }
-function Conditions.Fold(text)
-  return (text:lower():gsub("\195[\132\150\156]", UPPER_UMLAUT))
-end
-local fold = Conditions.Fold
-
-local function sameName(a, b)
-  return a ~= nil and b ~= nil and fold(a) == fold(b)
-end
-
-local function anyName(names, text)
-  for _, name in ipairs(names or {}) do
-    if sameName(name, text) then return true end
-  end
-  return false
+local places = ns.Places or OmnyForever.Places
+local inInstance, placeMatches = places.InInstance, places.Matches
+for _, name in ipairs({ "Fold", "SameValue", "EntryFromText", "EntryFromWorld" }) do
+  Conditions[name] = places[name]
 end
 
 local function contains(list, value)
   for _, v in ipairs(list) do if v == value then return true end end
-  return false
-end
-
-local function placeMatches(entry, world)
-  local inside = inInstance(world)
-  local kind = entry.kind
-  if kind == "current" then
-    kind = entry.instanceID and "instance" or "zone"
-    entry = { mapID = entry.mapID, instanceID = entry.instanceID, names = { entry.name } }
-  end
-  if kind == "zone" then
-    return not inside and ((entry.mapID ~= nil and entry.mapID == world.mapID) or anyName(entry.names, world.zoneText))
-  elseif kind == "instance" then
-    return inside
-      and ((entry.instanceID ~= nil and entry.instanceID == world.instanceID) or anyName(entry.names, world.zoneText))
-  elseif kind == "id" then
-    if inside then return entry.id == world.instanceID end
-    return entry.id == world.mapID
-  elseif kind == "name" then
-    if inside then return sameName(entry.text, world.zoneText) end
-    return sameName(entry.text, world.zoneText) or sameName(entry.text, world.subZoneText)
-  end
   return false
 end
 
@@ -127,55 +88,6 @@ local function holds(block, condition, world, now)
   local result = HOLDS[block](values, world, now)
   if condition.negated then return not result end
   return result
-end
-
--- Two values of a Condition are the same: equal Instance Type / Gathering
--- values; Place entries of the same kind and ID (typed names: any case),
--- whatever names they carry.
-function Conditions.SameValue(a, b)
-  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-  if a.kind ~= b.kind then return false end
-  if a.kind == "name" then return sameName(a.text, b.text) end
-  return a.mapID == b.mapID and a.instanceID == b.instanceID and a.id == b.id
-end
-
-function Conditions.EntryFromText(text, places)
-  text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  if text == "" then return nil end
-  local number = text:match("^%d+$") and tonumber(text)
-  for _, place in ipairs(places or {}) do
-    if number then
-      if place.mapID == number or place.instanceID == number then return place end
-    elseif anyName(place.names, text) then
-      return place
-    end
-  end
-  if number then return { kind = "id", id = number } end
-  return { kind = "name", text = text }
-end
-
--- A zone / instance entry whose ID is the one the game reports (Place rule:
--- zones outside, instances inside).
-local function sameID(place, world)
-  if inInstance(world) then
-    return place.kind == "instance" and place.instanceID ~= nil and place.instanceID == world.instanceID
-  end
-  return place.kind == "zone" and place.mapID ~= nil and place.mapID == world.mapID
-end
-
-function Conditions.EntryFromWorld(world, places)
-  -- IDs first: an entry matching only by name must not win over a later one
-  -- whose ID matches.
-  for _, place in ipairs(places or {}) do
-    if sameID(place, world) then return place end
-  end
-  for _, place in ipairs(places or {}) do
-    if placeMatches(place, world) then return place end
-  end
-  return {
-    kind = "current", mapID = world.mapID, name = world.zoneText,
-    instanceID = inInstance(world) and world.instanceID or nil,
-  }
 end
 
 function Conditions.Active(conditions, world, now)
