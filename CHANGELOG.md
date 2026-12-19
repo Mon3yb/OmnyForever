@@ -1,11 +1,12 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta10
 
-- **InstaYoink** � Add items by name, ID or link to Always yoink or Never yoink. Never yoink takes priority, even for quest items. The Feed shows looted currency including Reals. Preview only shows samples on request.
-- **SnackBar** � Select a Setup to edit its Snacks and Conditions. ON BAR and PINNED identify the active Setup. Bar appearance holds the settings shared by all Setups.
-- **Hub** — Drag the lower-right corner to resize the window. Module lists and columns use the extra room. Right-click the corner to restore the default size.
-- **NeedyGreedy** — Search History by name, ID, link or dragged item. Enable Players to include names of group members. Preview toggles sample rolls on request and keeps real rolls visible.
+- **Layout editor** — Open Edit layout or type `/omny unlock` to move module elements together. Snap to guides, fine-tune with the arrow keys and save or cancel. Combat pauses editing.
+- **InstaYoink** — Add items by name, ID or link to Always yoink or Never yoink. Never yoink takes priority, even for quest items. The Feed shows looted currency including Reals. Preview only shows samples on request.
+- **SnackBar** — Select a Setup to edit its Snacks and Conditions. ON BAR and PINNED identify the active Setup. Bar appearance holds the settings shared by all Setups. Place uses the same searchable zone picker as BetaCarrot.
+- **Hub** — Find modules in the grouped sidebar. Drag the lower-right corner to resize the window. Module lists and columns use the extra room. Right-click the corner to restore the default size.
+- **NeedyGreedy** — Drag the scrollbars in History and Stats. Resizing reuses the current results. Search History by name, ID, link or dragged item. Enable Players to include names of group members. Preview toggles sample rolls on request and keeps real rolls visible.
 - **LootBoss** — The Shaper's Terrace now includes Cinder, Snowtalon, Bolt and Vitrix as Real rewards. Existing boss books receive the correction once. Later manual changes are kept.
 
 ## v0.9.0-beta9
