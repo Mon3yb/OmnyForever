@@ -9,6 +9,7 @@ ns.View = View
 -- One Snack on the Bar. item = { itemID, name, icon } (name and icon nil
 -- while the client has not loaded the item), count = in the bags, timer =
 -- the Tracker's Timer or nil, settings = the store's Settings.
+-- (for a weapon Snack with charges, count = the uses left: cell.charges).
 -- Returns { itemID, name, icon, count, countText, stock ("empty", "low",
 -- "ok"), active, permanent, timeText, fraction (time left of the full time,
 -- 0..1), expiring, estimated, eating }. eatLeft = seconds still to eat for
@@ -28,6 +29,7 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap, we
     itemID = item.itemID, name = item.name, icon = item.icon,
     count = count, countText = Format.Count(count),
     stock = count == 0 and "empty" or ((settings.lowCount > 0 and count <= settings.lowCount) and "low" or "ok"),
+    charges = weapon and weapon.info and weapon.info.charges or nil, -- count = uses, not items
     active = timer ~= nil, permanent = false, timeText = "", fraction = 0, expiring = false, estimated = false,
   }
   if eatLeft then
@@ -79,6 +81,10 @@ end
 -- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
 function View.Line(cell, timer)
   local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
+  if cell.charges then
+    stock = (cell.count == 0 and "no charges" or (cell.count .. (cell.count == 1 and " charge" or " charges")))
+      .. " in bags (" .. cell.charges .. " per item)"
+  end
   local buff = cell.weapon and cell.covered and "another enchant is on the weapon"
     or cell.covered and (cell.coveredByClass and "a class Buff replaces it"
     or (cell.coveredLabel and ("another food's Well Fed (" .. cell.coveredLabel .. ") is on you"))
