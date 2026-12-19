@@ -177,7 +177,8 @@ local function draw(b, cell, stacked, vertical)
   if b.countFont then
     b.count:SetFont(b.countFont, alarm and b.countSize + 2 or b.countSize, alarm and "THICKOUTLINE" or "OUTLINE")
   end
-  setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or C.text))
+  -- Charges (wizard and mana oils): the uses left, in the accent colour.
+  setColor(b.count, cell.stock == "empty" and C.empty or (cell.stock == "low" and C.warn or (cell.charges and C.accent or C.text)))
   local color = cell.expiring and C.warn or C.accent
   b.miss:SetShown(cell.missing)
   if stacked then
