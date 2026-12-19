@@ -316,8 +316,9 @@ end
 -- click that goes on a weapon with an enchant while "Ask before replacing" is
 -- off. Armed in PreClick, before the item is used, as the game asks its own
 -- "Do you want to replace ...?" during the use. That question is said yes to
--- only when it names this Snack's enchant, within REPLACE_WINDOW seconds;
--- it is used up by the first question (or dropped when the window ends).
+-- only within REPLACE_WINDOW seconds, and only once: the first question uses
+-- it up (or it is dropped when the window ends). The enchant names in the
+-- question are the client's own language, so they are not compared.
 local REPLACE_WINDOW = 2
 function App.ReplaceConfirmed(itemID, slot)
   App.replaceConfirmed = { at = Game.Now(), itemID = itemID, slot = slot }
@@ -328,9 +329,7 @@ local function onReplaceEnchant(existing, replacement)
   local c = App.replaceConfirmed
   App.replaceConfirmed = nil -- one question uses it up, whichever it is
   local now = Game.Now()
-  local info = c and ns.Weapons.Info(c.itemID)
   local ours = c ~= nil and now >= c.at and now - c.at <= REPLACE_WINDOW
-    and (info == nil or replacement == nil or replacement == info.name)
   replaceLog[#replaceLog + 1] = string.format("%.1f game asked: replace '%s' with '%s' -> %s", Game.Now(),
     tostring(existing), tostring(replacement), ours and "said yes (popup)" or "left to you")
   if not ours then return end

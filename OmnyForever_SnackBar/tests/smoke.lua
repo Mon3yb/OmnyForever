@@ -1042,8 +1042,9 @@ do
       local slot = b.attributes["target-slot"]
       assert(slot, "a weapon Snack's button names its weapon")
       bags[id] = bags[id] - 1
-      -- The game asks during the use when the weapon has an enchant.
-      if enchants[slot] and enchants[slot].expires > clock then fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8") end
+      -- The game asks during the use when the weapon has an enchant, in the
+      -- client's language (a German client here).
+      if enchants[slot] and enchants[slot].expires > clock then fireEvent("REPLACE_ENCHANT", "Geschärft +8", "Geschärft +8") end
       enchants[slot] = { id = 1643, expires = clock + 1800 }
       fireEvent("UNIT_INVENTORY_CHANGED", "player")
       fireEvent("BAG_UPDATE_DELAYED")
@@ -1094,7 +1095,7 @@ do
   secureClick(replace2)
   check(bags[STONE] == before - 1 and enchants[17].expires == clock + 1800 and not popup:IsShown(),
     "Replace on the off hand: the stone goes on it, the popup closes")
-  check(accepted == 1, "the game's own question during the use is said yes to (used on the release)")
+  check(accepted == 1, "the game's own question during the use is said yes to (used on the release), in any client language")
   wait(1)
   check(dialogHidden == 1, "and its dialog closed once the weapon shows the new enchant")
   fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
