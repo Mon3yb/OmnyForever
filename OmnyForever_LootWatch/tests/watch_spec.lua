@@ -26,20 +26,11 @@ H.test("no loot method read: nothing, and the next read still counts as joining"
   H.eq(w:Update(true, GROUP).kind, "joined")
 end)
 
-H.test("a change away from Group Loot comes with the Alarm, back to it without", function()
+H.test("a change gives the old and the new rules", function()
   local w = Watch.New()
   w:Update(true, GROUP)
   local what = w:Update(true, NBG)
-  H.eq({ what.kind, what.alarm }, { "changed", true })
-  what = w:Update(true, GROUP)
-  H.eq({ what.kind, what.alarm }, { "changed", false })
-end)
-
-H.test("a threshold change on Group Loot comes without the Alarm", function()
-  local w = Watch.New()
-  w:Update(true, GROUP)
-  local what = w:Update(true, { method = "group", threshold = 3 })
-  H.eq({ what.kind, what.alarm }, { "changed", false })
+  H.eq({ what.kind, what.old.method, what.new.method }, { "changed", "group", "needbeforegreed" })
 end)
 
 H.test("leaving forgets the group: the next group is joined anew", function()
@@ -54,7 +45,7 @@ H.test("master loot waits for the master looter's name, then shows it", function
   w:Update(true, GROUP)
   H.eq(w:Update(true, { method = "masterlooter", threshold = 2 }).kind, "wait")
   local what = w:Update(true, { method = "masterlooter", master = "Bonk", threshold = 2 })
-  H.eq({ what.kind, what.alarm }, { "changed", true })
+  H.eq({ what.kind, what.new.master }, { "changed", "Bonk" })
 end)
 
 H.test("a master looter that stays unknown is shown as ? after the tries", function()

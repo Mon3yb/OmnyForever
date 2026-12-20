@@ -65,11 +65,19 @@ local function check()
   if what and what.kind == "wait" then
     Game.After(1, check)
   elseif what and what.kind == "joined" then
-    Popup.Show(false, "Group loot rules", what.text)
-    App.Print(Rules.Line(what.text))
+    local db = App.db
+    if db.joinPopup then Popup.Show(false, "Group loot rules", what.text, not db.sound) end
+    if db.chat then App.Print(Rules.Line(what.text)) end
   elseif what and what.kind == "changed" then
-    Popup.Show(what.alarm, what.alarm and "Loot rules changed!" or "Loot rules changed", what.text)
-    App.Print((what.alarm and "|cffff5555Loot rules changed:|r " or "Loot rules changed: ") .. Rules.Line(what.text))
+    local db = App.db
+    local reaction = Rules.Reaction(what.old, what.new, db.react)
+    local alarm = reaction == "alarm"
+    if reaction ~= "off" then
+      Popup.Show(alarm, alarm and "Loot rules changed!" or "Loot rules changed", what.text, not db.sound)
+      if db.chat then
+        App.Print((alarm and "|cffff5555Loot rules changed:|r " or "Loot rules changed: ") .. Rules.Line(what.text))
+      end
+    end
   end
   ns.Tab.Refresh()
 end
@@ -95,14 +103,30 @@ function App.SetEnabled(on)
   ns.Tab.Refresh()
 end
 
--- The previews (/lw test, /lw testwarn, the tab's buttons).
+-- One of the switches in the tab: "joinPopup", "sound" or "chat".
+function App.SetOption(key, on)
+  if not App.db then return end
+  App.db[key] = on and true or false
+  ns.Tab.Refresh()
+end
+
+-- A Reaction in the tab: `part` is a method key, "looter", "thresholdUp" or
+-- "thresholdDown"; `reaction` one of Rules.REACTIONS.
+function App.SetReaction(part, reaction)
+  if not App.db then return end
+  if App.db.react.method[part] ~= nil then App.db.react.method[part] = reaction
+  else App.db.react[part] = reaction end
+  ns.Tab.Refresh()
+end
+
+-- The previews (/lw test, /lw testwarn, the tab's buttons), with the Sound setting.
 function App.PreviewJoin()
-  Popup.Show(false, "Group loot rules", Rules.Text({ method = "group", threshold = 2 }))
+  Popup.Show(false, "Group loot rules", Rules.Text({ method = "group", threshold = 2 }), App.db and not App.db.sound)
 end
 
 function App.PreviewChange()
   Popup.Show(true, "Loot rules changed!", Rules.ChangeText({ method = "group", threshold = 2 },
-    { method = "masterlooter", master = Game.PlayerName(), threshold = 2 }))
+    { method = "masterlooter", master = Game.PlayerName(), threshold = 2 }), App.db and not App.db.sound)
 end
 
 local frame = CreateFrame("Frame")
@@ -126,6 +150,15 @@ end)
 
 local function debugLines(print)
   print("  enabled = " .. tostring(App.db and App.db.enabled) .. ", stand-alone LootWatch loaded = " .. tostring(quiet))
+  if App.db then
+    local r = App.db.react
+    local methods = {}
+    for _, key in ipairs(Rules.METHODS) do methods[#methods + 1] = key .. "=" .. r.method[key] end
+    print("  joinPopup = " .. tostring(App.db.joinPopup) .. ", sound = " .. tostring(App.db.sound)
+      .. ", chat = " .. tostring(App.db.chat))
+    print("  react: " .. table.concat(methods, ", ") .. ", looter=" .. r.looter
+      .. ", thresholdUp=" .. r.thresholdUp .. ", thresholdDown=" .. r.thresholdDown)
+  end
   print("  C_PartyInfo.GetLootMethod = " .. tostring(_G.C_PartyInfo ~= nil and _G.C_PartyInfo.GetLootMethod ~= nil)
     .. ", GetLootMethod = " .. tostring(_G.GetLootMethod ~= nil)
     .. ", GetLootThreshold = " .. tostring(_G.GetLootThreshold ~= nil)

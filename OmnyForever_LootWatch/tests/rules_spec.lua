@@ -73,3 +73,43 @@ end)
 H.test("one chat line", function()
   H.eq(Rules.Line("a\nb\nc"), "a, b, c")
 end)
+
+local REACT = ns.Settings.Open(nil).react
+
+H.test("Reaction: the defaults are as before 0.2.3 for the method", function()
+  local G, NBG = { method = "group", threshold = 2 }, { method = "needbeforegreed", threshold = 2 }
+  H.eq(Rules.Reaction(G, NBG, REACT), "alarm")
+  H.eq(Rules.Reaction(NBG, G, REACT), "popup")
+  H.eq(Rules.Reaction(G, { method = "master", master = "Bonk", threshold = 2 }, REACT), "alarm")
+end)
+
+H.test("Reaction: each method follows its row, old spellings too", function()
+  local react = ns.Settings.Open({ react = { method = { personal = "off", masterlooter = "popup" } } }).react
+  local G = { method = "group", threshold = 2 }
+  H.eq(Rules.Reaction(G, { method = "personalloot", threshold = 2 }, react), "off")
+  H.eq(Rules.Reaction(G, { method = "master", master = "X", threshold = 2 }, react), "popup")
+  H.eq(Rules.Reaction(G, { method = "method9", threshold = 2 }, react), "alarm")
+end)
+
+H.test("Reaction: a new master looter alone follows looter", function()
+  local react = ns.Settings.Open({ react = { looter = "off" } }).react
+  H.eq(Rules.Reaction({ method = "masterlooter", master = "A" }, { method = "masterlooter", master = "B" }, react), "off")
+  react.looter = "popup"
+  H.eq(Rules.Reaction({ method = "masterlooter", master = "A" }, { method = "masterlooter", master = "B" }, react), "popup")
+end)
+
+H.test("Reaction: the threshold rising or falling", function()
+  local G2, G3 = { method = "group", threshold = 2 }, { method = "group", threshold = 3 }
+  H.eq(Rules.Reaction(G2, G3, REACT), "alarm")
+  H.eq(Rules.Reaction(G3, G2, REACT), "popup")
+  H.eq(Rules.Reaction({ method = "group" }, G2, REACT), "alarm")
+  local react = ns.Settings.Open({ react = { thresholdUp = "off", thresholdDown = "off" } }).react
+  H.eq(Rules.Reaction(G2, G3, react), "off")
+end)
+
+H.test("Reaction: the loudest part wins", function()
+  local react = ns.Settings.Open({ react = { method = { needbeforegreed = "popup" }, thresholdUp = "alarm" } }).react
+  H.eq(Rules.Reaction({ method = "group", threshold = 2 }, { method = "needbeforegreed", threshold = 3 }, react), "alarm")
+  react.thresholdUp = "off"
+  H.eq(Rules.Reaction({ method = "group", threshold = 2 }, { method = "needbeforegreed", threshold = 3 }, react), "popup")
+end)
