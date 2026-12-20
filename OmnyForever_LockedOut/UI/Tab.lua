@@ -189,6 +189,7 @@ function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   local view = ns.App.View()
   status:SetText(ns.App.StatusText())
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
   local count = view and #view.entries or 0
   for i, slot in ipairs(usage) do
     local color = i > count and C.track or (count >= LIMIT and C.accent or OmnyForever.Style.COLOR.accent)

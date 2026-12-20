@@ -774,14 +774,21 @@ function Tab.View() return view end
 -- Whether the Feed look sub-tab is on screen.
 function Tab.LookShown() return views.look ~= nil and views.look:IsVisible() end
 
+-- What InstaYoink does right now (the header line and the Hub's status) and
+-- whether it yoinks.
+function Tab.State()
+  local settings = ns.App.Settings()
+  return ns.Text.State(settings == nil or settings:FastLoot(), ns.Game.AutoLootDefault(), modifierName(),
+    settings and settings:OwnLoot())
+end
+
 -- Shows the header, the chosen sub-tab and the settings as they are now,
 -- while the tab is shown.
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   local settings = ns.App.Settings()
-  local modifier = modifierName()
-  local state, yoinking = ns.Text.State(settings == nil or settings:FastLoot(), ns.Game.AutoLootDefault(), modifier,
-    settings and settings:OwnLoot())
+  local state, yoinking = Tab.State()
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
   stateText:SetText(state)
   local dot = yoinking and C.accent or C.faint
   stateDot:SetVertexColor(dot[1], dot[2], dot[3], 1)

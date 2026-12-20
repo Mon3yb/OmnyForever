@@ -825,7 +825,14 @@ click(buttons("Up")[1])
 check(setupOf(1).name == "Setup 3", "Up raises it again")
 click(buttons("Down")[1])
 click(buttons("Delete")[1])
-check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and visibleStart("Delete the Setup \"Setup 3\"?"),
+  "Delete asks first, naming the Setup")
+click(buttons("Cancel")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and not visibleStart("Delete the Setup"), "Cancel keeps it")
+click(buttons("Delete")[1])
+click(buttons("Delete")[#buttons("Delete")])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and not visibleStart("Delete the Setup"),
+  "Delete in the question removes the Setup")
 click(setupRow("Default"))
 click(buttons("Conditions")[1])
 check(#buttons("Delete") == 0 and #buttons("Is") == 0 and visibleStart("The Default Setup has no Conditions"),
@@ -1287,6 +1294,7 @@ do
   page.OmnyResize(600, 300)
   check(icons() == small and row.sizeW == rowW and #buttons("Is") == 0, "a page below 838 x 489 is laid out as 838 x 489")
   click(buttons("Delete")[1])
+  click(buttons("Delete")[#buttons("Delete")])
   click(buttons("In your bags")[1])
 end
 

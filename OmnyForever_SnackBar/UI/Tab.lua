@@ -59,7 +59,51 @@ end
 
 local function setups() return ns.App.Setups() end
 
-local function select(i)
+local select -- defined below
+
+-- The question before a Setup is deleted (as BetaCarrot asks before a
+-- Situation goes): a dark layer over the page with Delete and Cancel.
+local confirm
+function Tab.AskDelete(i)
+  local s = i and ns.App.Setups and ns.App.Setups()[i]
+  if not s then return end
+  if not confirm then
+    confirm = CreateFrame("Button", "SnackBarDeleteConfirm", page)
+    confirm:SetAllPoints()
+    confirm:SetFrameStrata("DIALOG")
+    confirm:EnableMouse(true)
+    Style.Fill(confirm, { 0, 0, 0, 0.55 })
+    local box = CreateFrame("Frame", nil, confirm)
+    box:SetSize(380, 118)
+    box:SetPoint("CENTER")
+    box:EnableMouse(true)
+    Style.Fill(box, C.panel)
+    Style.Border(box, C.popupLine, "OVERLAY")
+    confirm.question = Style.Text(box, "GameFontHighlight")
+    confirm.question:SetPoint("TOPLEFT", 18, -18)
+    confirm.question:SetPoint("TOPRIGHT", -18, -18)
+    confirm.question:SetJustifyH("LEFT")
+    confirm.question:SetWordWrap(false)
+    local detail = Style.Text(box, "GameFontDisableSmall", C.dim)
+    detail:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
+    detail:SetWidth(344)
+    detail:SetJustifyH("LEFT")
+    detail:SetText("Its Snacks and Conditions are gone with it.")
+    local cancel = Style.Button(box, "Cancel", 72, 22, function() confirm:Hide() end)
+    cancel:SetPoint("BOTTOMRIGHT", -18, 14)
+    confirm.delete = Style.Button(box, "Delete", 72, 22, function()
+      confirm:Hide()
+      if ns.App.DeleteSetup(confirm.index) then select(nil) end
+    end)
+    confirm.delete:SetPoint("RIGHT", cancel, "LEFT", -6, 0)
+    confirm.delete.label:SetTextColor(C.empty[1], C.empty[2], C.empty[3])
+  end
+  confirm.index = i
+  confirm.question:SetText("Delete the Setup \"" .. s.name .. "\"?")
+  confirm:Show()
+end
+
+function select(i)
   selected = i
   Tab.Refresh()
 end
@@ -538,9 +582,8 @@ local function createDetail()
     if ns.App.Pinned() == s.name then ns.App.Pin(nil) else ns.App.Pin(s.name) end
   end, "Pin / Unpin", "A pinned Setup shows whatever its Conditions say, until unpinned (/snack use auto).")
   button("rename", "Rename", 58, startRename, "Rename this Setup", "Or double-click it in the list.")
-  button("delete", "Delete", 54, function()
-    if ns.App.DeleteSetup(Tab.Selected()) then select(nil) end
-  end, "Delete this Setup", "The Default Setup cannot be deleted.")
+  button("delete", "Delete", 54, function() Tab.AskDelete(Tab.Selected()) end,
+    "Delete this Setup", "Asks first. The Default Setup cannot be deleted.")
   headButtons.delete.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
 
   setupState = Style.Text(detail, "GameFontHighlightSmall", C.dim)
@@ -1134,13 +1177,19 @@ end
 
 -- Shows the sub-tab chosen as things are now, while the tab is shown (the
 -- page's OnShow catches up on changes made meanwhile).
+-- "On the Bar: <Setup> (pinned | automatic)" (the page's corner and the Hub's status).
+function Tab.BarState()
+  local s = setups()[ns.App.active]
+  return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
+    .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
+end
+
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   for key, frame in pairs(views) do frame:SetShown(key == view) end
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
-  local s = setups()[ns.App.active]
-  barState:SetText("On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
-    .. (ns.App.Pinned() and " (pinned)" or " (automatic)"))
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
+  barState:SetText(Tab.BarState())
   if view == "bar" then
     picker.CloseZonePicker()
     local settings = ns.App.Settings()

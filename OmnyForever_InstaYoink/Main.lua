@@ -18,7 +18,10 @@ ns.App = App
 App.Print = OmnyForever.Printer("InstaYoink", "7c8cff")
 
 OmnyForever.RegisterModule({
-  status = "Auto-loot and notifications   /yoink",
+  status = function()
+    local state, yoinking = ns.Tab.State()
+    return state, yoinking and ns.Style.COLOR.accent or nil
+  end,
   action = { label = "Test feed", onClick = function() App.Test() end },
   key = "InstaYoink", name = "InstaYoink", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })

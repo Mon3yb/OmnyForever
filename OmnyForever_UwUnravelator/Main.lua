@@ -92,13 +92,16 @@ function App.PrintBreakdown(itemID, isRetry)
 end
 
 -- /uwu without an argument: shows or hides the Breakdown Panel (UI/Panel.lua,
--- loaded after this file).
+-- loaded after this file). Hidden only for this visit: it opens again with
+-- the auction house, so with the auction house closed there is nothing to toggle.
 function App.TogglePanel()
+  if AuctionHouseFrame and not AuctionHouseFrame:IsShown() then
+    App.Print("The Breakdown Panel opens with the auction house.")
+    return
+  end
   local shown = ns.Panel.Toggle()
   if shown == nil then
     App.Print("The Breakdown Panel lives at the auction house - open it first.")
-  elseif shown and not AuctionHouseFrame:IsShown() then
-    App.Print("Breakdown Panel shown - it opens with the auction house.")
   else
     App.Print("Breakdown Panel " .. (shown and "shown" or "hidden") .. ".")
   end
