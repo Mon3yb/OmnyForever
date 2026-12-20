@@ -16,8 +16,9 @@
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
 --   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
---   what is marked; Show, Lock, Background, Click to use, Hide empty, Hide used, Ask
---   before replacing.
+--   what is marked; Show, Background, Click to use, Hide empty, Hide used, Ask
+--   before replacing. The Bar is moved with the Hub's Move... > Bar (the
+--   Core's layout editor, which also resets it), not from this page.
 --
 -- The page is at least 838 x 489 and grows with the Hub: the Hub calls
 -- page.OmnyResize(w, h) (set in Tab.Build) and the tab lays itself out anew.
@@ -242,12 +243,6 @@ local function createBarView()
 
   f = card("behave", "BEHAVIOUR")
   switch(f, "Show the Bar", "shown")
-  local lockY = f.y
-  switch(f, "Lock position", "locked", "Unlock to move the Bar; locking saves its place.",
-    "Unlock to move the Bar (Edit layout opens with the Bar selected); Lock saves its place.",
-    ns.App.SetLocked, ns.App.Locked)
-  local reset = Style.Button(f, "Reset position", 100, 20, function() ns.Bar.ResetPosition() end)
-  reset:SetPoint("TOPRIGHT", -12, -lockY)
   switch(f, "Background", "background")
   switch(f, "Click to use", "clickToUse", "A click on an icon uses that Snack.")
   switch(f, "Hide empty", "hideEmpty", "Leaves out a Snack with none left and no Buff running.",

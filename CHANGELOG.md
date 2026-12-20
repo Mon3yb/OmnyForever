@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **SnackBar 0.1.13, InstaYoink 0.8.2** (fork): the Bar and the Feed are moved like every other frame, with the Hub's **Move...** (SnackBar: pick Bar) and **Move Feed...** (the layout editor; Reset selected puts them back). SnackBar's Lock position switch and both Reset position buttons are gone, as is InstaYoink's Unlock / Lock button on the Feed and Feed look sub-tabs. `/snack lock`, `/snack unlock` and `/snack reset` still work.
 - **Debug Window** (fork): every debug command (`/omny debug`, `/carrot debug`, `/uwu debug`, `/ng debug`, `/oa debug`, `/lootboss debug`, `/dust debug` and `/dust <item link>`, `/lo debug`, `/snack debug`, `/yoink debug`, `/gd debug`) now opens one window with its lines instead of printing them to chat. The text is selected when it opens: Ctrl+C (Cmd+C on a Mac) copies it whole, ready to paste into a report. It starts with a header line (Module, its version, the client build, the time), colours are dropped and links are written as "[Name] (item:...)". Refresh runs the command again, Escape or Close shuts it. Chat gets one line ("debug - 24 lines in the Debug Window"). If the window can't open, the lines go to chat as before. Core 0.4.1, Arcade 0.1.3, BetaCarrot 3.1.1, DustBuster 0.7.1, GoldDigger 0.14.2, InstaYoink 0.8.1, LockedOut 0.4.1, LootBoss 0.3.2, NeedyGreedy 0.3.2, SnackBar 0.1.12, UwUnravelator 0.2.2 (all fork). Needs a full client restart once (new Core files).
 
 ## v0.9.0-beta13

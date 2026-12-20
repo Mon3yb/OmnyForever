@@ -833,7 +833,7 @@ check(InstaYoinkDB.bop == "always" and button("Always").mark.shown and not butto
   and visibleText("BoP items always stay in the loot window."), "the BoP choice 'Always' is saved, marked and explained")
 click(button("In a group"))
 check(InstaYoinkDB.bop == "group" and button("In a group").mark.shown, "the BoP choice 'In a group' is saved")
-check(not switchOf("Feed") and not button("Unlock") and not button("Reset look"), "the Feed's settings are not on the Loot sub-tab")
+check(not switchOf("Feed") and not button("Test") and not button("Reset look"), "the Feed's settings are not on the Loot sub-tab")
 click(subtab("Feed"))
 check(chosen("Feed") and not chosen("Loot") and not visibleText("FAST LOOT") and visibleText("TOASTS")
   and visibleText("PRICES") and visibleText("PLACE"), "the Feed sub-tab: its cards instead of Loot's")
@@ -856,15 +856,9 @@ check(InstaYoinkDB.minQuality == 3 and button("Rare").mark.shown and not button(
   "the minimum quality 'Rare' is saved and marked")
 click(button("Poor"))
 check(InstaYoinkDB.minQuality == 0, "... back to Poor (everything)")
-withoutEditor()
-click(button("Unlock"))
-check(_G.InstaYoinkFeedMover:IsVisible() and button("Lock"), "Unlock shows the mover, the button now says Lock")
-click(button("Lock"))
-check(not _G.InstaYoinkFeedMover:IsVisible() and button("Unlock"), "Lock hides it")
-restoreEditor()
-InstaYoinkDB.position = { point = "CENTER", relPoint = "CENTER", x = 1, y = 2 }
-click(button("Reset position"))
-check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "Reset position")
+check(button("Test") and not button("Unlock") and not button("Lock") and not button("Reset position")
+  and shownText("Move Feed... at the top moves the Feed"),
+  "the Feed is moved with the Hub's Move Feed... (layout editor), not from the page")
 click(button("Vendor"))
 check(InstaYoinkDB.prices == "vendor" and button("Vendor").mark.shown and not button("Both").mark.shown,
   "the price choice 'Vendor' is saved and marked")
@@ -987,7 +981,7 @@ check(next(InstaYoinkDB.look) == nil and feedFrame.w == 290 and feedFrame.scale 
   and visibleText("290 px") and iconSwitch.on and priceSwitch.on and toastOf("Rabbit's Foot").h == 38
   and feedFrame.strata == "DIALOG" and visibleText("Dialog"),
   "Reset look: today's look again, applied; Preview shows the samples")
-check(button("Preview") and button("Unlock"), "Preview and Unlock are on the Feed look sub-tab")
+check(button("Preview") and not button("Unlock"), "Preview is on the Feed look sub-tab, no Unlock")
 click(subtab("Loot"))
 check(chosen("Loot") and not visibleText("SIZE AND TIME") and visibleText("FAST LOOT") and not button("Back"),
   "the Loot sub-tab leads away: no Back button")
@@ -1384,11 +1378,11 @@ check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "sav
 ns.App.SetLook("scale", 1)
 SlashCmdList.INSTAYOINK("look")
 stubEditor()
-click(button("Unlock"))
-check(editorCalls[#editorCalls] == "open InstaYoink.Feed" and not _G.InstaYoinkFeedMover:IsVisible() and button("Lock"),
-  "with the layout editor, Unlock opens it with the Feed selected (no own mover); the button says Lock")
-click(button("Lock"))
-check(editorCalls[#editorCalls] == "close true" and button("Unlock"), "Lock saves and closes the editor")
+ns.App.SetUnlocked(true)
+check(editorCalls[#editorCalls] == "open InstaYoink.Feed" and not _G.InstaYoinkFeedMover:IsVisible() and ns.App.Unlocked(),
+  "with the layout editor, unlocking opens it with the Feed selected (no own mover)")
+ns.App.SetUnlocked(false)
+check(editorCalls[#editorCalls] == "close true" and not ns.App.Unlocked(), "locking saves and closes the editor")
 restoreEditor()
 
 io.write("\nsmoke passed\n")

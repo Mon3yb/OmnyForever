@@ -69,7 +69,7 @@ _Avoid_: Guess, prediction
 Setting (off by default): a **Snack** whose **Buff** (or weapon enchant) is running is left off the **Bar** and comes back once it is running out (setting Running out, `warnSeconds`; at never: once it has ended). While eating it still shows (the Buff is not there yet). As the Bar's buttons are secure, a change in combat waits for its end.
 
 **Bar**:
-The frame on screen that shows the **Snacks**. Movable while unlocked; a click on a Snack uses it when "Click to use" is on.
+The frame on screen that shows the **Snacks**. Moved with the Hub's Move... > Bar (the layout editor) or `/snack unlock`; a click on a Snack uses it when "Click to use" is on.
 _Avoid_: Window, frame, tracker
 
 **Layout**:
