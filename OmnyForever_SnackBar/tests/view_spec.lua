@@ -41,6 +41,22 @@ H.test("Hide empty leaves out a Snack with none left and no Buff", function()
   H.eq(#View.Shown(cells, { hideEmpty = true }), 2)
 end)
 
+H.test("Hide used leaves out a Snack whose Buff runs until it runs out", function()
+  local used = { hideUsed = true }
+  local cells = { View.Cell(FLASK, 2, nil, SETTINGS), View.Cell(FLASK, 2, { remaining = 3600, duration = 7200 }, SETTINGS),
+    View.Cell(FLASK, 2, { remaining = 90, duration = 7200 }, SETTINGS), View.Cell(FLASK, 2, { permanent = true }, SETTINGS),
+    View.Cell(FLASK, 2, { remaining = 25, duration = 30 }, SETTINGS, 6.2) }
+  local shown = View.Shown(cells, used)
+  H.eq({ #shown, shown[1].active, shown[2].expiring, shown[3].eating }, { 3, false, true, true })
+  H.eq(#View.Shown(cells, SETTINGS), 5) -- switched off
+  -- With Running out at never a used Snack stays off until its Buff ends.
+  local never = { lowCount = 3, warnSeconds = 0 }
+  H.eq(#View.Shown({ View.Cell(FLASK, 2, { remaining = 5, duration = 7200 }, never) }, used), 0)
+  -- Both: an empty Snack without Buff and a used one are left out.
+  local both = { hideEmpty = true, hideUsed = true }
+  H.eq(#View.Shown({ View.Cell(FLASK, 0, nil, SETTINGS), cells[2], View.Cell(FLASK, 0, { remaining = 60, duration = 7200 }, SETTINGS) }, both), 1)
+end)
+
 H.test("the line for the tab and the tooltip", function()
   local c = View.Cell(FLASK, 12, nil, SETTINGS)
   H.eq(View.Line(c, { remaining = 7199, duration = 7200 }), "12 in bags, 1 h 59 min left")
