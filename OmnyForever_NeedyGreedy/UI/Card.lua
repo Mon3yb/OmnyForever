@@ -28,7 +28,7 @@ local LOOK = {
 -- The Winner's star (the raid target star).
 local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:0|t"
 local NEED_COLOR = { 0.4, 0.85, 0.45 }
-local PICK_COLOR = { Need = NEED_COLOR, Greed = C.accent, Pass = C.dim, Waiting = C.faint }
+local PICK_COLOR = { Need = NEED_COLOR, Greed = C.accent, Pass = C.dim, Waiting = C.faint, ["No Roll"] = C.faint }
 
 -- Texts ---------------------------------------------------------------------------------
 

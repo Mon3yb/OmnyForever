@@ -10,8 +10,16 @@ ns.Drop = Drop
 -- know (listed after Waiting), and a key part the game hides or leaves out.
 Drop.SECRET = "?"
 
--- The Picks in the order the Board lists them; "?" last.
-Drop.PICKS = { "Need", "Greed", "Pass", "Waiting", Drop.SECRET }
+-- The Picks in the order the Board lists them; "?" last. "No Roll": a player
+-- still Waiting when the Drop finished could not roll (the game tells no why:
+-- out of range, not eligible, ...). It reports both as the same NoRoll state.
+Drop.PICKS = { "Need", "Greed", "Pass", "Waiting", "No Roll", Drop.SECRET }
+
+-- The Pick a player still Waiting shows once the Drop is finished.
+function Drop.Settled(pick, finished)
+  if finished and pick == "Waiting" then return "No Roll" end
+  return pick
+end
 
 -- Enum.EncounterLootDropRollState names -> Pick. Transmog does not happen on
 -- Forever's vanilla content; should it ever show, it is a Greed.
@@ -54,7 +62,8 @@ end
 -- A game drop -> Drop:
 --   itemLink   the item's link ("?" when secret), itemID (nil when unknown)
 --   groups     { { pick, players = { { name, class?, roll?, isWinner } } } }: only
---              the Picks someone made, in Drop.PICKS order, highest Roll first
+--              the Picks someone made, in Drop.PICKS order, highest Roll first;
+--              Waiting becomes No Roll once the Drop is finished
 --   winner     { name, class? } or nil; allPassed; finished (Winner or All Passed)
 -- Secret names and Rolls read as "?", a secret class as nil.
 -- ctx: { states = Enum.EncounterLootDropRollState, isSecret(v) }.
@@ -65,10 +74,12 @@ function Drop.Read(gameDrop, ctx)
     winner = { name = shown(gameWinner.playerName, "string", ctx) or Drop.SECRET,
       class = plain(gameWinner.playerClass, "string", ctx) }
   end
+  local allPassed = winner == nil and plain(gameDrop.allPassed, "boolean", ctx) == true
+  local finished = winner ~= nil or allPassed
   local byPick = {}
   for _, info in ipairs(plain(gameDrop.rollInfos, "table", ctx) or {}) do
     if plain(info, "table", ctx) then
-      local pick = pickOf(info.state, ctx)
+      local pick = Drop.Settled(pickOf(info.state, ctx), finished)
       local name = shown(info.playerName, "string", ctx) or Drop.SECRET
       byPick[pick] = byPick[pick] or {}
       table.insert(byPick[pick], {
@@ -86,10 +97,9 @@ function Drop.Read(gameDrop, ctx)
     end
   end
   local itemLink = shown(gameDrop.itemHyperlink, "string", ctx) or Drop.SECRET
-  local allPassed = winner == nil and plain(gameDrop.allPassed, "boolean", ctx) == true
   return {
     itemLink = itemLink, itemID = Drop.ItemID(itemLink),
-    groups = groups, winner = winner, allPassed = allPassed, finished = winner ~= nil or allPassed,
+    groups = groups, winner = winner, allPassed = allPassed, finished = finished,
   }
 end
 

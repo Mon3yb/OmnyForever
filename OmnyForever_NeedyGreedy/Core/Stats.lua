@@ -54,7 +54,7 @@ function Stats.Players(drops)
           list[#list + 1] = s
         end
         s.class = sp.class or s.class
-        if s.picks[sp.pick] then -- Need, Greed or Pass: Waiting and hidden Picks do not count
+        if s.picks[sp.pick] then -- Need, Greed or Pass: Waiting, No Roll and hidden Picks do not count
           s.drops = s.drops + 1
           s.picks[sp.pick] = s.picks[sp.pick] + 1
         end

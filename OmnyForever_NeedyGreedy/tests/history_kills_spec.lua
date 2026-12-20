@@ -102,6 +102,14 @@ H.test("a stored Drop reads back as a Drop for the cards: players grouped by Pic
   })
 end)
 
+H.test("a player stored as Waiting (stored before No Roll existed) reads back as No Roll: a stored Drop is finished", function()
+  local d = stored("672:1:18563", { winner = { name = "Bonk", class = "WARRIOR" }, players = {
+    { name = "Bonk", class = "WARRIOR", pick = "Need", roll = 87, isWinner = true },
+    { name = "Cid", class = "ROGUE", pick = "Waiting" }, { name = "Dee", class = "PRIEST", pick = "No Roll" } } })
+  H.eq(History.AsDrop(d).groups[2], { pick = "No Roll", players = {
+    { name = "Cid", class = "ROGUE", isWinner = false }, { name = "Dee", class = "PRIEST", isWinner = false } } })
+end)
+
 H.test("what the game hid reads back as \"?\": the item, a name, a Pick (grouped last), the Winner's name", function()
   local d = stored("663:?:?", { allPassed = true, winner = nil, players = {
     { class = "ROGUE" }, { name = "Ann", class = "MAGE", pick = "Pass" } } })
