@@ -304,17 +304,28 @@ local TEMPORARY, IMBUE = 2, 3 -- Enum.ItemEnchantType
 local function enchantOf(slot)
   local okList, list = call({ "C_Item.GetWeaponEnchantInfo" }, WEAPON_SLOT_ENUM[slot])
   if okList and type(list) == "table" and not Game.IsSecret(list) then
-    local layers = {}
+    local layers, hidden = {}, false
     for _, e in pairs(list) do
-      if type(e) == "table" and plain(e.hasEnchant, "boolean") then
-        local kind = plain(e.enchantType, "number")
+      if Game.IsSecret(e) then
+        hidden = true -- an entry the client hides (in combat): its layer is unknown
+      elseif type(e) == "table" then
+        local has, kind = e.hasEnchant, plain(e.enchantType, "number")
         local id = plain(e.enchantID, "number")
         if kind == nil and id then kind = ns.Weapons.IMBUE_ENCHANTS[id] and IMBUE or TEMPORARY end
-        local ms = plain(e.timeLeft, "number")
-        local entry = { id = id, remaining = ms and ms / 1000 or nil }
-        if kind == IMBUE then layers.imbue = layers.imbue or entry
-        elseif kind == TEMPORARY or kind == nil then layers.temporary = layers.temporary or entry end
+        -- A hidden hasEnchant counts as an enchant of unknown time, like a
+        -- hidden C_PaperDollInfo answer (the time is estimated in Main).
+        if Game.IsSecret(has) and kind == nil then hidden = true
+        elseif Game.IsSecret(has) or plain(has, "boolean") then
+          local ms = plain(e.timeLeft, "number")
+          local entry = { id = id, remaining = ms and ms / 1000 or nil }
+          if kind == IMBUE then layers.imbue = layers.imbue or entry
+          elseif kind == TEMPORARY or kind == nil then layers.temporary = layers.temporary or entry end
+        end
       end
+    end
+    if hidden then
+      layers.imbue = layers.imbue or { remaining = nil }
+      layers.temporary = layers.temporary or { remaining = nil }
     end
     return layers.imbue or layers.temporary or false, layers
   end

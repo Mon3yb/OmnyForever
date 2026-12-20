@@ -27,6 +27,14 @@ H.test("auto-loot not readable", function()
   H.eq(Text.AutoLoot(nil, "Shift"), "Auto-loot setting not readable: InstaYoink follows Shift as if auto-loot were off.")
 end)
 
+H.test("own auto-loot: InstaYoink loots, the game's auto-loot on again is a warning", function()
+  H.eq(Text.AutoLoot(false, "Shift", true), "Own auto-loot: the game's auto-loot is off, InstaYoink loots every "
+    .. "window by its rules. Holding Shift lets the game loot everything instead.")
+  H.eq(Text.AutoLoot(true, "Shift", true):match("^The game's auto%-loot is on again") ~= nil, true)
+  H.eq({ Text.State(true, false, "Shift", true) }, { "Yoinking every loot window (own auto-loot)", true })
+  H.eq({ Text.State(false, false, "Shift", true) }, { "Fast Loot is off", false })
+end)
+
 H.test("the state in the tab's header: what InstaYoink does right now", function()
   H.eq({ Text.State(true, true, "Shift") }, { "Yoinking every loot window", true })
   H.eq({ Text.State(true, false, "Shift") }, { "Yoinking while Shift is held", true })

@@ -1,5 +1,6 @@
 -- InstaYoink: its settings in InstaYoinkDB, per account (pure). Fast Loot
--- (Yoink at all), the BoP setting and the Feed's (on, minimum quality, money,
+-- (Yoink at all), Own auto-loot (the game's auto-loot off, InstaYoink loots
+-- every window itself), the BoP setting and the Feed's (on, minimum quality, money,
 -- the prices on a Toast, the Verdict chip, its place on screen) and the
 -- Always Yoink list (BoP items looted anyway), the Never Yoink list (items
 -- never auto-looted; it wins over Always Yoink) and the Feed look (scale,
@@ -15,7 +16,7 @@ Settings.VERSION = 1
 Settings.BOP_MODES = { "off", "group", "always" }
 -- The price setting: which prices a Toast shows (Format.Prices).
 Settings.PRICE_MODES = { "vendor", "ah", "both" }
-local DEFAULTS = { fastLoot = true, bop = "group", feed = true, minQuality = 0, money = true, prices = "both", chip = true,
+local DEFAULTS = { fastLoot = true, ownLoot = false, bop = "group", feed = true, minQuality = 0, money = true, prices = "both", chip = true,
   currency = true }
 -- The two item lists, by their key in InstaYoinkDB: Always Yoink and Never
 -- Yoink. An item is on one of them at most; Never Yoink wins (Settings.Open
@@ -109,6 +110,8 @@ Methods.__index = Methods
 -- The settings kept in `db` (InstaYoinkDB), defaults filled in.
 function Settings.Open(db)
   if type(db.fastLoot) ~= "boolean" then db.fastLoot = DEFAULTS.fastLoot end
+  if type(db.ownLoot) ~= "boolean" then db.ownLoot = DEFAULTS.ownLoot end
+  if db.gameAutoLoot ~= true then db.gameAutoLoot = nil end
   if not validBoP(db.bop) then db.bop = DEFAULTS.bop end
   if type(db.feed) ~= "boolean" then db.feed = DEFAULTS.feed end
   if not validQuality(db.minQuality) then db.minQuality = DEFAULTS.minQuality end
@@ -127,6 +130,17 @@ end
 
 function Methods:FastLoot() return self.db.fastLoot end
 function Methods:SetFastLoot(on) self.db.fastLoot = on == true end
+
+-- Own auto-loot: the game's auto-loot is turned off and InstaYoink loots
+-- every window itself, by its rules (Rules.Gate, Rules.AutoLootPlan).
+function Methods:OwnLoot() return self.db.ownLoot end
+function Methods:SetOwnLoot(on) self.db.ownLoot = on == true end
+
+-- The game's auto-loot setting before Own auto-loot turned it off: true, or
+-- nil when InstaYoink did not turn it off (Rules.AutoLootPlan's `saved`).
+function Methods:SavedAutoLoot() return self.db.gameAutoLoot end
+function Methods:SetSavedAutoLoot(v) self.db.gameAutoLoot = v == true or nil end
+
 function Methods:BoP() return self.db.bop end
 
 -- Sets the BoP setting; false (and nothing changes) for an unknown value.

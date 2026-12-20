@@ -64,6 +64,22 @@ H.test("a Drop with Picks still Waiting is running: no Winner, not All Passed, n
   H.eq({ d.winner, d.allPassed, d.finished }, { nil, false, false })
 end)
 
+H.test("a player still without a Pick once the Drop is finished could not roll: No Roll, not Waiting", function()
+  local d = Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY,
+    winner = { playerName = "Bob", playerClass = "WARRIOR", roll = 50, state = S.NeedMainSpec, isWinner = true },
+    rollInfos = {
+      roller("Bob", "WARRIOR", S.NeedMainSpec, 50), roller("Cid", "ROGUE", S.NoRoll), roller("Ann", "MAGE", S.Pass),
+    } }, context())
+  H.eq(picks(d), { "Need: Bob 50*", "Pass: Ann", "No Roll: Cid" })
+end)
+
+H.test("an All Passed Drop also shows the players who could not roll as No Roll", function()
+  local d = Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY, allPassed = true, rollInfos = {
+    roller("Ann", "MAGE", S.Pass), roller("Cid", "ROGUE", S.NoRoll),
+  } }, context())
+  H.eq(picks(d), { "Pass: Ann", "No Roll: Cid" })
+end)
+
 H.test("a Drop with a Winner is finished and marks the Winner among the Picks", function()
   local d = Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY,
     winner = { playerName = "Bob", playerClass = "WARRIOR", roll = 50, state = S.NeedMainSpec, isWinner = true },

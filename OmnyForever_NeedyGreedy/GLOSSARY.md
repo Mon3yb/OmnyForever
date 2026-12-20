@@ -9,7 +9,7 @@ One item the group rolls on. Two copies of the same item are two Drops.
 _Avoid_: Loot, roll, item (for the thing being rolled on)
 
 **Pick**:
-A player's choice for one **Drop**: **Need**, **Greed** or **Pass**, or **Waiting** while the player has not chosen yet.
+A player's choice for one **Drop**: **Need**, **Greed** or **Pass**, or **Waiting** while the player has not chosen yet, or **No Roll** when the **Drop** finished while the player was still **Waiting**: they could not roll (the game does not say why, e.g. out of range or not eligible).
 _Avoid_: Roll, click, vote, roll type
 
 **Roll**:
@@ -39,7 +39,7 @@ A **Drop** a player became the **Winner** of, whatever their **Pick**.
 _Avoid_: Loot, won item
 
 **Need Rate**:
-The share of a player's **Picks** that were **Need** (likewise **Greed Rate**, **Pass Rate**), counting only **Drops** they picked on; **Waiting** and hidden Picks do not count.
+The share of a player's **Picks** that were **Need** (likewise **Greed Rate**, **Pass Rate**), counting only **Drops** they picked on; **Waiting**, **No Roll** and hidden Picks do not count.
 _Avoid_: Need percentage, greed factor
 
 **Need Win Rate**:

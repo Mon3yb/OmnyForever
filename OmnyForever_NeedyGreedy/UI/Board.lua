@@ -179,8 +179,8 @@ function Board.Init(boardTiming)
 end
 
 -- Made-up sample Drops for Preview (BoardTiming's Timing:Preview): one
--- running with mixed Picks and players still Waiting, one with a Winner, one
--- All Passed.
+-- running with mixed Picks and players still Waiting, one with a Winner (and
+-- a player who could not roll), one All Passed.
 local function sampleLink(itemID, color, name)
   return "|c" .. color .. "|Hitem:" .. itemID .. "::::::::60:::::|h[" .. name .. "]|h|r"
 end
@@ -202,6 +202,7 @@ local function samples()
       { pick = "Need", players = { { name = "Ann", class = "MAGE", roll = 93, isWinner = true } } },
       { pick = "Greed", players = { { name = "Bonk", class = "WARRIOR", roll = 99 } } },
       { pick = "Pass", players = { { name = "Cid", class = "ROGUE" }, { name = "Dee", class = "PRIEST" } } },
+      { pick = "No Roll", players = { { name = "Eli", class = "HUNTER" } } },
     }, { winner = { name = "Ann", class = "MAGE" } }),
     sample(3, sampleLink(16801, "ffa335ee", "Arcanist Belt"), {
       { pick = "Pass", players = { { name = "Ann", class = "MAGE" }, { name = "Bonk", class = "WARRIOR" },

@@ -20,6 +20,31 @@ H.test("never Yoinks with Fast Loot off", function()
   H.eq(Rules.Gate(false, false, true), false)
 end)
 
+H.test("Own auto-loot: every window is Yoinked, whatever the game's setting, unless Shift is held", function()
+  H.eq(Rules.Gate(true, false, false, true), true)
+  H.eq(Rules.Gate(true, nil, false, true), true)
+  H.eq(Rules.Gate(true, true, false, true), true)
+  H.eq(Rules.Gate(true, false, true, true), false)
+  H.eq(Rules.Gate(false, false, false, true), false)
+end)
+
+H.test("Own auto-loot turns the game's auto-loot off and remembers it was on", function()
+  H.eq({ Rules.AutoLootPlan(true, true, true, nil) }, { false, true })
+end)
+
+H.test("Own auto-loot leaves an auto-loot that is off alone, and keeps what it remembers", function()
+  H.eq({ Rules.AutoLootPlan(true, true, false, nil) }, { nil, nil })
+  H.eq({ Rules.AutoLootPlan(true, true, false, true) }, { nil, true })
+  H.eq({ Rules.AutoLootPlan(true, true, nil, true) }, { nil, true })
+end)
+
+H.test("Own auto-loot off (or Fast Loot off) puts the game's auto-loot back as it was", function()
+  H.eq({ Rules.AutoLootPlan(true, false, false, true) }, { true, nil })
+  H.eq({ Rules.AutoLootPlan(false, true, false, true) }, { true, nil })
+  H.eq({ Rules.AutoLootPlan(true, false, false, nil) }, { nil, nil })
+  H.eq({ Rules.AutoLootPlan(true, false, true, nil) }, { nil, nil })
+end)
+
 -- Left Behind ---------------------------------------------------------------------------
 
 local BOE, BOP, QUEST_BOUND = 2, 1, 4

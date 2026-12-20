@@ -143,6 +143,7 @@ end
 
 local cvar, modifier = "1", false
 _G.GetCVarBool = function(name) if name == "autoLootDefault" then return cvar == "1" end end
+_G.SetCVar = function(name, v) if name == "autoLootDefault" then cvar = v end end
 _G.IsModifiedClick = function(action) return action == "AUTOLOOTTOGGLE" and modifier end
 _G.GetModifiedClick = function(action) if action == "AUTOLOOTTOGGLE" then return "SHIFT" end end
 local inGroup, method, threshold = false, "freeforall", 2
@@ -450,6 +451,29 @@ open({ { id = 2589 } })
 check(#looted == 0 and seen(), "Fast Loot off: the loot window as usual")
 LootFrame:Hide()
 InstaYoinkDB.fastLoot = true
+
+-- Own auto-loot: the game's auto-loot off, InstaYoink loots by its rules.
+ns.App.SetOwnLoot(true)
+check(InstaYoinkDB.ownLoot == true and cvar == "0" and InstaYoinkDB.gameAutoLoot == true,
+  "Own auto-loot turns the game's auto-loot off and remembers it was on")
+ns.App.Settings():Add("never", 2589)
+open({ { id = 2589 }, { id = 4306 } })
+check(list(looted) == "2" and seen() and lootOpen,
+  "Own auto-loot: the window is Yoinked with the game's auto-loot off, the Never yoink item stays and shows")
+LootFrame:Hide()
+modifier = true
+open({ { id = 4306 } })
+check(#looted == 0, "Own auto-loot with Shift held: InstaYoink keeps out (the game loots by itself)")
+modifier = false
+LootFrame:Hide()
+ns.App.SetFastLoot(false)
+check(cvar == "1" and InstaYoinkDB.gameAutoLoot == nil, "Fast Loot off puts the game's auto-loot back")
+ns.App.SetFastLoot(true)
+check(cvar == "0" and InstaYoinkDB.gameAutoLoot == true, "... and Fast Loot on turns it off again")
+ns.App.SetOwnLoot(false)
+check(InstaYoinkDB.ownLoot == false and cvar == "1" and InstaYoinkDB.gameAutoLoot == nil,
+  "Own auto-loot off: the game's auto-loot is back as it was")
+ns.App.Settings():Remove("never", 2589)
 
 -- A client whose loot API errors or is missing ----------------------------------------------
 
@@ -1316,7 +1340,7 @@ open({ { id = 12345 }, { id = 2589 } })
 chat = {}
 SlashCmdList.INSTAYOINK("debug")
 check(chatHas("auto-loot (autoLootDefault) = true, modifier = SHIFT (Shift)"), "/yoink debug: the auto-loot setting and its key")
-check(chatHas("Fast Loot = true, BoP = group") and chatHas("in a group = true"), "/yoink debug: the settings and the group")
+check(chatHas("Fast Loot = true, own auto-loot = false") and chatHas("BoP = group") and chatHas("in a group = true"), "/yoink debug: the settings and the group")
 check(chatHas("Feed = true, minimum quality = 0, money = true") and chatHas("place = default"), "/yoink debug: the Feed")
 check(chatHas("Auctionator: detected, DustBuster: not loaded"), "/yoink debug: the other AddOns")
 check(chatHas("Auctionator.API.v1 = present") and chatHas("OmnyForever_DustBuster.VerdictFor = present"),

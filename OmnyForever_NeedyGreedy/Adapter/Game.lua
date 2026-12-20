@@ -111,13 +111,15 @@ function Game.HideItemTooltip()
 end
 
 -- The art of each Pick as the game's roll buttons draw it: the dice (Need),
--- the coin (Greed), the cross (Pass) and the ready check's waiting mark.
+-- the coin (Greed), the cross (Pass), the ready check's waiting mark and its
+-- not-ready cross (No Roll).
 -- The roll toast atlas where the client has it, else the classic button file.
 local PICK_ART = {
   Need = { atlas = "lootroll-toast-icon-need-up", file = "Interface\\Buttons\\UI-GroupLoot-Dice-Up" },
   Greed = { atlas = "lootroll-toast-icon-greed-up", file = "Interface\\Buttons\\UI-GroupLoot-Coin-Up" },
   Pass = { atlas = "lootroll-toast-icon-pass-up", file = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" },
   Waiting = { file = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
+  ["No Roll"] = { file = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
 
 local PIN_ATLAS = "Waypoint-MapPin-ChatIcon"

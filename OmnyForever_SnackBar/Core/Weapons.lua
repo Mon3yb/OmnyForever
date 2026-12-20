@@ -99,6 +99,8 @@ Weapons.ITEMS = {
   [277500] = { enchant = 8716, duration = 3600, mask = 1024, imbue = true, name = "Greater Flame" }, -- Scroll of Imbue Greater Flame
   [277501] = { enchant = 8717, duration = 3600, mask = 1024, imbue = true, name = "Greater Frost" }, -- Scroll of Imbue Greater Frost
   [277502] = { enchant = 8718, duration = 3600, mask = 1024, imbue = true, name = "Precision" }, -- Scroll of Imbue Precision
+  -- Spellbreak: Forever's data (and Wowhead, 1.60.2 PTR too) give it the use spell of
+  -- Imbue Lesser Flame (1295720), so it really puts Lesser Flame on the staff.
   [277503] = { enchant = 8700, duration = 3600, mask = 1024, imbue = true, name = "Lesser Flame" }, -- Scroll of Imbue Spellbreak
   [287978] = { enchant = 40, duration = 1800, mask = 33219, name = "Sharpened +2" }, -- Rough Sharpening Stone
   [287979] = { enchant = 2626, duration = 1800, mask = 0, charges = 5, name = "Lesser Wizard Oil" }, -- Lesser Wizard Oil
@@ -210,8 +212,6 @@ function Weapons.PlanKey(plan)
   return plan.kind .. ":" .. tostring(plan.slot or "")
 end
 
--- The name of the enchant on a slot for the replace popup: ours from ITEMS,
--- else the name the game gives (fallback), else "an enchant".
 -- Whether name is the enchant name of one of ITEMS (to tell an unknown
 -- enchant's tooltip line from ours).
 function Weapons.IsOurName(name)
@@ -221,6 +221,8 @@ function Weapons.IsOurName(name)
   return false
 end
 
+-- The name of the enchant on a slot for the replace popup: ours from ITEMS,
+-- else the name the game gives (fallback), else "an enchant".
 function Weapons.EnchantName(enchantID, fallback)
   for _, info in pairs(Weapons.ITEMS) do
     if info.enchant == enchantID then return info.name end
