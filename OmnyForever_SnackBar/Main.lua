@@ -150,7 +150,8 @@ function App.Item(itemID)
 end
 
 local function readCount(itemID)
-  local before, now = counts[itemID], Game.Count(itemID)
+  local info = ns.Weapons.Info(itemID)
+  local before, now = counts[itemID], Game.Count(itemID, info ~= nil and info.charges ~= nil)
   counts[itemID] = now
   return before, now
 end
@@ -212,17 +213,25 @@ function App.WeaponSlots()
   local now = Game.Now()
   if weaponSlots and weaponsReadAt and now - weaponsReadAt < READ_WEAPONS and now >= weaponsReadAt then return weaponSlots end
   weaponSlots, weaponsReadAt = Game.WeaponSlots(), now
-  for _, s in ipairs(weaponSlots) do
-    local e = s.enchant
+  -- One memory per weapon and layer (an imbue and a temporary enchant).
+  local function estimate(key, e)
     if e and e.remaining then
-      lastEnchant[s.slot] = { id = e.id, expires = now + e.remaining }
+      lastEnchant[key] = { id = e.id, expires = now + e.remaining }
     elseif e then
-      local last = lastEnchant[s.slot]
+      local last = lastEnchant[key]
       if last and (e.id == nil or e.id == last.id) and last.expires > now then
         e.id, e.remaining, e.estimated = last.id, last.expires - now, true
       end
     else
-      lastEnchant[s.slot] = nil
+      lastEnchant[key] = nil
+    end
+  end
+  for _, s in ipairs(weaponSlots) do
+    if s.layers then
+      estimate(s.slot .. ":imbue", s.layers.imbue)
+      estimate(s.slot .. ":temporary", s.layers.temporary)
+    else
+      estimate(s.slot, s.enchant)
     end
   end
   return weaponSlots
@@ -267,7 +276,7 @@ function App.WeaponLines(itemID)
     local text = ns.Weapons.SLOT_NAMES[slot] .. ": "
     if not e then text = text .. "no enchant"
     else
-      text = text .. ns.Weapons.EnchantName(e.id, Game.WeaponEnchantText(slot))
+      text = text .. ns.Weapons.EnchantName(e.id, Game.WeaponEnchantText(slot, ns.Weapons.IsOurName))
         .. (e.remaining and (", " .. (e.estimated and "about " or "") .. ns.Format.LongTime(e.remaining) .. " left") or "")
     end
     lines[#lines + 1] = text
@@ -331,8 +340,8 @@ local function onReplaceEnchant(existing, replacement)
   Game.After(0.5, function()
     App.WeaponsChanged()
     local info = ns.Weapons.Info(c.itemID)
-    local e
-    for _, w in ipairs(App.WeaponSlots()) do if w.slot == c.slot then e = w.enchant end end
+    local state = App.Weapon(c.itemID)
+    local e = state and state.enchants[c.slot]
     local fresh = info and e and e.id == info.enchant and e.remaining and e.remaining >= info.duration - 10
     replaceLog[#replaceLog + 1] = string.format("%.1f after the yes: %s", Game.Now(),
       fresh and "the new enchant is on, dialog closed" or "no new enchant yet, dialog left open")
@@ -684,11 +693,14 @@ local function debugDump()
     print("     " .. tracker:Debug(id, Game.Now()))
   end
   print("  wrong Learned Buffs dropped this session = " .. tostring(cleaned))
+  local function enchantText(e)
+    return e and (tostring(e.id) .. ", " .. tostring(e.remaining and math.floor(e.remaining) or "?") .. " s") or "none"
+  end
   for _, w in ipairs(Game.WeaponSlots()) do
-    local e = w.enchant
-    print(string.format("  %s: item %s (class %s/%s), temporary enchant %s", ns.Weapons.SLOT_NAMES[w.slot], tostring(w.itemID),
-      tostring(w.gear and w.gear.classID), tostring(w.gear and w.gear.subclassID),
-      e and (tostring(e.id) .. " '" .. tostring(Game.WeaponEnchantText(w.slot)) .. "', " .. tostring(e.remaining and math.floor(e.remaining) or "?") .. " s") or "none"))
+    local how = w.layers and ("imbue " .. enchantText(w.layers.imbue) .. ", temporary " .. enchantText(w.layers.temporary))
+      or ("one enchant (client lists no layers) " .. enchantText(w.enchant))
+    print(string.format("  %s: item %s (class %s/%s), %s, tooltip '%s'", ns.Weapons.SLOT_NAMES[w.slot], tostring(w.itemID),
+      tostring(w.gear and w.gear.classID), tostring(w.gear and w.gear.subclassID), how, tostring(Game.WeaponEnchantText(w.slot))))
   end
   for _, id in ipairs(App.List()) do
     local plan = App.WeaponPlan(id)

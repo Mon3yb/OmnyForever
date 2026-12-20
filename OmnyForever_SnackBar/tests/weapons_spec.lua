@@ -53,11 +53,37 @@ end)
 
 H.test("both enchanted: ask first, or without asking the one that runs out first", function()
   local s = Weapons.State(DENSE_STONE, slots({ gear = SWORD, enchant = { id = SHARPENED, remaining = 1500 } },
-    { gear = SWORD, enchant = { id = 7, remaining = 300 } }))
+    { gear = SWORD, enchant = { id = 2628, remaining = 300 } })) -- Brilliant Wizard Oil
   H.eq(Weapons.Plan(s, true), { kind = "ask", slots = { 16, 17 } })
   H.eq(Weapons.Plan(s, false), { kind = "apply", slot = 17 })
   H.eq({ s.missing, s.other, s.timer.remaining }, { false, false, 1500 })
   H.eq(Weapons.PlanKey(Weapons.Plan(s, true)), "ask:")
+end)
+
+H.test("an imbue and a temporary enchant sit side by side: only the Snack's own layer counts", function()
+  local WINDFURY, DEADLY = 1669, 7
+  H.eq({ Weapons.LayerOf(Weapons.Info(INSTANT)), Weapons.LayerOf(Weapons.Info(WIZARD_OIL)) }, { "imbue", "temporary" })
+  -- the client lists both layers: Windfury (imbue) on the main hand
+  local list = {
+    { slot = 16, gear = SWORD, enchant = { id = WINDFURY, remaining = 3540 }, layers = { imbue = { id = WINDFURY, remaining = 3540 } } },
+    { slot = 17, gear = SWORD, layers = {} },
+  }
+  local oil = Weapons.State(WIZARD_OIL, list)
+  H.eq({ oil.free, oil.missing }, { 16, true })
+  H.eq(Weapons.Plan(oil, true), { kind = "apply", slot = 16 })
+  -- an oil next to Windfury: the oil's own time, the off hand next
+  list[1].layers.temporary = { id = 2628, remaining = 1700 }
+  local again = Weapons.State(WIZARD_OIL, list)
+  H.eq({ again.timer.remaining, again.free }, { 1700, 17 })
+  -- a poison goes on the weapon with only an oil; one with a poison asks
+  local poison = Weapons.State(INSTANT, { { slot = 16, gear = DAGGER, layers = { temporary = { id = 2628, remaining = 1700 } } },
+    { slot = 17, gear = DAGGER, layers = { imbue = { id = DEADLY, remaining = 900 } } } })
+  H.eq(Weapons.Plan(poison, true), { kind = "apply", slot = 16 })
+  -- the client reports one enchant only: sorted by its ID
+  local one = Weapons.State(WIZARD_OIL, slots({ gear = SWORD, enchant = { id = WINDFURY, remaining = 3540 } }))
+  H.eq(one.free, 16)
+  local unknown = Weapons.State(WIZARD_OIL, slots({ gear = SWORD, enchant = { remaining = nil } }))
+  H.eq(unknown.free, nil) -- an enchant it can't name counts for either layer
 end)
 
 H.test("only the weapons it fits count: a stone with a mace in the off hand", function()
@@ -84,6 +110,20 @@ H.test("the Bar's cell: the time on the weapon, missing while the off hand has n
   local none = View.Cell({ itemID = DENSE_STONE }, 5, nil, settings, nil, true, nil,
     Weapons.State(DENSE_STONE, slots({ gear = SWORD }, nil)))
   H.eq(View.Line(none, nil), "5 in bags, not on a weapon")
+end)
+
+H.test("wizard and mana oils have 5 charges: the Bar counts the uses left", function()
+  H.eq({ Weapons.Info(WIZARD_OIL).charges, Weapons.Info(20746).charges, Weapons.Info(COATING).charges }, { 5, 5, 5 })
+  H.eq({ Weapons.Info(DENSE_STONE).charges, Weapons.Info(INSTANT).charges, Weapons.Info(23123).charges }, { nil, nil, nil })
+  local settings = { lowCount = 3, warnSeconds = 120, highlightMissing = true }
+  local s = Weapons.State(WIZARD_OIL, slots({ gear = SWORD }))
+  local c = View.Cell({ itemID = WIZARD_OIL }, 13, nil, settings, nil, true, nil, s)
+  H.eq({ c.count, c.countText, c.charges, c.stock }, { 13, "13", 5, "ok" })
+  H.eq(View.Line(c), "13 charges in bags (5 per item), not on a weapon")
+  local one = View.Cell({ itemID = WIZARD_OIL }, 1, nil, settings, nil, true, nil, s)
+  H.eq({ one.stock, View.Line(one) }, { "low", "1 charge in bags (5 per item), not on a weapon" })
+  local stone = View.Cell({ itemID = DENSE_STONE }, 4, nil, settings, nil, true, nil, Weapons.State(DENSE_STONE, slots({ gear = SWORD })))
+  H.eq({ stone.charges, View.Line(stone) }, { nil, "4 in bags, not on a weapon" })
 end)
 
 H.test("the name of an enchant: ours, else the game's, else generic", function()

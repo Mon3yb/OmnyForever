@@ -194,10 +194,11 @@ local ITEMS = {
   [10307] = { name = "Scroll of Stamina IV", spell = 12178, spellName = "Stamina", class = 0, quality = 1 },
 }
 local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
+local CHARGES = { [20749] = 5 } -- Brilliant Wizard Oil: 5 uses per item
 local bags = { [FLASK] = 3, [FOOD] = 10, [POTION] = 5, [BREAD] = 20, [HEARTH] = 1 }
 local slots = { HEARTH, FLASK, FOOD, POTION, BREAD }
 _G.C_Item = {
-  GetItemCount = function(id) return bags[id] or 0 end,
+  GetItemCount = function(id, _, uses) return (bags[id] or 0) * (uses and (CHARGES[id] or 1) or 1) end,
   GetItemInfo = function(id)
     if type(id) == "string" then -- by name: only items the client has cached
       for itemID, i in pairs(ITEMS) do
@@ -1111,8 +1112,52 @@ do
   SlashCmdList.SNACKBAR("")
   click(buttons("In your bags")[1])
   check(bagIcon(OIL), "an oil the client files as Item Enhancement is offered from the bags")
+  -- A client that lists both layers: Windfury (an imbue) stays next to the stone.
+  local imbues = { [16] = { id = 1669, expires = clock + 3600 } }
+  C_Item.GetWeaponEnchantInfo = function(weaponSlot)
+    local slot = weaponSlot == 0 and 16 or 17
+    local list = {}
+    local i, e = imbues[slot], enchants[slot]
+    if i and i.expires > clock then list[#list + 1] = { hasEnchant = true, enchantType = 3, timeLeft = (i.expires - clock) * 1000, enchantID = i.id } end
+    if e and e.expires > clock then list[#list + 1] = { hasEnchant = true, enchantType = 2, timeLeft = (e.expires - clock) * 1000, enchantID = e.id } end
+    return list
+  end
+  enchants[16], enchants[17] = nil, nil
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  check(b.attributes.type == "item" and b.attributes["target-slot"] == 16 and b.miss:IsShown(),
+    "Windfury on the main hand: the stone still goes on it (they stack), no popup")
+  secureClick(b)
+  wait(0.5)
+  check(accepted == 3 and b.time.text == "29m" and b.attributes["target-slot"] == 17,
+    "no question to say yes to, the stone's own time shows, the off hand is next")
+  -- The client hides the list's fields (in combat): enchants of unknown time,
+  -- the stone's time from memory, nothing marked missing.
+  local listed = C_Item.GetWeaponEnchantInfo
+  C_Item.GetWeaponEnchantInfo = function()
+    return { { hasEnchant = SECRET, enchantType = SECRET, timeLeft = SECRET, enchantID = SECRET }, SECRET }
+  end
+  wait(3)
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  check(not b.miss:IsShown() and b.time.text == "~29m", "hidden weapon enchants: no false missing, the stone's time is estimated (~)")
+  C_Item.GetWeaponEnchantInfo = listed
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  -- Wizard oil: 5 uses per item, the Bar counts the uses.
+  local WIZARD_OIL = 20749
+  ITEMS[WIZARD_OIL] = { name = "Brilliant Wizard Oil", spell = 25122, spellName = "Brilliant Wizard Oil", class = 0, quality = 1 }
+  loaded[WIZARD_OIL] = true
+  bags[WIZARD_OIL] = 3
+  OmnyForeverHub:Hide() -- with the tab shut, /snack add goes to the Setup on the Bar
+  SlashCmdList.SNACKBAR("add " .. WIZARD_OIL)
+  wait(0.5)
+  local oilButton
+  for i = 1, 12 do if barButton(i) and barButton(i).itemID == WIZARD_OIL and barButton(i):IsShown() then oilButton = barButton(i) end end
+  check(oilButton ~= nil and oilButton.count.text == "15", "a wizard oil shows its uses left (3 oils x 5 charges)")
   SlashCmdList.SNACKBAR("debug")
-  check(chatHas("weapon Snack " .. STONE .. ": click = ask:") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
+  check(chatHas("imbue 1669"), "/snack debug lists the imbue and the temporary enchant apart")
+  check(chatHas("weapon Snack " .. STONE .. ": click = apply:17") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
 end
 
 -- Edit layout: the Bar and the Replace popup as anchors of the Core's layout editor.
