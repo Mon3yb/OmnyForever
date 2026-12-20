@@ -47,8 +47,29 @@ local warned -- an error was said in chat (once per session)
 
 function App.Settings() return App.settings end
 
+-- Turns the game's auto-loot off while Fast Loot and Own auto-loot are both
+-- on, and back as it was when either goes off (Rules.AutoLootPlan).
+function App.ApplyAutoLoot()
+  local settings = App.settings
+  if not settings then return end
+  local set, save = Rules.AutoLootPlan(settings:FastLoot(), settings:OwnLoot(), Game.AutoLootDefault(),
+    settings:SavedAutoLoot())
+  if set ~= nil and not Game.SetAutoLootDefault(set) then
+    App.Print("could not change the game's auto-loot setting")
+    return
+  end
+  settings:SetSavedAutoLoot(save)
+end
+
 function App.SetFastLoot(on)
   if App.settings then App.settings:SetFastLoot(on) end
+  App.ApplyAutoLoot()
+  ns.Tab.Refresh()
+end
+
+function App.SetOwnLoot(on)
+  if App.settings then App.settings:SetOwnLoot(on) end
+  App.ApplyAutoLoot()
   ns.Tab.Refresh()
 end
 
@@ -587,7 +608,8 @@ local function opened(event, autoLoot)
   local w = { event = event, autoLoot = autoLoot, pass = Pass.New(), rounds = 0, bagsFull = false, at = now }
   window, last = w, w
   w.autoLootDefault, w.modifierDown = Game.AutoLootDefault(), Game.ModifierDown()
-  w.yoink = Rules.Gate(App.settings:FastLoot(), w.autoLootDefault, w.modifierDown)
+  w.ownLoot = App.settings:OwnLoot()
+  w.yoink = Rules.Gate(App.settings:FastLoot(), w.autoLootDefault, w.modifierDown, w.ownLoot)
   if not w.yoink then
     w.finished = true
     return
@@ -630,6 +652,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       ns.FeedUI.ApplyLook(look) -- before Create: it builds the frame by the look
       ns.FeedUI.Create(feed)
       hookScans()
+      App.ApplyAutoLoot()
     elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
       opened(event, ...)
     elseif event == "LOOT_CLOSED" then
@@ -660,7 +683,8 @@ local function debugDump()
   print("  auto-loot (autoLootDefault) = " .. Game.Text(Game.AutoLootDefault()) .. ", modifier = " .. Game.Text(key)
     .. " (" .. ns.Text.Modifier(key) .. "), held now = " .. tostring(Game.ModifierDown()))
   if settings then
-    print("  Fast Loot = " .. tostring(settings:FastLoot()) .. ", BoP = " .. settings:BoP())
+    print("  Fast Loot = " .. tostring(settings:FastLoot()) .. ", own auto-loot = " .. tostring(settings:OwnLoot())
+      .. " (game's setting before: " .. Game.Text(settings:SavedAutoLoot()) .. "), BoP = " .. settings:BoP())
     local p = settings:Position()
     print("  Feed = " .. tostring(settings:Feed()) .. ", minimum quality = " .. settings:MinQuality() .. ", money = "
       .. tostring(settings:ShowMoney()) .. ", Toasts = " .. #feed:Toasts() .. ", unlocked = " .. tostring(App.Unlocked())
@@ -696,8 +720,8 @@ local function debugDump()
     print("  no loot window since the last reload")
     return
   end
-  print(string.format("  last window: %s (autoLoot %s), auto-loot %s, modifier %s -> %s", last.event,
-    Game.Text(last.autoLoot), Game.Text(last.autoLootDefault), tostring(last.modifierDown),
+  print(string.format("  last window: %s (autoLoot %s), auto-loot %s, own %s, modifier %s -> %s", last.event,
+    Game.Text(last.autoLoot), Game.Text(last.autoLootDefault), tostring(last.ownLoot), tostring(last.modifierDown),
     last.yoink and "Yoinked" or "not Yoinked"))
   if last.yoink then
     print(string.format("  reads %d, hidden %s, shown %s, bags full %s%s", last.rounds, tostring(last.hidden),

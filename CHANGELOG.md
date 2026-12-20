@@ -1,5 +1,9 @@
 # Omny Forever
 
+## v0.9.0-beta11
+
+- **InstaYoink 0.8.0** — New option Own auto-loot in the Loot tab. The game's own auto-loot took every item, also those on Never yoink and BoP items in a group. With Own auto-loot on, InstaYoink turns the game's auto-loot off and loots every window itself, so the lists and the BoP rule hold. Hold Shift to let the game loot everything instead. Turning the option or Fast Loot off restores the game's auto-loot setting. Tested in game.
+
 ## v0.9.0-beta10
 
 - **Layout editor** — Open Edit layout or type `/omny unlock` to move module elements together. Snap to guides, fine-tune with the arrow keys and save or cancel. Combat pauses editing.

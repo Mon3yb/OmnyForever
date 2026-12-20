@@ -15,7 +15,17 @@ end
 
 -- The status line on when a loot window is Yoinked, by the auto-loot
 -- setting (true, false, nil: not readable) and the modifier's name.
-function Text.AutoLoot(on, modifier)
+-- With Own auto-loot on (`own`): InstaYoink loots, the game's setting
+-- should be off (on: something turned it on again, it loots everything).
+function Text.AutoLoot(on, modifier, own)
+  if own == true then
+    if on == true then
+      return "The game's auto-loot is on again: it loots everything itself, also Never yoink items. Turn it off in "
+        .. "the game's options (or Own auto-loot off and on)."
+    end
+    return "Own auto-loot: the game's auto-loot is off, InstaYoink loots every window by its rules. Holding "
+      .. modifier .. " lets the game loot everything instead."
+  end
   if on == true then
     return "Auto-loot is on: every loot window is Yoinked. Hold " .. modifier .. " while looting to open it as usual."
   elseif on == false then
@@ -27,8 +37,9 @@ end
 -- What InstaYoink does right now, for the tab's header, and whether that is
 -- Yoinking at all: by Fast Loot, the auto-loot setting (true, false, nil:
 -- not readable, taken as off) and the modifier's name.
-function Text.State(fastLoot, autoLoot, modifier)
+function Text.State(fastLoot, autoLoot, modifier, own)
   if not fastLoot then return "Fast Loot is off", false end
+  if own == true then return "Yoinking every loot window (own auto-loot)", true end
   if autoLoot == true then return "Yoinking every loot window", true end
   return "Yoinking while " .. modifier .. " is held", true
 end

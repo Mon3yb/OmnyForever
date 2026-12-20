@@ -5,11 +5,33 @@ local _, ns = ...
 local Rules = {}
 ns.Rules = Rules
 
--- Whether to Yoink a loot window that opens now: Fast Loot is on and the game
--- would auto-loot it (the auto-loot setting, flipped while the auto-loot
--- modifier, Shift by default, is held).
-function Rules.Gate(fastLoot, autoLootDefault, modifierDown)
-  return fastLoot == true and (autoLootDefault == true) ~= (modifierDown == true)
+-- Whether to Yoink a loot window that opens now. Fast Loot must be on. With
+-- Own auto-loot off: when the game would auto-loot it (the auto-loot
+-- setting, flipped while the auto-loot modifier, Shift by default, is held).
+-- With Own auto-loot on (the game's auto-loot is off, InstaYoink loots
+-- itself): every window, unless the modifier is held (then the game loots
+-- it all by itself, the lists do not count).
+function Rules.Gate(fastLoot, autoLootDefault, modifierDown, ownLoot)
+  if fastLoot ~= true then return false end
+  if ownLoot == true then return modifierDown ~= true end
+  return (autoLootDefault == true) ~= (modifierDown == true)
+end
+
+-- What to do with the game's auto-loot setting (the autoLootDefault CVar).
+-- InstaYoink turns it off while Fast Loot and Own auto-loot are both on (the
+-- game's own auto-loot loots everything, past the Never Yoink list and the
+-- BoP rule) and puts it back as it was when either goes off. `now` is the
+-- setting now (true, false, nil: not readable), `saved` what it was before
+-- InstaYoink turned it off (true, or nil: InstaYoink did not). Returns
+-- set (true/false: set it to this; nil: leave it) and save (the new saved
+-- value; nil: none).
+function Rules.AutoLootPlan(fastLoot, ownLoot, now, saved)
+  if fastLoot == true and ownLoot == true then
+    if now == true then return false, true end
+    return nil, saved
+  end
+  if saved ~= nil then return saved, nil end
+  return nil, nil
 end
 
 -- GetItemInfo's bind types: Bind on Pickup, and quest items (bound too, but

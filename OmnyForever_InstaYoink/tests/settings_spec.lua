@@ -31,6 +31,20 @@ H.test("an unknown BoP value is refused, a broken saved one falls back to 'group
   H.eq(Settings.Open({ version = 1, fastLoot = "yes", bop = 7 }):FastLoot(), true)
 end)
 
+H.test("Own auto-loot: off at first, kept, a broken one falls back to off", function()
+  local db = {}
+  local s = Settings.Open(db)
+  H.eq({ s:OwnLoot(), s:SavedAutoLoot() }, { false, nil })
+  s:SetOwnLoot(true)
+  s:SetSavedAutoLoot(true)
+  local again = Settings.Open(db)
+  H.eq({ again:OwnLoot(), again:SavedAutoLoot() }, { true, true })
+  again:SetSavedAutoLoot(nil)
+  H.eq(db.gameAutoLoot, nil)
+  local broken = Settings.Open({ ownLoot = "yes", gameAutoLoot = 1 })
+  H.eq({ broken:OwnLoot(), broken:SavedAutoLoot() }, { false, nil })
+end)
+
 H.test("first start: the Feed on, from grey quality, with money, at its default place", function()
   local s = Settings.Open({})
   H.eq({ s:Feed(), s:MinQuality(), s:ShowMoney(), s:Position() }, { true, 0, true })

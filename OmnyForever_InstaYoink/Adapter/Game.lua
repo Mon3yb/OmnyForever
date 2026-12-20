@@ -119,6 +119,12 @@ function Game.AutoLootDefault()
   if raw then return raw == "1" end
 end
 
+-- Sets the game's auto-loot setting (Own auto-loot); whether it worked.
+function Game.SetAutoLootDefault(on)
+  local ok = call({ "C_CVar.SetCVar", "SetCVar" }, "autoLootDefault", on and "1" or "0")
+  return ok == true
+end
+
 -- Whether the auto-loot modifier (Shift by default) is held now.
 function Game.ModifierDown()
   local ok, down = call({ "IsModifiedClick" }, "AUTOLOOTTOGGLE")
