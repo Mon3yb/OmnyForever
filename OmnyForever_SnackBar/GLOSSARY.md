@@ -65,6 +65,9 @@ A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Ve
 A **Buff**'s time while the client hides the player's Auras (in combat; on Forever also out of combat in a dungeon): the full time of that Buff seen before, counted from the moment the Snack's count dropped, for a food from the end of its 10 s of eating (counted down first). Shown with "~". Replaced by the real time as soon as the Auras can be read.
 _Avoid_: Guess, prediction
 
+**Hide used**:
+Setting (off by default): a **Snack** whose **Buff** (or weapon enchant) is running is left off the **Bar** and comes back once it is running out (setting Running out, `warnSeconds`; at never: once it has ended). While eating it still shows (the Buff is not there yet). As the Bar's buttons are secure, a change in combat waits for its end.
+
 **Bar**:
 The frame on screen that shows the **Snacks**. Movable while unlocked; a click on a Snack uses it when "Click to use" is on.
 _Avoid_: Window, frame, tracker

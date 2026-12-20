@@ -24,6 +24,7 @@ Snacks.DEFAULTS = {
   lowCount = 3, -- a count at or below it is shown as low (0 = never)
   warnSeconds = 120, -- a Buff with this little time left is shown as running out (0 = never)
   shown = true, locked = false, background = true, clickToUse = true, hideEmpty = false,
+  hideUsed = false, -- a Snack whose Buff is running is left off the Bar until it runs out (warnSeconds)
   highlightMissing = false, -- a Snack whose Buff is known but not running is marked red
   showOverlap = true, -- a scroll that a class Buff on you (or in the group) replaces is marked
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon

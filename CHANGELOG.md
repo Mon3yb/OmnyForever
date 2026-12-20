@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.1.11**: new setting **Hide used** (Bar appearance, Behaviour; off by default). A Snack whose Buff is running (or whose enchant is on the weapon) is left off the Bar, and comes back once its Buff is running out (setting Running out, 2 min by default; set to never, once the Buff has ended). While you eat, the food stays on the Bar for its countdown. In combat the Bar can't change: a Snack used or running out then appears or goes once combat ends.
+
 ## v0.9.0-beta12
 
 - **NeedyGreedy 0.3.1**: players who never rolled no longer stay Waiting forever. Once a Drop has a Winner or everyone passed, they show as **No Roll** (a red cross). The game doesn't say why (out of range, not eligible), so neither does the Board. Drops saved before show No Roll too, and No Roll does not count in Stats.
