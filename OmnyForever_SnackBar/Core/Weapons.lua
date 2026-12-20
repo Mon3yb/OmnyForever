@@ -210,8 +210,6 @@ function Weapons.PlanKey(plan)
   return plan.kind .. ":" .. tostring(plan.slot or "")
 end
 
--- The name of the enchant on a slot for the replace popup: ours from ITEMS,
--- else the name the game gives (fallback), else "an enchant".
 -- Whether name is the enchant name of one of ITEMS (to tell an unknown
 -- enchant's tooltip line from ours).
 function Weapons.IsOurName(name)
@@ -221,6 +219,8 @@ function Weapons.IsOurName(name)
   return false
 end
 
+-- The name of the enchant on a slot for the replace popup: ours from ITEMS,
+-- else the name the game gives (fallback), else "an enchant".
 function Weapons.EnchantName(enchantID, fallback)
   for _, info in pairs(Weapons.ITEMS) do
     if info.enchant == enchantID then return info.name end

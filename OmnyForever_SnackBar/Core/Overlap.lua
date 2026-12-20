@@ -61,6 +61,8 @@ Overlap.PARTS = {
   [250338] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of Sages (Spi + crit)
   [250348] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Whale
   [13453] = { { kind = "stamina" }, { group = "Strength", stat = "Strength" } }, -- Elixir of Brute Force (Str + Sta)
+  [13452] = { { group = "Agility", stat = "Agility" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Mongoose
+  [250351] = { { group = "Strength", stat = "Strength" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Grizzly
 }
 
 -- Snacks that don't stack with each other (Icy Veins' Forever consumables
@@ -77,11 +79,13 @@ Overlap.GROUPS = {
     12451, -- Juju Power (replaces the Grizzly's Strength)
     250351, -- Elixir of the Grizzly
     9206, -- Elixir of Giants
+    13453, -- Elixir of Brute Force (its Strength)
     4426, 10310, -- Scroll of Strength III, IV (no stacking with elixirs)
   } },
   { label = "Agility", items = {
     13452, -- Elixir of the Mongoose
     9187, -- Elixir of Greater Agility
+    250328, -- Elixir of Cunning (its Agility)
     4425, 10309, -- Scroll of Agility III, IV
   } },
   { label = "attack power", items = {
@@ -141,14 +145,6 @@ local function isBuff(kind, aura, names)
   return false
 end
 
--- What replaces Snack itemID now, or nil:
---   { covered = true, by = "Power Word: Fortitude" }: such a Buff is on you;
---   { ask = "Priest", buff = "Power Word: Fortitude", self = bool }: none is,
---   but a class that casts it is in the group (self: you are that class).
--- auras = the player's Auras (last readable list, may be nil), names = as
--- above, classes = { [CLASS] = "player" | "group" } of you and your group.
--- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
--- Buff of another Snack of a group is on you when an Aura has its spell ID.
 -- The Aura of another Snack of group on you (not itemID's own), or nil.
 local function groupAura(group, itemID, auras, itemSpells)
   for _, other in ipairs(group and group.items or {}) do
@@ -161,12 +157,24 @@ local function groupAura(group, itemID, auras, itemSpells)
   end
 end
 
+-- The Aura of one of kind's class Buffs on you, or nil.
 local function kindAura(kind, auras, names)
   for _, a in ipairs(auras or {}) do
     if isBuff(kind, a, names) then return a end
   end
 end
 
+-- What replaces Snack itemID now, or nil:
+--   { covered = true, by = "Power Word: Fortitude" }: such a Buff is on you;
+--   { partial = true, by, stats, keeps }: a Snack of PARTS, some of its parts
+--   replaced (stats), the others (keeps) still count;
+--   { ask = "Priest", buff = "Power Word: Fortitude", self = bool }: none is,
+--   but a class that casts it is in the group (self: you are that class).
+-- several = by names more than one Aura.
+-- auras = the player's Auras (last readable list, may be nil), names = as
+-- above, classes = { [CLASS] = "player" | "group" } of you and your group.
+-- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
+-- Buff of another Snack of a group is on you when an Aura has its spell ID.
 function Overlap.Check(itemID, auras, names, classes, itemSpells)
   local parts = Overlap.PARTS[itemID]
   if parts then
@@ -186,8 +194,9 @@ function Overlap.Check(itemID, auras, names, classes, itemSpells)
       end
     end
     if #by == 0 then return nil end
-    if #keeps == 0 then return { covered = true, byClass = byClass, by = table.concat(by, " and ") } end
-    return { partial = true, by = table.concat(by, " and "), stats = table.concat(stats, " and "),
+    local several = #by > 1 or nil
+    if #keeps == 0 then return { covered = true, byClass = byClass, by = table.concat(by, " and "), several = several } end
+    return { partial = true, by = table.concat(by, " and "), several = several, stats = table.concat(stats, " and "),
       keeps = table.concat(keeps, " and ") }
   end
   for _, group in ipairs(groupsOf[itemID] or {}) do
@@ -241,9 +250,10 @@ function Overlap.Text(check)
     return string.format("%s (%s%s) is on you: this does not stack with it.", check.by, check.stat,
       check.amount and (" +" .. check.amount) or "")
   end
-  if check.covered then return check.by .. " is on you: this does not stack with it." end
+  local is = check.several and " are" or " is"
+  if check.covered then return check.by .. is .. " on you: this does not stack with " .. (check.several and "them." or "it.") end
   if check.partial then
-    return check.by .. " is on you: this elixir's " .. check.stats .. " does not stack with it"
+    return check.by .. is .. " on you: this elixir's " .. check.stats .. " does not stack with " .. (check.several and "them" or "it")
       .. (check.keeps and (" (its " .. check.keeps .. " still counts)") or "") .. "."
   end
   if check.self then return "You can cast " .. check.buff .. ": it replaces this." end

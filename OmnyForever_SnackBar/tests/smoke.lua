@@ -1131,6 +1131,19 @@ do
   wait(0.5)
   check(accepted == 3 and b.time.text == "29m" and b.attributes["target-slot"] == 17,
     "no question to say yes to, the stone's own time shows, the off hand is next")
+  -- The client hides the list's fields (in combat): enchants of unknown time,
+  -- the stone's time from memory, nothing marked missing.
+  local listed = C_Item.GetWeaponEnchantInfo
+  C_Item.GetWeaponEnchantInfo = function()
+    return { { hasEnchant = SECRET, enchantType = SECRET, timeLeft = SECRET, enchantID = SECRET }, SECRET }
+  end
+  wait(3)
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
+  check(not b.miss:IsShown() and b.time.text == "~29m", "hidden weapon enchants: no false missing, the stone's time is estimated (~)")
+  C_Item.GetWeaponEnchantInfo = listed
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  wait(0.5)
   -- Wizard oil: 5 uses per item, the Bar counts the uses.
   local WIZARD_OIL = 20749
   ITEMS[WIZARD_OIL] = { name = "Brilliant Wizard Oil", spell = 25122, spellName = "Brilliant Wizard Oil", class = 0, quality = 1 }
