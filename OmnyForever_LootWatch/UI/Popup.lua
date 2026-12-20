@@ -1,6 +1,7 @@
 -- LootWatch: the Popup in the middle top of the screen. The Join Popup (the
 -- group's Loot Rules, 8 s, a soft click) or the Change Popup (only what
 -- changed; with the Alarm a red frame and the raid warning sound, 20 s).
+-- The Sound setting off: no sound at all.
 -- Dragged anywhere, its place is kept in LootWatchDB; the x closes it.
 local _, ns = ...
 
@@ -58,8 +59,9 @@ function Popup.Place(db)
   frame:SetPoint(db.point, UIParent, db.relPoint, db.x, db.y)
 end
 
--- Shows the Popup: `alarm` makes it the red Change Popup with the raid warning sound.
-function Popup.Show(alarm, heading, text)
+-- Shows the Popup: `alarm` makes it the red Change Popup with the raid
+-- warning sound; `quiet` leaves out every sound (the Sound setting off).
+function Popup.Show(alarm, heading, text, quiet)
   if not frame then build() end
   if alarm then
     title:SetText("|cffff3333" .. heading .. "|r")
@@ -72,7 +74,7 @@ function Popup.Show(alarm, heading, text)
     border(C.accent[1], C.accent[2], C.accent[3])
     frame.remaining = Popup.INFO_SECONDS
   end
-  ns.Game.PlaySound(alarm)
+  if not quiet then ns.Game.PlaySound(alarm) end
   body:SetText(text)
   frame:SetHeight((title:GetStringHeight() or 16) + (body:GetStringHeight() or 14) + 2 * PAD + 10)
   frame:Show()

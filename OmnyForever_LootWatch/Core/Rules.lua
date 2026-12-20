@@ -20,8 +20,43 @@ Rules.METHOD_NAMES = {
   personalloot = "Personal Loot",
 }
 
--- The default rules of a new group: a change back to them is shown without the Alarm.
-Rules.DEFAULT_METHOD = "group"
+-- The loot methods a Reaction can be set for, in the tab's order. The keys
+-- are canonical: Rules.Canon maps the client's other spellings onto them.
+Rules.METHODS = { "masterlooter", "needbeforegreed", "freeforall", "roundrobin", "personal", "group" }
+
+local CANON = { master = "masterlooter", personalloot = "personal" }
+
+-- The canonical key of a method key ("master" -> "masterlooter").
+function Rules.Canon(key)
+  return CANON[key] or key
+end
+
+-- How a Change Popup reacts: "alarm" (red, raid warning sound), "popup"
+-- (quiet), "off" (nothing). The stronger wins when several parts change.
+Rules.REACTIONS = { "alarm", "popup", "off" }
+local STRENGTH = { off = 0, popup = 1, alarm = 2 }
+
+-- The Reaction to the change from `old` to `new` Loot Rules under `react`
+-- ({ method = { [key] = reaction }, looter, thresholdUp, thresholdDown }):
+-- the method's row when the method changed (an unknown method: "alarm"),
+-- `looter` when only the master looter changed, `thresholdUp`/`thresholdDown`
+-- when the threshold rose or fell (an unknown threshold counts as rising).
+function Rules.Reaction(old, new, react)
+  local best = "off"
+  local function take(r)
+    if STRENGTH[r] and STRENGTH[r] > STRENGTH[best] then best = r end
+  end
+  if old.method ~= new.method then
+    take((react.method or {})[Rules.Canon(new.method)] or "alarm")
+  elseif Rules.IsMaster(new.method) and old.master ~= new.master then
+    take(react.looter)
+  end
+  if old.threshold ~= new.threshold then
+    local fell = type(old.threshold) == "number" and type(new.threshold) == "number" and new.threshold < old.threshold
+    take(fell and react.thresholdDown or react.thresholdUp)
+  end
+  return best
+end
 
 -- { [number] = key } from the client's Enum.LootMethod ({ Group = 3, ... }).
 function Rules.EnumKeys(enum)

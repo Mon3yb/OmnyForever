@@ -2,7 +2,7 @@
 ## Title: Omny Forever |cffe0a458[LootWatch]|r
 ## Notes: Shows the group's Loot Rules when you join a group and warns you when they change.
 ## Author: Mon3yb
-## Version: 0.2.2
+## Version: 0.2.3
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon

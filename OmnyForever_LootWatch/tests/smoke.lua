@@ -4,7 +4,8 @@
 -- the Alarm), master loot whose looter is read a moment later, a secret loot
 -- method, back to Group Loot (no Alarm), leaving and joining anew, every /lw
 -- command, the Module Tab and the Minimap Button tooltip, and the stand-alone
--- AddOn loaded too (quiet). Catches wiring errors the pure tests cannot see.
+-- AddOn loaded too (quiet), and the settings of 0.2.3 (Join Popup, Sound,
+-- Chat lines, the Reactions). Catches wiring errors the pure tests cannot see.
 -- Run from the Module folder: luajit tests/smoke.lua
 local chat = {}
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
@@ -245,6 +246,42 @@ inGroup = true
 event("GROUP_ROSTER_UPDATE")
 check(popupTitle() == "Group loot rules", "the next group is joined anew")
 
+-- The settings (0.2.3) -----------------------------------------------------------------------------
+
+LootWatchDB.joinPopup = false
+inGroup = false
+event("GROUP_ROSTER_UPDATE")
+inGroup = true
+event("GROUP_ROSTER_UPDATE")
+check(not popup():IsShown() and #sounds == 0 and chatHas("Loot: |cffffffffGroup Loot|r"),
+  "Join Popup off: joining shows no Popup, the chat line stays")
+LootWatchDB.chat = false
+method = 4
+event("PARTY_LOOT_METHOD_CHANGED")
+check(popupTitle() == "|cffff3333Loot rules changed!|r" and #chat == 0, "Chat lines off: the Popup alone")
+LootWatchDB.sound = false
+method = 3
+event("PARTY_LOOT_METHOD_CHANGED")
+check(popupTitle() == "Loot rules changed" and #sounds == 0, "Sound off: no sound")
+LootWatchDB.react.method.needbeforegreed = "off"
+LootWatchDB.chat = true
+method = 4
+event("PARTY_LOOT_METHOD_CHANGED")
+check(not popup():IsShown() and #chat == 0, "To Need Before Greed set Off: nothing")
+LootWatchDB.react.method.group = "alarm"
+LootWatchDB.sound = true
+method = 3
+event("PARTY_LOOT_METHOD_CHANGED")
+check(popupTitle() == "|cffff3333Loot rules changed!|r" and sounds[1] == 8959, "To Group Loot set Alarm: the Alarm")
+threshold = 2
+event("PARTY_LOOT_METHOD_CHANGED")
+check(popupTitle() == "Loot rules changed" and sounds[1] == 856, "the threshold falls: a quiet Popup by default")
+threshold = 3
+event("PARTY_LOOT_METHOD_CHANGED")
+check(popupTitle() == "|cffff3333Loot rules changed!|r", "the threshold rises: the Alarm by default")
+LootWatchDB.joinPopup = true
+LootWatchDB.react.method.needbeforegreed, LootWatchDB.react.method.group = "alarm", "popup"
+
 -- Slash commands ---------------------------------------------------------------------------------
 
 chat = {}
@@ -280,6 +317,24 @@ check(chatHas("/lw test"), "an unknown command prints the help")
 SlashCmdList.OMNYLOOTWATCH("")
 check(OmnyForeverHub and OmnyForeverHub:IsShown() and visibleText("Watching the loot rules.")
   and visibleText("Loot: |cffffffffNeed Before Greed|r\nThreshold: |cff0070ddRare|r"), "/lw opens the tab with the rules now")
+check(visibleText("ON A CHANGE") and visibleText("To Master Looter") and visibleText("Threshold falls")
+  and visibleText("Chat lines"), "the tab shows the settings")
+local function hoverTooltip(first)
+  for _, w in ipairs(widgets) do
+    if w.scripts.OnEnter and w:IsVisible() then
+      w.scripts.OnEnter(w)
+      if tooltip[1] == first then return table.concat(tooltip, " | ") end
+    end
+  end
+end
+local rowTip = hoverTooltip("To Master Looter")
+check(rowTip and rowTip:find("hands out the items", 1, true) and rowTip:find("Now: |cffff5555Alarm|r", 1, true),
+  "a row's tooltip: what it reacts to and its Reaction now")
+LootWatchDB.react.method.masterlooter = "off"
+check(hoverTooltip("To Master Looter"):find("Now: |cff8a94a1Off|r", 1, true), "the row's tooltip follows the setting")
+LootWatchDB.react.method.masterlooter = "alarm"
+local segTip = hoverTooltip("Off - Threshold falls")
+check(segTip and segTip:find("no chat line", 1, true), "a button's tooltip: what the Reaction does")
 check(minimapTooltip():find("Need Before Greed", 1, true), "the Minimap Button tooltip shows the rules")
 inGroup = false
 event("GROUP_ROSTER_UPDATE")

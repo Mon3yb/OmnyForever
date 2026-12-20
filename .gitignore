@@ -1,3 +1,6 @@
 .release/
 docs/logo-council*/
 docs/logo-blue/*.png
+
+# Python packages (e.g. lupa wheels for local tooling) never belong in the repo
+*.whl

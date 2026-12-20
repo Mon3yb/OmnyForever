@@ -21,7 +21,7 @@ end
 --   nil                                          nothing to show
 --   { kind = "wait" }                            read again in a second (the master looter is not known yet)
 --   { kind = "joined", text }                    the Join Popup: the rules of a group the player is new in
---   { kind = "changed", text, alarm }            the Change Popup, with the Alarm unless back to Group Loot
+--   { kind = "changed", text, old, new }         the Change Popup (Main asks Rules.Reaction how loud)
 function Watch:Update(inGroup, rules)
   if not inGroup then
     self.last, self.tries = nil, 0
@@ -37,7 +37,7 @@ function Watch:Update(inGroup, rules)
   self.last = { method = rules.method, master = rules.master, threshold = rules.threshold }
   if not last then return { kind = "joined", text = Rules.Text(rules) } end
   if Rules.Same(last, rules) then return nil end
-  return { kind = "changed", text = Rules.ChangeText(last, rules), alarm = rules.method ~= Rules.DEFAULT_METHOD }
+  return { kind = "changed", text = Rules.ChangeText(last, rules), old = last, new = self.last }
 end
 
 -- The Loot Rules last shown, nil outside a group.
