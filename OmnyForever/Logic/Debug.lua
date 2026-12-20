@@ -37,10 +37,12 @@ function Core.DebugLines(fill, ...)
 end
 
 -- The first line of a Debug Window: what it is, when, which version and
--- client. info = { title, version, build, interface, time } (any may be nil).
+-- client. info = { title, version, core, build, interface, time } (any may
+-- be nil); core is the Core's version, shown after a Module's own.
 function Core.DebugHeader(info)
   local parts = { (info.title or "?") .. " debug" }
   if info.version then parts[#parts + 1] = "version " .. info.version end
+  if info.core then parts[#parts + 1] = "Core " .. info.core end
   if info.build then parts[#parts + 1] = "client " .. info.build .. (info.interface and (" (" .. info.interface .. ")") or "") end
   if info.time then parts[#parts + 1] = info.time end
   return table.concat(parts, ", ")

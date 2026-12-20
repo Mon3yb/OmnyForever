@@ -134,14 +134,19 @@ function Core.ShowDebugWindow(title, text, again)
   selectAll()
 end
 
--- The header's facts from the client: the AddOn's version, the client build.
+-- The header's facts from the client: the AddOn's version and the Core's
+-- (both read from their TOC, so no Module needs a number of its own here),
+-- the client build.
 local function headerInfo(title, addOn)
   local info = { title = title }
   local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata
-  if getMeta and addOn then
-    local ok, version = pcall(getMeta, addOn, "Version")
-    if ok and type(version) == "string" then info.version = version end
+  local function version(name)
+    if not (getMeta and name) then return nil end
+    local ok, v = pcall(getMeta, name, "Version")
+    if ok and type(v) == "string" then return v end
   end
+  info.version = version(addOn)
+  if addOn ~= "OmnyForever" then info.core = version("OmnyForever") end
   if GetBuildInfo then
     local version, build, _, interface = GetBuildInfo()
     info.build = tostring(version) .. "." .. tostring(build)
