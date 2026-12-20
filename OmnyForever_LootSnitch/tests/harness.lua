@@ -6,7 +6,7 @@ function H.loadCore()
   local ns = {}
   for _, f in ipairs({ "Core/Rules.lua", "Core/Watch.lua", "Core/Settings.lua" }) do
     local chunk = assert(loadfile(f))
-    chunk("OmnyForever_LootWatch", ns)
+    chunk("OmnyForever_LootSnitch", ns)
   end
   return ns
 end

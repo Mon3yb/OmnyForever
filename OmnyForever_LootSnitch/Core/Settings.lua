@@ -1,4 +1,4 @@
--- LootWatch: LootWatchDB (per account). { enabled, point, relPoint, x, y }
+-- LootSnitch: LootSnitchDB (per account). { enabled, point, relPoint, x, y }
 -- (on/off and the Popup's place), what shows (joinPopup, sound, chat) and
 -- `react`, the Reaction to each kind of change (Rules.Reaction). Junk and
 -- missing fields get the default; a saved value is kept on updates. A new

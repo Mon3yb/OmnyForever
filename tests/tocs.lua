@@ -38,8 +38,8 @@ local EXPECTED = {
     Title = "Omny Forever |cff7c8cff[InstaYoink]|r", Dependencies = "OmnyForever",
     OptionalDeps = "Auctionator, OmnyForever_DustBuster", SavedVariables = "InstaYoinkDB",
   },
-  OmnyForever_LootWatch = {
-    Title = "Omny Forever |cffe0a458[LootWatch]|r", Dependencies = "OmnyForever", SavedVariables = "LootWatchDB",
+  OmnyForever_LootSnitch = {
+    Title = "Omny Forever |cffe0a458[LootSnitch]|r", Dependencies = "OmnyForever", SavedVariables = "LootSnitchDB",
   },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",

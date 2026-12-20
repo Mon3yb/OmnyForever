@@ -1,4 +1,4 @@
--- LootWatch: the Omny Forever Core's flat dark Style in LootWatch's sand
+-- LootSnitch: the Omny Forever Core's flat dark Style in LootSnitch's sand
 -- (#E0A458, the colour of its TOC Title bracket), plus the Alarm's red.
 local _, ns = ...
 
