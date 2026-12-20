@@ -294,8 +294,11 @@ function Bar.Create()
   createMover()
   restorePosition()
   frame:Hide()
+  -- The tick runs on a frame of its own: with Hide used every Snack can be
+  -- off the Bar (hidden), and one must come back when its Buff runs out.
+  local ticker = CreateFrame("Frame")
   local waited = 0
-  frame:SetScript("OnUpdate", function(_, elapsed)
+  ticker:SetScript("OnUpdate", function(_, elapsed)
     waited = waited + elapsed
     if waited < 0.2 then return end
     waited = 0
@@ -384,7 +387,7 @@ local function same(cells)
 end
 
 -- Draws the counts, times and colours of the shown buttons (any time). A
--- Snack that should now appear or go (Hide empty) asks for a Rebuild.
+-- Snack that should now appear or go (Hide empty, Hide used) asks for a Rebuild.
 function Bar.Update()
   if not frame then return end
   local settings = ns.App.Settings()

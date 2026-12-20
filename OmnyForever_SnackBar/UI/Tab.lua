@@ -16,7 +16,7 @@
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
 --   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
---   what is marked; Show, Lock, Background, Click to use, Hide empty, Ask
+--   what is marked; Show, Lock, Background, Click to use, Hide empty, Hide used, Ask
 --   before replacing.
 --
 -- The page is at least 838 x 489 and grows with the Hub: the Hub calls
@@ -252,6 +252,9 @@ local function createBarView()
   switch(f, "Click to use", "clickToUse", "A click on an icon uses that Snack.")
   switch(f, "Hide empty", "hideEmpty", "Leaves out a Snack with none left and no Buff running.",
     "A Snack with none left in the bags and no Buff running is left off the Bar.")
+  switch(f, "Hide used", "hideUsed", "Leaves out a Snack while its Buff runs, until it runs out.",
+    "A Snack whose Buff is running is left off the Bar and comes back once the Buff has as little time left as"
+      .. " Running out says (or has ended, with Running out at never). Changes in combat show once it ends.")
   switch(f, "Ask before replacing", "askReplace", "Weapon Snacks ask which enchant to replace.",
     "Stones, oils and poisons go on the main hand, then on the off hand. When every weapon already has an"
       .. " enchant, a click opens a popup with the time each has left and asks which to replace (not in"

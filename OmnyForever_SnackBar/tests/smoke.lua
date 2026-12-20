@@ -514,6 +514,41 @@ check(not barButton(3):IsShown(), "Hide empty leaves the empty potion off the Ba
 SnackBarDB.settings.hideEmpty = false
 fireEvent("BAG_UPDATE_DELAYED")
 check(barButton(3):IsShown(), "and brings it back when switched off")
+local function onBar(id)
+  for i = 1, 12 do
+    local b = barButton(i)
+    if b and b:IsShown() and b.itemID == id then return true end
+  end
+  return false
+end
+local function flaskEndsIn(seconds)
+  for _, b in ipairs(buffs) do if b.name == "Flask of the Titans" then b.expirationTime = clock + seconds end end
+  fireEvent("UNIT_AURA", "player", {})
+end
+check(onBar(FLASK), "the flask with its Buff running is on the Bar")
+SnackBarDB.settings.hideUsed = true
+fireEvent("BAG_UPDATE_DELAYED")
+check(not onBar(FLASK) and onBar(POTION), "Hide used leaves the flask off while its Buff runs, keeps the potion")
+flaskEndsIn(100)
+wait(0.5)
+check(onBar(FLASK), "Hide used brings the flask back once its Buff is running out")
+-- Nothing left to show: the Bar hides, and still brings the flask back.
+flaskEndsIn(5000)
+local lockedBefore, foodBefore = SnackBarDB.settings.locked, bags[FOOD]
+SnackBarDB.settings.locked, SnackBarDB.settings.hideEmpty, bags[FOOD] = true, true, 0
+fireEvent("BAG_UPDATE_DELAYED")
+wait(0.5)
+flaskEndsIn(220)
+wait(0.5)
+check(not bar():IsShown(), "every Snack used or empty: the locked Bar hides")
+wait(110) -- no event: only the time runs (Running out at 2 min)
+check(bar():IsShown() and onBar(FLASK), "and shows again when the flask's Buff runs out")
+flaskEndsIn(5000)
+SnackBarDB.settings.locked, SnackBarDB.settings.hideEmpty, bags[FOOD] = lockedBefore, false, foodBefore
+SnackBarDB.settings.hideUsed = false
+fireEvent("BAG_UPDATE_DELAYED")
+wait(0.5)
+check(onBar(FLASK) and barButton(3):IsShown(), "switched off: every Snack is back")
 check(not barButton(2).miss:IsShown(), "missing Buffs are not highlighted by default")
 SlashCmdList.SNACKBAR("")
 click(buttons("Highlight missing Buffs")[1] or (function()

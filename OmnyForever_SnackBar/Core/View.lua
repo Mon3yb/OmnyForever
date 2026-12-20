@@ -67,12 +67,15 @@ function View.Cell(item, count, timer, settings, eatLeft, knownBuff, overlap, we
 end
 
 -- The cells the Bar shows: all, or with Hide empty only those with a Snack
--- left in the bags or a Buff running.
+-- left in the bags or a Buff running, and with Hide used only those whose
+-- Buff is not running or is running out (eating still shows: no Buff yet).
 function View.Shown(cells, settings)
-  if not settings.hideEmpty then return cells end
+  if not settings.hideEmpty and not settings.hideUsed then return cells end
   local shown = {}
   for _, c in ipairs(cells) do
-    if c.count > 0 or c.active then shown[#shown + 1] = c end
+    local empty = settings.hideEmpty and not (c.count > 0 or c.active)
+    local used = settings.hideUsed and c.active and not c.eating and not c.expiring
+    if not empty and not used then shown[#shown + 1] = c end
   end
   return shown
 end
