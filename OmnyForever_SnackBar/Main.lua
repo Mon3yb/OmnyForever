@@ -10,7 +10,7 @@ App.Print = OmnyForever.Printer("SnackBar", "2ec4b6")
 -- A Loaded Module of Omny Forever with its Module Tab and its section in
 -- the Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
-  status = "Consumables and buffs   /snack",
+  status = function() return ns.Tab.BarState() end,
   key = "SnackBar", name = "SnackBar", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 

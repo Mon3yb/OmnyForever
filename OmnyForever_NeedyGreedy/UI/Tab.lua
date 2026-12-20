@@ -126,6 +126,7 @@ end
 function Tab.ShowPreview()
   local on = ns.Board.Previewing()
   for _, b in ipairs(previewButtons) do b.label:SetText(on and "End preview" or "Preview") end
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
 end
 
 local function clickPreview()

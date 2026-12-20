@@ -2,7 +2,7 @@
 ## Title: Omny Forever |cffff66cc[UwUnravelator]|r
 ## Notes: Unravels a Crafted Item into its Reagents and shows what they cost at the auction house.
 ## Author: Omny
-## Version: 0.2.2
+## Version: 0.2.3
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon

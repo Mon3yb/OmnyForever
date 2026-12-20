@@ -2,7 +2,7 @@
 ## Title: Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r
 ## Notes: Experimental. Class Duel: a 1v1 card duel against other players with Omny Arcade, or Practice vs Bot (/oa).
 ## Author: Omny
-## Version: 0.1.3
+## Version: 0.1.4
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
