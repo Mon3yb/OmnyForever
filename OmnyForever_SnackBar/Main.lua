@@ -70,7 +70,7 @@ function App.SetSetting(key, value)
   if App.store and App.store:Set(key, value) then changed() end
 end
 
--- Lock position: with the Core's layout editor, unlocking opens it with the
+-- /snack lock | unlock: with the Core's layout editor, unlocking opens it with the
 -- Bar selected (as Move... and /omny edit do) and locking saves it; without
 -- it, the "locked" setting shows or hides the Bar's own mover.
 function App.SetLocked(on)

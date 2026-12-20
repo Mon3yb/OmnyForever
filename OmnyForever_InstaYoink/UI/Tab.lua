@@ -5,8 +5,8 @@
 --   Loot          Fast Loot, the BoP setting (Off / In a group / Always) and
 --                 the status: the auto-loot setting, Auctionator, DustBuster.
 --   Feed          the Feed on / off, money, currency, the minimum quality,
---                 the prices on a Toast, the Verdict chip, Unlock, Reset
---                 position, Test.
+--                 the prices on a Toast, the Verdict chip, Test. The Feed is
+--                 moved with the Hub's Move Feed... (the Core's layout editor).
 --   Feed look     scale, background, width, Toast time, Max Toasts, strata,
 --                 grow direction, icons, the price line, Reset look and
 --                 Preview: sample Toasts only on that click, never by
@@ -187,15 +187,6 @@ local function switch(parent, x, y, label, note, set, get)
   return sw
 end
 
--- The Unlock / Lock button of the Feed (on the Feed and the Feed look sub-tab).
-local function unlockButton(parent, x, y)
-  local b = Style.Button(parent, "Unlock", 70, 20, function() ns.App.SetUnlocked(not ns.App.Unlocked()) end)
-  b:SetPoint("TOPLEFT", x, -y)
-  tooltip(b, "Unlock / Lock", "Unlock to drag the Feed where you want it; Lock when it is in place.")
-  refreshers[#refreshers + 1] = function() b.label:SetText(ns.App.Unlocked() and "Lock" or "Unlock") end
-  return b
-end
-
 local function testButton(parent, x, y)
   local b = Style.Button(parent, "Test", 60, 20, function() ns.App.Test() end)
   b:SetPoint("TOPLEFT", x, -y)
@@ -319,14 +310,10 @@ local function buildFeed()
 
   local y = TOP + 168 + GUTTER
   local place = card(v, PAD, y, fullW, 98, "PLACE")
-  unlockButton(place, IN, HEAD)
-  local reset = Style.Button(place, "Reset position", 104, 20, function() ns.App.ResetPosition() end)
-  reset:SetPoint("TOPLEFT", IN + 74, -HEAD)
-  tooltip(reset, "Reset position", "Puts the Feed back at the bottom right, above the bags.")
-  testButton(place, IN + 182, HEAD)
+  testButton(place, IN, HEAD)
   local feedNote = text(place, IN, HEAD + 30, function() return fullW() - 2 * IN end)
   refreshers[#refreshers + 1] = function(_, look)
-    feedNote:SetText("Unlock to drag the Feed where you want it. Hover a Toast to see the item and keep it. Toasts "
+    feedNote:SetText("Move Feed... at the top moves the Feed (or puts it back with Reset selected). Hover a Toast to see the item and keep it. Toasts "
       .. "fade after " .. look.life .. " seconds; a BoP hint stays until you take the item or close the loot window. "
       .. "Size, time and more: the Feed look sub-tab.")
   end
@@ -402,7 +389,6 @@ local function buildLook()
   reset:SetPoint("TOPLEFT", PAD + 84, -y)
   tooltip(reset, "Reset look", "Back to the look InstaYoink starts with: 100%, 97%, 290 px, 10 s, 6 Toasts, Dialog, "
     .. "growing up, icons and price line on.")
-  unlockButton(v, PAD + 178, y)
 end
 
 -- Item lists ---------------------------------------------------------------------------------
