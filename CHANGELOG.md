@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta12
 
 - **NeedyGreedy 0.3.1**: players who never rolled no longer stay Waiting forever. Once a Drop has a Winner or everyone passed, they show as **No Roll** (a red cross). The game doesn't say why (out of range, not eligible), so neither does the Board. Drops saved before show No Roll too, and No Roll does not count in Stats.
 - **SnackBar 0.1.10**: Mongoose (Agility + crit) and Grizzly (Strength + crit) are checked per stat like the other two-stat elixirs. Under the Owl, Juju Power or Elixir of Giants they are no longer grey "other": the tooltip says which part no longer counts. Cunning and Brute Force replace Greater Agility, Giants and the Agility and Strength scrolls the other way round, too. When the client hides the weapon enchants in combat, a weapon Snack is no longer marked missing: its time is estimated ("~"), as before 0.1.8. Tooltips say "are on you" for two Buffs.
