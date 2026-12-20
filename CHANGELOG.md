@@ -6,6 +6,10 @@
 - **SnackBar 0.1.8**: a weapon holds two temporary enchants at once on Forever: an imbue (poisons, imbue scrolls, the Shaman's Windfury, Rockbiter, Flametongue and Frostbrand) and a stone, oil or lure. A weapon Snack now counts only the enchant of its own kind: an oil goes straight on a weapon with Windfury or a poison (no Replace popup), shows its own time left, and is missing until it is on. The Replace popup asks only when the weapon already has an enchant of the same kind. The two are read from the client's list of weapon enchants (`C_Item.GetWeaponEnchantInfo`); `/snack debug` shows both per weapon.
 - **SnackBar 0.1.7**: stacking rules follow Forever's (Wowhead's "How Consumables Stack in WoW: Forever"). Single-stat Intellect and Spirit elixirs no longer stack with Arcane Intellect or Divine Spirit: they show grey "class" while that Buff is on you, and "ask" when a class in your group can cast it, like the scrolls. Two-stat elixirs (Sages, Cunning, Owl, Whale, Brute Force) are checked per stat, against the class Buff of their stat and the other elixirs of their crit, Agility or Strength group: Covered only when every stat they give is replaced; otherwise they stay as they are and the tooltip says which part no longer counts. The Blasted Lands buffs (R.O.I.D.S., Lung Juice Cocktail, Ground Scorpok Assay, Cerebral Cortex Compound, Gizzard Gum) count one at a time: "other" while another is on you.
 
+## v0.9.0-beta11
+
+- **InstaYoink 0.8.0** — New option Own auto-loot in the Loot tab. The game's own auto-loot took every item, also those on Never yoink and BoP items in a group. With Own auto-loot on, InstaYoink turns the game's auto-loot off and loots every window itself, so the lists and the BoP rule hold. Hold Shift to let the game loot everything instead. Turning the option or Fast Loot off restores the game's auto-loot setting. Tested in game.
+
 ## v0.9.0-beta10
 
 - **Layout editor** — Open Edit layout or type `/omny unlock` to move module elements together. Snap to guides, fine-tune with the arrow keys and save or cancel. Combat pauses editing.

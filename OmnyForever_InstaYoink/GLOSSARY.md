@@ -8,6 +8,9 @@ A **Module** of Omny Forever that empties a loot window the moment it opens, lea
 Emptying one loot window the moment it opens, with the game's loot window hidden: every slot that is not **Left Behind** is looted, last to first, and the window is read again for slots that lag until it closes. Only when the game would auto-loot the window (the auto-loot setting, flipped while its modifier, Shift, is held) and Fast Loot is on.
 _Avoid_: Auto-loot (that is the game's setting), fast loot (the switch), sweep, grab
 
+**Own auto-loot**:
+Fast Loot without the game's auto-loot: InstaYoink turns the game's auto-loot setting (autoLootDefault) off and Yoinks every loot window itself, unless the modifier is held (then the game loots everything by itself). Needed for the Never yoink list and the BoP rule to hold, because the game's own auto-loot takes every slot. Off again (or Fast Loot off): the game's setting is put back as it was.
+
 **Left Behind**:
 A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off / In a group / Always; an item whose bind type the game has not loaded yet counts as BoP; quest items never), an item master loot hands out (at or above the threshold), an item once the bags are full, or a slot still there after its tries (a leftover). As soon as anything is Left Behind the loot window shows with it, so nothing is swallowed.
 _Avoid_: Skipped, ignored, filtered, kept

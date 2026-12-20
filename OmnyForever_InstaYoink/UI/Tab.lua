@@ -234,17 +234,28 @@ local function buildLoot()
   local v = newView("loot")
   local inner = function() return fullW() - 2 * IN end
 
-  local fast = card(v, PAD, TOP, fullW, 96, "FAST LOOT")
+  local FAST_H = 122
+  local fast = card(v, PAD, TOP, fullW, FAST_H, "FAST LOOT")
   switch(fast, IN, HEAD, "Fast Loot", "Empties a loot window at once whenever the game would auto-loot it. Off: "
     .. "the loot window behaves as usual.", function(on) ns.App.SetFastLoot(on) end, function(s) return s:FastLoot() end)
+  switch(fast, IN + 200, HEAD, "Own auto-loot", "Turns the game's auto-loot off and lets InstaYoink loot every "
+    .. "window itself, so the Never yoink list and the BoP rule really hold (the game's own auto-loot takes "
+    .. "everything). Off again: the game's auto-loot is put back as it was.",
+    function(on) ns.App.SetOwnLoot(on) end, function(s) return s:OwnLoot() end)
   local fastHint = text(fast, IN, HEAD + 26, inner)
-  refreshers[#refreshers + 1] = function()
-    fastHint:SetText("Every loot window is emptied the moment it opens, whenever the game would auto-loot it. Hold "
-      .. modifierName() .. " while looting to flip that: the game's auto-loot setting and its key decide, InstaYoink "
-      .. "never fights them.")
+  refreshers[#refreshers + 1] = function(settings)
+    if settings:OwnLoot() then
+      fastHint:SetText("Own auto-loot: the game's auto-loot is off and InstaYoink empties every loot window itself, "
+        .. "by its rules: Never yoink items and BoP items in a group stay in the window. Hold " .. modifierName()
+        .. " while looting and the game loots everything by itself, past the lists.")
+    else
+      fastHint:SetText("Every loot window is emptied the moment it opens, whenever the game would auto-loot it. Hold "
+        .. modifierName() .. " while looting to flip that. The game's own auto-loot takes everything, also Never "
+        .. "yoink items: turn on Own auto-loot for the lists to hold.")
+    end
   end
 
-  local y = TOP + 96 + GUTTER
+  local y = TOP + FAST_H + GUTTER
   local bop = card(v, PAD, y, fullW, 112, "BOP ITEMS LEFT BEHIND")
   local showBoP, past = segment(bop, IN, HEAD, BOP_CHOICES, function(mode) ns.App.SetBoP(mode) end)
   local bopNote = text(bop, past + 12, HEAD + 4, function() return fullW() - past - 12 - IN end, C.text)
@@ -264,7 +275,8 @@ local function buildLoot()
   local autoLine = text(status, IN, HEAD, inner, C.text)
   local auctionator, dust = lamp(status, IN, HEAD + 24), lamp(status, IN + 200, HEAD + 24)
   refreshers[#refreshers + 1] = function()
-    autoLine:SetText(ns.Text.AutoLoot(ns.Game.AutoLootDefault(), modifierName()))
+    local settings = ns.App.Settings()
+    autoLine:SetText(ns.Text.AutoLoot(ns.Game.AutoLootDefault(), modifierName(), settings and settings:OwnLoot()))
     local hasAuctionator, hasDust = ns.Game.Loaded("Auctionator"), ns.Game.Loaded("OmnyForever_DustBuster")
     auctionator(ns.Text.Detected("Auctionator", hasAuctionator), hasAuctionator)
     dust(ns.Text.Detected("DustBuster", hasDust), hasDust)
@@ -782,7 +794,8 @@ function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   local settings = ns.App.Settings()
   local modifier = modifierName()
-  local state, yoinking = ns.Text.State(settings == nil or settings:FastLoot(), ns.Game.AutoLootDefault(), modifier)
+  local state, yoinking = ns.Text.State(settings == nil or settings:FastLoot(), ns.Game.AutoLootDefault(), modifier,
+    settings and settings:OwnLoot())
   stateText:SetText(state)
   local dot = yoinking and C.accent or C.faint
   stateDot:SetVertexColor(dot[1], dot[2], dot[3], 1)
