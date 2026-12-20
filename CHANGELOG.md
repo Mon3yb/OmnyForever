@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta13
 
 - **SnackBar 0.1.11**: new setting **Hide used** (Bar appearance, Behaviour; off by default). A Snack whose Buff is running (or whose enchant is on the weapon) is left off the Bar, and comes back once its Buff is running out (setting Running out, 2 min by default; set to never, once the Buff has ended). While you eat, the food stays on the Bar for its countdown. In combat the Bar can't change: a Snack used or running out then appears or goes once combat ends.
 
