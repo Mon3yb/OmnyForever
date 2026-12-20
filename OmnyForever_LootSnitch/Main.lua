@@ -6,10 +6,14 @@ ns.App = App
 
 App.Print = OmnyForever.Printer("LootSnitch", "e0a458")
 
--- A Loaded Module of Omny Forever with its Module Tab and its section in the
--- Minimap Button tooltip (UI/Tab.lua).
+-- A Loaded Module of Omny Forever in the sidebar's Loot group, with its Module
+-- Tab, its section in the Minimap Button tooltip (UI/Tab.lua), its state in
+-- the Hub's context row (status, below) and Preview as the page's action.
 OmnyForever.RegisterModule({
-  key = "LootSnitch", name = "LootSnitch", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
+  key = "LootSnitch", name = "LootSnitch", group = "Loot", accent = ns.Style.COLOR.accent,
+  tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
+  status = function() return App.Status() end,
+  action = { label = "Preview", onClick = function() App.PreviewJoin() end },
 })
 
 local Rules, Watch, Settings, Game, Popup = ns.Rules, ns.Watch, ns.Settings, ns.Game, ns.Popup
@@ -22,16 +26,11 @@ function App.Enabled()
   return App.db ~= nil and App.db.enabled
 end
 
--- The Popup was dragged: keep its place.
-function App.SavePlace(point, relPoint, x, y)
-  if not App.db then return end
-  App.db.point, App.db.relPoint, App.db.x, App.db.y = point, relPoint, x, y
-end
-
+-- The Popup back to its default place (/snitch reset; moving it is the Hub's Move… or Edit layout).
 function App.ResetPlace()
   if not App.db then return end
   Settings.ResetPlace(App.db)
-  Popup.Place(App.db)
+  Popup.Place()
 end
 
 -- The group's Loot Rules as text: the rules, "Not in a group" or why none can be read.
@@ -40,6 +39,20 @@ function App.CurrentText()
   local rules = Game.LootRules()
   if not rules then return "The client gives no loot method (/snitch debug)" end
   return Rules.Text(rules)
+end
+
+-- The Hub's context row: "Off", "Not in a group" or the Loot Rules on one line.
+function App.Status()
+  local C = ns.Style.COLOR
+  if not App.Enabled() then return "Off", C.dim end
+  if not Game.InGroup() then return "On · not in a group", C.dim end
+  return "On · " .. Rules.Line(App.CurrentText()), C.text
+end
+
+-- The tab and the Hub's context row show the state anew.
+local function refreshViews()
+  ns.Tab.Refresh()
+  OmnyForever.RefreshHubContext()
 end
 
 local apiWarned = false
@@ -71,7 +84,7 @@ local function check()
       end
     end
   end
-  ns.Tab.Refresh()
+  refreshViews()
 end
 
 -- Several events come together; one check 0.3 s after the first.
@@ -92,7 +105,7 @@ function App.SetEnabled(on)
   App.db.enabled = on and true or false
   watch = Watch.New()
   if App.db.enabled then queueCheck() end
-  ns.Tab.Refresh()
+  refreshViews()
 end
 
 -- One of the switches in the tab: "joinPopup", "sound" or "chat".
@@ -127,7 +140,7 @@ frame:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     LootSnitchDB = Settings.Open(LootSnitchDB)
     App.db = LootSnitchDB
-    Popup.Place(App.db)
+    Popup.Place()
     return
   end
   queueCheck()

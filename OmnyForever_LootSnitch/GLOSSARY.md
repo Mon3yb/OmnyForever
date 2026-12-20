@@ -23,4 +23,4 @@ _Avoid_: Warning level, alert
 What makes a **Change Popup** stand out: a red frame and the raid warning sound, 20 seconds.
 
 **Popup**:
-LootSnitch's one small window near the top of the screen; dragged anywhere, its place is kept per account.
+LootSnitch's one small window near the top of the screen; dragged by its title (or moved with the Hub's Move… and Edit layout), its place is kept per account.

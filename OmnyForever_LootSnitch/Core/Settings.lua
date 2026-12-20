@@ -1,5 +1,6 @@
--- LootSnitch: LootSnitchDB (per account). { enabled, point, relPoint, x, y }
--- (on/off and the Popup's place), what shows (joinPopup, sound, chat) and
+-- LootSnitch: LootSnitchDB (per account). `enabled` (on/off), `popup` (the
+-- Popup's place { point, relPoint, x, y }, set by the Hub's Move… and Edit
+-- layout; none: the default place, UI/Popup.lua), what shows (joinPopup, sound, chat) and
 -- `react`, the Reaction to each kind of change (Rules.Reaction). Junk and
 -- missing fields get the default; a saved value is kept on updates. A new
 -- account starts off (0.2.3). Pure.
@@ -11,7 +12,7 @@ local Settings = {}
 ns.Settings = Settings
 
 Settings.DEFAULTS = {
-  enabled = false, point = "TOP", relPoint = "TOP", x = 0, y = -160,
+  enabled = false,
   joinPopup = true, sound = true, chat = true,
   react = {
     method = {
@@ -42,9 +43,12 @@ function Settings.Open(db)
   for _, key in ipairs({ "enabled", "joinPopup", "sound", "chat" }) do
     if type(db[key]) ~= "boolean" then db[key] = D[key] end
   end
-  if not POINTS[db.point] or not POINTS[db.relPoint] or type(db.x) ~= "number" or type(db.y) ~= "number" then
-    db.point, db.relPoint, db.x, db.y = D.point, D.relPoint, D.x, D.y
+  local p = db.popup
+  if p ~= nil and (type(p) ~= "table" or not POINTS[p.point] or not POINTS[p.relPoint or p.point]
+    or type(p.x) ~= "number" or type(p.y) ~= "number") then
+    db.popup = nil
   end
+  db.point, db.relPoint, db.x, db.y = nil, nil, nil, nil -- the place before 0.3.1
   if type(db.react) ~= "table" then db.react = {} end
   local r, DR = db.react, D.react
   if type(r.method) ~= "table" then r.method = {} end
@@ -53,8 +57,7 @@ function Settings.Open(db)
   return db
 end
 
--- Back to the default place (Reset position); everything else stays.
+-- Back to the default place (/snitch reset); everything else stays.
 function Settings.ResetPlace(db)
-  local D = Settings.DEFAULTS
-  db.point, db.relPoint, db.x, db.y = D.point, D.relPoint, D.x, D.y
+  db.popup = nil
 end

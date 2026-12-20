@@ -18,7 +18,7 @@ Mon3yb's stand-alone AddOn LootWatch 0.1.1 (repo Mon3yb/LootRuleWatch). The Modu
 2. As a player, I want a red Popup with the raid warning sound when the Loot Rules change, listing only what changed as "old -> new".
 3. As a player, I want a change back to Group Loot shown without the sound, since that is the harmless default.
 4. As a player, I want the master looter named with master loot, also when only the looter changes.
-5. As a player, I want to drag the Popup and have its place kept; `/snitch reset` puts it back.
+5. As a player, I want to drag the Popup by its title, or move it with the Hub's Move… and Edit layout, and have its place kept; `/snitch reset` puts it back.
 6. As a player, I want to switch LootSnitch off and on (`/snitch toggle`, the switch in the tab).
 7. As a player, I want previews of both Popups (`/snitch test`, `/snitch testwarn`, the tab's buttons).
 8. As a player, I want `/snitch status` to print the rules and `/snitch debug` to show what the client gives.

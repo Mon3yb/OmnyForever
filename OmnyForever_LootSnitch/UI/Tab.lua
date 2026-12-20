@@ -1,6 +1,6 @@
 -- LootSnitch: its Module Tab in the Omny Forever Hub, in two columns.
 -- Left: the on/off switch, the group's Loot Rules as they are now, the
--- Popup (what it does, the previews, Reset position) and SHOW (Join Popup,
+-- Popup (what it does, the previews) and SHOW (Join Popup,
 -- Sound, Chat lines). Right: ON A CHANGE, the Reaction (Alarm, Popup, Off)
 -- to each loot method, a new master looter and the threshold rising or falling.
 local _, ns = ...
@@ -36,7 +36,7 @@ end
 
 local ABOUT = "When you join a group, a Popup shows its loot rules: the loot method, the master looter and the "
   .. "threshold. When they change, a Popup shows only what changed (old -> new), as set on the right. "
-  .. "Drag the Popup to move it."
+  .. "Drag the Popup by its title, or use Move… above."
 
 local CHANGE_NOTE = "Point at a row or a button to see what it does. When several things change at once, "
   .. "the loudest wins."
@@ -209,9 +209,6 @@ function Tab.Build(p)
   local change = Style.Button(left, "Preview change", 110, 22, function() ns.App.PreviewChange() end)
   change:SetPoint("LEFT", join, "RIGHT", 8, 0)
   tooltip(change, "Shows the red Popup of a change, with the raid warning sound.", "/snitch testwarn")
-  local reset = Style.Button(left, "Reset position", 110, 22, function() ns.App.ResetPlace() end)
-  reset:SetPoint("LEFT", change, "RIGHT", 8, 0)
-  tooltip(reset, "Puts the Popup back at the top of the screen.", "/snitch reset")
 
   heading(left, "SHOW", -310)
   local y = -336

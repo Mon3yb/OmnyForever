@@ -72,6 +72,7 @@ function Widget:IsVisible() return self.shown and (self.parent == nil or self.pa
 function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
+function Widget:SetFrameStrata(strata) self.strata = strata end
 function Widget:SetPoint(...) self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
@@ -181,18 +182,26 @@ end
 -- The evening ------------------------------------------------------------------------------
 
 -- Saved from an earlier login.
-LootSnitchDB = { enabled = true, point = "CENTER", relPoint = "CENTER", x = 10, y = 50 }
+LootSnitchDB = { enabled = true, popup = { point = "CENTER", relPoint = "CENTER", x = 10, y = 50 } }
 login()
-check(LootSnitchDB.point == "CENTER" and LootSnitchDB.y == 50 and popup().point[1] == "CENTER",
+check(LootSnitchDB.popup.point == "CENTER" and popup().point[1] == "CENTER" and popup().point[5] == 50,
   "the saved Popup place is kept")
 check(not popup():IsShown() and #chat == 0, "alone, nothing shows")
 check(OmnyForever.Modules()[1].key == "LootSnitch", "registered as a Module")
+local def = OmnyForever.Modules()[1]
+check(def.group == "Loot", "in the sidebar's Loot group")
+check(def.status() == "On · not in a group" and def.action.label == "Preview", "context row: state and Preview")
+local anchor
+for _, a in ipairs(OmnyForever.GetAnchors()) do if a.id == "LootSnitch.popup" then anchor = a end end
+check(anchor ~= nil and anchor.read().point == "CENTER", "the Popup is in Move… and Edit layout")
+check(popup().strata == "HIGH", "a notice: strata HIGH")
 
 inGroup = true
 event("GROUP_JOINED")
 check(popup():IsShown() and popupTitle() == "Group loot rules" and sounds[1] == 856,
   "joining a group: the Join Popup with the soft click")
 check(chatHas("Loot: |cffffffffGroup Loot|r, Threshold: |cff1eff00Uncommon|r"), "and the rules in chat")
+check(def.status():find("On · Loot: |cffffffffGroup Loot|r", 1, true) ~= nil, "context row: the rules in the group")
 
 event("GROUP_ROSTER_UPDATE")
 check(not popup():IsShown() and #chat == 0, "someone else joins: nothing new")
@@ -286,9 +295,15 @@ SlashCmdList.OMNYLOOTSNITCH("test")
 check(popupTitle() == "Group loot rules", "/snitch test")
 SlashCmdList.OMNYLOOTSNITCH("testwarn")
 check(popupTitle() == "|cffff3333Loot rules changed!|r", "/snitch testwarn")
-popup().scripts.OnDragStop(popup())
+local titleBar
+for _, w in ipairs(widgets) do if w.parent == popup() and w.scripts.OnDragStop then titleBar = w end end
+check(popup().scripts.OnDragStart == nil and titleBar ~= nil, "dragged by its title bar only")
+popup():SetPoint("LEFT", UIParent, "LEFT", 7, 8)
+titleBar.scripts.OnDragStop(titleBar)
+check(LootSnitchDB.popup.point == "LEFT" and LootSnitchDB.popup.y == 8, "a drag keeps the place")
 SlashCmdList.OMNYLOOTSNITCH("reset")
-check(LootSnitchDB.point == "TOP" and LootSnitchDB.y == -160 and chatHas("Popup position reset."), "/snitch reset")
+check(LootSnitchDB.popup == nil and popup().point[1] == "TOP" and popup().point[5] == -160
+  and chatHas("Popup position reset."), "/snitch reset")
 chat = {}
 SlashCmdList.OMNYLOOTSNITCH("debug")
 check(chatHas("raw: 3, <none>, <none>") and chatHas("events the client does not know = GROUP_LEFT"),
