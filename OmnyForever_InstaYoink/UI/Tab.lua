@@ -377,7 +377,7 @@ local function buildLook()
   lookSwitch(layout, HEAD + 2 * LOOK_STEP + 6, "Show the price line", "priceLine", "The second line of an item Toast: "
     .. "the vendor and the auction price and the Verdict chip. Off: one compact line with the name and the best value.")
   text(layout, IN, HEAD + 3 * LOOK_STEP + 10, function() return halfW() - 2 * IN end, C.faint, "GameFontDisableSmall")
-    :SetText("Unlocked, the Feed's place shows as a box: it is as big as Max Toasts at the width and scale on the "
+    :SetText("In the layout editor, the Feed's place shows as a box: it is as big as Max Toasts at the width and scale on the "
       .. "left. Growing down, the Toasts start at the top of the box.")
 
   local y = LOOK_TOP + LOOK_H + GUTTER
