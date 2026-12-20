@@ -99,6 +99,8 @@ Weapons.ITEMS = {
   [277500] = { enchant = 8716, duration = 3600, mask = 1024, imbue = true, name = "Greater Flame" }, -- Scroll of Imbue Greater Flame
   [277501] = { enchant = 8717, duration = 3600, mask = 1024, imbue = true, name = "Greater Frost" }, -- Scroll of Imbue Greater Frost
   [277502] = { enchant = 8718, duration = 3600, mask = 1024, imbue = true, name = "Precision" }, -- Scroll of Imbue Precision
+  -- Spellbreak: Forever's data (and Wowhead, 1.60.2 PTR too) give it the use spell of
+  -- Imbue Lesser Flame (1295720), so it really puts Lesser Flame on the staff.
   [277503] = { enchant = 8700, duration = 3600, mask = 1024, imbue = true, name = "Lesser Flame" }, -- Scroll of Imbue Spellbreak
   [287978] = { enchant = 40, duration = 1800, mask = 33219, name = "Sharpened +2" }, -- Rough Sharpening Stone
   [287979] = { enchant = 2626, duration = 1800, mask = 0, charges = 5, name = "Lesser Wizard Oil" }, -- Lesser Wizard Oil
