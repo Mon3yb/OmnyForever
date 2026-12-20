@@ -669,19 +669,20 @@ LootFrame:Hide()
 InstaYoinkDB.currency = true
 wait(11)
 
--- Unlock, drag, Reset position (the Feed's own mover: a Core without the layout editor).
+-- Unlock, drag, Reset position (the Feed's own mover: a Core without the layout editor),
+-- reached through /yoink unlock, lock and reset.
 withoutEditor()
-ns.App.SetUnlocked(true)
+SlashCmdList.INSTAYOINK("unlock")
 local mover = _G.InstaYoinkFeedMover
-check(mover and mover:IsVisible(), "Unlock shows the mover")
+check(mover and mover:IsVisible(), "/yoink unlock shows the mover (no layout editor)")
 mover.scripts.OnDragStart(mover)
 feedFrame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -300, 400)
 mover.scripts.OnDragStop(mover)
 check(InstaYoinkDB.position and InstaYoinkDB.position.x == -300 and InstaYoinkDB.position.y == 400, "the dragged place is saved")
-ns.App.SetUnlocked(false)
-check(not mover:IsVisible(), "Lock hides the mover")
-ns.App.ResetPosition()
-check(InstaYoinkDB.position == nil and feedFrame.point[4] ~= -300, "Reset position: back to bottom right")
+SlashCmdList.INSTAYOINK("lock")
+check(not mover:IsVisible(), "/yoink lock hides the mover")
+SlashCmdList.INSTAYOINK("reset")
+check(InstaYoinkDB.position == nil and feedFrame.point[4] ~= -300, "/yoink reset: back to bottom right")
 restoreEditor()
 
 -- A client without the item and tooltip API.
