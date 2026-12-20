@@ -1,16 +1,16 @@
--- LootWatch: everything it reads from the client. Every call is guarded: a
+-- LootSnitch: everything it reads from the client. Every call is guarded: a
 -- function may be missing on WoW Forever, it may error, a value may be secret.
 local _, ns = ...
 
 local Game = {}
 ns.Game = Game
 
--- The events LootWatch listens to (Watch registers those the client knows;
+-- The events LootSnitch listens to (Watch registers those the client knows;
 -- all are in Forever 1.60.1's event list, GROUP_JOINED/GROUP_LEFT were not
--- on every client the stand-alone ran on).
+-- on every older client).
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PARTY_LOOT_METHOD_CHANGED",
   "GROUP_JOINED", "GROUP_LEFT" }
--- How a secret or missing value is written in /lw debug.
+-- How a secret or missing value is written in /snitch debug.
 Game.SECRET, Game.NONE = "<secret>", "<none>"
 
 local function fn(path)
@@ -124,15 +124,6 @@ function Game.PlaySound(alarm)
   else
     call("PlaySound", kit.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
   end
-end
-
--- Whether the stand-alone LootWatch AddOn is loaded too.
-function Game.StandAloneLoaded()
-  for _, path in ipairs({ "C_AddOns.IsAddOnLoaded", "IsAddOnLoaded" }) do
-    local ok, loaded = call(path, "LootWatch")
-    if ok then return plain(loaded, "boolean") == true end
-  end
-  return false
 end
 
 -- Runs f after `seconds`.

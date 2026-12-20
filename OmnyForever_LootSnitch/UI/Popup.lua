@@ -1,8 +1,8 @@
--- LootWatch: the Popup in the middle top of the screen. The Join Popup (the
+-- LootSnitch: the Popup in the middle top of the screen. The Join Popup (the
 -- group's Loot Rules, 8 s, a soft click) or the Change Popup (only what
 -- changed; with the Alarm a red frame and the raid warning sound, 20 s).
 -- The Sound setting off: no sound at all.
--- Dragged anywhere, its place is kept in LootWatchDB; the x closes it.
+-- Dragged anywhere, its place is kept in LootSnitchDB; the x closes it.
 local _, ns = ...
 
 local Style = ns.Style
@@ -18,7 +18,7 @@ local WIDTH, PAD = 280, 12
 local frame, title, body, fill, border
 
 local function build()
-  frame = CreateFrame("Frame", "OmnyLootWatchPopup", UIParent)
+  frame = CreateFrame("Frame", "OmnyLootSnitchPopup", UIParent)
   frame:SetSize(WIDTH, 90)
   frame:SetFrameStrata("DIALOG")
   frame:SetClampedToScreen(true)
@@ -52,7 +52,7 @@ local function build()
   end)
 end
 
--- Puts the Popup at its saved place (db = LootWatchDB).
+-- Puts the Popup at its saved place (db = LootSnitchDB).
 function Popup.Place(db)
   if not frame then build() end
   frame:ClearAllPoints()

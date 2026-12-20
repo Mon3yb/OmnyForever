@@ -1,4 +1,4 @@
--- LootWatch: decides what to show when the group or its Loot Rules may have
+-- LootSnitch: decides what to show when the group or its Loot Rules may have
 -- changed. Pure: Main reads the client and calls Update.
 local _, ns = ...
 

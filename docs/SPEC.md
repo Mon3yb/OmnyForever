@@ -21,7 +21,7 @@ OmnyForever/                    repo root (GLOSSARY.md, GLOSSARY-MAP.md, docs/, 
   OmnyForever_DustBuster/       Module (own GLOSSARY.md, tests/), added 2026-12-10
   OmnyForever_SnackBar/         Module (own GLOSSARY.md, tests/), added 2026-12-16
   OmnyForever_InstaYoink/       Module (own GLOSSARY.md, tests/), added 2026-12-17
-  OmnyForever_LootWatch/        Module (own GLOSSARY.md, tests/), added 2026-12-17 (fork)
+  OmnyForever_LootSnitch/       Module (own GLOSSARY.md, tests/), added 2026-12-17 as LootWatch (fork)
 ```
 
 `install.ps1` (root) copies the Core and every Module folder (without tests, docs, .git) into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` and **deletes the old `BetaCarrot` and `UwUnravelator` folders** there (printing that it did), so nothing runs twice. One command (`test.ps1`) runs the TOC check and the tests of the Core and all Modules (LuaJIT from the PATH, or `-LuaJIT <path>`).
@@ -42,7 +42,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever_LockedOut` | `Omny Forever [LockedOut]` (coral red `#F25F5C`) | `OmnyForever` | `LockedOutDB` (per account: the Entries of every character) |
 | `OmnyForever_SnackBar` | `Omny Forever [SnackBar]` (teal `#2EC4B6`) | `OmnyForever` | `SnackBarDB` (per account: each character's Snacks, the Learned Buffs, the Bar's settings and position) |
 | `OmnyForever_InstaYoink` | `Omny Forever [InstaYoink]` (periwinkle `#7C8CFF`) | `OmnyForever` (optional: `Auctionator`, `OmnyForever_DustBuster`) | `InstaYoinkDB` (per account: Fast Loot, the BoP setting, the Always Yoink list, the Feed: on, minimum quality, money, prices, Verdict chip, its place, the Feed look) |
-| `OmnyForever_LootWatch` | `Omny Forever [LootWatch]` (sand `#E0A458`) | `OmnyForever` | `LootWatchDB` (per account: on/off, the Popup's place; the stand-alone LootWatch's name and fields) |
+| `OmnyForever_LootSnitch` | `Omny Forever [LootSnitch]` (sand `#E0A458`) | `OmnyForever` | `LootSnitchDB` (per account: on/off, the Popup's place, Show switches, Reactions) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -134,12 +134,12 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 - Periwinkle accent `#7C8CFF`; `/yoink` (`/iy`) opens the Hub on its tab, `/yoink feed` on its Feed sub-tab, `/yoink look` on its Feed look sub-tab, `/yoink tab` on its Always yoink sub-tab, `/yoink always`, `/yoink test` (sample Toasts), `/yoink debug`. No Minimap Button tooltip section.
 - Details: [spec](../.scratch/yoink/spec.md); terms: [InstaYoink GLOSSARY](../OmnyForever_InstaYoink/GLOSSARY.md).
 
-### LootWatch (fork, 2026-12-17)
-
-- Mon3yb's stand-alone LootWatch 0.1.1 as a Module, its features kept: the **Join Popup** with the group's **Loot Rules** (loot method, master looter, threshold) and a chat line when the player is in a group it has not seen; the **Change Popup** with only what changed ("old -> new") and the **Alarm** (red, raid warning sound, 20 s), without the Alarm when the new method is Group Loot. Read from `C_PartyInfo.GetLootMethod` (else the old global `GetLootMethod`) and `GetLootThreshold`; a secret value counts as not read. A master looter not known yet is read again once a second, 5 times, then shown as "?".
-- `LootWatchDB` keeps the stand-alone's name and fields (`enabled`, `point`, `relPoint`, `x`, `y`). While the stand-alone LootWatch is loaded too, the Module stays quiet and says so once.
-- Sand accent `#E0A458`; `/lw` (`/lootwatch`) opens the Hub on its tab (switch, the Loot Rules now, Preview join, Preview change, Reset position); `/lw test|testwarn|status|reset|toggle|debug` as before. The Minimap Button tooltip shows the Loot Rules.
-- Details: [spec](../.scratch/lootwatch/spec.md); terms: [LootWatch GLOSSARY](../OmnyForever_LootWatch/GLOSSARY.md).
+### LootSnitch (fork, 2026-12-17; LootWatch up to 0.2.3)
+- Started as Mon3yb's stand-alone LootWatch 0.1.1: the **Join Popup** with the group's **Loot Rules** (loot method, master looter, threshold) and a chat line when the player is in a group it has not seen; the **Change Popup** with only what changed ("old -> new"). Read from `C_PartyInfo.GetLootMethod` (else the old global `GetLootMethod`) and `GetLootThreshold`; a secret value counts as not read. A master looter not known yet is read again once a second, 5 times, then shown as "?".
+- 0.2.3: off for a new account. Its **Reaction** per kind of change (each loot method, a new master looter, the threshold rising or falling): **Alarm** (red, raid warning sound, 20 s), Popup (quiet, 8 s) or Off; the loudest changed part wins. Show switches: Join Popup, Sound, Chat lines. Saved settings survive updates.
+- 0.3.0: renamed LootSnitch (`LootSnitchDB`, `/snitch`); the old `LootWatchDB` is not read and the stand-alone LootWatch is no longer detected.
+- Sand accent `#E0A458`; `/snitch` (`/lootsnitch`) opens the Hub on its tab; `/snitch test|testwarn|status|reset|toggle|debug`. The Minimap Button tooltip shows the Loot Rules.
+- Details: [spec](../.scratch/lootsnitch/spec.md); terms: [LootSnitch GLOSSARY](../OmnyForever_LootSnitch/GLOSSARY.md).
 
 ### SnackBar (new, 2026-12-16)
 

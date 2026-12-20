@@ -1,4 +1,4 @@
--- LootWatch: its Module Tab in the Omny Forever Hub, in two columns.
+-- LootSnitch: its Module Tab in the Omny Forever Hub, in two columns.
 -- Left: the on/off switch, the group's Loot Rules as they are now, the
 -- Popup (what it does, the previews, Reset position) and SHOW (Join Popup,
 -- Sound, Chat lines). Right: ON A CHANGE, the Reaction (Alarm, Popup, Off)
@@ -151,10 +151,7 @@ function Tab.Refresh()
   local App = ns.App
   local db = App.db
   switch:SetOn(db ~= nil and db.enabled)
-  if App.StandAlone() then
-    stateText:SetText("|cffff5555The stand-alone LootWatch AddOn is loaded too: this Module stays quiet. "
-      .. "Disable LootWatch in the AddOn list.|r")
-  elseif App.Enabled() then
+  if App.Enabled() then
     stateText:SetText("Watching the loot rules.")
   else
     stateText:SetText("Off: no Popups.")
@@ -208,13 +205,13 @@ function Tab.Build(p)
   about:SetText(ABOUT)
   local join = Style.Button(left, "Preview join", 110, 22, function() ns.App.PreviewJoin() end)
   join:SetPoint("TOPLEFT", PAD + 4, -270)
-  tooltip(join, "Shows the Popup of a group you join.", "/lw test")
+  tooltip(join, "Shows the Popup of a group you join.", "/snitch test")
   local change = Style.Button(left, "Preview change", 110, 22, function() ns.App.PreviewChange() end)
   change:SetPoint("LEFT", join, "RIGHT", 8, 0)
-  tooltip(change, "Shows the red Popup of a change, with the raid warning sound.", "/lw testwarn")
+  tooltip(change, "Shows the red Popup of a change, with the raid warning sound.", "/snitch testwarn")
   local reset = Style.Button(left, "Reset position", 110, 22, function() ns.App.ResetPlace() end)
   reset:SetPoint("LEFT", change, "RIGHT", 8, 0)
-  tooltip(reset, "Puts the Popup back at the top of the screen.", "/lw reset")
+  tooltip(reset, "Puts the Popup back at the top of the screen.", "/snitch reset")
 
   heading(left, "SHOW", -310)
   local y = -336
@@ -261,7 +258,7 @@ end
 function Tab.Tooltip(tip)
   local App = ns.App
   if not App.Enabled() then
-    tip:AddLine(App.StandAlone() and "Quiet: stand-alone LootWatch loaded" or "Off", C.dim[1], C.dim[2], C.dim[3])
+    tip:AddLine("Off", C.dim[1], C.dim[2], C.dim[3])
     return
   end
   for line in App.CurrentText():gmatch("[^\n]+") do tip:AddLine(line, C.text[1], C.text[2], C.text[3]) end

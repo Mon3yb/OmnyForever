@@ -1,4 +1,4 @@
--- LootWatch: the Loot Rules as text. Pure: no client calls. A Loot Rules
+-- LootSnitch: the Loot Rules as text. Pure: no client calls. A Loot Rules
 -- table is { method = key, master = name or nil, threshold = number or nil };
 -- the method key is the client's loot method in lower case ("group",
 -- "needbeforegreed", "masterlooter", ...).

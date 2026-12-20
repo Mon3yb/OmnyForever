@@ -1,15 +1,15 @@
--- LootWatch: wiring. LootWatchDB, the group events, the Popup, /lw.
+-- LootSnitch: wiring. LootSnitchDB, the group events, the Popup, /snitch.
 local _, ns = ...
 
 local App = {}
 ns.App = App
 
-App.Print = OmnyForever.Printer("LootWatch", "e0a458")
+App.Print = OmnyForever.Printer("LootSnitch", "e0a458")
 
 -- A Loaded Module of Omny Forever with its Module Tab and its section in the
 -- Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
-  key = "LootWatch", name = "LootWatch", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
+  key = "LootSnitch", name = "LootSnitch", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
 local Rules, Watch, Settings, Game, Popup = ns.Rules, ns.Watch, ns.Settings, ns.Game, ns.Popup
@@ -17,17 +17,9 @@ local Rules, Watch, Settings, Game, Popup = ns.Rules, ns.Watch, ns.Settings, ns.
 Rules.SetQuality(Game.Quality)
 
 local watch = Watch.New()
--- True while the stand-alone LootWatch is loaded too: this Module then shows
--- nothing, so no Popup comes twice.
-local quiet = false
-
--- Whether LootWatch watches the Loot Rules now.
+-- Whether LootSnitch watches the Loot Rules now.
 function App.Enabled()
-  return App.db ~= nil and App.db.enabled and not quiet
-end
-
-function App.StandAlone()
-  return quiet
+  return App.db ~= nil and App.db.enabled
 end
 
 -- The Popup was dragged: keep its place.
@@ -46,7 +38,7 @@ end
 function App.CurrentText()
   if not Game.InGroup() then return "Not in a group" end
   local rules = Game.LootRules()
-  if not rules then return "The client gives no loot method (/lw debug)" end
+  if not rules then return "The client gives no loot method (/snitch debug)" end
   return Rules.Text(rules)
 end
 
@@ -59,7 +51,7 @@ local function check()
   if inGroup and not Game.MethodAPI() and not apiWarned then
     apiWarned = true
     App.Print("|cffff5555this client has no loot method API (neither C_PartyInfo.GetLootMethod nor GetLootMethod). "
-      .. "Please report this with /lw debug.|r")
+      .. "Please report this with /snitch debug.|r")
   end
   local what = watch:Update(inGroup, rules)
   if what and what.kind == "wait" then
@@ -93,7 +85,7 @@ local function queueCheck()
   end)
 end
 
--- On / off (the switch in the tab, /lw toggle). Switching on shows the rules
+-- On / off (the switch in the tab, /snitch toggle). Switching on shows the rules
 -- of the group the player is in as for a new group.
 function App.SetEnabled(on)
   if not App.db then return end
@@ -119,7 +111,7 @@ function App.SetReaction(part, reaction)
   ns.Tab.Refresh()
 end
 
--- The previews (/lw test, /lw testwarn, the tab's buttons), with the Sound setting.
+-- The previews (/snitch test, /snitch testwarn, the tab's buttons), with the Sound setting.
 function App.PreviewJoin()
   Popup.Show(false, "Group loot rules", Rules.Text({ method = "group", threshold = 2 }), App.db and not App.db.sound)
 end
@@ -133,23 +125,18 @@ local frame = CreateFrame("Frame")
 local registered = Game.Watch(frame)
 frame:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
-    LootWatchDB = Settings.Open(LootWatchDB)
-    App.db = LootWatchDB
+    LootSnitchDB = Settings.Open(LootSnitchDB)
+    App.db = LootSnitchDB
     Popup.Place(App.db)
-    if Game.StandAloneLoaded() then
-      quiet = true
-      App.Print("the stand-alone LootWatch AddOn is loaded too, so this Module stays quiet. "
-        .. "Disable LootWatch in the AddOn list to use this one.")
-    end
     return
   end
   queueCheck()
 end)
 
--- /lw debug -----------------------------------------------------------------------------
+-- /snitch debug -----------------------------------------------------------------------------
 
 local function debugLines(print)
-  print("  enabled = " .. tostring(App.db and App.db.enabled) .. ", stand-alone LootWatch loaded = " .. tostring(quiet))
+  print("  enabled = " .. tostring(App.db and App.db.enabled))
   if App.db then
     local r = App.db.react
     local methods = {}
@@ -180,21 +167,21 @@ end
 
 -- In the Core's Debug Window; a Core without one (before 0.4.1, fork) gets chat lines.
 local function debugDump()
-  if OmnyForever.Debug then return OmnyForever.Debug("LootWatch", "OmnyForever_LootWatch", App.Print, debugLines) end
+  if OmnyForever.Debug then return OmnyForever.Debug("LootSnitch", "OmnyForever_LootSnitch", App.Print, debugLines) end
   App.Print("debug")
   debugLines(print)
 end
 
 -- Slash command -------------------------------------------------------------------------
 
-local HELP = "/lw - open the LootWatch tab, /lw test, /lw testwarn - preview the Popups, /lw status - the loot rules "
-  .. "in chat, /lw reset - the Popup back to its place, /lw toggle - on or off, /lw debug - what the client says"
+local HELP = "/snitch - open the LootSnitch tab, /snitch test, /snitch testwarn - preview the Popups, /snitch status - the loot rules "
+  .. "in chat, /snitch reset - the Popup back to its place, /snitch toggle - on or off, /snitch debug - what the client says"
 
-SLASH_OMNYLOOTWATCH1 = "/lw"
-SLASH_OMNYLOOTWATCH2 = "/lootwatch"
-SlashCmdList.OMNYLOOTWATCH = function(msg)
+SLASH_OMNYLOOTSNITCH1 = "/snitch"
+SLASH_OMNYLOOTSNITCH2 = "/lootsnitch"
+SlashCmdList.OMNYLOOTSNITCH = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
-  if cmd == "" then OmnyForever.OpenHub("LootWatch")
+  if cmd == "" then OmnyForever.OpenHub("LootSnitch")
   elseif cmd == "test" then App.PreviewJoin()
   elseif cmd == "testwarn" then App.PreviewChange()
   elseif cmd == "status" then App.Print(Rules.Line(App.CurrentText()))

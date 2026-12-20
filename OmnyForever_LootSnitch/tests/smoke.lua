@@ -1,11 +1,11 @@
--- Smoke test: loads the Core and LootWatch in TOC order against a stubbed WoW
--- API and plays a group evening: the stand-alone LootWatch's settings kept,
+-- Smoke test: loads the Core and LootSnitch in TOC order against a stubbed WoW
+-- API and plays a group evening: saved settings kept,
 -- joining a group (the Join Popup), Need Before Greed (the Change Popup with
 -- the Alarm), master loot whose looter is read a moment later, a secret loot
--- method, back to Group Loot (no Alarm), leaving and joining anew, every /lw
--- command, the Module Tab and the Minimap Button tooltip, and the stand-alone
--- AddOn loaded too (quiet), and the settings of 0.2.3 (Join Popup, Sound,
--- Chat lines, the Reactions). Catches wiring errors the pure tests cannot see.
+-- method, back to Group Loot (no Alarm), leaving and joining anew, every /snitch
+-- command, the Module Tab and the Minimap Button tooltip, the settings
+-- (Join Popup, Sound, Chat lines, the Reactions) and a new account (off).
+-- Catches wiring errors the pure tests cannot see.
 -- Run from the Module folder: luajit tests/smoke.lua
 local chat = {}
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
@@ -127,12 +127,6 @@ _G.IsInRaid = function() return false end
 _G.UnitName = function(unit) return names[unit] end
 _G.C_PartyInfo = { GetLootMethod = function() return method, partyID, nil end }
 _G.GetLootThreshold = function() return threshold end
-local standAlone = false
-_G.C_AddOns = {
-  GetNumAddOns = function() return 0 end,
-  GetAddOnInfo = function() end, GetAddOnDependencies = function() end,
-  IsAddOnLoaded = function(name) return name == "LootWatch" and standAlone end,
-}
 
 -- Load ---------------------------------------------------------------------------------
 
@@ -151,7 +145,7 @@ local function login()
   loadAddOn("../OmnyForever/", "OmnyForever")
   -- The Debug Window's lines (Core 0.4.1, fork) go to chat, so the checks below read them there.
   OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
-  loadAddOn("", "OmnyForever_LootWatch")
+  loadAddOn("", "OmnyForever_LootSnitch")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", true, false)
   runTimers()
@@ -166,7 +160,7 @@ local function visibleText(text)
     if w.kind == "FontString" and w:IsVisible() and w.text == text then return true end
   end
 end
-local function popup() return OmnyLootWatchPopup end
+local function popup() return OmnyLootSnitchPopup end
 local function popupTitle() return popup().shown and select(1, (function()
   for _, w in ipairs(widgets) do
     if w.parent == popup() and w.kind == "FontString" and w.point and w.point[1] == "TOP" and w.point[2] == 0 then return w.text end
@@ -186,13 +180,13 @@ end
 
 -- The evening ------------------------------------------------------------------------------
 
--- The stand-alone LootWatch 0.1.1 saved this (same SavedVariables name).
-LootWatchDB = { enabled = true, point = "CENTER", relPoint = "CENTER", x = 10, y = 50 }
+-- Saved from an earlier login.
+LootSnitchDB = { enabled = true, point = "CENTER", relPoint = "CENTER", x = 10, y = 50 }
 login()
-check(LootWatchDB.point == "CENTER" and LootWatchDB.y == 50 and popup().point[1] == "CENTER",
-  "the stand-alone LootWatch's Popup place is kept")
+check(LootSnitchDB.point == "CENTER" and LootSnitchDB.y == 50 and popup().point[1] == "CENTER",
+  "the saved Popup place is kept")
 check(not popup():IsShown() and #chat == 0, "alone, nothing shows")
-check(OmnyForever.Modules()[1].key == "LootWatch", "registered as a Module")
+check(OmnyForever.Modules()[1].key == "LootSnitch", "registered as a Module")
 
 inGroup = true
 event("GROUP_JOINED")
@@ -248,28 +242,28 @@ check(popupTitle() == "Group loot rules", "the next group is joined anew")
 
 -- The settings (0.2.3) -----------------------------------------------------------------------------
 
-LootWatchDB.joinPopup = false
+LootSnitchDB.joinPopup = false
 inGroup = false
 event("GROUP_ROSTER_UPDATE")
 inGroup = true
 event("GROUP_ROSTER_UPDATE")
 check(not popup():IsShown() and #sounds == 0 and chatHas("Loot: |cffffffffGroup Loot|r"),
   "Join Popup off: joining shows no Popup, the chat line stays")
-LootWatchDB.chat = false
+LootSnitchDB.chat = false
 method = 4
 event("PARTY_LOOT_METHOD_CHANGED")
 check(popupTitle() == "|cffff3333Loot rules changed!|r" and #chat == 0, "Chat lines off: the Popup alone")
-LootWatchDB.sound = false
+LootSnitchDB.sound = false
 method = 3
 event("PARTY_LOOT_METHOD_CHANGED")
 check(popupTitle() == "Loot rules changed" and #sounds == 0, "Sound off: no sound")
-LootWatchDB.react.method.needbeforegreed = "off"
-LootWatchDB.chat = true
+LootSnitchDB.react.method.needbeforegreed = "off"
+LootSnitchDB.chat = true
 method = 4
 event("PARTY_LOOT_METHOD_CHANGED")
 check(not popup():IsShown() and #chat == 0, "To Need Before Greed set Off: nothing")
-LootWatchDB.react.method.group = "alarm"
-LootWatchDB.sound = true
+LootSnitchDB.react.method.group = "alarm"
+LootSnitchDB.sound = true
 method = 3
 event("PARTY_LOOT_METHOD_CHANGED")
 check(popupTitle() == "|cffff3333Loot rules changed!|r" and sounds[1] == 8959, "To Group Loot set Alarm: the Alarm")
@@ -279,44 +273,44 @@ check(popupTitle() == "Loot rules changed" and sounds[1] == 856, "the threshold 
 threshold = 3
 event("PARTY_LOOT_METHOD_CHANGED")
 check(popupTitle() == "|cffff3333Loot rules changed!|r", "the threshold rises: the Alarm by default")
-LootWatchDB.joinPopup = true
-LootWatchDB.react.method.needbeforegreed, LootWatchDB.react.method.group = "alarm", "popup"
+LootSnitchDB.joinPopup = true
+LootSnitchDB.react.method.needbeforegreed, LootSnitchDB.react.method.group = "alarm", "popup"
 
 -- Slash commands ---------------------------------------------------------------------------------
 
 chat = {}
-SlashCmdList.OMNYLOOTWATCH("status")
-check(chatHas("Loot: |cffffffffGroup Loot|r, Threshold: |cff0070ddRare|r"), "/lw status")
+SlashCmdList.OMNYLOOTSNITCH("status")
+check(chatHas("Loot: |cffffffffGroup Loot|r, Threshold: |cff0070ddRare|r"), "/snitch status")
 popup():Hide()
-SlashCmdList.OMNYLOOTWATCH("test")
-check(popupTitle() == "Group loot rules", "/lw test")
-SlashCmdList.OMNYLOOTWATCH("testwarn")
-check(popupTitle() == "|cffff3333Loot rules changed!|r", "/lw testwarn")
+SlashCmdList.OMNYLOOTSNITCH("test")
+check(popupTitle() == "Group loot rules", "/snitch test")
+SlashCmdList.OMNYLOOTSNITCH("testwarn")
+check(popupTitle() == "|cffff3333Loot rules changed!|r", "/snitch testwarn")
 popup().scripts.OnDragStop(popup())
-SlashCmdList.OMNYLOOTWATCH("reset")
-check(LootWatchDB.point == "TOP" and LootWatchDB.y == -160 and chatHas("Popup position reset."), "/lw reset")
+SlashCmdList.OMNYLOOTSNITCH("reset")
+check(LootSnitchDB.point == "TOP" and LootSnitchDB.y == -160 and chatHas("Popup position reset."), "/snitch reset")
 chat = {}
-SlashCmdList.OMNYLOOTWATCH("debug")
+SlashCmdList.OMNYLOOTSNITCH("debug")
 check(chatHas("raw: 3, <none>, <none>") and chatHas("events the client does not know = GROUP_LEFT"),
-  "/lw debug: the raw answer and the events the client lacks")
-SlashCmdList.OMNYLOOTWATCH("toggle")
-check(LootWatchDB.enabled == false and chatHas("disabled."), "/lw toggle: off")
+  "/snitch debug: the raw answer and the events the client lacks")
+SlashCmdList.OMNYLOOTSNITCH("toggle")
+check(LootSnitchDB.enabled == false and chatHas("disabled."), "/snitch toggle: off")
 method = 4
 event("PARTY_LOOT_METHOD_CHANGED")
 check(not popup():IsShown() and #chat == 0, "off: no Popups")
 check(minimapTooltip():find("Off", 1, true), "the Minimap Button tooltip says Off")
-SlashCmdList.OMNYLOOTWATCH("toggle")
+SlashCmdList.OMNYLOOTSNITCH("toggle")
 runTimers()
-check(LootWatchDB.enabled and popupTitle() == "Group loot rules", "on again: the rules as for a new group")
+check(LootSnitchDB.enabled and popupTitle() == "Group loot rules", "on again: the rules as for a new group")
 chat = {}
-SlashCmdList.OMNYLOOTWATCH("nonsense")
-check(chatHas("/lw test"), "an unknown command prints the help")
+SlashCmdList.OMNYLOOTSNITCH("nonsense")
+check(chatHas("/snitch test"), "an unknown command prints the help")
 
 -- The Module Tab and the tooltip -----------------------------------------------------------------
 
-SlashCmdList.OMNYLOOTWATCH("")
+SlashCmdList.OMNYLOOTSNITCH("")
 check(OmnyForeverHub and OmnyForeverHub:IsShown() and visibleText("Watching the loot rules.")
-  and visibleText("Loot: |cffffffffNeed Before Greed|r\nThreshold: |cff0070ddRare|r"), "/lw opens the tab with the rules now")
+  and visibleText("Loot: |cffffffffNeed Before Greed|r\nThreshold: |cff0070ddRare|r"), "/snitch opens the tab with the rules now")
 check(visibleText("ON A CHANGE") and visibleText("To Master Looter") and visibleText("Threshold falls")
   and visibleText("Chat lines"), "the tab shows the settings")
 local function hoverTooltip(first)
@@ -330,9 +324,9 @@ end
 local rowTip = hoverTooltip("To Master Looter")
 check(rowTip and rowTip:find("hands out the items", 1, true) and rowTip:find("Now: |cffff5555Alarm|r", 1, true),
   "a row's tooltip: what it reacts to and its Reaction now")
-LootWatchDB.react.method.masterlooter = "off"
+LootSnitchDB.react.method.masterlooter = "off"
 check(hoverTooltip("To Master Looter"):find("Now: |cff8a94a1Off|r", 1, true), "the row's tooltip follows the setting")
-LootWatchDB.react.method.masterlooter = "alarm"
+LootSnitchDB.react.method.masterlooter = "alarm"
 local segTip = hoverTooltip("Off - Threshold falls")
 check(segTip and segTip:find("no chat line", 1, true), "a button's tooltip: what the Reaction does")
 check(minimapTooltip():find("Need Before Greed", 1, true), "the Minimap Button tooltip shows the rules")
@@ -340,14 +334,14 @@ inGroup = false
 event("GROUP_ROSTER_UPDATE")
 check(visibleText("Not in a group"), "the tab follows the group")
 
--- The stand-alone AddOn loaded too ---------------------------------------------------------------
+-- A new account ------------------------------------------------------------------------------------
 
-standAlone = true
+LootSnitchDB = nil
 chat = {}
 login()
-check(chatHas("stand-alone LootWatch AddOn is loaded too"), "the stand-alone AddOn loaded too: said once")
+check(LootSnitchDB.enabled == false, "a new account starts off")
 inGroup = true
 event("GROUP_JOINED")
-check(not popup():IsShown() and #chat == 0, "and this Module stays quiet")
+check(not popup():IsShown() and #chat == 0, "and shows nothing until switched on")
 
 io.write("\nsmoke passed\n")
