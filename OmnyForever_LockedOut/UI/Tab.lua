@@ -1,6 +1,7 @@
--- LockedOut: its Module Tab in the Omny Forever Hub. Top: the count against
--- the Limit with the time until the next Free Slot, and Add Entry (an Entry
--- the Module missed). Below: the character's Entries, the one that frees
+-- LockedOut: its Module Tab in the Omny Forever Hub. The count against the
+-- Limit with the time until the next Free Slot is the Hub's status, Add Entry
+-- (an Entry the Module missed) its header button. Top: a hint and the Free
+-- Slots. Below: the character's Entries, the one that frees
 -- first on top, each with the time entered, a countdown until it frees and a
 -- Remove button. At the bottom: the account's other characters that have an
 -- Entry. While the tab is shown the countdowns run and freed Entries go.
@@ -15,7 +16,7 @@ ns.Tab = Tab
 local PAGE_W = OmnyForever.PAGE_W -- the width of the Hub's page area, published by the Core
 local PAD = 16
 local LIST_W = PAGE_W - 2 * PAD
-local LIST_TOP, ROW_H = 76, 26
+local LIST_TOP, ROW_H = 46, 26
 local ROWS = 8 -- the Limit's 5 and room for Entries counted in doubt
 local OTHERS_TOP = LIST_TOP + ROWS * ROW_H + 30
 local OTHER_ROW_H, OTHER_ROWS = 20, 6
@@ -26,7 +27,7 @@ local COUNT_X, NEXT_X = 300, 360
 
 local LIMIT, MINUTES = ns.Entries.LIMIT, ns.Entries.WINDOW / 60 -- the Limit as the texts name it
 
-local page, status, emptyText, moreText, othersEmpty, othersMore
+local page, emptyText, moreText, othersEmpty, othersMore
 local rows, otherRows = {}, {}
 local usage = {}
 
@@ -40,22 +41,19 @@ local function tooltip(owner, line, note)
   owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
--- Count and Add Entry ------------------------------------------------------------------
+-- What the page says above the Entries --------------------------------------------------
+-- The count ("Instances 3/5, next free in 12:34") is the Hub's status and Add Entry
+-- its header button (Main.lua); the page has the hint and the Free Slots.
 
 local function createTop()
-  status = Style.Text(page, "GameFontHighlightLarge")
-  status:SetPoint("TOPLEFT", PAD + 4, -PAD)
   local hint = Style.Text(page, "GameFontDisableSmall", C.dim)
-  hint:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -4)
+  hint:SetPoint("TOPLEFT", PAD + 4, -PAD)
   hint:SetText("The new dungeons and raids this character was in during the last " .. MINUTES
     .. " minutes. The game allows " .. LIMIT .. ".")
-  local add = Style.Button(page, "Add Entry", 84, 20, function() ns.App.AddEntry() end)
-  add:SetPoint("TOPRIGHT", -PAD, -PAD + 2)
-  tooltip(add, "Adds an Entry the Module missed.", "It counts as entered now.")
   for i = 1, LIMIT do
     local slot = Style.Rect(page, C.track)
     slot:SetSize(14, 4)
-    slot:SetPoint("TOPLEFT", add, "BOTTOMLEFT", (i - 1) * 17, -8)
+    slot:SetPoint("TOPRIGHT", -PAD - (LIMIT - i) * 17, -PAD - 4)
     usage[i] = slot
   end
   local rule = Style.Rect(page, C.line, "BORDER")
@@ -188,7 +186,6 @@ end
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   local view = ns.App.View()
-  status:SetText(ns.App.StatusText())
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
   local count = view and #view.entries or 0
   for i, slot in ipairs(usage) do

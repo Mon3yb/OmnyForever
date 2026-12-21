@@ -155,10 +155,9 @@ previewButton = function(parent)
 end
 
 local function createButtons()
+  -- Preview is the Hub's header button (Main.lua) and on the Board look sub-tab.
   local clear = Style.Button(page, "Clear History", 96, 20, function() confirmPopup:Show() end)
   clear:SetPoint("TOPRIGHT", -PAD, -PAD + 2)
-  local preview = previewButton(page)
-  preview:SetPoint("RIGHT", clear, "LEFT", -6, 0)
 end
 
 -- Board look ---------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
--- InstaYoink: its Module Tab in the Omny Forever Hub. A header line (what
--- InstaYoink does right now) and four sub-tabs below it, the chosen one in
+-- InstaYoink: its Module Tab in the Omny Forever Hub. What InstaYoink does
+-- right now is the Hub's status; the page has four sub-tabs, the chosen one in
 -- the accent with a line under it (as NeedyGreedy's History | Stats); no
 -- view opens over the page and nothing has a Back button:
 --   Loot          Fast Loot, the BoP setting (Off / In a group / Always) and
@@ -46,7 +46,7 @@ local PAGE_H = OmnyForever.PAGE_H or 489
 local W, H = PAGE_W, PAGE_H -- the page as the Hub gives it now
 local PAD = 16
 local GUTTER = 12 -- between two cards
-local TOP = 78 -- where a sub-tab's content starts
+local TOP = 46 -- where a sub-tab's content starts
 local IN = 12 -- a card's inner margin
 local HEAD = 34 -- where a card's content starts, below its heading
 local CARD = { 0.071, 0.084, 0.106, 1 } -- a card: a shade darker than the page
@@ -93,7 +93,6 @@ local SUBTAB_W = { loot = 52, feed = 52, look = 80, always = 100 }
 local page
 local view = ns.Text.View(nil) -- the sub-tab shown (this session)
 local views, viewButtons = {}, {} -- key -> its frame, its button in the row
-local stateDot, stateText
 local refreshers = {} -- what shows the settings as they are: fn(settings, look)
 local layouts = {} -- what places a part by the page's size now: fn()
 
@@ -735,20 +734,17 @@ function Tab.List() return kind end
 
 -- The sub-tabs ------------------------------------------------------------------------------
 
+-- What InstaYoink does right now is the Hub's status (Main.lua, Tab.State); the page
+-- starts with its sub-tabs.
 local function buildHeader()
-  stateDot = Style.Rect(page, C.accent, "ARTWORK")
-  stateDot:SetSize(8, 8)
-  stateDot:SetPoint("TOPLEFT", PAD + 4, -PAD - 3)
-  stateText = Style.Text(page, "GameFontHighlight", C.text)
-  stateText:SetPoint("TOPLEFT", PAD + 20, -PAD)
   local rule = Style.Rect(page, C.line, "BORDER")
-  rule:SetPoint("TOPLEFT", PAD, -42)
-  rule:SetPoint("TOPRIGHT", -PAD, -42)
+  rule:SetPoint("TOPLEFT", PAD, -38)
+  rule:SetPoint("TOPRIGHT", -PAD, -38)
   rule:SetHeight(1)
   local x = PAD
   for _, v in ipairs(ns.Text.VIEWS) do
     local b = Style.ViewButton(page, v.label, SUBTAB_W[v.key], 20)
-    b:SetPoint("TOPLEFT", x, -46)
+    b:SetPoint("TOPLEFT", x, -14)
     b:SetScript("OnClick", function() Tab.Show(v.key) end)
     viewButtons[v.key] = b
     x = x + SUBTAB_W[v.key] + 4
@@ -774,24 +770,19 @@ function Tab.View() return view end
 -- Whether the Feed look sub-tab is on screen.
 function Tab.LookShown() return views.look ~= nil and views.look:IsVisible() end
 
--- What InstaYoink does right now (the header line and the Hub's status) and
--- whether it yoinks.
+-- What InstaYoink does right now (the Hub's status) and whether it yoinks.
 function Tab.State()
   local settings = ns.App.Settings()
   return ns.Text.State(settings == nil or settings:FastLoot(), ns.Game.AutoLootDefault(), modifierName(),
     settings and settings:OwnLoot())
 end
 
--- Shows the header, the chosen sub-tab and the settings as they are now,
+-- Shows the chosen sub-tab and the settings as they are now,
 -- while the tab is shown.
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   local settings = ns.App.Settings()
-  local state, yoinking = Tab.State()
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
-  stateText:SetText(state)
-  local dot = yoinking and C.accent or C.faint
-  stateDot:SetVertexColor(dot[1], dot[2], dot[3], 1)
   for _, v in ipairs(ns.Text.VIEWS) do viewButtons[v.key]:SetActive(v.key == view) end
   if settings then
     local look = ns.App.Look()
