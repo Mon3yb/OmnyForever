@@ -10,7 +10,8 @@ App.Print = OmnyForever.Printer("LockedOut", "f25f5c")
 -- A Loaded Module of Omny Forever with its Module Tab and its section in
 -- the Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
-  status = "Hourly instance limit   /lo",
+  status = function() return App.StatusText() end,
+  action = { label = "Add Entry", onClick = function() App.AddEntry() end },
   key = "LockedOut", name = "LockedOut", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 

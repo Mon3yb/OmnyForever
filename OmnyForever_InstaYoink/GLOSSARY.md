@@ -28,7 +28,7 @@ The tab's Item lists sub-tab: one editor for both lists, a selector on top picks
 _Avoid_: Settings page, manager
 
 **Feed**:
-The stack of **Toasts** at the bottom right (above the bags; Unlock to drag it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins), their money (also their share) and their currency ("You receive currency", the Reals too; Show currency); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
+The stack of **Toasts** at the bottom right (above the bags; the Hub's Move Feed... moves it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins), their money (also their share) and their currency ("You receive currency", the Reals too; Show currency); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
 
 **Picker**:

@@ -11,7 +11,12 @@ App.Print = OmnyForever.Printer("GoldDigger", "b8e04a")
 -- A Loaded Module of Omny Forever with its Module Tab (UI/Tab.lua). No
 -- Minimap Button tooltip section.
 OmnyForever.RegisterModule({
-  status = "Farming sessions and account ledger   /gd",
+  status = function()
+    local s = App.Session()
+    if not s then return "No session running" end
+    if s.state == "paused" then return "Session paused", ns.Style.COLOR.away end
+    return "Session running", ns.Style.COLOR.accent
+  end,
   action = function()
     if not App.Session() then return { label = "Start session", onClick = App.Start } end
   end,
