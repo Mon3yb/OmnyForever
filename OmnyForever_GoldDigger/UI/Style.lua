@@ -10,6 +10,7 @@ local Style = OmnyForever.NewStyle({
   money = { 1, 0.82, 0 },
   vendor = { 0.78, 0.78, 0.812 },
   auction = { 0.549, 0.827, 0.961 },
+  disenchanted = { 0.769, 0.588, 0.957 }, -- an item disenchanted (Used up), in Enchanting's purple (#C496F4)
   onAccent = { 0.067, 0.086, 0.039 }, -- dark text on an accent-filled button (#11160A)
   away = { 1, 0.596, 0.2 }, -- a Session whose character is flagged Away (#FF9833)
   evenRow = { 0.078, 0.094, 0.125, 0.97 }, -- a list's even rows, a little lighter than bg (#141820)
@@ -68,10 +69,14 @@ local SOURCE_TAGS = {
   auction = { text = "AH", width = 24, color = C.auction, border = { 0.173, 0.29, 0.353 } },
   vendor = { text = "Vendor", width = 44, color = C.vendor, border = { 0.267, 0.275, 0.302 } },
   none = { text = "?", width = 18, color = C.faint, border = C.line },
+  -- Used up (Session.USED): no price source, worth 0 in the Haul.
+  disenchanted = { text = "DE", width = 24, color = C.disenchanted, border = { 0.302, 0.208, 0.388 } },
+  opened = { text = "Opened", width = 44, color = C.dim, border = C.line },
 }
 
 -- The tag of a price source ("AH", "Vendor", "?"), 14 px high: a TagBox with
--- tag:SetSource("auction" | "vendor" | nil: not valued yet).
+-- tag:SetSource("auction" | "vendor" | "disenchanted" | "opened" (Used up) |
+-- nil: not valued yet).
 function Style.SourceTag(parent)
   local box = Style.TagBox(parent, SOURCE_TAGS.auction.width, 14)
   function box:SetSource(source)

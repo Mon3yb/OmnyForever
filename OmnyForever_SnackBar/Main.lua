@@ -10,7 +10,7 @@ App.Print = OmnyForever.Printer("SnackBar", "2ec4b6")
 -- A Loaded Module of Omny Forever with its Module Tab and its section in
 -- the Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
-  status = "Consumables and buffs   /snack",
+  status = function() return ns.Tab.BarState() end,
   key = "SnackBar", name = "SnackBar", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
@@ -70,7 +70,7 @@ function App.SetSetting(key, value)
   if App.store and App.store:Set(key, value) then changed() end
 end
 
--- Lock position: with the Core's layout editor, unlocking opens it with the
+-- /snack lock | unlock: with the Core's layout editor, unlocking opens it with the
 -- Bar selected (as Move... and /omny edit do) and locking saves it; without
 -- it, the "locked" setting shows or hides the Bar's own mover.
 function App.SetLocked(on)
