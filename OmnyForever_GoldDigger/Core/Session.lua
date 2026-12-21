@@ -406,6 +406,47 @@ function Session.AddItem(s, item, prices, now)
   return true
 end
 
+-- The marks of an item Used up (Session.Consume), in place of a price source.
+Session.USED = { disenchanted = true, opened = true }
+
+-- An item the Session holds was Used up at the player's hand: `how`
+-- "disenchanted" or "opened" (a clam, a lockbox; the default). What came out
+-- of it is looted and counted, so one of it stays among the items marked
+-- `how` (in place of its price source), worth 0 in the Haul, with its Item
+-- Value as `was` (nil while it had none); taken from the entry looted last.
+-- It also leaves the Source it was credited to (the one credited last).
+-- Only while running, as the loot that replaces it. Returns how many (0 or 1).
+function Session.Consume(s, id, how)
+  how = Session.USED[how] and how or "opened"
+  if s.state ~= "running" or type(id) ~= "number" then return 0 end
+  local from
+  for i = #s.items, 1, -1 do
+    local e = s.items[i]
+    if e.id == id and not Session.USED[e.source] and e.count > 0 then from = i; break end
+  end
+  if not from then return 0 end
+  local e = s.items[from]
+  local was = e.value and math.floor(e.value / e.count + 0.5) or nil
+  if e.value then e.value = e.value - was end
+  e.count = e.count - 1
+  if e.count == 0 then table.remove(s.items, from) end
+  local used = entry(s.items, id, how)
+  if used then
+    used.count = used.count + 1
+    if was then used.was = (used.was or 0) + was end
+  else
+    s.items[#s.items + 1] = { id = id, link = e.link, count = 1, value = 0, source = how, was = was }
+  end
+  for i = #(type(s.sources) == "table" and s.sources or {}), 1, -1 do
+    local held = s.sources[i].items and s.sources[i].items[id]
+    if held then
+      s.sources[i].items[id] = held > 1 and held - 1 or nil
+      break
+    end
+  end
+  return 1
+end
+
 -- The prices of item `id` are known now: what the Session holds of it
 -- without a value gets its Item Value, whatever the Session's state (the
 -- item was looted while it ran). Returns whether anything waited for it.
@@ -441,10 +482,13 @@ function Session.Reprice(s, pricesOf, now)
   local before, kept, items = Session.Haul(s), 0, {}
   for _, e in ipairs(s.items) do
     local prices = pricesOf(e.id)
-    if prices then e.value, e.source = ItemValue.Of(prices, e.count) else kept = kept + 1 end
+    if Session.USED[e.source] then
+      if prices then e.was = (ItemValue.Of(prices, e.count)) end -- stays worth 0
+    elseif prices then e.value, e.source = ItemValue.Of(prices, e.count) else kept = kept + 1 end
     local same = e.source and entry(items, e.id, e.source)
     if same then
       same.count, same.value = same.count + e.count, same.value + e.value
+      if e.was then same.was = (same.was or 0) + e.was end
     else
       items[#items + 1] = e
     end
@@ -562,12 +606,12 @@ function Session.Split(s)
 end
 
 -- The looted items as rows for a list, the most valuable first: copies of
--- the entries ({ id, link, count, value, source }). Rows of equal value keep
+-- the entries ({ id, link, count, value, source, was }). Rows of equal value keep
 -- the order first looted; an item waiting for its prices (no value) comes last.
 function Session.ItemRows(s)
   local rows, order = {}, {}
   for i, e in ipairs(s.items) do
-    local row = { id = e.id, link = e.link, count = e.count, value = e.value, source = e.source }
+    local row = { id = e.id, link = e.link, count = e.count, value = e.value, source = e.source, was = e.was }
     rows[i], order[row] = row, i
   end
   table.sort(rows, function(a, b)

@@ -28,6 +28,7 @@ Snacks.DEFAULTS = {
   highlightMissing = false, -- a Snack whose Buff is known but not running is marked red
   showOverlap = true, -- a scroll that a class Buff on you (or in the group) replaces is marked
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
+  showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
 }
 Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
@@ -386,11 +387,16 @@ end
 -- The Learned Buff of an item: { spells = { [spellID] = name }, duration }
 -- or nil. duration is the full time of its Buff as last seen (nil unknown).
 -- What the account learned wins; an item it learned no spell for falls back
--- to the Known Buff shipped with SnackBar (Core/Known.lua), as a copy.
+-- to the Known Buff shipped with SnackBar (Core/Known.lua), as a copy, and
+-- a time the account has not seen yet to the shipped time (Known.Time).
 function Store:Learned(id)
   local b = self:Own(id)
-  if b and next(b.spells) ~= nil then return b end
   local known = ns.Known and ns.Known.Of(id)
+  if b and next(b.spells) ~= nil then
+    if b.duration or not (known and known.duration) then return b end
+    local copy = { spells = b.spells, duration = known.duration }
+    return copy
+  end
   if not known then return b end
   if b and b.duration then known.duration = b.duration end
   return known
@@ -434,11 +440,20 @@ local EATING_NAMES = { ["Food"] = true, ["Drink"] = true, ["Food & Drink"] = tru
 -- e.g. Lightning Shield after a rum) and, where an item learned several
 -- Buffs, the ones that are neither "Well Fed" nor named after the item when
 -- such a Buff is among them (Ghost Wolf next to the Squid's Well Fed).
--- nameOf(itemID) = the item's name or nil. Returns how many were dropped.
-function Store:Clean(isPlayerSpell, nameOf)
+-- With isFood(itemID) (true, false or nil = unknown) and wellFed (the
+-- client's name of Well Fed, nil unknown): a Buff of an item that is no
+-- Food & Drink is kept only when it is named after the item (a potion learns
+-- nothing else: Windfury Totem after a Free Action Potion), and a food's
+-- only when it is Well Fed or named after the item (a totem dropped while
+-- eating). Forever's Well Fed spells (Known.STATS) count as Well Fed in any
+-- language. A Buff stored without its name is kept. An item left without a
+-- Buff loses its full time too: it was the wrong Buff's. nameOf(itemID) =
+-- the item's name or nil. Returns how many were dropped.
+function Store:Clean(isPlayerSpell, nameOf, isFood, wellFed)
   local dropped = 0
   for id, b in pairs(self.db.buffs) do
     if type(b) == "table" and type(b.spells) == "table" then
+      local droppedBefore = dropped
       for spellID, name in pairs(b.spells) do
         if (type(name) == "string" and EATING_NAMES[name]) or (isPlayerSpell and isPlayerSpell(spellID)) then
           b.spells[spellID] = nil
@@ -446,19 +461,30 @@ function Store:Clean(isPlayerSpell, nameOf)
         end
       end
       local itemName = nameOf and nameOf(id)
-      local function good(name) return name == "Well Fed" or (itemName ~= nil and name == itemName) end
+      local function good(spellID, name)
+        return name == "Well Fed" or name == wellFed or (itemName ~= nil and name == itemName)
+          or (ns.Known ~= nil and ns.Known.Stat(spellID) ~= nil)
+      end
       local count, hasGood = 0, false
-      for _, name in pairs(b.spells) do
+      for spellID, name in pairs(b.spells) do
         count = count + 1
-        if good(name) then hasGood = true end
+        if good(spellID, name) then hasGood = true end
       end
       -- Only with the item's name: without it a Buff named after the item
       -- (Dragonbreath Chili) could not be told from a wrong one.
       if count > 1 and hasGood and itemName ~= nil then
         for spellID, name in pairs(b.spells) do
-          if not good(name) then b.spells[spellID] = nil; dropped = dropped + 1 end
+          if not good(spellID, name) then b.spells[spellID] = nil; dropped = dropped + 1 end
         end
       end
+      local food = isFood and isFood(id)
+      if itemName ~= nil and (food == false or (food == true and wellFed ~= nil)) then
+        for spellID, name in pairs(b.spells) do
+          local keep = type(name) ~= "string" or name == itemName or (food and good(spellID, name))
+          if not keep then b.spells[spellID] = nil; dropped = dropped + 1 end
+        end
+      end
+      if dropped > droppedBefore and next(b.spells) == nil then b.duration = nil end
     end
   end
   return dropped

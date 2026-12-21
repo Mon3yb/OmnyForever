@@ -22,13 +22,14 @@ function Breakdown.Recorded(s)
 end
 
 -- The worth of one of each item the Session holds valued: { [id] = copper }
--- (its value over its count, all price sources together), and a link per item.
+-- (its value over its count, all price sources together; Used up ones left
+-- out), and a link per item.
 local function units(s)
   local value, count, links = {}, {}, {}
   for _, e in ipairs(type(s.items) == "table" and s.items or {}) do
     if type(e.id) == "number" then
       links[e.id] = links[e.id] or e.link
-      if type(e.value) == "number" and type(e.count) == "number" and e.count > 0 then
+      if type(e.value) == "number" and type(e.count) == "number" and e.count > 0 and not Session.USED[e.source] then
         value[e.id], count[e.id] = (value[e.id] or 0) + e.value, (count[e.id] or 0) + e.count
       end
     end

@@ -187,3 +187,15 @@ H.test("what a loot message would be credited to can be looked at without taking
   H.eq(Source.TakeMoney(pending, 1333, 1001), { { source = pouch, copper = 1333 } }) -- nothing was taken by looking
   H.eq(Source.PeekMoney(pending, 1001), nil)
 end)
+
+-- Used up (0.15.2): which item a window from an item (disenchanting,
+-- a clam, a lockbox) used up.
+H.test("the consumed item is the one the window's item GUID names", function()
+  H.eq(Source.ConsumedItem(9999, { id = 5523, at = 1000 }, 1002), 9999)
+end)
+
+H.test("without an item ID from the GUID, it is the bag item used last, if just now", function()
+  H.eq(Source.ConsumedItem(nil, { id = 5523, at = 1000 }, 1002), 5523)
+  H.eq(Source.ConsumedItem(nil, { id = 5523, at = 1000 }, 1000 + Source.USED_AGE + 1), nil)
+  H.eq(Source.ConsumedItem(nil, nil, 1000), nil)
+end)

@@ -34,7 +34,7 @@ function Text.AutoLoot(on, modifier, own)
   return "Auto-loot setting not readable: InstaYoink follows " .. modifier .. " as if auto-loot were off."
 end
 
--- What InstaYoink does right now, for the tab's header, and whether that is
+-- What InstaYoink does right now, for the Hub's status, and whether that is
 -- Yoinking at all: by Fast Loot, the auto-loot setting (true, false, nil:
 -- not readable, taken as off) and the modifier's name.
 function Text.State(fastLoot, autoLoot, modifier, own)

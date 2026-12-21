@@ -387,6 +387,11 @@ tick(1)
 check(s.money == 10253 and has(windowTexts(), "30:00"), "while paused neither money nor time counts")
 GoldDiggerSessionWindow.pause:Click()
 check(s.state == "running" and has(windowTexts(), "Pause"), "the Resume button resumes it")
+local function hubStatus() return (OmnyForever.Modules()[1].status()) end
+check(hubStatus() == "Session running", "the Hub's status: Session running")
+gd("pause")
+check(hubStatus() == "Session paused", "the Hub's status: Session paused")
+gd("resume")
 check(has(gd("pause"), "Session paused") and s.state == "paused" and has(gd("resume"), "Session resumed")
   and s.state == "running", "/gd pause and /gd resume do the same")
 
@@ -1150,6 +1155,25 @@ lootWindowCleared({ { id = 8170, guid = SATYR2, q = 1 } }, { 1 }) -- opened agai
 lootItem(8170, 1, "Unbekannt")
 check(#s.sources == 3 and mob.looted == 2 and mob.items[14047] == 3 and mob.items[8170] == 1 and gather.items[8170] == 1,
   "a corpse opened again with loot left in it is the same mob, counted once, not gathered")
+-- Disenchanting one of the looted items (0.15.2): its window comes from the
+-- item's GUID; the mats are counted and the item leaves the Haul.
+local DE = "Item-3110-0-40000000DE01"
+_G.C_Item = { GetItemIDByGUID = function(guid) return guid == DE and 14047 or nil end }
+local function heldCount(id) local n = 0 for _, e in ipairs(s.items) do if e.id == id then n = n + e.count end end return n end
+local before = heldCount(14047)
+local function haul() local n = s.money for _, e in ipairs(s.items) do n = n + (e.value or 0) end return n end
+local haulBefore = haul()
+fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 13262) -- Disenchant
+lootWindow({ { id = 10940, guid = DE, q = 2 } })
+lootItem(10940, 2, "Seltsamer Staub")
+local function usedEntry() for _, e in ipairs(s.items) do if e.source == "disenchanted" then return e end end end
+local de = usedEntry()
+check(de and de.id == 14047 and de.count == 1 and de.value == 0 and de.was == 400 and heldCount(14047) == before
+  and heldCount(10940) == 2 and haul() == haulBefore - 400 + (s.items[#s.items].value or 0) -- the dust, looted last
+  and mob.items[14047] == 3 and s.sources[3].items[14047] == nil,
+  "a disenchanted item stays among the items marked disenchanted, worth 0; its mats are counted")
+check(has(gd("debug"), "last item used up = item 14047 (from GUID), disenchanted, left the Haul = 1"), "/gd debug shows the item used up")
+_G.C_Item = nil
 subzone = "Jadefire Glen"
 fireEvent("ZONE_CHANGED")
 wallClock = wallClock + 30
@@ -1161,12 +1185,14 @@ local awayState = w.normal:IsShown() and w.strip or w.compact.state
 local awayText = w.normal:IsShown() and w.strip.word.text or w.compact.state.text
 check(awayState:IsShown() and awayText:find("^AWAY") ~= nil,
   "while the character is Away the window says AWAY (the strip, or the compact bar's state)")
+check(hubStatus() == "Session away", "... and so does the Hub's status")
 wallClock = wallClock + 100
 afk = false
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
+check(hubStatus() == "Session running", "back from Away the Hub's status says running again")
 check(not awayState:IsShown(), "back from Away it goes")
 wallClock = wallClock + 10
-check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 3") and has(chat, "last loot window = 1 slots, 1 Sources"),
+check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 4") and has(chat, "last loot window = 1 slots, 1 Sources"),
   "/gd debug shows the Place, the Places, the Away time and the Sources")
 -- In an instance: the client hides the loot's origin and gives only the continent's map.
 _G.C_Map.GetMapInfo = function(id) return { mapType = id == 1414 and 2 or 3 } end

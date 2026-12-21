@@ -669,19 +669,20 @@ LootFrame:Hide()
 InstaYoinkDB.currency = true
 wait(11)
 
--- Unlock, drag, Reset position (the Feed's own mover: a Core without the layout editor).
+-- Unlock, drag, Reset position (the Feed's own mover: a Core without the layout editor),
+-- reached through /yoink unlock, lock and reset.
 withoutEditor()
-ns.App.SetUnlocked(true)
+SlashCmdList.INSTAYOINK("unlock")
 local mover = _G.InstaYoinkFeedMover
-check(mover and mover:IsVisible(), "Unlock shows the mover")
+check(mover and mover:IsVisible(), "/yoink unlock shows the mover (no layout editor)")
 mover.scripts.OnDragStart(mover)
 feedFrame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -300, 400)
 mover.scripts.OnDragStop(mover)
 check(InstaYoinkDB.position and InstaYoinkDB.position.x == -300 and InstaYoinkDB.position.y == 400, "the dragged place is saved")
-ns.App.SetUnlocked(false)
-check(not mover:IsVisible(), "Lock hides the mover")
-ns.App.ResetPosition()
-check(InstaYoinkDB.position == nil and feedFrame.point[4] ~= -300, "Reset position: back to bottom right")
+SlashCmdList.INSTAYOINK("lock")
+check(not mover:IsVisible(), "/yoink lock hides the mover")
+SlashCmdList.INSTAYOINK("reset")
+check(InstaYoinkDB.position == nil and feedFrame.point[4] ~= -300, "/yoink reset: back to bottom right")
 restoreEditor()
 
 -- A client without the item and tooltip API.
@@ -807,7 +808,9 @@ check(subtab("Loot") and subtab("Feed") and subtab("Feed look") and subtab("Item
   and not chosen("Feed") and not chosen("Feed look") and not chosen("Item lists"),
   "the tab has four sub-tabs: Loot (chosen), Feed, Feed look, Item lists")
 check(not button("Back") and not anyEditBox(), "no Back button and no input on the Loot sub-tab")
-check(visibleText("Yoinking every loot window"), "the header says what InstaYoink does right now")
+local function hubStatus() return (OmnyForever.Modules()[1].status()) end
+check(hubStatus() == "Yoinking every loot window" and shownCount("Yoinking every loot window") == 1,
+  "the Hub's status says what InstaYoink does right now, once (not repeated on the page)")
 check(visibleText("FAST LOOT") and visibleText("BOP ITEMS LEFT BEHIND") and visibleText("STATUS"),
   "the Loot sub-tab: Fast Loot, the BoP setting and the status as cards")
 check(visibleText("Auto-loot is on: every loot window is Yoinked. Hold Shift while looting to open it as usual."),
@@ -823,17 +826,17 @@ check(switch and switch.on == true, "the Fast Loot switch is on")
 click(switch)
 check(InstaYoinkDB.fastLoot == false and visibleText("Fast Loot is off"), "the switch turns Fast Loot off, the header says so")
 click(switch)
-check(InstaYoinkDB.fastLoot == true and visibleText("Yoinking every loot window"), "... and on again")
+check(InstaYoinkDB.fastLoot == true and hubStatus() == "Yoinking every loot window", "... and on again")
 cvar = "0"
 ns.Tab.Refresh()
-check(visibleText("Yoinking while Shift is held"), "auto-loot off: the header says Shift Yoinks")
+check(hubStatus() == "Yoinking while Shift is held", "auto-loot off: the Hub's status says Shift Yoinks")
 cvar = "1"
 click(button("Always"))
 check(InstaYoinkDB.bop == "always" and button("Always").mark.shown and not button("In a group").mark.shown
   and visibleText("BoP items always stay in the loot window."), "the BoP choice 'Always' is saved, marked and explained")
 click(button("In a group"))
 check(InstaYoinkDB.bop == "group" and button("In a group").mark.shown, "the BoP choice 'In a group' is saved")
-check(not switchOf("Feed") and not button("Unlock") and not button("Reset look"), "the Feed's settings are not on the Loot sub-tab")
+check(not switchOf("Feed") and not button("Test") and not button("Reset look"), "the Feed's settings are not on the Loot sub-tab")
 click(subtab("Feed"))
 check(chosen("Feed") and not chosen("Loot") and not visibleText("FAST LOOT") and visibleText("TOASTS")
   and visibleText("PRICES") and visibleText("PLACE"), "the Feed sub-tab: its cards instead of Loot's")
@@ -856,15 +859,9 @@ check(InstaYoinkDB.minQuality == 3 and button("Rare").mark.shown and not button(
   "the minimum quality 'Rare' is saved and marked")
 click(button("Poor"))
 check(InstaYoinkDB.minQuality == 0, "... back to Poor (everything)")
-withoutEditor()
-click(button("Unlock"))
-check(_G.InstaYoinkFeedMover:IsVisible() and button("Lock"), "Unlock shows the mover, the button now says Lock")
-click(button("Lock"))
-check(not _G.InstaYoinkFeedMover:IsVisible() and button("Unlock"), "Lock hides it")
-restoreEditor()
-InstaYoinkDB.position = { point = "CENTER", relPoint = "CENTER", x = 1, y = 2 }
-click(button("Reset position"))
-check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "Reset position")
+check(button("Test") and not button("Unlock") and not button("Lock") and not button("Reset position")
+  and shownText("Move Feed... at the top moves the Feed"),
+  "the Feed is moved with the Hub's Move Feed... (layout editor), not from the page")
 click(button("Vendor"))
 check(InstaYoinkDB.prices == "vendor" and button("Vendor").mark.shown and not button("Both").mark.shown,
   "the price choice 'Vendor' is saved and marked")
@@ -987,7 +984,7 @@ check(next(InstaYoinkDB.look) == nil and feedFrame.w == 290 and feedFrame.scale 
   and visibleText("290 px") and iconSwitch.on and priceSwitch.on and toastOf("Rabbit's Foot").h == 38
   and feedFrame.strata == "DIALOG" and visibleText("Dialog"),
   "Reset look: today's look again, applied; Preview shows the samples")
-check(button("Preview") and button("Unlock"), "Preview and Unlock are on the Feed look sub-tab")
+check(button("Preview") and not button("Unlock"), "Preview is on the Feed look sub-tab, no Unlock")
 click(subtab("Loot"))
 check(chosen("Loot") and not visibleText("SIZE AND TIME") and visibleText("FAST LOOT") and not button("Back"),
   "the Loot sub-tab leads away: no Back button")
@@ -1143,7 +1140,7 @@ local rows = 0
 for _, w in ipairs(widgets) do
   if w.kind == "Button" and rawget(w, "remove") and w:IsVisible() then rows = rows + 1 end
 end
-check(rows == 11 and shownText("ALWAYS YOINK (23)") and listRowOf("Linen Cloth"), "a long list shows 11 rows at a time")
+check(rows == 12 and shownText("ALWAYS YOINK (23)") and listRowOf("Linen Cloth"), "a long list shows 12 rows at a time")
 row = listRowOf("item 50001")
 row.scripts.OnMouseWheel(row, -1)
 check(not listRowOf("Linen Cloth") and listRowOf("item 50002") and not listRowOf("item 50001"), "the mouse wheel scrolls the list")
@@ -1156,26 +1153,26 @@ for _, w in ipairs(widgets) do
   if w.kind == "Button" and rawget(w, "remove") and w:IsVisible() then rows = rows + 1 end
 end
 local listCard = cardOf("ALWAYS YOINK (23)")
-check(rows == 20 and listCard.h == 700 - 112 - 12 and listCard.w == 524 and cardOf(BAGS_CARD).w == 1200 - 16 - 524 - 12 - 16,
-  "1200 x 700: the list takes the height (20 rows) and part of the width (524 px), the picker the rest")
+check(rows == 21 and listCard.h == 700 - 80 - 12 and listCard.w == 524 and cardOf(BAGS_CARD).w == 1200 - 16 - 524 - 12 - 16,
+  "1200 x 700: the list takes the height (21 rows) and part of the width (524 px), the picker the rest")
 tabPage.OmnyResize(500, 300)
-check(cardOf("ALWAYS YOINK (23)").w == 380 and cardOf("ALWAYS YOINK (23)").h == 489 - 112 - 12,
+check(cardOf("ALWAYS YOINK (23)").w == 380 and cardOf("ALWAYS YOINK (23)").h == 489 - 80 - 12,
   "never below 838 x 489")
 for i = 1, 20 do InstaYoinkDB.always[50000 + i] = nil end
 bags[2] = {}
 for i = 1, 70 do bags[2][i] = 60000 + i end
 click(button("Everything"))
 local shownCells = pickCells(BAGS_CARD)
-check(#shownCells == 55 and shownCells[1].id == 12345 and shownText("more: scroll with the mouse wheel"),
-  "full bags: the grid shows 5 rows of 11 and says there is more")
+check(#shownCells == 66 and shownCells[1].id == 12345 and shownText("more: scroll with the mouse wheel"),
+  "full bags: the grid shows 6 rows of 11 and says there is more")
 tabPage.OmnyResize(1200, 700)
 check(#pickCells(BAGS_CARD) == 73 and not shownText("more: scroll with the mouse wheel"),
   "a bigger page: a bigger grid (everything fits)")
 tabPage.OmnyResize(838, 489)
 shownCells[1].scripts.OnMouseWheel(shownCells[1], -1)
-check(pickCells(BAGS_CARD)[1].id ~= 12345 and #pickCells(BAGS_CARD) == 55, "the mouse wheel scrolls the grid by a row")
+check(pickCells(BAGS_CARD)[1].id ~= 12345 and #pickCells(BAGS_CARD) == 62, "the mouse wheel scrolls the grid by a row (to the last of 7)")
 for _ = 1, 9 do shownCells[1].scripts.OnMouseWheel(shownCells[1], -1) end
-check(#pickCells(BAGS_CARD) == 51, "... and stops at the last row")
+check(#pickCells(BAGS_CARD) == 62, "... and stops at the last row")
 bags[2] = nil
 click(button("BoP items"))
 check(ids(pickCells(BAGS_CARD)) == "12345", "BoP items again")
@@ -1384,11 +1381,11 @@ check(InstaYoinkDB.position == nil and feedFrame.point[1] == "BOTTOMRIGHT", "sav
 ns.App.SetLook("scale", 1)
 SlashCmdList.INSTAYOINK("look")
 stubEditor()
-click(button("Unlock"))
-check(editorCalls[#editorCalls] == "open InstaYoink.Feed" and not _G.InstaYoinkFeedMover:IsVisible() and button("Lock"),
-  "with the layout editor, Unlock opens it with the Feed selected (no own mover); the button says Lock")
-click(button("Lock"))
-check(editorCalls[#editorCalls] == "close true" and button("Unlock"), "Lock saves and closes the editor")
+ns.App.SetUnlocked(true)
+check(editorCalls[#editorCalls] == "open InstaYoink.Feed" and not _G.InstaYoinkFeedMover:IsVisible() and ns.App.Unlocked(),
+  "with the layout editor, unlocking opens it with the Feed selected (no own mover)")
+ns.App.SetUnlocked(false)
+check(editorCalls[#editorCalls] == "close true" and not ns.App.Unlocked(), "locking saves and closes the editor")
 restoreEditor()
 
 io.write("\nsmoke passed\n")

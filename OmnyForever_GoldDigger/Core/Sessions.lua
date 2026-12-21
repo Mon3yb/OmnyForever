@@ -147,6 +147,12 @@ function Sessions:AddItem(character, item, prices, now)
   return s ~= nil and Session.AddItem(s, item, prices, now)
 end
 
+-- Whether one of item `id` of the character's Session was Used up (Session.Consume): 1 or 0.
+function Sessions:Consume(character, id, how)
+  local s = self:Current(character)
+  return s ~= nil and Session.Consume(s, id, how) or 0
+end
+
 -- Whether the character's Session moved to the Place / went Away / came
 -- back / credited the loot to its Source (Session.Move, Away, Back, Credit).
 function Sessions:Move(character, place, now)

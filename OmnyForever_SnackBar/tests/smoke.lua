@@ -185,12 +185,12 @@ _G.C_EquipmentSet = {
 local FLASK, FOOD, POTION, BREAD, HEARTH = 13510, 12210, 13444, 4540, 6948
 local ITEMS = {
   [FLASK] = { name = "Flask of the Titans", spell = 17626, spellName = "Flask of the Titans", class = 0, quality = 1 },
-  [FOOD] = { name = "Roast Raptor", spell = 24800, spellName = "Food", class = 0, quality = 1 },
+  [FOOD] = { name = "Roast Raptor", sub = 5, spell = 24800, spellName = "Food", class = 0, quality = 1 },
   [POTION] = { name = "Major Mana Potion", spell = 17531, spellName = "Restore Mana", class = 0, quality = 1 },
-  [BREAD] = { name = "Tough Hunk of Bread", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [BREAD] = { name = "Tough Hunk of Bread", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 },
   [HEARTH] = { name = "Hearthstone", spell = 8690, spellName = "Hearthstone", class = 15, quality = 1 },
   [13452] = { name = "Elixir of the Mongoose", spell = 17538, spellName = "Elixir of the Mongoose", class = 0, quality = 1 },
-  [8932] = { name = "Alterac Swiss", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [8932] = { name = "Alterac Swiss", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 },
   [10307] = { name = "Scroll of Stamina IV", spell = 12178, spellName = "Stamina", class = 0, quality = 1 },
 }
 local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
@@ -314,6 +314,13 @@ local function visibleText(text)
   for _, w in ipairs(widgets) do
     if w.kind == "FontString" and w:IsVisible() and w.text == text then return true end
   end
+end
+local function visibleCount(text)
+  local n = 0
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == text then n = n + 1 end
+  end
+  return n
 end
 local function visibleStart(text)
   for _, w in ipairs(widgets) do
@@ -491,8 +498,8 @@ check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty tim
 SlashCmdList.SNACKBAR("")
 check(#buttons("Vertical") == 0, "the Bar's settings are not on the Setups sub-tab")
 subTab("Bar appearance")
-check(visibleText("On the Bar: |cff2ec4b6Default|r (automatic)") and #buttons("New") == 0,
-  "Bar appearance is a sub-tab of its own; the sub-tab row still says what the Bar shows")
+check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("New") == 0,
+  "Bar appearance is a sub-tab of its own; the Hub's status says what the Bar shows, once")
 click(buttons("Vertical")[1])
 check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
@@ -534,6 +541,33 @@ check(not onBar(FLASK) and onBar(POTION), "Hide used leaves the flask off while 
 flaskEndsIn(100)
 wait(0.5)
 check(onBar(FLASK), "Hide used brings the flask back once its Buff is running out")
+-- Its cooldown swipe comes back with it: drawn from the client's cooldown, so a
+-- Snack that was off the Bar shows what is left of it.
+local cdStart = clock - 30
+_G.C_Container.GetItemCooldown = function(id) if id == FLASK then return cdStart, 120, 1 end return 0, 0, 1 end
+local swiped = {}
+for i = 1, 12 do
+  local b = barButton(i)
+  if b and b.cooldown then
+    b.cooldown.SetCooldown = function(self, start, duration) swiped[self] = { start, duration } end
+  end
+end
+wait(0.5)
+local flaskButton, potionButton
+for i = 1, 12 do
+  local b = barButton(i)
+  if b and b:IsShown() and b.itemID == FLASK then flaskButton = b end
+  if b and b:IsShown() and b.itemID == POTION then potionButton = b end
+end
+check(flaskButton and flaskButton.cooldown and flaskButton.cooldown:IsShown()
+  and swiped[flaskButton.cooldown] and swiped[flaskButton.cooldown][1] == cdStart
+  and swiped[flaskButton.cooldown][2] == 120, "with Hide used, the flask back on the Bar shows the rest of its cooldown swipe")
+check(potionButton and not potionButton.cooldown:IsShown(), "a Snack without a cooldown has no swipe")
+SnackBarDB.settings.showCooldown = false
+wait(0.5)
+check(not flaskButton.cooldown:IsShown(), "Show cooldowns off: no swipe")
+SnackBarDB.settings.showCooldown = nil
+_G.C_Container.GetItemCooldown = nil
 -- Nothing left to show: the Bar hides, and still brings the flask back.
 flaskEndsIn(5000)
 local lockedBefore, foodBefore = SnackBarDB.settings.locked, bags[FOOD]
@@ -825,7 +859,31 @@ click(buttons("Up")[1])
 check(setupOf(1).name == "Setup 3", "Up raises it again")
 click(buttons("Down")[1])
 click(buttons("Delete")[1])
-check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and visibleStart("Delete the Setup \"Setup 3\"?"),
+  "Delete asks first, naming the Setup")
+click(buttons("Cancel")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and not visibleStart("Delete the Setup"), "Cancel keeps it")
+click(buttons("Delete")[1])
+click(buttons("Delete")[#buttons("Delete")])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and not visibleStart("Delete the Setup"),
+  "Delete in the question removes the Setup")
+-- While the question is open, chat still works: /snack preset puts a Setup on top.
+click(buttons("New")[1])
+local asked = setupOf(1).name
+click(buttons("Delete")[1])
+SlashCmdList.SNACKBAR("preset warrior fury")
+click(buttons("Delete")[#buttons("Delete")])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and setupOf(1).name == "Fury Raid" and setupOf(2).name == "Raid night"
+  and asked ~= "Fury Raid", "Delete removes the Setup it asked about, also when another one was added on top meanwhile")
+click(setupRow("Fury Raid"))
+click(buttons("Delete")[1])
+OmnyForeverHub:Hide()
+tabPage().scripts.OnHide(tabPage()) -- the client hides the page with the Hub
+SlashCmdList.SNACKBAR("")
+check(setupRow("Fury Raid") and not visibleStart("Delete the Setup"), "closing the Hub drops the question")
+click(setupRow("Fury Raid"))
+click(buttons("Delete")[1])
+click(buttons("Delete")[#buttons("Delete")])
 click(setupRow("Default"))
 click(buttons("Conditions")[1])
 check(#buttons("Delete") == 0 and #buttons("Is") == 0 and visibleStart("The Default Setup has no Conditions"),
@@ -971,12 +1029,12 @@ end
 -- Learning without the Bar: a food in the bags that no Setup has learns its Buff too.
 do
   local CHEESE = 99123
-  ITEMS[CHEESE] = { name = "Smoked Cheese", spell = 435, spellName = "Food", class = 0, quality = 1 }
+  ITEMS[CHEESE] = { name = "Smoked Cheese", sub = 5, spell = 435, spellName = "Food", class = 0, quality = 1 }
   loaded[CHEESE] = true
   bags[CHEESE] = 5
   slots[#slots + 1] = CHEESE
   local SWISS = 99124 -- another food casting the same spell, not eaten
-  ITEMS[SWISS] = { name = "Old Swiss", spell = 435, spellName = "Food", class = 0, quality = 1 }
+  ITEMS[SWISS] = { name = "Old Swiss", sub = 5, spell = 435, spellName = "Food", class = 0, quality = 1 }
   loaded[SWISS] = true
   bags[SWISS] = 3
   slots[#slots + 1] = SWISS
@@ -1005,7 +1063,7 @@ do
   ITEMS[SWORD2] = { name = "Other Sword", class = 2, sub = 7, quality = 3 }
   ITEMS[MACE] = { name = "Mace", class = 2, sub = 4, quality = 3 }
   loaded[STONE] = true
-  bags[STONE] = 6
+  bags[STONE] = 8
   local equipped = { [16] = SWORD, [17] = SWORD2 }
   local enchants = {} -- slot -> { id, expires }
   _G.GetInventoryItemID = function(unit, slot) assert(unit == "player"); return equipped[slot] end
@@ -1035,8 +1093,9 @@ do
       local slot = b.attributes["target-slot"]
       assert(slot, "a weapon Snack's button names its weapon")
       bags[id] = bags[id] - 1
-      -- The game asks during the use when the weapon has an enchant.
-      if enchants[slot] and enchants[slot].expires > clock then fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8") end
+      -- The game asks during the use when the weapon has an enchant, in the
+      -- client's language (a German client here).
+      if enchants[slot] and enchants[slot].expires > clock then fireEvent("REPLACE_ENCHANT", "Geschärft +8", "Geschärft +8") end
       enchants[slot] = { id = 1643, expires = clock + 1800 }
       fireEvent("UNIT_INVENTORY_CHANGED", "player")
       fireEvent("BAG_UPDATE_DELAYED")
@@ -1087,7 +1146,7 @@ do
   secureClick(replace2)
   check(bags[STONE] == before - 1 and enchants[17].expires == clock + 1800 and not popup:IsShown(),
     "Replace on the off hand: the stone goes on it, the popup closes")
-  check(accepted == 1, "the game's own question during the use is said yes to (used on the release)")
+  check(accepted == 1, "the game's own question during the use is said yes to (used on the release), in any client language")
   wait(1)
   check(dialogHidden == 1, "and its dialog closed once the weapon shows the new enchant")
   fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Sharpened +8")
@@ -1095,6 +1154,10 @@ do
   local acceptedBefore = accepted
   fireEvent("REPLACE_ENCHANT", "x", "y")
   check(accepted == acceptedBefore, "and so is any other")
+  -- A question that names another weapon Snack's enchant is not this click's.
+  snackNs.App.ReplaceConfirmed(STONE, 17)
+  fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Brilliant Wizard Oil")
+  check(accepted == acceptedBefore, "a question for another known enchant right after Replace is left to the player")
   -- In combat: the button keeps what it had; it can't ask.
   inCombat = true
   fireEvent("PLAYER_REGEN_DISABLED")
@@ -1108,6 +1171,19 @@ do
   fireEvent("PLAYER_REGEN_ENABLED")
   wait(0.5)
   check(b.attributes["target-slot"] == 16, "after combat it goes on the main hand again (its enchant ran out)")
+  -- In combat the button keeps "apply: main hand"; a second click meets the
+  -- enchant its first click put there. Asking is on: the game's question is
+  -- left to the player, never said yes to by SnackBar.
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  local acceptedInCombat = accepted
+  secureClick(b)
+  wait(0.5)
+  secureClick(b)
+  check(accepted == acceptedInCombat, "in combat a second click on a stale plan doesn't replace the fresh enchant by itself")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  wait(0.5)
   -- A mace in the off hand: a sharpening stone fits only the main hand.
   equipped[17] = MACE
   enchants[17] = nil
@@ -1287,6 +1363,7 @@ do
   page.OmnyResize(600, 300)
   check(icons() == small and row.sizeW == rowW and #buttons("Is") == 0, "a page below 838 x 489 is laid out as 838 x 489")
   click(buttons("Delete")[1])
+  click(buttons("Delete")[#buttons("Delete")])
   click(buttons("In your bags")[1])
 end
 
