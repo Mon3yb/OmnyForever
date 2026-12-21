@@ -112,6 +112,19 @@ local function newButton(i)
   b.miss:SetPoint("BOTTOMRIGHT", -1, 1)
   Style.Border(b.miss, C.empty, "OVERLAY")
   b.miss:Hide()
+  -- The item's cooldown (the game's swipe, as in the bags). On the button's
+  -- own frame level so the count and time stay readable over it; the
+  -- game's countdown numbers are off (the count sits there).
+  local okCd, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+  if okCd and cd then
+    cd:SetAllPoints(b.icon)
+    pcall(cd.SetFrameLevel, cd, b:GetFrameLevel())
+    pcall(cd.SetHideCountdownNumbers, cd, true)
+    pcall(cd.SetDrawEdge, cd, false)
+    pcall(cd.SetDrawBling, cd, false)
+    cd:Hide()
+    b.cooldown = cd
+  end
   b.count = Style.Text(b, "NumberFontNormal", C.text)
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
   b.count:SetJustifyH("RIGHT")
@@ -389,6 +402,30 @@ local function same(cells)
   return true
 end
 
+-- Sets a button's cooldown swipe from the client (Game.Cooldown), or clears it.
+local function drawCooldown(b, show)
+  local cd = b.cooldown
+  if not cd then return end
+  local start, duration = nil, nil
+  if show and b.itemID then start, duration = ns.Game.Cooldown(b.itemID) end
+  if start then
+    pcall(cd.SetCooldown, cd, start, duration)
+    cd:Show()
+  else
+    pcall(cd.Clear, cd)
+    cd:Hide()
+  end
+end
+
+-- The cooldown swipes of the shown buttons (BAG_UPDATE_COOLDOWN, a use).
+function Bar.UpdateCooldowns()
+  if not frame or not frame:IsShown() then return end
+  local show = ns.App.Settings().showCooldown ~= false
+  for i in ipairs(shownCells) do
+    if buttons[i] then drawCooldown(buttons[i], show) end
+  end
+end
+
 -- Draws the counts, times and colours of the shown buttons (any time). A
 -- Snack that should now appear or go (Hide empty, Hide used) asks for a Rebuild.
 function Bar.Update()
@@ -411,6 +448,7 @@ function Bar.Update()
     local b, cell = buttons[i], byID[itemID] or ns.App.Cell(itemID)
     if b and cell then
       draw(b, cell, stacked, vertical)
+      drawCooldown(b, settings.showCooldown ~= false)
       -- A weapon Snack's target changes as enchants come and go: out of combat only.
       if cell.weapon and not combat and settings.clickToUse then
         local plan = ns.App.WeaponPlan(itemID)

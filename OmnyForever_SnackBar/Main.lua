@@ -162,8 +162,9 @@ local function count(itemID)
 end
 
 -- Whether the Snack is known to give a Buff: a Buff longer than eating was
--- seen (its full time is kept) or learned. A healing potion never is, nor
--- plain water (its drinking is no Buff to miss).
+-- seen (its full time is kept), learned, or shipped with SnackBar (a Known
+-- Buff or its time, Core/Known.lua). A healing potion never is, nor plain
+-- water (its drinking is no Buff to miss).
 function App.KnownBuff(itemID)
   local learned = App.store and App.store:Learned(itemID)
   return learned ~= nil and ((learned.duration ~= nil and learned.duration > ns.Buffs.SHORT) or next(learned.spells) ~= nil)
@@ -392,7 +393,7 @@ local function trackedSnacks()
   local list = {}
   for _, id in ipairs(App.Watched()) do
     local item = App.Item(id)
-    list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName }
+    list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName, food = item.food }
   end
   return list
 end
@@ -619,9 +620,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
-      -- (Food, a class spell). An item whose name the client has not loaded
-      -- yet keeps its other Buffs until a later loading screen knows it.
-      cleaned = (cleaned or 0) + App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end)
+      -- (Food, a class spell, a totem after a potion or while eating). An
+      -- item whose name the client has not loaded yet keeps its other Buffs
+      -- until a later loading screen knows it.
+      tracker.wellFed = Game.SpellName(ns.Known.WELL_FED)
+      cleaned = (cleaned or 0) + App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end,
+        Game.IsFood, tracker.wellFed)
     end
     counts, groupClasses, spellNames = {}, nil, nil
     readCounts() -- every watched count (Bar and bags), none taken as used
@@ -632,6 +636,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if unit == "player" then readAuras() end
   elseif event == "BAG_UPDATE_DELAYED" then
     readCounts()
+    ns.Bar.UpdateCooldowns()
+  elseif event == "BAG_UPDATE_COOLDOWN" then
+    ns.Bar.UpdateCooldowns()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     -- Not used to tell what was eaten: on Forever the cast spell need not be
     -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),

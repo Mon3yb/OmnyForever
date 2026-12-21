@@ -92,8 +92,11 @@ H.test("a Learned Buff is kept per item with the full time of its Buff", functio
   store:Learn(8932, 24799, "Well Fed")
   store:SetDuration(8932, 900)
   H.eq(store:Learned(8932), { duration = 900, spells = { [24799] = "Well Fed" } })
-  store:SetDuration(13510, 7200)
-  H.eq(store:Learned(13510), { duration = 7200, spells = {} })
+  H.eq(store:Learned(13510), { duration = 7200, known = true, spells = {} }, "the shipped time of the flask")
+  store:SetDuration(13510, 7000)
+  H.eq(store:Learned(13510), { duration = 7000, known = true, spells = {} }, "the time seen wins")
+  store:SetDuration(8766, 30)
+  H.eq(store:Learned(8766), { duration = 30, spells = {} }, "no shipped time: what was seen")
   H.eq(store:Forget(8932), true)
   H.eq(store:Learned(8932), nil)
   H.eq(store:Forget(8932), false)
@@ -234,6 +237,60 @@ H.test("a Known Buff stands in until the account learns its own, and comes back 
   H.eq(store:Forget(99001), true)
   H.eq(store:Learned(99001), { duration = 900, known = true, spells = { [24799] = "Well Fed" } })
   ns.Known.BUFFS[99001] = nil
+end)
+
+H.test("a shipped time stands in until the account has seen the Buff (an elixir fresh from the mail)", function()
+  local store = Snacks.Open({})
+  H.eq(store:Learned(9206), { duration = 3600, known = true, spells = {} }, "Elixir of Greater Strength: 1 h from the client data")
+  store:SetDuration(9206, 3700)
+  H.eq(store:Learned(9206), { duration = 3700, known = true, spells = {} })
+  H.eq(store:CanForget(9206), false, "nothing learned: nothing to forget")
+  -- a Buff learned without its time yet gets the shipped time
+  store:Learn(12217, 15852, "Dragonbreath Chili")
+  H.eq(store:Learned(12217), { duration = 600, spells = { [15852] = "Dragonbreath Chili" } })
+  store:SetDuration(12217, 650)
+  H.eq(store:Learned(12217), { duration = 650, spells = { [15852] = "Dragonbreath Chili" } })
+  H.eq(store:Learned(8932), nil, "no shipped time, nothing learned")
+end)
+
+H.test("the shipped times are clean: each item a Buff longer than a minute, as a copy", function()
+  local n = 0
+  for id, t in pairs(ns.Known.TIMES) do
+    n = n + 1
+    H.eq(type(id) == "number" and type(t) == "number" and t > 60, true, "item " .. tostring(id))
+  end
+  H.eq(n > 100, true)
+  H.eq(ns.Known.Time(9206), 3600)
+  H.eq(ns.Known.Time(99999), nil)
+  H.eq(ns.Known.Of(9206), { duration = 3600, known = true, spells = {} })
+  H.eq(ns.Known.Of(2681), { known = true, spells = { [1248422] = "Well Fed" } }, "a Known Buff without a time")
+  H.eq(ns.Known.Of(99999), nil)
+end)
+
+H.test("Clean drops a totem learned by a potion, or by a food when Well Fed's name is known", function()
+  local db = { buffs = {
+    [5634] = { duration = 25, spells = { [10612] = "Windfury Totem" } }, -- Free Action Potion
+    [13724] = { duration = 30, spells = { [10405] = "Stoneskin", [10612] = "Windfury Totem", [77] = true } }, -- Enriched Manna Biscuit
+    [1082] = { duration = 900, spells = { [1248421] = "Wohlgen\195\164hrt" } }, -- Redridge Goulash, German client
+    [12218] = { spells = { [15852] = "Dragonbreath Chili" } },
+    [3387] = { spells = { [3169] = "Invulnerability" } }, -- Limited Invulnerability Potion: no name loaded
+    [9999] = { spells = { [1] = "Something" } }, -- the client can't say what it is
+  } }
+  local food = { [5634] = false, [13724] = true, [1082] = true, [12218] = true, [3387] = false }
+  local names = { [5634] = "Free Action Potion", [13724] = "Enriched Manna Biscuit", [1082] = "Redridge Goulash",
+    [12218] = "Dragonbreath Chili", [9999] = "Thing" }
+  local store = Snacks.Open(db)
+  H.eq(store:Clean(function() return false end, function(id) return names[id] end, function(id) return food[id] end, nil), 1,
+    "without Well Fed's name only the potion's totem goes")
+  H.eq(db.buffs[5634].spells, {})
+  H.eq(db.buffs[13724].spells, { [10405] = "Stoneskin", [10612] = "Windfury Totem", [77] = true })
+  H.eq(store:Clean(function() return false end, function(id) return names[id] end, function(id) return food[id] end,
+    "Wohlgen\195\164hrt"), 2, "with it the food's totems go too")
+  H.eq(db.buffs[13724].spells, { [77] = true }, "a Buff stored without its name stays")
+  H.eq(db.buffs[1082].spells, { [1248421] = "Wohlgen\195\164hrt" })
+  H.eq(db.buffs[12218].spells, { [15852] = "Dragonbreath Chili" })
+  H.eq(db.buffs[3387].spells, { [3169] = "Invulnerability" }, "kept while the item's name is not loaded")
+  H.eq(db.buffs[9999].spells, { [1] = "Something" }, "kept while the client can't say whether it is food")
 end)
 
 H.test("the shipped Known Buffs are clean: each a long Buff, none of Food, Drink or a class spell", function()
