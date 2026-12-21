@@ -460,8 +460,11 @@ local function lootOpened()
   for _, guid in ipairs(consumed) do
     local fromGUID = ns.Game.ItemOfGUID(guid)
     local id = ns.Source.ConsumedItem(fromGUID, lastUsed, now)
-    local taken = id and sessions and sessions:Consume(character, id, 1) or 0
-    lastConsumed = { id = id, how = fromGUID and "GUID" or (id and "bag item used" or "unknown"), taken = taken }
+    -- Disenchanted when the player's last own cast, just before, was Disenchant; else opened.
+    local how = lastCast and ns.Game.IsDisenchant(lastCast.spellID) and now - lastCast.at <= ns.Source.USED_AGE
+      and "disenchanted" or "opened"
+    local taken = id and sessions and sessions:Consume(character, id, how) or 0
+    lastConsumed = { id = id, how = fromGUID and "GUID" or (id and "bag item used" or "unknown"), taken = taken, as = how }
     lastUsed = nil
     if taken > 0 then refresh() end
   end
@@ -880,8 +883,8 @@ local function debugDump()
     or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
-  print("  last item used up = " .. (lastConsumed and string.format("item %s (from %s), left the Haul = %d",
-    tostring(lastConsumed.id), lastConsumed.how, lastConsumed.taken) or "none yet")
+  print("  last item used up = " .. (lastConsumed and string.format("item %s (from %s), %s, left the Haul = %d",
+    tostring(lastConsumed.id), lastConsumed.how, lastConsumed.as, lastConsumed.taken) or "none yet")
     .. ", bag item hook = " .. tostring(bagHooked))
   print("  saved Sessions = " .. #App.Saved())
   local hoard = App.Hoard()

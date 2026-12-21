@@ -147,10 +147,10 @@ function Sessions:AddItem(character, item, prices, now)
   return s ~= nil and Session.AddItem(s, item, prices, now)
 end
 
--- How many of item `id` left the character's Session's Haul (Session.Consume).
-function Sessions:Consume(character, id, count)
+-- Whether one of item `id` of the character's Session was Used up (Session.Consume): 1 or 0.
+function Sessions:Consume(character, id, how)
   local s = self:Current(character)
-  return s ~= nil and Session.Consume(s, id, count) or 0
+  return s ~= nil and Session.Consume(s, id, how) or 0
 end
 
 -- Whether the character's Session moved to the Place / went Away / came

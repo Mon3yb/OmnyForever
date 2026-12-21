@@ -13,7 +13,7 @@ What a **Session** earned: the money looted plus the **Item Value** of every ite
 _Avoid_: Profit, income, earnings, loot
 
 **Used up**:
-A looted item the player turned into other loot: disenchanted, or a clam, lockbox or satchel opened from the bags. What came out of it is looted and counted, so the item itself leaves the **Haul** (one per loot window), as long as the **Session** runs and holds it.
+A looted item the player turned into other loot: disenchanted, or a clam, lockbox or satchel opened from the bags. What came out of it is looted and counted, so the item itself counts 0 in the **Haul** (one per loot window), as long as the **Session** runs and holds it. It stays among the Session's items, marked DE or Opened, with what it was worth.
 _Avoid_: Destroyed, spent, converted
 
 **Item Value**:

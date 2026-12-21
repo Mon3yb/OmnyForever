@@ -357,6 +357,24 @@ function Game.ItemOfGUID(guid)
   end
 end
 
+-- The spell Disenchant (Enchanting), and whether `spellID` is it: by its ID,
+-- or by its name when the client knows the spell under another ID.
+Game.DISENCHANT = 13262
+
+local function spellName(id)
+  local ok, a = false, nil
+  if C_Spell and type(C_Spell.GetSpellName) == "function" then ok, a = pcall(C_Spell.GetSpellName, id)
+  elseif type(GetSpellInfo) == "function" then ok, a = pcall(GetSpellInfo, id) end
+  return ok and not Game.IsSecret(a) and text(a) or nil
+end
+
+function Game.IsDisenchant(spellID)
+  if type(spellID) ~= "number" then return false end
+  if spellID == Game.DISENCHANT then return true end
+  local name = spellName(Game.DISENCHANT)
+  return name ~= nil and spellName(spellID) == name
+end
+
 -- Calls `fn(itemID)` after every use of a bag item (a click on it, also to
 -- aim Disenchant at it, or /use bag slot): C_Container.UseContainerItem or
 -- the global UseContainerItem, hooked. Returns whether it could hook.
