@@ -325,6 +325,48 @@ H.test("a Snack that is not eaten learns an Aura with its item's name (a rum)", 
     { { itemID = 21151, spellId = 25805, name = "Rumsey Rum Black Label" } })
 end)
 
+H.test("a potion with a short Buff of its own is not eaten: a totem dropped meanwhile is not learned", function()
+  local FAP = { itemID = 5634, name = "Free Action Potion", spellID = 6615, spellName = "Free Action", food = false }
+  local t = Buffs.Tracker()
+  t:Read({ FAP }, {}, 100, none)
+  t:Used(5634, 100)
+  t:Read({ FAP }, { aura(1, 6615, "Free Action", 30, 130, true) }, 101, none)
+  H.eq(t:Timer(5634, 101).remaining, 29, "its own short Buff is shown")
+  H.eq(t:Read({ FAP }, { aura(1, 6615, "Free Action", 30, 130, true), aura(2, 10612, "Windfury Totem", 120, 225) }, 105, none), {})
+  H.eq(t:EatLeft(5634, 105), nil)
+  -- Forever style: a short Aura of another spell that began with the use is no potion's eating either
+  t = Buffs.Tracker()
+  t:Read({ FAP }, {}, 100, none)
+  t:Used(5634, 100)
+  H.eq(t:Read({ FAP }, { aura(1, 99, "Something", 30, 130, true), aura(2, 10612, "Windfury Totem", 120, 225) }, 105, none), {})
+  -- when the client can't say what the item is, it may still be eaten
+  local UNKNOWN = { itemID = 5634, name = "Free Action Potion", spellID = 6615, spellName = "Free Action" }
+  t = Buffs.Tracker()
+  t:Read({ UNKNOWN }, {}, 100, none)
+  t:Used(5634, 100)
+  t:Read({ UNKNOWN }, { aura(1, 6615, "Free Action", 30, 130, true) }, 101, none)
+  H.eq(#t:Read({ UNKNOWN }, { aura(1, 6615, "Free Action", 30, 130, true), aura(2, 10612, "Windfury Totem", 120, 225) }, 105, none), 1)
+end)
+
+H.test("with the client's name of Well Fed a food learns only that, and any Snack one named after its item", function()
+  local t = Buffs.Tracker()
+  t.wellFed = "Well Fed"
+  t:Read({ FOOD }, {}, 100, none)
+  t:Used(12210, 100)
+  t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130, true) }, 101, none)
+  H.eq(t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130, true), aura(2, 10612, "Windfury Totem", 120, 225) }, 105, none), {},
+    "a totem while eating is not the food's Buff")
+  H.eq(t:Read({ FOOD }, { aura(1, 24800, "Food", 30, 130, true), aura(2, 10612, "Windfury Totem", 120, 225),
+    aura(3, 24799, "Well Fed", 900, 1012, true) }, 112, none), { { itemID = 12210, name = "Well Fed", spellId = 24799 } })
+  local RUM = { itemID = 21151, name = "Rumsey Rum Black Label", spellID = 25804, spellName = "Drink", food = true }
+  t = Buffs.Tracker()
+  t.wellFed = "Well Fed"
+  t:Read({ RUM }, {}, 100, none)
+  t:Used(21151, 100)
+  H.eq(t:Read({ RUM }, { aura(1, 25805, "Rumsey Rum Black Label", 900, 1001, true) }, 101, none),
+    { { itemID = 21151, spellId = 25805, name = "Rumsey Rum Black Label" } })
+end)
+
 H.test("the player's own spells are never learned, and old wrong Learned Buffs no longer match", function()
   local RUM = { itemID = 21151, name = "Rumsey Rum Black Label", spellID = 1, spellName = "x" }
   local t = Buffs.Tracker()

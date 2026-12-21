@@ -112,6 +112,19 @@ local function newButton(i)
   b.miss:SetPoint("BOTTOMRIGHT", -1, 1)
   Style.Border(b.miss, C.empty, "OVERLAY")
   b.miss:Hide()
+  -- The item's cooldown (the game's swipe, as in the bags). On the button's
+  -- own frame level so the count and time stay readable over it; the
+  -- game's countdown numbers are off (the count sits there).
+  local okCd, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+  if okCd and cd then
+    cd:SetAllPoints(b.icon)
+    pcall(cd.SetFrameLevel, cd, b:GetFrameLevel())
+    pcall(cd.SetHideCountdownNumbers, cd, true)
+    pcall(cd.SetDrawEdge, cd, false)
+    pcall(cd.SetDrawBling, cd, false)
+    cd:Hide()
+    b.cooldown = cd
+  end
   b.count = Style.Text(b, "NumberFontNormal", C.text)
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
   b.count:SetJustifyH("RIGHT")
@@ -130,12 +143,15 @@ local function newButton(i)
   -- enchant, or none takes it): the Replace popup or a word why (Main.lua).
   -- Once per click: only on the phase the secure action runs on (clicks
   -- register on press and release, Game.IsActionPhase).
-  -- A click that goes straight on a weapon with an enchant ("Ask before
-  -- replacing" off) has chosen to replace it: armed before the use.
+  -- A click whose plan replaces an enchant ("Ask before replacing" off) has
+  -- chosen to replace it: armed before the use. Only that plan: a button
+  -- keeps its plan through combat, so "apply to the free main hand" can meet
+  -- the enchant its own first click put there; the game's question is then
+  -- left to the player. The setting is read again, it may have changed since.
   b:SetScript("PreClick", function(self, _, down)
     if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
-    if plan and plan.kind == "apply" and self.itemID then
+    if plan and plan.kind == "apply" and plan.replaces and self.itemID and not ns.App.Settings().askReplace then
       local state = ns.App.Weapon(self.itemID)
       if state and state.enchants[plan.slot] then ns.App.ReplaceConfirmed(self.itemID, plan.slot) end
     end
@@ -294,8 +310,11 @@ function Bar.Create()
   createMover()
   restorePosition()
   frame:Hide()
+  -- The tick runs on a frame of its own: with Hide used every Snack can be
+  -- off the Bar (hidden), and one must come back when its Buff runs out.
+  local ticker = CreateFrame("Frame")
   local waited = 0
-  frame:SetScript("OnUpdate", function(_, elapsed)
+  ticker:SetScript("OnUpdate", function(_, elapsed)
     waited = waited + elapsed
     if waited < 0.2 then return end
     waited = 0
@@ -383,8 +402,32 @@ local function same(cells)
   return true
 end
 
+-- Sets a button's cooldown swipe from the client (Game.Cooldown), or clears it.
+local function drawCooldown(b, show)
+  local cd = b.cooldown
+  if not cd then return end
+  local start, duration = nil, nil
+  if show and b.itemID then start, duration = ns.Game.Cooldown(b.itemID) end
+  if start then
+    pcall(cd.SetCooldown, cd, start, duration)
+    cd:Show()
+  else
+    pcall(cd.Clear, cd)
+    cd:Hide()
+  end
+end
+
+-- The cooldown swipes of the shown buttons (BAG_UPDATE_COOLDOWN, a use).
+function Bar.UpdateCooldowns()
+  if not frame or not frame:IsShown() then return end
+  local show = ns.App.Settings().showCooldown ~= false
+  for i in ipairs(shownCells) do
+    if buttons[i] then drawCooldown(buttons[i], show) end
+  end
+end
+
 -- Draws the counts, times and colours of the shown buttons (any time). A
--- Snack that should now appear or go (Hide empty) asks for a Rebuild.
+-- Snack that should now appear or go (Hide empty, Hide used) asks for a Rebuild.
 function Bar.Update()
   if not frame then return end
   local settings = ns.App.Settings()
@@ -405,6 +448,7 @@ function Bar.Update()
     local b, cell = buttons[i], byID[itemID] or ns.App.Cell(itemID)
     if b and cell then
       draw(b, cell, stacked, vertical)
+      drawCooldown(b, settings.showCooldown ~= false)
       -- A weapon Snack's target changes as enchants come and go: out of combat only.
       if cell.weapon and not combat and settings.clickToUse then
         local plan = ns.App.WeaponPlan(itemID)

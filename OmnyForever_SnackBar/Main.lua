@@ -10,7 +10,7 @@ App.Print = OmnyForever.Printer("SnackBar", "2ec4b6")
 -- A Loaded Module of Omny Forever with its Module Tab and its section in
 -- the Minimap Button tooltip (UI/Tab.lua).
 OmnyForever.RegisterModule({
-  status = "Consumables and buffs   /snack",
+  status = function() return ns.Tab.BarState() end,
   key = "SnackBar", name = "SnackBar", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build, tooltip = ns.Tab.Tooltip,
 })
 
@@ -70,7 +70,7 @@ function App.SetSetting(key, value)
   if App.store and App.store:Set(key, value) then changed() end
 end
 
--- Lock position: with the Core's layout editor, unlocking opens it with the
+-- /snack lock | unlock: with the Core's layout editor, unlocking opens it with the
 -- Bar selected (as Move... and /omny edit do) and locking saves it; without
 -- it, the "locked" setting shows or hides the Bar's own mover.
 function App.SetLocked(on)
@@ -162,8 +162,9 @@ local function count(itemID)
 end
 
 -- Whether the Snack is known to give a Buff: a Buff longer than eating was
--- seen (its full time is kept) or learned. A healing potion never is, nor
--- plain water (its drinking is no Buff to miss).
+-- seen (its full time is kept), learned, or shipped with SnackBar (a Known
+-- Buff or its time, Core/Known.lua). A healing potion never is, nor plain
+-- water (its drinking is no Buff to miss).
 function App.KnownBuff(itemID)
   local learned = App.store and App.store:Learned(itemID)
   return learned ~= nil and ((learned.duration ~= nil and learned.duration > ns.Buffs.SHORT) or next(learned.spells) ~= nil)
@@ -316,8 +317,9 @@ end
 -- click that goes on a weapon with an enchant while "Ask before replacing" is
 -- off. Armed in PreClick, before the item is used, as the game asks its own
 -- "Do you want to replace ...?" during the use. That question is said yes to
--- only when it names this Snack's enchant, within REPLACE_WINDOW seconds;
--- it is used up by the first question (or dropped when the window ends).
+-- only within REPLACE_WINDOW seconds, and only once: the first question uses
+-- it up (or it is dropped when the window ends). The enchant names in the
+-- question are the client's own language, so they are not compared.
 local REPLACE_WINDOW = 2
 function App.ReplaceConfirmed(itemID, slot)
   App.replaceConfirmed = { at = Game.Now(), itemID = itemID, slot = slot }
@@ -328,9 +330,7 @@ local function onReplaceEnchant(existing, replacement)
   local c = App.replaceConfirmed
   App.replaceConfirmed = nil -- one question uses it up, whichever it is
   local now = Game.Now()
-  local info = c and ns.Weapons.Info(c.itemID)
   local ours = c ~= nil and now >= c.at and now - c.at <= REPLACE_WINDOW
-    and (info == nil or replacement == nil or replacement == info.name)
   replaceLog[#replaceLog + 1] = string.format("%.1f game asked: replace '%s' with '%s' -> %s", Game.Now(),
     tostring(existing), tostring(replacement), ours and "said yes (popup)" or "left to you")
   if not ours then return end
@@ -393,7 +393,7 @@ local function trackedSnacks()
   local list = {}
   for _, id in ipairs(App.Watched()) do
     local item = App.Item(id)
-    list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName }
+    list[#list + 1] = { itemID = id, name = item.name, spellID = item.spellID, spellName = item.spellName, food = item.food }
   end
   return list
 end
@@ -620,9 +620,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
-      -- (Food, a class spell). An item whose name the client has not loaded
-      -- yet keeps its other Buffs until a later loading screen knows it.
-      cleaned = (cleaned or 0) + App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end)
+      -- (Food, a class spell, a totem after a potion or while eating). An
+      -- item whose name the client has not loaded yet keeps its other Buffs
+      -- until a later loading screen knows it.
+      tracker.wellFed = Game.SpellName(ns.Known.WELL_FED)
+      cleaned = (cleaned or 0) + App.store:Clean(Game.IsPlayerSpell, function(id) return App.Item(id).name end,
+        Game.IsFood, tracker.wellFed)
     end
     counts, groupClasses, spellNames = {}, nil, nil
     readCounts() -- every watched count (Bar and bags), none taken as used
@@ -633,6 +636,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if unit == "player" then readAuras() end
   elseif event == "BAG_UPDATE_DELAYED" then
     readCounts()
+    ns.Bar.UpdateCooldowns()
+  elseif event == "BAG_UPDATE_COOLDOWN" then
+    ns.Bar.UpdateCooldowns()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     -- Not used to tell what was eaten: on Forever the cast spell need not be
     -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),

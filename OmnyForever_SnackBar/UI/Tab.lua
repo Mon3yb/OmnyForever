@@ -16,8 +16,9 @@
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
 --   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
---   what is marked; Show, Lock, Background, Click to use, Hide empty, Ask
---   before replacing.
+--   what is marked; Show, Background, Click to use, Hide empty, Hide used, Ask
+--   before replacing. The Bar is moved with the Hub's Move... > Bar (the
+--   Core's layout editor, which also resets it), not from this page.
 --
 -- The page is at least 838 x 489 and grows with the Hub: the Hub calls
 -- page.OmnyResize(w, h) (set in Tab.Build) and the tab lays itself out anew.
@@ -43,7 +44,6 @@ local page
 local W, H = MIN_W, MIN_H -- the page as last laid out
 local view = "setups" -- the sub-tab shown: "setups" or "bar"
 local views, viewButtons = {}, {}
-local barState -- right in the sub-tab row: the Setup on the Bar
 local selected -- the index of the Setup the tab edits (nil: the one on the Bar)
 
 -- Whether the tab is on screen (the Hub open on it).
@@ -58,7 +58,51 @@ end
 
 local function setups() return ns.App.Setups() end
 
-local function select(i)
+local select -- defined below
+
+-- The question before a Setup is deleted (as BetaCarrot asks before a
+-- Situation goes): a dark layer over the page with Delete and Cancel.
+local confirm
+function Tab.AskDelete(i)
+  local s = i and ns.App.Setups and ns.App.Setups()[i]
+  if not s then return end
+  if not confirm then
+    confirm = CreateFrame("Button", "SnackBarDeleteConfirm", page)
+    confirm:SetAllPoints()
+    confirm:SetFrameStrata("DIALOG")
+    confirm:EnableMouse(true)
+    Style.Fill(confirm, { 0, 0, 0, 0.55 })
+    local box = CreateFrame("Frame", nil, confirm)
+    box:SetSize(380, 118)
+    box:SetPoint("CENTER")
+    box:EnableMouse(true)
+    Style.Fill(box, C.panel)
+    Style.Border(box, C.popupLine, "OVERLAY")
+    confirm.question = Style.Text(box, "GameFontHighlight")
+    confirm.question:SetPoint("TOPLEFT", 18, -18)
+    confirm.question:SetPoint("TOPRIGHT", -18, -18)
+    confirm.question:SetJustifyH("LEFT")
+    confirm.question:SetWordWrap(false)
+    local detail = Style.Text(box, "GameFontDisableSmall", C.dim)
+    detail:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
+    detail:SetWidth(344)
+    detail:SetJustifyH("LEFT")
+    detail:SetText("Its Snacks and Conditions are gone with it.")
+    local cancel = Style.Button(box, "Cancel", 72, 22, function() confirm:Hide() end)
+    cancel:SetPoint("BOTTOMRIGHT", -18, 14)
+    confirm.delete = Style.Button(box, "Delete", 72, 22, function()
+      confirm:Hide()
+      if ns.App.DeleteSetup(confirm.index) then select(nil) end
+    end)
+    confirm.delete:SetPoint("RIGHT", cancel, "LEFT", -6, 0)
+    confirm.delete.label:SetTextColor(C.empty[1], C.empty[2], C.empty[3])
+  end
+  confirm.index = i
+  confirm.question:SetText("Delete the Setup \"" .. s.name .. "\"?")
+  confirm:Show()
+end
+
+function select(i)
   selected = i
   Tab.Refresh()
 end
@@ -242,20 +286,20 @@ local function createBarView()
 
   f = card("behave", "BEHAVIOUR")
   switch(f, "Show the Bar", "shown")
-  local lockY = f.y
-  switch(f, "Lock position", "locked", "Unlock to move the Bar; locking saves its place.",
-    "Unlock to move the Bar (Edit layout opens with the Bar selected); Lock saves its place.",
-    ns.App.SetLocked, ns.App.Locked)
-  local reset = Style.Button(f, "Reset position", 100, 20, function() ns.Bar.ResetPosition() end)
-  reset:SetPoint("TOPRIGHT", -12, -lockY)
   switch(f, "Background", "background")
   switch(f, "Click to use", "clickToUse", "A click on an icon uses that Snack.")
   switch(f, "Hide empty", "hideEmpty", "Leaves out a Snack with none left and no Buff running.",
     "A Snack with none left in the bags and no Buff running is left off the Bar.")
+  switch(f, "Hide used", "hideUsed", "Leaves out a Snack while its Buff runs, until it runs out.",
+    "A Snack whose Buff is running is left off the Bar and comes back once the Buff has as little time left as"
+      .. " Running out says (or has ended, with Running out at never). Changes in combat show once it ends.")
   switch(f, "Ask before replacing", "askReplace", "Weapon Snacks ask which enchant to replace.",
     "Stones, oils and poisons go on the main hand, then on the off hand. When every weapon already has an"
       .. " enchant, a click opens a popup with the time each has left and asks which to replace (not in"
       .. " combat). Off: the enchant that runs out first is replaced.")
+  switch(f, "Show cooldowns", "showCooldown", "The item's cooldown as a swipe over its icon.",
+    "The item's cooldown as a swipe over its icon, as in your bags: the short wait after any use, the shared"
+      .. " potion cooldown, a food's own.")
   f.y = f.y + 2
 
   barHint = paragraph(v)
@@ -540,9 +584,8 @@ local function createDetail()
     if ns.App.Pinned() == s.name then ns.App.Pin(nil) else ns.App.Pin(s.name) end
   end, "Pin / Unpin", "A pinned Setup shows whatever its Conditions say, until unpinned (/snack use auto).")
   button("rename", "Rename", 58, startRename, "Rename this Setup", "Or double-click it in the list.")
-  button("delete", "Delete", 54, function()
-    if ns.App.DeleteSetup(Tab.Selected()) then select(nil) end
-  end, "Delete this Setup", "The Default Setup cannot be deleted.")
+  button("delete", "Delete", 54, function() Tab.AskDelete(Tab.Selected()) end,
+    "Delete this Setup", "Asks first. The Default Setup cannot be deleted.")
   headButtons.delete.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
 
   setupState = Style.Text(detail, "GameFontHighlightSmall", C.dim)
@@ -1136,13 +1179,18 @@ end
 
 -- Shows the sub-tab chosen as things are now, while the tab is shown (the
 -- page's OnShow catches up on changes made meanwhile).
+-- "On the Bar: <Setup> (pinned | automatic)": the Hub's status (not repeated on the page).
+function Tab.BarState()
+  local s = setups()[ns.App.active]
+  return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
+    .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
+end
+
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   for key, frame in pairs(views) do frame:SetShown(key == view) end
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
-  local s = setups()[ns.App.active]
-  barState:SetText("On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
-    .. (ns.App.Pinned() and " (pinned)" or " (automatic)"))
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
   if view == "bar" then
     picker.CloseZonePicker()
     local settings = ns.App.Settings()
@@ -1175,8 +1223,6 @@ function Tab.Build(p)
     frame:SetPoint("BOTTOMRIGHT")
     views[v[1]] = frame
   end
-  barState = Style.Text(page, "GameFontHighlightSmall", C.dim)
-  barState:SetPoint("TOPRIGHT", -PAD, -11)
   local rule = Style.Rect(page, C.line, "BORDER")
   rule:SetPoint("TOPLEFT", 0, -(HEAD_H - 1))
   rule:SetPoint("TOPRIGHT", 0, -(HEAD_H - 1))
