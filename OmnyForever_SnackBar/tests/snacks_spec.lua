@@ -261,6 +261,9 @@ H.test("the shipped times are clean: each item a Buff longer than a minute, as a
   end
   H.eq(n > 100, true)
   H.eq(ns.Known.Time(9206), 3600)
+  -- Listed Snacks that are not consumables in the client data (quest items, a trade good)
+  H.eq({ ns.Known.Time(12451), ns.Known.Time(12460), ns.Known.Time(22682), ns.Known.Time(12450) },
+    { 1800, 600, 3600, nil }, "Juju Power, Juju Might, Frozen Rune; Juju Flurry is under a minute")
   H.eq(ns.Known.Time(99999), nil)
   H.eq(ns.Known.Of(9206), { duration = 3600, known = true, spells = {} })
   H.eq(ns.Known.Of(2681), { known = true, spells = { [1248422] = "Well Fed" } }, "a Known Buff without a time")

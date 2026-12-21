@@ -233,6 +233,14 @@ Known.TIMES = {
   [8423] = 3600, -- Cerebral Cortex Compound (Infallible Mind, spell 10692; subclass 8)
   [8424] = 3600, -- Gizzard Gum (Spiritual Domination, spell 10693; subclass 8)
   [12217] = 600, -- Dragonbreath Chili (Dragonbreath Chili, spell 15852; subclass 5)
+  -- Listed Snacks outside ClassID 0, so not in consumables.csv (wow-data tools/db2.py item,
+  -- build 1.60.1.71542): the Jujus are quest items, Frozen Rune a trade good. Juju Flurry
+  -- (20 s) is under a minute.
+  [12451] = 1800, -- Juju Power (Juju Power, spell 16323; class 12)
+  [12460] = 600, -- Juju Might (Juju Might, spell 16329; class 12)
+  [12455] = 600, -- Juju Ember (Juju Ember, spell 16326; class 12)
+  [12457] = 600, -- Juju Chill (Juju Chill, spell 16325; class 12)
+  [22682] = 3600, -- Frozen Rune (Fire Protection, spell 29432; class 7)
   [17048] = 900, -- Rumsey Rum (Rumsey Rum, spell 20875; subclass 8)
   [18269] = 900, -- Gordok Green Grog (Gordok Green Grog, spell 22789; subclass 8)
   [18284] = 900, -- Kreeg's Stout Beatdown (Kreeg's Stout Beatdown, spell 22790; subclass 8)
