@@ -406,6 +406,37 @@ function Session.AddItem(s, item, prices, now)
   return true
 end
 
+-- An item the Session holds was used up at the player's hand (disenchanted,
+-- a clam or lockbox opened): what came out of it is looted and counted, so
+-- `count` (default 1) of it leaves the Haul, with that share of its Item
+-- Value, and leaves the Source it was credited to (the one credited last).
+-- Only while running, as the loot that replaces it. Returns how many left.
+function Session.Consume(s, id, count)
+  count = type(count) == "number" and count > 0 and count or 1
+  if s.state ~= "running" or type(id) ~= "number" then return 0 end
+  local taken = 0
+  for i = #s.items, 1, -1 do
+    local e = s.items[i]
+    if taken >= count then break end
+    if e.id == id and e.count > 0 then
+      local take = math.min(count - taken, e.count)
+      if e.value then e.value = e.value - math.floor(e.value * take / e.count + 0.5) end
+      e.count, taken = e.count - take, taken + take
+      if e.count == 0 then table.remove(s.items, i) end
+    end
+  end
+  local left = taken
+  for i = #(type(s.sources) == "table" and s.sources or {}), 1, -1 do
+    local held = s.sources[i].items and s.sources[i].items[id]
+    if left > 0 and held then
+      local take = math.min(left, held)
+      s.sources[i].items[id] = held - take > 0 and held - take or nil
+      left = left - take
+    end
+  end
+  return taken
+end
+
 -- The prices of item `id` are known now: what the Session holds of it
 -- without a value gets its Item Value, whatever the Session's state (the
 -- item was looted while it ran). Returns whether anything waited for it.

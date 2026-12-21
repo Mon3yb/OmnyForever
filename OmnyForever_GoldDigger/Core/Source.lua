@@ -66,7 +66,8 @@ local NPC = { Creature = true, Vehicle = true, Pet = true }
 -- <npcID>-<spawn>", "GameObject-...-<objectID>-...", "Item-..."), as
 -- { kind, id, guid }: "mob" (an NPC's corpse), "object" (an herb, an ore
 -- vein, a chest, any object in the world), "container" (an item opened from
--- the bags: a clam, a lockbox, a satchel; its GUID names no item ID),
+-- the bags: a clam, a lockbox, a satchel, or disenchanted; Game.ItemOfGUID
+-- may name its item ID),
 -- "fishing" (`fishing`: the window is fishing loot, IsFishingLoot), "other".
 -- `gathered`: the same corpse was looted before in an earlier window, so
 -- this window is skinning (or mining, herbalism) it: kind "gather" with the
@@ -83,6 +84,20 @@ function Source.FromGUID(guid, fishing, gathered)
   if kind == "GameObject" then return { kind = "object", id = tonumber(parts[6]), guid = guid } end
   if kind == "Item" then return { kind = "container", guid = guid } end
   return { kind = "other", guid = guid }
+end
+
+-- How long (seconds) a bag item the player used (`used`: { id, at }) can be
+-- the item a later loot window came from: Disenchant takes 3 s to cast.
+Source.USED_AGE = 15
+
+-- The item a loot window opened from an item ("container": disenchanting,
+-- a clam, a lockbox) used up: the item ID its GUID names (`fromGUID`, when
+-- the client says), else the bag item used last, when that was at most
+-- USED_AGE seconds before `now`; nil when neither says.
+function Source.ConsumedItem(fromGUID, used, now)
+  if type(fromGUID) == "number" then return fromGUID end
+  if type(used) == "table" and type(used.id) == "number" and type(used.at) == "number" and type(now) == "number"
+    and now >= used.at and now - used.at <= Source.USED_AGE then return used.id end
 end
 
 -- The memory of one load (Main.lua keeps it) of the corpses and objects

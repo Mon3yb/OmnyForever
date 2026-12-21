@@ -463,3 +463,40 @@ H.test("a pause notes when it began, so the window can say how long the clock ha
   Session.Resume(s, 1300)
   H.eq({ s.pausedAt, Session.StoodSince(s) }, { nil, nil })
 end)
+
+-- Consumed (0.15.1): an item opened from the bags or disenchanted leaves the
+-- Haul, since what came out of it is looted (counted) in its stead.
+local GREEN, DUST = 9999, 10940
+
+H.test("a consumed item leaves the Haul: one of its count and that share of its value", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, link = "[Green]", count = 2 }, { vendor = 1500 }, 1001)
+  Session.Credit(s, { kind = "mob", id = 7105 }, false, { looted = 1, item = GREEN, count = 2 })
+  H.eq(Session.Consume(s, GREEN), 1)
+  H.eq({ s.items[1].count, s.items[1].value, s.sources[1].items[GREEN] }, { 1, 1500, 1 })
+  H.eq(Session.Consume(s, GREEN), 1)
+  H.eq({ #s.items, Session.Haul(s), s.sources[1].items[GREEN] }, { 0, 0, nil })
+end)
+
+H.test("the mats of a disenchanted item replace it in the Haul", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, count = 1 }, { vendor = 1500 }, 1001)
+  Session.AddItem(s, { id = DUST, count = 2 }, { vendor = 0, auction = 1200 }, 1010)
+  Session.Consume(s, GREEN)
+  H.eq(Session.Haul(s), 2400)
+end)
+
+H.test("an item the Session does not hold, or a Session not running, consumes nothing", function()
+  local s = started(1000)
+  H.eq(Session.Consume(s, GREEN), 0)
+  Session.AddItem(s, { id = GREEN, count = 1 }, { vendor = 1500 }, 1001)
+  Session.Pause(s, 1050)
+  H.eq({ Session.Consume(s, GREEN), Session.Haul(s) }, { 0, 1500 })
+end)
+
+H.test("a consumed item waiting for its prices leaves the count", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, count = 3 }, nil, 1001)
+  H.eq(Session.Consume(s, GREEN), 1)
+  H.eq({ s.items[1].count, s.items[1].value }, { 2, nil })
+end)

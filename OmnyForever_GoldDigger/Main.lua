@@ -372,6 +372,9 @@ local lastWindow -- for /gd debug: { slots, fishing, sources, target }
 local rolls = {} -- the items rolled on, waiting for their loot message (Source.Rolled)
 local lastWindowTarget -- for /gd debug: what a dead target gave the last window (Game.HiddenDeadTarget)
 local lastCast -- for /gd debug: the player's last own cast { spellID, at }
+local lastUsed -- the bag item the player used last { id, at }: what a window from an item may have used up
+local bagHooked -- whether bag item uses are seen (Game.OnBagItemUsed)
+local lastConsumed -- for /gd debug: what the last window from an item used up (Used up) { id, how, taken }
 
 -- The one GUID all slots of a loot window come from; nil when there are
 -- more, or a hidden one.
@@ -414,7 +417,7 @@ local function lootOpened()
   windowOpen = true
   local now = ns.Game.Now()
   local raw, fishing = ns.Game.LootSlots()
-  local bySlot, sources, counting = {}, {}, {}
+  local bySlot, sources, counting, consumed = {}, {}, {}, {}
   local only = onlyGUID(raw)
   lastWindowTarget = nil
   for i, slot in ipairs(raw) do
@@ -433,6 +436,7 @@ local function lootOpened()
         end
         sources[key] = src
         if counts then counting[key] = src end
+        if src.kind == "container" then consumed[#consumed + 1] = f.guid end
       end
       from[j] = { source = ns.Source.Key(src), quantity = f.quantity, guid = f.guid }
     end
@@ -451,6 +455,16 @@ local function lootOpened()
   -- loot message): its Sources are counted then (autoStart).
   uncounted = not credited and { at = now, sources = counting, group = group } or nil
   lastWindow = { slots = #raw, fishing = fishing, sources = n, target = lastWindowTarget }
+  -- A window from an item (disenchanting, a clam, a lockbox) used that item
+  -- up: what comes out of it is counted, so the item leaves the Haul.
+  for _, guid in ipairs(consumed) do
+    local fromGUID = ns.Game.ItemOfGUID(guid)
+    local id = ns.Source.ConsumedItem(fromGUID, lastUsed, now)
+    local taken = id and sessions and sessions:Consume(character, id, 1) or 0
+    lastConsumed = { id = id, how = fromGUID and "GUID" or (id and "bag item used" or "unknown"), taken = taken }
+    lastUsed = nil
+    if taken > 0 then refresh() end
+  end
 end
 
 local function lootClosed()
@@ -649,6 +663,7 @@ local function open()
   for id in pairs(waiting) do valueWaiting(id) end
 end
 
+bagHooked = ns.Game.OnBagItemUsed(function(id) lastUsed = { id = id, at = ns.Game.Now() } end)
 local frame = CreateFrame("Frame")
 local registered = ns.Game.Watch(frame)
 local itemInfoRegistered = ns.Game.Register(frame, ns.Game.ITEM_INFO_EVENT)
@@ -865,6 +880,9 @@ local function debugDump()
     or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
+  print("  last item used up = " .. (lastConsumed and string.format("item %s (from %s), left the Haul = %d",
+    tostring(lastConsumed.id), lastConsumed.how, lastConsumed.taken) or "none yet")
+    .. ", bag item hook = " .. tostring(bagHooked))
   print("  saved Sessions = " .. #App.Saved())
   local hoard = App.Hoard()
   print("  Hoard = " .. (hoard and string.format("bags %s, bank %s, mail %s, characters = %d, items = %d, without a price = %d, not known yet = %d",

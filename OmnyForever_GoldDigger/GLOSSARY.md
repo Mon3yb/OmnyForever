@@ -12,6 +12,10 @@ _Avoid_: Run, farm, timer, tracking
 What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it.
 _Avoid_: Profit, income, earnings, loot
 
+**Used up**:
+A looted item the player turned into other loot: disenchanted, or a clam, lockbox or satchel opened from the bags. What came out of it is looted and counted, so the item itself leaves the **Haul** (one per loot window), as long as the **Session** runs and holds it.
+_Avoid_: Destroyed, spent, converted
+
 **Item Value**:
 What one looted item is worth: its auction house price when it can be traded and a price is known, otherwise its vendor price; never less than its vendor price. Fixed when looted, until the Session is **Repriced**.
 _Avoid_: Price, worth, market value
