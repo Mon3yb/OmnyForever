@@ -253,6 +253,9 @@ local function createBarView()
     "Stones, oils and poisons go on the main hand, then on the off hand. When every weapon already has an"
       .. " enchant, a click opens a popup with the time each has left and asks which to replace (not in"
       .. " combat). Off: the enchant that runs out first is replaced.")
+  switch(f, "Show cooldowns", "showCooldown", "The item's cooldown as a swipe over its icon.",
+    "The item's cooldown as a swipe over its icon, as in your bags: the short wait after any use, the shared"
+      .. " potion cooldown, a food's own.")
   f.y = f.y + 2
 
   barHint = paragraph(v)
