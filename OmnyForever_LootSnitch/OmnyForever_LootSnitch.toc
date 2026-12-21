@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: Omny Forever |cffe0a458[LootSnitch]|r
+## Notes: Shows the group's Loot Rules when you join a group and warns you when they change.
+## Author: Mon3yb
+## Version: 0.3.1
+## Group: OmnyForever
+## Category: Omny Forever
+## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
+## Dependencies: OmnyForever
+## SavedVariables: LootSnitchDB
+
+Core\Rules.lua
+Core\Watch.lua
+Core\Settings.lua
+Adapter\Game.lua
+UI\Style.lua
+UI\Popup.lua
+UI\Tab.lua
+Main.lua

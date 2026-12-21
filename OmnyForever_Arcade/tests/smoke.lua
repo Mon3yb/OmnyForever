@@ -202,6 +202,8 @@ local function loadAddOn(dir, addonName)
   return ns
 end
 loadAddOn("../OmnyForever/", "OmnyForever")
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_Arcade")
 fireEvent("PLAYER_LOGIN")
 local App = ns.App
