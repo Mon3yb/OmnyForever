@@ -15,7 +15,8 @@ function Core.DebugPlain(text)
   end
   text = tostring(text)
   text = text:gsub("|H(.-)|h(.-)|h", "%2 (%1)")
-  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+  -- Forever's links are coloured by name: "|cnIQ2:".
+  text = text:gsub("|cn[^:|]*:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
   return text
 end
 

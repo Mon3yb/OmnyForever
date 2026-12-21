@@ -335,6 +335,16 @@ check(OmnyForeverDebugWindow and OmnyForeverDebugWindow.shown and text ~= nil,
 check(#chat == 1 and chat[1]:find("lines in the Debug Window", 1, true),
   "chat gets one line pointing to the Debug Window: " .. tostring(chat[1]))
 check(has(UISpecialFrames, "OmnyForeverDebugWindow"), "Escape closes the Debug Window")
+do
+  local show = OmnyForever.ShowDebugWindow
+  OmnyForever.ShowDebugWindow = function() error("no window", 0) end
+  chat = {}
+  slash("debug")
+  OmnyForever.ShowDebugWindow = show
+  local all = table.concat(chat, "\n")
+  check(all:find("the Debug Window failed: no window", 1, true) and all:find("Registered Modules = ", 1, true),
+    "a Debug Window that fails: the lines go to chat")
+end
 check(text:find("C_AddOns = present", 1, true) and text:find("GetAddOnEnableState = C_AddOns", 1, true)
   and text:find("Auctionator", 1, true) and text:find("Overview: UwUnravelator = unavailable", 1, true)
   and text:find("Registered Modules = BetaCarrot (tab yes, tooltip yes)", 1, true),

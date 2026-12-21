@@ -229,6 +229,23 @@ names.party1 = "Bonk"
 runTimers()
 check(chatHas("Master looter: |cffffff00Bonk|r") and sounds[1] == 8959, "then the change with the looter's name")
 
+-- Not loaded yet, the client calls the unit "Unknown"; roster events meanwhile.
+method, partyID = 4, nil
+event("PARTY_LOOT_METHOD_CHANGED")
+_G.UNKNOWNOBJECT = "Unbekannt"
+names.party1 = UNKNOWNOBJECT
+method, partyID = 2, 1
+chat, sounds = {}, {}
+for _ = 1, 8 do
+  fireEvent("GROUP_ROSTER_UPDATE")
+  table.remove(timers)() -- the 0.3 s pass, the retry of a second does not
+end
+check(#chat == 0 and #timers == 1, "a looter whose name is not loaded yet: one retry waits, however many events come")
+names.party1 = "Bonk"
+runTimers()
+check(#sounds == 1 and chatHas("Master looter: |cffffff00Bonk|r") and not chatHas("Unbekannt"),
+  "then one Popup with the looter's name")
+
 method = SECRET
 event("PARTY_LOOT_METHOD_CHANGED")
 check(not popup():IsShown() and #chat == 0, "a secret loot method: nothing, no error")
@@ -358,5 +375,10 @@ check(LootSnitchDB.enabled == false, "a new account starts off")
 inGroup = true
 event("GROUP_JOINED")
 check(not popup():IsShown() and #chat == 0, "and shows nothing until switched on")
+SlashCmdList.OMNYLOOTSNITCH("")
+check(visibleText("Off: no Popups.") and not visibleText("Not in a group"), "switched off, the tab shows the rules now")
+inGroup = false
+event("GROUP_ROSTER_UPDATE")
+check(visibleText("Not in a group"), "and still follows the group")
 
 io.write("\nsmoke passed\n")

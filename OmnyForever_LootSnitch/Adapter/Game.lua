@@ -58,9 +58,12 @@ local function inRaid()
   return ok and plain(raid, "boolean") == true
 end
 
+-- nil too while the client has not loaded the name yet (it says "Unknown" then).
 local function unitName(unit)
   local ok, name = call("UnitName", unit)
-  return ok and plain(name, "string") or nil
+  name = ok and plain(name, "string") or nil
+  if name == "" or name == _G.UNKNOWNOBJECT then return nil end
+  return name
 end
 
 -- Which loot method API the client has: "C_PartyInfo.GetLootMethod" (Forever),

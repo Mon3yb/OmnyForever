@@ -34,10 +34,16 @@ function Watch:Update(inGroup, rules)
   end
   self.tries = 0
   local last = self.last
-  self.last = { method = rules.method, master = rules.master, threshold = rules.threshold }
-  if not last then return { kind = "joined", text = Rules.Text(rules) } end
-  if Rules.Same(last, rules) then return nil end
-  return { kind = "changed", text = Rules.ChangeText(last, rules), old = last, new = self.last }
+  local new = { method = rules.method, master = rules.master, threshold = rules.threshold }
+  self.last = new
+  if not last then return { kind = "joined", text = Rules.Text(new) } end
+  -- A part the client did not give (secret, not loaded) is no change: the
+  -- looter and the threshold known before stay, a first threshold is taken over.
+  if new.method == last.method then new.master = new.master or last.master end
+  new.threshold = new.threshold or last.threshold
+  last.threshold = last.threshold or new.threshold
+  if Rules.Same(last, new) then return nil end
+  return { kind = "changed", text = Rules.ChangeText(last, new), old = last, new = new }
 end
 
 -- The Loot Rules last shown, nil outside a group.

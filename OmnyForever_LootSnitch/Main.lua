@@ -56,9 +56,12 @@ local function refreshViews()
 end
 
 local apiWarned = false
+-- A retry for the master looter's name is on its way: events meanwhile leave
+-- the reading to it, so they neither use up its tries nor start more retries.
+local waiting = false
 
 local function check()
-  if not App.Enabled() then return end
+  if not App.Enabled() or waiting then return refreshViews() end
   local inGroup = Game.InGroup()
   local rules = inGroup and Game.LootRules() or nil
   if inGroup and not Game.MethodAPI() and not apiWarned then
@@ -68,7 +71,11 @@ local function check()
   end
   local what = watch:Update(inGroup, rules)
   if what and what.kind == "wait" then
-    Game.After(1, check)
+    waiting = true
+    Game.After(1, function()
+      waiting = false
+      check()
+    end)
   elseif what and what.kind == "joined" then
     local db = App.db
     if db.joinPopup then Popup.Show(false, "Group loot rules", what.text, not db.sound) end

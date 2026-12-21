@@ -39,7 +39,7 @@ UwUnravelator only loads when AtlasLootClassic and Auctionator are installed. Ev
 
 ## Feedback
 
-Bugs and ideas: [GitHub issues](https://github.com/Omnyseus/OmnyForever/issues). `/omny debug`, `/carrot debug`, `/ng debug`, `/oa debug` and `/snack debug` print the state a bug report needs.
+Bugs and ideas: [GitHub issues](https://github.com/Omnyseus/OmnyForever/issues). `/omny debug`, `/carrot debug`, `/ng debug`, `/oa debug`, `/snack debug` and the other Modules' debug commands open a window with the state a bug report needs, ready to copy.
 
 ## Development
 

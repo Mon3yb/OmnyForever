@@ -54,6 +54,23 @@ H.test("DebugPlain drops colours and textures and writes a link as its text and 
   H.eq(Core.DebugPlain(42), "42")
 end)
 
+H.test("DebugPlain drops Forever's named link colours too", function()
+  local Core = H.loadCore()
+  H.eq(Core.DebugPlain("|cnIQ2:|Hcurrency:3469:0|h[Tarnished Undermine Real]|h|r x1"),
+    "[Tarnished Undermine Real] (currency:3469:0) x1")
+end)
+
+H.test("without the Debug Window's files (updated, reloaded, client not restarted) the lines go to chat", function()
+  local Core = H.loadCore()
+  local chat, old = {}, _G.print
+  _G.print = function(line) chat[#chat + 1] = line end
+  local ok, err = pcall(Core.Debug, "GoldDigger", "OmnyForever_GoldDigger", function(line) chat[#chat + 1] = "GD " .. line end,
+    function(print, a) print("  a = " .. a) end, "x")
+  _G.print = old
+  H.eq(ok, true, tostring(err))
+  H.eq(chat, { "GD debug", "  a = x" })
+end)
+
 H.test("DebugPlain never reads a secret value", function()
   local Core = H.loadCore()
   local secret = {}
