@@ -86,4 +86,5 @@ H.test("DebugHeader names the Module, its version, the client and the time", fun
   H.eq(Core.DebugHeader({ title = "GoldDigger", version = "0.14.0", build = "1.60.1.71346", interface = "16001",
     time = "2026-12-18 15:00:00" }), "GoldDigger debug, version 0.14.0, client 1.60.1.71346 (16001), 2026-12-18 15:00:00")
   H.eq(Core.DebugHeader({ title = "Omny Forever" }), "Omny Forever debug")
+  H.eq(Core.DebugHeader({ title = "LootBoss", version = "0.3.1", core = "0.4.1" }), "LootBoss debug, version 0.3.1, Core 0.4.1")
 end)
