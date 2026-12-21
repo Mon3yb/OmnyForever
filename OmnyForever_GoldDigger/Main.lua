@@ -14,7 +14,9 @@ OmnyForever.RegisterModule({
   status = function()
     local s = App.Session()
     if not s then return "No session running" end
-    if s.state == "paused" then return "Session paused", ns.Style.COLOR.away end
+    -- As the page's card and the Session window: grey paused, orange Away (the clock stands too).
+    if s.state == "paused" then return "Session paused", ns.Style.COLOR.dim end
+    if type(s.awayAt) == "number" then return "Session away", ns.Style.COLOR.away end
     return "Session running", ns.Style.COLOR.accent
   end,
   action = function()
