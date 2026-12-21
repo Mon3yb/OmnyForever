@@ -315,6 +315,13 @@ local function visibleText(text)
     if w.kind == "FontString" and w:IsVisible() and w.text == text then return true end
   end
 end
+local function visibleCount(text)
+  local n = 0
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == text then n = n + 1 end
+  end
+  return n
+end
 local function visibleStart(text)
   for _, w in ipairs(widgets) do
     if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:sub(1, #text) == text then
@@ -491,8 +498,8 @@ check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty tim
 SlashCmdList.SNACKBAR("")
 check(#buttons("Vertical") == 0, "the Bar's settings are not on the Setups sub-tab")
 subTab("Bar appearance")
-check(visibleText("On the Bar: |cff2ec4b6Default|r (automatic)") and #buttons("New") == 0,
-  "Bar appearance is a sub-tab of its own; the sub-tab row still says what the Bar shows")
+check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("New") == 0,
+  "Bar appearance is a sub-tab of its own; the Hub's status says what the Bar shows, once")
 click(buttons("Vertical")[1])
 check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")

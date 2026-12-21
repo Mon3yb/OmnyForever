@@ -44,7 +44,6 @@ local page
 local W, H = MIN_W, MIN_H -- the page as last laid out
 local view = "setups" -- the sub-tab shown: "setups" or "bar"
 local views, viewButtons = {}, {}
-local barState -- right in the sub-tab row: the Setup on the Bar
 local selected -- the index of the Setup the tab edits (nil: the one on the Bar)
 
 -- Whether the tab is on screen (the Hub open on it).
@@ -1180,7 +1179,7 @@ end
 
 -- Shows the sub-tab chosen as things are now, while the tab is shown (the
 -- page's OnShow catches up on changes made meanwhile).
--- "On the Bar: <Setup> (pinned | automatic)" (the page's corner and the Hub's status).
+-- "On the Bar: <Setup> (pinned | automatic)": the Hub's status (not repeated on the page).
 function Tab.BarState()
   local s = setups()[ns.App.active]
   return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
@@ -1192,7 +1191,6 @@ function Tab.Refresh()
   for key, frame in pairs(views) do frame:SetShown(key == view) end
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
-  barState:SetText(Tab.BarState())
   if view == "bar" then
     picker.CloseZonePicker()
     local settings = ns.App.Settings()
@@ -1225,8 +1223,6 @@ function Tab.Build(p)
     frame:SetPoint("BOTTOMRIGHT")
     views[v[1]] = frame
   end
-  barState = Style.Text(page, "GameFontHighlightSmall", C.dim)
-  barState:SetPoint("TOPRIGHT", -PAD, -11)
   local rule = Style.Rect(page, C.line, "BORDER")
   rule:SetPoint("TOPLEFT", 0, -(HEAD_H - 1))
   rule:SetPoint("TOPRIGHT", 0, -(HEAD_H - 1))
