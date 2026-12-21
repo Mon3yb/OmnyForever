@@ -931,11 +931,14 @@ check(headerText("date") == "DATE v" and zonesOf(sessionRows) == "Tanaris/0:00, 
   "a click on Date sorts by date again, the latest first")
 
 -- A click opens a Session: the split bar of its Haul and its items, the most valuable first.
--- The list is 269 px high below the header: four Session rows (26 px each
--- with the gap), the split bar (36) and six item rows (20) fit.
+-- The list is 243 px high below the header: four Session rows (26 px each
+-- with the gap), the split bar (36), the views (22) and five item rows (20)
+-- fit; on a page 26 px taller a sixth.
 _G.C_Item = { GetItemIconByID = function(id) return "icon:" .. id end }
 local list
 for _, w in ipairs(widgets) do if rawget(w, "list") and isInside(w, hub) then list = w.list end end
+check(list.sizeH == 243, "the list is 243 px high on the Core's page")
+for _, w in ipairs(widgets) do if rawget(w, "OmnyResize") and isInside(w, hub) then w.OmnyResize(838, 489 + 26) end end
 sessionRows[4]:Click()
 -- The split bar of the open Session, as the tab shows it: its legend and widths.
 local function theSplit()
@@ -1010,21 +1013,22 @@ check(type(tabPage.OmnyResize) == "function", "the tab hands the Hub its OmnyRes
 tabPage.OmnyResize(1200, 700)
 local layout = gdNs.Tab.Layout()
 local wide = listRows("date")
-check(layout.listW == 862 and layout.extra == 362 and layout.listH == 480 and layout.maxCharacters == 21
-  and list.sizeW == 862 and list.sizeH == 480 and theCard().sizeW == 862 and theCard().split.sizeW == 862 - 32
+check(layout.listW == 862 and layout.extra == 362 and layout.listH == 454 and layout.maxCharacters == 21
+  and list.sizeW == 862 and list.sizeH == 454 and theCard().sizeW == 862 and theCard().split.sizeW == 862 - 32
   and not has(hubTexts(), "scroll for more") and #wide == 4 and #listRows("count") == 9,
-  "1200 x 700: the column is 862 px wide, the list 480 px high and shows all, the Ledger 21 character rows")
+  "1200 x 700: the column is 862 px wide, the list 454 px high and shows all, the Ledger 21 character rows")
 check(wide[1].sizeW == 862 and wide[1].date.points[1][2] == 150 + 362 and wide[1].rate.points[1][4] == 468 + 362
   and wide[1].zone.sizeW >= 124 + 362 - 38 and listRows("count")[1].name.sizeW == 230 + 362
   and listRows("haulSplit")[1].haulSplit.sizeW == 862 - 26 - 30,
   "its rows: the zone and item names get the width, the columns right of them move along")
 tabPage.OmnyResize(838, 489)
 layout = gdNs.Tab.Layout()
-check(layout.listW == 500 and layout.listH == 269 and listRows("date")[1].sizeW == 500 and list.sizeH == 269
+check(layout.listW == 500 and layout.listH == 243 and listRows("date")[1].sizeW == 500 and list.sizeH == 243
   and listRows("date")[1].date.points[1][2] == 150 and has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"),
   "back at 838 x 489 the layout is as before")
 tabPage.OmnyResize(600, 300)
 check(gdNs.Tab.Layout().listW == 500, "never smaller than the Core's page")
+tabPage.OmnyResize(838, 489 + 26)
 list.scripts.OnMouseWheel(list, -1)
 check(#listRows("date") == 3 and #listRows("count") == 9 and #listRows("haulSplit") == 0
   and listRows("date")[3].entry.session == GoldDiggerDB.saved[1], "the mouse wheel scrolls the list down, to its last row")
@@ -1435,6 +1439,144 @@ chat = {}
 check(has(gd("reprice"), "Repriced 2 Sessions at today's prices: Haul 1g 43s 18c -> 1g 68s 18c."),
   "/gd reprice reprices every saved Session too")
 _G.Auctionator = nil
+
+-- The Hoard: what every character holds in bags and bank (Syndicator), its
+-- sub-tab beside Farming.
+do
+  gd("hoard")
+  hub = OmnyForeverHub
+  local pageOf
+  for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then pageOf = w end end
+  check(pageOf.subTabs.hoard.mark:IsShown() and not pageOf.subTabs.farming.mark:IsShown() and not theCard():IsVisible()
+    and has(hubTexts(), "Hoard needs Syndicator") and has(hubTexts(), "Ledger") and not has(hubTexts(), "ITEM"),
+    "/gd hoard opens the sub-tab Hoard, the Ledger stays; without Syndicator it says what is needed")
+  check(has(gd("debug"), "Hoard = Syndicator is MISSING"), "/gd debug says so too")
+
+  -- Syndicator's data as it looked on Forever on 2026-12-21: bags as lists of
+  -- slots, the bank as tabs with slots, an empty slot an empty table.
+  local function slot(id, count, bound, name)
+    return { itemID = id, itemCount = count, itemLink = itemLink(id, name), isBound = bound == true, quality = 1 }
+  end
+  local synData, callbacks = {}, {}
+  _G.Syndicator = {
+    API = {
+      GetAllCharacters = function()
+        local names = {}
+        for name in pairs(synData) do names[#names + 1] = name end
+        table.sort(names)
+        return names
+      end,
+      GetByCharacterFullName = function(name) return synData[name] end,
+    },
+    CallbackRegistry = { RegisterCallback = function(_, event, fn) callbacks[event] = fn end },
+  }
+  _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end } } }
+  reload()
+  gd("hoard")
+  hub = OmnyForeverHub
+  check(has(hubTexts(), "Nothing recorded yet"), "Syndicator without a character: nothing recorded yet")
+  synData["Omny Bonk-PvE"] = { details = { character = "Omny Bonk" }, bank = {},
+    bags = { { slot(14047, 20), {}, slot(7074, 3) }, { slot(14047, 5, true), slot(11078, 1) } },
+    bankTabs = { { name = "Tab 1", slots = { slot(14047, 40), {} } }, { name = "Tab 2", slots = { slot(4242, 2, false, "Neues Ding") } } } }
+  synData["Hunty Bonk-PvE"] = { details = { character = "Hunty Bonk" }, bank = {}, bankTabs = {}, bags = { { slot(7074, 10) } } }
+  callbacks.BagCacheUpdate()
+  tick(1)
+  local function theHoard()
+    for _, w in ipairs(widgets) do if rawget(w, "hoardCard") and isInside(w, hub) then return w.hoardCard, w.hoardList end end
+  end
+  local function matrix()
+    local lines = {}
+    for _, row in ipairs((theHoard()).matrix) do
+      if row:IsVisible() then
+        local cells = {}
+        for i, key in ipairs({ "bags", "bank", "total" }) do
+          local b = row.cells[key]
+          cells[i] = (b.chosen and "*" or "") .. plain(b.text.text)
+        end
+        lines[#lines + 1] = row.name.text .. ": " .. table.concat(cells, ", ")
+      end
+    end
+    return table.concat(lines, " | ")
+  end
+  local function items()
+    local lines = {}
+    for i, row in ipairs(listRows("hoardItem")) do
+      lines[i] = table.concat({ plain(row.name.text), row.texts.bags.text .. "/" .. row.texts.bank.text, plain(row.texts.each.text),
+        row.source.text.text, plain(row.texts.value.text) }, " ")
+    end
+    return table.concat(lines, " | ")
+  end
+  -- Bags: 20 x 20s, 5 soulbound x 4s, 3 x 7c; bank 40 x 20s and an item not known yet.
+  check(matrix() == "All characters: 4g 20s 91c, 8g, *12g 20s 91c | Omny Bonk: 4g 20s 21c, 8g, 12g 20s 21c | Hunty Bonk: 70c, not seen, 70c"
+    and has(hubTexts(), "HOARD \194\183 2 CHARACTERS \194\183 LOADING PRICES"),
+    "once Syndicator tells of a change: bags and bank apart, per character and together; a bank never opened is not seen")
+  check(items() == "[Runenstoff] 20/40 20s AH 12g | [Runenstoff] 5/ 4s Vendor 20s | [Angeschlagene Klaue] 13/ 7c Vendor 91c"
+    and has(hubTexts(), "1 item without a price is not counted."),
+    "the items, the most valuable first, counted in bags and bank; soulbound ones at the vendor price; the quest item has no price")
+  local total = gdNs.App.Hoard().total
+  check(plain((theHoard()).net.text) == gdNs.Format.Money(gdNs.App.Gold() + total) and gdNs.App.Gold() > 0,
+    "the net worth is the Ledger's gold plus the Hoard")
+  ITEMS[4242] = { name = "Neues Ding", quality = 1, sellPrice = 10000 }
+  tick(1)
+  check(matrix():find("All characters: 4g 20s 91c, 10g, *14g 20s 91c", 1, true) == 1 and not has(hubTexts(), "LOADING PRICES"),
+    "an item the client did not know is valued at the next look")
+  -- The cells filter.
+  local card = theHoard()
+  card.matrix[2].cells.bank:Click()
+  check(items() == "[Runenstoff] /40 20s AH 8g | [Neues Ding] /2 1g Vendor 2g" and not has(hubTexts(), "without a price")
+    and matrix():find("Omny Bonk: 4g 20s 21c, *10g, 14g 20s 21c", 1, true) ~= nil and textTint(card.matrix[2].name) == ACCENT
+    and textTint(card.heads.bank) == ACCENT and plain(card.total.text) == "14g 20s 91c",
+    "a click on a character's bank shows what lies there; the totals stay the account's")
+  card.matrix[3].cells.bank:Click()
+  check(items():find("[Neues Ding]", 1, true) ~= nil, "a bank not seen cannot be chosen")
+  card.matrix[3].cells.bank.scripts.OnEnter(card.matrix[3].cells.bank)
+  check(tooltip.title == "Bank not seen" and tooltip.lines[1] == "Open the bank on Hunty Bonk once and it is counted.", "its tooltip says what to do")
+  card.matrix[1].cells.bank.scripts.OnEnter(card.matrix[1].cells.bank)
+  check(tooltip.lines[1] == "Not seen yet: Hunty Bonk", "the bank of all characters names the ones missing")
+  card.matrix[3].cells.total:Click()
+  check(items() == "[Angeschlagene Klaue] 10/ 7c Vendor 70c", "a character's total shows its bags and bank")
+  synData["Hunty Bonk-PvE"] = nil
+  callbacks.CharacterDeleted()
+  tick(1)
+  check(matrix():find("*14g 20s 21c", 1, true) ~= nil and #listRows("hoardItem") == 4, "the chosen character deleted: everything is shown again")
+  card.matrix[1].cells.bags:Click()
+  card.matrix[1].cells.bags:Click()
+  check(matrix():find("*14g 20s 21c", 1, true) ~= nil, "a second click on the chosen cell shows everything again")
+  -- Many characters and items: both scroll.
+  for i = 1, 8 do
+    synData["Alt" .. i .. "-PvE"] = { details = { character = "Alt" .. i }, bankTabs = {}, bags = { { slot(7074, i, false, "Klaue " .. i) } } }
+  end
+  callbacks.BagCacheUpdate()
+  tick(1)
+  local first = listRows("hoardItem")
+  check(card.matrix[6]:IsVisible() and #card.matrix == 6 and card.matrix[6].name.text == "Alt5" and card.height == 206 and #first == 10,
+    "nine characters: five rows below the one of all; ten item rows fit below")
+  for _ = 1, 9 do card.scripts.OnMouseWheel(card, -1) end
+  check(card.matrix[1].name.text == "All characters" and card.matrix[6].name.text == "Alt1", "the wheel over the card scrolls to the last character")
+  local _, hoardList = theHoard()
+  for _ = 1, 5 do hoardList.scripts.OnMouseWheel(hoardList, -1) end
+  local rowsNow = listRows("hoardItem")
+  check(rowsNow[#rowsNow].name.text:find("Klaue 1]", 1, true) ~= nil and has(hubTexts(), "without a price"),
+    "the wheel over the items scrolls to the last one and the note below it")
+  pageOf = nil
+  for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then pageOf = w end end
+  pageOf.OmnyResize(1200, 700)
+  check(#listRows("hoardItem") == 12 and listRows("hoardItem")[1].name.sizeW == 142 + 362 and card.sizeW == 862
+    and card.matrix[1].cells.bags.points[1][2] == 222 + 362, "a larger page: wider names, all items")
+  -- Broken data of Syndicator does not stop it.
+  synData = { ["X-PvE"] = "broken", ["Y-PvE"] = { bags = { 7, { "x", { itemID = SECRET, itemCount = 1 }, { itemID = 7074 } } } } }
+  callbacks.BagCacheUpdate()
+  tick(1)
+  check(matrix():find("Y-PvE: 0c, not seen, 0c", 1, true) ~= nil and has(hubTexts(), "Nothing with a price here."),
+    "data that looks different is left out, without an error")
+  Syndicator.API.GetAllCharacters = function() error("changed") end
+  callbacks.BagCacheUpdate()
+  tick(1)
+  check(has(hubTexts(), "Nothing recorded yet"), "an API that errors is no Hoard")
+  pageOf.subTabs.farming:Click()
+  check(theCard():IsVisible() and not card:IsVisible(), "Farming shows the Session and the saved Sessions again")
+  _G.Syndicator, _G.Auctionator = nil, nil
+end
 
 -- A client that gives no name, and broken saved variables.
 leave()

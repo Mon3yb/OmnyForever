@@ -269,6 +269,11 @@ function App.Change(days)
   return day and ledger:Change(day, days)
 end
 
+-- The account's gold as the Ledger keeps it (copper); 0 before login.
+function App.Gold()
+  return ledger and ledger:Total() or 0
+end
+
 -- Events ------------------------------------------------------------------------
 
 -- What arrived since load, for /gd debug: per event its count, its last
@@ -555,6 +560,22 @@ local function lootItem(message)
   return read
 end
 
+-- Hoard -------------------------------------------------------------------------
+
+-- What the account's characters hold in bags and bank, valued at today's
+-- prices (Hoard.View; `only` narrows the items to a character, a place);
+-- nil without Syndicator, which records it.
+function App.Hoard(only)
+  local holders = ns.Holdings.Characters()
+  return holders and ns.Hoard.View(holders, function(id) return (itemPrices(id)) end, only)
+end
+
+-- /gd hoard: the tab on its Hoard.
+local function openHoard()
+  ns.Tab.Show("hoard")
+  OmnyForever.OpenHub("GoldDigger")
+end
+
 -- Repricing ---------------------------------------------------------------------
 
 local REPRICE_AGAIN = 2 -- seconds until the items the client did not know are tried once more
@@ -605,6 +626,7 @@ local function open()
     sessions:Rename(firstName, name)
     ledger:Rename(firstName, name)
   end
+  ns.Holdings.OnChange(ns.HoardView.Stale)
   -- Items looted before the client knew them: ask again.
   waiting = sessions:Pending()
   for id in pairs(waiting) do valueWaiting(id) end
@@ -826,6 +848,10 @@ local function debugDump()
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
   print("  saved Sessions = " .. #App.Saved())
+  local hoard = App.Hoard()
+  print("  Hoard = " .. (hoard and string.format("bags %s, bank %s, characters = %d, items = %d, without a price = %d, not known yet = %d",
+    ns.Format.Money(hoard.bags), ns.Format.Money(hoard.bank), #hoard.characters, #hoard.items, hoard.worthless, hoard.waiting)
+    or "Syndicator is MISSING"))
   if ledger then
     local g = readGold()
     print(string.format("  Ledger: gold = %s, character = %s, day = %s", g.copper and (g.copper .. " copper")
@@ -866,12 +892,12 @@ local function awayCommand(arg)
 end
 
 local COMMANDS = { away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
-  reprice = App.Reprice, debug = debugDump }
+  reprice = App.Reprice, hoard = openHoard, debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
   elseif COMMANDS[cmd] then COMMANDS[cmd]((cmd == "auto" or cmd == "away") and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd debug - loot event and Ledger checks") end
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd hoard - what your bags and banks are worth, /gd debug - loot event and Ledger checks") end
 end

@@ -36,6 +36,14 @@ _Avoid_: Gold per hour, GPH, speed
 The gold each character of the account held on each day, and what follows from it: the account's total and its change over today, 7 days and 30 days. It records the real gold, whatever its source.
 _Avoid_: History, log, statistics, long-term tracking
 
+**Hoard**:
+What the account's characters hold in their bags and their banks right now, the two kept apart, each item at its **Item Value** of today (a soulbound item at its vendor price). A bank counts as of the character's last visit; mail, auctions and worn equipment are not part of it.
+_Avoid_: Inventory, stock, investment, assets
+
+**Net Worth**:
+The **Ledger**'s total gold plus the **Hoard**.
+_Avoid_: Wealth, balance
+
 **Place**:
 Where the character is during a **Session**: the map, the zone and the subzone (an instance is one Place). A Session keeps its running time per Place, and the tab shows the **Haul** and **Rate** each Place made.
 _Avoid_: Location, spot, area
