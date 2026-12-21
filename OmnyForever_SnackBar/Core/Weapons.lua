@@ -193,7 +193,9 @@ end
 -- What a click on the Snack does: { kind = "apply", slot } (straight on that
 -- slot), { kind = "ask", slots } (every eligible slot has an enchant: ask
 -- first, when ask is on) or { kind = "none" } (no weapon it fits). Without
--- asking, the enchant that runs out first is replaced (main hand on a tie).
+-- asking, the enchant that runs out first is replaced (main hand on a tie):
+-- that plan has replaces = true, the only one whose click may say yes to the
+-- game's "Do you want to replace ...?" by itself.
 function Weapons.Plan(state, ask)
   if not state or #state.eligible == 0 then return { kind = "none" } end
   if state.free then return { kind = "apply", slot = state.free } end
@@ -204,12 +206,12 @@ function Weapons.Plan(state, ask)
     local left = e and e.remaining or math.huge
     if not best or left < bestLeft then best, bestLeft = slot, left end
   end
-  return { kind = "apply", slot = best }
+  return { kind = "apply", slot = best, replaces = true }
 end
 
 -- The plan as one key, to tell when a button's action must change.
 function Weapons.PlanKey(plan)
-  return plan.kind .. ":" .. tostring(plan.slot or "")
+  return plan.kind .. ":" .. tostring(plan.slot or "") .. (plan.replaces and ":replace" or "")
 end
 
 -- Whether name is the enchant name of one of ITEMS (to tell an unknown
