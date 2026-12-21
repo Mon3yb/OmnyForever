@@ -740,7 +740,7 @@ check(GoldDiggerDB.ledger.version == 1 and kept("Omny Bonk").first == 1000000
   and kept("Omny Bonk").days[firstDay] == 1000000 and kept("Hunty Bonk").days[firstDay] == 250000,
   "each character's gold was recorded for the day at its login (the Ledger is versioned)")
 gd("")
-check(ledgerTexts() == "Ledger | TOTAL \194\183 2 CHARACTERS | 125g | Today | 0c | 7 days | 0c | 30 days | 0c"
+check(ledgerTexts() == "Ledger | Net worth | Hoard | Gold | TOTAL \194\183 2 CHARACTERS | 125g | Today | 0c | 7 days | 0c | 30 days | 0c"
   .. " | 30 days ago | today | Characters | Omny Bonk | 100g | Hunty Bonk | 25g"
   and theLedger().total.template == "GameFontHighlightHuge",
   "the tab shows the Ledger: the total big, the three tiles with no change yet, the chart's axis, the characters by gold")
@@ -1478,7 +1478,8 @@ do
   synData["Omny Bonk-PvE"] = { details = { character = "Omny Bonk" }, bank = {},
     bags = { { slot(14047, 20), {}, slot(7074, 3) }, { slot(14047, 5, true), slot(11078, 1) } },
     bankTabs = { { name = "Tab 1", slots = { slot(14047, 40), {} } }, { name = "Tab 2", slots = { slot(4242, 2, false, "Neues Ding") } } } }
-  synData["Hunty Bonk-PvE"] = { details = { character = "Hunty Bonk" }, bank = {}, bankTabs = {}, bags = { { slot(7074, 10) } } }
+  synData["Hunty Bonk-PvE"] = { details = { character = "Hunty Bonk" }, bank = {}, bankTabs = {}, bags = { { slot(7074, 10) } },
+    mail = { slot(14047, 1), { itemID = 14047, itemCount = 9, itemLink = itemLink(14047), expirationTime = wallClock - 1 } } }
   callbacks.BagCacheUpdate()
   tick(1)
   local function theHoard()
@@ -1489,7 +1490,7 @@ do
     for _, row in ipairs((theHoard()).matrix) do
       if row:IsVisible() then
         local cells = {}
-        for i, key in ipairs({ "bags", "bank", "total" }) do
+        for i, key in ipairs({ "bags", "bank", "mail", "total" }) do
           local b = row.cells[key]
           cells[i] = (b.chosen and "*" or "") .. plain(b.text.text)
         end
@@ -1501,31 +1502,64 @@ do
   local function items()
     local lines = {}
     for i, row in ipairs(listRows("hoardItem")) do
-      lines[i] = table.concat({ plain(row.name.text), row.texts.bags.text .. "/" .. row.texts.bank.text, plain(row.texts.each.text),
+      lines[i] = table.concat({ plain(row.name.text), row.texts.bags.text .. "/" .. row.texts.bank.text .. "/" .. row.texts.mail.text, plain(row.texts.each.text),
         row.source.text.text, plain(row.texts.value.text) }, " ")
     end
     return table.concat(lines, " | ")
   end
   -- Bags: 20 x 20s, 5 soulbound x 4s, 3 x 7c; bank 40 x 20s and an item not known yet.
-  check(matrix() == "All characters: 4g 20s 91c, 8g, *12g 20s 91c | Omny Bonk: 4g 20s 21c, 8g, 12g 20s 21c | Hunty Bonk: 70c, not seen, 70c"
+  check(matrix() == "All characters: 4g 20s 91c, 8g, 20s, *12g 40s 91c | Omny Bonk: 4g 20s 21c, 8g, 0c, 12g 20s 21c | Hunty Bonk: 70c, not seen, 20s, 20s 70c"
     and has(hubTexts(), "HOARD \194\183 2 CHARACTERS \194\183 LOADING PRICES"),
-    "once Syndicator tells of a change: bags and bank apart, per character and together; a bank never opened is not seen")
-  check(items() == "[Runenstoff] 20/40 20s AH 12g | [Runenstoff] 5/ 4s Vendor 20s | [Angeschlagene Klaue] 13/ 7c Vendor 91c"
+    "once Syndicator tells of a change: bags, bank and mail apart, per character and together; a bank never opened is not seen, expired mail is gone")
+  check(next(GoldDiggerDB.hoard.characters) == nil, "while an item is not known nothing is kept for the day")
+  check(items() == "[Runenstoff] 20/40/1 20s AH 12g 20s | [Runenstoff] 5// 4s Vendor 20s | [Angeschlagene Klaue] 13// 7c Vendor 91c"
     and has(hubTexts(), "1 item without a price is not counted."),
-    "the items, the most valuable first, counted in bags and bank; soulbound ones at the vendor price; the quest item has no price")
+    "the items, the most valuable first, counted in bags, bank and mail; soulbound ones at the vendor price; the quest item has no price")
   local total = gdNs.App.Hoard().total
   check(plain((theHoard()).net.text) == gdNs.Format.Money(gdNs.App.Gold() + total) and gdNs.App.Gold() > 0,
     "the net worth is the Ledger's gold plus the Hoard")
   ITEMS[4242] = { name = "Neues Ding", quality = 1, sellPrice = 10000 }
   tick(1)
-  check(matrix():find("All characters: 4g 20s 91c, 10g, *14g 20s 91c", 1, true) == 1 and not has(hubTexts(), "LOADING PRICES"),
+  check(matrix():find("All characters: 4g 20s 91c, 10g, 20s, *14g 40s 91c", 1, true) == 1 and not has(hubTexts(), "LOADING PRICES"),
     "an item the client did not know is valued at the next look")
+  -- The worth is kept per character and day, as the gold; the Ledger shows either or both.
+  local function keptHoard(name) return GoldDiggerDB.hoard.characters[name].days[dayNow()] end
+  check(keptHoard("Omny Bonk") == 142021 and keptHoard("Hunty Bonk") == 2070, "a whole valuing is kept as each character's worth of today")
+  local gold = theLedger().total.text
+  theLedger().series.hoard:Click()
+  check(plain(theLedger().total.text) == "14g 40s 91c" and has(hubTexts(), "TOTAL \194\183 2 CHARACTERS")
+    and plain(theLedger().changes[1].text) == "0c" and theLedger().series.hoard.mark:IsShown() and not theLedger().series.gold.mark:IsShown(),
+    "the Ledger's Hoard: its worth, the characters, no change on the first day")
+  wallClock = wallClock + 86400
+  _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 3000 })[id] end
+  pageOf = nil
+  OmnyForeverHub:Hide()
+  Syndicator.API.IsReady = function() return true end
+  local pending = true
+  Syndicator.API.IsBagEventPending = function() return pending end
+  tick(300)
+  check(keptHoard("Omny Bonk") == nil, "while Syndicator reads the bags again nothing is kept")
+  pending = false
+  tick(300)
+  check(keptHoard("Omny Bonk") == 202021, "with the tab closed the worth is kept by itself, the next day at its prices")
+  gd("hoard")
+  hub = OmnyForeverHub
+  tick(1)
+  check(plain(theLedger().changes[1].text) == "+6g 10s" and chartBars() == "30:46", "the risen price is today's change and bar")
+  theLedger().series.net:Click()
+  check(plain(theLedger().total.text) == plain((theHoard()).net.text) and plain(theLedger().changes[1].text) == "+6g 10s",
+    "Net worth is gold and Hoard together, the same as on the card")
+  theLedger().series.gold:Click()
+  check(theLedger().total.text == gold and plain(theLedger().changes[1].text) == "0c", "Gold is the gold alone again")
+  _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end
+  callbacks.BagCacheUpdate()
+  tick(1)
   -- The cells filter.
   local card = theHoard()
   card.matrix[2].cells.bank:Click()
-  check(items() == "[Runenstoff] /40 20s AH 8g | [Neues Ding] /2 1g Vendor 2g" and not has(hubTexts(), "without a price")
-    and matrix():find("Omny Bonk: 4g 20s 21c, *10g, 14g 20s 21c", 1, true) ~= nil and textTint(card.matrix[2].name) == ACCENT
-    and textTint(card.heads.bank) == ACCENT and plain(card.total.text) == "14g 20s 91c",
+  check(items() == "[Runenstoff] /40/ 20s AH 8g | [Neues Ding] /2/ 1g Vendor 2g" and not has(hubTexts(), "without a price")
+    and matrix():find("Omny Bonk: 4g 20s 21c, *10g, 0c, 14g 20s 21c", 1, true) ~= nil and textTint(card.matrix[2].name) == ACCENT
+    and textTint(card.heads.bank) == ACCENT and plain(card.total.text) == "14g 40s 91c",
     "a click on a character's bank shows what lies there; the totals stay the account's")
   card.matrix[3].cells.bank:Click()
   check(items():find("[Neues Ding]", 1, true) ~= nil, "a bank not seen cannot be chosen")
@@ -1533,8 +1567,10 @@ do
   check(tooltip.title == "Bank not seen" and tooltip.lines[1] == "Open the bank on Hunty Bonk once and it is counted.", "its tooltip says what to do")
   card.matrix[1].cells.bank.scripts.OnEnter(card.matrix[1].cells.bank)
   check(tooltip.lines[1] == "Not seen yet: Hunty Bonk", "the bank of all characters names the ones missing")
+  card.matrix[3].cells.mail:Click()
+  check(items() == "[Runenstoff] //1 20s AH 20s", "its mail shows what lies in the mailbox")
   card.matrix[3].cells.total:Click()
-  check(items() == "[Angeschlagene Klaue] 10/ 7c Vendor 70c", "a character's total shows its bags and bank")
+  check(items() == "[Runenstoff] //1 20s AH 20s | [Angeschlagene Klaue] 10// 7c Vendor 70c", "a character's total shows all it holds")
   synData["Hunty Bonk-PvE"] = nil
   callbacks.CharacterDeleted()
   tick(1)
@@ -1561,13 +1597,13 @@ do
   pageOf = nil
   for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then pageOf = w end end
   pageOf.OmnyResize(1200, 700)
-  check(#listRows("hoardItem") == 12 and listRows("hoardItem")[1].name.sizeW == 142 + 362 and card.sizeW == 862
-    and card.matrix[1].cells.bags.points[1][2] == 222 + 362, "a larger page: wider names, all items")
+  check(#listRows("hoardItem") == 12 and listRows("hoardItem")[1].name.sizeW == 122 + 362 and card.sizeW == 862
+    and card.matrix[1].cells.bags.points[1][2] == 158 + 362, "a larger page: wider names, all items")
   -- Broken data of Syndicator does not stop it.
   synData = { ["X-PvE"] = "broken", ["Y-PvE"] = { bags = { 7, { "x", { itemID = SECRET, itemCount = 1 }, { itemID = 7074 } } } } }
   callbacks.BagCacheUpdate()
   tick(1)
-  check(matrix():find("Y-PvE: 0c, not seen, 0c", 1, true) ~= nil and has(hubTexts(), "Nothing with a price here."),
+  check(matrix():find("Y-PvE: 0c, not seen, 0c, 0c", 1, true) ~= nil and has(hubTexts(), "Nothing with a price here."),
     "data that looks different is left out, without an error")
   Syndicator.API.GetAllCharacters = function() error("changed") end
   callbacks.BagCacheUpdate()

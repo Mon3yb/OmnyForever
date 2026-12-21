@@ -14,7 +14,9 @@
 --           to the split bar of its Haul and its items, the most valuable
 --           first; the x of a row deletes the Session (asks first); the
 --           mouse wheel scrolls the list
---   right   the Ledger: the account's total big, its change over today, 7
+--   right   the Ledger, of the gold, the Hoard's worth or both (Net worth;
+--           a switch beside its heading, the choice kept for this load):
+--           the account's total big, its change over today, 7
 --           days and 30 days as tiles, a chart of its change on each of
 --           the last 30 days (the mouse over a day shows its date and
 --           change), and the gold per character, the richest first, each
@@ -51,6 +53,11 @@ local LEDGER_COUNT_Y, LEDGER_TOTAL_Y = 40, 54
 local CHANGES = { { days = 1, label = "Today" }, { days = 7, label = "7 days" }, { days = 30, label = "30 days" } }
 local TILES_Y, TILE_H, TILE_GAP = 84, 34, 3
 local TILE_W = (LEDGER_IN - (#CHANGES - 1) * TILE_GAP) / #CHANGES -- 84
+-- What the Ledger shows (the switch at the right of its heading).
+local SERIES = { { key = "gold", label = "Gold", width = 40, empty = "No gold recorded yet." },
+  { key = "hoard", label = "Hoard", width = 46, empty = "No Hoard recorded yet." },
+  { key = "net", label = "Net worth", width = 66, empty = "Nothing recorded yet." } }
+local SERIES_H, SERIES_GAP = 18, 2
 local UP, DOWN = { 0.45, 0.85, 0.5 }, { 0.95, 0.45, 0.45 } -- a gain, a loss (the tiles' texts)
 -- The chart of the change per day: CHART_DAYS bars, today the last (right),
 -- BAR_GAP px apart, as high as the change (the largest of the days CHART_H).
@@ -160,6 +167,9 @@ local opened -- the saved Session shown with the parts of its Haul and its items
 local openedView = "items" -- which view of it shows: "items", "places" or "loot" (kept for this load)
 local offset, maxOffset = 0, 0 -- rows scrolled away at the top; how many can be, so that the last one is fully shown
 local ledgerPanel, countText, totalText, emptyText
+local series, seriesButtons = SERIES[1], {}
+local SPANS = {} -- the days of CHANGES
+for i, change in ipairs(CHANGES) do SPANS[i] = change.days end
 local changeTexts, characterRows, bars = {}, {}, {}
 
 local function money(copper)
@@ -1045,12 +1055,14 @@ local function setCharacterRow(i, name, copper, share, isCurrent)
 end
 
 local function refreshLedger()
-  local view = ns.App.Ledger(CHART_DAYS) or { total = 0, characters = {} }
+  local view = ns.App.Ledger(series.key, CHART_DAYS, SPANS) or { total = 0, characters = {}, changes = {} }
+  for key, b in pairs(seriesButtons) do b:SetActive(key == series.key) end
+  emptyText:SetText(series.empty)
   local characters = view.characters
   countText:SetText(#characters == 0 and "TOTAL"
     or ("TOTAL \194\183 " .. #characters .. (#characters == 1 and " CHARACTER" or " CHARACTERS")))
   totalText:SetText(money(view.total))
-  for _, change in ipairs(CHANGES) do setChange(changeTexts[change.days], ns.App.Change(change.days)) end
+  for _, change in ipairs(CHANGES) do setChange(changeTexts[change.days], view.changes[change.days]) end
   refreshChart(view.days)
   emptyText:SetShown(#characters == 0)
   -- Every character while they fit, else one fewer and the rest summed in the last row.
@@ -1118,6 +1130,19 @@ local function buildLedger()
   local heading = Style.Text(ledgerPanel, "GameFontNormal", C.accent)
   heading:SetPoint("TOPLEFT", PAD, -PAD)
   heading:SetText("Ledger")
+  local right = -PAD
+  for i = #SERIES, 1, -1 do
+    local s = SERIES[i]
+    local b = Style.ViewButton(ledgerPanel, s.label, s.width, SERIES_H)
+    b:SetPoint("TOPRIGHT", right, -PAD + 3)
+    b:SetScript("OnClick", function()
+      series = s
+      Tab.Refresh()
+    end)
+    seriesButtons[s.key] = b
+    right = right - s.width - SERIES_GAP
+  end
+  ledgerPanel.series = seriesButtons
   countText = ledgerText(ledgerPanel, "GameFontHighlightSmall", C.dim, PAD, LEDGER_COUNT_Y, LEDGER_IN)
   totalText = ledgerText(ledgerPanel, Style.Font("GameFontHighlightHuge", "GameFontHighlightLarge"), C.text,
     PAD, LEDGER_TOTAL_Y, LEDGER_IN)
@@ -1145,7 +1170,6 @@ local function buildLedger()
   ledgerPanel.characters = characterRows
   emptyText = Style.Text(ledgerPanel, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", PAD, -CHARACTERS_Y - 4)
-  emptyText:SetText("No gold recorded yet.")
 end
 
 -- Tab ---------------------------------------------------------------------------

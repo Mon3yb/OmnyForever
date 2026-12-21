@@ -2,12 +2,12 @@
 -- left column:
 --   the card   the Hoard's worth big, the net worth (with the Ledger's gold)
 --              at the right; below it a table: per character (and all of
---              them) what its bags, its bank and both are worth. Each of
+--              them) what its bags, its bank, its mail and all are worth. Each of
 --              these cells is a filter: a click shows the items behind it,
 --              a second click everything again. More than MAX_CHARACTERS
 --              characters scroll with the mouse wheel
 --   the items  one row per item, the most valuable first: name, how many in
---              bags and bank, the worth of one, its price source, the worth
+--              bags, bank and mail, the worth of one, its price source, the worth
 --              of all with a bar as wide as its share of what is shown
 -- The valuing is done again only when something changed (HoardView.Stale)
 -- or while the client does not know every item yet.
@@ -27,19 +27,21 @@ local ROW_H, GAP = 18, 2
 local MATRIX_BOTTOM = 10 -- below its last row
 local MAX_CHARACTERS = 5 -- rows, below the one of all characters
 local EMPTY_H = 128
-local CELL_W, CELL_IN = 86, 6
+local CELL_W, CELL_IN = 80, 4
 local CELLS = {
-  { key = "bags", place = "bags", label = "BAGS", x = 222 },
-  { key = "bank", place = "bank", label = "BANK", x = 310 },
-  { key = "total", label = "TOTAL", x = 398 },
+  { key = "bags", place = "bags", label = "BAGS", x = 158 },
+  { key = "bank", place = "bank", label = "BANK", x = 240 },
+  { key = "mail", place = "mail", label = "MAIL", x = 322 },
+  { key = "total", label = "TOTAL", x = 404 },
 }
-local NAME_W = 196
+local NAME_W = 138
 -- The items (x from the row's left; the name gets `extra`, the rest moves by it).
 local ITEMS_GAP, HEAD_H = 8, 18 -- between card and header; the header's height
-local ICON_X, ITEM_X, ITEM_W = 16, 36, 142
+local ICON_X, ITEM_X, ITEM_W = 16, 36, 122
 local COLUMNS = {
-  { key = "bags", label = "BAGS", right = 218, width = 36 },
-  { key = "bank", label = "BANK", right = 254, width = 34 },
+  { key = "bags", label = "BAGS", right = 192, width = 32 },
+  { key = "bank", label = "BANK", right = 226, width = 32 },
+  { key = "mail", label = "MAIL", right = 258, width = 30 },
   { key = "each", label = "EACH", right = 338, width = 76 },
   { key = "value", label = "VALUE", right = 478, width = 80 },
 }
@@ -50,7 +52,7 @@ local frame, card, header, scroll, content, itemsBar, emptyText, noteRow
 local matrix, rows = {}, {} -- the card's table rows (1: all characters), the item rows
 local left, top, listW, extra, bottom = 0, 0, 500, 0, 0 -- the column (HoardView.Layout)
 local hoard, stale = nil, true -- what is shown (App.Hoard; nil: no Syndicator), whether it is out of date
-local character, place -- the chosen filter; nil: all characters, bags and bank
+local character, place -- the chosen filter; nil: all characters, all places
 local offset, characterOffset = 0, 0 -- item rows, character rows scrolled away
 
 local function money(copper) return Style.Coins(ns.Format.Money(copper)) end
@@ -136,7 +138,7 @@ local function layoutMatrixRow(row)
 end
 
 -- Row i of the table: `who` (nil: all characters) and its `sums` { bags,
--- bank (nil: never seen), total }.
+-- bank (nil: never seen), mail, total }.
 local function setMatrixRow(i, who, sums)
   local row = matrix[i]
   if not row then
@@ -182,7 +184,7 @@ local function refreshCard()
   card.net:SetText(money(ns.App.Gold() + hoard.total))
   for _, cell in ipairs(CELLS) do paint(card.heads[cell.key], place == cell.place and C.accent or C.faint) end
   local bank = #unseenBanks() < #characters and hoard.bank or nil
-  setMatrixRow(1, nil, { bags = hoard.bags, bank = bank, total = hoard.total })
+  setMatrixRow(1, nil, { bags = hoard.bags, bank = bank, mail = hoard.mail, total = hoard.total })
   for i = 1, shown do
     local c = characters[characterOffset + i]
     setMatrixRow(1 + i, c.character, c)
@@ -206,7 +208,7 @@ local function buildCard()
   card.total = Style.Text(card.full, Style.Font("GameFontHighlightHuge", "GameFontHighlightLarge"), C.text)
   card.total:SetPoint("TOPLEFT", IN, -TOTAL_Y)
   hover(card.full, card.total, "Hoard", function()
-    return { "What your characters hold in bags and bank, at today's prices.",
+    return { "What your characters hold in bags, bank and mail, at today's prices.",
       "Each item at its auction house or vendor price, whichever is higher;", "a soulbound one at its vendor price." }
   end)
   local label = Style.Text(card.full, "GameFontHighlightSmall", C.dim)
@@ -223,6 +225,9 @@ local function buildCard()
     card.heads[cell.key]:SetText(cell.label)
   end
   hover(card.full, card.heads.bank, "Bank", function() return { "As of each character's last visit to its bank." } end)
+  hover(card.full, card.heads.mail, "Mail", function()
+    return { "As of each character's last visit to a mailbox,", "and what your characters sent each other since." }
+  end)
   card.rule = Style.Rect(card.full, C.line)
   card.rule:SetPoint("TOPLEFT", IN, -RULE_Y)
   card.rule:SetHeight(1)
@@ -291,8 +296,7 @@ local function fillRow(row, item, number)
   row.fill:SetVertexColor(fill[1], fill[2], fill[3], fill[4] or 1)
   row.icon.icon:SetTexture(ns.Game.ItemIcon(item.id))
   row.name:SetText(item.link or ("item " .. item.id))
-  row.texts.bags:SetText(item.bags > 0 and tostring(item.bags) or "")
-  row.texts.bank:SetText(item.bank > 0 and tostring(item.bank) or "")
+  for _, at in ipairs(ns.Hoard.PLACES) do row.texts[at]:SetText(item[at] > 0 and tostring(item[at]) or "") end
   row.texts.each:SetText(money(item.each))
   row.texts.value:SetText(money(item.value))
   row.source:SetSource(item.source)
@@ -399,10 +403,10 @@ function HoardView.Refresh()
   end
   itemsBar:Hide()
   if hoard then
-    showEmpty("Nothing recorded yet", "Log in a character. Open its bank once and the bank is counted too.")
+    showEmpty("Nothing recorded yet", "Log in a character. Open its bank and a mailbox once and they are counted too.")
   else
-    showEmpty("Hoard needs Syndicator", "The AddOn Syndicator records what your characters hold in bags and bank. "
-      .. "Install and enable it, then log in each character once and open its bank.")
+    showEmpty("Hoard needs Syndicator", "The AddOn Syndicator records what your characters hold in bags, bank and mail. "
+      .. "Install and enable it, then log in each character once and open its bank and a mailbox.")
   end
 end
 

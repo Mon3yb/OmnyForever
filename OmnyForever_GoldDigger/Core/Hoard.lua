@@ -1,6 +1,7 @@
--- GoldDigger: the Hoard (pure): what the characters hold in their bags and
--- banks and what it is worth at today's prices. A holder is one character:
---   { character, bags = { stack, ... }, bank = { stack, ... } }
+-- GoldDigger: the Hoard (pure): what the characters hold in their bags,
+-- banks and mail and what it is worth at today's prices. A holder is one
+-- character:
+--   { character, bags = { stack, ... }, bank = { ... }, mail = { ... } }
 -- with stack = { id, link, count, bound (soulbound) }; `bank` nil when its
 -- bank was never seen.
 local _, ns = ...
@@ -9,19 +10,20 @@ local Hoard = {}
 ns.Hoard = Hoard
 
 -- The places a Hoard is kept in, in the order they are shown.
-Hoard.PLACES = { "bags", "bank" }
+Hoard.PLACES = { "bags", "bank", "mail" }
 
 local WORTHLESS, WAITING = "worthless", "waiting"
 
 -- What `holders` hold, valued with `pricesOf(id)` (the prices of one item for
 -- ItemValue.Of, nil while the client does not know it; asked once per item).
--- `only` narrows the items: `character` (that one alone), `place` ("bags" or
--- "bank"). Returns
---   bags, bank, total   the worth of each place and of both, in copper; all
---                       characters, whatever `only` says
+-- `only` narrows the items: `character` (that one alone), `place` (one of
+-- Hoard.PLACES). Returns
+--   bags, bank, mail,   the worth of each place and of all, in copper; all
+--   total               characters, whatever `only` says
 --   characters          every holder: { character, bags, bank (nil: never
---                       seen), total }, the richest first, whatever `only` says
---   items               { id, link, bags, bank (how many lie there), count,
+--                       seen), mail, total }, the richest first, whatever
+--                       `only` says
+--   items               { id, link, bags, bank, mail (how many lie there), count,
 --                       each, value, source, share (of `shown`) }, the most
 --                       valuable first; one row per item, name and price source
 --   shown               the worth of `items` together
@@ -32,7 +34,7 @@ local WORTHLESS, WAITING = "worthless", "waiting"
 -- A soulbound stack cannot be traded: it is worth its vendor price.
 function Hoard.View(holders, pricesOf, only)
   only = only or {}
-  local view = { bags = 0, bank = 0, total = 0, characters = {}, items = {}, shown = 0, worthless = 0, waiting = 0, loading = false }
+  local view = { bags = 0, bank = 0, mail = 0, total = 0, characters = {}, items = {}, shown = 0, worthless = 0, waiting = 0, loading = false }
   local prices, rows, noted = {}, {}, {}
 
   local function price(id)
@@ -51,7 +53,7 @@ function Hoard.View(holders, pricesOf, only)
     local key = stack.id .. "\0" .. name .. "\0" .. source
     local row = rows[key]
     if not row then
-      row = { id = stack.id, link = stack.link, bags = 0, bank = 0, count = 0, value = 0, source = source, name = name }
+      row = { id = stack.id, link = stack.link, bags = 0, bank = 0, mail = 0, count = 0, value = 0, source = source, name = name }
       rows[key] = row
       view.items[#view.items + 1] = row
     end
@@ -61,7 +63,7 @@ function Hoard.View(holders, pricesOf, only)
   end
 
   for _, holder in ipairs(holders) do
-    local sums = { character = holder.character, bags = 0, bank = holder.bank and 0 or nil, total = 0 }
+    local sums = { character = holder.character, bags = 0, bank = holder.bank and 0 or nil, mail = 0, total = 0 }
     view.characters[#view.characters + 1] = sums
     local isShown = only.character == nil or only.character == holder.character
     for _, place in ipairs(Hoard.PLACES) do
@@ -82,7 +84,7 @@ function Hoard.View(holders, pricesOf, only)
       view[place] = view[place] + (sums[place] or 0)
     end
   end
-  view.total = view.bags + view.bank
+  view.total = view.bags + view.bank + view.mail
 
   for _, row in ipairs(view.items) do
     row.each, row.share = row.value / row.count, row.value / view.shown

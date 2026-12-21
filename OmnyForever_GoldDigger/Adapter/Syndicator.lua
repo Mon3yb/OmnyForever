@@ -1,6 +1,7 @@
--- GoldDigger: what every character of the account holds in its bags and its
--- bank, from Syndicator (an optional dependency), which records it: the bags
--- as they are now, a bank as of the character's last visit to it. Guarded
+-- GoldDigger: what every character of the account holds in its bags, its
+-- bank and its mail, from Syndicator (an optional dependency), which records
+-- it: the bags as they are now, bank and mail as of the character's last
+-- visit (mail to a character of the account counts once it is sent). Guarded
 -- like every client call: Syndicator may be missing, its API may raise an
 -- error and its data may look different one day.
 local _, ns = ...
@@ -19,12 +20,17 @@ local function readable(v, kind)
   return not ns.Game.IsSecret(v) and type(v) == kind
 end
 
--- Adds the items in `slots` (Syndicator's list of one bag; an empty slot is
--- an empty table) to `stacks`, as Core/Hoard.lua takes them.
+-- Whether a mailed item is gone: its mail ran out (returned or deleted).
+local function isExpired(slot)
+  return readable(slot.expirationTime, "number") and slot.expirationTime < ns.Game.Now()
+end
+
+-- Adds the items in `slots` (Syndicator's list of one bag, an empty slot an
+-- empty table; or of the mail) to `stacks`, as Core/Hoard.lua takes them.
 local function addSlots(stacks, slots)
   for _, slot in pairs(type(slots) == "table" and slots or {}) do
     if type(slot) == "table" and readable(slot.itemID, "number") and readable(slot.itemCount, "number")
-      and slot.itemCount > 0 then
+      and slot.itemCount > 0 and not isExpired(slot) then
       stacks[#stacks + 1] = { id = slot.itemID, count = slot.itemCount,
         link = readable(slot.itemLink, "string") and slot.itemLink or nil,
         bound = not ns.Game.IsSecret(slot.isBound) and slot.isBound == true }
@@ -45,8 +51,9 @@ local function same(bag) return bag end
 local function tabSlots(tab) return type(tab) == "table" and tab.slots end
 
 -- Every character Syndicator knows as Core/Hoard.lua takes it: { character
--- (first name and surname), bags, bank }; `bank` nil when that bank was
--- never opened since Syndicator is there. nil without Syndicator.
+-- (first name and surname), bags, bank, mail }; `bank` nil when that bank was
+-- never opened since Syndicator is there (of the mail it does not say). nil
+-- without Syndicator.
 function Holdings.Characters()
   local a = api()
   if not a then return nil end
@@ -61,17 +68,32 @@ function Holdings.Characters()
         bags = stacksOf(data.bags, same) or {},
         -- WoW Forever's bank has tabs; `bank` is the one of older clients.
         bank = stacksOf(data.bankTabs, tabSlots) or stacksOf(data.bank, same),
+        mail = stacksOf({ data.mail }, same) or {},
       }
     end
   end
   return holders
 end
 
--- Calls fn whenever what Syndicator knows of bags or banks changed.
+-- Whether Syndicator has read the bags of this login and is not just reading
+-- them again (they are partly empty meanwhile).
+function Holdings.Settled()
+  local a = api()
+  if not a then return false end
+  for name, expected in pairs({ IsReady = true, IsBagEventPending = false }) do
+    if type(a[name]) == "function" then
+      local ok, v = pcall(a[name])
+      if not ok or (v and true or false) ~= expected then return false end
+    end
+  end
+  return true
+end
+
+-- Calls fn whenever what Syndicator knows of bags, banks or mail changed.
 function Holdings.OnChange(fn)
   local registry = type(Syndicator) == "table" and Syndicator.CallbackRegistry
   if type(registry) ~= "table" or type(registry.RegisterCallback) ~= "function" then return end
-  for _, event in ipairs({ "Ready", "BagCacheUpdate", "CharacterDeleted" }) do
+  for _, event in ipairs({ "Ready", "BagCacheUpdate", "MailCacheUpdate", "CharacterDeleted" }) do
     pcall(registry.RegisterCallback, registry, event, function() fn() end, Holdings)
   end
 end

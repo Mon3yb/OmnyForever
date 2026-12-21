@@ -1,5 +1,5 @@
--- The Hoard: what the account's characters hold in their bags and banks and
--- what it is worth now, the two kept apart.
+-- The Hoard: what the account's characters hold in their bags, banks and mail and
+-- what it is worth now, the places kept apart.
 local H = require("harness")
 local ns = H.loadCore()
 local Hoard = ns.Hoard
@@ -39,8 +39,8 @@ end)
 
 H.test("per character its bags and its bank, the richest first", function()
   H.eq(Hoard.View(holders(), pricesOf).characters, {
-    { character = "Omny Bonk", bags = 37521, bank = 150000, total = 187521 },
-    { character = "Omny Snack", bags = 70, bank = 0, total = 70 },
+    { character = "Omny Bonk", bags = 37521, bank = 150000, mail = 0, total = 187521 },
+    { character = "Omny Snack", bags = 70, bank = 0, mail = 0, total = 70 },
   })
 end)
 
@@ -53,6 +53,14 @@ end)
 H.test("a row knows what one is worth and its share of what is shown", function()
   local v = Hoard.View(holders(), pricesOf, { place = "bags", character = "Omny Bonk" })
   H.eq({ v.items[1].each, v.items[1].share == 37500 / 37521 }, { 1500, true })
+end)
+
+H.test("the mail is a place of its own", function()
+  local list = holders()
+  list[1].mail = { stack(CLOTH, 2) }
+  local v = Hoard.View(list, pricesOf, { place = "mail" })
+  H.eq({ v.mail, v.total, v.shown, v.characters[2].mail, v.items[1].mail, v.items[1].bags, #v.items },
+    { 3000, 190591, 3000, 3000, 2, 0, 1 })
 end)
 
 H.test("a place shows only what lies there; the totals stay", function()
