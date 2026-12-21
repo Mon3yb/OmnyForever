@@ -185,12 +185,12 @@ _G.C_EquipmentSet = {
 local FLASK, FOOD, POTION, BREAD, HEARTH = 13510, 12210, 13444, 4540, 6948
 local ITEMS = {
   [FLASK] = { name = "Flask of the Titans", spell = 17626, spellName = "Flask of the Titans", class = 0, quality = 1 },
-  [FOOD] = { name = "Roast Raptor", spell = 24800, spellName = "Food", class = 0, quality = 1 },
+  [FOOD] = { name = "Roast Raptor", sub = 5, spell = 24800, spellName = "Food", class = 0, quality = 1 },
   [POTION] = { name = "Major Mana Potion", spell = 17531, spellName = "Restore Mana", class = 0, quality = 1 },
-  [BREAD] = { name = "Tough Hunk of Bread", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [BREAD] = { name = "Tough Hunk of Bread", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 },
   [HEARTH] = { name = "Hearthstone", spell = 8690, spellName = "Hearthstone", class = 15, quality = 1 },
   [13452] = { name = "Elixir of the Mongoose", spell = 17538, spellName = "Elixir of the Mongoose", class = 0, quality = 1 },
-  [8932] = { name = "Alterac Swiss", spell = 433, spellName = "Food", class = 0, quality = 1 },
+  [8932] = { name = "Alterac Swiss", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 },
   [10307] = { name = "Scroll of Stamina IV", spell = 12178, spellName = "Stamina", class = 0, quality = 1 },
 }
 local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
@@ -534,6 +534,33 @@ check(not onBar(FLASK) and onBar(POTION), "Hide used leaves the flask off while 
 flaskEndsIn(100)
 wait(0.5)
 check(onBar(FLASK), "Hide used brings the flask back once its Buff is running out")
+-- Its cooldown swipe comes back with it: drawn from the client's cooldown, so a
+-- Snack that was off the Bar shows what is left of it.
+local cdStart = clock - 30
+_G.C_Container.GetItemCooldown = function(id) if id == FLASK then return cdStart, 120, 1 end return 0, 0, 1 end
+local swiped = {}
+for i = 1, 12 do
+  local b = barButton(i)
+  if b and b.cooldown then
+    b.cooldown.SetCooldown = function(self, start, duration) swiped[self] = { start, duration } end
+  end
+end
+wait(0.5)
+local flaskButton, potionButton
+for i = 1, 12 do
+  local b = barButton(i)
+  if b and b:IsShown() and b.itemID == FLASK then flaskButton = b end
+  if b and b:IsShown() and b.itemID == POTION then potionButton = b end
+end
+check(flaskButton and flaskButton.cooldown and flaskButton.cooldown:IsShown()
+  and swiped[flaskButton.cooldown] and swiped[flaskButton.cooldown][1] == cdStart
+  and swiped[flaskButton.cooldown][2] == 120, "with Hide used, the flask back on the Bar shows the rest of its cooldown swipe")
+check(potionButton and not potionButton.cooldown:IsShown(), "a Snack without a cooldown has no swipe")
+SnackBarDB.settings.showCooldown = false
+wait(0.5)
+check(not flaskButton.cooldown:IsShown(), "Show cooldowns off: no swipe")
+SnackBarDB.settings.showCooldown = nil
+_G.C_Container.GetItemCooldown = nil
 -- Nothing left to show: the Bar hides, and still brings the flask back.
 flaskEndsIn(5000)
 local lockedBefore, foodBefore = SnackBarDB.settings.locked, bags[FOOD]
@@ -978,12 +1005,12 @@ end
 -- Learning without the Bar: a food in the bags that no Setup has learns its Buff too.
 do
   local CHEESE = 99123
-  ITEMS[CHEESE] = { name = "Smoked Cheese", spell = 435, spellName = "Food", class = 0, quality = 1 }
+  ITEMS[CHEESE] = { name = "Smoked Cheese", sub = 5, spell = 435, spellName = "Food", class = 0, quality = 1 }
   loaded[CHEESE] = true
   bags[CHEESE] = 5
   slots[#slots + 1] = CHEESE
   local SWISS = 99124 -- another food casting the same spell, not eaten
-  ITEMS[SWISS] = { name = "Old Swiss", spell = 435, spellName = "Food", class = 0, quality = 1 }
+  ITEMS[SWISS] = { name = "Old Swiss", sub = 5, spell = 435, spellName = "Food", class = 0, quality = 1 }
   loaded[SWISS] = true
   bags[SWISS] = 3
   slots[#slots + 1] = SWISS

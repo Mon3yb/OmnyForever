@@ -1,7 +1,8 @@
 -- SnackBar: which Buff belongs to which Snack, and how long each runs (pure).
 --
--- A Snack is { itemID, spellID, spellName } (the spell the item casts when
--- used, from the client; either may be nil). An Aura is a readable buff of
+-- A Snack is { itemID, name, spellID, spellName, food } (the spell the item
+-- casts when used, from the client; either may be nil; food = whether it is
+-- Food & Drink: true, false or nil when the client can't say). An Aura is a readable buff of
 -- the player: { id (auraInstanceID), spellId, name, duration, expires,
 -- fromPlayer (true, false or nil = unknown) }; times in the client's GetTime
 -- seconds.
@@ -16,8 +17,12 @@
 -- while the Snack is being eaten (its eating Aura runs) and has no Buff
 -- longer than SHORT, for EAT_MIN seconds at least. Its eating Aura is a short Aura of its own spell, or
 -- (Forever: "Nutritious Food" puts an Aura of another spell on you) a short
--- Aura that began within EAT_START seconds of using it. A potion, or food
--- eaten together with a drink, learns nothing.
+-- Aura that began within EAT_START seconds of using it. Only Food & Drink is
+-- eaten: a potion with a short Buff of its own (Free Action Potion) learns
+-- nothing this way, nor does food eaten together with a drink. When the
+-- Tracker knows the client's name of Well Fed (tracker.wellFed), a food
+-- learns only an Aura of that name (not a totem dropped while eating). Any
+-- Snack learns an Aura named after its item (Dragonbreath Chili).
 --
 -- While the client hides the player's Auras (secret values in combat) the
 -- Tracker keeps counting down the timers it last read, and a Snack used
@@ -99,7 +104,7 @@ end
 -- (Forever food): the one seen as such before, or one that began within
 -- EAT_START of the Snack's last use. Remembered by the Aura's instance.
 function Tracker:eatingAura(snack, aura)
-  if aura.id == nil or long(aura) then return false end
+  if aura.id == nil or long(aura) or snack.food == false then return false end
   if self.eatAura[snack.itemID] == aura.id then return true end
   local used = self.uses[snack.itemID]
   local start = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)
@@ -143,6 +148,7 @@ function Tracker:learnable(now, eatingSince, spellOf, aura, nameOf, longNames)
     end
   end
   if named then return { named } end
+  if self.wellFed and aura and aura.name ~= self.wellFed then return {} end
   -- Several eaten: the one used last wins when it was used clearly later
   -- (a second food started while eating the first; on Forever every food's
   -- eating is the one "Food" Aura). Used together (food and drink at once):
@@ -205,7 +211,7 @@ function Tracker:Read(snacks, auras, now, learnedOf, partial)
           if used and now - used <= Buffs.LEARN_WINDOW then matched[aura] = true end
         end
         timers[snack.itemID] = later(timers[snack.itemID], timerOf(aura))
-        if kind == "own" and not long(aura) then
+        if kind == "own" and not long(aura) and snack.food ~= false then
           local since = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0)
           if not eatingSince[snack.itemID] or since > eatingSince[snack.itemID] then
             eatingSince[snack.itemID] = since
