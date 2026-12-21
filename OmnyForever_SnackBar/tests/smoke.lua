@@ -313,6 +313,13 @@ local function visibleText(text)
     if w.kind == "FontString" and w:IsVisible() and w.text == text then return true end
   end
 end
+local function visibleCount(text)
+  local n = 0
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and w.text == text then n = n + 1 end
+  end
+  return n
+end
 local function visibleStart(text)
   for _, w in ipairs(widgets) do
     if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:sub(1, #text) == text then
@@ -489,8 +496,8 @@ check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty tim
 SlashCmdList.SNACKBAR("")
 check(#buttons("Vertical") == 0, "the Bar's settings are not on the Setups sub-tab")
 subTab("Bar appearance")
-check(visibleText("On the Bar: |cff2ec4b6Default|r (automatic)") and #buttons("New") == 0,
-  "Bar appearance is a sub-tab of its own; the sub-tab row still says what the Bar shows")
+check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("New") == 0,
+  "Bar appearance is a sub-tab of its own; the Hub's status says what the Bar shows, once")
 click(buttons("Vertical")[1])
 check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
@@ -823,7 +830,31 @@ click(buttons("Up")[1])
 check(setupOf(1).name == "Setup 3", "Up raises it again")
 click(buttons("Down")[1])
 click(buttons("Delete")[1])
-check(#SnackBarDB.characters["Omny Bonk"].setups == 2, "Delete removes a Setup")
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and visibleStart("Delete the Setup \"Setup 3\"?"),
+  "Delete asks first, naming the Setup")
+click(buttons("Cancel")[1])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and not visibleStart("Delete the Setup"), "Cancel keeps it")
+click(buttons("Delete")[1])
+click(buttons("Delete")[#buttons("Delete")])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and not visibleStart("Delete the Setup"),
+  "Delete in the question removes the Setup")
+-- While the question is open, chat still works: /snack preset puts a Setup on top.
+click(buttons("New")[1])
+local asked = setupOf(1).name
+click(buttons("Delete")[1])
+SlashCmdList.SNACKBAR("preset warrior fury")
+click(buttons("Delete")[#buttons("Delete")])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and setupOf(1).name == "Fury Raid" and setupOf(2).name == "Raid night"
+  and asked ~= "Fury Raid", "Delete removes the Setup it asked about, also when another one was added on top meanwhile")
+click(setupRow("Fury Raid"))
+click(buttons("Delete")[1])
+OmnyForeverHub:Hide()
+tabPage().scripts.OnHide(tabPage()) -- the client hides the page with the Hub
+SlashCmdList.SNACKBAR("")
+check(setupRow("Fury Raid") and not visibleStart("Delete the Setup"), "closing the Hub drops the question")
+click(setupRow("Fury Raid"))
+click(buttons("Delete")[1])
+click(buttons("Delete")[#buttons("Delete")])
 click(setupRow("Default"))
 click(buttons("Conditions")[1])
 check(#buttons("Delete") == 0 and #buttons("Is") == 0 and visibleStart("The Default Setup has no Conditions"),
@@ -1285,6 +1316,7 @@ do
   page.OmnyResize(600, 300)
   check(icons() == small and row.sizeW == rowW and #buttons("Is") == 0, "a page below 838 x 489 is laid out as 838 x 489")
   click(buttons("Delete")[1])
+  click(buttons("Delete")[#buttons("Delete")])
   click(buttons("In your bags")[1])
 end
 
