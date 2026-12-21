@@ -1,4 +1,6 @@
--- GoldDigger: the Ledger (pure), kept in GoldDiggerDB.ledger:
+-- GoldDigger: the Ledger (pure): an amount of copper per character and day.
+-- The gold is kept in GoldDiggerDB.ledger, the worth of the Hoard in the
+-- same form in GoldDiggerDB.hoard (Ledger.Open's `key`):
 --   version      the format's version
 --   characters   { [character] = { first = copper, days = { [day] = copper } } }
 -- `days` holds the last gold seen on each day the character was played,
@@ -57,15 +59,17 @@ local function readCharacter(stored)
   return { first = isCount(stored.first) and stored.first or days[earliest], days = days }
 end
 
--- The Ledger kept in `db` (GoldDiggerDB); what is missing or broken there is
--- made new, a stored value that is no gold is dropped.
-function Ledger.Open(db)
-  local stored = type(db.ledger) == "table" and db.ledger.characters
+-- The Ledger kept in `db` (GoldDiggerDB) under `key` ("ledger" when not
+-- given); what is missing or broken there is made new, a stored value that
+-- is no gold is dropped.
+function Ledger.Open(db, key)
+  key = key or "ledger"
+  local stored = type(db[key]) == "table" and db[key].characters
   local characters = {}
   for character, c in pairs(type(stored) == "table" and stored or {}) do
     if type(character) == "string" then characters[character] = readCharacter(c) end
   end
-  db.ledger = { version = VERSION, characters = characters }
+  db[key] = { version = VERSION, characters = characters }
   return setmetatable({ characters = characters }, Ledger)
 end
 
@@ -120,6 +124,12 @@ function Ledger:Gold(character)
   return copper
 end
 
+-- The order of characters: the richest first, then by name.
+local function richer(a, b)
+  if a.gold ~= b.gold then return a.gold > b.gold end
+  return a.character < b.character
+end
+
 -- Every recorded character as { character, gold }: the gold it held when
 -- last seen; the richest first, then by name.
 function Ledger:Characters()
@@ -128,10 +138,7 @@ function Ledger:Characters()
     local _, copper = latest(c)
     list[#list + 1] = { character = character, gold = copper }
   end
-  table.sort(list, function(a, b)
-    if a.gold ~= b.gold then return a.gold > b.gold end
-    return a.character < b.character
-  end)
+  table.sort(list, richer)
   return list
 end
 
@@ -178,4 +185,36 @@ function Ledger:DailyChanges(today, days)
     end
   end
   return list
+end
+
+-- What `ledgers` (one, or several added together: gold and Hoard) say as of
+-- `today` (nil: not known): { total, characters ({ character, gold }, the
+-- richest first), days (DailyChanges over the last `days` days; nil without
+-- today), changes ({ [span] = Change over it } for each of `spans`; empty
+-- without today) }.
+function Ledger.Overview(ledgers, today, days, spans)
+  local view = { total = 0, characters = {}, days = today and {} or nil, changes = {} }
+  local rows = {}
+  for _, ledger in ipairs(ledgers) do
+    view.total = view.total + ledger:Total()
+    for _, c in ipairs(ledger:Characters()) do
+      local row = rows[c.character]
+      if not row then
+        row = { character = c.character, gold = 0 }
+        rows[c.character] = row
+        view.characters[#view.characters + 1] = row
+      end
+      row.gold = row.gold + c.gold
+    end
+    if today then
+      for _, span in ipairs(spans) do view.changes[span] = (view.changes[span] or 0) + ledger:Change(today, span) end
+      for i, entry in ipairs(ledger:DailyChanges(today, days)) do
+        local sum = view.days[i] or { day = entry.day }
+        if entry.change then sum.change = (sum.change or 0) + entry.change end
+        view.days[i] = sum
+      end
+    end
+  end
+  table.sort(view.characters, richer)
+  return view
 end

@@ -21,7 +21,7 @@ local EXPECTED = {
     Title = "Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r", Dependencies = "OmnyForever", SavedVariables = "OmnyArcadeDB",
   },
   OmnyForever_GoldDigger = {
-    Title = "Omny Forever |cffb8e04a[GoldDigger]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator, QuestieDB",
+    Title = "Omny Forever |cffb8e04a[GoldDigger]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator, QuestieDB, Syndicator",
     SavedVariables = "GoldDiggerDB",
   },
   OmnyForever_DustBuster = {

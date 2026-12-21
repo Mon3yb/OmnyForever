@@ -12,6 +12,8 @@ local Style = OmnyForever.NewStyle({
   auction = { 0.549, 0.827, 0.961 },
   onAccent = { 0.067, 0.086, 0.039 }, -- dark text on an accent-filled button (#11160A)
   away = { 1, 0.596, 0.2 }, -- a Session whose character is flagged Away (#FF9833)
+  evenRow = { 0.078, 0.094, 0.125, 0.97 }, -- a list's even rows, a little lighter than bg (#141820)
+  openRow = { 0.110, 0.137, 0.086, 0.97 }, -- the opened row, the chosen cell, tinted to the accent (#1C2316)
 })
 ns.Style = Style
 local C = Style.COLOR
@@ -32,4 +34,52 @@ function Style.PrimaryButton(parent, label, width, height, onClick)
   wash:SetAllPoints()
   b.label:SetTextColor(C.onAccent[1], C.onAccent[2], C.onAccent[3])
   return b
+end
+
+-- A text of `row` in one line, `width` wide: from x at the left, or (`justify`
+-- "RIGHT") ending at x from the row's left; `y` down from its top.
+function Style.PlaceText(row, text, justify, x, y, width)
+  text:ClearAllPoints()
+  if justify == "LEFT" then text:SetPoint("TOPLEFT", x, y) else text:SetPoint("TOPRIGHT", row, "TOPLEFT", x, y) end
+  text:SetWidth(width)
+end
+
+function Style.RowText(row, color, justify, x, y, width)
+  local text = Style.Text(row, "GameFontHighlightSmall", color)
+  Style.PlaceText(row, text, justify, x, y, width)
+  text:SetJustifyH(justify)
+  text:SetWordWrap(false)
+  return text
+end
+
+-- A small box with a 1 px border and a text in it (the Best tag, an item's
+-- price source); box.text, box.border(r, g, b) recolours the border.
+function Style.TagBox(parent, width, height)
+  local box = CreateFrame("Frame", nil, parent)
+  box:SetSize(width, height)
+  box.border = Style.Border(box, C.line)
+  box.text = Style.Text(box, "GameFontHighlightSmall", C.text)
+  box.text:SetPoint("CENTER", 0, 0)
+  return box
+end
+
+-- The price source tags: text, width, text colour and border colour.
+local SOURCE_TAGS = {
+  auction = { text = "AH", width = 24, color = C.auction, border = { 0.173, 0.29, 0.353 } },
+  vendor = { text = "Vendor", width = 44, color = C.vendor, border = { 0.267, 0.275, 0.302 } },
+  none = { text = "?", width = 18, color = C.faint, border = C.line },
+}
+
+-- The tag of a price source ("AH", "Vendor", "?"), 14 px high: a TagBox with
+-- tag:SetSource("auction" | "vendor" | nil: not valued yet).
+function Style.SourceTag(parent)
+  local box = Style.TagBox(parent, SOURCE_TAGS.auction.width, 14)
+  function box:SetSource(source)
+    local tag = SOURCE_TAGS[source] or SOURCE_TAGS.none
+    self:SetWidth(tag.width)
+    self.text:SetText(tag.text)
+    self.text:SetTextColor(tag.color[1], tag.color[2], tag.color[3])
+    self.border(tag.border[1], tag.border[2], tag.border[3])
+  end
+  return box
 end

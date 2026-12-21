@@ -213,3 +213,37 @@ H.test("a day number turns back into its calendar date", function()
     { Ledger.Date(Ledger.Day(2026, 1, 1) - 1) } },
     { { 1970, 1, 1 }, { 2000, 3, 1 }, { 2024, 2, 29 }, { 2026, 12, 9 }, { 2025, 12, 31 } })
 end)
+
+H.test("a second Ledger is kept beside the gold under its own key", function()
+  local db = {}
+  local gold, hoard = Ledger.Open(db), Ledger.Open(db, "hoard")
+  gold:Record("Omny Bonk", TODAY, 100)
+  hoard:Record("Omny Bonk", TODAY, 7)
+  H.eq({ db.ledger.characters["Omny Bonk"].first, db.hoard.characters["Omny Bonk"].first }, { 100, 7 })
+  H.eq(Ledger.Open(db, "hoard"):Total(), 7, "read again")
+end)
+
+H.test("an overview adds Ledgers together: total, characters, changes and days", function()
+  local db = {}
+  local gold, hoard = Ledger.Open(db), Ledger.Open(db, "hoard")
+  gold:Record("Omny Bonk", TODAY - 2, 1000)
+  gold:Record("Omny Bonk", TODAY, 900)
+  gold:Record("Hunty Bonk", TODAY - 2, 500)
+  hoard:Record("Hunty Bonk", TODAY - 1, 600)
+  hoard:Record("Hunty Bonk", TODAY, 850)
+  H.eq(Ledger.Overview({ gold, hoard }, TODAY, 4, { 1, 7 }), {
+    total = 2250,
+    characters = { { character = "Hunty Bonk", gold = 1350 }, { character = "Omny Bonk", gold = 900 } },
+    changes = { [1] = 150, [7] = 150 },
+    days = { { day = TODAY - 3 }, { day = TODAY - 2, change = 0 }, { day = TODAY - 1, change = 0 }, { day = TODAY, change = 150 } },
+  })
+  H.eq(Ledger.Overview({ gold }, TODAY, 1, { 1 }), { total = 1400, changes = { [1] = -100 },
+    characters = { { character = "Omny Bonk", gold = 900 }, { character = "Hunty Bonk", gold = 500 } },
+    days = { { day = TODAY, change = -100 } } })
+end)
+
+H.test("an overview without a date knows no changes and no days", function()
+  local gold = Ledger.Open({})
+  gold:Record("Omny Bonk", TODAY, 5)
+  H.eq(Ledger.Overview({ gold }, nil, 30, { 1 }), { total = 5, changes = {}, characters = { { character = "Omny Bonk", gold = 5 } } })
+end)

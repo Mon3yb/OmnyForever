@@ -1,5 +1,7 @@
--- GoldDigger: its Module Tab in the Omny Forever Hub. Two columns:
---   left    the Session as a card: running or paused its Rate big, its
+-- GoldDigger: its Module Tab in the Omny Forever Hub. Two columns; the left
+-- one has the sub-tabs Farming | Hoard on top (Hoard: UI/HoardView.lua; the
+-- chosen one kept for this load), the Ledger stays beside both:
+--   left    (Farming) the Session as a card: running or paused its Rate big, its
 --           running time, Haul, item count and the split bar of its Haul,
 --           Pause / Resume and Stop (as in the Session window); without one
 --           the best Rate so far and a Start Session button.
@@ -12,7 +14,9 @@
 --           to the split bar of its Haul and its items, the most valuable
 --           first; the x of a row deletes the Session (asks first); the
 --           mouse wheel scrolls the list
---   right   the Ledger: the account's total big, its change over today, 7
+--   right   the Ledger, of the gold, the Hoard's worth or both (Net worth;
+--           a switch beside its heading, the choice kept for this load):
+--           the account's total big, its change over today, 7
 --           days and 30 days as tiles, a chart of its change on each of
 --           the last 30 days (the mouse over a day shows its date and
 --           change), and the gold per character, the richest first, each
@@ -31,6 +35,9 @@ local Tab = {}
 ns.Tab = Tab
 
 local PAD = 16
+-- The sub-tabs on top of the left column, their height and what they push the column down by.
+local SUB_TABS = { { key = "farming", label = "Farming", width = 72 }, { key = "hoard", label = "Hoard", width = 60 } }
+local SUB_TAB_H, SUB_TABS_H = 18, 26
 local REFRESH_EVERY = 1 -- seconds, while the tab is open (a Session's running time, the day turning)
 -- The Ledger column: 290 px wide, the page's height less PAD above and
 -- below (457 px); inside it PAD all round, so its texts are 258 px wide.
@@ -46,6 +53,11 @@ local LEDGER_COUNT_Y, LEDGER_TOTAL_Y = 40, 54
 local CHANGES = { { days = 1, label = "Today" }, { days = 7, label = "7 days" }, { days = 30, label = "30 days" } }
 local TILES_Y, TILE_H, TILE_GAP = 84, 34, 3
 local TILE_W = (LEDGER_IN - (#CHANGES - 1) * TILE_GAP) / #CHANGES -- 84
+-- What the Ledger shows (the switch at the right of its heading).
+local SERIES = { { key = "gold", label = "Gold", width = 40, empty = "No gold recorded yet." },
+  { key = "hoard", label = "Hoard", width = 46, empty = "No Hoard recorded yet." },
+  { key = "net", label = "Net worth", width = 66, empty = "Nothing recorded yet." } }
+local SERIES_H, SERIES_GAP = 18, 2
 local UP, DOWN = { 0.45, 0.85, 0.5 }, { 0.95, 0.45, 0.45 } -- a gain, a loss (the tiles' texts)
 -- The chart of the change per day: CHART_DAYS bars, today the last (right),
 -- BAR_GAP px apart, as high as the change (the largest of the days CHART_H).
@@ -77,7 +89,7 @@ local AUTO_LABEL_W = 62 -- room right of the Auto-start switch for its label
 -- The saved Sessions: the rest of the left column, below the card, a rule
 -- (LIST_TOP - 32) and the heading (LIST_TOP - 22); the header at LIST_TOP,
 -- the rows below it (ROWS_TOP).
-local LIST_TOP, HEAD_H = PAD + CARD_H + 42, 18
+local LIST_TOP, HEAD_H = PAD + SUB_TABS_H + CARD_H + 42, 18
 local ROWS_TOP = LIST_TOP + HEAD_H
 local SESSION_H, SPLIT_H, NOTE_H, ITEM_H, GAP = 24, 34, 18, 18, 2
 local VIEWS_H, HEAD_ROW_H, LINE_ROW_H = 20, 14, 18 -- the opened Session's view switch, column heads, Place / Loot from rows
@@ -94,8 +106,8 @@ local COLUMNS = {
   rate = { right = 470, width = 96 },
 }
 local MARK_X, ROW_TEXT_Y, BEST_W = 8, -6, 32
-local EVEN_FILL = { 0.078, 0.094, 0.125, 0.97 } -- even rows, a little lighter than C.bg (#141820)
-local OPEN_FILL = { 0.110, 0.137, 0.086, 0.97 } -- the opened row, tinted to the accent (#1C2316)
+local EVEN_FILL, OPEN_FILL = C.evenRow, C.openRow
+local placeText, rowText, tagBox = Style.PlaceText, Style.RowText, Style.TagBox
 local BEST_BORDER = { 0.353, 0.29, 0.071 } -- the Best tag's border, a dark gold (#5A4A12)
 -- The opened Session's rows: where they start (INDENT), where their money
 -- ends (VALUE_INSET from the right, left of the x column); an item row's
@@ -103,12 +115,6 @@ local BEST_BORDER = { 0.353, 0.29, 0.071 } -- the Best tag's border, a dark gold
 local INDENT, VALUE_INSET = 26, 30
 local REPRICE_W, REPRICE_ALL_W = 56, 76 -- the opened Session's Reprice, the heading's Reprice all
 local ITEM_NAME_X, ITEM_NAME_W, ITEM_COUNT_RIGHT, ITEM_TAG_RIGHT = 46, 230, 316, 384
--- The price source tags: text, width, text colour and border colour.
-local SOURCE_TAGS = {
-  auction = { text = "AH", width = 24, color = Style.COLOR.auction, border = { 0.173, 0.29, 0.353 } },
-  vendor = { text = "Vendor", width = 44, color = Style.COLOR.vendor, border = { 0.267, 0.275, 0.302 } },
-  none = { text = "?", width = 18, color = Style.COLOR.faint, border = Style.COLOR.line },
-}
 local WHEEL_STEP = 2 -- rows one notch of the mouse wheel scrolls
 -- The views of the opened Session (the switch below its split bar).
 local VIEWS = { { key = "items", label = "Items" }, { key = "places", label = "Places" }, { key = "loot", label = "Loot from" } }
@@ -151,6 +157,8 @@ local listW, extra = BASE_LIST_W, 0
 local listH = OmnyForever.PAGE_H - ROWS_TOP - PAD
 local maxCharacters = charactersFor(OmnyForever.PAGE_H)
 
+local subTab = "farming" -- the sub-tab shown (this load)
+local views, subTabButtons, subTabRule = {}, {}, nil -- per sub-tab its frame (over the page) and its button
 local page, card, savedText, repriceAll, savedRule, savedHead, scroll
 local listEmptyText, content, confirmPopup
 local headers = {} -- the sortable header labels (buttons) by what they sort by
@@ -159,6 +167,9 @@ local opened -- the saved Session shown with the parts of its Haul and its items
 local openedView = "items" -- which view of it shows: "items", "places" or "loot" (kept for this load)
 local offset, maxOffset = 0, 0 -- rows scrolled away at the top; how many can be, so that the last one is fully shown
 local ledgerPanel, countText, totalText, emptyText
+local series, seriesButtons = SERIES[1], {}
+local SPANS = {} -- the days of CHANGES
+for i, change in ipairs(CHANGES) do SPANS[i] = change.days end
 local changeTexts, characterRows, bars = {}, {}, {}
 
 local function money(copper)
@@ -220,8 +231,8 @@ local function cardValue(label, x)
 end
 
 local function buildSession()
-  card = CreateFrame("Frame", nil, page)
-  card:SetPoint("TOPLEFT", PAD, -PAD)
+  card = CreateFrame("Frame", nil, views.farming)
+  card:SetPoint("TOPLEFT", PAD, -PAD - SUB_TABS_H)
   card:SetSize(listW, CARD_H)
   Style.Fill(card, C.bg)
   Style.Border(card, C.line)
@@ -382,33 +393,6 @@ local function listRow(frameType, height)
   return row
 end
 
--- A text of `row` in one line, `width` wide: from x at the left, or (`justify`
--- "RIGHT") ending at x from the row's left; `y` down from its top.
-local function placeText(row, text, justify, x, y, width)
-  text:ClearAllPoints()
-  if justify == "LEFT" then text:SetPoint("TOPLEFT", x, y) else text:SetPoint("TOPRIGHT", row, "TOPLEFT", x, y) end
-  text:SetWidth(width)
-end
-
-local function rowText(row, color, justify, x, y, width)
-  local text = Style.Text(row, "GameFontHighlightSmall", color)
-  placeText(row, text, justify, x, y, width)
-  text:SetJustifyH(justify)
-  text:SetWordWrap(false)
-  return text
-end
-
--- A small box with a 1 px border and a text in it (the Best tag, an item's
--- price source); box.text, box.border(r, g, b) recolours the border.
-local function tagBox(parent, width, height)
-  local box = CreateFrame("Frame", nil, parent)
-  box:SetSize(width, height)
-  box.border = Style.Border(box, C.line)
-  box.text = Style.Text(box, "GameFontHighlightSmall", C.text)
-  box.text:SetPoint("CENTER", 0, 0)
-  return box
-end
-
 -- "Repriced 2026-12-15 23:30" when the Session's items were valued again, else nil.
 local function repricedOf(s)
   local when = ns.Game.DateText(s.repricedAt)
@@ -564,7 +548,7 @@ local function newItemRow()
   row.icon:SetPoint("LEFT", INDENT, 0)
   row.name = rowText(row, C.text, "LEFT", ITEM_NAME_X, -3, ITEM_NAME_W)
   row.count = rowText(row, C.dim, "RIGHT", ITEM_COUNT_RIGHT, -3, 34)
-  row.source = tagBox(row, 24, 14)
+  row.source = Style.SourceTag(row)
   row.value = rowText(row, C.text, "RIGHT", listW - VALUE_INSET, -3, 80)
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link) end)
@@ -589,11 +573,7 @@ local function fillItem(row, entry)
   row.name:SetText(type(item.link) == "string" and item.link or ("item " .. tostring(item.id)))
   row.count:SetText("x" .. item.count)
   -- An item the client did not know when it was looted has no value yet: "?".
-  local tag = SOURCE_TAGS[item.source] or SOURCE_TAGS.none
-  row.source:SetWidth(tag.width)
-  row.source.text:SetText(tag.text)
-  row.source.text:SetTextColor(tag.color[1], tag.color[2], tag.color[3])
-  row.source.border(tag.border[1], tag.border[2], tag.border[3])
+  row.source:SetSource(item.source)
   row.value:SetText(item.value and money(item.value) or "?")
   local color = item.value and C.text or C.faint
   row.value:SetTextColor(color[1], color[2], color[3])
@@ -899,25 +879,26 @@ local function headerLabel(head, text, column, by)
 end
 
 local function buildSaved()
-  savedRule = Style.Rect(page, C.line)
+  local farming = views.farming
+  savedRule = Style.Rect(farming, C.line)
   savedRule:SetPoint("TOPLEFT", PAD, -LIST_TOP + 32)
   savedRule:SetHeight(1)
-  local heading = Style.Text(page, "GameFontNormal", C.accent)
+  local heading = Style.Text(farming, "GameFontNormal", C.accent)
   heading:SetPoint("TOPLEFT", PAD, -LIST_TOP + 22)
   heading:SetText("Saved Sessions")
   -- At the heading's right Reprice all (shown while a Session is saved), the
   -- count and total left of it.
-  repriceAll = Style.Button(page, "Reprice all", REPRICE_ALL_W, 18, askRepriceAll)
+  repriceAll = Style.Button(farming, "Reprice all", REPRICE_ALL_W, 18, askRepriceAll)
   repriceAll:SetScript("OnEnter", function(self)
     ns.Game.ShowTextTooltip(self, "Reprice all", { "Value every saved Session's items again at today's Auctionator and vendor prices." })
   end)
   repriceAll:SetScript("OnLeave", ns.Game.HideTooltip)
   page.repriceAll = repriceAll
-  savedText = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  savedText = Style.Text(farming, "GameFontHighlightSmall", C.dim)
   savedText:SetJustifyH("RIGHT")
 
   -- The header: the columns' names, a line below them.
-  local head = CreateFrame("Frame", nil, page)
+  local head = CreateFrame("Frame", nil, farming)
   head:SetPoint("TOPLEFT", PAD, -LIST_TOP)
   head:SetHeight(HEAD_H)
   savedHead = head
@@ -934,7 +915,7 @@ local function buildSaved()
   page.headers = headers
 
   -- Clips the row that does not fit any more at the bottom.
-  scroll = CreateFrame("ScrollFrame", nil, page)
+  scroll = CreateFrame("ScrollFrame", nil, farming)
   scroll:SetPoint("TOPLEFT", PAD, -ROWS_TOP)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", onWheel)
@@ -942,7 +923,7 @@ local function buildSaved()
   scroll:SetScrollChild(content)
   page.list = scroll
 
-  listEmptyText = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  listEmptyText = Style.Text(farming, "GameFontHighlightSmall", C.dim)
   listEmptyText:SetPoint("TOPLEFT", PAD, -ROWS_TOP - 4)
   listEmptyText:SetJustifyH("LEFT")
   listEmptyText:SetText("No saved Sessions yet. Stop a Session and it is listed here.")
@@ -1074,12 +1055,14 @@ local function setCharacterRow(i, name, copper, share, isCurrent)
 end
 
 local function refreshLedger()
-  local view = ns.App.Ledger(CHART_DAYS) or { total = 0, characters = {} }
+  local view = ns.App.Ledger(series.key, CHART_DAYS, SPANS) or { total = 0, characters = {}, changes = {} }
+  for key, b in pairs(seriesButtons) do b:SetActive(key == series.key) end
+  emptyText:SetText(series.empty)
   local characters = view.characters
   countText:SetText(#characters == 0 and "TOTAL"
     or ("TOTAL \194\183 " .. #characters .. (#characters == 1 and " CHARACTER" or " CHARACTERS")))
   totalText:SetText(money(view.total))
-  for _, change in ipairs(CHANGES) do setChange(changeTexts[change.days], ns.App.Change(change.days)) end
+  for _, change in ipairs(CHANGES) do setChange(changeTexts[change.days], view.changes[change.days]) end
   refreshChart(view.days)
   emptyText:SetShown(#characters == 0)
   -- Every character while they fit, else one fewer and the rest summed in the last row.
@@ -1147,6 +1130,19 @@ local function buildLedger()
   local heading = Style.Text(ledgerPanel, "GameFontNormal", C.accent)
   heading:SetPoint("TOPLEFT", PAD, -PAD)
   heading:SetText("Ledger")
+  local right = -PAD
+  for i = #SERIES, 1, -1 do
+    local s = SERIES[i]
+    local b = Style.ViewButton(ledgerPanel, s.label, s.width, SERIES_H)
+    b:SetPoint("TOPRIGHT", right, -PAD + 3)
+    b:SetScript("OnClick", function()
+      series = s
+      Tab.Refresh()
+    end)
+    seriesButtons[s.key] = b
+    right = right - s.width - SERIES_GAP
+  end
+  ledgerPanel.series = seriesButtons
   countText = ledgerText(ledgerPanel, "GameFontHighlightSmall", C.dim, PAD, LEDGER_COUNT_Y, LEDGER_IN)
   totalText = ledgerText(ledgerPanel, Style.Font("GameFontHighlightHuge", "GameFontHighlightLarge"), C.text,
     PAD, LEDGER_TOTAL_Y, LEDGER_IN)
@@ -1174,18 +1170,60 @@ local function buildLedger()
   ledgerPanel.characters = characterRows
   emptyText = Style.Text(ledgerPanel, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", PAD, -CHARACTERS_Y - 4)
-  emptyText:SetText("No gold recorded yet.")
 end
 
 -- Tab ---------------------------------------------------------------------------
 
--- Shows the Session, the saved Sessions and the Ledger as they are now (when
--- the tab is open).
+-- Shows the chosen sub-tab and the Ledger as they are now (when the tab is
+-- open).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
-  refreshSession()
-  refreshSaved()
+  for key, view in pairs(views) do
+    view:SetShown(key == subTab)
+    subTabButtons[key]:SetActive(key == subTab)
+  end
+  if subTab == "hoard" then
+    ns.HoardView.Refresh()
+  else
+    refreshSession()
+    refreshSaved()
+  end
   refreshLedger()
+end
+
+-- Shows the sub-tab `key` ("farming" or "hoard"), now or when the tab opens.
+function Tab.Show(key)
+  subTab = key
+  ns.Game.HideTooltip()
+  ns.HoardView.Stale()
+  Tab.Refresh()
+end
+
+-- The row of sub-tabs, and per sub-tab a frame over the page for its content.
+local function buildSubTabs()
+  local x = PAD
+  for _, t in ipairs(SUB_TABS) do
+    local b = Style.ViewButton(page, t.label, t.width, SUB_TAB_H)
+    b:SetPoint("TOPLEFT", x, -PAD)
+    b:SetScript("OnClick", function() Tab.Show(t.key) end)
+    subTabButtons[t.key] = b
+    x = x + t.width + 4
+    local view = CreateFrame("Frame", nil, page)
+    view:SetAllPoints()
+    views[t.key] = view
+  end
+  subTabRule = Style.Rect(page, C.line, "BORDER")
+  subTabRule:SetPoint("TOPLEFT", PAD, -PAD - SUB_TAB_H)
+  subTabRule:SetHeight(1)
+  page.subTabs = subTabButtons
+end
+
+-- Everything in the left column, for its width and the page's height `h`.
+local function layoutLeft(h)
+  subTabRule:SetWidth(listW)
+  layoutSession()
+  layoutSaved()
+  ns.HoardView.Layout(PAD, PAD + SUB_TABS_H, listW, extra, h - PAD)
 end
 
 -- Lays the tab out for a page `w` x `h` px (the Hub calls p.OmnyResize
@@ -1200,8 +1238,7 @@ function Tab.Resize(w, h)
   listH = math.floor(h - ROWS_TOP - PAD)
   maxCharacters = charactersFor(h)
   if not page then return end
-  layoutSession()
-  layoutSaved()
+  layoutLeft(h)
   Tab.Refresh()
 end
 
@@ -1216,11 +1253,12 @@ function Tab.Build(p)
   page = p
   Style.Fill(page, C.panel)
   buildLedger()
+  buildSubTabs()
   buildSession()
   buildSaved()
+  ns.HoardView.Build(views.hoard)
   buildConfirmPopup()
-  layoutSession()
-  layoutSaved()
+  layoutLeft(OmnyForever.PAGE_H)
   p.OmnyResize = function(w, h) Tab.Resize(w, h) end
 
   page.sinceRefresh = 0
@@ -1233,6 +1271,7 @@ function Tab.Build(p)
   page:SetScript("OnShow", function() -- the Hub shows the page right after building it
     confirmPopup.session = nil
     confirmPopup:Hide()
+    ns.HoardView.Stale()
     Tab.Refresh()
   end)
   Tab.Refresh()
