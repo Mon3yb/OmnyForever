@@ -576,6 +576,11 @@ local function fillItem(row, entry)
   row.source:SetSource(item.source)
   row.value:SetText(item.value and money(item.value) or "?")
   local color = item.value and C.text or C.faint
+  -- A Used up item counts 0: its Item Value (`was`), faint, says what it was worth.
+  if ns.Session.USED[item.source] then
+    row.value:SetText(item.was and money(item.was) or "-")
+    color = C.faint
+  end
   row.value:SetTextColor(color[1], color[2], color[3])
 end
 
