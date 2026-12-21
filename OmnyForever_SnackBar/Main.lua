@@ -319,7 +319,8 @@ end
 -- "Do you want to replace ...?" during the use. That question is said yes to
 -- only within REPLACE_WINDOW seconds, and only once: the first question uses
 -- it up (or it is dropped when the window ends). The enchant names in the
--- question are the client's own language, so they are not compared.
+-- question are the client's own language, so they need not match; only one
+-- known as another weapon Snack's enchant (English clients) is not ours.
 local REPLACE_WINDOW = 2
 function App.ReplaceConfirmed(itemID, slot)
   App.replaceConfirmed = { at = Game.Now(), itemID = itemID, slot = slot }
@@ -330,7 +331,9 @@ local function onReplaceEnchant(existing, replacement)
   local c = App.replaceConfirmed
   App.replaceConfirmed = nil -- one question uses it up, whichever it is
   local now = Game.Now()
-  local ours = c ~= nil and now >= c.at and now - c.at <= REPLACE_WINDOW
+  local info = c and ns.Weapons.Info(c.itemID)
+  local another = info ~= nil and replacement ~= info.name and ns.Weapons.IsOurName(replacement)
+  local ours = c ~= nil and now >= c.at and now - c.at <= REPLACE_WINDOW and not another
   replaceLog[#replaceLog + 1] = string.format("%.1f game asked: replace '%s' with '%s' -> %s", Game.Now(),
     tostring(existing), tostring(replacement), ours and "said yes (popup)" or "left to you")
   if not ours then return end

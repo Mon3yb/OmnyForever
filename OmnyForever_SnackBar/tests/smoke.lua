@@ -1121,6 +1121,10 @@ do
   local acceptedBefore = accepted
   fireEvent("REPLACE_ENCHANT", "x", "y")
   check(accepted == acceptedBefore, "and so is any other")
+  -- A question that names another weapon Snack's enchant is not this click's.
+  snackNs.App.ReplaceConfirmed(STONE, 17)
+  fireEvent("REPLACE_ENCHANT", "Sharpened +8", "Brilliant Wizard Oil")
+  check(accepted == acceptedBefore, "a question for another known enchant right after Replace is left to the player")
   -- In combat: the button keeps what it had; it can't ask.
   inCombat = true
   fireEvent("PLAYER_REGEN_DISABLED")

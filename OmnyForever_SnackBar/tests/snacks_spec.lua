@@ -307,6 +307,30 @@ H.test("the shipped Known Buffs are clean: each a long Buff, none of Food, Drink
   end
 end)
 
+H.test("Clean drops the time of a wrong Buff with it: a potion is not missing a totem's 2 minutes for good", function()
+  local db = { buffs = {
+    [5634] = { duration = 120, spells = { [10612] = "Windfury Totem" } }, -- Free Action Potion
+    [9206] = { duration = 120, spells = { [10612] = "Windfury Totem" } }, -- Elixir of Greater Strength
+    [13724] = { duration = 900, spells = { [10612] = "Windfury Totem", [1248421] = "Well Fed" } },
+    [13510] = { duration = 7000, spells = {} }, -- nothing learned, its own time seen
+  } }
+  local store = Snacks.Open(db)
+  store:Clean(function() return false end, function() return "Some Item" end, function(id) return id == 13724 end, "Well Fed")
+  H.eq(store:Learned(5634), { spells = {} }, "no time left: not known to give a Buff")
+  store:SetDuration(5634, 30)
+  H.eq(store:Learned(5634).duration, 30, "its own short Buff is kept again")
+  H.eq(store:Learned(9206).duration, 3600, "back to the shipped time")
+  H.eq(store:Learned(13724), { duration = 900, spells = { [1248421] = "Well Fed" } }, "a good Buff keeps its time")
+  H.eq(store:Learned(13510).duration, 7000, "nothing dropped: the time stays")
+end)
+
+H.test("Clean knows Forever's Well Fed by its spell, whatever language it was learned in", function()
+  local db = { buffs = { [1082] = { duration = 900, spells = { [1248421] = "Wohlgen\195\164hrt", [10612] = "Totem" } } } }
+  local store = Snacks.Open(db)
+  H.eq(store:Clean(function() return false end, function() return "Redridge Goulash" end, function() return true end, "Well Fed"), 1)
+  H.eq(store:Learned(1082), { duration = 900, spells = { [1248421] = "Wohlgen\195\164hrt" } })
+end)
+
 H.test("Clean drops what older builds learned by mistake and keeps the real Buffs", function()
   local db = { buffs = {
     [13928] = { duration = 900, spells = { [1249523] = "Well Fed", [22734] = "Drink", [1238640] = "Ghost Wolf", [1131] = "Food" } },
