@@ -58,51 +58,7 @@ end
 
 local function setups() return ns.App.Setups() end
 
-local select -- defined below
-
--- The question before a Setup is deleted (as BetaCarrot asks before a
--- Situation goes): a dark layer over the page with Delete and Cancel.
-local confirm
-function Tab.AskDelete(i)
-  local s = i and ns.App.Setups and ns.App.Setups()[i]
-  if not s then return end
-  if not confirm then
-    confirm = CreateFrame("Button", "SnackBarDeleteConfirm", page)
-    confirm:SetAllPoints()
-    confirm:SetFrameStrata("DIALOG")
-    confirm:EnableMouse(true)
-    Style.Fill(confirm, { 0, 0, 0, 0.55 })
-    local box = CreateFrame("Frame", nil, confirm)
-    box:SetSize(380, 118)
-    box:SetPoint("CENTER")
-    box:EnableMouse(true)
-    Style.Fill(box, C.panel)
-    Style.Border(box, C.popupLine, "OVERLAY")
-    confirm.question = Style.Text(box, "GameFontHighlight")
-    confirm.question:SetPoint("TOPLEFT", 18, -18)
-    confirm.question:SetPoint("TOPRIGHT", -18, -18)
-    confirm.question:SetJustifyH("LEFT")
-    confirm.question:SetWordWrap(false)
-    local detail = Style.Text(box, "GameFontDisableSmall", C.dim)
-    detail:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
-    detail:SetWidth(344)
-    detail:SetJustifyH("LEFT")
-    detail:SetText("Its Snacks and Conditions are gone with it.")
-    local cancel = Style.Button(box, "Cancel", 72, 22, function() confirm:Hide() end)
-    cancel:SetPoint("BOTTOMRIGHT", -18, 14)
-    confirm.delete = Style.Button(box, "Delete", 72, 22, function()
-      confirm:Hide()
-      if ns.App.DeleteSetup(confirm.index) then select(nil) end
-    end)
-    confirm.delete:SetPoint("RIGHT", cancel, "LEFT", -6, 0)
-    confirm.delete.label:SetTextColor(C.empty[1], C.empty[2], C.empty[3])
-  end
-  confirm.index = i
-  confirm.question:SetText("Delete the Setup \"" .. s.name .. "\"?")
-  confirm:Show()
-end
-
-function select(i)
+local function select(i)
   selected = i
   Tab.Refresh()
 end
@@ -1168,14 +1124,65 @@ end
 
 -- Refresh / Build ------------------------------------------------------------------------
 
+-- The question before a Setup is deleted (as BetaCarrot asks before a
+-- Situation goes): a dark layer over the page with Delete and Cancel. It keeps
+-- the Setup's name (unique per character), not its index: /snack preset may put
+-- another Setup on top while it is open.
+local confirm
+function Tab.AskDelete(i)
+  renameBox:ClearFocus() -- a rename still open is taken first
+  picker.CloseZonePicker()
+  local s = i and setups()[i]
+  if not s then return end
+  if not confirm then
+    confirm = CreateFrame("Button", "SnackBarDeleteConfirm", page)
+    confirm:SetAllPoints()
+    confirm:SetFrameStrata("DIALOG")
+    confirm:EnableMouse(true)
+    confirm:EnableMouseWheel(true)
+    confirm:SetScript("OnMouseWheel", function() end) -- the lists below it stay put
+    Style.Fill(confirm, { 0, 0, 0, 0.55 })
+    local box = CreateFrame("Frame", nil, confirm)
+    box:SetSize(380, 118)
+    box:SetPoint("CENTER")
+    box:EnableMouse(true)
+    Style.Fill(box, C.panel)
+    Style.Border(box, C.popupLine, "OVERLAY")
+    confirm.question = Style.Text(box, "GameFontHighlight")
+    confirm.question:SetPoint("TOPLEFT", 18, -18)
+    confirm.question:SetPoint("TOPRIGHT", -18, -18)
+    confirm.question:SetJustifyH("LEFT")
+    confirm.question:SetWordWrap(false)
+    local detail = Style.Text(box, "GameFontDisableSmall", C.dim)
+    detail:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
+    detail:SetWidth(344)
+    detail:SetJustifyH("LEFT")
+    detail:SetText("Its Snacks and Conditions are gone with it.")
+    local cancel = Style.Button(box, "Cancel", 72, 22, function() confirm:Hide() end)
+    cancel:SetPoint("BOTTOMRIGHT", -18, 14)
+    confirm.delete = Style.Button(box, "Delete", 72, 22, function()
+      confirm:Hide()
+      for k, setup in ipairs(setups()) do
+        if setup.name == confirm.setup then
+          if ns.App.DeleteSetup(k) then select(nil) end
+          return
+        end
+      end
+    end)
+    confirm.delete:SetPoint("RIGHT", cancel, "LEFT", -6, 0)
+    confirm.delete.label:SetTextColor(C.empty[1], C.empty[2], C.empty[3])
+  end
+  confirm.setup = s.name
+  confirm.question:SetText("Delete the Setup \"" .. s.name .. "\"?")
+  confirm:Show()
+end
+
 -- Shows sub-tab `key` ("setups" or "bar"), also before the tab was built.
 function Tab.Show(key)
   view = key == "bar" and "bar" or "setups"
   Tab.Refresh()
 end
 
--- Shows the sub-tab chosen as things are now, while the tab is shown (the
--- page's OnShow catches up on changes made meanwhile).
 -- "On the Bar: <Setup> (pinned | automatic)": the Hub's status (not repeated on the page).
 function Tab.BarState()
   local s = setups()[ns.App.active]
@@ -1183,6 +1190,8 @@ function Tab.BarState()
     .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
 end
 
+-- Shows the sub-tab chosen as things are now, while the tab is shown (the
+-- page's OnShow catches up on changes made meanwhile).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   for key, frame in pairs(views) do frame:SetShown(key == view) end
@@ -1238,7 +1247,10 @@ function Tab.Build(p)
   page:SetScript("OnReceiveDrag", drop)
   page:SetScript("OnMouseUp", drop)
   page:SetScript("OnShow", Tab.Refresh)
-  page:SetScript("OnHide", picker.CloseZonePicker)
+  page:SetScript("OnHide", function()
+    picker.CloseZonePicker()
+    if confirm then confirm:Hide() end -- not left open for the next visit
+  end)
   -- The times in the list run while it is shown.
   local waited = 0
   page:SetScript("OnUpdate", function(_, elapsed)

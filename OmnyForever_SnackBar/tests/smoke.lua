@@ -838,6 +838,23 @@ click(buttons("Delete")[1])
 click(buttons("Delete")[#buttons("Delete")])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and not visibleStart("Delete the Setup"),
   "Delete in the question removes the Setup")
+-- While the question is open, chat still works: /snack preset puts a Setup on top.
+click(buttons("New")[1])
+local asked = setupOf(1).name
+click(buttons("Delete")[1])
+SlashCmdList.SNACKBAR("preset warrior fury")
+click(buttons("Delete")[#buttons("Delete")])
+check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and setupOf(1).name == "Fury Raid" and setupOf(2).name == "Raid night"
+  and asked ~= "Fury Raid", "Delete removes the Setup it asked about, also when another one was added on top meanwhile")
+click(setupRow("Fury Raid"))
+click(buttons("Delete")[1])
+OmnyForeverHub:Hide()
+tabPage().scripts.OnHide(tabPage()) -- the client hides the page with the Hub
+SlashCmdList.SNACKBAR("")
+check(setupRow("Fury Raid") and not visibleStart("Delete the Setup"), "closing the Hub drops the question")
+click(setupRow("Fury Raid"))
+click(buttons("Delete")[1])
+click(buttons("Delete")[#buttons("Delete")])
 click(setupRow("Default"))
 click(buttons("Conditions")[1])
 check(#buttons("Delete") == 0 and #buttons("Is") == 0 and visibleStart("The Default Setup has no Conditions"),
