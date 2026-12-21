@@ -275,7 +275,7 @@ check(shows(nil, "CLASS DUEL") and shows(nil, "Join a party or raid to see playe
   "/oa opens the Arcade tab: play column (no group), Stats empty")
 -- The page size: the tab fills its 838x489 page in the 1016x560 Hub. Two
 -- columns of 387 (16 px from the edges, 32 between): left Class Duel and the
--- Group (14 rows of 22, the mouse wheel over all of them), right the Stats
+-- Group (16 rows of 22, the mouse wheel over all of them), right the Stats
 -- (15 rows of 18) and the settings, the last one 30 px above the page bottom.
 local centred, groupRows, statsRows, wheels = nil, 0, 0, {}
 local fontAt = {}
