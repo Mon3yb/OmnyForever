@@ -345,9 +345,10 @@ local function create()
   title:SetPoint("TOPLEFT", PAD, -6)
   title:SetText("UwUnravelator")
 
-  local close = Style.Text(frame, "GameFontHighlightSmall", C.faint)
-  close:SetPoint("TOPRIGHT", -PAD, -7)
-  close:SetText("/uwu to hide")
+  -- The x hides the panel for this visit; it opens again with the auction house.
+  local close = Style.CloseButton(frame, function() frame:Hide() end)
+  close:SetSize(TITLE_H - 1, TITLE_H - 1)
+  close:SetPoint("TOPRIGHT", -1, -1)
 
   header = CreateFrame("Frame", nil, frame)
   header:SetSize(INNER, HEADER_H - 8)
@@ -407,9 +408,9 @@ function Panel.Refresh()
   if frame and frame:IsVisible() then render() end
 end
 
--- Shows or hides the panel (it stays hidden across auction house visits until
--- toggled again). Returns whether it is shown now, nil if the auction house
--- UI has not loaded yet.
+-- Shows or hides the panel (/uwu; hidden, it opens again with the next
+-- visit to the auction house). Returns whether it is shown now, nil if the
+-- auction house UI has not loaded yet.
 function Panel.Toggle()
   if not frame then return nil end
   frame:SetShown(not frame:IsShown())
@@ -438,5 +439,6 @@ watcher:SetScript("OnEvent", function(_, event, addonName)
   end
   if event == "ADDON_LOADED" and addonName ~= "Blizzard_AuctionHouseUI" then return end
   attach()
+  if event == "AUCTION_HOUSE_SHOW" and frame then frame:Show() end -- hidden only for the last visit
 end)
 attach() -- in case the auction house UI loaded before UwUnravelator

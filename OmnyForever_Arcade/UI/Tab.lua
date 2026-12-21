@@ -1,5 +1,5 @@
 -- Arcade: its Module Tab in the Omny Forever Hub, filling the page in two
--- columns of equal width. Left: Practice vs Bot, a Challenge by name, the group members with Omny Arcade (asked when
+-- columns of equal width (Practice vs Bot is the Hub's header button). Left: a Challenge by name, the group members with Omny Arcade (asked when
 -- the tab shows) and the Challenge waiting for an answer. Right: the Stats
 -- (totals and Classes | Opponents | Recent) and the settings.
 local _, ns = ...
@@ -15,9 +15,9 @@ local PAGE_W, PAGE_H = OmnyForever.PAGE_W, OmnyForever.PAGE_H -- the Hub's page 
 local PAD, GAP = 16, 32 -- the page's edges, between the columns
 local LEFT_W = math.floor((PAGE_W - 2 * PAD - GAP) / 2) -- 387
 local RIGHT_X, RIGHT_W = PAD + LEFT_W + GAP, LEFT_W
-local GROUP_TOP = 126 -- the first Group row
+local GROUP_TOP = 92 -- the first Group row
 local ROW_H = 22
-local ROWS = math.floor((PAGE_H - GROUP_TOP - 36) / ROW_H) -- 14, room for the Challenge waiting below
+local ROWS = math.floor((PAGE_H - GROUP_TOP - 36) / ROW_H) -- 16, room for the Challenge waiting below
 local STATUS_X = math.floor(LEFT_W * 0.4) -- a Group row's status
 local LIST_TOP, LIST_ROW_H = 94, 18 -- the Stats list
 local SETTINGS_H = 108 -- below the Stats list: a gap, the header, three switches, the bottom margin
@@ -72,13 +72,11 @@ local function addGroupRow(i)
 end
 
 local function buildLeft()
-  header("CLASS DUEL", PAD, -12)
-  local practice = Style.Button(page, "Practice vs Bot", 150, 24, function() ns.App.Practice() end)
-  practice:SetPoint("TOPLEFT", PAD, -30)
+  header("CLASS DUEL", PAD, -12) -- Practice vs Bot is the Hub's header button (Main.lua)
 
   local box = CreateFrame("EditBox", nil, page)
   box:SetSize(200, 22)
-  box:SetPoint("TOPLEFT", PAD, -64)
+  box:SetPoint("TOPLEFT", PAD, -30)
   box:SetAutoFocus(false)
   box:SetFontObject(GameFontHighlightSmall)
   box:SetTextInsets(6, 6, 0, 0)
@@ -95,7 +93,7 @@ local function buildLeft()
   local challenge = Style.Button(page, "Challenge", 76, 22, challengeTyped)
   challenge:SetPoint("LEFT", box, "RIGHT", 6, 0)
   local hint = Style.Text(page, "GameFontDisableSmall", C.faint)
-  hint:SetPoint("TOPLEFT", PAD, -90)
+  hint:SetPoint("TOPLEFT", PAD, -56)
   hint:SetText("or /oa duel <name>, or /oa duel with a player targeted")
 
   header("GROUP", PAD, -GROUP_TOP + 16)

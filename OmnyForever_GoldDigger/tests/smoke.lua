@@ -385,6 +385,11 @@ tick(1)
 check(s.money == 10253 and has(windowTexts(), "30:00"), "while paused neither money nor time counts")
 GoldDiggerSessionWindow.pause:Click()
 check(s.state == "running" and has(windowTexts(), "Pause"), "the Resume button resumes it")
+local function hubStatus() return (OmnyForever.Modules()[1].status()) end
+check(hubStatus() == "Session running", "the Hub's status: Session running")
+gd("pause")
+check(hubStatus() == "Session paused", "the Hub's status: Session paused")
+gd("resume")
 check(has(gd("pause"), "Session paused") and s.state == "paused" and has(gd("resume"), "Session resumed")
   and s.state == "running", "/gd pause and /gd resume do the same")
 
@@ -1159,9 +1164,11 @@ local awayState = w.normal:IsShown() and w.strip or w.compact.state
 local awayText = w.normal:IsShown() and w.strip.word.text or w.compact.state.text
 check(awayState:IsShown() and awayText:find("^AWAY") ~= nil,
   "while the character is Away the window says AWAY (the strip, or the compact bar's state)")
+check(hubStatus() == "Session away", "... and so does the Hub's status")
 wallClock = wallClock + 100
 afk = false
 fireEvent("PLAYER_FLAGS_CHANGED", "player")
+check(hubStatus() == "Session running", "back from Away the Hub's status says running again")
 check(not awayState:IsShown(), "back from Away it goes")
 wallClock = wallClock + 10
 check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 3") and has(chat, "last loot window = 1 slots, 1 Sources"),

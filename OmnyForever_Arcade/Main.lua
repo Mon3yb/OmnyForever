@@ -14,6 +14,7 @@ App.Print = OmnyForever.Printer("Arcade", "b98cf5")
 OmnyForever.RegisterModule({
   key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
   status = "Class Duel   /oa",
+  action = { label = "Practice vs Bot", onClick = function() App.Practice() end },
 })
 
 App.lobby = ns.Lobby.New()
