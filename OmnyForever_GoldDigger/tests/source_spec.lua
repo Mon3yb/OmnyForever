@@ -188,7 +188,7 @@ H.test("what a loot message would be credited to can be looked at without taking
   H.eq(Source.PeekMoney(pending, 1001), nil)
 end)
 
--- Consumed (0.15.1): which item a window from an item (disenchanting,
+-- Used up (0.15.2): which item a window from an item (disenchanting,
 -- a clam, a lockbox) used up.
 H.test("the consumed item is the one the window's item GUID names", function()
   H.eq(Source.ConsumedItem(9999, { id = 5523, at = 1000 }, 1002), 9999)

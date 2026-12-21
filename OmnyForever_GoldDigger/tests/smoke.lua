@@ -1153,7 +1153,7 @@ lootWindowCleared({ { id = 8170, guid = SATYR2, q = 1 } }, { 1 }) -- opened agai
 lootItem(8170, 1, "Unbekannt")
 check(#s.sources == 3 and mob.looted == 2 and mob.items[14047] == 3 and mob.items[8170] == 1 and gather.items[8170] == 1,
   "a corpse opened again with loot left in it is the same mob, counted once, not gathered")
--- Disenchanting one of the looted items (0.15.1): its window comes from the
+-- Disenchanting one of the looted items (0.15.2): its window comes from the
 -- item's GUID; the mats are counted and the item leaves the Haul.
 local DE = "Item-3110-0-40000000DE01"
 _G.C_Item = { GetItemIDByGUID = function(guid) return guid == DE and 14047 or nil end }

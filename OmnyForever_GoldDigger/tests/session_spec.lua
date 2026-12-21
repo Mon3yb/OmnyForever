@@ -464,7 +464,7 @@ H.test("a pause notes when it began, so the window can say how long the clock ha
   H.eq({ s.pausedAt, Session.StoodSince(s) }, { nil, nil })
 end)
 
--- Used up (0.15.1): an item disenchanted or opened from the bags stays in
+-- Used up (0.15.2): an item disenchanted or opened from the bags stays in
 -- the Session's items, marked as such and worth 0 in the Haul (`was`: its
 -- Item Value), since what came out of it is looted (counted) in its stead.
 local GREEN, DUST = 9999, 10940
