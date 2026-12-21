@@ -140,6 +140,8 @@ local function loadAddOn(dir, addonName)
   return ns
 end
 loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_BetaCarrot")
 
 local function fire(event, ...)

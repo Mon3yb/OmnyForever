@@ -832,8 +832,7 @@ local function lastPricesLine()
     tostring(lastItem.source))
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   print("  character = " .. tostring(character) .. ", zone = " .. tostring(ns.Game.Zone()) .. ", now = " .. ns.Game.Now())
   for _, event in ipairs(ns.Game.EVENTS) do
     local s = seen[event]
@@ -911,6 +910,8 @@ local function debugDump()
       recorded and (recorded .. " copper") or "nothing", ns.Format.Money(ledger:Total()), #ledger:Characters()))
   end
 end
+
+local function debugDump(...) OmnyForever.Debug("GoldDigger", "OmnyForever_GoldDigger", App.Print, debugLines, ...) end
 
 -- Slash command -----------------------------------------------------------------
 

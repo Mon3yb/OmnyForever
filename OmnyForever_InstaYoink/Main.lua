@@ -679,8 +679,7 @@ local function slotText(s, plan, ctx)
     ns.Text.Reason(reason))
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   local settings = App.settings
   local key = Game.ModifierKey()
   print("  auto-loot (autoLootDefault) = " .. Game.Text(Game.AutoLootDefault()) .. ", modifier = " .. Game.Text(key)
@@ -733,6 +732,8 @@ local function debugDump()
     for _, s in ipairs(last.slots or {}) do print(slotText(s, last.plan, last.ctx)) end
   end
 end
+
+local function debugDump(...) OmnyForever.Debug("InstaYoink", "OmnyForever_InstaYoink", App.Print, debugLines, ...) end
 
 -- Slash command -------------------------------------------------------------------------
 
