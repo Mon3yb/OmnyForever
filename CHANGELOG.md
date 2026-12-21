@@ -1,5 +1,9 @@
 # Omny Forever
 
+## v0.9.0-beta14
+
+- **GoldDigger 0.15.0**: new sub-tab **Hoard** (`/gd hoard`), next to Farming. It shows what your characters hold in their bags, in the bank and in the mail, each apart, at today's prices: the auction house price or the vendor price, whichever is higher (soulbound items at the vendor price). Click a cell (a character's bags, bank, mail or total) to see the items behind it, the most valuable first. Net worth adds the Ledger's gold. The Ledger can now show Gold, Hoard or Net worth: the Hoard's worth is kept per day from now on, with its change today, over 7 and 30 days and in the chart. Needs the AddOn Syndicator, which records bags, banks and mail; bank and mail are as of your last visit.
+
 ## v0.9.0-beta13
 
 - **SnackBar 0.1.11**: new setting **Hide used** (Bar appearance, Behaviour; off by default). A Snack whose Buff is running (or whose enchant is on the weapon) is left off the Bar, and comes back once its Buff is running out (setting Running out, 2 min by default; set to never, once the Buff has ended). While you eat, the food stays on the Bar for its countdown. In combat the Bar can't change: a Snack used or running out then appears or goes once combat ends.
