@@ -40,33 +40,6 @@ end
 
 -- Head -------------------------------------------------------------------------------
 
-local function buildIcons()
-  local COLUMNS, SIZE = 9, 32
-  icons = CreateFrame("Frame", nil, page)
-  icons:SetFrameStrata("DIALOG")
-  icons:EnableMouse(true)
-  icons:SetSize(COLUMNS * SIZE + 12, math.ceil(#Book.ICONS / COLUMNS) * SIZE + 12)
-  Style.Fill(icons, C.panel)
-  Style.Border(icons, C.popupLine, "OVERLAY")
-  icons.buttons = {}
-  for i, name in ipairs(Book.ICONS) do
-    local b = CreateFrame("Button", nil, icons)
-    b:SetSize(SIZE - 2, SIZE - 2)
-    b:SetPoint("TOPLEFT", 7 + (i - 1) % COLUMNS * SIZE, -7 - math.floor((i - 1) / COLUMNS) * SIZE)
-    local icon = Style.Icon(b, SIZE - 2)
-    icon:SetPoint("CENTER")
-    icon.icon:SetTexture(ns.IconPath(name))
-    Style.Highlight(b, 0.35)
-    b:SetScript("OnClick", function()
-      icons:Hide()
-      set("icon", name)
-    end)
-    icons.buttons[name] = b
-  end
-  icons:SetPoint("TOPLEFT", head.icon, "BOTTOMLEFT", 0, -4)
-  icons:Hide()
-end
-
 -- Delete asks once: the button turns into "Sure?" for a moment.
 local function askDelete(b)
   if b.sure then
@@ -94,9 +67,9 @@ local function buildHead()
   Style.Highlight(b, 0.3)
   b:SetScript("OnClick", function()
     if picker then picker.CloseZonePicker() end
-    icons:SetShown(not icons:IsShown())
+    if icons:IsShown() then icons:Hide() else icons:Open(reminder().icon) end
   end)
-  Widgets.Tooltip(b, "Icon", "Click to choose another one.")
+  Widgets.Tooltip(b, "Icon", "Click to search for another one.")
   head.icon = b
 
   head.name = Widgets.EditBox(area, 230, 26, "GameFontNormalLarge", Book.NAME_MAX, "Name", function(text)
@@ -243,7 +216,7 @@ local function buildDone()
   done.why:SetJustifyH("LEFT")
   done.mark = Style.Button(card, "Mark done", 70, 20, function(self)
     local r = reminder()
-    if self.undo then ns.App.Undo(r) else ns.App.Answer(r.id, "Done") end
+    if self.undo then ns.App.Undo(r) else ns.App.MarkDone(r) end
   end)
   done.mark:SetPoint("TOPRIGHT", -12, -82)
 end
@@ -457,7 +430,7 @@ function Editor.Build(parent, tabPage)
   area, page = parent, tabPage
   menu = Style.Menu(page)
   buildHead()
-  buildIcons()
+  icons = ns.NewIconPicker(page, head.icon, function(name) set("icon", name) end)
   buildWhen()
   buildDone()
   buildConditions()

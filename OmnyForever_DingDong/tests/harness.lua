@@ -7,7 +7,7 @@ function H.loadCore()
     SamePlace = function(a, b) return a.mapID == b.mapID end,
     PlaceLabel = function(p) return p.names[1] end,
   }
-  for _, f in ipairs({ "Core/Due.lua", "Core/Book.lua", "Core/Text.lua" }) do
+  for _, f in ipairs({ "Core/Due.lua", "Core/Book.lua", "Core/IconData.lua", "Core/Icons.lua", "Core/Text.lua" }) do
     local chunk = assert(loadfile(f))
     chunk("OmnyForever_DingDong", ns)
   end

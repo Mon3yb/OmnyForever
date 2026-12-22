@@ -1,6 +1,6 @@
 # DingDong – Reminders the player puts together
 
-Status: ready-for-human (0.1.0 built 2026-12-22, untested in game)
+Status: ready-for-human (0.1.0 built 2026-12-22; in game the first Reminder, the scan and the reset time work; 0.1.1 same day)
 
 Terms: DingDong GLOSSARY (Reminder, Rhythm, Condition, Due, Done, Later, Put away, Announcement, Note, Toast, Banner, List) and the Omny Forever GLOSSARY (Module, Core, Hub, Module Tab).
 
@@ -37,6 +37,8 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 - Progress per owner (account or character), keyed by the Reminder's ID. A changed Rhythm starts anew: a weekday already over is not missed.
 - Put away ends with the Visit; a login is a new Visit, a `/reload` is not.
 - A Condition set to Ignore keeps its values until the next reload, so a misclick loses nothing. A Condition without a value never holds: its name turns red and the card says so.
+- Icon picker (0.1.1): a search box over a grid of the 4143 icons the client's items and spells use, 36 suggested ones first. `Core/IconData.lua` (file name, some item and spell names, further words) is written by `docs/icon-data.py` from the client's tables (wago.tools, build 1.60.1.71542) and read when the picker first opens. All words of the search must match; the icon's own name and hand-written tags ("auction", "mailbox") rank before the names of what uses it. English only.
+- Preview (0.1.1): on a Reminder that shows anyway it only plays the sound, and answers count. Else the Note says "Preview", and what ticks the Reminder off also ends the Preview. In 0.1.0 a Preview of a Due Reminder kept its Note on screen after the scan had ticked it off (found in game).
 - Deleting asks once (the button says "Sure?").
 - `DingDongDB` (per account): `reminders`, `progress`, `characters`, `settings` and the frames' places. The prototype's `DingDongPrototypeDB` is not read.
 - Accent `#4FA3FF`, sidebar group Character. `/ding` (`/dingdong`), `/ding settings|list|place|debug`.
@@ -45,7 +47,7 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 
 `luajit tests/run.lua` (Due, Book, Text) and `luajit tests/smoke.lua` (days with the example Reminder, every style and answer, the editor, the settings, without Auctionator) against a stubbed client.
 
-Open, only the game can tell: the scan events of the installed Auctionator, the hour of the daily reset, the icons, fonts and text widths, the sounds.
+Seen in game 2026-12-22: Auctionator's scan event (`full_incremental_scan_complete`), the daily reset at 05:00 local time. Open: text widths in the editor, the sounds, whether every icon of the picker has its picture.
 
 ## Out of Scope
 

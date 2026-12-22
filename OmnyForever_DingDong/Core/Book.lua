@@ -29,7 +29,7 @@ Book.SETTINGS = { dayStart = "reset", later = 15, holdCombat = true, list = true
 local SETTING_CHOICES = { dayStart = { "reset", "midnight" }, later = { 5, 15, 60 }, layer = { "MEDIUM", "HIGH", "DIALOG" } }
 
 Book.DEFAULT_ICON = "INV_Misc_Bell_01"
--- The icon picker's icons (Interface\Icons), all in the client since Classic.
+-- What the icon picker suggests first (Interface\Icons); Core/Icons.lua has the rest.
 Book.ICONS = {
   "INV_Misc_Bell_01", "INV_Misc_Coin_02", "INV_Letter_15", "INV_Misc_Note_01", "INV_Misc_Book_09", "INV_Scroll_03",
   "INV_Misc_PocketWatch_01", "INV_Misc_Key_04", "INV_Misc_Bag_08", "INV_Misc_Gem_01", "INV_Misc_Rune_01", "INV_Misc_Food_15",

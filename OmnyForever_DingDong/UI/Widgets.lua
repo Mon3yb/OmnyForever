@@ -81,7 +81,7 @@ end
 
 -- A line of text to type in. Enter, or leaving it, hands the text to
 -- onCommit(text); Escape puts the old text back. box:SetValue(text) shows a
--- value, but never over what is being typed.
+-- value, but never over what is being typed. box.onChange() runs on every letter.
 function Widgets.EditBox(parent, w, h, font, max, placeholder, onCommit)
   local b = CreateFrame("EditBox", nil, parent)
   b:SetSize(w, h)
@@ -103,7 +103,10 @@ function Widgets.EditBox(parent, w, h, font, max, placeholder, onCommit)
     if self.SetCursorPosition then self:SetCursorPosition(0) end
     hint:SetShown(text == "")
   end
-  b:SetScript("OnTextChanged", function(self) hint:SetShown((self:GetText() or "") == "") end)
+  b:SetScript("OnTextChanged", function(self)
+    hint:SetShown((self:GetText() or "") == "")
+    if self.onChange then self.onChange() end
+  end)
   b:SetScript("OnEditFocusGained", function(self)
     self.focused, cancel = true, false
     border(C.accent[1], C.accent[2], C.accent[3])

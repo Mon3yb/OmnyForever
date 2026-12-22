@@ -5,7 +5,7 @@
 --   Banner  big text near the top, click-through, 6 s; one at a time
 --   List    "To do here": what was put away or ran out and is still Due here;
 --           click = done, right-click = later
--- Announce.Show(notes, toasts, banner, list) draws lists of Reminders. Answers
+-- Announce.Show(notes, toasts, banner, list, ...) draws lists of Reminders. Answers
 -- go to ns.App.Answer(id, "Done" | "Later" | "Away"); a Toast or Banner that
 -- runs out answers "Away". Every frame is moved with the Hub's Move… and Edit
 -- layout; its place is in DingDongDB.
@@ -197,8 +197,9 @@ end
 
 local function color(r) return r.sound == "alarm" and C.alarm or C.accent end
 
--- settings: DingDongDB.settings (`layer` the frames' strata, `later` minutes).
-function Announce.Show(notes, toasts, big, list, settings)
+-- settings: DingDongDB.settings (`layer` the frames' strata, `later` minutes);
+-- previews: { [id] = true } for those only shown by Preview.
+function Announce.Show(notes, toasts, big, list, settings, previews)
   if not banner then build() end
   if holders.layer ~= settings.layer then
     holders.layer = settings.layer
@@ -209,7 +210,7 @@ function Announce.Show(notes, toasts, big, list, settings)
     f.fill:SetVertexColor(bg[1], bg[2], bg[3], bg[4])
     f.border(line[1], line[2], line[3])
     f.text:SetText(r.text)
-    f.ticks:SetText(ns.Text.Ticks(r) or "")
+    f.ticks:SetText(previews[r.id] and "Preview: answers change nothing." or ns.Text.Ticks(r) or "")
     f.later.label:SetText("Later (" .. settings.later .. " min)")
   end)
   fill("toasts", newToast, toasts, TOASTS, function(f, r, fresh)

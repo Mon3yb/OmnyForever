@@ -2,7 +2,7 @@
 ## Title: Omny Forever |cff4fa3ff[DingDong]|r
 ## Notes: Reminders you put together yourself: how often, under which Conditions, what ticks them off and how they show.
 ## Author: Omny
-## Version: 0.1.0
+## Version: 0.1.1
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -12,11 +12,14 @@
 
 Core\Due.lua
 Core\Book.lua
+Core\IconData.lua
+Core\Icons.lua
 Core\Text.lua
 Adapter\Game.lua
 UI\Style.lua
 UI\Announce.lua
 UI\Widgets.lua
+UI\IconPicker.lua
 UI\Editor.lua
 UI\Tab.lua
 Main.lua

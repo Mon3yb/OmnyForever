@@ -62,7 +62,9 @@ local function update()
     Due.Settle(r, s, world, now, opt)
     local state = Due.Read(r, s, world, now, opt)
     if state == "announce" or state == "list" or state == "later" or state == "combat" then count = count + 1 end
-    if previews[r.id] then state = "announce" end
+    -- A Reminder that shows anyway needs no Preview: its answers count.
+    if state == "announce" then previews[r.id] = nil
+    elseif previews[r.id] then state = "announce" end
     local show = state == "announce" and r.show or nil
     if show == "banner" and banner then show = nil end -- waits for the one before it
     if show == "note" then notes[#notes + 1] = r
@@ -72,7 +74,7 @@ local function update()
     if show and announced[r.id] == nil then Game.Sound(r.sound) end
     announced[r.id] = show
   end
-  Announce.Show(notes, toasts, banner, list, db.settings)
+  Announce.Show(notes, toasts, banner, list, db.settings, previews)
   ns.Tab.RefreshState()
   if count ~= dueHere then
     dueHere = count
@@ -97,6 +99,12 @@ function App.Answer(id, what)
   App.Edited()
 end
 
+-- "Mark done" in the editor counts, whatever a Preview shows.
+function App.MarkDone(r)
+  previews[r.id] = nil
+  App.Answer(r.id, "Done")
+end
+
 function App.Undo(r)
   Due.Undo(App.Progress(r))
   App.Edited()
@@ -116,6 +124,7 @@ local function happened(kind)
   for _, r in ipairs(db.reminders) do
     -- A scan needs an open auction house, so it covers "opened" as well.
     local fits = r.done == kind or kind == "ahscan" and r.done == "ahopen"
+    if fits then previews[r.id] = nil end -- a Preview of it has shown enough
     if r.on and fits and Due.IsDue(r, App.Progress(r), now, opt) then
       -- "Every visit" only counts during the visit.
       if r.every ~= "visit" or world and not Due.Failing(r, world, now, opt) then
