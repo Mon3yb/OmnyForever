@@ -374,10 +374,10 @@ function App.Cell(itemID)
   return (cellOf(itemID, App.Settings(), Game.Now()))
 end
 
--- "12 in bags, 1 h 59 min left".
-function App.Line(itemID)
+-- "12 in bags, 1 h 59 min left"; owned: View.Line.
+function App.Line(itemID, owned)
   local cell, timer = cellOf(itemID, App.Settings(), Game.Now())
-  return View.Line(cell, timer)
+  return View.Line(cell, timer, owned)
 end
 
 -- The Learned Buff's name(s) of a Snack, or nil.
@@ -534,6 +534,67 @@ function App.Drop()
   if not id then return end
   Game.ClearCursor()
   App.Add(id)
+end
+
+-- The Shopping List (Core/Shopping.lua) -----------------------------------------------------
+
+-- How many of the Snack the character wants to carry (0 = none set).
+function App.Want(itemID) return App.store and App.store:Want(Game.Character(), itemID) or 0 end
+
+function App.SetWant(itemID, amount)
+  return App.store ~= nil and App.store:SetWant(Game.Character(), itemID, amount)
+end
+
+-- What is missing of the Snacks of every Setup.
+function App.ShoppingPlan()
+  return ns.Shopping.Plan(App.AllSnacks(), App.Want, Game.Owned, App.Item)
+end
+
+-- The line of a Snack in the tab: "Buy 17" (or "Not sold", for one never at
+-- the auction house; nil when nothing is missing), and the rest: what the
+-- character owns, or its count and Buff. With a Want the bank shows too.
+function App.TabLine(itemID)
+  local want = App.Want(itemID)
+  if want == 0 then return nil, App.Line(itemID) end
+  local owned, inBags = Game.Owned(itemID), Game.Count(itemID)
+  local text = ns.Shopping.Owned(inBags, owned - inBags)
+  local missing = ns.Shopping.Missing(want, owned)
+  if missing > 0 then
+    return ns.Shopping.NotSold(App.Item(itemID).bindType) and "Not sold" or ("Buy " .. missing), text
+  end
+  return nil, App.Line(itemID, owned > inBags and text or nil)
+end
+
+-- Puts what is missing on the Auctionator list, and says so in chat.
+function App.WriteShoppingList()
+  if not ns.Auction.Available() then
+    App.Print("The shopping list needs the addon Auctionator.")
+    return
+  end
+  local plan = App.ShoppingPlan()
+  local list = ns.Shopping.LIST
+  if plan.wanted == 0 then
+    App.Print("First set how many you want of a Snack: the Want box next to it in the tab (/snack).")
+    return
+  end
+  if #plan.buy > 0 then
+    local ok, err = ns.Auction.Write(list, plan.buy)
+    if not ok then
+      App.Print("Auctionator did not take the shopping list: " .. err)
+      return
+    end
+    App.Print("On the Auctionator shopping list '" .. list .. "': " .. ns.Shopping.Text(plan.buy) .. ".")
+  elseif plan.unnamed == 0 then
+    ns.Auction.Clear(list) -- no old amounts left to buy by mistake
+    if #plan.notSold == 0 then App.Print("Nothing to buy: you have all the Snacks you want.") end
+  end
+  if #plan.notSold > 0 then
+    App.Print("Not sold at the auction house: " .. table.concat(plan.notSold, ", ") .. ".")
+  end
+  if plan.unnamed > 0 then
+    App.Print(plan.unnamed .. (plan.unnamed == 1 and " item is" or " items are")
+      .. " still loading and not on the list. Try again in a moment.")
+  end
 end
 
 -- Events ------------------------------------------------------------------------------------
@@ -742,7 +803,7 @@ local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBa
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop - what you are short of on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -758,6 +819,7 @@ SlashCmdList.SNACKBAR = function(msg)
     else App.Print("The Bar goes back to its place when combat ends.") end
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
+  elseif cmd == "shop" then App.WriteShoppingList()
   elseif cmd == "use" then
     if rest == "" or rest:lower() == "auto" then
       App.Pin(nil)

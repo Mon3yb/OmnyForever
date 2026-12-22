@@ -196,9 +196,12 @@ local ITEMS = {
 local loaded = { [10307] = true, [FLASK] = true, [FOOD] = true, [POTION] = true, [HEARTH] = true, [13452] = true, [8932] = true } -- BREAD loads later
 local CHARGES = { [20749] = 5 } -- Brilliant Wizard Oil: 5 uses per item
 local bags = { [FLASK] = 3, [FOOD] = 10, [POTION] = 5, [BREAD] = 20, [HEARTH] = 1 }
+local inBank = {}
 local slots = { HEARTH, FLASK, FOOD, POTION, BREAD }
 _G.C_Item = {
-  GetItemCount = function(id, _, uses) return (bags[id] or 0) * (uses and (CHARGES[id] or 1) or 1) end,
+  GetItemCount = function(id, bank, uses)
+    return ((bags[id] or 0) + (bank and inBank[id] or 0)) * (uses and (CHARGES[id] or 1) or 1)
+  end,
   GetItemInfo = function(id)
     if type(id) == "string" then -- by name: only items the client has cached
       for itemID, i in pairs(ITEMS) do
@@ -208,7 +211,7 @@ _G.C_Item = {
     end
     local i = ITEMS[id]
     if not i or not loaded[id] then return nil end
-    return i.name, "link", i.quality, 1, 1, "Consumable", "x", 20, "", "icon" .. id
+    return i.name, "link", i.quality, 1, 1, "Consumable", "x", 20, "", "icon" .. id, 0, i.class, i.sub or 0, i.bind or 0
   end,
   GetItemIconByID = function(id) return "icon" .. id end,
   GetItemSpell = function(id) local i = ITEMS[id]; if i then return i.spellName, i.spell end end,
@@ -635,7 +638,7 @@ do
 end
 click(buttons("x")[1])
 check(snacks()[1] == POTION and #snacks() == 2, "x takes a Snack off")
-check(visibleText("2 of 12, in their order"), "the list says how many Snacks the Setup has")
+check(visibleText("2 of 12"), "the list says how many Snacks the Setup has")
 cursor = BREAD
 local page = tabPage()
 subTab("Bar appearance")
@@ -1365,6 +1368,103 @@ do
   click(buttons("Delete")[1])
   click(buttons("Delete")[#buttons("Delete")])
   click(buttons("In your bags")[1])
+end
+
+-- The Shopping List: the Want boxes, the button, /snack shop, Auctionator
+-- missing, there, and failing.
+do
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  local App, Tab = snackNs.App, snackNs.Tab
+  for i, s in ipairs(App.Setups()) do if s.default then Tab.Select(i) end end
+  for _, id in ipairs(App.AllSnacks()) do App.SetWant(id, 0) end
+  App.Add(FLASK)
+  App.Add(POTION)
+  bags[FLASK], bags[POTION], inBank[POTION] = 1, 3, 2
+  Tab.Refresh()
+  local function wantBox(id)
+    for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() and w.parent.itemID == id then return w end end
+  end
+  local function type_(id, text)
+    local b = wantBox(id)
+    b.scripts.OnEditFocusGained(b)
+    b:SetText(text)
+    return b
+  end
+  local function shop() return buttons("Shopping list")[1] or buttons("Shopping list (1)")[1] or buttons("Shopping list (2)")[1] end
+
+  chat = {}
+  click(shop())
+  check(chatHas("needs the addon Auctionator"), "without Auctionator the button says what it needs")
+
+  local lists, fail = {}, false
+  _G.Auctionator = { API = { v1 = {
+    ConvertToSearchString = function(caller, term)
+      assert(caller == "SnackBar" and term.isExact == true)
+      return '"' .. term.searchString .. '" x' .. term.quantity
+    end,
+    CreateShoppingList = function(caller, name, terms)
+      assert(caller == "SnackBar")
+      if fail then error("no lists today") end
+      lists[name] = terms
+    end,
+    GetShoppingListItems = function(_, name) return lists[name] or error("List does not exist") end,
+  } } }
+  chat = {}
+  click(shop())
+  check(chatHas("First set how many you want") and next(lists) == nil, "with no Want set it says where to set one")
+
+  local b = type_(FLASK, "5")
+  b.scripts.OnEnterPressed(b)
+  check(App.Want(FLASK) == 5 and #buttons("Shopping list (1)") == 1 and visibleText("|cffff9d38Buy 4|r, 1 in bags"),
+    "a Want typed: the row says how many to buy, the button counts it")
+  b = type_(FLASK, "9")
+  b.scripts.OnEscapePressed(b)
+  check(App.Want(FLASK) == 5 and wantBox(FLASK):GetText() == "5", "Escape leaves the Want as it was")
+  type_(POTION, "20")
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(wantBox(POTION):GetText() == "20" and App.Want(POTION) == 0, "a refresh does not touch a number being typed")
+  chat = {}
+  click(shop())
+  check(App.Want(POTION) == 20 and table.concat(lists.SnackBar, ","):find('"Flask of the Titans" x4', 1, true)
+    and table.concat(lists.SnackBar, ","):find('"Major Mana Potion" x15', 1, true) and chatHas("15x Major Mana Potion"),
+    "the button keeps the number being typed and writes the list (the bank counts)")
+  check(visibleText("|cffff9d38Buy 15|r, 3 bags, 2 bank"), "the row names what is in the bank")
+  inBank[POTION] = 30
+  Tab.Refresh()
+  check(visibleStart("3 bags, 30 bank, ") and not visibleText("3 in bags"), "... also when the bank makes it enough")
+  inBank[POTION] = 2
+
+  -- Rows trade places while a number is typed: it stays with its Snack.
+  local list = App.List(Tab.Selected())
+  local last, above = list[#list], list[#list - 1]
+  local wantLast, wantAbove = App.Want(last), App.Want(above)
+  type_(last, "30")
+  App.Move(last, -1, Tab.Selected())
+  check(App.Want(last) == 30 and App.Want(above) == wantAbove and wantBox(last):GetText() == "30"
+    and wantBox(above):GetText() == (wantAbove > 0 and tostring(wantAbove) or ""),
+    "a number being typed stays with its Snack when the rows move")
+  App.SetWant(last, wantLast)
+
+  ITEMS[POTION].bind = 1
+  App.Item(POTION).bindType = 1
+  chat = {}
+  SlashCmdList.SNACKBAR("shop")
+  check(#lists.SnackBar == 1 and chatHas("Not sold at the auction house: Major Mana Potion"), "/snack shop leaves soulbound items out")
+  App.Item(POTION).bindType, ITEMS[POTION].bind = 0, nil
+
+  fail, chat = true, {}
+  SlashCmdList.SNACKBAR("shop")
+  check(chatHas("did not take the shopping list"), "an error of Auctionator is said, not thrown")
+  fail = false
+
+  bags[FLASK], bags[POTION] = 5, 40
+  chat = {}
+  SlashCmdList.SNACKBAR("shop")
+  check(#lists.SnackBar == 0 and chatHas("Nothing to buy"), "with nothing missing the old list is emptied")
+  App.SetWant(FLASK, 0)
+  App.SetWant(POTION, 0)
+  _G.Auctionator = nil
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

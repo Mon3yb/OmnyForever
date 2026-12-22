@@ -81,10 +81,11 @@ function View.Shown(cells, settings)
 end
 
 -- A Snack's state in one line for the tab and the Minimap Button tooltip:
--- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
-function View.Line(cell, timer)
-  local stock = cell.count == 0 and "none in bags" or (cell.count .. " in bags")
-  if cell.charges then
+-- "12 in bags, 1 h 59 min left", "none in bags, no Buff". owned: that text
+-- instead of the count in the bags ("24 bags, 14 bank").
+function View.Line(cell, timer, owned)
+  local stock = owned or (cell.count == 0 and "none in bags" or (cell.count .. " in bags"))
+  if cell.charges and not owned then
     stock = (cell.count == 0 and "no charges" or (cell.count .. (cell.count == 1 and " charge" or " charges")))
       .. " in bags (" .. cell.charges .. " per item)"
   end

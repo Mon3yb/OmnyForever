@@ -382,6 +382,26 @@ function Store:Others(name)
   return list
 end
 
+-- The Want: how many of a Snack the character likes to carry (0 = none set),
+-- the same in every Setup. Kept when the Snack leaves its Setups.
+Snacks.WANT_MAX = 999
+
+function Store:Want(name, id)
+  local c = character(self, name, false)
+  local n = c and type(c.want) == "table" and tonumber(c.want[id]) or 0
+  return math.max(0, math.min(Snacks.WANT_MAX, math.floor(n)))
+end
+
+function Store:SetWant(name, id, amount)
+  amount = tonumber(amount)
+  local c = type(id) == "number" and amount and character(self, name, true)
+  if not c then return false end
+  amount = math.max(0, math.min(Snacks.WANT_MAX, math.floor(amount)))
+  if type(c.want) ~= "table" then c.want = {} end
+  c.want[id] = amount > 0 and amount or nil
+  return true
+end
+
 -- Learned Buffs ------------------------------------------------------------------------
 
 -- The Learned Buff of an item: { spells = { [spellID] = name }, duration }
