@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta15
 
 - **Hub header**: the context row shows each Module's state where it has one, and its main action as a button. Status: InstaYoink what it yoinks right now, SnackBar the Setup on the Bar, LockedOut the instance count and the next Free Slot, GoldDigger whether a Session runs, is paused or away (the other Modules keep their line). Buttons: Arcade **Practice vs Bot**, LockedOut **Add Entry**, NeedyGreedy **Preview** / **End preview**. What the header shows is no longer repeated on the page: InstaYoink's state line, SnackBar's "On the Bar" corner, LockedOut's count and Add Entry, NeedyGreedy's Preview next to Clear History (the Board look sub-tab keeps its own) and Arcade's Practice vs Bot. The pages move up; InstaYoink's item list and bag grid and Arcade's group list show a row more. Arcade 0.1.3, GoldDigger 0.15.1, LockedOut 0.4.1, NeedyGreedy 0.3.2.
 - **SnackBar 0.1.12, InstaYoink 0.8.1**: the Bar and the Feed are moved like every other frame, with the Hub's **Move...** (SnackBar: pick Bar) and **Move Feed...**; the layout editor's Reset selected puts them back. SnackBar's Lock position switch and both Reset position buttons are gone, as is InstaYoink's Unlock / Lock button on the Feed and Feed look sub-tabs. `/snack lock`, `/snack unlock` and `/snack reset` still work, and InstaYoink gets the same as `/yoink unlock`, `/yoink lock` and `/yoink reset` (the Feed's own mover when the Core has no layout editor). SnackBar's Delete asks before a Setup goes, as BetaCarrot does for a Situation.
