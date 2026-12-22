@@ -1,0 +1,243 @@
+-- DingDong: the Announcements on screen.
+--   Note    a small window with Done, Later and the x; stays until answered (3 at once)
+--   Toast   a strip at the right edge, 10 s (the mouse holds it); click = done,
+--           right-click = later
+--   Banner  big text near the top, click-through, 6 s; one at a time
+--   List    "To do here": what was put away or ran out and is still Due here;
+--           click = done, right-click = later
+-- Announce.Show(notes, toasts, banner, list, ...) draws lists of Reminders. Answers
+-- go to ns.App.Answer(id, "Done" | "Later" | "Away"); a Toast or Banner that
+-- runs out answers "Away". Every frame is moved with the Hub's Move… and Edit
+-- layout; its place is in DingDongDB.
+local _, ns = ...
+
+local Style = ns.Style
+local C = Style.COLOR
+
+local Announce = {}
+ns.Announce = Announce
+
+Announce.TOAST_SECONDS, Announce.BANNER_SECONDS = 10, 6
+local NOTES, TOASTS, ROWS = 3, 5, 8
+local NOTE_W, NOTE_H, TOAST_W, TOAST_H, LIST_W, ROW_H, HEAD_H = 310, 108, 260, 46, 212, 22, 24
+local BANNER_W, BANNER_H = 700, 70
+
+local holders, restore = {}, {}
+
+local function anchor(key, label, w, h, point, y)
+  restore[key] = OmnyForever.RegisterWindowAnchor("DingDong", key, label, C.accent,
+    function() return DingDongDB end, function() return holders[key] end, w, h, point, y)
+end
+anchor("notes", "Notes", NOTE_W, NOTE_H, "TOP", -140)
+anchor("toasts", "Toasts", TOAST_W, TOAST_H, "RIGHT", -120)
+anchor("banner", "Banner", BANNER_W, BANNER_H, "TOP", -62) -- above the Notes
+anchor("list", "To do here", LIST_W, HEAD_H + ROW_H, "LEFT", 160)
+
+local function answer(frame, what)
+  if frame.id then ns.App.Answer(frame.id, what) end
+end
+local function clicked(frame, button) answer(frame, button == "RightButton" and "Later" or "Done") end
+
+-- One of each ------------------------------------------------------------------------
+
+local function newNote(parent, i)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetSize(NOTE_W, NOTE_H)
+  f:SetPoint("TOP", 0, -(i - 1) * (NOTE_H + 6))
+  f:EnableMouse(true)
+  f.fill, f.border = Style.Fill(f, C.bg), Style.Border(f, C.accent)
+  f.icon = Style.Icon(f, 34)
+  f.icon:SetPoint("TOPLEFT", 10, -10)
+  f.title = Style.Text(f, "GameFontNormalLarge", C.text)
+  f.title:SetPoint("TOPLEFT", 54, -10)
+  f.title:SetWordWrap(false)
+  f.text = Style.Text(f, "GameFontHighlightSmall", C.text)
+  f.text:SetPoint("TOPLEFT", 54, -31)
+  f.ticks = Style.Text(f, "GameFontDisableSmall", C.dim)
+  f.ticks:SetPoint("BOTTOMLEFT", 54, 30)
+  for _, fs in ipairs({ f.title, f.text, f.ticks }) do
+    fs:SetJustifyH("LEFT")
+    fs:SetWidth(NOTE_W - 86)
+  end
+  local done = Style.Button(f, "Done", NOTE_W / 2, 24, function() answer(f, "Done") end)
+  done:SetPoint("BOTTOMLEFT")
+  done.label:SetTextColor(C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
+  f.later = Style.Button(f, "Later", NOTE_W / 2, 24, function() answer(f, "Later") end)
+  f.later:SetPoint("BOTTOMRIGHT")
+  f.close = Style.CloseButton(f, function() answer(f, "Away") end)
+  f.close:SetPoint("TOPRIGHT")
+  return f
+end
+
+local function newToast(parent, i)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(TOAST_W, TOAST_H)
+  b:SetPoint("BOTTOM", 0, (i - 1) * (TOAST_H + 5))
+  Style.Fill(b, C.bg)
+  Style.Highlight(b)
+  b.edge = Style.Rect(b, C.accent)
+  b.edge:SetPoint("TOPLEFT"); b.edge:SetPoint("BOTTOMLEFT"); b.edge:SetWidth(3)
+  b.icon = Style.Icon(b, 30)
+  b.icon:SetPoint("LEFT", 10, 0)
+  b.title = Style.Text(b, "GameFontHighlight", C.text)
+  b.title:SetPoint("TOPLEFT", 48, -8)
+  b.title:SetWidth(TOAST_W - 56)
+  b.title:SetJustifyH("LEFT")
+  b.title:SetWordWrap(false)
+  local hint = Style.Text(b, "GameFontDisableSmall", C.dim)
+  hint:SetPoint("TOPLEFT", 48, -26)
+  hint:SetText("Click: done    Right-click: later")
+  b.drain = Style.Rect(b, C.accent)
+  b.drain:SetPoint("BOTTOMLEFT"); b.drain:SetSize(TOAST_W, 2)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", clicked)
+  b:SetScript("OnUpdate", function(self, elapsed)
+    if not self.left or self:IsMouseOver() then return end
+    self.left = self.left - elapsed
+    self.drain:SetWidth(math.max(1, TOAST_W * self.left / Announce.TOAST_SECONDS))
+    if self.left <= 0 then
+      self.left = nil
+      answer(self, "Away")
+    end
+  end)
+  return b
+end
+
+local function newRow(parent, i)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(LIST_W, ROW_H)
+  b:SetPoint("TOPLEFT", 0, -HEAD_H - (i - 1) * ROW_H)
+  Style.Highlight(b)
+  local box = CreateFrame("Frame", nil, b)
+  box:SetSize(12, 12)
+  box:SetPoint("LEFT", 8, 0)
+  Style.Border(box, C.dim)
+  b.title = Style.Text(b, "GameFontHighlightSmall", C.text)
+  b.title:SetPoint("LEFT", 27, 0)
+  b.title:SetPoint("RIGHT", -6, 0)
+  b.title:SetJustifyH("LEFT")
+  b.title:SetWordWrap(false)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", clicked)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(self.title:GetText() or "", 1, 1, 1)
+    if self.note and self.note ~= "" then GameTooltip:AddLine(self.note, 0.7, 0.7, 0.7, true) end
+    GameTooltip:AddLine("Click: done. Right-click: later.", C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+-- The frames ---------------------------------------------------------------------------
+
+local SIZE = { notes = { NOTE_W, NOTE_H }, toasts = { TOAST_W, TOAST_H }, banner = { BANNER_W, BANNER_H },
+  list = { LIST_W, HEAD_H + ROW_H } }
+local banner
+
+local function build()
+  for key, size in pairs(SIZE) do
+    local f = CreateFrame("Frame", "OmnyDingDong_" .. key, UIParent)
+    f:SetSize(size[1], size[2])
+    f:Hide()
+    holders[key] = f
+    restore[key]()
+  end
+  local list = holders.list
+  Style.Fill(list, { C.bg[1], C.bg[2], C.bg[3], 0.72 })
+  local head = Style.Text(list, "GameFontNormalSmall", C.accent)
+  head:SetPoint("TOPLEFT", 8, -7)
+  head:SetText("To do here")
+  list.count = Style.Text(list, "GameFontNormalSmall", C.dim)
+  list.count:SetPoint("TOPRIGHT", -8, -7)
+
+  banner = holders.banner
+  banner.title = Style.Text(banner, "GameFontNormalHuge", C.text)
+  banner.title:SetPoint("TOP")
+  banner.text = Style.Text(banner, "GameFontHighlight", C.text)
+  banner.text:SetPoint("TOP", banner.title, "BOTTOM", 0, -6)
+  banner:SetScript("OnUpdate", function(self, elapsed)
+    self.age = (self.age or 0) + elapsed
+    self:SetAlpha(math.max(0, math.min(1, self.age / 0.4, Announce.BANNER_SECONDS - self.age)))
+    if self.age >= Announce.BANNER_SECONDS then
+      self.age = 0
+      answer(self, "Away")
+    end
+  end)
+end
+
+local pools = { notes = {}, toasts = {}, list = {} }
+
+-- Shows `items` (up to limit) in the pool of `key`; paint(frame, reminder,
+-- fresh) fills one, fresh when the frame did not show this Reminder yet.
+local function fill(key, make, items, limit, paint)
+  local pool, n = pools[key], math.min(#items, limit)
+  for i = 1, math.max(n, #pool) do
+    local f, r = pool[i], i <= n and items[i] or nil
+    if r and not f then
+      f = make(holders[key], i)
+      f:Hide()
+      pool[i] = f
+    end
+    if r then
+      local fresh = f.id ~= r.id or not f:IsShown()
+      f.id = r.id
+      f.title:SetText(r.name)
+      if f.icon then f.icon.icon:SetTexture(ns.IconPath(r.icon)) end
+      paint(f, r, fresh)
+    else
+      f.id = nil
+    end
+    f:SetShown(r ~= nil)
+  end
+  holders[key]:SetShown(n > 0)
+  return n
+end
+
+local function color(r) return r.sound == "alarm" and C.alarm or C.accent end
+
+-- settings: DingDongDB.settings (`layer` the frames' strata, `later` minutes);
+-- previews: { [id] = true } for those only shown by Preview.
+function Announce.Show(notes, toasts, big, list, settings, previews)
+  if not banner then build() end
+  if holders.layer ~= settings.layer then
+    holders.layer = settings.layer
+    for key in pairs(SIZE) do holders[key]:SetFrameStrata(settings.layer) end
+  end
+  fill("notes", newNote, notes, NOTES, function(f, r)
+    local bg, line = r.sound == "alarm" and C.alarmBg or C.bg, color(r)
+    f.fill:SetVertexColor(bg[1], bg[2], bg[3], bg[4])
+    f.border(line[1], line[2], line[3])
+    f.text:SetText(r.text)
+    f.ticks:SetText(previews[r.id] and "Preview: answers change nothing." or ns.Text.Ticks(r) or "")
+    f.later.label:SetText("Later (" .. settings.later .. " min)")
+  end)
+  fill("toasts", newToast, toasts, TOASTS, function(f, r, fresh)
+    local line = color(r)
+    f.edge:SetVertexColor(line[1], line[2], line[3], 1)
+    if fresh then f.left = Announce.TOAST_SECONDS end
+  end)
+  local n = fill("list", newRow, list, ROWS, function(f, r) f.note = r.text end)
+  holders.list:SetHeight(HEAD_H + n * ROW_H + 3)
+  holders.list.count:SetText(#list)
+  if big then
+    if banner.id ~= big.id or not banner:IsShown() then
+      banner.id, banner.age = big.id, 0
+      banner:SetAlpha(0)
+    end
+    banner.title:SetText(big.name)
+    banner.text:SetText(big.text)
+    local c = big.sound == "alarm" and C.alarm or C.text
+    banner.title:SetTextColor(c[1], c[2], c[3])
+  else
+    banner.id = nil
+  end
+  banner:SetShown(big ~= nil)
+end
+
+-- Puts every frame back to its default place (/ding place).
+function Announce.ResetPlaces()
+  for key in pairs(SIZE) do DingDongDB[key] = nil end
+  if banner then for key in pairs(SIZE) do restore[key]() end end
+end

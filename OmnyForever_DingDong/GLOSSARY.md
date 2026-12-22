@@ -1,0 +1,54 @@
+# DingDong
+
+A **Module** of Omny Forever for things the player wants to be told about: **Reminders** they put together themselves, shown when they are **Due** and the player is in the right place.
+
+## Language
+
+**Reminder**:
+One thing to be told about: a name, a text and an icon, its **Rhythm**, its **Conditions**, what makes it **Done**, whom it counts for (the account or each character) and how it shows (its **Announcement** and sound). LootBoss has a Reminder of its own (loot the boss); the two have nothing to do with each other.
+_Avoid_: Alarm (that is a sound), task, todo, event
+
+**Rhythm**:
+How often a **Reminder** is **Due**: every day, on chosen weekdays (optionally staying due until **Done**), again some hours after it was done (cooldown), on every visit, or once.
+_Avoid_: Interval, schedule, frequency
+
+**Day**:
+What "every day" and the weekdays count in. It starts at the game's daily reset, or at midnight (setting).
+
+**Condition**:
+Where and when a **Due** **Reminder** may show: Place, Instance, Group, Character or Time of day, each set to Ignore, Is or Is not. All of them must hold; of several values one is enough; without a value it never holds.
+_Avoid_: Trigger, filter, rule
+
+**Due**:
+By its **Rhythm** the **Reminder** is still to be done. Whether it shows also depends on its **Conditions**.
+_Avoid_: Active, triggered
+
+**Visit**:
+The time from the moment all **Conditions** hold until one of them no longer does. A login starts a new one, a reload does not.
+
+**Done**:
+The **Reminder** is ticked off until its **Rhythm** makes it **Due** again: by a click, or by itself when the player scans the auction house (Auctionator), opens it, opens a mailbox or opens the bank. Undo takes it back.
+_Avoid_: Completed, dismissed
+
+**Later**:
+The answer that keeps a **Reminder** quiet for a while (5, 15 or 60 minutes, setting).
+_Avoid_: Snooze
+
+**Put away**:
+Closed with the x, or a **Toast** or **Banner** that ran out: still **Due**, on the **List** until the **Visit** ends, announced again on the next one.
+
+**Announcement**:
+A **Reminder** showing itself on screen, in the style chosen for each Reminder: **Note**, **Toast**, **Banner** or the **List** only.
+_Avoid_: Popup, alert, notification
+
+**Note**:
+A small window with Done and Later; stays until answered.
+
+**Toast**:
+A strip at the edge of the screen for 10 seconds: a click is **Done**, a right-click **Later**.
+
+**Banner**:
+Big text near the top for 6 seconds, one at a time; clicks go through it.
+
+**List**:
+"To do here": the **Reminders** that are **Due** where the player is and were **Put away** (or only ever show here).
