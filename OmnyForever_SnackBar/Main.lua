@@ -31,7 +31,7 @@ local lastLearned -- { itemID, name } for /snack debug
 App.active = 1 -- the index of the Setup on the Bar (Evaluate)
 
 function App.Setups()
-  if not App.store then return { { name = "Default", default = true, snacks = {}, conditions = {} } } end
+  if not App.store then return { { name = "Default", default = true, bags = false, snacks = {}, conditions = {} } } end
   return App.store:Setups(Game.Character())
 end
 
@@ -97,31 +97,74 @@ end
 
 -- Snacks ----------------------------------------------------------------------------------
 
--- The Snacks of Setup i (nil: the Setup on the Bar), in their order on the Bar.
+-- Whether Setup i (nil: the Setup on the Bar) is a Bag Setup.
+function App.IsBagSetup(i)
+  return App.store ~= nil and App.store:IsBags(Game.Character(), i or App.active)
+end
+
+local bagItems = {} -- what was in the bags at the last scan (Game.BagItems)
+local bagSnacks, bagKinds -- the Snacks of a Bag Setup among them and their kinds, or nil: to be sorted out anew
+
+-- The Snacks of a Bag Setup: every consumable in the bags (Core/Bags.lua).
+-- An item the client has not loaded yet may not say its use: asked again
+-- until it has. Also returns { [itemID] = its kind (Bags.KINDS) }.
+function App.BagSnacks()
+  if bagSnacks then return bagSnacks, bagKinds end
+  local loading = false
+  for _, entry in ipairs(bagItems) do
+    if entry.consumable then
+      local item = App.Item(entry.itemID)
+      entry.usable = item.spellID ~= nil or item.spellName ~= nil
+      if not item.name and not failed[entry.itemID] then loading = true end
+    end
+  end
+  local list, kinds = ns.Bags.List(bagItems)
+  if not loading then bagSnacks, bagKinds = list, kinds end
+  return list, kinds
+end
+
+-- The Snacks of Setup i (nil: the Setup on the Bar), in their order on the
+-- Bar: the picked ones, or for a Bag Setup what is in the bags.
 function App.List(i)
   if not App.store then return {} end
+  if App.IsBagSetup(i) then return App.BagSnacks() end
   return App.store:List(Game.Character(), i or App.active)
 end
+
+-- How many Snacks were picked for Setup i (a Bag Setup keeps them).
+function App.PickedCount(i) return App.store and #App.store:List(Game.Character(), i or App.active) or 0 end
 
 -- Every Snack of every Setup of the character, each once (their counts and
 -- Buffs are followed whichever Setup shows).
 function App.AllSnacks()
   local list, seen = {}, {}
-  for _, s in ipairs(App.Setups()) do
-    for _, id in ipairs(s.snacks) do
+  local function add(ids)
+    for _, id in ipairs(ids) do
       if not seen[id] then seen[id] = true; list[#list + 1] = id end
     end
   end
+  local bags = false
+  for _, s in ipairs(App.Setups()) do
+    add(s.snacks)
+    bags = bags or s.bags
+  end
+  if bags then add(App.BagSnacks()) end
   return list
 end
 
--- The consumables SnackBar watches to learn their Buffs: every Snack of
--- the Setups plus each consumable seen in the bags this session (kept once
--- seen, so the last one eaten still learns). Learning needs no Bar.
+-- The consumables SnackBar watches to learn their Buffs and to see them used:
+-- every Snack of the Setups plus each consumable seen in the bags this session
+-- (kept once seen, so the last one eaten still learns, and counts 0 while a
+-- Bag Setup's Bar has to wait for the end of combat). Learning needs no Bar.
 local bagSeen, bagOrder = {}, {}
 local function scanBags()
-  for _, id in ipairs(Game.BagConsumables()) do
-    if not bagSeen[id] then bagSeen[id] = true; bagOrder[#bagOrder + 1] = id end
+  bagItems, bagSnacks = Game.BagItems(), nil
+  for _, entry in ipairs(bagItems) do
+    local id = entry.itemID
+    if not bagSeen[id] and (entry.consumable or ns.Bags.Kind(entry)) then
+      bagSeen[id] = true
+      bagOrder[#bagOrder + 1] = id
+    end
   end
 end
 
@@ -174,6 +217,7 @@ end
 -- be hidden: the last ones stand), the classes of you and your group, the
 -- client's names of the class Buffs.
 local lastAuras, groupClasses, spellNames
+local itemSpells, itemSpellsAt -- the grouped items' own spells, and when they were collected
 
 local function overlapNames()
   if not spellNames then
@@ -192,8 +236,12 @@ function App.Overlap(itemID)
     return ns.Overlap.SameName(App.store and App.store:Learned(itemID), lastAuras)
   end
   groupClasses = groupClasses or Game.GroupClasses()
-  local itemSpells = {}
-  for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
+  -- Collected once per frame (GetTime stands still in one), not once per Snack.
+  local now = Game.Now()
+  if itemSpellsAt ~= now then
+    itemSpells, itemSpellsAt = {}, now
+    for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
+  end
   return ns.Overlap.Check(itemID, lastAuras, overlapNames(), groupClasses, itemSpells)
 end
 
@@ -466,6 +514,10 @@ local REFUSED = {
 function App.Add(itemID, i)
   if not App.store then return end
   i = i or (ns.Tab.Visible() and ns.Tab.Selected()) or App.active
+  if App.IsBagSetup(i) then
+    App.Print("The Setup '" .. App.Setups()[i].name .. "' shows everything in your bags. Switch that off in its Snacks to pick them yourself.")
+    return
+  end
   local ok, why = App.store:Add(Game.Character(), itemID, i)
   if not ok then
     App.Print((App.Item(itemID).name or ("item " .. tostring(itemID))) .. " " .. REFUSED[why])
@@ -474,6 +526,11 @@ function App.Add(itemID, i)
   readCount(itemID)
   readAuras()
   changed()
+end
+
+-- Makes Setup i a Bag Setup, or one of picked Snacks again (they are kept).
+function App.SetBagSetup(i, on)
+  if App.store and App.store:SetBags(Game.Character(), i, on) then changed() end
 end
 
 function App.Remove(itemID, i)
@@ -500,8 +557,9 @@ end
 function App.BagCandidates(i)
   local tracked, list = {}, {}
   for _, id in ipairs(App.List(i)) do tracked[id] = true end
-  for _, id in ipairs(Game.BagConsumables(ns.Weapons.Info)) do
-    if not tracked[id] then list[#list + 1] = id end
+  for _, entry in ipairs(Game.BagItems()) do
+    local id = entry.itemID
+    if not tracked[id] and (entry.consumable or ns.Weapons.Info(id)) then list[#list + 1] = id end
   end
   return list
 end
@@ -690,6 +748,17 @@ local function debugLines(print)
   print("  Setup on the Bar = " .. tostring(setups[App.active] and setups[App.active].name) .. ", pinned = "
     .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zone) .. " / "
     .. tostring(w.subZone) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting))
+  if App.IsBagSetup() then
+    local left = {}
+    for _, entry in ipairs(bagItems) do
+      if entry.consumable and not ns.Bags.Kind(entry) then
+        left[#left + 1] = tostring(App.Item(entry.itemID).name) .. " (item " .. entry.itemID .. ", subclass " .. tostring(entry.subclassID)
+          .. (entry.usable and "" or ", no use") .. ")"
+      end
+    end
+    print("  everything in the bags: " .. #App.List() .. " Snacks, " .. App.PickedCount() .. " picked ones kept; consumables left out = "
+      .. (#left > 0 and table.concat(left, ", ") or "none"))
+  end
   print("  layout = " .. settings.layout .. ", " .. settings.orientation .. ", size " .. settings.size
     .. ", scale " .. settings.scale .. "%, locked = " .. tostring(settings.locked))
   for i, id in ipairs(App.List()) do

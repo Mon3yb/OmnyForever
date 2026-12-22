@@ -371,3 +371,35 @@ H.test("CanForget: only what the account learned itself, not a Known Buff", func
   H.eq(store:CanForget(99002), false)
   ns.Known.BUFFS[99002] = nil
 end)
+
+H.test("a Bag Setup keeps the Snacks picked by hand, and they are back when it is switched off", function()
+  local db = {}
+  local store = ns.Snacks.Open(db)
+  store:Add("Omny", 13510)
+  store:Add("Omny", 13444)
+  H.eq(store:Setups("Omny")[1].bags, false)
+  H.eq(store:SetBags("Omny", 1, true), true)
+  -- a reload
+  store = ns.Snacks.Open(db)
+  H.eq({ store:Setups("Omny")[1].bags, store:List("Omny", 1) }, { true, { 13510, 13444 } })
+  H.eq(store:SetBags("Omny", 1, false), true)
+  H.eq({ store:Setups("Omny")[1].bags, store:List("Omny", 1) }, { false, { 13510, 13444 } })
+end)
+
+H.test("each Setup is a Bag Setup on its own; a new one starts like the one it is made from", function()
+  local store = ns.Snacks.Open({})
+  store:SetBags("Omny", 1, true) -- the Default, on a character without any entry yet
+  store:NewSetup("Omny")
+  H.eq({ store:Setups("Omny")[1].bags, store:Setups("Omny")[2].bags }, { true, true })
+  store:SetBags("Omny", 1, false)
+  H.eq({ store:Setups("Omny")[1].bags, store:Setups("Omny")[2].bags }, { false, true })
+  store:NewSetupWith("Omny", "Fury Raid", { 13510 }) -- a Preset is picked Snacks
+  H.eq(store:Setups("Omny")[1].bags, false)
+  H.eq(store:SetBags("Omny", 9, true), false)
+  H.eq(store:SetBags(nil, 1, true), false)
+end)
+
+H.test("a broken Bag Setup mark reads as off", function()
+  local store = ns.Snacks.Open({ characters = { Omny = { setups = { { name = "Default", default = true, bags = "yes" } } } } })
+  H.eq(store:Setups("Omny")[1].bags, false)
+end)

@@ -691,9 +691,10 @@ check(chatHas("No item found for 'Nothing Like This'") and box.text == "Nothing 
 -- The item IDs on the Bar, in order.
 local function barItems()
   local list = {}
-  for i = 1, 12 do
-    local b = barButton(i)
-    if b and b:IsShown() then list[#list + 1] = b.itemID end
+  local i = 1
+  while barButton(i) do
+    if barButton(i):IsShown() then list[#list + 1] = barButton(i).itemID end
+    i = i + 1
   end
   return list
 end
@@ -1365,6 +1366,106 @@ do
   click(buttons("Delete")[1])
   click(buttons("Delete")[#buttons("Delete")])
   click(buttons("In your bags")[1])
+end
+
+-- A Bag Setup: the switch Everything in my bags.
+do
+  local App = snackNs.App
+  local WRIT, SCROLL, JUJU, STONE2 = 264019, 10305, 12451, 2862
+  ITEMS[WRIT] = { name = "Craftsman's Writ: Goblin Jumper Cables XL", class = 0, sub = 8, quality = 1 } -- no use
+  ITEMS[SCROLL] = { name = "Scroll of Protection IV", spell = 12175, spellName = "Armor", class = 0, sub = 4, quality = 1 }
+  ITEMS[JUJU] = { name = "Juju Power", spell = 16323, spellName = "Juju Power", class = 12, quality = 1 }
+  ITEMS[STONE2] = { name = "Rough Sharpening Stone", spell = 2828, spellName = "Sharpen Blade", class = 0, sub = 8, quality = 1 }
+  ITEMS[FLASK].sub, ITEMS[POTION].sub = 3, 1
+  for _, id in ipairs({ WRIT, SCROLL, JUJU, STONE2, FLASK, POTION }) do loaded[id] = true end
+  local slotsBefore = slots
+  slots = { HEARTH, STONE2, WRIT, SCROLL, POTION, FOOD, JUJU, FLASK }
+  bags[WRIT], bags[SCROLL], bags[JUJU], bags[STONE2], bags[FLASK], bags[POTION], bags[FOOD] = 1, 1, 2, 5, 2, 4, 6
+  SlashCmdList.SNACKBAR("use auto")
+  fireEvent("BAG_UPDATE_DELAYED")
+  if not OmnyForeverHub:IsShown() then SlashCmdList.SNACKBAR("") end
+  subTab("Setups")
+  local default = #SnackBarDB.characters["Omny Bonk"].setups
+  snackNs.Tab.Select(default)
+  local name = setupOf().name
+  SlashCmdList.SNACKBAR("use " .. name)
+  local picked, wasOnBar = table.concat(snacks(), ","), barItems()
+  local function loot(id, n) bags[id] = n; slots[#slots + 1] = id; fireEvent("BAG_UPDATE_DELAYED") end
+  local function useUp(id)
+    for i, v in ipairs(slots) do if v == id then table.remove(slots, i) end end
+    use(id)
+  end
+
+  click(buttons("Everything in my bags")[1])
+  local all = { FLASK, JUJU, FOOD, POTION, SCROLL, STONE2 }
+  check(same(barItems(), all), "one switch: every consumable in the bags is on the Bar, by kind (the writ and the Hearthstone are not)")
+  check(table.concat(snacks(), ",") == picked, "the picked Snacks are kept")
+  check(#buttons("x") == 0 and #buttons("Common") == 0 and visibleText("IN YOUR BAGS NOW") and visibleText("For weapons")
+    and visibleText("6 Snacks, in this order on the Bar"), "the tab shows what is in the bags by kind, nothing to pick")
+  local stone = barButton(6)
+  check(stone:GetAttribute("type") == "item" or stone.plan ~= nil, "a weapon Snack's button is set up too")
+
+  loot(BREAD, 5)
+  check(same(barItems(), { FLASK, JUJU, BREAD, FOOD, POTION, SCROLL, STONE2 }), "what is looted appears at its place")
+  useUp(SCROLL)
+  check(same(barItems(), { FLASK, JUJU, BREAD, FOOD, POTION, STONE2 }), "what is used up goes, instead of staying with 0")
+
+  -- Combat: the secure buttons wait for its end.
+  loot(SCROLL, 1)
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  useUp(SCROLL)
+  loot(13452, 1)
+  check(same(barItems(), { FLASK, JUJU, BREAD, FOOD, POTION, SCROLL, STONE2 }) and barButton(6).count.text == "0"
+    and barButton(6).icon.desaturated, "in combat the Bar stays: the scroll used up shows 0")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, POTION, STONE2 }),
+    "after combat it is gone and the looted elixir is there")
+
+  chat = {}
+  SlashCmdList.SNACKBAR("add " .. HEARTH)
+  check(chatHas("shows everything in your bags") and table.concat(snacks(), ",") == picked, "/snack add says there is nothing to add")
+
+  -- Hide used: a flask whose Buff runs is left off, also here.
+  App.SetSetting("hideUsed", true)
+  buffs = {}
+  addBuff(17626, "Flask of the Titans", 7200)
+  check(not barButton(1):IsShown() or barButton(1).itemID ~= FLASK, "Hide used leaves off the flask whose Buff runs")
+  App.SetSetting("hideUsed", false)
+
+  -- More than 12: a second row, none left out.
+  for i = 1, 14 do
+    ITEMS[270000 + i] = { name = "Ration " .. i, sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+    loaded[270000 + i] = true
+    bags[270000 + i] = 1
+    slots[#slots + 1] = 270000 + i
+  end
+  local getSlots = C_Container.GetContainerNumSlots
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and #slots or 0 end
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(#barItems() == 21 and barButton(13).point[5] < barButton(12).point[5] and barButton(13).point[4] == barButton(1).point[4],
+    "21 consumables: all on the Bar, from the 13th on in a second row")
+  check(minimapTooltip():find("and 9 more on the Bar", 1, true), "the Minimap Button tooltip lists 12 and says how many more")
+  chat = {}
+  SlashCmdList.SNACKBAR("debug")
+  check(chatHas("everything in the bags: 21 Snacks") and chatHas("Craftsman's Writ: Goblin Jumper Cables XL (item 264019, subclass 8, no use)"),
+    "/snack debug names the consumables left out")
+
+  -- Another Setup keeps its own Snacks; a reload keeps the switch.
+  check(not App.IsBagSetup(1) and #App.List(1) == #snacks(1), "the other Setups show their picked Snacks")
+  login()
+  App = snackNs.App
+  check(App.IsBagSetup(default) and #barItems() == 21, "after a reload everything in the bags is on the Bar")
+  C_Container.GetContainerNumSlots = getSlots
+  slots = slotsBefore
+  fireEvent("BAG_UPDATE_DELAYED")
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  snackNs.Tab.Select(default)
+  click(buttons("Everything in my bags")[1])
+  check(same(barItems(), wasOnBar) and table.concat(snacks(), ",") == picked and visibleText("ADD A SNACK"),
+    "switched off: the picked Snacks are back on the Bar as they were")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

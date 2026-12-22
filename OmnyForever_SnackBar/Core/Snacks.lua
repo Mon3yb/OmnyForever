@@ -8,7 +8,7 @@ local Snacks = {}
 ns.Snacks = Snacks
 
 Snacks.VERSION = 1
-Snacks.MAX = 12 -- Snacks per character
+Snacks.MAX = 12 -- Snacks picked by hand per Setup (a Bag Setup shows every consumable in the bags)
 
 -- The Layouts: "one" = One Bar (count and time on each icon), "stacked" =
 -- Stacked (the Count Bar with the Timer Bar on top of it).
@@ -111,7 +111,8 @@ end
 -- ("Default", default = true): it has no Conditions and shows when no other
 -- Setup is active. A Setup can be pinned (`pinned` = its name): it then
 -- shows whatever holds. A list from before Setups (`snacks` of the
--- character) becomes the Default Setup's.
+-- character) becomes the Default Setup's. A Bag Setup (bags = true) shows every
+-- consumable in the bags (Core/Bags.lua); its snacks are kept meanwhile.
 
 Snacks.MAX_SETUPS = 8
 Snacks.NAME_MAX = 24
@@ -145,6 +146,7 @@ local function character(self, name, create)
       names[s.name:lower()] = true
       s.snacks = cleanList(s.snacks)
       if type(s.conditions) ~= "table" then s.conditions = {} end
+      s.bags = s.bags == true or nil
       s.layout, s.orientation = nil, nil -- older builds kept a Layout per Setup
       if s.default then
         s.conditions = {}
@@ -176,7 +178,8 @@ function Store:Setups(name)
       for j, v in ipairs(type(cond.values) == "table" and cond.values or {}) do values[j] = v end
       conditions[block] = { negated = cond.negated == true, values = values }
     end
-    list[i] = { name = s.name, default = s.default == true, snacks = cleanList(s.snacks), conditions = conditions }
+    list[i] = { name = s.name, default = s.default == true, bags = s.bags == true, snacks = cleanList(s.snacks),
+      conditions = conditions }
   end
   return list
 end
@@ -194,12 +197,29 @@ function Store:DefaultIndex(name)
   return c and #c.setups or 1
 end
 
--- The item IDs of Setup i (default: the Default Setup) in their order on the Bar.
+-- The Snacks picked for Setup i (default: the Default Setup) in their order on
+-- the Bar; a Bag Setup's too, which does not show them.
 function Store:List(name, i)
   local c = character(self, name, false)
   if not c then return {} end
   local s = c.setups[i or #c.setups]
   return s and cleanList(s.snacks) or {}
+end
+
+-- Whether Setup i is a Bag Setup.
+function Store:IsBags(name, i)
+  local c = character(self, name, false)
+  local s = c and c.setups[i or #c.setups]
+  return s ~= nil and s.bags == true
+end
+
+-- Makes Setup i a Bag Setup (on) or one of picked Snacks again; the picked
+-- ones stay as they are. False when there is no such Setup.
+function Store:SetBags(name, i, on)
+  local s = setup(self, name, i)
+  if not s then return false end
+  s.bags = on == true or nil
+  return true
 end
 
 -- Adds item ID to the end of Setup i. Returns true, or false and why not
@@ -249,7 +269,7 @@ local function nameTaken(c, text, except)
 end
 
 -- A new Setup on top of the priority, named "Setup 2" (the next free
--- number), with the Snacks of Setup `from` and no
+-- number), with the Snacks of Setup `from` (a Bag Setup from a Bag Setup) and no
 -- Conditions (so it is not active until it gets one). Returns its index (1),
 -- or nil when there are MAX_SETUPS already.
 function Store:NewSetup(name, from)
@@ -260,7 +280,7 @@ function Store:NewSetup(name, from)
   while nameTaken(c, "Setup " .. n) do n = n + 1 end
   local snacks = {}
   for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
-  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {} })
+  table.insert(c.setups, 1, { name = "Setup " .. n, bags = source.bags, snacks = snacks, conditions = {} })
   return 1
 end
 

@@ -9,12 +9,15 @@
 --   horizontal: [ta][tb][tc]   vertical: [ta  ][A]
 --               [A ][B ][C ]             [tb  ][B]
 -- (vertical: the Timer Bar sits on the outer side, left of the icons).
+-- After PER_LINE Snacks (only a Bag Setup has more) they go on in the next
+-- row below, or the next column to the right, each with its own Timer Bar.
 local _, ns = ...
 
 local Layout = {}
 ns.Layout = Layout
 
 Layout.PAD = 4 -- around the icons, inside the Bar's background
+Layout.PER_LINE = 12 -- Snacks in a row (horizontal) or column (vertical); a Setup picked by hand fits in one
 
 -- The Timer Bar's thickness for icon size s: its height (horizontal) or its
 -- width (vertical: room for "1h59").
@@ -32,21 +35,26 @@ function Layout.Compute(settings, n)
   local stacked = settings.layout == "stacked"
   local t = stacked and Layout.TimerSize(s, settings.orientation) or 0
   local tgap = stacked and math.max(2, gap) or 0 -- between the Timer Bar and the Count Bar
+  local thick = s + t + tgap -- one line across its direction
+  local lineGap = stacked and gap + 4 or gap -- a Timer Bar stands apart from the icons of the line before
   local cells = {}
   for i = 1, n do
-    local step = (i - 1) * (s + gap)
+    local step = ((i - 1) % Layout.PER_LINE) * (s + gap)
+    local line = pad + math.floor((i - 1) / Layout.PER_LINE) * (thick + lineGap)
     local cell
     if vertical then
-      cell = { x = pad + t + tgap, y = pad + step }
-      if stacked then cell.timer = { x = pad, y = cell.y, w = t, h = s } end
+      cell = { x = line + t + tgap, y = pad + step }
+      if stacked then cell.timer = { x = line, y = cell.y, w = t, h = s } end
     else
-      cell = { x = pad + step, y = pad + t + tgap }
-      if stacked then cell.timer = { x = cell.x, y = pad, w = s, h = t } end
+      cell = { x = pad + step, y = line + t + tgap }
+      if stacked then cell.timer = { x = cell.x, y = line, w = s, h = t } end
     end
     cells[i] = cell
   end
-  local long = n > 0 and (n * s + (n - 1) * gap) or s
-  local short = s + t + tgap
+  local most = math.max(1, math.min(n, Layout.PER_LINE)) -- Snacks in the longest line
+  local lines = math.max(1, math.ceil(n / Layout.PER_LINE))
+  local long = most * s + (most - 1) * gap
+  local short = lines * thick + (lines - 1) * lineGap
   if vertical then return { width = short + 2 * pad, height = long + 2 * pad, cells = cells } end
   return { width = long + 2 * pad, height = short + 2 * pad, cells = cells }
 end
