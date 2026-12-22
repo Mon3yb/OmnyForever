@@ -65,6 +65,12 @@ function Game.Now()
   return ok and plain(now, "number") or 0
 end
 
+-- The server's clock (seconds since 1970), or nil.
+function Game.ServerTime()
+  local ok, now = call({ "GetServerTime", "time" })
+  return ok and plain(now, "number") or nil
+end
+
 -- The player's character: first name and surname (WoW Forever has no
 -- realms); nil when the client gives no name.
 function Game.Character()

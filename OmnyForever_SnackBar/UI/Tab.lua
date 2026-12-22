@@ -1194,7 +1194,7 @@ end
 -- Snacks are missing: the Hub's status (not repeated on the page).
 function Tab.BarState()
   local s = setups()[ns.App.active]
-  local missing = #ns.App.ShoppingPlan().buy
+  local missing = ns.App.ShoppingCount()
   return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
     .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
     .. (missing > 0 and ("   Shopping: |cffff9d38" .. missing .. "|r to buy") or "")

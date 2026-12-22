@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **SnackBar 0.1.15** (fork): a shopping list for Auctionator, on the new sub-tab **Shopping**. It lists the Snacks of every Setup once, with how many are in your bags and in your bank. Type how many you want to carry (**Want**, per character): it shows what to buy and about what it costs, from Auctionator's last scan, with a total in the last row. The Hub header says how many Snacks are missing. **Only missing** hides the rest. **Send to Auctionator**, or `/snack shop`, puts what is missing on the Auctionator shopping list "SnackBar" with the amounts, replacing the last one. Soulbound items are left out. Without Auctionator everything else works as before.
+- **SnackBar 0.1.15** (fork): a shopping list for Auctionator, on the new sub-tab **Shopping**. It lists the Snacks of every Setup once, with how many are in your bags and in your bank. Type how many you want to carry (**Want**, per character): it shows what to buy and about what it costs, from Auctionator's last scan, with a total in the last row. The Hub header says how many Snacks are missing. **Only missing** hides the rest. **Send to Auctionator**, or `/snack shop`, puts what is missing on the Auctionator shopping list "SnackBar" with the amounts, replacing the last one. The menu next to it shows one Setup only, or another character of the account (needs Syndicator, which records what it owns): **Send** says how many you can mail from the character you play, beyond its own Want, and Buy the rest, so a bank character can shop for the others. `/snack shop <Setup or character>` does the same from chat. Soulbound items are left out. Without Auctionator everything else works as before.
 
 ## v0.9.0-beta15
 

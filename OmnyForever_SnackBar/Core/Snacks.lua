@@ -382,6 +382,20 @@ function Store:Others(name)
   return list
 end
 
+-- The account's other characters that have a Snack in a Setup, by name.
+function Store:OtherCharacters(name)
+  local list = {}
+  for other in pairs(self.db.characters) do
+    if type(other) == "string" and other ~= name then
+      for _, s in ipairs(self:Setups(other)) do
+        if #s.snacks > 0 then list[#list + 1] = other break end
+      end
+    end
+  end
+  table.sort(list)
+  return list
+end
+
 -- The Want: how many of a Snack the character likes to carry (0 = none set),
 -- the same in every Setup. Kept when the Snack leaves its Setups.
 Snacks.WANT_MAX = 999

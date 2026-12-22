@@ -14,25 +14,39 @@ local NOT_SOLD = { [1] = true, [4] = true, [7] = true, [8] = true }
 
 function Shopping.NotSold(bindType) return NOT_SOLD[bindType] == true end
 
--- How many are missing: want less what is owned, never below 0.
-function Shopping.Missing(want, owned) return math.max(0, (want or 0) - (owned or 0)) end
+-- Works out a row { itemID, name, bindType, want, bags, bank (with the mail of
+-- another character), spare = what the character you play can mail to the one
+-- shopped for (0 for itself), price = of one, nil unknown }. Adds: missing =
+-- the Want less what is owned, send = how many of those to mail, buy = the
+-- rest, cost of the rest (nil: none, or no price known), notSold.
+function Shopping.Work(row)
+  row.missing = math.max(0, row.want - row.bags - row.bank)
+  row.notSold = Shopping.NotSold(row.bindType) -- bound: neither sold nor mailed
+  row.send = row.notSold and 0 or math.min(row.missing, row.spare or 0)
+  row.buy = row.notSold and 0 or row.missing - row.send
+  row.cost = row.buy > 0 and row.price and row.price * row.buy or nil
+  return row
+end
 
--- What to buy of the Snacks `ids`: want(id) = the Want (0 none), owned(id) =
--- how many are in the bags and the bank, item(id) = { name, bindType }.
--- Returns { buy = { { itemID, name, amount } } in the order of ids,
--- notSold = { names }, unnamed = how many have no name loaded yet (Auctionator
--- searches by name), wanted = how many Snacks have a Want }.
-function Shopping.Plan(ids, want, owned, item)
-  local plan = { buy = {}, notSold = {}, unnamed = 0, wanted = 0 }
-  for _, id in ipairs(ids) do
-    local amount = want(id)
-    if amount > 0 then plan.wanted = plan.wanted + 1 end
-    local missing = Shopping.Missing(amount, owned(id))
-    if missing > 0 then
-      local it = item(id)
-      if not it.name then plan.unnamed = plan.unnamed + 1
-      elseif Shopping.NotSold(it.bindType) then plan.notSold[#plan.notSold + 1] = it.name
-      else plan.buy[#plan.buy + 1] = { itemID = id, name = it.name, amount = missing } end
+-- What to do about worked rows: { buy, send = lists of { itemID, name, amount }
+-- in the order of the rows, notSold = { names }, unnamed = how many to buy or
+-- mail have no name loaded yet (Auctionator searches by name), wanted = how
+-- many have a Want }.
+function Shopping.Plan(rows)
+  local plan = { buy = {}, send = {}, notSold = {}, unnamed = 0, wanted = 0 }
+  for _, r in ipairs(rows) do
+    if r.want > 0 then plan.wanted = plan.wanted + 1 end
+    if r.missing > 0 then
+      if not r.name then plan.unnamed = plan.unnamed + 1
+      elseif r.notSold then plan.notSold[#plan.notSold + 1] = r.name
+      else
+        for _, what in ipairs({ "buy", "send" }) do
+          if r[what] > 0 then
+            local list = plan[what]
+            list[#list + 1] = { itemID = r.itemID, name = r.name, amount = r[what] }
+          end
+        end
+      end
     end
   end
   return plan
@@ -49,16 +63,16 @@ function Shopping.Money(copper)
   return #parts > 0 and table.concat(parts, " ") or "0c"
 end
 
--- Sums up rows { want, missing, notSold, cost (nil: no price known) }:
--- { wanted, buy = Snacks to buy, items = how many
--- items that is, cost, unpriced = of those without a price }.
+-- Sums up worked rows: { wanted, buy = Snacks to buy, items = how many items
+-- that is, send = items to mail, cost, unpriced = Snacks to buy without a price }.
 function Shopping.Total(rows)
-  local total = { wanted = 0, buy = 0, items = 0, cost = 0, unpriced = 0 }
+  local total = { wanted = 0, buy = 0, items = 0, send = 0, cost = 0, unpriced = 0 }
   for _, r in ipairs(rows) do
     if r.want > 0 then total.wanted = total.wanted + 1 end
-    if r.missing > 0 and not r.notSold then
+    total.send = total.send + r.send
+    if r.buy > 0 then
       total.buy = total.buy + 1
-      total.items = total.items + r.missing
+      total.items = total.items + r.buy
       if r.cost then total.cost = total.cost + r.cost else total.unpriced = total.unpriced + 1 end
     end
   end

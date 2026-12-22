@@ -1502,6 +1502,104 @@ do
   SlashCmdList.SNACKBAR("shop")
   check(#lists.SnackBar == 0 and chatHas("Nothing to buy") and not Tab.BarState():find("Shopping"),
     "with nothing missing the old list is emptied and the header says nothing")
+
+  -- Shopping for one Setup, and for another character (Syndicator).
+  local root
+  local function node()
+    local n = { items = {} }
+    function n:CreateTitle(text) self.items[#self.items + 1] = { text = text, title = true, items = {} } end
+    function n:CreateButton(text, fn)
+      local child = node()
+      child.text, child.fn = text, fn
+      self.items[#self.items + 1] = child
+      return child
+    end
+    return n
+  end
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  local function pick(...)
+    local at = root
+    for _, text in ipairs({ ... }) do
+      local found
+      for _, item in ipairs(at.items) do if item.text == text and not item.title then found = item end end
+      at = assert(found, "no menu entry " .. text)
+    end
+    at.fn()
+  end
+  local store, me = App.store, "Omny Bonk"
+  local first = App.Setups()[1]
+  click(buttons("All Setups")[1])
+  pick(first.name)
+  check(#wantBoxes() == #first.snacks and #buttons(first.name) == 1, "the picker shows the Snacks of one Setup")
+  store:RenameSetup(me, 1, "Renamed")
+  Tab.Refresh()
+  check(#wantBoxes() == #App.AllSnacks() and #buttons("All Setups") == 1, "a Setup that is gone falls back to all")
+  store:RenameSetup(me, 1, first.name)
+
+  local BANKER = "Hearty Stewpot"
+  store:Add(BANKER, POTION)
+  store:Add(BANKER, FOOD)
+  store:Add(BANKER, FLASK)
+  store:SetWant(BANKER, POTION, 30)
+  store:SetWant(BANKER, FOOD, 20)
+  store:SetWant(BANKER, FLASK, 4)
+  click(buttons("All Setups")[1])
+  chat = {}
+  pick(BANKER .. " (no data)")
+  check(chatHas("needs the addon Syndicator"), "without Syndicator the menu says what another character needs")
+  local cb = {}
+  local data = { details = { character = BANKER }, bags = { { { itemID = POTION, itemCount = 5 }, {}, { itemID = FLASK, itemCount = 4 } } },
+    bankTabs = { { slots = { { itemID = POTION, itemCount = 3 } } } },
+    mail = { { itemID = POTION, itemCount = 2 }, { itemID = POTION, itemCount = 50, expirationTime = 5 } } }
+  _G.Syndicator = { API = {
+    GetAllCharacters = function() return { "Omny Bonk-PvE", BANKER .. "-PvE" } end,
+    GetByCharacterFullName = function(name) if name == BANKER .. "-PvE" then return data end return { details = { character = me } } end,
+  }, CallbackRegistry = { RegisterCallback = function(_, event, fn) cb[event] = fn end } }
+  snackNs.Stock.OnChange(function() Tab.Refresh() end)
+  -- Mine: 12 potions, of which I want 4: 8 to spare. No food to spare: I want all.
+  bags[POTION], inBank[POTION], bags[FOOD] = 10, 2, 6
+  App.SetWant(POTION, 4)
+  App.SetWant(FOOD, 6)
+  click(buttons("All Setups")[1])
+  pick(BANKER, "All Setups")
+  local r = wantBox(POTION).parent
+  check(#wantBoxes() == 3 and #buttons(BANKER .. ": All Setups") == 1 and visibleText("Bank, mail") and visibleText("Send"),
+    "the picker shows another character's Snacks, with the Send column")
+  check(r.bags.text == "5" and r.bank.text == "5" and r.send.text == "8" and r.buy.text == "12",
+    "its bags, bank and mail count; my spare ones are to mail, the rest to buy")
+  check(wantBox(FOOD).parent.send.text == "0" and wantBox(FOOD).parent.buy.text == "20" and wantBox(FLASK).parent.buy.text == "0",
+    "what I want myself is not to mail")
+  check(totalRow().send.text == "8" and totalRow().buy.text == "32", "the Total row adds up Send")
+  check(not Tab.BarState():find("Shopping"), "the header stays about my own Snacks")
+  type_(POTION, "25")
+  click(shop())
+  check(store:Want(BANKER, POTION) == 25 and App.Want(POTION) == 4, "a Want typed there is that character's")
+  check(chatHas("Mail to " .. BANKER .. ": 8x Major Mana Potion") and lists.SnackBar[1]:find("x7", 1, true),
+    "the button lists what to buy and says what to mail")
+  data.mail[1].itemCount = 10
+  cb.MailCacheUpdate()
+  check(wantBox(POTION).parent.bank.text == "13", "mail sent counts as soon as Syndicator knows")
+  data.bankTabs = {}
+  Tab.Refresh()
+  check(visibleText("Syndicator has not seen this character's bank yet: it is not counted."), "an unseen bank is said")
+  chat = {}
+  SlashCmdList.SNACKBAR("shop hearty stewpot")
+  check(chatHas("Mail to " .. BANKER), "/snack shop <character>")
+  chat = {}
+  SlashCmdList.SNACKBAR("shop nobody")
+  check(chatHas("No Setup or other character"), "/snack shop with an unknown name says so")
+  type_(FLASK, "9")
+  click(buttons(BANKER .. ": All Setups")[1])
+  pick("All Setups")
+  check(store:Want(BANKER, FLASK) == 9 and App.Want(FLASK) == 5 and not visibleText("Send") and #wantBoxes() == #App.AllSnacks(),
+    "back to my own: the number typed stays that character's, no Send column")
+  click(buttons("All Setups")[1])
+  pick(BANKER, "All Setups")
+  _G.Syndicator = nil
+  Tab.Refresh()
+  check(#wantBoxes() == #App.AllSnacks(), "without its data the page falls back to my own")
+  SnackBarDB.characters[BANKER], _G.MenuUtil = nil, nil
+  App.SetWant(FOOD, 0)
   App.SetWant(FLASK, 0)
   App.SetWant(POTION, 0)
   _G.Auctionator = nil

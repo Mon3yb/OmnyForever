@@ -7,7 +7,7 @@
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
 ## Dependencies: OmnyForever
-## OptionalDeps: Auctionator
+## OptionalDeps: Auctionator, Syndicator
 ## SavedVariables: SnackBarDB
 
 Core\Conditions.lua
@@ -24,6 +24,7 @@ Core\View.lua
 Core\Shopping.lua
 Adapter\Game.lua
 Adapter\Auctionator.lua
+Adapter\Syndicator.lua
 UI\Style.lua
 UI\Bar.lua
 UI\Replace.lua

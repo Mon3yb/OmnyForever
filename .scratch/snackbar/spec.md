@@ -30,6 +30,7 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 
 13. As a player, I want several Setups of Snacks (e.g. raid, world, fishing), each shown by Conditions like BetaCarrot's Situations (asked 2026-12-16, "full conditions editor" picked over simple rules and manual switching).
 14. As a player, I want to set how many of each Snack I like to carry and get what I am short of as an Auctionator shopping list (asked 2026-12-22).
+15. As a player on a bank character, I want to shop for my other characters, or for one Setup only (asked 2026-12-22).
 
 ## Implementation Decisions
 
@@ -45,6 +46,7 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 - **Secure buttons**: every Snack on the Bar is a `SecureActionButtonTemplate` button (`type = item`). Layout, settings and Snack changes in combat wait for `PLAYER_REGEN_ENABLED`; counts, times and colours update any time. With Hide empty, a Snack that runs out in combat stays until combat ends.
 - **Pure core** (tested with LuaJIT): `Snacks.lua` (store, settings with ranges), `Buffs.lua`, `Format.lua`, `Layout.lua` (positions for both Layouts and orientations), `View.lua`. `Adapter/Game.lua` guards every client call.
 - **Shopping List** (`Core/Shopping.lua`, `Adapter/Auctionator.lua`): the Want is kept per character (`want[itemID]`), the same in every Setup. Owned = `C_Item.GetItemCount(id, true, false)`: bags and bank, items not charges. Written with `Auctionator.API.v1.CreateShoppingList` (replaces the list of that name, no open auction house needed), each term exact with its quantity (`ConvertToSearchString`). With nothing missing an old list is emptied. Bind types 1, 4, 7 and 8 are left out. A snapshot: it is written on a click only. Its own sub-tab (`UI/Shop.lua`), not part of a Setup, as the Want and the list cover every Setup (asked 2026-12-22, after a first version with Want boxes in the Setup's rows). Tested in game 2026-12-22 (Auctionator 360): the list, the buy amount, the bank count, amounts shrinking after buying.
+- **Shopping for another character** (`Adapter/Syndicator.lua`): Setups and Wants come from `SnackBarDB`, what it owns from Syndicator (matched by `details.character`; bags, bank tabs, mail not run out). Send = missing, at most what you own beyond your own Want (the Want counts only for Snacks in your Setups); Buy = the rest. The Hub status stays about the character you play. Later: all characters at once, sharing what is spare only once.
 
 ## Open questions for the in-game test
 
