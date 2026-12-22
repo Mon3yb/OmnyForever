@@ -342,6 +342,60 @@ function Game.LootSlots()
   return slots, fishing
 end
 
+-- The item ID the item GUID `guid` ("Item-...") names, while the item still
+-- exists; nil when the client cannot say (Consumed, Core/Source.lua).
+function Game.ItemOfGUID(guid)
+  if type(guid) ~= "string" or not guid:find("^Item%-") or not C_Item then return nil end
+  if type(C_Item.GetItemIDByGUID) == "function" then
+    local ok, id = pcall(C_Item.GetItemIDByGUID, guid)
+    if ok and not Game.IsSecret(id) and type(id) == "number" then return id end
+  end
+  if type(C_Item.GetItemLinkByGUID) == "function" then
+    local ok, link = pcall(C_Item.GetItemLinkByGUID, guid)
+    link = ok and text(link)
+    return link and tonumber(link:match("item:(%d+)")) or nil
+  end
+end
+
+-- The spell Disenchant (Enchanting), and whether `spellID` is it: by its ID,
+-- or by its name when the client knows the spell under another ID.
+Game.DISENCHANT = 13262
+
+local function spellName(id)
+  local ok, a = false, nil
+  if C_Spell and type(C_Spell.GetSpellName) == "function" then ok, a = pcall(C_Spell.GetSpellName, id)
+  elseif type(GetSpellInfo) == "function" then ok, a = pcall(GetSpellInfo, id) end
+  return ok and not Game.IsSecret(a) and text(a) or nil
+end
+
+function Game.IsDisenchant(spellID)
+  if type(spellID) ~= "number" then return false end
+  if spellID == Game.DISENCHANT then return true end
+  local name = spellName(Game.DISENCHANT)
+  return name ~= nil and spellName(spellID) == name
+end
+
+-- Calls `fn(itemID)` after every use of a bag item (a click on it, also to
+-- aim Disenchant at it, or /use bag slot): C_Container.UseContainerItem or
+-- the global UseContainerItem, hooked. Returns whether it could hook.
+function Game.OnBagItemUsed(fn)
+  if type(hooksecurefunc) ~= "function" then return false end
+  local idOf = (C_Container and C_Container.GetContainerItemID) or GetContainerItemID
+  local function used(bag, slot)
+    if type(idOf) ~= "function" then return end
+    local ok, id = pcall(idOf, bag, slot)
+    if ok and not Game.IsSecret(id) and type(id) == "number" then fn(id) end
+  end
+  local hooked = false
+  if C_Container and type(C_Container.UseContainerItem) == "function" then
+    hooksecurefunc(C_Container, "UseContainerItem", used); hooked = true
+  end
+  if type(UseContainerItem) == "function" and UseContainerItem ~= (C_Container and C_Container.UseContainerItem) then
+    hooksecurefunc("UseContainerItem", used); hooked = true
+  end
+  return hooked
+end
+
 -- Registers `event` on `frame` when this client knows it; returns whether it did.
 function Game.Register(frame, event)
   local isValid = C_EventUtils and C_EventUtils.IsEventValid

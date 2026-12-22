@@ -463,3 +463,60 @@ H.test("a pause notes when it began, so the window can say how long the clock ha
   Session.Resume(s, 1300)
   H.eq({ s.pausedAt, Session.StoodSince(s) }, { nil, nil })
 end)
+
+-- Used up (0.15.2): an item disenchanted or opened from the bags stays in
+-- the Session's items, marked as such and worth 0 in the Haul (`was`: its
+-- Item Value), since what came out of it is looted (counted) in its stead.
+local GREEN, DUST = 9999, 10940
+
+H.test("a disenchanted item stays among the items, marked, worth 0 in the Haul", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, link = "[Green]", count = 2 }, { vendor = 1500 }, 1001)
+  Session.Credit(s, { kind = "mob", id = 7105 }, false, { looted = 1, item = GREEN, count = 2 })
+  H.eq(Session.Consume(s, GREEN, "disenchanted"), 1)
+  H.eq(s.items, { { id = GREEN, link = "[Green]", count = 1, value = 1500, source = "vendor" },
+    { id = GREEN, link = "[Green]", count = 1, value = 0, source = "disenchanted", was = 1500 } })
+  H.eq({ Session.Haul(s), Session.ItemCount(s), s.sources[1].items[GREEN] }, { 1500, 2, 1 })
+  H.eq(Session.Consume(s, GREEN, "disenchanted"), 1)
+  H.eq(s.items, { { id = GREEN, link = "[Green]", count = 2, value = 0, source = "disenchanted", was = 3000 } })
+  H.eq({ Session.Haul(s), s.sources[1].items[GREEN] }, { 0, nil })
+  H.eq(Session.Split(s), { money = 0, vendor = 0, auction = 0 })
+end)
+
+H.test("the mats of a disenchanted item replace it in the Haul", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, count = 1 }, { vendor = 1500 }, 1001)
+  Session.AddItem(s, { id = DUST, count = 2 }, { vendor = 0, auction = 1200 }, 1010)
+  Session.Consume(s, GREEN, "disenchanted")
+  H.eq(Session.Haul(s), 2400)
+end)
+
+H.test("an opened clam is marked opened; a used up item is not used up again", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, count = 1 }, { vendor = 1500 }, 1001)
+  H.eq(Session.Consume(s, GREEN), 1)
+  H.eq({ s.items[1].source, Session.Consume(s, GREEN) }, { "opened", 0 })
+end)
+
+H.test("an item the Session does not hold, or a Session not running, uses up nothing", function()
+  local s = started(1000)
+  H.eq(Session.Consume(s, GREEN, "disenchanted"), 0)
+  Session.AddItem(s, { id = GREEN, count = 1 }, { vendor = 1500 }, 1001)
+  Session.Pause(s, 1050)
+  H.eq({ Session.Consume(s, GREEN, "disenchanted"), Session.Haul(s) }, { 0, 1500 })
+end)
+
+H.test("a used up item waiting for its prices is marked without a was", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, count = 3 }, nil, 1001)
+  H.eq(Session.Consume(s, GREEN, "disenchanted"), 1)
+  H.eq({ s.items[1].count, s.items[1].value, s.items[2].count, s.items[2].value, s.items[2].was }, { 2, nil, 1, 0, nil })
+end)
+
+H.test("a Reprice keeps a used up item at 0 and reprices its was", function()
+  local s = started(1000)
+  Session.AddItem(s, { id = GREEN, count = 1 }, { vendor = 1500 }, 1001)
+  Session.Consume(s, GREEN, "disenchanted")
+  Session.Reprice(s, function() return { vendor = 1500, auction = 4000 } end, 2000)
+  H.eq({ #s.items, s.items[1].value, s.items[1].source, s.items[1].was, Session.Haul(s) }, { 1, 0, "disenchanted", 4000, 0 })
+end)

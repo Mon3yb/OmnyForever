@@ -47,41 +47,85 @@ H.test("the Bar's cell: covered or ask, never missing; off with Show stacking of
   H.eq(View.Line(covered, nil), "3 in bags, a class Buff replaces it")
 end)
 
-H.test("Snacks that don't stack with each other: only one crit elixir, Juju Power and the Grizzly's Strength", function()
-  local spells = { [13452] = 17538, [250351] = 900001, [12451] = 16323 }
-  local mongoose = { { spellId = 17538, name = "Elixir of the Mongoose" } }
-  local c = Overlap.Check(250351, mongoose, {}, {}, spells) -- Grizzly while Mongoose is on: its crit is lost
-  H.eq({ c.partial, c.covered, c.by, c.stats, c.keeps }, { true, nil, "Elixir of the Mongoose", "2% crit", "Strength" })
-  H.eq(Overlap.Check(13452, mongoose, {}, {}, spells), nil) -- its own Buff is not another's
-  local juju = { spellId = 16323, name = "Juju Power" }
-  local g = Overlap.Check(250351, { juju }, {}, {}, spells) -- Grizzly under Juju Power: its crit still counts
-  H.eq({ g.partial, g.by, g.keeps }, { true, "Juju Power", "2% crit" })
-  local both = Overlap.Check(250351, { juju, mongoose[1] }, {}, {}, spells)
+H.test("of two elixirs of one stat only the stronger counts", function()
+  local GREATER_AGI = { spellId = 11334, name = "Greater Agility" }
+  local AGI = { spellId = 11328, name = "Agility" }
+  -- Elixir of Agility (+15) under Greater Agility (+25): Covered
+  local c = Overlap.Check(8949, { GREATER_AGI }, {}, {})
+  H.eq({ c.covered, c.byClass, c.by }, { true, false, "Greater Agility" })
+  H.eq(Overlap.Text(c), "Greater Agility is on you: this does not stack with it.")
+  -- the other way round: the stronger, it replaces the weaker
+  local up = Overlap.Check(9187, { AGI }, {}, {})
+  H.eq({ up.covered, up.stronger }, { nil, true })
+  H.eq(Overlap.Text(up), "Agility (Agility +15) is on you: this one is stronger (+25) and replaces it.")
+  local cell = View.Cell({ itemID = 9187 }, 2, nil, { lowCount = 3, warnSeconds = 120, highlightMissing = true }, nil, true, up)
+  H.eq({ cell.covered, cell.ask, cell.missing }, { false, false, true }) -- still missing: use it
+  -- as strong: nothing to gain, Covered
+  H.eq(Overlap.Check(9187, { { spellId = 17538, name = "Elixir of the Mongoose" } }, {}, {}).partial, nil)
+  H.eq(Overlap.Check(9187, { { spellId = 17538, name = "Elixir of the Mongoose" } }, {}, {}).covered, true)
+  -- Intellect: Greater Intellect covers Elixir of Intellect, the Sages and the Owl's Intellect
+  local GI = { { spellId = 11396, name = "Greater Intellect" } }
+  H.eq(Overlap.Check(250354, GI, {}, {}).covered, true)
+  H.eq(Overlap.Check(13447, GI, {}, {}).keeps, "Spirit")
+  H.eq(Overlap.Check(250337, GI, {}, {}).keeps, "2% crit")
+  -- Spirit: the Whale (+25) over Greater Spirit (+18)
+  H.eq(Overlap.Check(250347, { { spellId = 1250981, name = "Elixir of the Whale" } }, {}, {}).covered, true)
+  -- its own Buff is not another's
+  H.eq(Overlap.Check(9187, { GREATER_AGI }, {}, {}), nil)
+end)
+
+H.test("a two-stat elixir counts in both directions for each of its stats", function()
+  local GREATER_AGI = { spellId = 11334, name = "Greater Agility" }
+  -- Cunning (Agi + Int) under Greater Agility: its Agility is lost, its Intellect counts
+  local cunning = Overlap.Check(250328, { GREATER_AGI }, {}, {})
+  H.eq({ cunning.partial, cunning.stats, cunning.keeps }, { true, "Agility", "Intellect" })
+  -- Greater Agility under Cunning (+25 Agility too): Covered
+  H.eq(Overlap.Check(9187, { { spellId = 1250918, name = "Elixir of Cunning" } }, {}, {}).covered, true)
+  -- Greater Strength (+25) under Brute Force (+18 Str): the stronger
+  H.eq(Overlap.Check(9206, { { spellId = 17537, name = "Elixir of Brute Force" } }, {}, {}).stronger, true)
+  -- Brute Force under Greater Strength: its Strength is lost, its Stamina counts
+  H.eq(Overlap.Check(13453, { { spellId = 11405, name = "Greater Strength" } }, {}, {}).keeps, "Stamina")
+  -- Ferocity (Str + Agi) under Greater Strength and Greater Agility: nothing left
+  local fero = Overlap.Check(250350, { { spellId = 11405, name = "Greater Strength" }, GREATER_AGI }, {}, {})
+  H.eq({ fero.covered, fero.byClass, fero.by }, { true, false, "Greater Strength and Greater Agility" })
+end)
+
+H.test("one crit elixir: a crit overlap loses only the crit, the other stat still counts", function()
+  local MONGOOSE = { spellId = 17538, name = "Elixir of the Mongoose" }
+  local OWL = { spellId = 1250940, name = "Elixir of the Owl" }
+  local g = Overlap.Check(250351, { MONGOOSE }, {}, {}) -- Grizzly while Mongoose is on
+  H.eq({ g.partial, g.stats, g.keeps }, { true, "2% crit", "Strength" })
+  local m = Overlap.Check(13452, { OWL }, {}, {}) -- Mongoose while the Owl is on
+  H.eq({ m.partial, m.stats, m.keeps }, { true, "2% crit", "Agility" })
+  -- Endless Opportunity (4%) is stronger than a 2% crit, and covers it
+  H.eq(Overlap.Check(289087, { OWL }, {}, {}).stronger, true)
+  local o = Overlap.Check(250337, { { spellId = 1327753, name = "Elixir of Endless Opportunity" } }, {}, {})
+  H.eq({ o.partial, o.stats, o.keeps }, { true, "2% crit", "Intellect" })
+end)
+
+H.test("Juju Power (+30) covers the weaker Strength Snacks and none of them covers it", function()
+  local spells = { [12451] = 16323 }
+  local JUJU = { { spellId = 16323, name = "Juju Power" } }
+  local j = Overlap.Check(250351, JUJU, {}, {}, spells) -- Grizzly
+  H.eq({ j.partial, j.by, j.keeps }, { true, "Juju Power", "2% crit" })
+  H.eq(Overlap.Check(10310, JUJU, {}, {}, spells).covered, true) -- Scroll of Strength IV
+  for _, weaker in ipairs({ { 2367, 4 }, { 11405, 25 } }) do -- Elixir of Minor and of Greater Strength
+    local c = Overlap.Check(12451, { { spellId = weaker[1], name = "Weaker" } }, {}, {}, spells)
+    H.eq({ c.covered, c.stronger, c.beats[1].from, c.beats[1].to }, { nil, true, weaker[2], 30 })
+  end
+  local listed = {}
+  for _, id in ipairs(Overlap.GroupItems()) do listed[id] = true end
+  H.eq({ listed[12451], listed[12460], listed[9187] }, { nil, true, nil }) -- spell looked up only when not in the data
+end)
+
+H.test("two Buffs that replace it: \"are on you\", \"with them\"", function()
+  local spells = { [12451] = 16323 }
+  local both = Overlap.Check(250351, { { spellId = 16323, name = "Juju Power" },
+    { spellId = 17538, name = "Elixir of the Mongoose" } }, {}, {}, spells) -- Grizzly
   H.eq({ both.covered, both.byClass, both.several }, { true, false, true })
   H.eq(Overlap.Text(both), "Juju Power and Elixir of the Mongoose are on you: this does not stack with them.")
-  H.eq(Overlap.Check(10310, { juju }, {}, {}, spells).covered, true)
-  H.eq(Overlap.Check(250351, mongoose, {}, {}, nil), nil) -- use spells unknown: no guess
-end)
-
-H.test("Mongoose: its Agility and its crit are lost one at a time", function()
-  local spells = { [13452] = 17538, [250337] = 900002, [9187] = 11334 }
-  local owl = { spellId = 900002, name = "Elixir of the Owl" }
-  local agi = { spellId = 11334, name = "Greater Agility" }
-  local c = Overlap.Check(13452, { owl }, {}, {}, spells)
-  H.eq({ c.partial, c.covered, c.keeps }, { true, nil, "Agility" })
-  H.eq(Overlap.Check(13452, { owl, agi }, {}, {}, spells).covered, true)
-  H.eq(Overlap.KindOf(13452) ~= nil, true)
-end)
-
-H.test("the single-stat Snacks give way to a two-stat elixir of their stat", function()
-  local spells = { [250328] = 900003, [13453] = 900004, [9187] = 11334, [9206] = 11405 }
-  local cunning = { spellId = 900003, name = "Elixir of Cunning" }
-  local brute = { spellId = 900004, name = "Elixir of Brute Force" }
-  H.eq(Overlap.Check(9187, { cunning }, {}, {}, spells).by, "Elixir of Cunning") -- Greater Agility
-  H.eq(Overlap.Check(9206, { brute }, {}, {}, spells).by, "Elixir of Brute Force") -- Giants
-  -- and the other way round, their stat only
-  local b = Overlap.Check(13453, { { spellId = 11405, name = "Elixir of the Giants" } }, {}, {}, spells)
-  H.eq({ b.partial, b.keeps }, { true, "Stamina" })
+  local one = Overlap.Check(250351, { { spellId = 17538, name = "Elixir of the Mongoose" } }, {}, {}, spells)
+  H.eq({ one.several, Overlap.Text(one):find(" is on you", 1, true) ~= nil }, { nil, true })
 end)
 
 H.test("on Forever an elixir of one stat doesn't stack with the class Buff of it either", function()

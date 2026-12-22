@@ -18,7 +18,10 @@ ns.App = App
 App.Print = OmnyForever.Printer("InstaYoink", "7c8cff")
 
 OmnyForever.RegisterModule({
-  status = "Auto-loot and notifications   /yoink",
+  status = function()
+    local state, yoinking = ns.Tab.State()
+    return state, yoinking and ns.Style.COLOR.accent or nil
+  end,
   action = { label = "Test feed", onClick = function() App.Test() end },
   key = "InstaYoink", name = "InstaYoink", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
@@ -676,8 +679,7 @@ local function slotText(s, plan, ctx)
     ns.Text.Reason(reason))
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   local settings = App.settings
   local key = Game.ModifierKey()
   print("  auto-loot (autoLootDefault) = " .. Game.Text(Game.AutoLootDefault()) .. ", modifier = " .. Game.Text(key)
@@ -731,6 +733,8 @@ local function debugDump()
   end
 end
 
+local function debugDump(...) OmnyForever.Debug("InstaYoink", "OmnyForever_InstaYoink", App.Print, debugLines, ...) end
+
 -- Slash command -------------------------------------------------------------------------
 
 SLASH_INSTAYOINK1, SLASH_INSTAYOINK2 = "/yoink", "/iy"
@@ -766,11 +770,17 @@ SlashCmdList.INSTAYOINK = function(msg)
   elseif cmd == "test" then App.Test()
   elseif cmd == "look" then openTab("look")
   elseif cmd == "feed" then openTab("feed")
+  -- Moving the Feed: the layout editor (or, without one, the Feed's own mover), as /snack lock|unlock|reset.
+  elseif cmd == "unlock" or cmd == "lock" then App.SetUnlocked(cmd == "unlock")
+  elseif cmd == "reset" then
+    App.ResetPosition()
+    App.Print("The Feed is back at the bottom right, above the bags.")
   else
     App.Print("/yoink - open the InstaYoink tab, /yoink feed - its Feed settings, /yoink look - the Feed's look "
       .. "(scale, width, time, strata...), /yoink tab - the item lists and their picker, /yoink always [remove] "
       .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink never [remove] <link|id|name> - items "
       .. "never looted automatically (wins over always; no name: the list), /yoink test - sample Toasts in the Feed, "
+      .. "/yoink unlock|lock - move the Feed (the layout editor), /yoink reset - the Feed back at the bottom right, "
       .. "/yoink debug - what the client says about looting")
   end
 end

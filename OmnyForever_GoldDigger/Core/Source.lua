@@ -66,7 +66,8 @@ local NPC = { Creature = true, Vehicle = true, Pet = true }
 -- <npcID>-<spawn>", "GameObject-...-<objectID>-...", "Item-..."), as
 -- { kind, id, guid }: "mob" (an NPC's corpse), "object" (an herb, an ore
 -- vein, a chest, any object in the world), "container" (an item opened from
--- the bags: a clam, a lockbox, a satchel; its GUID names no item ID),
+-- the bags: a clam, a lockbox, a satchel, or disenchanted; Game.ItemOfGUID
+-- may name its item ID),
 -- "fishing" (`fishing`: the window is fishing loot, IsFishingLoot), "other".
 -- `gathered`: the same corpse was looted before in an earlier window, so
 -- this window is skinning (or mining, herbalism) it: kind "gather" with the
@@ -85,14 +86,29 @@ function Source.FromGUID(guid, fishing, gathered)
   return { kind = "other", guid = guid }
 end
 
+-- How long (seconds) a bag item the player used (`used`: { id, at }) can be
+-- the item a later loot window came from: Disenchant takes 3 s to cast.
+Source.USED_AGE = 15
+
+-- The item a loot window opened from an item ("container": disenchanting,
+-- a clam, a lockbox) used up: the item ID its GUID names (`fromGUID`, when
+-- the client says), else the bag item used last, when that was at most
+-- USED_AGE seconds before `now`; nil when neither says.
+function Source.ConsumedItem(fromGUID, used, now)
+  if type(fromGUID) == "number" then return fromGUID end
+  if type(used) == "table" and type(used.id) == "number" and type(used.at) == "number" and type(now) == "number"
+    and now >= used.at and now - used.at <= Source.USED_AGE then return used.id end
+end
+
 -- The memory of one load (Main.lua keeps it) of the corpses and objects
 -- opened: which were counted as looted (Source.Open) and which were emptied
--- (Source.Closed), and whether the client reports cleared slots at all.
+-- (Source.Closed), which items were closed with loot left in them, and
+-- whether the client reports cleared slots at all.
 -- Started afresh when it holds Source.MEMORY_MAX GUIDs.
 Source.MEMORY_MAX = 500
 
 function Source.Memory()
-  return { counted = {}, emptied = {}, size = 0, clears = false }
+  return { counted = {}, emptied = {}, unfinished = {}, size = 0, clears = false }
 end
 
 local function note(memory, list, key)
@@ -106,8 +122,9 @@ end
 -- The kinds whose GUID stands for one corpse or object in the world: each
 -- counts as looted once, however often its window opens (a corpse opened
 -- again with loot left in it, an ore vein mined in several windows). A
--- container's GUID is the stack's, and fishing has no corpse: those count
--- every window.
+-- container's GUID is the stack's: it counts every window, except the one
+-- that goes on with an item closed with loot left in it. Fishing has no
+-- corpse and counts every window.
 local ONCE = { mob = true, gather = true, object = true }
 
 -- The Source of a loot slot's `guid` in a window (`fishing`: fishing loot),
@@ -115,6 +132,7 @@ local ONCE = { mob = true, gather = true, object = true }
 -- earlier window is gathered (skinned, mined, herbed): kind "gather".
 function Source.Open(memory, guid, fishing)
   local src = Source.FromGUID(guid, fishing, type(guid) == "string" and memory.emptied[guid] == true)
+  if src.kind == "container" then return src, not memory.unfinished[guid] end
   if not ONCE[src.kind] or type(guid) ~= "string" then return src, true end
   local key = src.kind .. ":" .. guid
   if memory.counted[key] then return src, false end
@@ -170,7 +188,8 @@ end
 -- of any slot that it was cleared (else nothing is known and all stays).
 -- `memory` (Source.Memory, optional) learns which GUIDs were emptied: all
 -- their slots cleared, or, on a client that has never reported a cleared
--- slot, every GUID of the window.
+-- slot, every GUID of the window. An item with a slot left is unfinished:
+-- its next window is the same clam or lockbox opened again.
 function Source.Closed(pending, memory, now)
   local window = pending[#pending]
   if not window or window.closedAt then return end
@@ -186,6 +205,7 @@ function Source.Closed(pending, memory, now)
         end
       end
       if all then note(memory, "emptied", guid) end
+      if guid:find("^Item%-") then memory.unfinished[guid] = not all or nil end
     end
   end
   if not reported then return end

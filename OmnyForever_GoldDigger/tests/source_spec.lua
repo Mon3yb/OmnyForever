@@ -187,3 +187,30 @@ H.test("what a loot message would be credited to can be looked at without taking
   H.eq(Source.TakeMoney(pending, 1333, 1001), { { source = pouch, copper = 1333 } }) -- nothing was taken by looking
   H.eq(Source.PeekMoney(pending, 1001), nil)
 end)
+
+-- Used up (0.15.2): which item a window from an item (disenchanting,
+-- a clam, a lockbox) used up.
+H.test("an item closed with loot left in it counts once, the next of its stack again", function()
+  local memory, clam = Source.Memory(), "Item-3110-0-4000000ABCDEF"
+  memory.clears = true
+  local function window(slots, cleared)
+    local _, counts = Source.Open(memory, clam)
+    local pending, list = {}, {}
+    for i = 1, slots do list[i] = { index = i, item = 5503, from = { { source = { kind = "container" }, quantity = 1, guid = clam } } } end
+    Source.Window(pending, list, 1000)
+    for i = 1, cleared do Source.Cleared(pending, i) end
+    Source.Closed(pending, memory, 1000)
+    return counts
+  end
+  H.eq({ window(2, 0), window(2, 1), window(1, 1), window(1, 1) }, { true, false, false, true })
+end)
+
+H.test("the consumed item is the one the window's item GUID names", function()
+  H.eq(Source.ConsumedItem(9999, { id = 5523, at = 1000 }, 1002), 9999)
+end)
+
+H.test("without an item ID from the GUID, it is the bag item used last, if just now", function()
+  H.eq(Source.ConsumedItem(nil, { id = 5523, at = 1000 }, 1002), 5523)
+  H.eq(Source.ConsumedItem(nil, { id = 5523, at = 1000 }, 1000 + Source.USED_AGE + 1), nil)
+  H.eq(Source.ConsumedItem(nil, nil, 1000), nil)
+end)

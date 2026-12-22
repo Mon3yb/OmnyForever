@@ -66,6 +66,14 @@ function Core.Printer(name, hex)
   end
 end
 
+-- A Module's debug command, in chat: only until UI/DebugWindow.lua replaces it
+-- (a new file: missing after an update until the client restarts, while a
+-- reload already brings the Modules that call it).
+function Core.Debug(_, _, Print, fill, ...)
+  Print("debug")
+  fill(print, ...)
+end
+
 -- Modules ---------------------------------------------------------------------
 
 local modules = {}

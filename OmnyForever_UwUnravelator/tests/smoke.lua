@@ -199,6 +199,8 @@ local function loadAddOn(dir, addonName)
   return ns
 end
 loadAddOn("../OmnyForever/", "OmnyForever") -- the Core first (## Dependencies)
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_UwUnravelator")
 fireEvent("PLAYER_LOGIN")
 
@@ -437,16 +439,22 @@ check(toggles == 1, "Reagents that no Recipe creates (Star Ruby) have no Craft t
 
 out = uwu("")
 check(has(out, "hidden") and not has(visibleTexts(ah), "20x Thorium Bar"), "/uwu hides the panel")
-ah:Hide(); ah:Show(); fireEvent("AUCTION_HOUSE_SHOW")
-selectBrowseResult(IMPERIAL_PLATE_BRACERS)
-check(not has(visibleTexts(ah), "20x Thorium Bar"), "a hidden panel stays hidden on the next auction house visit")
 out = uwu("")
 check(has(out, "shown") and has(visibleTexts(ah), "20x Thorium Bar"), "/uwu shows it again")
+local closeX
+for _, w in ipairs(widgets) do
+  if w.kind == "Button" and w.x and w.x.text == "x" and w.parent == _G.UwUnravelatorPanel then closeX = w end
+end
+check(closeX and not has(visibleTexts(ah), "/uwu to hide"), "the panel has a close x instead of '/uwu to hide'")
+closeX.scripts.OnClick(closeX)
+check(not has(visibleTexts(ah), "20x Thorium Bar"), "its x hides the panel")
+ah:Hide(); ah:Show(); fireEvent("AUCTION_HOUSE_SHOW")
+selectBrowseResult(IMPERIAL_PLATE_BRACERS)
+check(has(visibleTexts(ah), "20x Thorium Bar"), "hidden only for that visit: it opens again with the auction house")
 ah:Hide()
-uwu("")
 out = uwu("")
-check(has(out, "with the auction house"), "/uwu with the auction house closed says the panel shows when it opens")
-ah:Show()
+check(has(out, "opens with the auction house"), "/uwu with the auction house closed says the panel opens with it")
+ah:Show(); fireEvent("AUCTION_HOUSE_SHOW")
 
 local hooked = 0
 fireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")

@@ -325,7 +325,48 @@ check(button.scripts.OnUpdate == nil and type(OmnyForeverDB.minimap.angle) == "n
 
 chat = {}
 slash("debug")
-local text = table.concat(chat, "\n")
+-- The lines are in the Debug Window's text box, chat says so in one line.
+local text
+for _, f in ipairs(frames) do
+  if type(f.text) == "string" and f.text:find("^Omny Forever debug") then text = f.text end
+end
+check(OmnyForeverDebugWindow and OmnyForeverDebugWindow.shown and text ~= nil,
+  "/omny debug opens the Debug Window with the lines in its text box")
+check(#chat == 1 and chat[1]:find("lines in the Debug Window", 1, true),
+  "chat gets one line pointing to the Debug Window: " .. tostring(chat[1]))
+check(has(UISpecialFrames, "OmnyForeverDebugWindow"), "Escape closes the Debug Window")
+do
+  local hint, all, box
+  for _, f in ipairs(frames) do
+    if type(f.text) == "string" and f.text:find("copies the selected text", 1, true) then hint = f end
+    local label = rawget(f, "label"); if label and rawget(label, "text") == "Select all" then all = f end
+    if f.scripts.OnCursorChanged then box = f end
+  end
+  check(hint and hint.points[2][1] == "RIGHT" and hint.points[2][2] == all, "the Debug Window's hint ends before its buttons")
+  local scroll
+  for _, f in ipairs(frames) do if f.scripts.OnMouseWheel and f.scripts.OnScrollRangeChanged then scroll = f end end
+  local at = 0
+  scroll.GetVerticalScrollRange = function() return 500 end
+  scroll.GetHeight = function() return 300 end
+  scroll.GetVerticalScroll = function() return at end
+  scroll.SetVerticalScroll = function(_, v) at = v end
+  all.scripts.OnClick(all)
+  box.scripts.OnCursorChanged(box, 0, -790, 0, 10)
+  check(at == 0, "selecting everything does not scroll the Debug Window to its end")
+  for _ = 1, 2 do OmnyForeverDebugWindow.scripts.OnUpdate(OmnyForeverDebugWindow, 0.01) end
+  box.scripts.OnCursorChanged(box, 0, -790, 0, 10)
+  check(at == 500, "... but the cursor moved by hand stays in view")
+end
+do
+  local show = OmnyForever.ShowDebugWindow
+  OmnyForever.ShowDebugWindow = function() error("no window", 0) end
+  chat = {}
+  slash("debug")
+  OmnyForever.ShowDebugWindow = show
+  local all = table.concat(chat, "\n")
+  check(all:find("the Debug Window failed: no window", 1, true) and all:find("Registered Modules = ", 1, true),
+    "a Debug Window that fails: the lines go to chat")
+end
 check(text:find("C_AddOns = present", 1, true) and text:find("GetAddOnEnableState = C_AddOns", 1, true)
   and text:find("Auctionator", 1, true) and text:find("Overview: UwUnravelator = unavailable", 1, true)
   and text:find("Registered Modules = BetaCarrot (tab yes, tooltip yes)", 1, true),

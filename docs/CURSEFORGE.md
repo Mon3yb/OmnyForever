@@ -1,13 +1,13 @@
 # CurseForge project page
 
 **Name:** Omny Forever
-**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar, fast looting with a loot feed and a card duel.
+**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar, fast looting with a loot feed, a loot rules watcher and a card duel.
 **Category:** Bags & Inventory / Miscellaneous. **License:** MIT. **Game version:** WoW Forever.
 **Relations:** AtlasLootClassic and Auctionator as *optional dependency* (UwUnravelator needs both; GoldDigger, DustBuster and InstaYoink use Auctionator's prices when it is there); Questie as *optional dependency* (GoldDigger names the mobs you looted in dungeons from its database); Syndicator as *optional dependency* (GoldDigger's Hoard reads bags, banks and mail from it).
 
 ## Description
 
-**Omny Forever** is one Core and ten Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
+**Omny Forever** is one Core and eleven Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
 
 ### BetaCarrot (`/carrot`)
 Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot keeps a Baseline, what you wear in each slot when no Situation decides it, puts it back when a Situation ends and shows it in its tab. Sets you put on with the Blizzard Equipment Manager stay whole.
@@ -35,6 +35,9 @@ Your consumables on one Bar: how many you carry and how long their buffs last. P
 
 ### InstaYoink (`/yoink`)
 Loots fast: every loot window is emptied the moment it opens, whenever the game would auto-loot it (Shift flips it as usual). BoP items stay in the loot window in a group (or always, or never), except those on your Always yoink list, which you pick from your bags; quest items are always looted. Items on your Never yoink list are never looted automatically. Turn on Own auto-loot so the lists also hold where the game's own auto-loot would take everything: InstaYoink switches the game's auto-loot off and loots every window itself. The Feed shows each item you loot as a small Toast with what the stack is worth at the vendor and the auction house (Auctionator) and DustBuster's Verdict; size, time, strata and more are yours to set.
+
+### LootSnitch (`/snitch`)
+Watches your group's loot rules. When you join a group a small popup shows the loot method, the master looter and the threshold; when they change, a popup shows only what changed. You choose per kind of change whether it comes as a red Alarm with the raid warning sound, as a quiet popup or not at all. Off until you switch it on in its tab.
 
 ### Arcade (`/oa`), experimental
 Class Duel: a 1v1 card duel against another player who has Arcade, or Practice vs Bot. Early version, expect rough edges.

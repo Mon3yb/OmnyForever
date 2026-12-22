@@ -202,6 +202,8 @@ local function loadAddOn(dir, addonName)
   return ns
 end
 loadAddOn("../OmnyForever/", "OmnyForever")
+-- The Debug Window's lines go to chat, so the checks below read them there.
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_Arcade")
 fireEvent("PLAYER_LOGIN")
 local App = ns.App
@@ -275,7 +277,7 @@ check(shows(nil, "CLASS DUEL") and shows(nil, "Join a party or raid to see playe
   "/oa opens the Arcade tab: play column (no group), Stats empty")
 -- The page size: the tab fills its 838x489 page in the 1016x560 Hub. Two
 -- columns of 387 (16 px from the edges, 32 between): left Class Duel and the
--- Group (14 rows of 22, the mouse wheel over all of them), right the Stats
+-- Group (16 rows of 22, the mouse wheel over all of them), right the Stats
 -- (15 rows of 18) and the settings, the last one 30 px above the page bottom.
 local centred, groupRows, statsRows, wheels = nil, 0, 0, {}
 local fontAt = {}
@@ -293,9 +295,9 @@ for _, w in ipairs(widgets) do
   if w.kind ~= "FontString" and w.label and w.label.text == "Auto-emotes (cheer, bow)" then lastSwitchY = w.points[1][3] end
 end
 check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred
-  and fontAt["CLASS DUEL"][2] == 16 and fontAt["STATS"][2] == 435 and groupRows == 14 and statsRows == 15
-  and table.concat(wheels, " ") == "387x308 387x270" and lastSwitchY and lastSwitchY >= -(489 - 30),
-  "the 1016x560 Hub: the tab fills the page, two columns spread over it, the Group list 14 rows tall")
+  and fontAt["CLASS DUEL"][2] == 16 and fontAt["STATS"][2] == 435 and groupRows == 16 and statsRows == 15
+  and table.concat(wheels, " ") == "387x352 387x270" and lastSwitchY and lastSwitchY >= -(489 - 30),
+  "the 1016x560 Hub: the tab fills the page, two columns spread over it, the Group list 16 rows tall")
 
 do
   local grip = OmnyForeverHubResize
@@ -312,9 +314,9 @@ do
     end
     return n
   end
-  check(countRows(487) == 23, "both columns grow and nine extra group members fit")
+  check(countRows(487) == 25, "both columns grow and nine extra group members fit")
   shrink()
-  check(countRows(387) == 23, "reuses the expanded pool when the Hub shrinks")
+  check(countRows(387) == 25, "reuses the expanded pool when the Hub shrinks")
 end
 
 -- Practice vs Bot ------------------------------------------------------------------------

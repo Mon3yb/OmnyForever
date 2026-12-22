@@ -1,93 +1,104 @@
--- SnackBar: Snacks whose Buff does not stack with a class Buff (pure).
+-- SnackBar: Snacks whose Buff does not stack with something on you (pure).
 -- A Scroll of Stamina or an Intellect elixir does nothing while the class Buff
 -- of its stat is on you, so the Bar shows it as Covered; with no such Buff on
 -- you but a class that casts it in the group (or you), it shows who to ask.
--- Rules: Wowhead "How Consumables Stack in WoW: Forever" (Dec 2026); elixirs
--- of two stats from Forever's client data.
+-- Of two elixirs of one stat only the stronger counts: the weaker is Covered.
+-- Rules: Wowhead "How Consumables Stack in WoW: Forever" (Dec 2026); amounts
+-- and elixirs of two stats from Forever's client data.
 local _, ns = ...
 
 local Overlap = {}
 ns.Overlap = Overlap
 
--- Each Kind: the Snacks (item IDs, all ranks), the class Buffs that replace
--- them (one spell ID per Buff: every rank has the same name, so an Aura is
--- matched by name or spell ID) and the classes that cast them.
+-- Each Kind: the scrolls (item IDs, all ranks), the class Buffs that
+-- replace them (one spell ID per Buff: every rank has the same name, so an
+-- Aura is matched by name or spell ID) and the classes that cast them.
 -- On Forever an elixir does not stack with the class Buff of its stat either
--- (unlike Classic). Elixirs of two stats are in PARTS.
+-- (unlike Classic): the elixirs are in STATS, their stat names the Kind.
 Overlap.KINDS = {
   {
-    key = "stamina", label = "Stamina",
+    key = "stamina", label = "Stamina", stat = "Sta",
     snacks = { 1180, 1711, 4422, 10307 }, -- Scroll of Stamina I-IV (no single-Stamina elixir on Forever)
     buffs = { 1243, 21562 }, -- Power Word: Fortitude, Prayer of Fortitude
     classes = { PRIEST = "Power Word: Fortitude" },
   },
   {
-    key = "intellect", label = "Intellect",
-    snacks = {
-      955, 2290, 4419, 10308, -- Scroll of Intellect I-IV
-      3383, -- Elixir of Wisdom
-      250353, -- Elixir of Lesser Intellect
-      250354, -- Elixir of Intellect
-      9179, -- Elixir of Greater Intellect
-      289082, -- Elixir of Endless Intellect
-    },
+    key = "intellect", label = "Intellect", stat = "Int",
+    snacks = { 955, 2290, 4419, 10308 }, -- Scroll of Intellect I-IV
     buffs = { 1459, 23028 }, -- Arcane Intellect, Arcane Brilliance
     classes = { MAGE = "Arcane Intellect" },
   },
   {
-    key = "spirit", label = "Spirit",
-    snacks = {
-      1181, 1712, 4424, 10306, -- Scroll of Spirit I-IV
-      250344, -- Elixir of Minor Spirit
-      250345, -- Elixir of Lesser Spirit
-      250346, -- Elixir of Spirit
-      250347, -- Elixir of Greater Spirit
-    },
+    key = "spirit", label = "Spirit", stat = "Spi",
+    snacks = { 1181, 1712, 4424, 10306 }, -- Scroll of Spirit I-IV
     buffs = { 14752, 27681 }, -- Divine Spirit, Prayer of Spirit
     -- Divine Spirit is a Discipline talent: not every Priest has it.
     classes = { PRIEST = "Divine Spirit (if they have the talent)" },
   },
 }
 
--- Elixirs of two stats (or a stat and crit): each part is replaced on its
--- own, by the class Buff of its stat (kind = a KINDS key) or by another Snack
--- of its group (group = a GROUPS label, e.g. Mongoose's crit replaces the
--- Owl's). Covered when every part is replaced; else the tooltip names the
--- parts lost ("partial") and the Bar marks nothing. stat = the part's name.
-Overlap.PARTS = {
-  [13447] = { { kind = "intellect" }, { kind = "spirit" } }, -- Elixir of the Sages (Int + Spi)
-  [250328] = { { kind = "intellect" }, { group = "Agility", stat = "Agility" } }, -- Elixir of Cunning (Agi + Int)
-  [250337] = { { kind = "intellect" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Owl
-  [250338] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of Sages (Spi + crit)
-  [250348] = { { kind = "spirit" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Whale
-  [13453] = { { kind = "stamina" }, { group = "Strength", stat = "Strength" } }, -- Elixir of Brute Force (Str + Sta)
-  [13452] = { { group = "Agility", stat = "Agility" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Mongoose
-  [250351] = { { group = "Strength", stat = "Strength" }, { group = "2% crit elixir", stat = "2% crit" } }, -- Elixir of the Grizzly
+-- Elixirs (and the Strength and Agility scrolls, Juju Power) per stat: one
+-- of a stat counts, the strongest ("only the highest counts", wow-data
+-- forever/FACTS.md "Consumable stacking"). [itemID] = { spell = its use
+-- spell, which is its Buff, [stat] = amount }; crit in %. Amounts and spells
+-- from Forever's client data (wow-data forever/data/consumables.csv, build
+-- 71427). An amount of true is not in that data: it counts as at least as
+-- strong as any other, both ways (it covers and is covered).
+-- Each stat is replaced on its own: a two-stat elixir is Covered only when
+-- both its stats are, else the tooltip names the part lost ("partial").
+-- Whether the game drops such an elixir whole is not known (FACTS).
+Overlap.STATS = {
+  -- Strength
+  [2454] = { spell = 2367, Str = 4 }, -- Elixir of Minor Strength
+  [3391] = { spell = 3164, Str = 8 }, -- Elixir of Ogre Strength
+  [250349] = { spell = 1250984, Str = 10 }, -- Elixir of Strength
+  [9206] = { spell = 11405, Str = 25 }, -- Elixir of Greater Strength (Giants in Classic)
+  [4426] = { spell = 8120, Str = 13 }, -- Scroll of Strength III
+  [10310] = { spell = 12179, Str = 17 }, -- Scroll of Strength IV
+  [12451] = { spell = 16323, Str = 30 }, -- Juju Power (a quest item, not in the csv: SpellEffect of build 71542)
+  [13453] = { spell = 17537, Str = 18, Sta = 18 }, -- Elixir of Brute Force
+  [250350] = { spell = 1250985, Str = 18, Agi = 18 }, -- Elixir of Ferocity
+  [250351] = { spell = 1250986, Str = 25, crit = 2 }, -- Elixir of the Grizzly
+  -- Agility
+  [2457] = { spell = 2374, Agi = 4 }, -- Elixir of Minor Agility
+  [3390] = { spell = 3160, Agi = 8 }, -- Elixir of Lesser Agility
+  [8949] = { spell = 11328, Agi = 15 }, -- Elixir of Agility
+  [9187] = { spell = 11334, Agi = 25 }, -- Elixir of Greater Agility
+  [4425] = { spell = 8117, Agi = 13 }, -- Scroll of Agility III
+  [10309] = { spell = 12174, Agi = 17 }, -- Scroll of Agility IV
+  [13452] = { spell = 17538, Agi = 25, crit = 2 }, -- Elixir of the Mongoose
+  [250328] = { spell = 1250918, Agi = 25, Int = 25 }, -- Elixir of Cunning
+  -- Intellect
+  [3383] = { spell = 3166, Int = 3 }, -- Elixir of Wisdom
+  [250353] = { spell = 1250988, Int = 6 }, -- Elixir of Lesser Intellect
+  [250354] = { spell = 1250989, Int = 10 }, -- Elixir of Intellect
+  [9179] = { spell = 11396, Int = 25 }, -- Elixir of Greater Intellect
+  [289082] = { spell = 1327736, Int = 2 }, -- Elixir of Endless Intellect
+  [13447] = { spell = 17535, Int = 18, Spi = 18 }, -- Elixir of the Sages
+  [250337] = { spell = 1250940, Int = 25, crit = 2 }, -- Elixir of the Owl
+  -- Spirit
+  [250344] = { spell = 1250974, Spi = 3 }, -- Elixir of Minor Spirit
+  [250345] = { spell = 1250976, Spi = 6 }, -- Elixir of Lesser Spirit
+  [250346] = { spell = 1250978, Spi = 10 }, -- Elixir of Spirit
+  [250347] = { spell = 1250979, Spi = 18 }, -- Elixir of Greater Spirit
+  [250338] = { spell = 1250941, Spi = 25, crit = 2 }, -- Elixir of Sages
+  [250348] = { spell = 1250981, Spi = 25, crit = 2 }, -- Elixir of the Whale
+  -- crit only
+  [289087] = { spell = 1327753, crit = 4 }, -- Elixir of Endless Opportunity
 }
 
--- Snacks that don't stack with each other (Icy Veins' Forever consumables
--- guides, Dec 2026): while one's Buff is on you, the others are Covered.
+-- The order stats are named in, and their names.
+local STAT_ORDER = { "Str", "Agi", "Sta", "Int", "Spi", "crit" }
+local STAT_LABEL = { Str = "Strength", Agi = "Agility", Sta = "Stamina", Int = "Intellect", Spi = "Spirit" }
+local function statLabel(stat, amount)
+  if stat == "crit" then return (type(amount) == "number" and amount .. "% " or "") .. "crit" end
+  return STAT_LABEL[stat]
+end
+
+-- Snacks that don't stack with each other whatever their stat (Icy Veins'
+-- Forever consumables guides, Dec 2026): while one's Buff is on you, the
+-- others are Covered.
 Overlap.GROUPS = {
-  { label = "2% crit elixir", items = {
-    13452, -- Elixir of the Mongoose
-    250351, -- Elixir of the Grizzly
-    250338, -- Elixir of Sages
-    250348, -- Elixir of the Whale
-    250337, -- Elixir of the Owl
-  } },
-  { label = "Strength", items = {
-    12451, -- Juju Power (replaces the Grizzly's Strength)
-    250351, -- Elixir of the Grizzly
-    9206, -- Elixir of Giants
-    13453, -- Elixir of Brute Force (its Strength)
-    4426, 10310, -- Scroll of Strength III, IV (no stacking with elixirs)
-  } },
-  { label = "Agility", items = {
-    13452, -- Elixir of the Mongoose
-    9187, -- Elixir of Greater Agility
-    250328, -- Elixir of Cunning (its Agility)
-    4425, 10309, -- Scroll of Agility III, IV
-  } },
   { label = "attack power", items = {
     12460, -- Juju Might
     12820, -- Winterfall Firewater
@@ -105,31 +116,41 @@ Overlap.GROUPS = {
 
 local CLASS_NAMES = { PRIEST = "Priest", MAGE = "Mage" }
 
-local byItem, byKey = {}, {}
+local byItem, byStat = {}, {}
 for _, kind in ipairs(Overlap.KINDS) do
-  byKey[kind.key] = kind
+  byStat[kind.stat] = kind
   for _, id in ipairs(kind.snacks) do byItem[id] = kind end
 end
 
-local groupsOf, groupByLabel = {}, {}
+local groupsOf = {}
 for _, group in ipairs(Overlap.GROUPS) do
-  groupByLabel[group.label] = group
   for _, id in ipairs(group.items) do
     groupsOf[id] = groupsOf[id] or {}
     table.insert(groupsOf[id], group)
   end
 end
 
--- Whether a Snack can be replaced by anything (a class Buff or another Snack).
+-- Whether a Snack can be replaced by anything (a class Buff or another
+-- Snack): its Kind, or { key, label } of its first stat, or its group.
 function Overlap.KindOf(itemID)
-  local part = Overlap.PARTS[itemID]
-  return byItem[itemID] or (part and byKey[part[1].kind]) or (groupsOf[itemID] and groupsOf[itemID][1])
+  if byItem[itemID] then return byItem[itemID] end
+  local own = Overlap.STATS[itemID]
+  if own then
+    for _, stat in ipairs(STAT_ORDER) do
+      if own[stat] then return byStat[stat] or { key = stat:lower(), label = statLabel(stat) } end
+    end
+  end
+  return groupsOf[itemID] and groupsOf[itemID][1]
 end
 
--- Every item of the GROUPS (whose use spells the caller looks up).
+-- The items whose use spells the caller looks up: the GROUPS' and those of
+-- STATS with no spell in the client data.
 function Overlap.GroupItems()
   local list = {}
   for id in pairs(groupsOf) do list[#list + 1] = id end
+  for id, own in pairs(Overlap.STATS) do
+    if not own.spell and not groupsOf[id] then list[#list + 1] = id end
+  end
   table.sort(list)
   return list
 end
@@ -145,6 +166,18 @@ local function isBuff(kind, aura, names)
   return false
 end
 
+-- What replaces Snack itemID now (Overlap.Check), or nil:
+--   { covered = true, by = "Power Word: Fortitude" }: such a Buff is on you
+--   (several = by names more than one);
+--   { partial = true, by, stats, keeps }: a two-stat elixir loses only some;
+--   { ask = "Priest", buff = "Power Word: Fortitude", self = bool }: none is,
+--   but a class that casts it is in the group (self: you are that class);
+--   { stronger = true, beats = { { by, stat, from, to, unit } } }: a weaker
+--   elixir of its stat is on you, which this one replaces.
+-- auras = the player's Auras (last readable list, may be nil), names = as
+-- above, classes = { [CLASS] = "player" | "group" } of you and your group.
+-- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
+-- Buff of another Snack of a group is on you when an Aura has its spell ID.
 -- The Aura of another Snack of group on you (not itemID's own), or nil.
 local function groupAura(group, itemID, auras, itemSpells)
   for _, other in ipairs(group and group.items or {}) do
@@ -157,56 +190,14 @@ local function groupAura(group, itemID, auras, itemSpells)
   end
 end
 
--- The Aura of one of kind's class Buffs on you, or nil.
 local function kindAura(kind, auras, names)
   for _, a in ipairs(auras or {}) do
     if isBuff(kind, a, names) then return a end
   end
 end
 
--- What replaces Snack itemID now, or nil:
---   { covered = true, by = "Power Word: Fortitude" }: such a Buff is on you;
---   { partial = true, by, stats, keeps }: a Snack of PARTS, some of its parts
---   replaced (stats), the others (keeps) still count;
---   { ask = "Priest", buff = "Power Word: Fortitude", self = bool }: none is,
---   but a class that casts it is in the group (self: you are that class).
--- several = by names more than one Aura.
--- auras = the player's Auras (last readable list, may be nil), names = as
--- above, classes = { [CLASS] = "player" | "group" } of you and your group.
--- itemSpells = { [itemID] = its use spell ID } for the GROUPS' items: the
--- Buff of another Snack of a group is on you when an Aura has its spell ID.
-function Overlap.Check(itemID, auras, names, classes, itemSpells)
-  local parts = Overlap.PARTS[itemID]
-  if parts then
-    -- Which of its parts a class Buff or another Snack on you replaces.
-    local by, stats, keeps, byClass = {}, {}, {}, true
-    for _, part in ipairs(parts) do
-      local kind, group = part.kind and byKey[part.kind], part.group and groupByLabel[part.group]
-      local stat = part.stat or (kind and kind.label) or part.group
-      local a = kind and kindAura(kind, auras, names) or (group and groupAura(group, itemID, auras, itemSpells))
-      if a then
-        local name = a.name or (kind and kind.label) or part.group
-        if not by[name] then by[name] = true; by[#by + 1] = name end
-        stats[#stats + 1] = stat
-        if not kind then byClass = false end
-      else
-        keeps[#keeps + 1] = stat
-      end
-    end
-    if #by == 0 then return nil end
-    local several = #by > 1 or nil
-    if #keeps == 0 then return { covered = true, byClass = byClass, by = table.concat(by, " and "), several = several } end
-    return { partial = true, by = table.concat(by, " and "), several = several, stats = table.concat(stats, " and "),
-      keeps = table.concat(keeps, " and ") }
-  end
-  for _, group in ipairs(groupsOf[itemID] or {}) do
-    local a = groupAura(group, itemID, auras, itemSpells)
-    if a then return { covered = true, by = a.name or group.label } end
-  end
-  local kind = byItem[itemID]
-  if not kind then return nil end
-  local a = kindAura(kind, auras, names)
-  if a then return { covered = true, byClass = true, by = a.name or kind.label } end
+-- A class in your group (or you) that casts kind's Buff, or nil.
+local function askFor(kind, classes)
   local best
   for class, buff in pairs(kind.classes) do
     local who = classes and classes[class]
@@ -215,6 +206,97 @@ function Overlap.Check(itemID, auras, names, classes, itemSpells)
     end
   end
   return best
+end
+
+-- The Aura on you of another Snack of STATS that gives stat, with its
+-- amount, the strongest first; nil if none. Its own Buff is not another's.
+local function statAura(stat, itemID, auras, itemSpells)
+  local best, bestAmount
+  local own = Overlap.STATS[itemID]
+  local ownSpell = own and (own.spell or (itemSpells and itemSpells[itemID]))
+  for id, other in pairs(Overlap.STATS) do
+    local amount = other[stat]
+    local spell = amount and id ~= itemID and (other.spell or (itemSpells and itemSpells[id]))
+    if spell and spell ~= ownSpell then
+      for _, a in ipairs(auras or {}) do
+        if a.spellId == spell and (not best or amount == true
+          or (bestAmount ~= true and amount > bestAmount)) then
+          best, bestAmount = a, amount
+        end
+      end
+    end
+  end
+  return best, bestAmount
+end
+
+-- A Snack of STATS, stat by stat: the class Buff of the stat replaces it;
+-- another Snack of the stat on you replaces it when at least as strong, else
+-- this one is the stronger and replaces that.
+local function checkStats(itemID, own, auras, names, classes, itemSpells)
+  local by, stats, keeps, beats, byClass, count = {}, {}, {}, {}, true, 0
+  local function name(list, n)
+    if not list[n] then list[n] = true; list[#list + 1] = n end
+  end
+  for _, stat in ipairs(STAT_ORDER) do
+    local mine = own[stat]
+    if mine then
+      count = count + 1
+      local label = statLabel(stat, mine)
+      local kind = byStat[stat]
+      local a = kind and kindAura(kind, auras, names)
+      local other, amount
+      if not a then other, amount = statAura(stat, itemID, auras, itemSpells) end
+      if a then
+        name(by, a.name or kind.label)
+        stats[#stats + 1] = label
+      elseif other and (amount == true or mine == true or amount >= mine) then
+        name(by, other.name or label)
+        stats[#stats + 1] = label
+        byClass = false
+      else
+        keeps[#keeps + 1] = label
+        if other then
+          beats[#beats + 1] = { by = other.name or label, stat = statLabel(stat), from = amount, to = mine,
+            unit = stat == "crit" and "%" or "" }
+        end
+      end
+    end
+  end
+  local several = #by > 1 or nil -- by names more than one Aura ("are on you")
+  if #by > 0 and #keeps == 0 then
+    return { covered = true, byClass = byClass, by = table.concat(by, " and "), several = several }
+  end
+  if #by > 0 then
+    return { partial = true, by = table.concat(by, " and "), several = several, stats = table.concat(stats, " and "),
+      keeps = table.concat(keeps, " and ") }
+  end
+  -- Nothing on you replaces it. A class that casts the Buff of its only stat
+  -- in the group: ask (not for a two-stat elixir, whose other stat counts).
+  if count == 1 then
+    for _, stat in ipairs(STAT_ORDER) do
+      local kind = own[stat] and byStat[stat]
+      if kind then
+        local ask = askFor(kind, classes)
+        if ask then return ask end
+      end
+    end
+  end
+  if #beats > 0 then return { stronger = true, beats = beats } end
+  return nil
+end
+
+function Overlap.Check(itemID, auras, names, classes, itemSpells)
+  local own = Overlap.STATS[itemID]
+  if own then return checkStats(itemID, own, auras, names, classes, itemSpells) end
+  for _, group in ipairs(groupsOf[itemID] or {}) do
+    local a = groupAura(group, itemID, auras, itemSpells)
+    if a then return { covered = true, by = a.name or group.label } end
+  end
+  local kind = byItem[itemID]
+  if not kind then return nil end
+  local a = kindAura(kind, auras, names)
+  if a then return { covered = true, byClass = true, by = a.name or kind.label } end
+  return askFor(kind, classes)
 end
 
 -- Another food's Buff of the same name: Well Fed from one food replaces Well
@@ -250,11 +332,19 @@ function Overlap.Text(check)
     return string.format("%s (%s%s) is on you: this does not stack with it.", check.by, check.stat,
       check.amount and (" +" .. check.amount) or "")
   end
-  local is = check.several and " are" or " is"
-  if check.covered then return check.by .. is .. " on you: this does not stack with " .. (check.several and "them." or "it.") end
+  local is, it = check.several and " are" or " is", check.several and "them" or "it"
+  if check.covered then return check.by .. is .. " on you: this does not stack with " .. it .. "." end
   if check.partial then
-    return check.by .. is .. " on you: this elixir's " .. check.stats .. " does not stack with " .. (check.several and "them" or "it")
+    return check.by .. is .. " on you: this elixir's " .. check.stats .. " does not stack with " .. it
       .. (check.keeps and (" (its " .. check.keeps .. " still counts)") or "") .. "."
+  end
+  if check.stronger then
+    local parts = {}
+    for _, b in ipairs(check.beats) do
+      parts[#parts + 1] = string.format("%s (%s +%s%s) is on you: this one is stronger (+%s%s) and replaces it.",
+        b.by, b.stat, tostring(b.from), b.unit, tostring(b.to), b.unit)
+    end
+    return table.concat(parts, " ")
   end
   if check.self then return "You can cast " .. check.buff .. ": it replaces this." end
   return "A " .. check.ask .. " is in your group: ask for " .. check.buff .. "."

@@ -158,6 +158,8 @@ local function login(isInitialLogin)
   for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false end end
   widgets = {}
   loadAddOn("../OmnyForever/", "OmnyForever")
+  -- The Debug Window's lines go to chat, so the checks below read them there.
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
   loadAddOn("", "OmnyForever_LockedOut")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
@@ -399,6 +401,7 @@ check(chatHas("at 4/5, a new instance entered next "), "/lo debug says when the 
 SlashCmdList.LOCKEDOUT("")
 check(OmnyForeverHub and OmnyForeverHub:IsShown() and visibleText("Instances 1/5, next free in 60:00"),
   "/lo opens the Hub on the LockedOut tab, which shows the count")
+check(#buttons("Add Entry") == 1, "Add Entry is the Hub's header button, not repeated on the page")
 do
   local grip = OmnyForeverHubResize
   grip.scripts.OnMouseDown(grip, "LeftButton")

@@ -14,6 +14,7 @@ App.Print = OmnyForever.Printer("Arcade", "b98cf5")
 OmnyForever.RegisterModule({
   key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
   status = "Class Duel   /oa",
+  action = { label = "Practice vs Bot", onClick = function() App.Practice() end },
 })
 
 App.lobby = ns.Lobby.New()
@@ -271,8 +272,7 @@ end)
 
 -- /oa debug -----------------------------------------------------------------------------------------
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   print("  prefix " .. Protocol.PREFIX .. " registered = " .. tostring(Comm.registered) .. ", protocol version " .. Protocol.VERSION)
   local s = App.session
   print(string.format("  me = %s, phase = %s, opponent = %s, seat = %s, round = %s", tostring(App.me), s.phase,
@@ -288,6 +288,8 @@ local function debugDump()
   print("  last messages (newest first):")
   for _, line in ipairs(Comm.log) do print("    " .. line) end
 end
+
+local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [name] - challenge a player (or your target), "
   .. "/oa practice - Practice vs Bot, /oa show - show the Duel window, /oa ping [name] - test the line (yourself by default), "

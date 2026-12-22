@@ -8,7 +8,8 @@ ns.Game = Game
 
 -- The events SnackBar listens to (Watch registers those the client knows).
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
-  "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
+  "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
+  "BAG_UPDATE_COOLDOWN" }
 -- The events after which another Setup may hold (Conditions: where, group,
 -- resting, the equipment set worn).
 Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",
@@ -22,6 +23,7 @@ local UNIT_EVENTS = { UNIT_AURA = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_IN
 -- The bags searched for consumables: the backpack and the four bags.
 local BAGS = { 0, 1, 2, 3, 4 }
 local CONSUMABLE = 0 -- Enum.ItemClass.Consumable
+local FOOD_AND_DRINK = 5 -- its subclass Food & Drink (wow-data forever/data/consumables.csv: subclass 5)
 local MAX_AURAS = 80
 
 -- Looks up a global path such as "C_Item.GetItemCount": the function or nil.
@@ -124,11 +126,22 @@ function Game.Count(itemID, uses)
   return ok and plain(n, "number") or 0
 end
 
+-- The item's cooldown as the bags show it (the global cooldown after any
+-- use, the shared potion cooldown, a food's own): start (GetTime seconds),
+-- duration; nil when none runs or the client can't say. Not secret in combat.
+function Game.Cooldown(itemID)
+  local ok, start, duration, enable = call({ "C_Container.GetItemCooldown", "GetItemCooldown" }, itemID)
+  if not ok then return nil end
+  start, duration = plain(start, "number"), plain(duration, "number")
+  if not start or not duration or duration <= 0 or enable == 0 or enable == false then return nil end
+  return start, duration
+end
+
 -- The item as SnackBar needs it: { itemID, name, icon, quality, spellID,
--- spellName } (name nil while the client has not loaded the item; it is then
+-- spellName, food } (name nil while the client has not loaded the item; it is then
 -- asked to, and GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT follow).
 function Game.Item(itemID)
-  local item = { itemID = itemID }
+  local item = { itemID = itemID, food = Game.IsFood(itemID) }
   local r = { call({ "C_Item.GetItemInfo", "GetItemInfo" }, itemID) }
   if r[1] then
     item.name, item.quality, item.icon = plain(r[2], "string"), plain(r[4], "number"), r[11]
@@ -154,6 +167,15 @@ end
 function Game.IsConsumable(itemID)
   local ok, _, _, _, _, _, classID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)
   return ok and plain(classID, "number") == CONSUMABLE
+end
+
+-- Whether the item is Food & Drink (the only consumables that are eaten for
+-- their Buff): true, false, or nil when the client can't say.
+function Game.IsFood(itemID)
+  local ok, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)
+  classID, subclassID = ok and plain(classID, "number") or nil, ok and plain(subclassID, "number") or nil
+  if not classID or not subclassID then return nil end
+  return classID == CONSUMABLE and subclassID == FOOD_AND_DRINK
 end
 
 -- The consumables in the bags: their item IDs, each once, in bag order.

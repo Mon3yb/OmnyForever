@@ -10,6 +10,13 @@ App.Print = OmnyForever.Printer("NeedyGreedy", "ffd24a")
 -- Button tooltip section: the game already reports Winners.
 OmnyForever.RegisterModule({
   status = "Group rolls and history   /ng",
+  -- The Preview button of the Board look sub-tab, also in the Hub's context row.
+  action = function()
+    return { label = ns.Board.Previewing() and "End preview" or "Preview", onClick = function()
+      ns.Board.TogglePreview()
+      ns.Tab.ShowPreview()
+    end }
+  end,
   key = "NeedyGreedy", name = "NeedyGreedy", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
 })
 
@@ -189,8 +196,7 @@ local function resultText(d)
   return "running"
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   for _, row in ipairs(ns.LootHistory.DebugRows()) do print("  " .. row[1] .. " = " .. row[2]) end
   for _, event in ipairs(ns.LootHistory.EVENTS) do
     local s = seen[event]
@@ -220,6 +226,8 @@ local function debugDump()
   print("  History = " .. #history .. " Drops stored" .. (last and string.format(" (last: %s %s, zone %s, %s)",
     last.key, tostring(last.itemLink), tostring(last.zone), tostring(last.character)) or ""))
 end
+
+local function debugDump(...) OmnyForever.Debug("NeedyGreedy", "OmnyForever_NeedyGreedy", App.Print, debugLines, ...) end
 
 -- Slash command -------------------------------------------------------------------
 

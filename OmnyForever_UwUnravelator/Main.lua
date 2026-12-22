@@ -92,13 +92,16 @@ function App.PrintBreakdown(itemID, isRetry)
 end
 
 -- /uwu without an argument: shows or hides the Breakdown Panel (UI/Panel.lua,
--- loaded after this file).
+-- loaded after this file). Hidden only for this visit: it opens again with
+-- the auction house, so with the auction house closed there is nothing to toggle.
 function App.TogglePanel()
+  if AuctionHouseFrame and not AuctionHouseFrame:IsShown() then
+    App.Print("The Breakdown Panel opens with the auction house.")
+    return
+  end
   local shown = ns.Panel.Toggle()
   if shown == nil then
     App.Print("The Breakdown Panel lives at the auction house - open it first.")
-  elseif shown and not AuctionHouseFrame:IsShown() then
-    App.Print("Breakdown Panel shown - it opens with the auction house.")
   else
     App.Print("Breakdown Panel " .. (shown and "shown" or "hidden") .. ".")
   end
@@ -150,12 +153,13 @@ local function uiDebugRows()
   return rows
 end
 
-local function debugDump()
-  App.Print("debug")
+local function debugLines(print)
   for _, source in ipairs({ ns.Recipes.DebugRows(), ns.Prices.DebugRows(), ns.Items.DebugRows(), uiDebugRows() }) do
-    printRows(source, " = ")
+    for _, row in ipairs(source) do print("  " .. row[1] .. " = " .. row[2]) end
   end
 end
+
+local function debugDump(...) OmnyForever.Debug("UwUnravelator", "OmnyForever_UwUnravelator", App.Print, debugLines, ...) end
 
 -- Slash commands --------------------------------------------------------------
 

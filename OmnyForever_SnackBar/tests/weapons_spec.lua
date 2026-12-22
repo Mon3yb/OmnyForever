@@ -55,7 +55,8 @@ H.test("both enchanted: ask first, or without asking the one that runs out first
   local s = Weapons.State(DENSE_STONE, slots({ gear = SWORD, enchant = { id = SHARPENED, remaining = 1500 } },
     { gear = SWORD, enchant = { id = 2628, remaining = 300 } })) -- Brilliant Wizard Oil
   H.eq(Weapons.Plan(s, true), { kind = "ask", slots = { 16, 17 } })
-  H.eq(Weapons.Plan(s, false), { kind = "apply", slot = 17 })
+  H.eq(Weapons.Plan(s, false), { kind = "apply", slot = 17, replaces = true })
+  H.eq(Weapons.PlanKey(Weapons.Plan(s, false)), "apply:17:replace")
   H.eq({ s.missing, s.other, s.timer.remaining }, { false, false, 1500 })
   H.eq(Weapons.PlanKey(Weapons.Plan(s, true)), "ask:")
 end)
