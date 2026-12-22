@@ -13,9 +13,10 @@
 - [SnackBar](./OmnyForever_SnackBar/GLOSSARY.md): shows the player's chosen consumables (Snacks) on the Bar with their counts in the bags and the time left of their Buffs, in the One Bar or the Stacked Layout
 - [InstaYoink](./OmnyForever_InstaYoink/GLOSSARY.md): empties a loot window the moment it opens (a Yoink), leaving some slots Left Behind; the Feed of Toasts shows what was looted, with a BoP hint for what stayed
 - [LootSnitch](./OmnyForever_LootSnitch/GLOSSARY.md): shows the group's Loot Rules on joining and snitches when they change (Join Popup, Change Popup, Reaction, Alarm)
+- [DingDong](./OmnyForever_DingDong/GLOSSARY.md): Reminders the player puts together (Rhythm, Conditions, what makes them Done), announced as a Note, Toast, Banner or on the List. Not LootBoss's Reminder
 - [GoldDigger](./OmnyForever_GoldDigger/GLOSSARY.md): measures the Haul and Rate of a farming Session, keeps the Ledger of the account's gold and values its Hoard (bags, banks and mail)
 
 ## Relationships
 
 - **Core → Modules**: every Module depends on the Core; the Core knows Modules only through what they register (name, Module Tab, Minimap Button tooltip section).
-- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one).
+- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one).
