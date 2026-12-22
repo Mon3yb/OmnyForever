@@ -1173,6 +1173,21 @@ check(de and de.id == 14047 and de.count == 1 and de.value == 0 and de.was == 40
   and mob.items[14047] == 3 and s.sources[3].items[14047] == nil,
   "a disenchanted item stays among the items marked disenchanted, worth 0; its mats are counted")
 check(has(gd("debug"), "last item used up = item 14047 (from GUID), disenchanted, left the Haul = 1"), "/gd debug shows the item used up")
+-- Closed with loot left in it (full bags) and opened again: the same item,
+-- Used up once; after it was emptied the next one of the stack counts.
+do
+  local BAG = "Item-3110-0-40000000DE02"
+  _G.C_Item.GetItemIDByGUID = function(guid) return guid == BAG and 8170 or nil end
+  lootItem(8170, 3, "Unbekannt")
+  local function opened() local n = 0 for _, e in ipairs(s.items) do if e.id == 8170 and e.source == "opened" then n = n + e.count end end return n end
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 1)
+  lootWindowCleared({ { id = 10940, guid = BAG, q = 1 }, { id = 10940, guid = BAG, q = 1 } }, { 1 })
+  local first = opened()
+  lootWindowCleared({ { id = 10940, guid = BAG, q = 1 } }, { 1 })
+  local again = opened()
+  lootWindowCleared({ { id = 10940, guid = BAG, q = 1 } }, { 1 })
+  check(first == 1 and again == 1 and opened() == 2, "a container opened again for loot left in it is Used up once, the next one again")
+end
 _G.C_Item = nil
 subzone = "Jadefire Glen"
 fireEvent("ZONE_CHANGED")

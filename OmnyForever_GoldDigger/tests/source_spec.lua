@@ -190,6 +190,21 @@ end)
 
 -- Used up (0.15.2): which item a window from an item (disenchanting,
 -- a clam, a lockbox) used up.
+H.test("an item closed with loot left in it counts once, the next of its stack again", function()
+  local memory, clam = Source.Memory(), "Item-3110-0-4000000ABCDEF"
+  memory.clears = true
+  local function window(slots, cleared)
+    local _, counts = Source.Open(memory, clam)
+    local pending, list = {}, {}
+    for i = 1, slots do list[i] = { index = i, item = 5503, from = { { source = { kind = "container" }, quantity = 1, guid = clam } } } end
+    Source.Window(pending, list, 1000)
+    for i = 1, cleared do Source.Cleared(pending, i) end
+    Source.Closed(pending, memory, 1000)
+    return counts
+  end
+  H.eq({ window(2, 0), window(2, 1), window(1, 1), window(1, 1) }, { true, false, false, true })
+end)
+
 H.test("the consumed item is the one the window's item GUID names", function()
   H.eq(Source.ConsumedItem(9999, { id = 5523, at = 1000 }, 1002), 9999)
 end)
