@@ -109,9 +109,10 @@ local function createWindow()
   edit:SetFontObject(GameFontHighlightSmall)
   edit:SetTextColor(C.text[1], C.text[2], C.text[3])
   edit:SetWidth(WIDTH - 2 * PAD - BAR_W - 3 * INSET)
-  -- Looks only, so a client without them still shows the window: air between
-  -- the lines and a selection in the accent instead of the game's grey.
-  pcall(function() edit:SetSpacing(3) end)
+  -- No SetSpacing: the client draws the selection without it, so it drifts
+  -- away from the text line by line (seen in game).
+  -- The selection in the accent instead of the game's grey; looks only, so a
+  -- client without it still shows the window.
   pcall(function() edit:SetHighlightColor(C.accent[1], C.accent[2], C.accent[3], 0.22) end)
   scroll:SetScrollChild(edit)
   -- Read-only: typing puts the text back (selected, so a copy still works).
