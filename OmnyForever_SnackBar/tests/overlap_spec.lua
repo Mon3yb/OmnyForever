@@ -103,17 +103,19 @@ H.test("one crit elixir: a crit overlap loses only the crit, the other stat stil
   H.eq({ o.partial, o.stats, o.keeps }, { true, "2% crit", "Intellect" })
 end)
 
-H.test("Juju Power: its amount is not in the client data, so it covers and is covered", function()
+H.test("Juju Power (+30) covers the weaker Strength Snacks and none of them covers it", function()
   local spells = { [12451] = 16323 }
   local JUJU = { { spellId = 16323, name = "Juju Power" } }
   local j = Overlap.Check(250351, JUJU, {}, {}, spells) -- Grizzly
   H.eq({ j.partial, j.by, j.keeps }, { true, "Juju Power", "2% crit" })
   H.eq(Overlap.Check(10310, JUJU, {}, {}, spells).covered, true) -- Scroll of Strength IV
-  H.eq(Overlap.Check(12451, { { spellId = 11405, name = "Greater Strength" } }, {}, {}, spells).covered, true)
-  H.eq(Overlap.Check(250351, JUJU, {}, {}, nil), nil) -- its use spell unknown: no guess
+  for _, weaker in ipairs({ { 2367, 4 }, { 11405, 25 } }) do -- Elixir of Minor and of Greater Strength
+    local c = Overlap.Check(12451, { { spellId = weaker[1], name = "Weaker" } }, {}, {}, spells)
+    H.eq({ c.covered, c.stronger, c.beats[1].from, c.beats[1].to }, { nil, true, weaker[2], 30 })
+  end
   local listed = {}
   for _, id in ipairs(Overlap.GroupItems()) do listed[id] = true end
-  H.eq({ listed[12451], listed[12460], listed[9187] }, { true, true, nil }) -- spell looked up only when not in the data
+  H.eq({ listed[12451], listed[12460], listed[9187] }, { nil, true, nil }) -- spell looked up only when not in the data
 end)
 
 H.test("two Buffs that replace it: \"are on you\", \"with them\"", function()

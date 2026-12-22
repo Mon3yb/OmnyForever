@@ -443,7 +443,7 @@ local function lootOpened()
         end
         sources[key] = src
         if counts then counting[key] = src end
-        if src.kind == "container" then consumed[#consumed + 1] = f.guid end
+        if counts and src.kind == "container" then consumed[#consumed + 1] = f.guid end
       end
       from[j] = { source = ns.Source.Key(src), quantity = f.quantity, guid = f.guid }
     end
@@ -463,7 +463,8 @@ local function lootOpened()
   uncounted = not credited and { at = now, sources = counting, group = group } or nil
   lastWindow = { slots = #raw, fishing = fishing, sources = n, target = lastWindowTarget }
   -- A window from an item (disenchanting, a clam, a lockbox) used that item
-  -- up: what comes out of it is counted, so the item leaves the Haul.
+  -- up: what comes out of it is counted, so the item leaves the Haul. Not
+  -- again when the same item is opened once more for loot left in it.
   for _, guid in ipairs(consumed) do
     local fromGUID = ns.Game.ItemOfGUID(guid)
     local id = ns.Source.ConsumedItem(fromGUID, lastUsed, now)

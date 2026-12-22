@@ -55,7 +55,7 @@ Overlap.STATS = {
   [9206] = { spell = 11405, Str = 25 }, -- Elixir of Greater Strength (Giants in Classic)
   [4426] = { spell = 8120, Str = 13 }, -- Scroll of Strength III
   [10310] = { spell = 12179, Str = 17 }, -- Scroll of Strength IV
-  [12451] = { Str = true }, -- Juju Power (not in the client data: spell looked up)
+  [12451] = { spell = 16323, Str = 30 }, -- Juju Power (a quest item, not in the csv: SpellEffect of build 71542)
   [13453] = { spell = 17537, Str = 18, Sta = 18 }, -- Elixir of Brute Force
   [250350] = { spell = 1250985, Str = 18, Agi = 18 }, -- Elixir of Ferocity
   [250351] = { spell = 1250986, Str = 25, crit = 2 }, -- Elixir of the Grizzly
