@@ -1,6 +1,6 @@
 -- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). A table of the Snacks
--- of every Setup, or of the one picked, yours or another character's, each once: how many are in the bags and the bank, the Want
--- (typed here), what is missing and about what it costs (Auctionator's last
+-- of every Setup, or of the one picked, yours, another character's or everyone's,
+-- each once: how many are in the bags and the bank, the Want (typed here), what is missing and about what it costs (Auctionator's last
 -- scan), closed by a Total row. Below, the button that writes the Shopping List.
 local _, ns = ...
 
@@ -15,15 +15,19 @@ local PAD = 16
 local HEAD_Y, ROWS_Y, FOOT_H, ROW_H = 40, 58, 46, 30
 local MAX_W = 760 -- on a wide page the numbers stay near the names
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
--- The columns: how far their right edge is from the row's, and their width.
--- For another character there is one more: Send, what to mail from here.
+-- The columns: how far their right edge is from the row's, for your own
+-- Snacks (own), another character's (other) and every character's (all); none:
+-- not shown. For others there is Send, what to mail from here. For all, Want
+-- is a sum and not typed (sumWant).
 local COLUMNS = {
-  { key = "bags", label = "Bags", right = 320, other = 412, width = 48 },
-  { key = "bank", label = "Bank", otherLabel = "Bank, mail", right = 264, other = 332, width = 48, otherWidth = 72 },
-  { key = "want", label = "Want", right = 204, other = 272, width = 40 },
-  { key = "send", label = "Send", other = 204, width = 48 },
-  { key = "buy", label = "Buy", right = 128, other = 128, width = 60 },
-  { key = "cost", label = "About", right = 8, other = 8, width = 104 },
+  { key = "bags", label = "Bags", own = 320, other = 412, width = 48 },
+  { key = "bank", label = "Bank", otherLabel = "Bank, mail", own = 264, other = 332, width = 48, otherWidth = 72 },
+  { key = "want", label = "Want", own = 204, other = 272, width = 40 },
+  { key = "sumWant", label = "Want", all = 348, width = 48 },
+  { key = "missing", label = "Missing", all = 272, width = 60 },
+  { key = "send", label = "Send", other = 204, all = 204, width = 48 },
+  { key = "buy", label = "Buy", own = 128, other = 128, all = 128, width = 60 },
+  { key = "cost", label = "About", own = 8, other = 8, all = 8, width = 104 },
 }
 
 local view, body, bar, totalRow, sum, empty, more, filter, send, picker, intro
@@ -33,23 +37,25 @@ local onlyMissing = false
 local target = {} -- whose Snacks are shown (App.ShoppingRows); back to your own, all Setups, at every login
 local headings = {}
 
+local function mode() return target.all and "all" or target.who and "other" or "own" end
+
 -- Puts the columns of a row (or of the headings) where they belong for the target.
 local function place(holder, y)
+  local now, first = mode(), nil
   for _, column in ipairs(COLUMNS) do
-    local w = holder[column.key]
+    local w, right = holder[column.key], column[now]
+    local width = now == "other" and column.otherWidth or column.width
+    if right and not first then first = right + width end
     if w then
-      local right = target.who and column.other or column.right
       w:SetShown(right ~= nil)
       if right then
         w:ClearAllPoints()
         w:SetPoint(y and "TOPRIGHT" or "RIGHT", -right, y or 0)
-        w:SetWidth(target.who and column.otherWidth or column.width)
+        w:SetWidth(width)
       end
     end
   end
-  if holder.name then
-    holder.name:SetPoint("RIGHT", -((target.who and COLUMNS[1].other or COLUMNS[1].right) + COLUMNS[1].width + 8), 0)
-  end
+  if holder.name then holder.name:SetPoint("RIGHT", -(first + 8), 0) end
 end
 
 -- Keeps what was typed into a Want box, for the Snack it was typed for (the
@@ -70,6 +76,22 @@ function Shop.Commit()
 end
 
 local function setColor(text, color) text:SetTextColor(color[1], color[2], color[3]) end
+
+-- One line for each character of an "All characters" row in its tooltip.
+local function addParts(parts)
+  GameTooltip:AddLine(" ")
+  for _, part in ipairs(parts) do
+    local spare = part.me and part.spare > 0
+    if part.want > 0 or spare then
+      local text = part.name .. ": want " .. part.want .. ", has " .. part.owned
+      if part.missing > 0 then text = text .. ", missing " .. part.missing end
+      if part.send > 0 then text = text .. " (" .. part.send .. " by mail)" end
+      if spare then text = text .. ", " .. part.spare .. " to spare" end
+      local color = part.missing > part.send and C.warn or C.text
+      GameTooltip:AddLine(text, color[1], color[2], color[3])
+    end
+  end
+end
 
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
@@ -145,6 +167,7 @@ local function rowAt(i)
     if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)) then
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
+    if self.parts then addParts(self.parts) end
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -155,14 +178,20 @@ end
 local function money(copper) return Style.Coins(Shopping.Money(copper)) end
 
 local function fill(row, r)
-  row.itemID = r.itemID
+  row.itemID, row.parts = r.itemID, r.parts
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, Style.QUALITY[r.quality or 1] or C.text)
-  row.bags:SetText(tostring(r.bags))
-  setColor(row.bags, r.bags > 0 and C.text or C.dim)
-  row.bank:SetText(r.bank > 0 and tostring(r.bank) or "-")
-  if not row.want.editing then row.want:SetText(r.want > 0 and tostring(r.want) or "") end
+  if r.parts then
+    row.sumWant:SetText(tostring(r.want))
+    setColor(row.sumWant, r.want > 0 and C.text or C.dim)
+    row.missing:SetText(tostring(r.missing))
+  else
+    row.bags:SetText(tostring(r.bags))
+    setColor(row.bags, r.bags > 0 and C.text or C.dim)
+    row.bank:SetText(r.bank > 0 and tostring(r.bank) or "-")
+    if not row.want.editing then row.want:SetText(r.want > 0 and tostring(r.want) or "") end
+  end
   row.buy:SetText(r.missing > 0 and r.notSold and "not sold" or tostring(r.buy))
   setColor(row.buy, r.buy > 0 and C.warn or C.dim)
   row.send:SetText(tostring(r.send))
@@ -170,10 +199,10 @@ local function fill(row, r)
   row.cost:SetText(r.cost and money(r.cost) or (r.buy > 0 and "no price") or "-")
 end
 
--- Shows the Snacks of another target ({ who, setup }).
-local function choose(who, setup)
+-- Shows the Snacks of another target ({ who, setup } or { all }).
+local function choose(who, setup, all)
   Shop.Commit()
-  target, offset = { who = who, setup = setup }, 0
+  target, offset = { who = who, setup = setup, all = all }, 0
   for _, row in ipairs(rows) do place(row) end
   place(totalRow)
   place(headings, -HEAD_Y)
@@ -182,7 +211,8 @@ local function choose(who, setup)
 end
 Shop.Choose = choose
 
--- The menu of the picker: your Setups, then each other character with its own.
+-- The menu of the picker: your Setups, then each other character with its
+-- own, then all characters.
 local function openMenu(owner)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
   local targets = ns.App.ShopTargets()
@@ -205,6 +235,11 @@ local function openMenu(owner)
         end
       end
     end
+    root:CreateTitle("The whole account")
+    if targets.all then root:CreateButton("All characters", function() choose(nil, nil, true) end)
+    else
+      root:CreateButton("All characters (no data)", function() ns.App.Print(ns.App.StockMissing(targets.others[1].name)) end)
+    end
   end)
 end
 
@@ -214,6 +249,7 @@ end
 local function checkTarget()
   local targets = ns.App.ShopTargets()
   local setups = targets.setups
+  if target.all and not targets.all then return choose() end
   if target.who then
     setups = nil
     for _, other in ipairs(targets.others) do
@@ -227,9 +263,9 @@ local function checkTarget()
     if not found then return choose(target.who) end
   end
   picker:SetShown(#targets.setups > 1 or #targets.others > 0)
-  picker.label:SetText((target.who and (target.who .. ": ") or "") .. (target.setup or "All Setups"))
-  setColor(picker.label, (target.who or target.setup) and C.accent or C.text)
-  intro:SetText(target.who and "Send: mail it from here. Buy: the rest." or "What you want to carry.")
+  picker.label:SetText(target.all and "All characters" or (target.who and (target.who .. ": ") or "") .. (target.setup or "All Setups"))
+  setColor(picker.label, (target.all or target.who or target.setup) and C.accent or C.text)
+  intro:SetText(target.all and "Hover a row to see who needs what." or target.who and "Send: mail it from here. Buy: the rest." or "What you want to carry.")
   return true
 end
 
@@ -273,9 +309,13 @@ function Shop.Refresh()
   setColor(totalRow.send, total.send > 0 and C.accent or C.text)
   totalRow.cost:SetText(total.cost > 0 and money(total.cost) or (total.buy > 0 and "no price") or "-")
   local text = ""
-  if total.wanted == 0 then text = "Type how many you want to carry."
-  elseif stock and not stock.bankSeen then text = "Syndicator has not seen this character's bank yet: it is not counted."
-  elseif total.buy == 0 and total.send == 0 then text = target.who and "Nothing is missing." or "You have everything you want."
+  if total.wanted == 0 then text = target.all and "Pick a character to type how many to carry." or "Type how many you want to carry."
+  elseif target.all and #stock.unseen > 0 then
+    text = "Left out, not seen by Syndicator yet: " .. table.concat(stock.unseen, ", ")
+  elseif target.all and #stock.noBank > 0 then
+    text = "Bank not seen by Syndicator, not counted: " .. table.concat(stock.noBank, ", ")
+  elseif target.who and not stock.bankSeen then text = "Syndicator has not seen this character's bank yet: it is not counted."
+  elseif total.buy == 0 and total.send == 0 then text = (target.who or target.all) and "Nothing is missing." or "You have everything you want."
   elseif total.cost > 0 and total.unpriced > 0 then
     text = "The total leaves out " .. total.unpriced .. (total.unpriced == 1 and " Snack" or " Snacks") .. " without a price."
   end
@@ -314,7 +354,7 @@ function Shop.Build(frame)
   picker:SetPoint("RIGHT", filter, "LEFT", -6, 0)
   picker.label:SetWidth(234)
   picker.label:SetWordWrap(false)
-  tooltip(picker, "Whose Snacks", "One of your Setups, or another character of the account: what you can mail to it"
+  tooltip(picker, "Whose Snacks", "One of your Setups, another character of the account or all of them: what you can mail to it"
     .. " (what you own beyond your own Want) and what to buy. Other characters need the addon Syndicator.")
   filter.mark = Style.Rect(filter, C.accent, "OVERLAY")
   filter.mark:SetPoint("BOTTOMLEFT", 1, 1)
@@ -373,6 +413,9 @@ function Shop.Build(frame)
   line:SetHeight(1)
   sum = Style.Text(foot, "GameFontHighlightSmall", C.text)
   sum:SetPoint("LEFT", 0, 0)
+  sum:SetPoint("RIGHT", -160, 0) -- a list of names ends before the button
+  sum:SetJustifyH("LEFT")
+  sum:SetWordWrap(false)
   send = Style.Button(foot, "Send to Auctionator", 150, 24, function()
     Shop.Commit() -- a number still being typed counts
     ns.App.WriteShoppingList(target)

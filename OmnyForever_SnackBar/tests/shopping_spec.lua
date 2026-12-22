@@ -15,15 +15,13 @@ H.test("only what is missing up to the Want is bought, in order", function()
     row({ itemID = 2, name = "Potion", want = 20, bags = 1, bank = 2 }), row({ itemID = 3, name = "Squid", want = 10, bags = 12 }),
     row({ itemID = 4, name = "Bread" }) })
   H.eq(plan.buy, { { itemID = 1, name = "Flask", amount = 4 }, { itemID = 2, name = "Potion", amount = 17 } })
-  H.eq({ plan.wanted, plan.unnamed, #plan.notSold, #plan.send }, { 3, 0, 0, 0 })
-  H.eq(Shopping.Text(plan.buy), "4x Flask, 17x Potion")
+  H.eq({ plan.unnamed, plan.notSold }, { 0, 0 })
 end)
 
 H.test("soulbound items and items without a name stay off the list", function()
   local plan = Shopping.Plan({ row({ itemID = 1, name = "Bound", bindType = 1, want = 5, spare = 9 }), row({ itemID = 2, want = 5 }),
     row({ itemID = 3, name = "On equip", bindType = 2, want = 5 }) })
-  H.eq(plan.notSold, { "Bound" })
-  H.eq({ plan.unnamed, #plan.buy, plan.buy[1].itemID, #plan.send }, { 1, 1, 3, 0 })
+  H.eq({ plan.notSold, plan.unnamed, #plan.buy, plan.buy[1].itemID }, { 1, 1, 1, 3 })
 end)
 
 H.test("what is spare here is mailed first, the rest is bought", function()
@@ -31,9 +29,23 @@ H.test("what is spare here is mailed first, the rest is bought", function()
   H.eq({ some.missing, some.send, some.buy, some.cost }, { 20, 8, 12, 1200 })
   local all = row({ itemID = 2, name = "Flask", want = 5, spare = 38, price = 100 })
   H.eq({ all.send, all.buy, tostring(all.cost) }, { 5, 0, "nil" })
-  local plan = Shopping.Plan({ some, all })
-  H.eq({ Shopping.Text(plan.send), Shopping.Text(plan.buy) }, { "8x Potion, 5x Flask", "12x Potion" })
+  H.eq(Shopping.Plan({ some, all }).buy, { { itemID = 1, name = "Potion", amount = 12 } })
   H.eq(Shopping.Total({ some, all }), { wanted = 2, buy = 1, items = 12, send = 13, cost = 1200, unpriced = 0 })
+end)
+
+H.test("for all characters what is spare is shared out once", function()
+  local potion = Shopping.WorkAll({ itemID = 1, name = "Potion", price = 100, parts = {
+    { name = "Me", want = 10, owned = 22, me = true }, { name = "A", want = 20, owned = 13 },
+    { name = "B", want = 20, owned = 50 }, { name = "C", want = 20, owned = 0 } } })
+  H.eq({ potion.want, potion.missing, potion.send, potion.buy, potion.cost }, { 70, 27, 12, 15, 1500 })
+  H.eq({ potion.parts[1].spare, potion.parts[2].send, potion.parts[3].send, potion.parts[4].send }, { 12, 7, 0, 5 })
+  local short = Shopping.WorkAll({ itemID = 2, name = "Flask", parts = {
+    { name = "Me", want = 5, owned = 1, me = true }, { name = "C", want = 2, owned = 0 } } })
+  H.eq({ short.missing, short.send, short.buy }, { 6, 0, 6 })
+  local bound = Shopping.WorkAll({ itemID = 3, name = "Bound", bindType = 1, parts = {
+    { name = "Me", want = 0, owned = 9, me = true }, { name = "C", want = 2, owned = 0 } } })
+  H.eq({ bound.missing, bound.send, bound.buy, bound.parts[2].send }, { 2, 0, 0, 0 })
+  H.eq(Shopping.Plan({ potion, short, bound }).buy, { { itemID = 1, name = "Potion", amount = 15 }, { itemID = 2, name = "Flask", amount = 6 } })
 end)
 
 H.test("the total counts what can be bought and what has no price", function()

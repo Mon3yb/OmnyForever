@@ -1449,8 +1449,9 @@ do
   chat = {}
   click(shop())
   check(App.Want(POTION) == 20 and table.concat(lists.SnackBar, ","):find('"Flask of the Titans" x4', 1, true)
-    and table.concat(lists.SnackBar, ","):find('"Major Mana Potion" x15', 1, true) and chatHas("15x Major Mana Potion"),
-    "the button keeps the number being typed and writes the list (the bank counts)")
+    and table.concat(lists.SnackBar, ","):find('"Major Mana Potion" x15', 1, true) and #chat == 1
+    and chatHas("2 Snacks on the Auctionator list 'SnackBar'."),
+    "the button keeps the number being typed, writes the list (the bank counts) and says so in one line")
   local row = wantBox(POTION).parent
   check(row.bags.text == "3" and row.bank.text == "2" and row.buy.text == "15" and row.cost.text ~= "",
     "the row has bags, bank, what to buy and its cost")
@@ -1489,7 +1490,7 @@ do
   App.Item(POTION).bindType = 1
   chat = {}
   SlashCmdList.SNACKBAR("shop")
-  check(#lists.SnackBar == 1 and chatHas("Not sold at the auction house: Major Mana Potion"), "/snack shop leaves soulbound items out")
+  check(#lists.SnackBar == 1 and chatHas("1 Snack on the Auctionator list 'SnackBar', 1 not sold there."), "/snack shop leaves soulbound items out")
   App.Item(POTION).bindType, ITEMS[POTION].bind = 0, nil
 
   fail, chat = true, {}
@@ -1572,9 +1573,10 @@ do
   check(totalRow().send.text == "8" and totalRow().buy.text == "32", "the Total row adds up Send")
   check(not Tab.BarState():find("Shopping"), "the header stays about my own Snacks")
   type_(POTION, "25")
+  chat = {}
   click(shop())
   check(store:Want(BANKER, POTION) == 25 and App.Want(POTION) == 4, "a Want typed there is that character's")
-  check(chatHas("Mail to " .. BANKER .. ": 8x Major Mana Potion") and lists.SnackBar[1]:find("x7", 1, true),
+  check(#chat == 1 and chatHas("8 items to mail") and lists.SnackBar[1]:find("x7", 1, true),
     "the button lists what to buy and says what to mail")
   data.mail[1].itemCount = 10
   cb.MailCacheUpdate()
@@ -1584,7 +1586,7 @@ do
   check(visibleText("Syndicator has not seen this character's bank yet: it is not counted."), "an unseen bank is said")
   chat = {}
   SlashCmdList.SNACKBAR("shop hearty stewpot")
-  check(chatHas("Mail to " .. BANKER), "/snack shop <character>")
+  check(chatHas("8 items to mail"), "/snack shop <character>")
   chat = {}
   SlashCmdList.SNACKBAR("shop nobody")
   check(chatHas("No Setup or other character"), "/snack shop with an unknown name says so")
@@ -1593,6 +1595,68 @@ do
   pick("All Setups")
   check(store:Want(BANKER, FLASK) == 9 and App.Want(FLASK) == 5 and not visibleText("Send") and #wantBoxes() == #App.AllSnacks(),
     "back to my own: the number typed stays that character's, no Send column")
+
+  -- All characters: two others, one more that Syndicator never saw.
+  local MATE, NEW = "Second Helping", "Zero Portions"
+  local mate = { details = { character = MATE }, bags = { { { itemID = POTION, itemCount = 1 } } },
+    bankTabs = { { slots = { { itemID = FOOD, itemCount = 90 } } } } }
+  data.bankTabs = { { slots = { { itemID = POTION, itemCount = 3 } } } }
+  Syndicator.API.GetAllCharacters = function() return { BANKER .. "-PvE", MATE .. "-PvE" } end
+  Syndicator.API.GetByCharacterFullName = function(name) return name == MATE .. "-PvE" and mate or data end
+  store:Add(MATE, POTION)
+  store:Add(MATE, FOOD)
+  store:SetWant(MATE, POTION, 11)
+  store:SetWant(MATE, FOOD, 5)
+  store:SetWant(BANKER, POTION, 23)
+  click(buttons("All Setups")[1])
+  pick("All characters")
+  local function sumRow(id)
+    for _, w in ipairs(widgets) do if w.itemID == id and w.sumWant and w:IsVisible() then return w end end
+  end
+  -- Potions: I have 12 and want 4 (8 spare), one misses 5 (of 23, 18 there), the other 10 (of 11).
+  local p = sumRow(POTION)
+  check(#wantBoxes() == 0 and #buttons("All characters") == 1 and visibleText("Missing") and not visibleText("Bags"),
+    "All characters: the Want is a sum, not typed")
+  check(p.sumWant.text == "38" and p.missing.text == "15" and p.send.text == "8" and p.buy.text == "7",
+    "my spare potions are shared out once, the rest is bought")
+  check(sumRow(FOOD).missing.text == "20" and sumRow(FOOD).buy.text == "20", "what one has too many of does not hide what another lacks")
+  p.scripts.OnEnter(p)
+  local function tip(text) for _, line in ipairs(tooltip) do if line == text then return true end end end
+  check(tip("Omny Bonk: want 4, has 12, 8 to spare") and tip(BANKER .. ": want 23, has 18, missing 5 (5 by mail)")
+    and tip(MATE .. ": want 11, has 1, missing 10 (3 by mail)"), "a row's tooltip says who needs what")
+  chat = {}
+  click(shop())
+  local potions = {}
+  for _, term in ipairs(lists.SnackBar) do if term:find("Major Mana Potion", 1, true) then potions[#potions + 1] = term end end
+  check(#chat == 1 and chatHas("8 items to mail")
+    and #potions == 1 and potions[1]:find("x7", 1, true), "the button lists what to buy once, chat stays one line")
+  store:Add(NEW, POTION)
+  store:SetWant(NEW, POTION, 50)
+  Tab.Refresh()
+  check(sumRow(POTION).missing.text == "15" and visibleText("Left out, not seen by Syndicator yet: " .. NEW),
+    "a character Syndicator never saw is left out, and the page says so")
+  chat = {}
+  SlashCmdList.SNACKBAR("shop all")
+  check(chatHas("8 items to mail") and chatHas("Left out, as Syndicator has not seen them yet: " .. NEW), "/snack shop all")
+  SnackBarDB.characters[NEW], mate.bankTabs = nil, nil
+  Tab.Refresh()
+  check(visibleText("Bank not seen by Syndicator, not counted: " .. MATE), "a bank it never saw is said")
+  click(buttons("All characters")[1])
+  pick("All Setups")
+  check(#wantBoxes() == #App.AllSnacks() and not visibleText("Missing") and wantBox(POTION).text == "4", "back to my own from all")
+  click(buttons("All Setups")[1])
+  pick("All characters")
+  _G.Syndicator = nil
+  Tab.Refresh()
+  check(#wantBoxes() == #App.AllSnacks(), "without Syndicator All characters falls back to my own")
+  chat = {}
+  SlashCmdList.SNACKBAR("shop all")
+  check(chatHas("needs the addon Syndicator"), "/snack shop all without Syndicator says what it needs")
+  _G.Syndicator = { API = { GetAllCharacters = function() return { BANKER .. "-PvE" } end,
+    GetByCharacterFullName = function() return data end } }
+  SnackBarDB.characters[MATE] = nil
+  Tab.Refresh()
+
   click(buttons("All Setups")[1])
   pick(BANKER, "All Setups")
   _G.Syndicator = nil
