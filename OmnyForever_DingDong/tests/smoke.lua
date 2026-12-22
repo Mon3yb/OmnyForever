@@ -1,0 +1,491 @@
+-- Smoke test: loads the Core and DingDong in TOC order against a stubbed WoW
+-- API and plays a day: the first Reminder in Stormwind, Later, the x and the
+-- List, a full scan, the next day; a Toast and a Banner that run out, combat,
+-- the mailbox, another character; then the Module Tab: a new Reminder, every
+-- card of the editor, the zone picker, Preview, Delete, the Settings; reload,
+-- /ding. Catches wiring errors the pure tests cannot see.
+-- Run from the Module folder: luajit tests/smoke.lua
+local chat = {}
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
+_G.print = function(...) chat[#chat + 1] = table.concat({ ... }, " ") end
+_G.SlashCmdList = {}
+
+local KNOWN_EVENTS = {}
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "PLAYER_REGEN_DISABLED",
+  "PLAYER_REGEN_ENABLED", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do KNOWN_EVENTS[e] = true end
+_G.C_EventUtils = { IsEventValid = function(e) return KNOWN_EVENTS[e] == true end } -- no BANKFRAME_OPENED on purpose
+
+-- Widgets ---------------------------------------------------------------------------
+
+local widgets = {}
+local Widget = {}
+local function newWidget(kind, parent, name)
+  local w = { kind = kind, parent = parent, name = name, shown = true, scripts = {}, events = {} }
+  widgets[#widgets + 1] = w
+  return setmetatable(w, { __index = function(_, k)
+    if Widget[k] then return Widget[k] end
+    if type(k) == "string" and k:match("^%u") then return function() end end
+  end })
+end
+function Widget:RegisterEvent(event)
+  if not KNOWN_EVENTS[event] then error("Attempt to register unknown event \"" .. event .. "\"") end
+  self.events[event] = true
+end
+function Widget:SetScript(name, fn) self.scripts[name] = fn end
+local function inside(w, root)
+  repeat w = w.parent until w == nil or w == root
+  return w == root
+end
+function Widget:Show()
+  if self.shown then return end
+  self.shown = true
+  if self.scripts.OnShow then self.scripts.OnShow(self) end
+  if not self:IsVisible() then return end
+  for i = 1, #widgets do
+    local w = widgets[i]
+    if w.scripts.OnShow and inside(w, self) and w:IsVisible() then w.scripts.OnShow(w) end
+  end
+end
+function Widget:Hide()
+  if not self.shown then return end
+  local was = self:IsVisible()
+  self.shown = false
+  if self.scripts.OnHide then self.scripts.OnHide(self) end
+  if not was then return end
+  for i = 1, #widgets do
+    local w = widgets[i]
+    if w.scripts.OnHide and w.shown and inside(w, self) and w.parent:IsShown() then w.scripts.OnHide(w) end
+  end
+end
+function Widget:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Widget:IsShown() return self.shown end
+function Widget:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
+function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
+function Widget:SetWidth(w) self.sizeW = w end
+function Widget:SetHeight(h) self.sizeH = h end
+function Widget:GetWidth() return self.sizeW or 0 end
+function Widget:GetHeight() return self.sizeH or 0 end
+function Widget:SetText(text)
+  if text == nil then error("SetText(nil)", 2) end
+  self.text = tostring(text)
+  if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
+end
+function Widget:GetText() return self.text end
+function Widget:SetTexture(t) self.texture = t end
+function Widget:SetFrameStrata(strata) self.strata = strata end
+function Widget:SetPoint(...) self.point = { ... } end
+function Widget:ClearAllPoints() self.point = nil end
+function Widget:GetPoint() if self.point then return unpack(self.point) end end
+function Widget:GetFrameLevel() return 1 end
+function Widget:IsMouseOver() return self.hovered or false end
+function Widget:CreateTexture() return newWidget("Texture", self) end
+function Widget:CreateFontString() return newWidget("FontString", self) end
+local focus
+function Widget:SetFocus()
+  if focus then focus:ClearFocus() end
+  focus = self
+  if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+end
+function Widget:ClearFocus()
+  if focus ~= self then return end
+  focus = nil
+  if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+end
+_G.UIParent = newWidget("Frame")
+_G.Minimap = newWidget("Frame")
+_G.CreateFrame = function(kind, name, parent)
+  local w = newWidget(kind, parent, name)
+  if name then _G[name] = w end
+  return w
+end
+_G.UISpecialFrames, _G.tinsert = {}, table.insert
+local tooltip = {}
+_G.GameTooltip = {
+  SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
+  AddDoubleLine = function(_, a, b) tooltip[#tooltip + 1] = a .. ": " .. b end,
+  Show = function() end, Hide = function() end,
+}
+_G.C_Timer = { After = function() end }
+_G.C_AddOns = {
+  GetNumAddOns = function() return 0 end,
+  GetAddOnInfo = function() end, IsAddOnLoaded = function() end, GetAddOnDependencies = function() end,
+}
+local function fireEvent(event, ...)
+  for i = 1, #widgets do
+    local f = widgets[i]
+    if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+  end
+end
+
+-- The client ------------------------------------------------------------------------------
+
+local osTime, osDate = os.time, os.date
+local now = osTime({ year = 2026, month = 12, day = 22, hour = 18, min = 30 }) -- a Tuesday
+local reset = osTime({ year = 2026, month = 12, day = 23, hour = 8, min = 0 })
+local zone, map, instance, instanceID, combat = "Ironforge", 1455, "none", 0, false
+local name, surname = "Omny", "Bonk"
+_G.time = function(t) if t then return osTime(t) end return now end
+_G.date = function(f, t) return osDate(f, t or now) end
+_G.GetServerTime = function() return now end
+_G.C_DateAndTime = { GetSecondsUntilDailyReset = function()
+  while reset <= now do reset = reset + 86400 end
+  return reset - now
+end }
+_G.GetRealZoneText = function() return zone end
+_G.GetSubZoneText = function() return "" end
+_G.C_Map = { GetBestMapForUnit = function() return map end }
+_G.GetInstanceInfo = function() return zone, instance, 0, "", 0, 0, false, instanceID end
+_G.IsInRaid = function() return false end
+_G.IsInGroup = function() return false end
+_G.InCombatLockdown = function() return combat end
+_G.UnitName = function() return name, surname end
+_G.UnitFactionGroup = function() return "Alliance", "Allianz" end
+_G.SOUNDKIT = { RAID_WARNING = 8959, TELL_MESSAGE = 3081 }
+local sounds = {}
+_G.PlaySound = function(id) sounds[#sounds + 1] = id end
+local scan
+_G.Auctionator = {
+  FullScan = { Events = { ScanComplete = "full" } }, IncrementalScan = { Events = { ScanComplete = "browse" } },
+  EventBus = { Register = function(_, listener, events)
+    assert(#events == 2, "both scan events")
+    scan = function() listener:ReceiveEvent("browse", {}) end
+  end },
+}
+
+-- Load --------------------------------------------------------------------------------------
+
+local function loadAddOn(dir, addonName)
+  local ns = {}
+  for line in io.lines(dir .. addonName .. ".toc") do
+    if line:match("%.lua%s*$") then
+      assert(loadfile(dir .. (line:gsub("\\", "/"):gsub("%s+$", ""))))(addonName, ns)
+    end
+  end
+  return ns
+end
+local ns, App
+-- Lets time pass in steps of a second; every shown frame's OnUpdate runs.
+local function pass(seconds)
+  for _ = 1, seconds do
+    now = now + 1
+    for i = 1, #widgets do
+      local w = widgets[i]
+      if w.scripts.OnUpdate and w:IsVisible() then w.scripts.OnUpdate(w, 1) end
+    end
+  end
+end
+local function login(isReload)
+  for _, w in ipairs(widgets) do if w ~= UIParent and w ~= Minimap then w.shown = false; w.events = {} end end
+  widgets = {}
+  loadAddOn("../OmnyForever/", "OmnyForever")
+  OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
+  ns = loadAddOn("", "OmnyForever_DingDong")
+  App = ns.App
+  fireEvent("PLAYER_LOGIN")
+  fireEvent("PLAYER_ENTERING_WORLD", not isReload, isReload == true)
+  pass(4)
+end
+local function go(z, m, i, id)
+  zone, map, instance, instanceID = z, m, i or "none", id or 0
+  pass(1)
+end
+local function stormwind() go("Stormwind City", 1453) end
+local function elwynn() go("Elwynn Forest", 1429) end
+
+local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+local function frameShown(key) local f = _G["OmnyDingDong_" .. key]; return f ~= nil and f:IsShown() end
+local function word(r) return (App.Why(r)) end
+local function click(b, button)
+  assert(b:IsVisible(), "clicked a hidden button")
+  b.scripts.OnClick(b, button or "LeftButton")
+end
+local function button(key, i) -- the i-th Announcement shown in a frame
+  local n = 0
+  for _, w in ipairs(widgets) do
+    if w.parent == _G["OmnyDingDong_" .. key] and w.id and w:IsVisible() then
+      n = n + 1
+      if n == (i or 1) then return w end
+    end
+  end
+end
+local function labelled(parent, text)
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w.label and w.label.text == text and w:IsVisible() and (w.parent == parent or inside(w, parent)) then return w end
+  end
+  error("no button " .. text, 2)
+end
+local function choose(menu, text)
+  for _, e in ipairs(menu.entries) do
+    if e:IsVisible() and e.text:GetText() == text then return click(e) end
+  end
+  error("no menu entry " .. text, 2)
+end
+local function chatHas(text)
+  for _, l in ipairs(chat) do if l:find(text, 1, true) then return true end end
+end
+local function type_(box, text, key)
+  box:SetFocus()
+  box:SetText(text)
+  if key ~= "none" then box.scripts[key or "OnEnterPressed"](box) end
+end
+
+-- A day ----------------------------------------------------------------------------------------
+
+login()
+local ah = App.Reminders()[1]
+check(#App.Reminders() == 1 and ah.name == "Scan the auction house" and ah.on, "a new account starts with the auction house Reminder")
+check(word(ah) == "Waiting" and not frameShown("notes"), "nothing shows in Ironforge")
+stormwind()
+check(word(ah) == "Due here" and frameShown("notes") and #sounds == 1, "in Stormwind the Note shows, with one sound")
+pass(20)
+check(#sounds == 1, "the sound plays once")
+local note = button("notes")
+check(note.title:GetText() == "Scan the auction house" and note.ticks:GetText():find("full scan"), "the Note says what and how it ticks itself off")
+check(note.later.label:GetText() == "Later (15 min)", "Later says how long")
+click(note.later)
+check(word(ah) == "Later" and not frameShown("notes"), "Later puts it off")
+pass(901)
+check(frameShown("notes"), "and it comes back")
+click(button("notes").close)
+check(word(ah) == "Put away" and frameShown("list"), "the x puts it on the List")
+check(button("list").title:GetText() == ah.name, "the List names it")
+zone, map = "", nil
+pass(2)
+check(word(ah) == "Put away", "a loading screen is not leaving the place")
+elwynn()
+check(not frameShown("list") and word(ah) == "Waiting", "outside the List is gone")
+stormwind()
+check(frameShown("notes"), "the next visit announces again")
+scan()
+check(word(ah) == "Done" and not frameShown("notes") and chatHas("done: Scan the auction house"), "a full scan ticks it off")
+local _, why = App.Why(ah)
+check(why == "Done. Due again Wed 08:00.", "it says when it is due again: " .. why)
+now = reset + 3600
+pass(1)
+check(frameShown("notes"), "the next day it is due again")
+go("Ironforge", 1455)
+scan()
+stormwind()
+check(word(ah) == "Done", "a scan in another city counts")
+
+-- Announcements ----------------------------------------------------------------------------------
+
+local toast = App.Create({ name = "Toasted", text = "t", show = "toast", conditions = { Place = { values = { OmnyForever.Places.ZoneList.Get("zone", 1453) } } } })
+check(frameShown("toasts"), "a Toast shows")
+button("toasts").hovered = true
+pass(15)
+check(word(toast) == "Due here", "the mouse holds a Toast")
+button("toasts").hovered = false
+pass(11)
+check(word(toast) == "Put away" and frameShown("list") and not frameShown("toasts"), "a Toast that runs out goes to the List")
+click(button("list"), "RightButton")
+check(word(toast) == "Later", "right-click on the List: later")
+pass(901)
+click(button("toasts"))
+check(word(toast) == "Done", "a click on the Toast: done")
+App.Undo(toast)
+check(word(toast) == "Due here", "Undo")
+App.Answer(toast.id, "Done")
+
+local first = App.Create({ name = "Big one", show = "banner", sound = "alarm", every = "visit", scope = "character",
+  conditions = { Instance = { values = { "Dungeon" } } } })
+local second = App.Create({ name = "Big two", show = "banner", every = "visit", scope = "character",
+  conditions = { Instance = { values = { "Dungeon" } } } })
+combat = true
+go("Stratholme", nil, "party", 329)
+check(word(first) == "Held" and not frameShown("banner"), "combat holds a Banner")
+combat = false
+sounds = {}
+pass(1)
+check(OmnyDingDong_banner.title:GetText() == "Big one" and #sounds == 1 and sounds[1] == 8959, "then one Banner, with the raid warning")
+pass(7)
+check(word(first) == "Put away" and OmnyDingDong_banner.title:GetText() == "Big two", "the second Banner waits for the first")
+pass(8)
+App.Answer(first.id, "Done")
+App.Answer(second.id, "Done")
+check(word(first) == "Done" and not frameShown("list"), "done for this visit")
+stormwind()
+go("Stratholme", nil, "party", 329)
+check(word(first) == "Due here", "the next visit: due again")
+App.Delete(first)
+App.Delete(second)
+stormwind()
+
+local mail = App.Create({ name = "Mail", show = "note", done = "mail", scope = "character" })
+fireEvent("MAIL_SHOW")
+check(word(mail) == "Done", "opening the mailbox ticks it off")
+
+-- The Module Tab -------------------------------------------------------------------------------------
+
+App.Select(ah.id)
+local page = OmnyForever.OpenHub("DingDong")
+local E, Tab, Book = ns.Editor, ns.Tab, ns.Book
+local def = OmnyForever.Modules()[1]
+check(def.key == "DingDong" and def.group == "Character", "registered in the Character group")
+check(#OmnyForever.GetAnchors() == 4, "Notes, Toasts, Banner and List are in Edit layout")
+check(E.head.name:GetText() == ah.name, "the first Reminder is chosen")
+check(E.head.sentence:GetText() == "Every day, in Stormwind City, until the auction house is scanned.", "its sentence")
+check(Tab.rows[1]:IsVisible() and Tab.rows[3]:IsVisible() and Tab.rows[1].state:GetText() == "Done", "the list with their states")
+check(E.done.mark.label:GetText() == "Undo", "done: Undo is offered")
+click(E.done.mark)
+check(word(ah) == "Due here" and E.done.mark.label:GetText() == "Mark done" and def.status() == "1 to do here", "undone")
+click(E.done.mark)
+check(word(ah) == "Done" and def.status() == "Nothing to do here", "marked done")
+
+click(Tab.new)
+choose(Tab.menu, "Empty Reminder")
+local r = App.Selected()
+check(r.name == "New Reminder" and #App.Reminders() == 4, "+ New Reminder, an empty one")
+type_(E.head.name, "Turn in Marks")
+check(r.name == "Turn in Marks" and Tab.rows[4].name:GetText() == "Turn in Marks", "renamed")
+type_(E.head.name, "   ")
+check(r.name == "Turn in Marks" and E.head.name:GetText() == "Turn in Marks", "a blank name keeps the old one")
+type_(E.head.name, "Nope", "OnEscapePressed")
+check(r.name == "Turn in Marks" and E.head.name:GetText() == "Turn in Marks", "Escape keeps the old one")
+type_(E.head.name, "Marks", "none")
+click(Tab.rows[1])
+check(r.name == "Marks" and ah.name == "Scan the auction house" and App.Selected() == ah, "choosing another one keeps the typed name")
+click(Tab.rows[4])
+type_(E.show.text, "At the quartermaster")
+check(r.text == "At the quartermaster", "the text")
+click(E.head.icon)
+click(E.icons.buttons.INV_BannerPVP_02)
+check(r.icon == "INV_BannerPVP_02" and not E.icons:IsShown(), "the icon")
+
+click(E.when.every.buttons.days)
+check(E.when.days:IsVisible() and word(r) == "Never", "Weekdays without a day: never")
+click(E.when.dayButtons[3]) -- it is Wednesday
+check(r.days[1] == 3 and word(r) == "Due here", "due on Wednesday")
+click(E.when.keep)
+check(r.keep == true, "stay due until done")
+click(E.when.every.buttons.after)
+type_(E.when.hours, "72")
+check(r.hours == 72 and E.head.sentence:GetText():find("72 h after it was done", 1, true), "a cooldown of 72 h")
+type_(E.when.hours, "0")
+check(r.hours == 72 and E.when.hours:GetText() == "72", "no cooldown of 0 h")
+click(E.when.every.buttons.day)
+
+click(E.done.how)
+choose(E.menu, "Auction house opened")
+check(r.done == "ahopen", "what ticks it off")
+click(E.done.scope.buttons.character)
+check(r.scope == "character", "counts per character")
+
+local place = E.rows.Place
+click(place.state.buttons.is)
+check(OmnyDingDongZonePicker:IsVisible() and place.empty and ns.Editor.note:GetText():find("Place", 1, true) and word(r) == "Waiting", "Place: Is opens the zone picker")
+click(OmnyDingDongZonePicker.addCurrent)
+check(#r.conditions.Place.values == 1 and ns.PlaceLabel(r.conditions.Place.values[1]) == "Stormwind City", "the current zone is added")
+check(place.items[1]:IsVisible() and not place.empty and word(r) == "Due here", "it is a chip in the row")
+for _, w in ipairs({ "Ironforge", "Darnassus", "Elwynn Forest", "Westfall", "Duskwood" }) do
+  OmnyDingDongZonePicker.manual:SetText(w)
+  click(OmnyDingDongZonePicker.addTyped)
+end
+check(#r.conditions.Place.values == 6 and place.more:IsVisible() and place.zones:IsVisible(), "too many Places: +n more")
+click(place.items[1])
+check(#r.conditions.Place.values == 5, "a click on a chip removes it")
+click(place.state.buttons.ignore)
+check(r.conditions.Place == nil and not OmnyDingDongZonePicker:IsVisible() and not place.zones:IsVisible(), "Ignore drops the Condition")
+click(place.state.buttons.isnot)
+check(#r.conditions.Place.values == 5 and r.conditions.Place.negated and not OmnyDingDongZonePicker:IsVisible(), "Is not brings the Places back")
+click(place.zones)
+click(place.zones)
+check(not OmnyDingDongZonePicker:IsVisible(), "Zones... opens and closes the picker")
+click(place.state.buttons.ignore)
+
+local group = E.rows.Group
+click(group.state.buttons.is)
+check(group.empty and ns.Editor.note:GetText():find("Group", 1, true), "Group without a value warns")
+click(group.items[1])
+check(r.conditions.Group.values[1] == "Solo" and word(r) == "Due here", "Group: Solo")
+local char = E.rows.Character
+click(char.state.buttons.is)
+click(char.items[1])
+check(r.conditions.Character.values[1] == "Omny Bonk", "Character: this one, with its surname")
+local clock = E.rows.Time
+click(clock.state.buttons.is)
+clock.till.scripts.OnMouseWheel(clock.till, 1)
+click(clock.from.minus)
+check(r.conditions.Time.from == 17 and r.conditions.Time.to == 0 and clock.till.label:GetText() == "00:00", "Time of day")
+click(clock.state.buttons.ignore)
+
+click(E.show.show.buttons.toast)
+click(E.show.sound.buttons.alarm)
+check(r.show == "toast" and r.sound == "alarm", "Toast and Alarm")
+App.Answer(r.id, "Done")
+click(E.head.preview)
+check(frameShown("toasts") and word(r) == "Done", "Preview shows it though it is done")
+click(button("toasts"))
+check(not frameShown("toasts") and word(r) == "Done", "answering a Preview changes nothing")
+click(E.head.on)
+check(r.on == false and word(r) == "Off" and not E.done.mark:IsShown(), "switched off")
+
+local count = #App.Reminders()
+click(E.head.delete)
+check(#App.Reminders() == count and E.head.delete.label:GetText() == "Sure?", "Delete asks")
+pass(5)
+check(E.head.delete.label:GetText() == "Delete", "and calms down")
+click(E.head.delete)
+E.head.name:SetFocus()
+E.head.name:SetText("Half typed")
+click(E.head.delete)
+check(#App.Reminders() == count - 1 and not App.Get(r.id), "deleted on the second click")
+for _, x in ipairs(App.Reminders()) do assert(x.name ~= "Half typed", "a half typed name went to another Reminder") end
+
+for i = 1, 14 do App.Create({ name = "Filler " .. i, on = false }) end
+Tab.Select(App.Reminders()[#App.Reminders()].id)
+local seen
+for _, b in ipairs(Tab.rows) do if b:IsVisible() and b.id == App.Selected().id then seen = true end end
+check(seen, "a long list scrolls to the chosen one")
+for i = 1, 14 do App.Delete(App.Selected()) end
+
+Tab.Show("settings")
+click(labelled(page, "1 hour"))
+click(labelled(page, "Top"))
+click(labelled(page, "Midnight"))
+local settings = App.db.settings
+check(settings.later == 60 and settings.layer == "DIALOG" and settings.dayStart == "midnight", "the Settings")
+check(OmnyDingDong_notes.strata == "DIALOG", "the frames follow the layer")
+_, why = App.Why(ah)
+check(why == "Done. Due again Thu 00:00.", "days from midnight: " .. why)
+click(labelled(page, "Daily reset"))
+click(labelled(page, "15 min"))
+
+OmnyForeverMinimapButton.scripts.OnEnter(OmnyForeverMinimapButton)
+check(table.concat(tooltip, "|"):find("Nothing to do here", 1, true), "the Minimap Button tooltip")
+
+-- Reload, another character, /ding -----------------------------------------------------------------------
+
+App.Undo(ah)
+App.Answer(ah.id, "Away")
+login(true)
+ah = App.Reminders()[1]
+check(#App.Reminders() == 3 and word(ah) == "Put away", "a reload keeps everything, also what was put away")
+name, surname = "Pfeil", "Bonk"
+login()
+ah = App.Reminders()[1]
+local mail2 = App.Reminders()[3]
+check(word(ah) == "Due here", "a login announces again")
+check(word(mail2) == "Due here" and mail2.name == "Mail", "per character: not done on the other one")
+check(#App.Characters() == 2 and App.Characters()[1] == "Pfeil Bonk", "both characters to choose from, this one first")
+
+chat = {}
+SlashCmdList.OMNYDINGDONG("debug")
+check(chatHas("scan events = 2") and chatHas("does not know = BANKFRAME_OPENED") and chatHas("counts as Wed"), "/ding debug")
+SlashCmdList.OMNYDINGDONG("list")
+check(chatHas("Mail: Due here now."), "/ding list")
+DingDongDB.notes = { point = "CENTER", relPoint = "CENTER", x = 1, y = 2 }
+SlashCmdList.OMNYDINGDONG("place")
+check(DingDongDB.notes == nil and OmnyDingDong_notes.point[1] == "TOP", "/ding place")
+SlashCmdList.OMNYDINGDONG("settings")
+SlashCmdList.OMNYDINGDONG("nonsense")
+check(chatHas("/ding settings"), "/ding help")
+SlashCmdList.OMNYDINGDONG("")
+while App.Selected() do App.Delete(App.Selected()) end
+check(#App.Reminders() == 0 and def.status() ~= nil, "every Reminder deleted: the tab lives on")
+
+-- Without Auctionator.
+DingDongDB, _G.Auctionator = nil, nil
+login()
+check(App.Reminders()[1].on == false, "without Auctionator the auction house Reminder starts switched off")
+App.Create({ name = "One" })

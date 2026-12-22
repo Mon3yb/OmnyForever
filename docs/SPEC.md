@@ -22,6 +22,7 @@ OmnyForever/                    repo root (GLOSSARY.md, GLOSSARY-MAP.md, docs/, 
   OmnyForever_SnackBar/         Module (own GLOSSARY.md, tests/), added 2026-12-16
   OmnyForever_InstaYoink/       Module (own GLOSSARY.md, tests/), added 2026-12-17
   OmnyForever_LootSnitch/       Module (own GLOSSARY.md, tests/), added 2026-12-17 as LootWatch
+  OmnyForever_DingDong/         Module (own GLOSSARY.md, tests/), added 2026-12-22
 ```
 
 `install.ps1` (root) copies the Core and every Module folder (without tests, docs, .git) into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` and **deletes the old `BetaCarrot` and `UwUnravelator` folders** there (printing that it did), so nothing runs twice. One command (`test.ps1`) runs the TOC check and the tests of the Core and all Modules (LuaJIT from the PATH, or `-LuaJIT <path>`).
@@ -43,6 +44,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever_SnackBar` | `Omny Forever [SnackBar]` (teal `#2EC4B6`) | `OmnyForever` | `SnackBarDB` (per account: each character's Snacks, the Learned Buffs, the Bar's settings and position) |
 | `OmnyForever_InstaYoink` | `Omny Forever [InstaYoink]` (periwinkle `#7C8CFF`) | `OmnyForever` (optional: `Auctionator`, `OmnyForever_DustBuster`) | `InstaYoinkDB` (per account: Fast Loot, the BoP setting, the Always Yoink list, the Feed: on, minimum quality, money, prices, Verdict chip, its place, the Feed look) |
 | `OmnyForever_LootSnitch` | `Omny Forever [LootSnitch]` (sand `#E0A458`) | `OmnyForever` | `LootSnitchDB` (per account: on/off, the Popup's place, Show switches, Reactions) |
+| `OmnyForever_DingDong` | `Omny Forever [DingDong]` (blue `#4FA3FF`) | `OmnyForever` (optional: `Auctionator`) | `DingDongDB` (per account: the Reminders, their Progress per account and character, the characters seen, the settings, the frames' places) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -134,6 +136,14 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 - **Module Tab** (0.6.0; since 0.8.1 what InstaYoink does right now is the Hub's status, not a line on the page): four sub-tabs in NeedyGreedy's style, Loot | Feed | Feed look | Always yoink (n), each with its settings in cards. No view over the page and no Back button (the user prefers sub-tabs over a button that opens a view).
 - Periwinkle accent `#7C8CFF`; `/yoink` (`/iy`) opens the Hub on its tab, `/yoink feed` on its Feed sub-tab, `/yoink look` on its Feed look sub-tab, `/yoink tab` on its Always yoink sub-tab, `/yoink always`, `/yoink test` (sample Toasts), `/yoink unlock|lock|reset` (the Feed's place), `/yoink debug`. No Minimap Button tooltip section.
 - Details: [spec](../.scratch/yoink/spec.md); terms: [InstaYoink GLOSSARY](../OmnyForever_InstaYoink/GLOSSARY.md).
+
+### DingDong (new, 2026-12-22)
+
+- **Reminders** the player puts together: a **Rhythm** (every day, weekdays, a cooldown in hours, every visit, once), **Conditions** (Place, Instance, Group, Character, Time of day; Ignore / Is / Is not, all must hold), what makes it **Done** (a click, or by itself: an Auctionator full scan, the auction house, a mailbox, the bank), whom it counts for (account or character), the **Announcement** (Note, Toast, Banner or List only, per Reminder) and its sound. A new account starts with "Scan the auction house" (every day, in the faction's capital).
+- Answers: Done, **Later** (5 / 15 / 60 min), or **Put away** onto the "To do here" **List** until the player leaves. Announcements wait for the end of combat (setting). A Day starts at the daily reset or at midnight (setting).
+- **Module Tab**: the sub-tabs Reminders (the list with + New Reminder and its templates; the editor in the cards When, Done, Conditions, Show, with the Reminder as one sentence) and Settings. Notes, Toasts, Banner and List are moved with the Hub's Move… and Edit layout.
+- Accent `#4FA3FF`; `/ding` (`/dingdong`), `/ding settings|list|place|debug`. The Minimap Button tooltip shows what is Due here.
+- Details: [spec](../.scratch/dingdong/spec.md); terms: [DingDong GLOSSARY](../OmnyForever_DingDong/GLOSSARY.md).
 
 ### LootSnitch (2026-12-17; LootWatch up to 0.2.3)
 - Started as Mon3yb's stand-alone LootWatch 0.1.1: the **Join Popup** with the group's **Loot Rules** (loot method, master looter, threshold) and a chat line when the player is in a group it has not seen; the **Change Popup** with only what changed ("old -> new"). Read from `C_PartyInfo.GetLootMethod` (else the old global `GetLootMethod`) and `GetLootThreshold`; a secret value counts as not read. A master looter not known yet is read again once a second, 5 times, then shown as "?".

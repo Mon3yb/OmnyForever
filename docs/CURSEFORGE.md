@@ -1,13 +1,13 @@
 # CurseForge project page
 
 **Name:** Omny Forever
-**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar, fast looting with a loot feed, a loot rules watcher and a card duel.
+**Summary (one line):** A suite of small AddOns for WoW Forever in one Hub: gear per Situation, roll overview, daily Real reminder, crafting costs, an instance limit counter, a gold farming tracker, a disenchant advisor, a consumables bar, fast looting with a loot feed, a loot rules watcher, your own reminders and a card duel.
 **Category:** Bags & Inventory / Miscellaneous. **License:** MIT. **Game version:** WoW Forever.
-**Relations:** AtlasLootClassic and Auctionator as *optional dependency* (UwUnravelator needs both; GoldDigger, DustBuster and InstaYoink use Auctionator's prices when it is there); Questie as *optional dependency* (GoldDigger names the mobs you looted in dungeons from its database); Syndicator as *optional dependency* (GoldDigger's Hoard reads bags, banks and mail from it).
+**Relations:** AtlasLootClassic and Auctionator as *optional dependency* (UwUnravelator needs both; GoldDigger, DustBuster and InstaYoink use Auctionator's prices when it is there; DingDong notices its scans); Questie as *optional dependency* (GoldDigger names the mobs you looted in dungeons from its database); Syndicator as *optional dependency* (GoldDigger's Hoard reads bags, banks and mail from it).
 
 ## Description
 
-**Omny Forever** is one Core and eleven Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
+**Omny Forever** is one Core and twelve Modules for WoW Forever. Everything lives in one window, the **Hub**: type `/omny` or click the Minimap Button. Each Module is its own AddOn folder, so you can switch off what you do not need.
 
 ### BetaCarrot (`/carrot`)
 Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot keeps a Baseline, what you wear in each slot when no Situation decides it, puts it back when a Situation ends and shows it in its tab. Sets you put on with the Blizzard Equipment Manager stay whole.
@@ -38,6 +38,9 @@ Loots fast: every loot window is emptied the moment it opens, whenever the game 
 
 ### LootSnitch (`/snitch`)
 Watches your group's loot rules. When you join a group a small popup shows the loot method, the master looter and the threshold; when they change, a popup shows only what changed. You choose per kind of change whether it comes as a red Alarm with the raid warning sound, as a quiet popup or not at all. Off until you switch it on in its tab.
+
+### DingDong (`/ding`)
+Reminders you put together yourself: "every day, in Stormwind City, until the auction house is scanned", "every Wednesday, raid reset", "48 hours after the last transmute". Choose how often, under which Conditions (place, instance type, group, character, time of day) and what ticks it off: a click, or by itself when you scan (Auctionator) or open the auction house, open a mailbox or the bank. Each Reminder has its own look: a Note that waits for your answer, a short Toast, a big Banner or just a line on the To do here list. Later keeps it quiet for a while, and nothing pops up in combat unless you want it to.
 
 ### Arcade (`/oa`), experimental
 Class Duel: a 1v1 card duel against another player who has Arcade, or Practice vs Bot. Early version, expect rough edges.

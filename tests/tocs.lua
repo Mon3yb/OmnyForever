@@ -41,6 +41,10 @@ local EXPECTED = {
   OmnyForever_LootSnitch = {
     Title = "Omny Forever |cffe0a458[LootSnitch]|r", Dependencies = "OmnyForever", SavedVariables = "LootSnitchDB",
   },
+  OmnyForever_DingDong = {
+    Title = "Omny Forever |cff4fa3ff[DingDong]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator",
+    SavedVariables = "DingDongDB",
+  },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",
   },
