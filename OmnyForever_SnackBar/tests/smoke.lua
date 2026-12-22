@@ -35,7 +35,8 @@ local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLA
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
-  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT" }) do
+  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
+  "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -111,6 +112,7 @@ function Widget:SetPoint(...) guard(self, "SetPoint"); self.point = { ... } end
 function Widget:ClearAllPoints() self.point = nil end
 function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
+function Widget:SetParent(p) self.parent = p end
 function Widget:GetFrameLevel() return 1 end
 -- Where a frame is on screen: only when a test gave it a box.
 function Widget:GetLeft() return self.box and self.box[1] end
@@ -1449,8 +1451,9 @@ do
   chat = {}
   click(shop())
   check(App.Want(POTION) == 20 and table.concat(lists.SnackBar, ","):find('"Flask of the Titans" x4', 1, true)
-    and table.concat(lists.SnackBar, ","):find('"Major Mana Potion" x15', 1, true) and chatHas("15x Major Mana Potion"),
-    "the button keeps the number being typed and writes the list (the bank counts)")
+    and table.concat(lists.SnackBar, ","):find('"Major Mana Potion" x15', 1, true) and #chat == 1
+    and chatHas("2 Snacks on the Auctionator list 'SnackBar'."),
+    "the button keeps the number being typed, writes the list (the bank counts) and says so in one line")
   local row = wantBox(POTION).parent
   check(row.bags.text == "3" and row.bank.text == "2" and row.buy.text == "15" and row.cost.text ~= "",
     "the row has bags, bank, what to buy and its cost")
@@ -1489,7 +1492,7 @@ do
   App.Item(POTION).bindType = 1
   chat = {}
   SlashCmdList.SNACKBAR("shop")
-  check(#lists.SnackBar == 1 and chatHas("Not sold at the auction house: Major Mana Potion"), "/snack shop leaves soulbound items out")
+  check(#lists.SnackBar == 1 and chatHas("1 Snack on the Auctionator list 'SnackBar', 1 not sold there."), "/snack shop leaves soulbound items out")
   App.Item(POTION).bindType, ITEMS[POTION].bind = 0, nil
 
   fail, chat = true, {}
@@ -1572,9 +1575,10 @@ do
   check(totalRow().send.text == "8" and totalRow().buy.text == "32", "the Total row adds up Send")
   check(not Tab.BarState():find("Shopping"), "the header stays about my own Snacks")
   type_(POTION, "25")
+  chat = {}
   click(shop())
   check(store:Want(BANKER, POTION) == 25 and App.Want(POTION) == 4, "a Want typed there is that character's")
-  check(chatHas("Mail to " .. BANKER .. ": 8x Major Mana Potion") and lists.SnackBar[1]:find("x7", 1, true),
+  check(#chat == 1 and chatHas("8 items to mail") and lists.SnackBar[1]:find("x7", 1, true),
     "the button lists what to buy and says what to mail")
   data.mail[1].itemCount = 10
   cb.MailCacheUpdate()
@@ -1584,7 +1588,7 @@ do
   check(visibleText("Syndicator has not seen this character's bank yet: it is not counted."), "an unseen bank is said")
   chat = {}
   SlashCmdList.SNACKBAR("shop hearty stewpot")
-  check(chatHas("Mail to " .. BANKER), "/snack shop <character>")
+  check(chatHas("8 items to mail"), "/snack shop <character>")
   chat = {}
   SlashCmdList.SNACKBAR("shop nobody")
   check(chatHas("No Setup or other character"), "/snack shop with an unknown name says so")
@@ -1593,6 +1597,203 @@ do
   pick("All Setups")
   check(store:Want(BANKER, FLASK) == 9 and App.Want(FLASK) == 5 and not visibleText("Send") and #wantBoxes() == #App.AllSnacks(),
     "back to my own: the number typed stays that character's, no Send column")
+
+  -- All characters: two others, one more that Syndicator never saw.
+  local MATE, NEW = "Second Helping", "Zero Portions"
+  local mate = { details = { character = MATE }, bags = { { { itemID = POTION, itemCount = 1 } } },
+    bankTabs = { { slots = { { itemID = FOOD, itemCount = 90 } } } } }
+  data.bankTabs = { { slots = { { itemID = POTION, itemCount = 3 } } } }
+  Syndicator.API.GetAllCharacters = function() return { BANKER .. "-PvE", MATE .. "-PvE" } end
+  Syndicator.API.GetByCharacterFullName = function(name) return name == MATE .. "-PvE" and mate or data end
+  store:Add(MATE, POTION)
+  store:Add(MATE, FOOD)
+  store:SetWant(MATE, POTION, 11)
+  store:SetWant(MATE, FOOD, 5)
+  store:SetWant(BANKER, POTION, 23)
+  click(buttons("All Setups")[1])
+  pick("All characters")
+  local function sumRow(id)
+    for _, w in ipairs(widgets) do if w.itemID == id and w.sumWant and w:IsVisible() then return w end end
+  end
+  -- Potions: I have 12 and want 4 (8 spare), one misses 5 (of 23, 18 there), the other 10 (of 11).
+  local p = sumRow(POTION)
+  check(#wantBoxes() == 0 and #buttons("All characters") == 1 and visibleText("Missing") and not visibleText("Bags"),
+    "All characters: the Want is a sum, not typed")
+  check(p.sumWant.text == "38" and p.missing.text == "15" and p.send.text == "8" and p.buy.text == "7",
+    "my spare potions are shared out once, the rest is bought")
+  check(sumRow(FOOD).missing.text == "20" and sumRow(FOOD).buy.text == "20", "what one has too many of does not hide what another lacks")
+  p.scripts.OnEnter(p)
+  local function tip(text) for _, line in ipairs(tooltip) do if line == text then return true end end end
+  check(tip("Omny Bonk: want 4, has 12, 8 to spare") and tip(BANKER .. ": want 23, has 18, missing 5 (5 by mail)")
+    and tip(MATE .. ": want 11, has 1, missing 10 (3 by mail)"), "a row's tooltip says who needs what")
+  chat = {}
+  click(shop())
+  local potions = {}
+  for _, term in ipairs(lists.SnackBar) do if term:find("Major Mana Potion", 1, true) then potions[#potions + 1] = term end end
+  check(#chat == 1 and chatHas("8 items to mail")
+    and #potions == 1 and potions[1]:find("x7", 1, true), "the button lists what to buy once, chat stays one line")
+  store:Add(NEW, POTION)
+  store:SetWant(NEW, POTION, 50)
+  Tab.Refresh()
+  check(sumRow(POTION).missing.text == "15" and visibleText("Left out, not seen by Syndicator yet: " .. NEW),
+    "a character Syndicator never saw is left out, and the page says so")
+  chat = {}
+  SlashCmdList.SNACKBAR("shop all")
+  check(chatHas("8 items to mail") and chatHas("Left out, as Syndicator has not seen them yet: " .. NEW), "/snack shop all")
+  SnackBarDB.characters[NEW], mate.bankTabs = nil, nil
+  Tab.Refresh()
+  check(visibleText("Bank not seen by Syndicator, not counted: " .. MATE), "a bank it never saw is said")
+
+  -- Fill mail: a stand-in for the bags, the cursor and the Send Mail page.
+  do
+    local old, oldClear = C_Container, ClearCursor
+    local bag, hand, mail, sent, room = {}, nil, {}, 0, true
+    for i, n in ipairs({ 5, 3, 2 }) do bag[i] = { itemID = POTION, stackCount = n } end
+    bag[4] = { itemID = FLASK, stackCount = 1, isBound = true }
+    _G.C_Container = setmetatable({
+      GetContainerNumSlots = function(b) return b == 0 and 6 or 0 end,
+      GetContainerItemID = function(b, slot) return b == 0 and bag[slot] and bag[slot].itemID or nil end,
+      GetContainerItemInfo = function(b, slot) return b == 0 and bag[slot] or nil end,
+      GetContainerNumFreeSlots = function(b) return b == 0 and room and 2 or 0, 0 end,
+      UseContainerItem = function() error("an item must never be used") end,
+      SplitContainerItem = function(_, slot, n) hand = { from = slot, n = n } end,
+      PickupContainerItem = function(_, slot)
+        if hand and hand.n then -- a split part lands a moment later
+          local part = hand
+          hand = nil
+          bag[part.from].isLocked = true
+          C_Timer.After(0.25, function()
+            local from = bag[part.from]
+            from.stackCount, from.isLocked = from.stackCount - part.n, nil
+            bag[slot] = { itemID = from.itemID, stackCount = part.n }
+          end)
+        else hand = { slot = slot } end
+      end,
+    }, { __index = old })
+    _G.CursorHasItem = function() return hand ~= nil end
+    _G.ClearCursor = function() hand = nil end
+    _G.ClickSendMailItemButton = function(i)
+      if hand and hand.slot and not mail[i] then mail[i] = bag[hand.slot]; mail[i].isLocked = true; hand = nil end
+    end
+    _G.GetSendMailItem = function(i) if mail[i] then return "x", mail[i].itemID, "icon", mail[i].stackCount, 1 end end
+    _G.SendMail = function() sent = sent + 1 end
+    local open = false
+    local function box() local text = ""; return { GetText = function() return text end, SetText = function(_, t) text = t end } end
+    CreateFrame("Frame", "MailFrame")
+    CreateFrame("Button", "MailFrameTab1", MailFrame).box = { 10, 80, 0, 0 }
+    CreateFrame("Button", "MailFrameTab2", MailFrame).box = { 86, 160, 0, 0 }
+    for _, t in ipairs({ MailFrameTab1, MailFrameTab2 }) do t.IsEnabled = function(self) return not self.lit end end
+    _G.PanelTemplates_SelectTab = function(t) t.lit = true end
+    _G.PanelTemplates_DeselectTab = function(t) t.lit = false end
+    _G.MailFrameTab_OnClick = function(_, id) open = id == 2; MailFrameTab1.lit, MailFrameTab2.lit = not open, open end
+    _G.SendMailFrame = { IsVisible = function() return open end }
+    _G.SendMailNameEditBox, _G.SendMailSubjectEditBox = box(), box()
+    local function fill() chat = {}; click(buttons("Fill mail")[1]) for _ = 1, 12 do wait(0.1) end end
+    local function inMail(id) local n = 0 for _, m in pairs(mail) do if m.itemID == id then n = n + m.stackCount end end return n end
+
+    fill()
+    check(chatHas("Open a mailbox and its Send Mail page first.") and next(mail) == nil, "Fill mail with no mail open says so")
+    open = true
+    fill()
+    check(SendMailNameEditBox:GetText() == BANKER and SendMailSubjectEditBox:GetText() == "SnackBar" and inMail(POTION) == 5,
+      "Fill mail puts in the first receiver and what is for it")
+    check(#chat == 1 and chatHas("Mail to " .. BANKER .. ": 5 items put in. Check it, then click Send. Then fill the next one.") and sent == 0,
+      "one line says so, and nothing is sent")
+    fill()
+    check(inMail(POTION) == 5 and chatHas("in the mail already"), "a second click adds nothing")
+    SendMailNameEditBox:SetText("Someone Else")
+    fill()
+    check(SendMailNameEditBox:GetText() == "Someone Else" and chatHas("There are items in the mail already."), "a mail to someone else is left alone")
+
+    -- Sent: the first has all, the next one misses 10, of which 3 are to spare.
+    bag[1], mail = nil, {}
+    data.bankTabs[1].slots[1].itemCount, bags[POTION] = 8, 5
+    store:SetWant(MATE, POTION, 5)
+    bag[2].stackCount = 9
+    bag[3] = nil
+    fill()
+    check(SendMailNameEditBox:GetText() == MATE and inMail(POTION) == 3 and bag[2].stackCount == 6 and sent == 0,
+      "then the next receiver, with a part of a stack")
+    mail, room = {}, false
+    bag[1], bag[3], bag[5], bag[6] = nil, nil, nil, nil
+    fill()
+    check(next(mail) == nil and chatHas("needs a free bag slot"), "without a free bag slot a stack is not split, and chat says why")
+    bag = {}
+    fill()
+    check(next(mail) == nil and chatHas("Take them out of the bank first."), "what is only in the bank is said")
+    room, bag = true, { { itemID = POTION, stackCount = 9 } }
+    chat = {}
+    click(buttons("Fill mail")[1])
+    open = false
+    for _ = 1, 12 do wait(0.1) end
+    check(next(mail) == nil and chatHas("The mail was closed"), "closing the mail meanwhile stops it")
+
+    -- The tab at the mailbox.
+    check(OmnyForeverSnackBarMailTab == nil, "no tab before the mailbox is open")
+    MailFrameTab_OnClick(nil, 1)
+    fireEvent("MAIL_SHOW")
+    wait(0.2)
+    local tab = OmnyForeverSnackBarMailTab
+    local function mailRow() for _, w in ipairs(widgets) do if w.mailRow and w:IsVisible() then return w end end end
+    local function lit() return (MailFrameTab1.lit and "Inbox " or "") .. (MailFrameTab2.lit and "Send " or "") .. (tab.lit and "SnackBar " or "") end
+    check(tab.parent ~= MailFrame and tab.point[2] == MailFrameTab2 and tab.point[4] == 6 and tab.text == "|cff2ec4b6SnackBar|r" and not mailRow(),
+      "a tab next to Send Mail, coloured while there is something to send")
+    click(tab)
+    check(open and lit() == "SnackBar " and tab.text == "SnackBar", "from the Inbox it goes to Send Mail, and only it is lit up")
+    check(mailRow().name.text == MATE and mailRow().amount.text == "3 / 3", "its list says who, and how many")
+    mailRow().scripts.OnEnter(mailRow())
+    check(tip("3x Major Mana Potion"), "its tooltip says what goes in")
+    chat = {}
+    click(mailRow())
+    for _ = 1, 12 do wait(0.1) end
+    check(SendMailNameEditBox:GetText() == MATE and inMail(POTION) == 3 and sent == 0 and not mailRow() and lit() == "Send ",
+      "a click on a name fills the mail for it, not more, and Send Mail is lit up again")
+    click(tab)
+    MailFrameTab_OnClick(nil, 2)
+    wait(0.1)
+    check(not mailRow() and lit() == "Send ", "a click on Send Mail closes the list")
+    click(tab)
+    MailFrameTab_OnClick(nil, 1)
+    wait(0.1)
+    check(not mailRow() and lit() == "Inbox ", "so does one on the Inbox")
+    click(tab)
+    bag, mail = {}, {}
+    fireEvent("BAG_UPDATE_DELAYED")
+    wait(0.2)
+    check(mailRow().amount.text == "0 / 3", "what is only in the bank shows as not in the bags")
+    store:SetWant(MATE, POTION, 0)
+    fireEvent("MAIL_SEND_SUCCESS")
+    wait(0.2)
+    check(visibleText("Nothing to send.") and not mailRow(), "with all sent the list says so")
+    fireEvent("MAIL_CLOSED")
+    open = false
+    check(not visibleText("Nothing to send.") and not tab.lit and tab.text == "SnackBar", "it goes with the mail window")
+    store:SetWant(MATE, POTION, 5)
+    _G.C_Container, _G.ClearCursor, _G.CursorHasItem = old, oldClear, nil
+    MailFrame:Hide()
+    _G.MailFrame, _G.MailFrameTab1, _G.MailFrameTab2, _G.MailFrameTab_OnClick = nil, nil, nil, nil
+    _G.PanelTemplates_SelectTab, _G.PanelTemplates_DeselectTab = nil, nil
+    _G.SendMailFrame, _G.SendMailNameEditBox, _G.SendMailSubjectEditBox = nil, nil, nil
+    _G.ClickSendMailItemButton, _G.GetSendMailItem, _G.SendMail = nil, nil, nil
+  end
+
+  click(buttons("All characters")[1])
+  pick("All Setups")
+  check(#buttons("Fill mail") == 0, "no Fill mail for my own Snacks")
+  check(#wantBoxes() == #App.AllSnacks() and not visibleText("Missing") and wantBox(POTION).text == "4", "back to my own from all")
+  click(buttons("All Setups")[1])
+  pick("All characters")
+  _G.Syndicator = nil
+  Tab.Refresh()
+  check(#wantBoxes() == #App.AllSnacks(), "without Syndicator All characters falls back to my own")
+  chat = {}
+  SlashCmdList.SNACKBAR("shop all")
+  check(chatHas("needs the addon Syndicator"), "/snack shop all without Syndicator says what it needs")
+  _G.Syndicator = { API = { GetAllCharacters = function() return { BANKER .. "-PvE" } end,
+    GetByCharacterFullName = function() return data end } }
+  SnackBarDB.characters[MATE] = nil
+  Tab.Refresh()
+
   click(buttons("All Setups")[1])
   pick(BANKER, "All Setups")
   _G.Syndicator = nil

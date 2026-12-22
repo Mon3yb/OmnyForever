@@ -539,7 +539,8 @@ end
 -- The Shopping List (Core/Shopping.lua) -----------------------------------------------------
 
 -- A target says whose Snacks are shopped for: { who = another character's name
--- (nil: the one you play), setup = the name of one Setup (nil: all) }.
+-- (nil: the one you play), setup = the name of one Setup (nil: all) }, or
+-- { all = true }: every character of the account, the one you play included.
 local OWN = {}
 
 -- How many of the Snack the character (nil: yours) wants to carry (0 = none set).
@@ -550,16 +551,18 @@ function App.SetWant(itemID, amount, who)
 end
 
 -- Whom one can shop for: setups = the names of your own Setups, others = {
--- { name, setups, known = whether Syndicator saw the character } }.
+-- { name, setups, known = whether Syndicator saw the character } }, all =
+-- whether it saw one of them, so that all can be shopped for at once.
 function App.ShopTargets()
   local function names(setups)
     local list = {}
     for i, s in ipairs(setups) do list[i] = s.name end
     return list
   end
-  local targets = { setups = names(App.Setups()), others = {} }
+  local targets = { setups = names(App.Setups()), others = {}, all = false }
   for i, name in ipairs(App.store and App.store:OtherCharacters(Game.Character()) or {}) do
     targets.others[i] = { name = name, setups = names(App.store:Setups(name)), known = ns.Stock.Knows(name) }
+    targets.all = targets.all or targets.others[i].known
   end
   return targets
 end
@@ -578,12 +581,52 @@ local function shopSnacks(target)
   return list
 end
 
+-- What a row shows of the Snack itself.
+local function shopRow(id)
+  local item = App.Item(id)
+  return { itemID = id, name = item.name, icon = item.icon, quality = item.quality, bindType = item.bindType,
+    price = ns.Auction.Price(id) }
+end
+
+-- The rows for every character at once (Shopping.WorkAll): your Snacks first,
+-- then those only others have. The second result: { all = true, unseen = the
+-- characters left out as Syndicator never saw them, noBank = those whose bank
+-- it never saw }.
+local function allRows()
+  local list, byID, stock = {}, {}, { all = true, unseen = {}, noBank = {} }
+  local function rowOf(id)
+    local row = byID[id]
+    if not row then
+      row = shopRow(id)
+      -- What you own can be mailed even when it is no Snack of yours.
+      row.parts = { { name = Game.Character(), want = 0, owned = Game.Owned(id), me = true } }
+      byID[id], list[#list + 1] = row, row
+    end
+    return row
+  end
+  for _, id in ipairs(shopSnacks(OWN)) do rowOf(id).parts[1].want = App.Want(id) end
+  for _, name in ipairs(App.store and App.store:OtherCharacters(Game.Character()) or {}) do
+    local theirs = ns.Stock.Of(name)
+    if not theirs then stock.unseen[#stock.unseen + 1] = name
+    else
+      if not theirs.bankSeen then stock.noBank[#stock.noBank + 1] = name end
+      for _, id in ipairs(shopSnacks({ who = name })) do
+        local parts = rowOf(id).parts
+        parts[#parts + 1] = { name = name, want = App.Want(id, name), owned = (theirs.bags[id] or 0) + (theirs.away[id] or 0) }
+      end
+    end
+  end
+  for _, row in ipairs(list) do ns.Shopping.WorkAll(row) end
+  return list, stock
+end
+
 -- The rows of the Shopping page for the target (Shopping.Work), each with
 -- icon and quality too. For another character `spare` is what you own beyond
 -- your own Want. The second result is what Syndicator knows of that
 -- character (Stock.Of); without it there are no rows, as all would seem missing.
 function App.ShoppingRows(target)
   target = target or OWN
+  if target.all then return allRows() end
   local who, list, stock = target.who, {}, nil
   local mine = {}
   if who then
@@ -592,9 +635,8 @@ function App.ShoppingRows(target)
     for _, id in ipairs(App.AllSnacks()) do mine[id] = true end
   end
   for i, id in ipairs(shopSnacks(target)) do
-    local item, owned = App.Item(id), Game.Owned(id)
-    local row = { itemID = id, name = item.name, icon = item.icon, quality = item.quality, bindType = item.bindType,
-      want = App.Want(id, who), price = ns.Auction.Price(id) }
+    local row, owned = shopRow(id), Game.Owned(id)
+    row.want = App.Want(id, who)
     if who then
       row.bags, row.bank = stock.bags[id] or 0, stock.away[id] or 0
       row.spare = math.max(0, owned - (mine[id] and App.Want(id) or 0))
@@ -610,8 +652,8 @@ end
 -- How many of your own Snacks are to be bought (the Hub's status).
 function App.ShoppingCount() return ns.Shopping.Total(App.ShoppingRows()).buy end
 
--- Puts what is missing on the Auctionator list, and says so in chat, with
--- what to mail to another character.
+-- Puts what is missing on the Auctionator list and says so in one line of
+-- chat: the page has the details. More only when something is not on the list.
 function App.WriteShoppingList(target)
   target = target or OWN
   if not ns.Auction.Available() then
@@ -623,31 +665,88 @@ function App.WriteShoppingList(target)
     App.Print(App.StockMissing(target.who))
     return
   end
-  local plan = ns.Shopping.Plan(rows)
+  local plan, total = ns.Shopping.Plan(rows), ns.Shopping.Total(rows)
   local list = ns.Shopping.LIST
-  if plan.wanted == 0 then
+  if total.wanted == 0 then
     App.Print("First set how many you want of a Snack: the Want boxes on the Shopping page (/snack).")
     return
   end
-  if #plan.send > 0 then App.Print("Mail to " .. target.who .. ": " .. ns.Shopping.Text(plan.send) .. ".") end
+  local line = "Nothing to buy"
   if #plan.buy > 0 then
     local ok, err = ns.Auction.Write(list, plan.buy)
     if not ok then
       App.Print("Auctionator did not take the shopping list: " .. err)
       return
     end
-    App.Print("On the Auctionator shopping list '" .. list .. "': " .. ns.Shopping.Text(plan.buy) .. ".")
+    line = #plan.buy .. (#plan.buy == 1 and " Snack" or " Snacks") .. " on the Auctionator list '" .. list .. "'"
   elseif plan.unnamed == 0 then
     ns.Auction.Clear(list) -- no old amounts left to buy by mistake
-    if #plan.notSold == 0 then App.Print("Nothing to buy: " .. (target.who and "nothing else is missing." or "you have all the Snacks you want.")) end
   end
-  if #plan.notSold > 0 then
-    App.Print("Not sold at the auction house: " .. table.concat(plan.notSold, ", ") .. ".")
-  end
+  if total.send > 0 then line = line .. ", " .. total.send .. (total.send == 1 and " item" or " items") .. " to mail" end
+  if plan.notSold > 0 then line = line .. ", " .. plan.notSold .. " not sold there" end
+  if #plan.buy > 0 or plan.unnamed == 0 then App.Print(line .. ".") end
   if plan.unnamed > 0 then
     App.Print(plan.unnamed .. (plan.unnamed == 1 and " item is" or " items are")
       .. " still loading and not on the list. Try again in a moment.")
   end
+  if target.all and #stock.unseen > 0 then
+    App.Print("Left out, as Syndicator has not seen them yet: " .. table.concat(stock.unseen, ", ") .. ".")
+  end
+end
+
+-- Everyone something is to be sent to, for the tab at the mailbox (see
+-- Mail.Cover for what each has).
+function App.MailReceivers()
+  local counts, attached, to = {}, nil, nil
+  for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
+  if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
+  return ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+end
+
+-- Fills the open mail with what is to send to the target, or for all
+-- characters to the first one something in the bags is for, or to `only` (a
+-- name). Never sends it.
+function App.FillMail(target, only)
+  local Mailbox = ns.Mailbox
+  if Mailbox.IsBusy() then return end
+  if not Mailbox.IsOpen() then return App.Print("Open a mailbox and its Send Mail page first.") end
+  if Game.InCombat() then return App.Print("The mail can be filled after combat.") end
+  if Mailbox.CursorFull() then return App.Print("Put down the item on your cursor first.") end
+  local receivers = ns.Mail.Receivers((App.ShoppingRows(target)), target.who)
+  if only then
+    local one = {}
+    for _, to in ipairs(receivers) do if to.name == only then one[1] = to end end
+    receivers = one
+  end
+  local attached, items, free = Mailbox.Attached()
+  if items > 0 then -- this mail is someone's already
+    local now, mine = Mailbox.Receiver(), nil
+    for _, to in ipairs(receivers) do if to.name:lower() == now:lower() then mine = to end end
+    if not mine then return App.Print("There are items in the mail already. Send it or take them out first.") end
+    receivers = { mine }
+  end
+  if #receivers == 0 then return App.Print("Nothing to mail.") end
+  local stacks, short = Mailbox.Stacks(), 0
+  for i, to in ipairs(receivers) do
+    local plan = ns.Mail.Pick(to.needs, stacks, #free, attached)
+    if #plan.picks > 0 then
+      Mailbox.Fill(to.name, plan.picks, function(put, problem)
+        if problem == "closed" then return App.Print("The mail was closed or its receiver changed: check what is in it.") end
+        local line = "Mail to " .. to.name .. ": " .. put .. (put == 1 and " item" or " items") .. " put in."
+        if put > 0 then line = line .. " Check it, then click Send." end
+        if problem == "full" then line = line .. " Splitting a stack needs a free bag slot."
+        elseif put < plan.items then line = line .. " " .. (plan.items - put) .. " could not be put in." end
+        if put > 0 and (plan.later > 0 or i < #receivers) then line = line .. " Then fill the next one." end
+        if plan.short > 0 then line = line .. " Not in your bags: " .. plan.short .. "." end
+        App.Print(line)
+      end)
+      return
+    end
+    if plan.later > 0 then return App.Print("The mail is full. Send it, then fill the next one.") end
+    short = short + plan.short
+  end
+  App.Print(short > 0 and ("Not in your bags: " .. short .. (short == 1 and " item" or " items") .. " to mail. Take them out of the bank first.")
+    or "All there is to mail is in the mail already.")
 end
 
 -- Why nothing can be said about another character's items.
@@ -656,8 +755,8 @@ function App.StockMissing(who)
   return "Syndicator has not seen " .. who .. " yet: log in with that character once."
 end
 
--- /snack shop [Setup or character]: your own Setup of that name, else a
--- character of the account.
+-- /snack shop [Setup, character or all]: your own Setup of that name, else a
+-- character of the account, else every character for "all".
 function App.ShopCommand(text)
   if text == "" then return App.WriteShoppingList() end
   local targets = App.ShopTargets()
@@ -666,6 +765,10 @@ function App.ShopCommand(text)
   end
   for _, other in ipairs(targets.others) do
     if other.name:lower() == text:lower() then return App.WriteShoppingList({ who = other.name }) end
+  end
+  if text:lower() == "all" and #targets.others > 0 then
+    if targets.all then return App.WriteShoppingList({ all = true }) end
+    return App.Print(App.StockMissing(targets.others[1].name))
   end
   App.Print("No Setup or other character with Snacks named '" .. text .. "'.")
 end
@@ -754,7 +857,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
     ns.Replace.Create()
-    ns.Stock.OnChange(function() ns.Tab.Refresh() end)
+    ns.MailMenu.Create()
+    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
@@ -877,7 +981,7 @@ local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBa
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup or character] - what is missing on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
