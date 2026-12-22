@@ -25,6 +25,30 @@ function Mail.Receivers(rows, who)
   return list
 end
 
+-- How much of what each receiver needs is at hand, every item counted once:
+-- `attached` (item ID -> count) belongs to the mail being written `to` (a
+-- name), `counts` (the bags) is shared out in the order of the receivers.
+-- Returns for each { name, amount = how many items it needs, inBags = how many
+-- of them are at hand, items = the same for each: { name, amount, inBags } }.
+function Mail.Cover(receivers, counts, attached, to)
+  local left, list = {}, {}
+  for id, n in pairs(counts) do left[id] = n end
+  for i, receiver in ipairs(receivers) do
+    local entry = { name = receiver.name, amount = 0, inBags = 0, items = {} }
+    local mine = attached and to and receiver.name:lower() == to:lower() and attached or {}
+    for j, need in ipairs(receiver.needs) do
+      local got = math.min(need.amount, mine[need.itemID] or 0)
+      local more = math.min(need.amount - got, left[need.itemID] or 0)
+      left[need.itemID] = (left[need.itemID] or 0) - more
+      got = got + more
+      entry.items[j] = { name = need.name or ("item " .. need.itemID), amount = need.amount, inBags = got }
+      entry.amount, entry.inBags = entry.amount + need.amount, entry.inBags + got
+    end
+    list[i] = entry
+  end
+  return list
+end
+
 -- Picks from stacks (list of { bag, slot, itemID, count }) what the needs ask
 -- for, into `room` free places of the mail; `attached` (item ID -> count) is
 -- in it already. Whole stacks first, the biggest first; what is left comes off

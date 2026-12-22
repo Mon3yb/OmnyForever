@@ -35,3 +35,18 @@ H.test("the receivers are those with something to send, in order", function()
   H.eq(Mail.Receivers({ row }), { { name = "B", needs = { { itemID = 1, amount = 5 } } }, { name = "C", needs = { { itemID = 1, amount = 4 } } } })
   H.eq(Mail.Receivers({ { itemID = 1, send = 3 }, { itemID = 2, send = 0 } }, "B"), { { name = "B", needs = { { itemID = 1, amount = 3 } } } })
 end)
+
+H.test("what is at hand is counted for one receiver only", function()
+  local receivers = { { name = "A", needs = { { itemID = 1, name = "Potion", amount = 10 } } },
+    { name = "B", needs = { { itemID = 1, name = "Potion", amount = 10 }, { itemID = 2, amount = 3 } } } }
+  local function has(...)
+    local list = Mail.Cover(receivers, ...)
+    return { list[1].inBags, list[2].inBags }
+  end
+  H.eq(has({ [1] = 12 }), { 10, 2 })
+  H.eq(has({ [1] = 2 }, { [1] = 10 }, "a"), { 10, 2 })
+  H.eq(has({ [1] = 2 }, { [1] = 8 }, "B"), { 2, 8 })
+  H.eq(has({}, { [1] = 10 }, "Someone Else"), { 0, 0 })
+  local b = Mail.Cover(receivers, { [1] = 12, [2] = 9 })[2]
+  H.eq({ b.amount, b.items[1], b.items[2] }, { 13, { name = "Potion", amount = 10, inBags = 2 }, { name = "item 2", amount = 3, inBags = 3 } })
+end)

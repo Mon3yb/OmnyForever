@@ -694,25 +694,13 @@ function App.WriteShoppingList(target)
   end
 end
 
--- Everyone something is to be sent to, for the menu at the mailbox: { name,
--- amount = how many items, inBags = how many of them are in the bags or the
--- mail, items = the same for each: { name, amount, inBags } }.
+-- Everyone something is to be sent to, for the tab at the mailbox (see
+-- Mail.Cover for what each has).
 function App.MailReceivers()
-  local counts, list = {}, {}
+  local counts, attached, to = {}, nil, nil
   for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
-  if ns.Mailbox.IsOpen() then
-    for id, n in pairs((ns.Mailbox.Attached())) do counts[id] = (counts[id] or 0) + n end
-  end
-  for i, to in ipairs(ns.Mail.Receivers((App.ShoppingRows({ all = true })))) do
-    local entry = { name = to.name, amount = 0, inBags = 0, items = {} }
-    for j, need in ipairs(to.needs) do
-      local inBags = math.min(need.amount, counts[need.itemID] or 0)
-      entry.items[j] = { name = need.name or ("item " .. need.itemID), amount = need.amount, inBags = inBags }
-      entry.amount, entry.inBags = entry.amount + need.amount, entry.inBags + inBags
-    end
-    list[i] = entry
-  end
-  return list
+  if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
+  return ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
 end
 
 -- Fills the open mail with what is to send to the target, or for all
