@@ -198,6 +198,57 @@ function Game.InInstance()
   return ok and not Game.IsSecret(inside) and (inside == true or inside == 1)
 end
 
+-- The Dungeon Reset: the events that carry the game's messages (its answer
+-- to a reset), and the client's own texts of the answers by the kinds of
+-- DungeonReset.Read (a missing one stays nil).
+Game.MESSAGE_EVENTS = { "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "UI_INFO_MESSAGE" }
+
+function Game.ResetTexts()
+  return { success = text(_G.INSTANCE_RESET_SUCCESS), inside = text(_G.INSTANCE_RESET_FAILED),
+    offline = text(_G.INSTANCE_RESET_FAILED_OFFLINE), zoning = text(_G.INSTANCE_RESET_FAILED_ZONING) }
+end
+
+-- The text of a message event: the first readable one of its first two
+-- arguments (UI_ERROR_MESSAGE carries a number first).
+function Game.MessageText(a, b)
+  return text(a) or text(b)
+end
+
+-- Where the player is: the instance type ("none" outside, "party" in a
+-- dungeon, "raid", "pvp", ...) and the instance's name; nil when the client
+-- cannot say.
+function Game.Instance()
+  if type(GetInstanceInfo) ~= "function" then return nil end
+  local ok, name, kind = pcall(GetInstanceInfo)
+  if ok then return text(kind), text(name) end
+end
+
+-- Whether the player is dead or a ghost; nil when the client cannot say.
+function Game.IsGhost()
+  if type(UnitIsDeadOrGhost) ~= "function" then return nil end
+  local ok, ghost = pcall(UnitIsDeadOrGhost, "player")
+  if not ok or Game.IsSecret(ghost) then return nil end
+  return ghost == true or ghost == 1
+end
+
+-- Whether the player may reset instances: alone or leading the group (as in
+-- the game's own menu); false when the client cannot say.
+function Game.MayReset()
+  if type(IsInGroup) ~= "function" then return false end
+  local ok, grouped = pcall(IsInGroup)
+  if not ok or Game.IsSecret(grouped) then return false end
+  if grouped ~= true then return true end
+  if type(UnitIsGroupLeader) ~= "function" then return false end
+  local okLead, leads = pcall(UnitIsGroupLeader, "player")
+  return okLead and not Game.IsSecret(leads) and leads == true
+end
+
+-- Resets all of the player's instances. It needs no click on Forever (tried
+-- in game 2026-12-23); its answer comes as a message (Game.ResetTexts).
+function Game.ResetInstances()
+  if type(ResetInstances) == "function" then pcall(ResetInstances) end
+end
+
 -- The events after which a unit's name can be read for the name book
 -- (Main.lua): the target changed, the mouse went over a unit.
 Game.NAME_EVENTS = { PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }

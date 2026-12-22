@@ -1,5 +1,10 @@
 # Omny Forever
 
+## Unreleased
+
+- **GoldDigger 0.16.0**: new option **Dungeon reset** (Off, Ask, Auto; off by default) on the Session card in the tab, or `/gd reset off | ask | auto`. When you leave a dungeon alive while a Session runs, the Session window asks "Reset Zul'Farrak?" (**Ask**), or resets it after 8 seconds (**Auto**) unless you press Keep or walk back in. It works alone and as the group's leader, never as a ghost. The window then says what the game answered. When it says someone is still inside, the reset mostly goes through all the same, so the window says "likely reset"; when someone is offline or zoning, Auto tries again up to twice. With LockedOut it also shows how many new instances you have left ("3/5 free"). The game resets all of your instances at once, not only the last one. Needs a full client restart once (new files).
+- **LockedOut 0.4.2**: tells other Modules the Free Slots of your character (GoldDigger's Dungeon reset shows them).
+
 ## v0.9.0-beta16
 
 - **DingDong 0.1.2** (new Module, `/ding`, `/dingdong`): Reminders you put together yourself. For example: every day, in Stormwind City (Orgrimmar for the Horde), until the auction house is scanned. For each Reminder you choose how often (every day, weekdays, some hours after you did it, every visit, once), the Conditions (place, instance, group, character, time of day; Is or Is not), what ticks it off (a click, or by itself after a full Auctionator scan, at the auction house, a mailbox or the bank), whether it counts for the account or each character, and how it shows: a **Note** with Done and Later, a **Toast** for 10 seconds, a big **Banner**, or only a line on the **To do here** list, with no sound, a soft one or the raid warning. The tab writes each Reminder as one sentence and says why it shows or not. You start without any: **+ New Reminder** in the tab offers this one and other templates, or an empty one. The icon picker searches about 4100 icons by icon, item or spell name. Announcements wait until combat ends. Needs a full client restart once (new files).

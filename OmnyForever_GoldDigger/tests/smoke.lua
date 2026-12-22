@@ -1657,6 +1657,121 @@ do
   _G.Syndicator, _G.Auctionator = nil, nil
 end
 
+-- The Dungeon Reset: a dungeon left alive during a Session, asked about or
+-- reset after a countdown, in both windows; what the game answers.
+do
+  for _, e in ipairs({ "CHAT_MSG_SYSTEM", "UI_ERROR_MESSAGE", "ZONE_CHANGED_NEW_AREA" }) do KNOWN_EVENTS[e] = true end
+  local here, ghost, grouped, leads, resets = { "Kalimdor", "none" }, false, false, false, 0
+  _G.GetInstanceInfo = function() return unpack(here) end
+  _G.UnitIsDeadOrGhost = function() return ghost end
+  _G.IsInGroup = function() return grouped end
+  _G.UnitIsGroupLeader = function() return leads end
+  _G.ResetInstances = function() resets = resets + 1 end
+  _G.INSTANCE_RESET_SUCCESS = "%s wurde zurückgesetzt."
+  reload()
+  GoldDiggerDB.compact = nil
+  if gdNs.App.Session() then gd("stop") end
+  local function pass(seconds) for _ = 1, seconds do wallClock = wallClock + 1; tick(1) end end
+  local function go(place)
+    here = place
+    fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  end
+  local function run() go({ "Zul'Farrak", "party" }); go({ "Kalimdor", "none" }) end
+  local function click(text)
+    for _, w in ipairs(widgets) do
+      if w.kind == "Button" and w.label and w.label.text == text and w:IsVisible() and isInside(w, GoldDiggerSessionWindow) then
+        w:Click()
+        return true
+      end
+    end
+    return false
+  end
+
+  gd("start")
+  local plain = GoldDiggerSessionWindow.sizeH
+  run()
+  check(GoldDiggerSessionWindow.sizeH == plain and not has(windowTexts(), "Reset Zul'Farrak?"), "off at first: leaving a dungeon asks nothing")
+  check(has(gd("reset"), "Dungeon Reset off") and has(gd("reset ask"), "Dungeon Reset: ask") and GoldDiggerDB.dungeonReset == "ask",
+    "/gd reset says the setting, /gd reset ask sets it")
+  run()
+  check(has(windowTexts(), "Reset Zul'Farrak?") and GoldDiggerSessionWindow.sizeH == plain + 44 and not has(windowTexts(), "free"),
+    "Ask: the strip asks below the title bar, the window 44 px taller; no Free Slots without LockedOut")
+  _G.OmnyForever_LockedOut = { FreeSlots = function() return 3, 5 end }
+  pass(1)
+  check(has(windowTexts(), "3/5 free"), "with LockedOut its Free Slots stand beside it")
+  check(resets == 0 and click("Reset") and resets == 1 and has(windowTexts(), "Resetting...") and GoldDiggerSessionWindow.sizeH == plain + 16,
+    "Reset resets, once, on the click; the strip is one line")
+  fireEvent("CHAT_MSG_SYSTEM", SECRET)
+  fireEvent("CHAT_MSG_SYSTEM", "Zul'Farrak wurde zurückgesetzt.")
+  check(has(windowTexts(), "Zul'Farrak has been reset"), "the game's yes, in the client's language")
+  pass(5)
+  check(GoldDiggerSessionWindow.sizeH == plain, "gone after 5 seconds")
+  run()
+  check(click("Keep") and resets == 1 and GoldDiggerSessionWindow.sizeH == plain, "Keep resets nothing")
+
+  gd("reset auto")
+  run()
+  pass(5)
+  check(has(windowTexts(), "Reset in 3 s: Zul'Farrak") and resets == 1, "Auto counts down")
+  go({ "Zul'Farrak", "party" })
+  pass(10)
+  check(resets == 1, "walking back in stops it")
+  go({ "Kalimdor", "none" })
+  _G.OmnyForever_LockedOut = { FreeSlots = function() return 0, 5 end }
+  pass(8)
+  check(resets == 2, "Auto resets after 8 seconds")
+  fireEvent("UI_ERROR_MESSAGE", 1, "Cannot reset Zul'Farrak.  There are players still inside the instance.")
+  pass(3)
+  check(has(windowTexts(), "Someone inside, likely reset") and not has(windowTexts(), "0/5") and resets == 2,
+    "someone inside: likely reset, no second try")
+  click("OK")
+  local strip = GoldDiggerSessionWindow.resetStrip
+  gd("reset ask")
+  go({ "Stormwind Stockade", "party" })
+  here = { "Eastern Kingdoms", "none" }
+  check(not has(windowTexts(), "Stockade?"), "(a loading screen that does not say so yet)")
+  fireEvent("ZONE_CHANGED_NEW_AREA")
+  check(strip.text.text == "Reset Stormwind Stockade?" and strip.right.text == "0/5 free" and strip.right.textColor[1] > 0.9,
+    "the new zone says the dungeon was left too; no Free Slot is red")
+  click("Keep")
+  go({ "The Temple of Atal'Hakkar", "party" }); go({ "Kalimdor", "none" })
+  check(strip.right.text == "0/5", "beside a long name the Free Slots are short")
+  click("Keep")
+  gd("reset auto")
+
+  ghost = true; run(); ghost = false; pass(10)
+  grouped = true; run(); pass(10)
+  check(resets == 2, "not as a ghost, not in someone else's group")
+  leads = true; run()
+  gd("compact")
+  local win = GoldDiggerSessionWindow
+  check(win.sizeH == 26 + 22 and win.compact:IsShown() and has(windowTexts(), "Reset in 8 s: Zul'Farrak") and win.sizeW >= 190,
+    "the leader's compact bar carries the strip below it")
+  pass(8)
+  check(resets == 3 and win.sizeH == 26 + 22, "and resets")
+  _G.ResetInstances = function() error("blocked") end
+  pass(3)
+  check(click("Retry") and has(windowTexts(), "Resetting..."), "no answer offers Retry")
+  pass(3)
+  check(has(windowTexts(), "No answer from the game"), "a client that refuses the call: no answer, no error")
+  click("OK")
+  check(win.sizeH == 26, "the bar alone again")
+
+  gd("")
+  hub = OmnyForeverHub
+  local seg = theCard().reset
+  check(seg.auto.mark:IsShown() and not seg.off.mark:IsShown(), "the tab's card shows the setting")
+  seg.off:Click()
+  check(GoldDiggerDB.dungeonReset == "off" and seg.off.mark:IsShown() and not seg.auto.mark:IsShown(), "... and sets it")
+  check(has(gd("debug"), "Dungeon Reset = off, place = none, ghost = false, may reset = true"), "/gd debug says what it goes by")
+  here = { SECRET, SECRET }
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  gd("stop")
+  gd("compact")
+  _G.OmnyForever_LockedOut, _G.GetInstanceInfo, _G.ResetInstances, _G.INSTANCE_RESET_SUCCESS = nil, nil, nil, nil
+  _G.IsInGroup, _G.UnitIsGroupLeader, _G.UnitIsDeadOrGhost = nil, nil, nil
+end
+
 -- A client that gives no name, and broken saved variables.
 leave()
 GoldDiggerDB = "broken"

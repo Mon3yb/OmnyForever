@@ -20,6 +20,11 @@
 -- ticker without their coin and quality colours (dim, the bar in greys).
 -- Paused, Resume is the filled accent button. The compact bar is tinted,
 -- its stripe in the colour, "AWAY 0:30" in place of the square, its values dim.
+-- After a dungeon was left (Dungeon Reset, App.ResetView) a second strip
+-- asks whether to reset it, counts down or says what the game answered: in
+-- the normal window below the title bar (and the state strip), 44 px with its
+-- two buttons, 16 px without; in the compact one a 22 px line below the bar.
+-- At its right LockedOut's Free Slots ("3/5 free", red at 0), when it runs.
 -- Movable (left button) by the title bar or the bar; the position is kept in
 -- GoldDiggerDB.window (per account), the same for both modes.
 local _, ns = ...
@@ -52,10 +57,12 @@ local EDGE = (COMPACT_H - ICON_BUTTON) / 2 -- px right of the stop button (as ab
 local DOT_X = 1 + STRIPE_W + 6 -- the square's left (the border is 1 px)
 local RENDER_EVERY = 1 -- seconds between renders of the running time
 local STRIP_H = 16 -- the state strip below the title bar while the clock stands
+local RESET_H, RESET_LINE_H, RESET_BUTTON_H = 44, 16, 18 -- the reset strip with buttons, without, its buttons
+local RESET_BAR_H, RESET_BAR_BUTTON_H = 22, 16 -- the same below the compact bar
 local ZONE_W = WIDTH - PAD - DOT - 6 - 8 - 46 - PAD -- the zone left of the time ("1:00:00" is about 40 px)
 
 local frame, normal, bar
-local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, body
+local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, body
 local lines = {}
 
 -- Position ----------------------------------------------------------------------------
@@ -153,9 +160,62 @@ local function shownMoney(copper, mono)
   return mono and ns.Format.Money(copper) or money(copper)
 end
 
+-- Fills a reset strip (`r`, below the title or below the compact bar) with
+-- what App.ResetView says: the text in its tone, at the right the seconds
+-- until the next try or the Free Slots, the buttons (one filled in the
+-- tone), a 2 px line for what is left of the countdown. `room`: the px the
+-- text and its right share (nil: as much as they need); the Free Slots are
+-- shortened before the text is cut off.
+local function fillReset(r, view, room)
+  local c = C[view.tone]
+  r.fill:SetVertexColor(c[1], c[2], c[3], 0.15)
+  r.edge:SetVertexColor(c[1], c[2], c[3], 1)
+  r.text:SetText(view.text)
+  r.text:SetTextColor(c[1], c[2], c[3])
+  r.text:SetWidth(0) -- as wide as the text, to measure it
+  local function fits()
+    return not room or math.ceil(r.text:GetStringWidth() or 0) + 4 + math.ceil(r.right:GetStringWidth() or 0) <= room
+  end
+  local free, limit
+  if view.slots then free, limit = ns.Slots.Free() end
+  r.right:SetText(view.seconds and (view.seconds .. " s") or free and string.format("%d/%d free", free, limit) or "")
+  if free and not fits() then r.right:SetText(string.format("%d/%d", free, limit)) end
+  if room then r.text:SetWidth(room - math.ceil(r.right:GetStringWidth() or 0) - 4) end
+  local rc = free == 0 and C.full or C.dim
+  r.right:SetTextColor(rc[1], rc[2], rc[3])
+  for key, b in pairs({ reset = r.reset, keep = r.keep }) do
+    b:SetShown(view[key] ~= nil)
+    if view[key] then b.label:SetText(view[key]) end
+    local filled = view.filled == key
+    b.paint:SetShown(filled)
+    b.paint:SetVertexColor(c[1], c[2], c[3], 1)
+    local lc = filled and C.onAccent or C.text
+    b.label:SetTextColor(lc[1], lc[2], lc[3])
+  end
+  r.left:SetShown(view.share ~= nil and view.share > 0)
+  r.left:SetVertexColor(c[1], c[2], c[3], 1)
+  r.share = view.share
+end
+
+-- Shows the normal window's reset strip `top` px below the title bar;
+-- returns its height, 0 when there is nothing to say.
+local function renderReset(top)
+  local view = ns.App.ResetView()
+  resetStrip:SetShown(view ~= nil)
+  if not view then return 0 end
+  fillReset(resetStrip, view, WIDTH - 2 * PAD)
+  local h = view.reset and RESET_H or RESET_LINE_H
+  resetStrip:ClearAllPoints()
+  resetStrip:SetPoint("TOPLEFT", 0, -TITLE_H - top)
+  resetStrip:SetPoint("TOPRIGHT", 0, -TITLE_H - top)
+  resetStrip:SetHeight(h)
+  if view.share then resetStrip.left:SetWidth(math.max(1, (WIDTH - 2) * view.share)) end
+  return h
+end
+
 -- The normal window: the title, the state strip while the clock stands, the
 -- Rate, the Haul, the split bar and the ticker; as tall as D1 plus the
--- strip and the ticker's lines.
+-- strips and the ticker's lines.
 local function renderNormal(s, now, color)
   local stand = standing(s)
   local mono = stand ~= nil
@@ -163,10 +223,11 @@ local function renderNormal(s, now, color)
   zoneText:SetText(type(s.zone) == "string" and s.zone or "GoldDigger")
   zoneText:SetTextColor(color[1], color[2], color[3])
   strip:SetShown(mono)
-  local top = mono and -STRIP_H or 0
+  local top = mono and STRIP_H or 0
+  top = top + renderReset(top)
   body:ClearAllPoints()
-  body:SetPoint("TOPLEFT", 0, top)
-  body:SetPoint("TOPRIGHT", 0, top)
+  body:SetPoint("TOPLEFT", 0, -top)
+  body:SetPoint("TOPRIGHT", 0, -top)
   if mono then
     local c = stand.color
     strip.fill:SetVertexColor(c[1], c[2], c[3], 0.15)
@@ -196,7 +257,32 @@ local function renderNormal(s, now, color)
   moreLine:SetShown(more ~= nil)
   local n = #shown + (more and 1 or 0)
   rule:SetShown(n > 0)
-  frame:SetSize(WIDTH, HEIGHT + (mono and STRIP_H or 0) + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
+  frame:SetSize(WIDTH, HEIGHT + top + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
+end
+
+-- The strip below the compact bar; returns its width and height (0, 0 when
+-- there is nothing to say). The window is as wide as the wider of the two.
+local function renderBarReset()
+  local r = bar.reset
+  local view = ns.App.ResetView()
+  r:SetShown(view ~= nil)
+  if not view then return 0, 0 end
+  fillReset(r, view)
+  local w = DOT_X + math.ceil(r.text:GetStringWidth() or 0) + GAP + math.ceil(r.right:GetStringWidth() or 0) + EDGE
+  r.right:ClearAllPoints()
+  if view.reset then
+    for _, b in ipairs({ r.reset, r.keep }) do
+      local bw = math.ceil(b.label:GetStringWidth() or 0) + 14
+      b:SetWidth(bw)
+      w = w + bw + BUTTON_GAP
+    end
+    r.right:SetPoint("RIGHT", r.reset, "LEFT", -6, 0)
+    w = w + 6 - BUTTON_GAP
+  else
+    r.right:SetPoint("RIGHT", -EDGE - 2, 0)
+    w = w + 2
+  end
+  return w, RESET_BAR_H
 end
 
 -- The compact bar: stripe, square (or the state and how long it has stood),
@@ -233,7 +319,10 @@ local function renderCompact(s, now, color)
   bar.pause.label:SetText(running and "II" or ">")
   local texts = 0
   for _, text in ipairs({ bar.time, bar.haul, bar.rate }) do texts = texts + math.ceil(text:GetStringWidth() or 0) end
-  frame:SetSize(DOT_X + lead + 6 + texts + 3 * GAP + ICON_BUTTON + BUTTON_GAP + ICON_BUTTON + EDGE, COMPACT_H)
+  local resetW, resetH = renderBarReset()
+  local width = math.max(DOT_X + lead + 6 + texts + 3 * GAP + ICON_BUTTON + BUTTON_GAP + ICON_BUTTON + EDGE, resetW)
+  if bar.reset.share then bar.reset.left:SetWidth(math.max(1, (width - 2) * bar.reset.share)) end
+  frame:SetSize(width, COMPACT_H + resetH)
 end
 
 local function render()
@@ -270,6 +359,53 @@ local function createStrip()
   frame.strip = strip
 end
 
+-- A reset strip on `parent`, not placed yet: a tinted fill, an edge of
+-- `edge` px, the text and what stands at its right, two buttons `buttonH` px
+-- high (each with a fill in the strip's tone for the one that stands out)
+-- and the line of the countdown along the bottom.
+local function newReset(parent, edge, buttonH)
+  local r = CreateFrame("Frame", nil, parent)
+  r.fill = Style.Fill(r, C.accent)
+  r.edge = Style.Rect(r, C.accent)
+  r.edge:SetPoint("TOPLEFT", 1, 0)
+  r.edge:SetPoint("BOTTOMLEFT", 1, 0)
+  r.edge:SetWidth(edge)
+  r.text = Style.Text(r, "GameFontHighlightSmall", C.accent)
+  r.text:SetJustifyH("LEFT")
+  r.text:SetWordWrap(false)
+  r.right = Style.Text(r, "GameFontHighlightSmall", C.dim)
+  local function button(onClick, line)
+    local b = Style.Button(r, "", 10, buttonH, onClick)
+    b.paint = Style.Fill(b, C.accent, "ARTWORK")
+    local wash = Style.Rect(b, { 1, 1, 1, 0.12 }, "HIGHLIGHT")
+    wash:SetAllPoints()
+    b:SetScript("OnEnter", function(self) ns.Game.ShowTextTooltip(self, self.label:GetText() or "", { line }) end)
+    b:SetScript("OnLeave", ns.Game.HideTooltip)
+    return b
+  end
+  r.reset = button(function() ns.Game.HideTooltip(); ns.App.ResetDungeon() end,
+    "Resets all of your instances, not only the last one.")
+  r.keep = button(function() ns.Game.HideTooltip(); ns.App.KeepDungeon() end, "Resets nothing and closes this line.")
+  r.left = Style.Rect(r, C.accent, "OVERLAY")
+  r.left:SetPoint("BOTTOMLEFT", 1, 0)
+  r.left:SetHeight(2)
+  r:Hide()
+  return r
+end
+
+-- The reset strip of the normal window: a line of text, the buttons below.
+local function createResetStrip()
+  resetStrip = newReset(normal, 2, RESET_BUTTON_H)
+  resetStrip.text:SetPoint("TOPLEFT", PAD, -3)
+  resetStrip.right:SetPoint("TOPRIGHT", -PAD, -3)
+  local w = (WIDTH - 3 * PAD) / 2
+  resetStrip.reset:SetWidth(w)
+  resetStrip.reset:SetPoint("BOTTOMLEFT", PAD, 6)
+  resetStrip.keep:SetWidth(w)
+  resetStrip.keep:SetPoint("BOTTOMRIGHT", -PAD, 6)
+  frame.resetStrip = resetStrip
+end
+
 local function createTitle()
   local title = CreateFrame("Frame", nil, normal)
   title:SetPoint("TOPLEFT"); title:SetPoint("TOPRIGHT"); title:SetHeight(TITLE_H)
@@ -289,7 +425,8 @@ local function createTitle()
   zoneText:SetJustifyH("LEFT")
   zoneText:SetWordWrap(false)
   createStrip()
-  -- What is below the title bar, moved down by the strip while it shows.
+  createResetStrip()
+  -- What is below the title bar, moved down by the strips while they show.
   body = CreateFrame("Frame", nil, normal)
   body:SetPoint("TOPLEFT")
   body:SetPoint("TOPRIGHT")
@@ -373,7 +510,9 @@ end
 -- The compact bar (D3). FRIZQT has no pause or stop glyph: "II" / ">" and "X".
 local function createCompact()
   bar = CreateFrame("Frame", nil, frame)
-  bar:SetAllPoints()
+  bar:SetPoint("TOPLEFT")
+  bar:SetPoint("TOPRIGHT")
+  bar:SetHeight(COMPACT_H)
   makeHandle(bar)
   frame.compact = bar
   bar.stripe = Style.Rect(bar, C.accent)
@@ -401,6 +540,15 @@ local function createCompact()
     return s and s.state == "paused" and "Resume the Session" or "Pause the Session"
   end)
   bar.pause:SetPoint("RIGHT", bar.stop, "LEFT", -BUTTON_GAP, 0)
+  -- The reset strip below the bar: all in one line.
+  local r = newReset(bar, STRIPE_W, RESET_BAR_BUTTON_H)
+  r:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
+  r:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT")
+  r:SetHeight(RESET_BAR_H)
+  r.text:SetPoint("LEFT", DOT_X, 0)
+  r.keep:SetPoint("RIGHT", -EDGE, 0)
+  r.reset:SetPoint("RIGHT", r.keep, "LEFT", -BUTTON_GAP, 0)
+  bar.reset = r
   bar:Hide()
 end
 

@@ -227,6 +227,77 @@ local function toggleCompact()
     or "Session window: normal (right-click its title bar for the compact bar).")
 end
 
+-- Dungeon Reset -------------------------------------------------------------------
+
+-- GoldDiggerDB.dungeonReset ("ask", "auto"; anything else is off) says what
+-- follows when the character leaves a dungeon alive during a running Session
+-- (Core/DungeonReset.lua); the strip in the Session window shows it.
+local reset = ns.DungeonReset.New("off")
+local lastAnswer -- for /gd debug: the game's last answer to a reset
+
+local function resetWorld()
+  local kind, name = ns.Game.Instance()
+  local s = App.Session()
+  return { kind = kind, name = name, ghost = ns.Game.IsGhost(), may = ns.Game.MayReset(), session = s and s.state or false }
+end
+
+function App.ResetMode()
+  return reset.mode
+end
+
+function App.SetResetMode(mode)
+  if type(GoldDiggerDB) ~= "table" then return end
+  reset:SetMode(mode)
+  GoldDiggerDB.dungeonReset = reset.mode
+  refresh()
+end
+
+-- What the window's strip shows (DungeonReset's View), nil when nothing.
+function App.ResetView()
+  return reset:View(ns.Game.Now())
+end
+
+-- The strip's buttons.
+function App.ResetDungeon()
+  if reset:Click(resetWorld(), ns.Game.Now()) then ns.Game.ResetInstances() end
+  ns.SessionWindow.Refresh()
+end
+
+function App.KeepDungeon()
+  reset:Keep()
+  ns.SessionWindow.Refresh()
+end
+
+-- After a loading screen, and at a new zone should the client know the place
+-- only then: into a dungeon or out of it.
+local function lookAtDungeon()
+  reset:Look(resetWorld(), ns.Game.Now())
+  ns.SessionWindow.Refresh()
+end
+
+-- Twice a second while the strip shows: the countdown and the outcomes.
+local RESET_TICK = 0.5
+local sinceReset = 0
+local function tickReset(elapsed)
+  if not reset.strip then sinceReset = 0; return end
+  sinceReset = sinceReset + elapsed
+  if sinceReset < RESET_TICK then return end
+  sinceReset = 0
+  if reset:Tick(resetWorld(), ns.Game.Now()) then ns.Game.ResetInstances() end
+  ns.SessionWindow.Refresh()
+end
+
+-- A message of the game: maybe its answer to a reset.
+local function resetMessage(...)
+  if not reset.strip then return end
+  local message = ns.Game.MessageText(...)
+  local kind, name = ns.DungeonReset.Read(message, ns.Game.ResetTexts())
+  if not kind then return end
+  lastAnswer = message
+  reset:Answer(kind, name, ns.Game.Now())
+  ns.SessionWindow.Refresh()
+end
+
 -- Ledger ------------------------------------------------------------------------
 
 -- Set at login (open, below): the Ledger kept in GoldDiggerDB.ledger, and
@@ -669,6 +740,7 @@ local function open()
     ledger:Rename(firstName, name)
   end
   ns.Holdings.OnChange(ns.HoardView.Stale)
+  reset:SetMode(GoldDiggerDB.dungeonReset)
   -- Items looted before the client knew them: ask again.
   waiting = sessions:Pending()
   for id in pairs(waiting) do valueWaiting(id) end
@@ -684,6 +756,8 @@ local awayRegistered = ns.Game.Register(frame, ns.Game.AWAY_EVENT)
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LOGOUT")
+local isMessage = {}
+for _, event in ipairs(ns.Game.MESSAGE_EVENTS) do isMessage[event] = ns.Game.Register(frame, event) end
 local nameUnit = {}
 for event, unit in pairs(ns.Game.NAME_EVENTS) do
   if ns.Game.Register(frame, event) then nameUnit[event] = unit end
@@ -696,7 +770,9 @@ local returned = false -- the first PLAYER_ENTERING_WORLD after load was handled
 local AUTO_CHECK = 5 -- seconds between Auto-stop checks (and keepHoard's)
 local sinceCheck = 0
 frame:SetScript("OnUpdate", function(_, elapsed)
-  sinceCheck = sinceCheck + (type(elapsed) == "number" and elapsed or 0)
+  elapsed = type(elapsed) == "number" and elapsed or 0
+  tickReset(elapsed)
+  sinceCheck = sinceCheck + elapsed
   if sinceCheck < AUTO_CHECK then return end
   keepHoard(sinceCheck)
   sinceCheck = 0
@@ -732,6 +808,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     -- At login, and again after every loading screen.
     move()
     syncAway()
+    lookAtDungeon()
     recordGold(true)
     ns.Game.After(SETTLE, function() recordGold() end)
     refresh()
@@ -744,6 +821,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
   end
   if placeRegistered[event] then
     move()
+    if event == "ZONE_CHANGED_NEW_AREA" then lookAtDungeon() end
+    return
+  end
+  if isMessage[event] then
+    resetMessage(...)
     return
   end
   if nameUnit[event] then
@@ -893,6 +975,9 @@ local function debugLines(print)
   print("  last item used up = " .. (lastConsumed and string.format("item %s (from %s), %s, left the Haul = %d",
     tostring(lastConsumed.id), lastConsumed.how, lastConsumed.as, lastConsumed.taken) or "none yet")
     .. ", bag item hook = " .. tostring(bagHooked))
+  local w = resetWorld()
+  print(string.format("  Dungeon Reset = %s, place = %s, ghost = %s, may reset = %s, strip = %s, last answer = %s", reset.mode,
+    tostring(w.kind), tostring(w.ghost), tostring(w.may), reset.strip and reset.strip.state or "none", tostring(lastAnswer or "none")))
   print("  saved Sessions = " .. #App.Saved())
   local hoard = App.Hoard()
   print("  Hoard = " .. (hoard and string.format("bags %s, bank %s, mail %s, characters = %d, items = %d, without a price = %d, not known yet = %d",
@@ -943,13 +1028,28 @@ local function awayCommand(arg)
     or "Away chat off: the Session still stands while you are Away, without a line in chat.")
 end
 
-local COMMANDS = { away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
+-- /gd reset [off | ask | auto]: the Dungeon Reset's setting; it resets nothing itself.
+local RESET_TEXTS = {
+  off = "Dungeon Reset off (/gd reset off | ask | auto).",
+  ask = "Dungeon Reset: ask. Leaving a dungeon during a Session, the Session window asks whether to reset it.",
+  auto = string.format("Dungeon Reset: auto. Leaving a dungeon during a Session resets it after %d s, unless you press Keep or walk back in.",
+    ns.DungeonReset.COUNTDOWN),
+}
+local function resetCommand(arg)
+  if RESET_TEXTS[arg] then App.SetResetMode(arg) end
+  App.Print(RESET_TEXTS[App.ResetMode()])
+end
+
+-- The commands that take an argument.
+local WITH_ARGUMENT = { auto = true, away = true, reset = true }
+
+local COMMANDS = { reset = resetCommand, away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, hoard = openHoard, debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
-  elseif COMMANDS[cmd] then COMMANDS[cmd]((cmd == "auto" or cmd == "away") and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd hoard - what your bags, banks and mail are worth, /gd debug - loot event and Ledger checks") end
+  elseif COMMANDS[cmd] then COMMANDS[cmd](WITH_ARGUMENT[cmd] and arg or nil)
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd reset off | ask | auto - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd hoard - what your bags, banks and mail are worth, /gd debug - loot event and Ledger checks") end
 end
