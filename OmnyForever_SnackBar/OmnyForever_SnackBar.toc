@@ -27,5 +27,6 @@ Adapter\Auctionator.lua
 UI\Style.lua
 UI\Bar.lua
 UI\Replace.lua
+UI\Shop.lua
 UI\Tab.lua
 Main.lua

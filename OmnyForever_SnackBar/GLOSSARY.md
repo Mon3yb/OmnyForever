@@ -10,11 +10,11 @@ A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
 **Want**:
-How many of a **Snack** the character likes to carry, typed in the box next to it in the tab: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups.
+How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups.
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
 
 **Shopping List**:
-What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping list button (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one; it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator.
+What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one; it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator.
 _Avoid_: Restock list, order
 
 **Common Snacks**:

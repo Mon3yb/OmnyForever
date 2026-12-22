@@ -22,6 +22,13 @@ H.test("soulbound items and items without a name stay off the list", function()
   H.eq({ plan.unnamed, #plan.buy, plan.buy[1].itemID }, { 1, 1, 3 })
 end)
 
+H.test("the total counts what can be bought and what has no price", function()
+  H.eq(Shopping.Total({ { want = 5, missing = 2, cost = 300 }, { want = 5, missing = 1 }, { want = 5, missing = 0 },
+    { want = 0, missing = 0 }, { want = 3, missing = 3, notSold = true } }), { wanted = 4, buy = 2, items = 3, cost = 300, unpriced = 1 })
+  H.eq({ Shopping.Money(23050), Shopping.Money(20000), Shopping.Money(4599), Shopping.Money(80), Shopping.Money(6 * 193796) },
+    { "2g 30s 50c", "2g", "45s 99c", "80c", "116g 27s 76c" })
+end)
+
 H.test("the Want is kept per character, whole and within its range", function()
   local db = {}
   local store = Snacks.Open(db)

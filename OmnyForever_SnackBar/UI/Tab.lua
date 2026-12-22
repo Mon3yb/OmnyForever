@@ -1,4 +1,4 @@
--- SnackBar: its Module Tab in the Omny Forever Hub. Two sub-tabs:
+-- SnackBar: its Module Tab in the Omny Forever Hub. Three sub-tabs:
 --
 -- Setups (the workspace)
 --   Left: how the Bar picks its Setup (Automatic by the Conditions, or one
@@ -8,12 +8,13 @@
 --   Presets, Up / Down (priority) below the list; a double click renames.
 --   Right: the Setup being edited. Its name with Pin, Rename, Delete and
 --   whether and when it shows; below, Snacks (its Snacks in their order on the
---   Bar with count and Buff, move, Forget, remove; how many you want of each
---   and the Shopping list button; beside them the picker:
+--   Bar with count and Buff, move, Forget, remove; beside them the picker:
 --   the consumables in the bags or the Common ones, a box for any item by ID
 --   or name, an item dragged onto the page) and Conditions (the Building
 --   Blocks, each Ignore / Is / Is not with its values). On a wide page both
 --   show side by side, else as two sub-tabs.
+-- Shopping (UI/Shop.lua)
+--   Every Snack of every Setup with its Want, and the Shopping List.
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
 --   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
@@ -39,12 +40,11 @@ local HEAD_H = 34 -- the sub-tab row
 local SELECTED = { 0.153, 0.2, 0.271, 1 } -- the row being edited
 local QUIET = { 0.765, 0.808, 0.855 }
 local RED = "|cffe64c4c"
-local ORANGE = "|cffff9d38"
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local page
 local W, H = MIN_W, MIN_H -- the page as last laid out
-local view = "setups" -- the sub-tab shown: "setups" or "bar"
+local view = "setups" -- the sub-tab shown: "setups", "shop" or "bar"
 local views, viewButtons = {}, {}
 local selected -- the index of the Setup the tab edits (nil: the one on the Bar)
 
@@ -607,52 +607,8 @@ end
 -- Snacks of the Setup ----------------------------------------------------------------------
 
 local rows = {}
-local listCount, emptyText, wantHead, shopButton
-local ROW_BUTTONS = 158 -- what the Want box and the buttons of a Snack row take on its right
-
--- Keeps what was typed into a Want box, for the Snack it was typed for (the
--- row may show another by now). Without one being typed: nothing.
-local function keepWant(box)
-  local id = box.editing
-  if not id then return false end
-  box.editing = nil
-  ns.App.SetWant(id, tonumber(box:GetText()) or 0)
-  return true
-end
-
-local function createWant(row)
-  local box = CreateFrame("EditBox", nil, row)
-  box.wantBox = true
-  box:SetSize(30, 17)
-  box:SetPoint("RIGHT", row.up, "LEFT", -4, 0)
-  Style.Fill(box, C.bg)
-  Style.Border(box, C.line)
-  box:SetFontObject("GameFontHighlightSmall")
-  box:SetJustifyH("CENTER")
-  box:SetAutoFocus(false)
-  box:SetNumeric(true)
-  box:SetMaxLetters(3)
-  box:SetScript("OnEditFocusGained", function(self)
-    self.editing = row.itemID
-    self:HighlightText()
-  end)
-  box:SetScript("OnEditFocusLost", function(self)
-    self:HighlightText(0, 0)
-    if keepWant(self) then Tab.Refresh() end
-  end)
-  box:SetScript("OnEnterPressed", function(self)
-    if keepWant(self) then Tab.Refresh() end
-    self:ClearFocus()
-  end)
-  box:SetScript("OnEscapePressed", function(self)
-    self.editing = nil
-    self:ClearFocus()
-    Tab.Refresh()
-  end)
-  tooltip(box, "How many you want to carry", "What you are short of goes on the shopping list. The same in every"
-    .. " Setup of this character. Empty: never on the list.")
-  row.want = box
-end
+local listCount, emptyText
+local ROW_BUTTONS = 124 -- what the buttons of a Snack row take on its right
 
 local function createRow(i)
   local row = CreateFrame("Frame", nil, itemsPane)
@@ -682,7 +638,6 @@ local function createRow(i)
   row.up = Style.Button(row, "^", 18, 16, function() ns.App.Move(row.itemID, -1, Tab.Selected()) end)
   row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
   tooltip(row.up, "Move left / up on the Bar")
-  createWant(row)
   -- Hovering the row shows the item's own tooltip (the buttons keep theirs).
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self)
@@ -696,17 +651,6 @@ local function createList()
   heading(itemsPane, "ITEMS", 0, 0)
   listCount = Style.Text(itemsPane, "GameFontDisableSmall", C.faint)
   listCount:SetPoint("TOPLEFT", 76, 0)
-  wantHead = Style.Text(itemsPane, "GameFontDisableSmall", C.faint)
-  wantHead:SetText("Want")
-  shopButton = Style.Button(itemsPane, "Shopping list", 116, 19, function()
-    for _, row in ipairs(rows) do -- a number still being typed counts
-      if keepWant(row.want) then row.want:ClearFocus() end
-    end
-    ns.App.WriteShoppingList()
-    Tab.Refresh()
-  end)
-  tooltip(shopButton, "Shopping list for Auctionator", "Puts what you are short of (Want less your bags and bank), from"
-    .. " every Setup, on the Auctionator shopping list '" .. ns.Shopping.LIST .. "'. Needs Auctionator. Also: /snack shop.")
   for i = 1, ns.Snacks.MAX do createRow(i) end
   emptyText = paragraph(itemsPane, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", 4, -24)
@@ -717,14 +661,6 @@ end
 
 local function showList()
   local list = ns.App.List(Tab.Selected())
-  -- A number being typed for a Snack that leaves its row is kept first, so
-  -- that the row it moves to shows it.
-  for i, row in ipairs(rows) do
-    if row.want.editing and row.want.editing ~= list[i] then
-      keepWant(row.want)
-      row.want:ClearFocus()
-    end
-  end
   for i, row in ipairs(rows) do
     local id = list[i]
     row:SetShown(id ~= nil)
@@ -736,24 +672,13 @@ local function showList()
       local q = Style.QUALITY[item.quality or 1] or C.text
       row.name:SetTextColor(q[1], q[2], q[3])
       local learned = ns.App.LearnedText(id)
-      local buy, line = ns.App.TabLine(id)
-      if buy then row.state:SetText(ORANGE .. buy .. "|r, " .. line)
-      else row.state:SetText(line .. (learned and (" (" .. learned .. ")") or "")) end
-      if not row.want.editing then
-        local want = ns.App.Want(id)
-        row.want:SetText(want > 0 and tostring(want) or "")
-      end
+      row.state:SetText(ns.App.Line(id) .. (learned and (" (" .. learned .. ")") or ""))
       row.forget:SetShown(ns.App.CanForget(id))
       row.up:SetShown(i > 1)
       row.down:SetShown(list[i + 1] ~= nil)
     end
   end
-  listCount:SetText(#list .. " of " .. ns.Snacks.MAX)
-  wantHead:SetShown(#list > 0)
-  local missing = #ns.App.ShoppingPlan().buy
-  shopButton.label:SetText(missing > 0 and ("Shopping list (" .. missing .. ")") or "Shopping list")
-  local color = missing > 0 and ns.Auction.Available() and C.accent or C.dim
-  shopButton.label:SetTextColor(color[1], color[2], color[3])
+  listCount:SetText(#list .. " of " .. ns.Snacks.MAX .. ", in their order")
   emptyText:SetShown(#list == 0)
 end
 
@@ -1180,10 +1105,6 @@ local function layoutSetups()
     row.state:SetWidth(listW - 30 - ROW_BUTTONS)
   end
   emptyText:SetWidth(listW - 8)
-  shopButton:ClearAllPoints()
-  shopButton:SetPoint("TOPRIGHT", itemsPane, "TOPLEFT", listW, 2)
-  wantHead:ClearAllPoints()
-  wantHead:SetPoint("TOP", itemsPane, "TOPLEFT", listW - 135, 0) -- over the Want boxes
   addArea:ClearAllPoints()
   addArea:SetPoint("TOPLEFT", listW + 14, 0)
   addArea:SetSize(addW, ch)
@@ -1203,6 +1124,7 @@ local function layout(w, h)
   H = math.max(MIN_H, tonumber(h) or 0)
   layoutBar()
   layoutSetups()
+  ns.Shop.Layout(W, H - HEAD_H)
   Tab.Refresh()
 end
 
@@ -1261,17 +1183,21 @@ function Tab.AskDelete(i)
   confirm:Show()
 end
 
--- Shows sub-tab `key` ("setups" or "bar"), also before the tab was built.
+-- Shows sub-tab `key` ("setups", "shop" or "bar"), also before the tab was built.
 function Tab.Show(key)
-  view = key == "bar" and "bar" or "setups"
+  if page then ns.Shop.Commit() end -- a number still being typed is kept
+  view = (key == "bar" or key == "shop") and key or "setups"
   Tab.Refresh()
 end
 
--- "On the Bar: <Setup> (pinned | automatic)": the Hub's status (not repeated on the page).
+-- "On the Bar: <Setup> (pinned | automatic)", and "Shopping: 3 to buy" when
+-- Snacks are missing: the Hub's status (not repeated on the page).
 function Tab.BarState()
   local s = setups()[ns.App.active]
+  local missing = #ns.App.ShoppingPlan().buy
   return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
     .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
+    .. (missing > 0 and ("   Shopping: |cffff9d38" .. missing .. "|r to buy") or "")
 end
 
 -- Shows the sub-tab chosen as things are now, while the tab is shown (the
@@ -1281,6 +1207,11 @@ function Tab.Refresh()
   for key, frame in pairs(views) do frame:SetShown(key == view) end
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
+  if view == "shop" then
+    picker.CloseZonePicker()
+    ns.Shop.Refresh()
+    return
+  end
   if view == "bar" then
     picker.CloseZonePicker()
     local settings = ns.App.Settings()
@@ -1300,9 +1231,9 @@ function Tab.Build(p)
   page = p
   Style.Fill(page, C.panel)
 
-  -- The sub-tab row: Setups | Bar appearance, and what the Bar shows now.
+  -- The sub-tab row: Setups | Shopping | Bar appearance, and what the Bar shows now.
   local x = PAD
-  for _, v in ipairs({ { "setups", "Setups", 80 }, { "bar", "Bar appearance", 116 } }) do
+  for _, v in ipairs({ { "setups", "Setups", 80 }, { "shop", "Shopping", 100 }, { "bar", "Bar appearance", 116 } }) do
     local b = Style.ViewButton(page, v[2], v[3], 22)
     b:SetPoint("TOPLEFT", x, -6)
     b:SetScript("OnClick", function() Tab.Show(v[1]) end)
@@ -1319,6 +1250,7 @@ function Tab.Build(p)
   rule:SetHeight(1)
 
   createBarView()
+  ns.Shop.Build(views.shop)
   createLeft()
   createDetail()
   createList()
@@ -1332,6 +1264,7 @@ function Tab.Build(p)
   page:SetScript("OnMouseUp", drop)
   page:SetScript("OnShow", Tab.Refresh)
   page:SetScript("OnHide", function()
+    ns.Shop.Commit()
     picker.CloseZonePicker()
     if confirm then confirm:Hide() end -- not left open for the next visit
   end)

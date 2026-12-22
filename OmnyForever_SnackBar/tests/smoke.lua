@@ -638,7 +638,7 @@ do
 end
 click(buttons("x")[1])
 check(snacks()[1] == POTION and #snacks() == 2, "x takes a Snack off")
-check(visibleText("2 of 12"), "the list says how many Snacks the Setup has")
+check(visibleText("2 of 12, in their order"), "the list says how many Snacks the Setup has")
 cursor = BREAD
 local page = tabPage()
 subTab("Bar appearance")
@@ -1375,11 +1375,29 @@ end
 do
   SlashCmdList.SNACKBAR("")
   subTab("Setups")
+  check(not visibleText("Want"), "the Setups page has no Want boxes")
   local App, Tab = snackNs.App, snackNs.Tab
   for i, s in ipairs(App.Setups()) do if s.default then Tab.Select(i) end end
   for _, id in ipairs(App.AllSnacks()) do App.SetWant(id, 0) end
   App.Add(FLASK)
   App.Add(POTION)
+  subTab("Shopping")
+  local function wantBoxes()
+    local ids = {}
+    for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() then ids[#ids + 1] = w.parent.itemID end end
+    return ids
+  end
+  local allIDs = App.AllSnacks()
+  local shownRows = wantBoxes()
+  check(#shownRows < #allIDs and shownRows[1] == allIDs[1] and visibleText((#allIDs - #shownRows) .. " more: scroll with the mouse wheel"),
+    "the smallest page shows the first rows and says how many are below")
+  for _, w in ipairs(widgets) do
+    if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, 9 do w.scripts.OnMouseWheel(w, -1) end end
+  end
+  shownRows = wantBoxes()
+  check(shownRows[#shownRows] == allIDs[#allIDs], "the wheel scrolls to the last one")
+  tabPage().OmnyResize(838, 2400)
+  check(#wantBoxes() == #allIDs, "a taller page shows them all")
   bags[FLASK], bags[POTION], inBank[POTION] = 1, 3, 2
   Tab.Refresh()
   local function wantBox(id)
@@ -1391,7 +1409,9 @@ do
     b:SetText(text)
     return b
   end
-  local function shop() return buttons("Shopping list")[1] or buttons("Shopping list (1)")[1] or buttons("Shopping list (2)")[1] end
+  local function shop() return buttons("Send to Auctionator")[1] end
+
+  local function totalRow() return visibleStart("Total").parent end
 
   chat = {}
   click(shop())
@@ -1408,6 +1428,7 @@ do
       if fail then error("no lists today") end
       lists[name] = terms
     end,
+    GetAuctionPriceByItemID = function(_, id) return id == POTION and 2000 or nil end,
     GetShoppingListItems = function(_, name) return lists[name] or error("List does not exist") end,
   } } }
   chat = {}
@@ -1416,8 +1437,9 @@ do
 
   local b = type_(FLASK, "5")
   b.scripts.OnEnterPressed(b)
-  check(App.Want(FLASK) == 5 and #buttons("Shopping list (1)") == 1 and visibleText("|cffff9d38Buy 4|r, 1 in bags"),
-    "a Want typed: the row says how many to buy, the button counts it")
+  check(App.Want(FLASK) == 5 and Tab.BarState():find("Shopping: |cffff9d38" .. "1|r to buy", 1, true) and #buttons("Shopping") == 1 and wantBox(FLASK).parent.buy.text == "4"
+    and wantBox(FLASK).parent.bags.text == "1" and totalRow().buy.text == "4" and totalRow().cost.text == "no price",
+    "a Want typed: the row says how many to buy, the header counts it")
   b = type_(FLASK, "9")
   b.scripts.OnEscapePressed(b)
   check(App.Want(FLASK) == 5 and wantBox(FLASK):GetText() == "5", "Escape leaves the Want as it was")
@@ -1429,22 +1451,39 @@ do
   check(App.Want(POTION) == 20 and table.concat(lists.SnackBar, ","):find('"Flask of the Titans" x4', 1, true)
     and table.concat(lists.SnackBar, ","):find('"Major Mana Potion" x15', 1, true) and chatHas("15x Major Mana Potion"),
     "the button keeps the number being typed and writes the list (the bank counts)")
-  check(visibleText("|cffff9d38Buy 15|r, 3 bags, 2 bank"), "the row names what is in the bank")
+  local row = wantBox(POTION).parent
+  check(row.bags.text == "3" and row.bank.text == "2" and row.buy.text == "15" and row.cost.text ~= "",
+    "the row has bags, bank, what to buy and its cost")
+  check(totalRow().buy.text == "19" and totalRow().cost.text == row.cost.text
+    and visibleText("The total leaves out 1 Snack without a price."), "the Total row adds up Buy and cost, a line names what has no price")
+  local last = 0
+  for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() then last = math.min(last, w.parent.point[3]) end end
+  check(totalRow().point[5] == last - 30, "the Total row is right below the last row")
   inBank[POTION] = 30
   Tab.Refresh()
-  check(visibleStart("3 bags, 30 bank, ") and not visibleText("3 in bags"), "... also when the bank makes it enough")
+  check(wantBox(POTION).parent.buy.text == "0" and wantBox(POTION).parent.cost.text == "-"
+    and wantBox(FLASK).parent.cost.text == "no price", "enough with the bank: 0 to buy, cost -; a missing one without a price says so")
+  click(buttons("Only missing")[1])
+  check(wantBox(FLASK) and not wantBox(POTION), "Only missing hides what you have enough of")
+  type_(FLASK, "1")
+  click(buttons("Only missing")[1])
+  check(App.Want(FLASK) == 1 and wantBox(POTION), "a click on it keeps the number being typed, and all are back")
+  App.SetWant(FLASK, 5)
   inBank[POTION] = 2
 
-  -- Rows trade places while a number is typed: it stays with its Snack.
-  local list = App.List(Tab.Selected())
-  local last, above = list[#list], list[#list - 1]
-  local wantLast, wantAbove = App.Want(last), App.Want(above)
-  type_(last, "30")
-  App.Move(last, -1, Tab.Selected())
-  check(App.Want(last) == 30 and App.Want(above) == wantAbove and wantBox(last):GetText() == "30"
-    and wantBox(above):GetText() == (wantAbove > 0 and tostring(wantAbove) or ""),
+  -- A number typed when the page goes or its row takes another Snack.
+  type_(FLASK, "7")
+  subTab("Setups")
+  check(App.Want(FLASK) == 7, "leaving the page keeps the number being typed")
+  subTab("Shopping")
+  local all = App.AllSnacks()
+  type_(all[1], "30")
+  App.Move(all[1], 1, 1)
+  check(App.AllSnacks()[1] ~= all[1] and App.Want(all[1]) == 30 and wantBox(all[1]):GetText() == "30",
     "a number being typed stays with its Snack when the rows move")
-  App.SetWant(last, wantLast)
+  App.SetWant(all[1], 0)
+  App.SetWant(FLASK, 5)
+  App.SetWant(POTION, 20)
 
   ITEMS[POTION].bind = 1
   App.Item(POTION).bindType = 1
@@ -1461,10 +1500,14 @@ do
   bags[FLASK], bags[POTION] = 5, 40
   chat = {}
   SlashCmdList.SNACKBAR("shop")
-  check(#lists.SnackBar == 0 and chatHas("Nothing to buy"), "with nothing missing the old list is emptied")
+  check(#lists.SnackBar == 0 and chatHas("Nothing to buy") and not Tab.BarState():find("Shopping"),
+    "with nothing missing the old list is emptied and the header says nothing")
   App.SetWant(FLASK, 0)
   App.SetWant(POTION, 0)
   _G.Auctionator = nil
+  tabPage().OmnyResize(838, 489)
+  subTab("Shopping")
+  subTab("Setups")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")

@@ -374,10 +374,10 @@ function App.Cell(itemID)
   return (cellOf(itemID, App.Settings(), Game.Now()))
 end
 
--- "12 in bags, 1 h 59 min left"; owned: View.Line.
-function App.Line(itemID, owned)
+-- "12 in bags, 1 h 59 min left".
+function App.Line(itemID)
   local cell, timer = cellOf(itemID, App.Settings(), Game.Now())
-  return View.Line(cell, timer, owned)
+  return View.Line(cell, timer)
 end
 
 -- The Learned Buff's name(s) of a Snack, or nil.
@@ -550,19 +550,21 @@ function App.ShoppingPlan()
   return ns.Shopping.Plan(App.AllSnacks(), App.Want, Game.Owned, App.Item)
 end
 
--- The line of a Snack in the tab: "Buy 17" (or "Not sold", for one never at
--- the auction house; nil when nothing is missing), and the rest: what the
--- character owns, or its count and Buff. With a Want the bank shows too.
-function App.TabLine(itemID)
-  local want = App.Want(itemID)
-  if want == 0 then return nil, App.Line(itemID) end
-  local owned, inBags = Game.Owned(itemID), Game.Count(itemID)
-  local text = ns.Shopping.Owned(inBags, owned - inBags)
-  local missing = ns.Shopping.Missing(want, owned)
-  if missing > 0 then
-    return ns.Shopping.NotSold(App.Item(itemID).bindType) and "Not sold" or ("Buy " .. missing), text
+-- The rows of the Shopping sub-tab, one per Snack of every Setup: { itemID,
+-- name, icon, quality, bags, bank, want, missing, notSold, cost } (cost in
+-- copper for what is missing, nil when none is or no price is known).
+function App.ShoppingRows()
+  local list = {}
+  for i, id in ipairs(App.AllSnacks()) do
+    local item, inBags, owned, want = App.Item(id), Game.Count(id), Game.Owned(id), App.Want(id)
+    local missing = ns.Shopping.Missing(want, owned)
+    local notSold = ns.Shopping.NotSold(item.bindType)
+    local price = missing > 0 and not notSold and ns.Auction.Price(id) or nil
+    list[i] = { itemID = id, name = item.name, icon = item.icon, quality = item.quality, bags = inBags,
+      bank = math.max(0, owned - inBags), want = want, missing = missing, notSold = notSold,
+      cost = price and price * missing or nil }
   end
-  return nil, App.Line(itemID, owned > inBags and text or nil)
+  return list
 end
 
 -- Puts what is missing on the Auctionator list, and says so in chat.
@@ -574,7 +576,7 @@ function App.WriteShoppingList()
   local plan = App.ShoppingPlan()
   local list = ns.Shopping.LIST
   if plan.wanted == 0 then
-    App.Print("First set how many you want of a Snack: the Want box next to it in the tab (/snack).")
+    App.Print("First set how many you want of a Snack: the Want boxes on the Shopping page (/snack).")
     return
   end
   if #plan.buy > 0 then

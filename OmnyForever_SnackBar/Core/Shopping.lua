@@ -38,11 +38,31 @@ function Shopping.Plan(ids, want, owned, item)
   return plan
 end
 
--- "24 bags, 14 bank", or "24 in bags" with none in the bank. Short: the rows
--- of the tab are narrow.
-function Shopping.Owned(inBags, inBank)
-  if inBank <= 0 then return inBags .. " in bags" end
-  return inBags .. " bags, " .. inBank .. " bank"
+-- Copper as text, exact so that the rows add up to the total: "2g 30s 50c",
+-- "45s", "80c".
+function Shopping.Money(copper)
+  copper = math.floor(copper + 0.5)
+  local parts = {}
+  for _, coin in ipairs({ { math.floor(copper / 10000), "g" }, { math.floor(copper % 10000 / 100), "s" }, { copper % 100, "c" } }) do
+    if coin[1] > 0 then parts[#parts + 1] = coin[1] .. coin[2] end
+  end
+  return #parts > 0 and table.concat(parts, " ") or "0c"
+end
+
+-- Sums up rows { want, missing, notSold, cost (nil: no price known) }:
+-- { wanted, buy = Snacks to buy, items = how many
+-- items that is, cost, unpriced = of those without a price }.
+function Shopping.Total(rows)
+  local total = { wanted = 0, buy = 0, items = 0, cost = 0, unpriced = 0 }
+  for _, r in ipairs(rows) do
+    if r.want > 0 then total.wanted = total.wanted + 1 end
+    if r.missing > 0 and not r.notSold then
+      total.buy = total.buy + 1
+      total.items = total.items + r.missing
+      if r.cost then total.cost = total.cost + r.cost else total.unpriced = total.unpriced + 1 end
+    end
+  end
+  return total
 end
 
 -- "17x Major Mana Potion, 4x Flask of the Titans".

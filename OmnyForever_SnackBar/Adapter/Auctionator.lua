@@ -1,4 +1,4 @@
--- SnackBar: Auctionator's shopping lists (Auctionator.API.v1), if it is
+-- SnackBar: Auctionator's shopping lists and prices (Auctionator.API.v1), if it is
 -- installed. Its functions raise an error when something is wrong, so every
 -- call is guarded.
 local _, ns = ...
@@ -16,6 +16,15 @@ end
 
 -- Whether Auctionator is there and can keep shopping lists.
 function Auction.Available() return api() ~= nil end
+
+-- The auction price of one of the item from Auctionator's last scan, in
+-- copper, or nil.
+function Auction.Price(itemID)
+  local v1 = api()
+  if not v1 or not v1.GetAuctionPriceByItemID then return nil end
+  local ok, price = pcall(v1.GetAuctionPriceByItemID, CALLER_ID, itemID)
+  return ok and type(price) == "number" and price > 0 and price or nil
+end
 
 -- Writes the list `name` with buy = { { name, amount } }, in place of the one
 -- of that name. Works anywhere; with the auction house open Auctionator shows
