@@ -694,6 +694,73 @@ function App.WriteShoppingList(target)
   end
 end
 
+-- Everyone something is to be sent to, for the menu at the mailbox: { name,
+-- amount = how many items, inBags = how many of them are in the bags or the
+-- mail, items = the same for each: { name, amount, inBags } }.
+function App.MailReceivers()
+  local counts, list = {}, {}
+  for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
+  if ns.Mailbox.IsOpen() then
+    for id, n in pairs((ns.Mailbox.Attached())) do counts[id] = (counts[id] or 0) + n end
+  end
+  for i, to in ipairs(ns.Mail.Receivers((App.ShoppingRows({ all = true })))) do
+    local entry = { name = to.name, amount = 0, inBags = 0, items = {} }
+    for j, need in ipairs(to.needs) do
+      local inBags = math.min(need.amount, counts[need.itemID] or 0)
+      entry.items[j] = { name = need.name or ("item " .. need.itemID), amount = need.amount, inBags = inBags }
+      entry.amount, entry.inBags = entry.amount + need.amount, entry.inBags + inBags
+    end
+    list[i] = entry
+  end
+  return list
+end
+
+-- Fills the open mail with what is to send to the target, or for all
+-- characters to the first one something in the bags is for, or to `only` (a
+-- name). Never sends it.
+function App.FillMail(target, only)
+  local Mailbox = ns.Mailbox
+  if Mailbox.IsBusy() then return end
+  if not Mailbox.IsOpen() then return App.Print("Open a mailbox and its Send Mail page first.") end
+  if Game.InCombat() then return App.Print("The mail can be filled after combat.") end
+  if Mailbox.CursorFull() then return App.Print("Put down the item on your cursor first.") end
+  local receivers = ns.Mail.Receivers((App.ShoppingRows(target)), target.who)
+  if only then
+    local one = {}
+    for _, to in ipairs(receivers) do if to.name == only then one[1] = to end end
+    receivers = one
+  end
+  local attached, items, free = Mailbox.Attached()
+  if items > 0 then -- this mail is someone's already
+    local now, mine = Mailbox.Receiver(), nil
+    for _, to in ipairs(receivers) do if to.name:lower() == now:lower() then mine = to end end
+    if not mine then return App.Print("There are items in the mail already. Send it or take them out first.") end
+    receivers = { mine }
+  end
+  if #receivers == 0 then return App.Print("Nothing to mail.") end
+  local stacks, short = Mailbox.Stacks(), 0
+  for i, to in ipairs(receivers) do
+    local plan = ns.Mail.Pick(to.needs, stacks, #free, attached)
+    if #plan.picks > 0 then
+      Mailbox.Fill(to.name, plan.picks, function(put, problem)
+        if problem == "closed" then return App.Print("The mail was closed or its receiver changed: check what is in it.") end
+        local line = "Mail to " .. to.name .. ": " .. put .. (put == 1 and " item" or " items") .. " put in."
+        if put > 0 then line = line .. " Check it, then click Send." end
+        if problem == "full" then line = line .. " Splitting a stack needs a free bag slot."
+        elseif put < plan.items then line = line .. " " .. (plan.items - put) .. " could not be put in." end
+        if put > 0 and (plan.later > 0 or i < #receivers) then line = line .. " Then fill the next one." end
+        if plan.short > 0 then line = line .. " Not in your bags: " .. plan.short .. "." end
+        App.Print(line)
+      end)
+      return
+    end
+    if plan.later > 0 then return App.Print("The mail is full. Send it, then fill the next one.") end
+    short = short + plan.short
+  end
+  App.Print(short > 0 and ("Not in your bags: " .. short .. (short == 1 and " item" or " items") .. " to mail. Take them out of the bank first.")
+    or "All there is to mail is in the mail already.")
+end
+
 -- Why nothing can be said about another character's items.
 function App.StockMissing(who)
   if not ns.Stock.Available() then return "Shopping for another character needs the addon Syndicator, which records what it owns." end
@@ -802,7 +869,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
     ns.Replace.Create()
-    ns.Stock.OnChange(function() ns.Tab.Refresh() end)
+    ns.MailMenu.Create()
+    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake

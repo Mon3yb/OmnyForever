@@ -30,7 +30,7 @@ local COLUMNS = {
   { key = "cost", label = "About", own = 8, other = 8, all = 8, width = 104 },
 }
 
-local view, body, bar, totalRow, sum, empty, more, filter, send, picker, intro
+local view, body, bar, totalRow, sum, empty, more, filter, send, fillMail, picker, intro
 local rows = {}
 local offset, visible = 0, 1
 local onlyMissing = false
@@ -320,6 +320,9 @@ function Shop.Refresh()
     text = "The total leaves out " .. total.unpriced .. (total.unpriced == 1 and " Snack" or " Snacks") .. " without a price."
   end
   sum:SetText(text)
+  fillMail:SetShown(mode() ~= "own")
+  sum:SetPoint("RIGHT", mode() ~= "own" and fillMail or send, "LEFT", -10, 0) -- a list of names ends before the buttons
+  setColor(fillMail.label, total.send > 0 and C.accent or C.dim)
   setColor(filter.label, onlyMissing and C.accent or C.dim)
   filter.mark:SetShown(onlyMissing)
   setColor(send.label, total.buy > 0 and ns.Auction.Available() and C.accent or C.dim)
@@ -413,7 +416,6 @@ function Shop.Build(frame)
   line:SetHeight(1)
   sum = Style.Text(foot, "GameFontHighlightSmall", C.text)
   sum:SetPoint("LEFT", 0, 0)
-  sum:SetPoint("RIGHT", -160, 0) -- a list of names ends before the button
   sum:SetJustifyH("LEFT")
   sum:SetWordWrap(false)
   send = Style.Button(foot, "Send to Auctionator", 150, 24, function()
@@ -422,6 +424,14 @@ function Shop.Build(frame)
     ns.Tab.Refresh()
   end)
   send:SetPoint("RIGHT", 0, 0)
+  fillMail = Style.Button(foot, "Fill mail", 90, 24, function()
+    Shop.Commit()
+    ns.App.FillMail(target)
+    ns.Tab.Refresh()
+  end)
+  fillMail:SetPoint("RIGHT", send, "LEFT", -6, 0)
+  tooltip(fillMail, "Fill mail", "Puts what is to send from your bags into the open mail, with the receiver. It does not send it:"
+    .. " check the mail, then click Send there. For more than one mail, fill the next one after sending.")
   tooltip(send, "Send to Auctionator", "Puts what is missing on the Auctionator shopping list '" .. Shopping.LIST
     .. "', in place of the last one. Needs Auctionator. Also: /snack shop.")
 end

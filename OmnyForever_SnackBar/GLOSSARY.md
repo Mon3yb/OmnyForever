@@ -21,6 +21,10 @@ _Avoid_: Restock list, order
 Shopping for another character: how many of a missing **Snack** the character you play can mail to it, that is what it owns (bags and bank) beyond its own **Want**. Only the rest is bought. For all characters at once it is shared out in the order of their names, each item once. What the other character owns (bags, bank, mail) is as Syndicator last recorded it; without Syndicator only your own Snacks can be shopped for.
 _Avoid_: Transfer, spare, here
 
+**Fill mail**:
+Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character.
+_Avoid_: Auto mail, send mail
+
 **Common Snacks**:
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
