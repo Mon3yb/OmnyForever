@@ -64,7 +64,7 @@ local function resetClient()
   _G.tinsert = table.insert
   _G.SlashCmdList = {}
   _G.GetCursorPosition = function() return 0, 0 end
-  _G.UnitName = function() return "Snowy" end
+  _G.UnitName = function() return "Snowy", "Paws" end -- Forever: first name, surname
   _G.OmnyForeverDB = nil
 end
 
@@ -371,6 +371,9 @@ check(text:find("C_AddOns = present", 1, true) and text:find("GetAddOnEnableStat
   and text:find("Auctionator", 1, true) and text:find("Overview: UwUnravelator = unavailable", 1, true)
   and text:find("Registered Modules = BetaCarrot (tab yes, tooltip yes)", 1, true),
   "/omny debug lists the API, the Modules, their requirements and the registrations")
+check(text:find("Character = Snowy Paws (enable state asked for \"Snowy\")", 1, true)
+  and text:find("C_AddOns(name, full name) ", 1, true),
+  "/omny debug names the character in full, the client is asked by the first name")
 
 -- A position saved for the old 600x404 Hub -----------------------------------
 

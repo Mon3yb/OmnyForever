@@ -75,7 +75,7 @@ end
 
 -- The loot history read again: stores each finished Drop (ns.Drop.ReadEncounter's)
 -- not stored yet. ctx: { now = the time (seconds since 1970), character =
--- "Name-Realm" of the player }.
+-- the player's full name, "Omny Bonk" }.
 --
 -- Which Drops are stored already: NeedyGreedyDB.seen, by identity. With the
 -- encounter's start time that is a lasting name and stays. Without it, the
@@ -205,6 +205,42 @@ function History.AsDrop(d)
     itemLink = d.itemLink or SECRET, itemID = d.itemID, groups = groups, finished = true,
     winner = d.winner and { name = d.winner.name or SECRET, class = d.winner.class }, allPassed = d.allPassed == true,
   }
+end
+
+-- Characters stored under the first name alone ------------------------------------------
+
+-- The one player of the Drops with that first name ("Omny" -> "Omny Bonk");
+-- nil when there is none, or more than one, or a player of just that name.
+local function fullNameOf(first, drops)
+  local full
+  for _, d in ipairs(drops) do
+    for _, p in ipairs(d.players or {}) do
+      if p.name == first then return nil end
+      if type(p.name) == "string" and p.name:sub(1, #first + 1) == first .. " " then
+        if full and full ~= p.name then return nil end
+        full = p.name
+      end
+    end
+  end
+  return full
+end
+
+-- Up to 0.3.2 a Drop was stored under its character's first name alone, the
+-- same for "Omny Bonk" and "Omny Snack". Gives those Drops the full name of
+-- the player with that first name in their boss kill (History.Kills, so a
+-- kill stays one); left as they are when that is not exactly one player.
+-- Returns how many Drops it named.
+function Store:NameCharacters()
+  local count = 0
+  for _, kill in ipairs(History.Kills(self.db.history)) do
+    local first = kill.character
+    local full = type(first) == "string" and first:find("^[^ %-]+$") and fullNameOf(first, kill.drops)
+    if full then
+      for _, d in ipairs(kill.drops) do d.character = full end
+      count = count + #kill.drops
+    end
+  end
+  return count
 end
 
 -- Search ------------------------------------------------------------------------------

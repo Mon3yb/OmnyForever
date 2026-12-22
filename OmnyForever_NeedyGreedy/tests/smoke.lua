@@ -29,10 +29,9 @@ _G.date = os.date
 -- Shift held (the close delay steps by 5).
 local shift = false
 _G.IsShiftKeyDown = function() return shift end
--- The player's character.
-_G.UnitName = function() return "Omny" end
+-- The player's character: Forever gives the surname as the second result and has no realms.
+_G.UnitName = function() return "Omny", "Bonk" end
 _G.UnitClass = function() return "Paladin", "PALADIN", 2 end
-_G.GetRealmName = function() return "Die Aldor" end
 -- NeedyGreedy only shows: rolling for the player would be a bug.
 _G.RollOnLoot = function() error("NeedyGreedy must never roll") end
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
@@ -262,7 +261,7 @@ local bindings = stored("672:1:18563")
 check(NeedyGreedyDB.version == 1 and storedCount() == 2 and bindings and not stored("672:1:18563#2"),
   "at login the finished Drops of the loot history go into the History (versioned), the running one not")
 check(bindings.itemLink == BINDINGS and bindings.itemID == 18563 and bindings.time == wallClock
-  and bindings.zone == "Molten Core" and bindings.boss == "Garr" and bindings.character == "Omny-DieAldor"
+  and bindings.zone == "Molten Core" and bindings.boss == "Garr" and bindings.character == "Omny Bonk"
   and bindings.encounterID == 672 and bindings.encounterStart == 100
   and bindings.winner.name == "Bonk" and bindings.winner.class == "WARRIOR" and not bindings.allPassed
   and #bindings.players == 3 and bindings.players[1].name == "Bonk" and bindings.players[1].class == "WARRIOR"
@@ -318,7 +317,7 @@ check(has(out, "663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. " - boss
   and has(out, "Pass: Ann/MAGE | ?: ?/ROGUE ?"),
   "an All Passed Drop prints so; secret names, Picks and Rolls print as \"?\"")
 check(has(out, "Drops you may roll on = none"), "/ng debug before any roll says there is no Drop the player may roll on")
-check(has(out, "History = 2 Drops stored (last: 663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. ", zone Molten Core, Omny-DieAldor)"),
+check(has(out, "History = 2 Drops stored (last: 663:2:19019 " .. OmnyForever.DebugPlain(THUNDERFURY) .. ", zone Molten Core, Omny Bonk)"),
   "/ng debug counts the stored Drops and names the last one")
 
 fireEvent("START_LOOT_ROLL", 41, 60000)
@@ -422,7 +421,7 @@ end
 clock = 2000
 local sulfuras = { lootListID = 1, itemHyperlink = SULFURAS, allPassed = false, rollInfos = {
   roller("Bonk", "WARRIOR", S.NoRoll), roller("Ann", "MAGE", S.NoRoll), roller("Cid", "ROGUE", S.NoRoll),
-  roller("Omny", "PALADIN", S.NoRoll) } }
+  roller("Omny Bonk", "PALADIN", S.NoRoll) } }
 DROPS[700] = { sulfuras }
 update(700, 1)
 check(not boardShown(), "a Drop shows up in the loot history: no Board before the game lets the player roll on it")
@@ -454,13 +453,13 @@ check(pickLabels() == "Need Waiting" and #rows == 1 and rows[1].name == "|cffc69
 clock = 2010
 sulfuras.rollInfos[2] = roller("Ann", "MAGE", S.Greed, 99)
 sulfuras.rollInfos[3] = roller("Cid", "ROGUE", S.Pass)
-sulfuras.rollInfos[4] = roller("Omny", "PALADIN", S.NeedOffSpec, 91)
+sulfuras.rollInfos[4] = roller("Omny Bonk", "PALADIN", S.NeedOffSpec, 91)
 ROLLS[50] = nil
 fireEvent("CANCEL_LOOT_ROLL", 50)
 update(700, 1)
 rows = rolledRows()
 check(pickLabels() == "Need Greed Pass" and #rows == 3
-  and rows[1].name == "|cfff48cbaOmny|r" and rows[1].roll == "|cffffffff91|r"
+  and rows[1].name == "|cfff48cbaOmny Bonk|r" and rows[1].roll == "|cffffffff91|r"
   and rows[2].name == "|cffc69b6dBonk|r" and rows[2].roll == "|cffffffff87|r"
   and rows[3].name == "|cff3fc7ebAnn|r" and rows[3].roll == "|cffffffff99|r"
   and boardHas("|cfffff468Cid|r"),
@@ -472,7 +471,7 @@ check(icons["Need"] == "lootroll-toast-icon-need-up" and icons["Greed"] == "Inte
   "each Pick line shows its roll-button art (the atlas where the client has it, else the classic file)")
 check(boardShown() and boardHas("50 s"), "after the player picked the Board stays open with the time left")
 clock = 2020
-sulfuras.winner = roller("Omny", "PALADIN", S.NeedOffSpec, 91, true)
+sulfuras.winner = roller("Omny Bonk", "PALADIN", S.NeedOffSpec, 91, true)
 sulfuras.rollInfos[4].isWinner = true
 update(700, 1)
 check(boardHas(STAR) and rolledRows()[1].roll:find("|cffffffff91|r |T", 1, true) == 1 and not boardHas("40 s"),
@@ -690,7 +689,7 @@ local function wheel(delta, times)
   for _ = 1, times or 1 do list.scripts.OnMouseWheel(list, delta) end
 end
 
-local majordomo = "Majordomo Executus · Orgrimmar · " .. os.date("%d.%m. %H:%M", wallClock) .. " · Omny-DieAldor"
+local majordomo = "Majordomo Executus · Orgrimmar · " .. os.date("%d.%m. %H:%M", wallClock) .. " · Omny Bonk"
 check(headers()[1] == majordomo and tabHas("|cffff8000Sulfuras, Hand of Ragnaros|r"),
   "the History in the tab: the newest boss kill first, its header \"Boss · Zone · date time · character\", its Drops as cards")
 check(tabHas(storedCount() .. " Drops  -  scroll for more") and not tabHas("No Drops yet"),
@@ -1000,11 +999,11 @@ check(NeedyGreedyDB.view == "Stats" and tabShows("YOU") and not tabHas("No Drops
   "the switch shows the Stats instead of the History and keeps the choice")
 check(tabHas("Close the Board") and button("Preview") and button("Clear History") and button("History"),
   "the settings row and the switch stay above the Stats")
-check(tabHas("|cfff48cbaOmny|r") and tabShows("No Drops yet for Omny") and not tabShows("Need Win Rate"),
-  "the You card of a character without Drops: the name in class colour and \"No Drops yet for Omny\"")
+check(tabHas("|cfff48cbaOmny Bonk|r") and tabShows("No Drops yet for Omny Bonk") and not tabShows("Need Win Rate"),
+  "the You card of a character without Drops: the name in class colour and \"No Drops yet for Omny Bonk\"")
 reload()
 ng("")
-check(tabShows("YOU") and tabShows("No Drops yet for Omny"), "after a /reload the tab opens on the Stats again")
+check(tabShows("YOU") and tabShows("No Drops yet for Omny Bonk"), "after a /reload the tab opens on the Stats again")
 
 -- Four Drops of one boss kill; the open Stats follow each one.
 clock, wallClock = 9500, wallClock + 3600
@@ -1014,17 +1013,17 @@ local function finished(listID, rollInfos, winner)
 end
 local function won(name, class, state, roll) return roller(name, class, state, roll, true) end
 DROPS = { [950] = {
-  finished(1, { won("Omny", "PALADIN", S.NeedMainSpec, 91), roller("Ann", "MAGE", S.Greed, 40) },
-    won("Omny", "PALADIN", S.NeedMainSpec, 91)),
+  finished(1, { won("Omny Bonk", "PALADIN", S.NeedMainSpec, 91), roller("Ann", "MAGE", S.Greed, 40) },
+    won("Omny Bonk", "PALADIN", S.NeedMainSpec, 91)),
 } }
 update(950, 1)
-check(tabShows("Drops 1") and tabShows("Wins 1") and not tabShows("No Drops yet for Omny"),
+check(tabShows("Drops 1") and tabShows("Wins 1") and not tabShows("No Drops yet for Omny Bonk"),
   "a new Drop shows in the open You card at once")
-table.insert(DROPS[950], finished(2, { won("Ann", "MAGE", S.NeedMainSpec, 80), roller("Omny", "PALADIN", S.NeedOffSpec, 12) },
+table.insert(DROPS[950], finished(2, { won("Ann", "MAGE", S.NeedMainSpec, 80), roller("Omny Bonk", "PALADIN", S.NeedOffSpec, 12) },
   won("Ann", "MAGE", S.NeedMainSpec, 80)))
-table.insert(DROPS[950], finished(3, { won("Ann", "MAGE", S.Greed, 55), roller("Omny", "PALADIN", S.Pass) },
+table.insert(DROPS[950], finished(3, { won("Ann", "MAGE", S.Greed, 55), roller("Omny Bonk", "PALADIN", S.Pass) },
   won("Ann", "MAGE", S.Greed, 55)))
-table.insert(DROPS[950], finished(4, { won("Dee", "PRIEST", S.NeedMainSpec, 70), roller("Omny", "PALADIN", S.NeedMainSpec, 30) },
+table.insert(DROPS[950], finished(4, { won("Dee", "PRIEST", S.NeedMainSpec, 70), roller("Omny Bonk", "PALADIN", S.NeedMainSpec, 30) },
   won("Dee", "PRIEST", S.NeedMainSpec, 70)))
 update(950, 4)
 check(tabShows("Drops 4") and tabShows("Wins 1") and tabShows("Need 75%") and tabShows("Greed 0%") and tabShows("Pass 25%"),
@@ -1081,7 +1080,7 @@ do
   ngNs.Stats.Players = players
   local _, wideX = rollHeader:GetPoint()
   check(tableFrame.sizeW == 1168 and tableFrame.sizeH == 641 and wideX + rollHeader.sizeW > 1130
-    and wideX + rollHeader.sizeW <= 1168 and tableNames() == "Omny Ann Dee",
+    and wideX + rollHeader.sizeW <= 1168 and tableNames() == "Omny Bonk Ann Dee",
     "a bigger page: the Stats table 1168x641, its columns spread to the new right edge, the same rows")
   page.OmnyResize(838, 489)
   local _, backX = rollHeader:GetPoint()
@@ -1089,18 +1088,18 @@ do
 end
 
 -- Pinned Players: the logged-in character was pinned by itself at login.
-check(NeedyGreedyDB.pins.pinned.Omny == true and tableNames() == "Omny Ann Dee" and rowOf("Omny").pin.pinned
+check(NeedyGreedyDB.pins.pinned["Omny Bonk"] == true and tableNames() == "Omny Bonk Ann Dee" and rowOf("Omny Bonk").pin.pinned
   and not rowOf("Ann").pin.pinned, "the own character is pinned by itself and stands on top of the table")
 check(tableFrame.pinnedLine:IsVisible() and tableFrame.pinnedLine.points[1][3] == rowOf("Ann").points[1][3],
   "a thin line separates the Pinned Players from the rest")
-rowOf("Omny").pin.scripts.OnEnter(rowOf("Omny").pin)
-check(GameTooltip.shown and GameTooltip.text == "Unpin Omny", "hovering a pin says what a click does")
-rowOf("Omny").pin.scripts.OnLeave(rowOf("Omny").pin)
-rowOf("Omny").pin:Click()
-check(NeedyGreedyDB.pins.pinned.Omny == nil and not rowOf("Omny").pin.pinned and not tableFrame.pinnedLine:IsVisible(),
+rowOf("Omny Bonk").pin.scripts.OnEnter(rowOf("Omny Bonk").pin)
+check(GameTooltip.shown and GameTooltip.text == "Unpin Omny Bonk", "hovering a pin says what a click does")
+rowOf("Omny Bonk").pin.scripts.OnLeave(rowOf("Omny Bonk").pin)
+rowOf("Omny Bonk").pin:Click()
+check(NeedyGreedyDB.pins.pinned["Omny Bonk"] == nil and not rowOf("Omny Bonk").pin.pinned and not tableFrame.pinnedLine:IsVisible(),
   "a click on the pin unpins the own character; without Pinned Players there is no line")
 
-check(tableNames() == "Ann Dee Omny",
+check(tableNames() == "Ann Dee Omny Bonk",
   "the table lists every player of the History, most Wins first, ties by name")
 check(tableRows()[1] == "|cff3fc7ebAnn|r|3|2|" .. GREY .. "33%|r|" .. GREY .. "100%|r|58.3",
   "a row: the name in class colour, Drops, Wins, Need %, Need Win % (grey under 5 Drops) and Ø Roll")
@@ -1108,23 +1107,23 @@ check(columnHeader("Wins").label.text:find("Arrow-Down", 1, true) ~= nil and col
   "the Wins header carries the sort arrow")
 
 -- Cid only passes: no Need Win % and no Ø Roll.
-table.insert(DROPS[950], finished(5, { won("Omny", "PALADIN", S.Greed, 61), roller("Cid", "ROGUE", S.Pass) },
-  won("Omny", "PALADIN", S.Greed, 61)))
+table.insert(DROPS[950], finished(5, { won("Omny Bonk", "PALADIN", S.Greed, 61), roller("Cid", "ROGUE", S.Pass) },
+  won("Omny Bonk", "PALADIN", S.Greed, 61)))
 update(950, 5)
-check(tableNames() == "Ann Omny Dee Cid" and tableRows()[4] == "|cfffff468Cid|r|1|0|" .. GREY .. "0%|r|" .. GREY .. "–|r|–",
+check(tableNames() == "Ann Omny Bonk Dee Cid" and tableRows()[4] == "|cfffff468Cid|r|1|0|" .. GREY .. "0%|r|" .. GREY .. "–|r|–",
   "the open table follows a new Drop; a player who never rolled shows \"–\" as Ø Roll")
-check(tableRows()[2] == "|cfff48cbaOmny|r|5|2|60%|33%|48.5", "from 5 Drops on the percentages are not grey")
+check(tableRows()[2] == "|cfff48cbaOmny Bonk|r|5|2|60%|33%|48.5", "from 5 Drops on the percentages are not grey")
 
 columnHeader("Drops"):Click()
-check(tableNames() == "Omny Ann Cid Dee" and columnHeader("Drops").label.text:find("Arrow-Down", 1, true)
+check(tableNames() == "Omny Bonk Ann Cid Dee" and columnHeader("Drops").label.text:find("Arrow-Down", 1, true)
   and columnHeader("Wins").label.text == "Wins", "a click on a header sorts by that column, most first")
 columnHeader("Drops"):Click()
-check(tableNames() == "Cid Dee Ann Omny" and columnHeader("Drops").label.text:find("Arrow-Up", 1, true),
+check(tableNames() == "Cid Dee Ann Omny Bonk" and columnHeader("Drops").label.text:find("Arrow-Up", 1, true),
   "a second click reverses it")
 columnHeader("Ø Roll"):Click()
-check(tableNames() == "Dee Ann Omny Cid", "by Ø Roll: the highest first, a player without a Roll last")
+check(tableNames() == "Dee Ann Omny Bonk Cid", "by Ø Roll: the highest first, a player without a Roll last")
 columnHeader("Player"):Click()
-check(tableNames() == "Ann Cid Dee Omny", "by Player: A to Z")
+check(tableNames() == "Ann Cid Dee Omny Bonk", "by Player: A to Z")
 
 -- Many players: the table scrolls with the mouse wheel.
 local crowd = {}
@@ -1133,10 +1132,10 @@ table.insert(DROPS[950], finished(6, crowd))
 update(950, 6)
 dragBar(tableFrame, function() check(tableNames():find("Zed24$"), "drag reaches the last player") end)
 local rowsShown = #tableRows()
-check(rowsShown == 21 and tableNames():find("^Ann Cid Dee Omny Zed01"),
+check(rowsShown == 21 and tableNames():find("^Ann Cid Dee Omny Bonk Zed01"),
   "28 players: the table shows the first 21, as many as fit")
 tableFrame.scripts.OnMouseWheel(tableFrame, -1)
-check(tableNames():find("^Cid Dee Omny Zed01") and #tableRows() == rowsShown, "the mouse wheel scrolls it a row at a time")
+check(tableNames():find("^Cid Dee Omny Bonk Zed01") and #tableRows() == rowsShown, "the mouse wheel scrolls it a row at a time")
 for _ = 1, 30 do tableFrame.scripts.OnMouseWheel(tableFrame, -1) end
 check(tableNames():find("Zed24$") and #tableRows() == rowsShown, "down to the last player, not past it")
 for _ = 1, 30 do tableFrame.scripts.OnMouseWheel(tableFrame, 1) end
@@ -1145,7 +1144,7 @@ check(tableNames():find("^Ann Cid"), "and back up to the first")
 -- Pinning friends by hand; "Pinned only".
 rowOf("Zed03").pin:Click()
 rowOf("Dee").pin:Click()
-check(tableNames():find("^Dee Zed03 Ann Cid Omny Zed01 Zed02 Zed04") and NeedyGreedyDB.pins.pinned.Dee
+check(tableNames():find("^Dee Zed03 Ann Cid Omny Bonk Zed01 Zed02 Zed04") and NeedyGreedyDB.pins.pinned.Dee
   and tableFrame.pinnedLine.points[1][3] == rowOf("Ann").points[1][3],
   "pinned by hand: Dee and Zed03 on top, sorted by Player within the pinned block and within the rest")
 check(button("Pinned only") and not button("Pinned only").on, "\"Pinned only\" is off at first")
@@ -1157,10 +1156,10 @@ check(tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.pinnedOnly == true and 
 reload()
 ng("")
 tableFrame = columnHeader("Player").parent
-check(button("Pinned only").on and tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.pinned.Omny == nil,
+check(button("Pinned only").on and tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.pinned["Omny Bonk"] == nil,
   "after a /reload the pins and \"Pinned only\" stay, the own character the player unpinned stays unpinned")
 button("Pinned only"):Click()
-check(tableNames():find("^Dee Zed03 Ann Omny Cid") and NeedyGreedyDB.pins.pinnedOnly == nil,
+check(tableNames():find("^Dee Zed03 Ann Omny Bonk Cid") and NeedyGreedyDB.pins.pinnedOnly == nil,
   "\"Pinned only\" off shows everybody again, sorted by Wins after the reload")
 rowOf("Dee").pin:Click()
 rowOf("Zed03").pin:Click()
@@ -1171,11 +1170,33 @@ button("Pinned only"):Click()
 
 button("Clear History"):Click()
 button("Clear"):Click()
-check(tabShows("No Drops yet for Omny") and not tabShows("Drops 4") and #tableRows() == 0 and tabHas("No players yet."),
+check(tabShows("No Drops yet for Omny Bonk") and not tabShows("Drops 4") and #tableRows() == 0 and tabHas("No players yet."),
   "Clear History clears the Stats at once: the You card and the table")
 button("History"):Click()
 check(NeedyGreedyDB.view == "History" and tabHas("No Drops yet. The Board opens by itself") and not tabShows("YOU"),
   "the switch goes back to the History")
+
+-- Drops of versions up to 0.3.2: the character is the first name alone, the same for both characters.
+do
+  local function old(encounterID, name)
+    return { key = tostring(encounterID), boss = "Garr", zone = "Molten Core", encounterID = encounterID, encounterStart = 1,
+      time = wallClock, character = "Omny", itemLink = BINDINGS, itemID = 18563,
+      players = { { name = name, class = "PALADIN", pick = "Need", roll = 50, isWinner = true } } }
+  end
+  ENCOUNTERS = {}
+  NeedyGreedyDB.history = { old(1, "Omny Bonk"), old(2, "Omny Snack"), old(3, "Ann") }
+  NeedyGreedyDB.pins = nil
+  reload()
+  ng("")
+  check(NeedyGreedyDB.history[1].character == "Omny Bonk" and NeedyGreedyDB.history[2].character == "Omny Snack"
+    and NeedyGreedyDB.history[3].character == "Omny" and tabShows("Molten Core") and tabShows("· Omny Snack"),
+    "at login old Drops get their character's full name, one that names none stays")
+  check(NeedyGreedyDB.pins.pinned["Omny Bonk"] and NeedyGreedyDB.pins.pinned["Omny Snack"],
+    "both own characters are pinned by their full names")
+  button("Stats"):Click()
+  check(tabShows("Drops 1") and tabShows("Wins 1") and not tabShows("No Drops yet"),
+    "the You card has the Drops of the logged-in character")
+end
 
 -- Edit layout: the Board as an anchor of the Core's layout editor.
 do

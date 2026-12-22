@@ -1,5 +1,11 @@
 # Omny Forever
 
+## Unreleased
+
+- **NeedyGreedy 0.3.4**: your character is known by the full name. The **You** card of the Stats looked for "Omny" instead of "Omny Bonk" and said "No Drops yet"; now it shows your Drops. The header of each boss kill in the History names the character in full, too. Drops stored before are corrected at your next login: the full name is taken from the players of the same boss kill. A kill where that is not clear keeps the first name. Your own characters are pinned in the Stats by their full names.
+- **LootSnitch 0.3.2**: the master looter is named in full ("Un Ravell", not "Un") in the popups, in chat, in the tab and in the Minimap Button tooltip.
+- **Core 0.4.3**: `/omny debug` names your character in full.
+
 ## v0.9.0-beta16
 
 - **DingDong 0.1.2** (new Module, `/ding`, `/dingdong`): Reminders you put together yourself. For example: every day, in Stormwind City (Orgrimmar for the Horde), until the auction house is scanned. For each Reminder you choose how often (every day, weekdays, some hours after you did it, every visit, once), the Conditions (place, instance, group, character, time of day; Is or Is not), what ticks it off (a click, or by itself after a full Auctionator scan, at the auction house, a mailbox or the bank), whether it counts for the account or each character, and how it shows: a **Note** with Done and Later, a **Toast** for 10 seconds, a big **Banner**, or only a line on the **To do here** list, with no sound, a soft one or the raid warning. The tab writes each Reminder as one sentence and says why it shows or not. You start without any: **+ New Reminder** in the tab offers this one and other templates, or an empty one. The icon picker searches about 4100 icons by icon, item or spell name. Announcements wait until combat ends. Needs a full client restart once (new files).
