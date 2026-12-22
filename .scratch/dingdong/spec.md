@@ -1,6 +1,6 @@
 # DingDong – Reminders the player puts together
 
-Status: ready-for-human (0.1.0 built 2026-12-22; in game the first Reminder, the scan and the reset time work; 0.1.1 same day)
+Status: ready-for-human (0.1.0 built 2026-12-22; in game the first Reminder, the scan and the reset time work; 0.1.1 and 0.1.2 same day)
 
 Terms: DingDong GLOSSARY (Reminder, Rhythm, Condition, Due, Done, Later, Put away, Announcement, Note, Toast, Banner, List) and the Omny Forever GLOSSARY (Module, Core, Hub, Module Tab).
 
@@ -14,7 +14,7 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 
 ## User Stories
 
-1. As a player, I want a Reminder "every day, in Stormwind, until the auction house is scanned", there from the start.
+1. As a player, I want a Reminder "every day, in Stormwind, until the auction house is scanned", ready as a template.
 2. As a player, I want to choose how often: every day, on weekdays (and whether a missed day stays due), some hours after I did it, on every visit, once.
 3. As a player, I want to choose where and when: Place (searchable zone picker), Instance, Group, Character, Time of day, each Ignore / Is / Is not.
 4. As a player, I want a Reminder to tick itself off when I scan or open the auction house, open a mailbox or open the bank, wherever I do it; a click always does as well.
@@ -31,7 +31,7 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 - `Core/` is pure: `Due.lua` (when Due, the states off / done / wait / later / list / combat / announce, the answers), `Book.lua` (`DingDongDB`, templates, editing), `Text.lua` (the sentence and the why). `Adapter/Game.lua` guards every client call. `UI/` holds Style, Announce, Widgets, Editor, Tab.
 - The world is read once a second (zone, instance, group, combat, clock); events only for what ticks a Reminder off (`AUCTION_HOUSE_SHOW`, `MAIL_SHOW`, `BANKFRAME_OPENED`). No zone text (loading screen): the last look stays.
 - A full scan: Auctionator's public `RegisterForDBUpdate` also fires after a plain search, so DingDong listens on its internal EventBus for `FullScan.Events.ScanComplete` and `IncrementalScan.Events.ScanComplete`. If a later Auctionator renames them, a scan ticks nothing off and `/ding debug` says "scan events = 0". A scan also ticks off "Auction house opened".
-- Without Auctionator the first Reminder starts switched off (nothing could tick it off).
+- A new account starts without Reminders (0.1.2, the user's wish after the first round in game); + New Reminder offers the templates, the auction house one first.
 - The Day starts at `C_DateAndTime.GetSecondsUntilDailyReset` (else `GetQuestResetTime`), its weekday is the local date of that moment.
 - The Character Condition is an addition to the approved design: Reminders are per account, so a cooldown on one character would otherwise come up on every other one.
 - Progress per owner (account or character), keyed by the Reminder's ID. A changed Rhythm starts anew: a weekday already over is not missed.

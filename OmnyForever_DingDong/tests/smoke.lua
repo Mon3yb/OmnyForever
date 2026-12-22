@@ -1,5 +1,5 @@
 -- Smoke test: loads the Core and DingDong in TOC order against a stubbed WoW
--- API and plays a day: the first Reminder in Stormwind, Later, the x and the
+-- API and plays a day: the auction house Reminder in Stormwind, Later, the x and the
 -- List, a full scan, the next day; a Toast and a Banner that run out, combat,
 -- the mailbox, another character; then the Module Tab: a new Reminder, every
 -- card of the editor, the zone picker, Preview, Delete, the Settings; reload,
@@ -232,8 +232,15 @@ end
 -- A day ----------------------------------------------------------------------------------------
 
 login()
+stormwind()
+check(#App.Reminders() == 0 and not frameShown("notes") and #sounds == 0, "a new account starts without Reminders")
+go("Ironforge", 1455)
+OmnyForever.OpenHub("DingDong")
+click(ns.Tab.new)
+choose(ns.Tab.menu, "Scan the auction house")
 local ah = App.Reminders()[1]
-check(#App.Reminders() == 1 and ah.name == "Scan the auction house" and ah.on, "a new account starts with the auction house Reminder")
+check(#App.Reminders() == 1 and ah.name == "Scan the auction house" and ah.on, "+ New Reminder offers the auction house one")
+OmnyForeverHub:Hide()
 check(word(ah) == "Waiting" and not frameShown("notes"), "nothing shows in Ironforge")
 stormwind()
 check(word(ah) == "Due here" and frameShown("notes") and #sounds == 1, "in Stormwind the Note shows, with one sound")
@@ -522,5 +529,5 @@ check(#App.Reminders() == 0 and def.status() ~= nil, "every Reminder deleted: th
 -- Without Auctionator.
 DingDongDB, _G.Auctionator = nil, nil
 login()
-check(App.Reminders()[1].on == false, "without Auctionator the auction house Reminder starts switched off")
+check(#App.Reminders() == 0, "it runs without Auctionator")
 App.Create({ name = "One" })

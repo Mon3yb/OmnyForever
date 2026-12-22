@@ -178,9 +178,7 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 local function login()
   character = Game.Character()
-  local first = App.Templates()[1]
-  first.on = Game.HasAuctionator() -- without it nothing could tick the first Reminder off
-  DingDongDB = Book.Open(DingDongDB, { first })
+  DingDongDB = Book.Open(DingDongDB)
   db = DingDongDB
   App.db = db
   Book.Meet(db, character)

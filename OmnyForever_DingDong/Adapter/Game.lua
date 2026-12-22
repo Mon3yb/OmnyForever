@@ -114,8 +114,6 @@ function Game.Watch(frame)
   return missing
 end
 
-function Game.HasAuctionator() return type(Auctionator) == "table" end
-
 -- Calls fn(event) after every full scan. Auctionator's public
 -- RegisterForDBUpdate also fires after each plain search, so this listens to
 -- its own two scan events (get-all and browsing). Returns how many it found:

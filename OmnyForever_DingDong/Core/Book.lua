@@ -131,10 +131,8 @@ local function reminder(r)
   }
 end
 
--- The saved table, made whole. A new account gets `first` (templates) as its
--- first Reminders.
-function Book.Open(db, first)
-  local new = type(db) ~= "table" or type(db.reminders) ~= "table"
+-- The saved table, made whole. A new account starts without Reminders.
+function Book.Open(db)
   if type(db) ~= "table" then db = {} end
   local list, seen, top = {}, {}, 0
   for _, r in ipairs(type(db.reminders) == "table" and db.reminders or {}) do
@@ -153,7 +151,6 @@ function Book.Open(db, first)
     local v, choices = db.settings[key], SETTING_CHOICES[key]
     if type(v) ~= type(default) or choices and not index(choices, v) then db.settings[key] = default end
   end
-  if new then for _, t in ipairs(first or {}) do Book.New(db, t) end end
   return db
 end
 
