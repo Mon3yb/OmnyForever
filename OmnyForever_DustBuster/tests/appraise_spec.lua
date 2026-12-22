@@ -85,3 +85,29 @@ end)
 H.test("an item that cannot be disenchanted has no Verdict", function()
   H.eq(A.Of({ id = 2, class = 15, quality = 2, level = 41, vendor = 100 }, ctx({ skill = 300 })), nil)
 end)
+
+H.test("the settings reach the Verdict: the auction's length and the caution", function()
+  -- Vendor 34s 64c, disenchanting 45s 24c, auction house 60s → 57s: 11s 76c more. Deposit 8 h 6s 92c, 24 h 20s 78c.
+  local prices = { [9881] = 6000, [11137] = 1500, [11174] = 2500, [11177] = 1500 }
+  local function verdict(settings)
+    local r = A.Of(MANTLE, ctx({ skill = 150, bound = false, settings = settings, price = function(id) return prices[id] end })).result
+    return r.verdict, r.deposit
+  end
+  H.eq({ verdict({ hours = 8, caution = "normal" }) }, { "auction", 692 })
+  H.eq({ verdict({ hours = 24, caution = "normal" }) }, { "disenchant", 2078 })
+  H.eq({ verdict({ hours = 24, caution = "off" }) }, { "auction", 2078 })
+end)
+
+H.test("only an unbound item can be sold at the auction house", function()
+  H.eq({ A.Of(MANTLE, ctx({ skill = 150, bound = false })).context.sellable,
+    A.Of(MANTLE, ctx({ skill = 150, bound = true })).context.sellable }, { true, nil })
+end)
+
+H.test("Show Disenchant always: a bound item this character cannot disenchant says what it would give, still Vendor", function()
+  local always = { showDisenchant = "always" }
+  local a = A.Of(MANTLE, ctx({ bound = true, settings = always }))
+  H.eq({ a.result.verdict, a.result.disenchant, a.context.wouldGive, a.context.age }, { "vendor", nil, 4524, 3 })
+  a = A.Of(MANTLE, ctx({ bound = true, settings = always, price = function() return nil end }))
+  H.eq({ a.result.verdict, a.context.wouldGive }, { "vendor", false }, "no prices")
+  H.eq(A.Of(MANTLE, ctx({ bound = true, settings = { showDisenchant = "possible" } })).context.wouldGive, nil)
+end)
