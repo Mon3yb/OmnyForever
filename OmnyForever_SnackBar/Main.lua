@@ -536,6 +536,140 @@ function App.Drop()
   App.Add(id)
 end
 
+-- The Shopping List (Core/Shopping.lua) -----------------------------------------------------
+
+-- A target says whose Snacks are shopped for: { who = another character's name
+-- (nil: the one you play), setup = the name of one Setup (nil: all) }.
+local OWN = {}
+
+-- How many of the Snack the character (nil: yours) wants to carry (0 = none set).
+function App.Want(itemID, who) return App.store and App.store:Want(who or Game.Character(), itemID) or 0 end
+
+function App.SetWant(itemID, amount, who)
+  return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount)
+end
+
+-- Whom one can shop for: setups = the names of your own Setups, others = {
+-- { name, setups, known = whether Syndicator saw the character } }.
+function App.ShopTargets()
+  local function names(setups)
+    local list = {}
+    for i, s in ipairs(setups) do list[i] = s.name end
+    return list
+  end
+  local targets = { setups = names(App.Setups()), others = {} }
+  for i, name in ipairs(App.store and App.store:OtherCharacters(Game.Character()) or {}) do
+    targets.others[i] = { name = name, setups = names(App.store:Setups(name)), known = ns.Stock.Knows(name) }
+  end
+  return targets
+end
+
+-- The Snacks of the target, each once.
+local function shopSnacks(target)
+  if not App.store then return {} end
+  local list, seen = {}, {}
+  for _, s in ipairs(App.store:Setups(target.who or Game.Character())) do
+    if not target.setup or s.name == target.setup then
+      for _, id in ipairs(s.snacks) do
+        if not seen[id] then seen[id] = true; list[#list + 1] = id end
+      end
+    end
+  end
+  return list
+end
+
+-- The rows of the Shopping page for the target (Shopping.Work), each with
+-- icon and quality too. For another character `spare` is what you own beyond
+-- your own Want. The second result is what Syndicator knows of that
+-- character (Stock.Of); without it there are no rows, as all would seem missing.
+function App.ShoppingRows(target)
+  target = target or OWN
+  local who, list, stock = target.who, {}, nil
+  local mine = {}
+  if who then
+    stock = ns.Stock.Of(who)
+    if not stock then return list, nil end
+    for _, id in ipairs(App.AllSnacks()) do mine[id] = true end
+  end
+  for i, id in ipairs(shopSnacks(target)) do
+    local item, owned = App.Item(id), Game.Owned(id)
+    local row = { itemID = id, name = item.name, icon = item.icon, quality = item.quality, bindType = item.bindType,
+      want = App.Want(id, who), price = ns.Auction.Price(id) }
+    if who then
+      row.bags, row.bank = stock.bags[id] or 0, stock.away[id] or 0
+      row.spare = math.max(0, owned - (mine[id] and App.Want(id) or 0))
+    else
+      row.bags = Game.Count(id)
+      row.bank = math.max(0, owned - row.bags)
+    end
+    list[i] = ns.Shopping.Work(row)
+  end
+  return list, stock
+end
+
+-- How many of your own Snacks are to be bought (the Hub's status).
+function App.ShoppingCount() return ns.Shopping.Total(App.ShoppingRows()).buy end
+
+-- Puts what is missing on the Auctionator list, and says so in chat, with
+-- what to mail to another character.
+function App.WriteShoppingList(target)
+  target = target or OWN
+  if not ns.Auction.Available() then
+    App.Print("The shopping list needs the addon Auctionator.")
+    return
+  end
+  local rows, stock = App.ShoppingRows(target)
+  if target.who and not stock then
+    App.Print(App.StockMissing(target.who))
+    return
+  end
+  local plan = ns.Shopping.Plan(rows)
+  local list = ns.Shopping.LIST
+  if plan.wanted == 0 then
+    App.Print("First set how many you want of a Snack: the Want boxes on the Shopping page (/snack).")
+    return
+  end
+  if #plan.send > 0 then App.Print("Mail to " .. target.who .. ": " .. ns.Shopping.Text(plan.send) .. ".") end
+  if #plan.buy > 0 then
+    local ok, err = ns.Auction.Write(list, plan.buy)
+    if not ok then
+      App.Print("Auctionator did not take the shopping list: " .. err)
+      return
+    end
+    App.Print("On the Auctionator shopping list '" .. list .. "': " .. ns.Shopping.Text(plan.buy) .. ".")
+  elseif plan.unnamed == 0 then
+    ns.Auction.Clear(list) -- no old amounts left to buy by mistake
+    if #plan.notSold == 0 then App.Print("Nothing to buy: " .. (target.who and "nothing else is missing." or "you have all the Snacks you want.")) end
+  end
+  if #plan.notSold > 0 then
+    App.Print("Not sold at the auction house: " .. table.concat(plan.notSold, ", ") .. ".")
+  end
+  if plan.unnamed > 0 then
+    App.Print(plan.unnamed .. (plan.unnamed == 1 and " item is" or " items are")
+      .. " still loading and not on the list. Try again in a moment.")
+  end
+end
+
+-- Why nothing can be said about another character's items.
+function App.StockMissing(who)
+  if not ns.Stock.Available() then return "Shopping for another character needs the addon Syndicator, which records what it owns." end
+  return "Syndicator has not seen " .. who .. " yet: log in with that character once."
+end
+
+-- /snack shop [Setup or character]: your own Setup of that name, else a
+-- character of the account.
+function App.ShopCommand(text)
+  if text == "" then return App.WriteShoppingList() end
+  local targets = App.ShopTargets()
+  for _, name in ipairs(targets.setups) do
+    if name:lower() == text:lower() then return App.WriteShoppingList({ setup = name }) end
+  end
+  for _, other in ipairs(targets.others) do
+    if other.name:lower() == text:lower() then return App.WriteShoppingList({ who = other.name }) end
+  end
+  App.Print("No Setup or other character with Snacks named '" .. text .. "'.")
+end
+
 -- Events ------------------------------------------------------------------------------------
 
 -- Events after which another Setup may hold (Core/Conditions.lua).
@@ -620,6 +754,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Bar.Create()
     ns.Replace.Create()
+    ns.Stock.OnChange(function() ns.Tab.Refresh() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
@@ -742,7 +877,7 @@ local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBa
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup or character] - what is missing on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -758,6 +893,7 @@ SlashCmdList.SNACKBAR = function(msg)
     else App.Print("The Bar goes back to its place when combat ends.") end
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
+  elseif cmd == "shop" then App.ShopCommand(rest)
   elseif cmd == "use" then
     if rest == "" or rest:lower() == "auto" then
       App.Pin(nil)

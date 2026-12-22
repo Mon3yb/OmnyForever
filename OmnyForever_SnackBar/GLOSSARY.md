@@ -9,6 +9,18 @@ A consumable (potion, elixir, flask, food, scroll …) the player picked to be s
 A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
+**Want**:
+How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups.
+_Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
+
+**Shopping List**:
+What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one; it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, or for another character of the account.
+_Avoid_: Restock list, order
+
+**Send**:
+Shopping for another character: how many of a missing **Snack** the character you play can mail to it, that is what it owns (bags and bank) beyond its own **Want**. Only the rest is bought. What the other character owns (bags, bank, mail) is as Syndicator last recorded it; without Syndicator only your own Snacks can be shopped for.
+_Avoid_: Transfer, spare, here
+
 **Common Snacks**:
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 

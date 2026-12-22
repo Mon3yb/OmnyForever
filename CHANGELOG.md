@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.1.15** (fork): a shopping list for Auctionator, on the new sub-tab **Shopping**. It lists the Snacks of every Setup once, with how many are in your bags and in your bank. Type how many you want to carry (**Want**, per character): it shows what to buy and about what it costs, from Auctionator's last scan, with a total in the last row. The Hub header says how many Snacks are missing. **Only missing** hides the rest. **Send to Auctionator**, or `/snack shop`, puts what is missing on the Auctionator shopping list "SnackBar" with the amounts, replacing the last one. The menu next to it shows one Setup only, or another character of the account (needs Syndicator, which records what it owns): **Send** says how many you can mail from the character you play, beyond its own Want, and Buy the rest, so a bank character can shop for the others. `/snack shop <Setup or character>` does the same from chat. Soulbound items are left out. Without Auctionator everything else works as before.
+
 ## v0.9.0-beta15
 
 - **Hub header**: the context row shows each Module's state where it has one, and its main action as a button. Status: InstaYoink what it yoinks right now, SnackBar the Setup on the Bar, LockedOut the instance count and the next Free Slot, GoldDigger whether a Session runs, is paused or away (the other Modules keep their line). Buttons: Arcade **Practice vs Bot**, LockedOut **Add Entry**, NeedyGreedy **Preview** / **End preview**. What the header shows is no longer repeated on the page: InstaYoink's state line, SnackBar's "On the Bar" corner, LockedOut's count and Add Entry, NeedyGreedy's Preview next to Clear History (the Board look sub-tab keeps its own) and Arcade's Practice vs Bot. The pages move up; InstaYoink's item list and bag grid and Arcade's group list show a row more. Arcade 0.1.3, GoldDigger 0.15.1, LockedOut 0.4.1, NeedyGreedy 0.3.2.
