@@ -433,7 +433,7 @@ function Shop.Build(frame)
     ns.Tab.Refresh()
   end)
   fillMail:SetPoint("RIGHT", send, "LEFT", -6, 0)
-  tooltip(fillMail, "Fill mail", "Puts what is to send from your bags into the open mail, with the receiver. It does not send it:"
+  tooltip(fillMail, "Fill mail", "Puts what is to send from your bags into the open mail, with the receiver; with one Setup picked above, only its Snacks. It does not send it:"
     .. " check the mail, then click Send there. For more than one mail, fill the next one after sending.")
   tooltip(send, "Send to Auctionator", "Puts what is missing on the Auctionator shopping list '" .. Shopping.LIST
     .. "', in place of the last one. Needs Auctionator. Also: /snack shop.")

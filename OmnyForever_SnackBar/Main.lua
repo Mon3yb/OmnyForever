@@ -766,18 +766,25 @@ function App.WriteShoppingList(target)
 end
 
 -- Everyone something is to be sent to, for the tab at the mailbox (see
--- Mail.Cover for what each has).
+-- Mail.Cover for what each has). One with more than one Setup has setups too:
+-- the same for each of them (Mail.BySetup).
 function App.MailReceivers()
   local counts, attached, to = {}, nil, nil
   for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
   if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
-  return ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+  local list = ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+  for _, receiver in ipairs(list) do
+    local setups = App.store:Setups(receiver.name)
+    if #setups > 1 then receiver.setups = ns.Mail.BySetup(receiver, setups) end
+  end
+  return list
 end
 
 -- Fills the open mail with what is to send to the target, or for all
 -- characters to the first one something in the bags is for, or to `only` (a
--- name). Never sends it.
-function App.FillMail(target, only)
+-- name), of which `setup` (the name of one of its Setups) takes only the Snacks
+-- in that Setup. Never sends it.
+function App.FillMail(target, only, setup)
   local Mailbox = ns.Mailbox
   if Mailbox.IsBusy() then return end
   if not Mailbox.IsOpen() then return App.Print("Open a mailbox and its Send Mail page first.") end
@@ -787,7 +794,12 @@ function App.FillMail(target, only)
   local receivers = ns.Mail.Receivers((App.ShoppingRows(target)), target.who)
   if only then
     local one = {}
-    for _, to in ipairs(receivers) do if to.name == only then one[1] = to end end
+    for _, to in ipairs(receivers) do
+      if to.name == only then
+        if setup then to.needs = ns.Mail.Only(to.needs, shopSnacks({ who = only, setup = setup })) end
+        if #to.needs > 0 then one[1] = to end
+      end
+    end
     receivers = one
   end
   local attached, items, free = Mailbox.Attached()
@@ -804,7 +816,7 @@ function App.FillMail(target, only)
     if #plan.picks > 0 then
       Mailbox.Fill(to.name, plan.picks, function(put, problem)
         if problem == "closed" then return App.Print("The mail was closed or its receiver changed: check what is in it.") end
-        local line = "Mail to " .. to.name .. ": " .. put .. (put == 1 and " item" or " items") .. " put in."
+        local line = "Mail to " .. to.name .. (setup and " (" .. setup .. ")" or "") .. ": " .. put .. (put == 1 and " item" or " items") .. " put in."
         if put > 0 then line = line .. " Check it, then click Send." end
         if problem == "full" then line = line .. " Splitting a stack needs a free bag slot."
         elseif put < plan.items then line = line .. " " .. (plan.items - put) .. " could not be put in." end

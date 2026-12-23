@@ -29,7 +29,7 @@ end
 -- `attached` (item ID -> count) belongs to the mail being written `to` (a
 -- name), `counts` (the bags) is shared out in the order of the receivers.
 -- Returns for each { name, amount = how many items it needs, inBags = how many
--- of them are at hand, items = the same for each: { name, amount, inBags } }.
+-- of them are at hand, items = the same for each: { itemID, name, amount, inBags } }.
 function Mail.Cover(receivers, counts, attached, to)
   local left, list = {}, {}
   for id, n in pairs(counts) do left[id] = n end
@@ -41,10 +41,34 @@ function Mail.Cover(receivers, counts, attached, to)
       local more = math.min(need.amount - got, left[need.itemID] or 0)
       left[need.itemID] = (left[need.itemID] or 0) - more
       got = got + more
-      entry.items[j] = { name = need.name or ("item " .. need.itemID), amount = need.amount, inBags = got }
+      entry.items[j] = { itemID = need.itemID, name = need.name or ("item " .. need.itemID), amount = need.amount, inBags = got }
       entry.amount, entry.inBags = entry.amount + need.amount, entry.inBags + got
     end
     list[i] = entry
+  end
+  return list
+end
+
+-- Those of `items` (what a receiver needs, each with its itemID) that are among
+-- `snacks` (item IDs, of one Setup), in their order.
+function Mail.Only(items, snacks)
+  local wanted, list = {}, {}
+  for _, id in ipairs(snacks) do wanted[id] = true end
+  for _, item in ipairs(items) do if wanted[item.itemID] then list[#list + 1] = item end end
+  return list
+end
+
+-- What a covered receiver (Mail.Cover) needs for each of its Setups (list of
+-- { name, snacks }): a list of { name, amount, inBags, items }, as for the
+-- receiver itself. A Snack of two Setups counts in both.
+function Mail.BySetup(entry, setups)
+  local list = {}
+  for i, setup in ipairs(setups) do
+    local part = { name = setup.name, amount = 0, inBags = 0, items = Mail.Only(entry.items, setup.snacks) }
+    for _, item in ipairs(part.items) do
+      part.amount, part.inBags = part.amount + item.amount, part.inBags + item.inBags
+    end
+    list[i] = part
   end
   return list
 end

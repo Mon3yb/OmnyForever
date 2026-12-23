@@ -22,7 +22,7 @@ Shopping for another character: how many of a missing **Snack** the character yo
 _Avoid_: Transfer, spare, here
 
 **Fill mail**:
-Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character.
+Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character; there, and on the Shopping page, it can be only for one **Setup** of the receiver: what it misses of the **Snacks** in that Setup.
 _Avoid_: Auto mail, send mail
 
 **Common Snacks**:

@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.3.1** (fork): choose which Setup to mail. On the **SnackBar** tab at the mailbox, a character with more than one Setup has a **Setup** button: pick one of its Setups and the mail is filled only with what the character misses of the Snacks in it. The menu says for each Setup how many are in your bags and to send. A click on the name still takes all Setups. You can fill in a second Setup before you click Send, as long as there is room. On the Shopping page, Fill mail goes by the Setup picked there, as before.
+
 ## v0.9.0-beta20
 
 - **Arcade 0.6.0** (experimental): **game nights**, a new card game and scores for every game. Needs a full client restart once (new files), and version 0.6.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.

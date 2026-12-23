@@ -2031,6 +2031,55 @@ do
     MailFrameTab_OnClick(nil, 1)
     wait(0.1)
     check(not mailRow() and lit() == "Inbox ", "so does one on the Inbox")
+
+    -- One Setup of the receiver: MATE misses 3 potions (Default) and 5 food (Raid).
+    check(#buttons("Setup") == 0, "no choice of a Setup for a character with one")
+    do
+      local function run() for _ = 1, 12 do wait(0.1) end end
+      local raid = store:NewSetupWith(MATE, "Raid", { FOOD })
+      local foodBefore, wantBefore, bankBefore = bags[FOOD], App.Want(FOOD), mate.bankTabs
+      mate.bankTabs = nil
+      bags[FOOD] = 60
+      App.SetWant(FOOD, 6)
+      store:Remove(MATE, FOOD, store:DefaultIndex(MATE))
+      bag, mail = { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }, {}
+      SendMailNameEditBox:SetText("")
+      fireEvent("BAG_UPDATE_DELAYED")
+      click(tab)
+      local function mateRow() for _, w in ipairs(widgets) do if w.mailRow and w:IsVisible() and w.name.text == MATE then return w end end end
+      local all = mateRow().amount.text
+      check(all == "8 / 8" and mateRow().setup:IsVisible(), "a character with two Setups has a Setup button, its line counts both")
+      click(mateRow().setup)
+      check(root.items[2].text == "Raid (5 / 5)" and root.items[3].text == "Default (3 / 3)" and #root.items == 3, "its menu says how many for each Setup")
+      chat = {}
+      pick("Raid (5 / 5)")
+      run()
+      check(SendMailNameEditBox:GetText() == MATE and inMail(FOOD) == 5 and inMail(POTION) == 0 and sent == 0 and not mateRow()
+        and chatHas("Mail to " .. MATE .. " (Raid): 5 items put in."), "one Setup fills in only its Snacks")
+      click(tab)
+      click(mateRow().setup)
+      pick("Default (3 / 3)")
+      run()
+      check(inMail(FOOD) == 5 and inMail(POTION) == 3 and sent == 0, "a second Setup joins the first in the same mail")
+      click(tab)
+      click(mateRow().setup)
+      chat = {}
+      pick("Raid (5 / 5)")
+      run()
+      check(inMail(FOOD) == 5 and chatHas("in the mail already"), "the same Setup again adds nothing")
+      -- The Shopping page's menu: Fill mail goes by its Setup too.
+      mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
+      SendMailNameEditBox:SetText("")
+      snackNs.Shop.Choose(MATE, "Raid")
+      fill()
+      check(inMail(FOOD) == 5 and inMail(POTION) == 0, "Fill mail on the Shopping page takes the Setup picked there")
+      snackNs.Shop.Choose(nil, nil, true)
+      store:Add(MATE, FOOD, store:DefaultIndex(MATE))
+      store:DeleteSetup(MATE, raid)
+      bags[FOOD], mate.bankTabs = foodBefore, bankBefore
+      App.SetWant(FOOD, wantBefore)
+      SendMailNameEditBox:SetText("")
+    end
     click(tab)
     bag, mail = {}, {}
     fireEvent("BAG_UPDATE_DELAYED")
