@@ -63,3 +63,7 @@ _Avoid_: Auto session, auto-track
 **Source**:
 What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, an item won by a roll in a group (rolled on, then received without a loot window of the player's own), or other. Kept per **Place**, solo or in a group, with how many were looted. The tab calls it "Loot from" ("source" there already means the price source, AH or Vendor).
 _Avoid_: Mob, node, origin
+
+**Dungeon Reset**:
+Resetting the dungeon the character just left, so that the next visit is a new one: after a countdown in the Session window, or on a click. It happens only while a **Session** runs, for a living character that is alone or leads its group, and with the switch "Auto reset instance" on. The switch has one choice for playing alone, which stays, and one for the current group, off at first and forgotten when the group is left. After a death the player is asked instead. The game resets all of the player's instances at once.
+_Avoid_: Auto reset (could mean the Session's numbers), lockout reset

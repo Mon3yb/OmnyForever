@@ -13,6 +13,7 @@ local Style = OmnyForever.NewStyle({
   disenchanted = { 0.769, 0.588, 0.957 }, -- an item disenchanted (Used up), in Enchanting's purple (#C496F4)
   onAccent = { 0.067, 0.086, 0.039 }, -- dark text on an accent-filled button (#11160A)
   away = { 1, 0.596, 0.2 }, -- a Session whose character is flagged Away (#FF9833)
+  full = { 0.949, 0.373, 0.361 }, -- no Free Slot left, in LockedOut's red (#F25F5C)
   evenRow = { 0.078, 0.094, 0.125, 0.97 }, -- a list's even rows, a little lighter than bg (#141820)
   openRow = { 0.110, 0.137, 0.086, 0.97 }, -- the opened row, the chosen cell, tinted to the accent (#1C2316)
 })
