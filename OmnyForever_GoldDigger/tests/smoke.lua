@@ -1692,7 +1692,7 @@ do
     end
     return false
   end
-  local LABEL, COUNT = "Auto reset instance", "Reset in 8 s: Zul'Farrak"
+  local LABEL, COUNT = "Auto reset instance", "Reset in 8 s"
 
   gd("start")
   local win = GoldDiggerSessionWindow
@@ -1707,18 +1707,18 @@ do
   sw:Click()
   check(sw.on == true and GoldDiggerDB.autoReset == true, "switched on, kept for the next Session")
   go(OUTSIDE)
-  check(has(windowTexts(), COUNT) and win.sizeH == plain + 44 and not has(windowTexts(), LABEL) and not has(windowTexts(), "free"),
+  check(has(windowTexts(), COUNT) and win.sizeH == plain + 52 and not has(windowTexts(), LABEL) and not has(windowTexts(), "free"),
     "leaving counts down below the title bar; no Free Slots without LockedOut")
   _G.OmnyForever_LockedOut = { FreeSlots = function() return 3, 5 end }
   pass(5)
-  check(has(windowTexts(), "Reset in 3 s: Zul'Farrak") and win.resetStrip.right.text == "3/5 free" and resets == 0, "with LockedOut its Free Slots stand beside it")
+  check(has(windowTexts(), "Reset in 3 s") and win.resetStrip.right.text == "3/5 free" and resets == 0, "with LockedOut its Free Slots stand beside it")
   go(ZF)
   pass(10)
   check(resets == 0, "walking back in stops it")
   go(OUTSIDE)
   check(click("Keep") and resets == 0 and win.sizeH == plain, "Keep resets nothing")
   go(ZF); go(OUTSIDE)
-  check(click("Reset now") and resets == 1 and has(windowTexts(), "Resetting...") and win.sizeH == plain + 16, "Reset now resets, once; the strip is one line")
+  check(click("Reset now") and resets == 1 and has(windowTexts(), "Resetting...") and win.sizeH == plain + 20, "Reset now resets, once; the strip is one line")
   fireEvent("CHAT_MSG_SYSTEM", SECRET)
   fireEvent("CHAT_MSG_SYSTEM", "Zul'Farrak wurde zurückgesetzt.")
   check(has(windowTexts(), "Zul'Farrak has been reset"), "the game's yes, in the client's language")
@@ -1777,12 +1777,24 @@ do
   here = OUTSIDE
   fireEvent("ZONE_CHANGED_NEW_AREA")
   local strip = win.resetStrip
-  check(strip.text.text == "Reset in 8 s: Ragefire" and strip.right.text == "0/5 free" and strip.right.textColor[1] > 0.9,
+  check(strip.text.text == "Reset in 8 s" and strip.right.text == "0/5 free" and strip.right.textColor[1] > 0.9,
     "the new zone says the dungeon was left too; no Free Slot is red")
+  local length = strip.left.sizeW
+  check(strip.track:IsShown() and length == 188, "the countdown's line starts full, inside the border")
+  strip.scripts.OnUpdate(strip, 0.5)
+  local half = strip.left.sizeW
+  strip.scripts.OnUpdate(strip, 5)
+  check(half == 188 - 188 / 16 and strip.left.sizeW == 188 - 188 / 8, "it glides through a second, no further than the next one")
+  click("Keep")
+  go({ "Ragefire", "party" }); go(OUTSIDE)
+  check(strip.left.sizeW == 188, "the next countdown starts full again")
   click("Keep")
   go({ "The Temple of Atal'Hakkar", "party" }); go(OUTSIDE)
-  check(strip.right.text == "0/5", "beside a long name the Free Slots are short")
+  gd("pause"); pass(1)
+  check(strip.text.text == "Reset The Temple of Atal'Hakkar?" and strip.right.text == "0/5" and not strip.track:IsShown(),
+    "beside a long name the Free Slots are short; a question has no line")
   click("Keep")
+  gd("resume")
 
   -- The compact bar.
   gd("compact")
@@ -1794,7 +1806,7 @@ do
   check(not r.paint:IsShown() and GoldDiggerDB.autoReset == false, "a click on it switches off")
   r:Click()
   go(OUTSIDE)
-  check(win.sizeH == 26 + 22 and not r:IsVisible() and has(windowTexts(), COUNT), "outside it carries the strip below it")
+  check(win.sizeH == 26 + 24 and not r:IsVisible() and has(windowTexts(), COUNT), "outside it carries the strip below it")
   pass(8)
   check(resets == 4, "and resets")
   _G.ResetInstances = function() error("blocked") end
