@@ -27,6 +27,14 @@ function Style.Font(preferred, fallback)
   return _G[preferred] and preferred or fallback
 end
 
+-- Colours a button's label: dark on an accent (or Away) fill, else `color`
+-- (nil: the text colour). The font's black shadow would smear dark text.
+function Style.LabelOn(label, filled, color)
+  local c = filled and C.onAccent or color or C.text
+  label:SetTextColor(c[1], c[2], c[3])
+  label:SetShadowOffset(filled and 0 or 1, filled and 0 or -1)
+end
+
 -- A button filled with the accent, its label dark: the one thing to click
 -- (the tab's Start Session). Otherwise as Style.Button.
 function Style.PrimaryButton(parent, label, width, height, onClick)
@@ -34,7 +42,7 @@ function Style.PrimaryButton(parent, label, width, height, onClick)
   Style.Fill(b, C.accent, "ARTWORK") -- over the button's own fill and border
   local wash = Style.Rect(b, { 1, 1, 1, 0.18 }, "HIGHLIGHT") -- the accent wash would not show on accent
   wash:SetAllPoints()
-  b.label:SetTextColor(C.onAccent[1], C.onAccent[2], C.onAccent[3])
+  Style.LabelOn(b.label, true)
   return b
 end
 
