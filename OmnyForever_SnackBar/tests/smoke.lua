@@ -1735,6 +1735,44 @@ do
   check(wantBox(FOOD).parent.send.text == "0" and wantBox(FOOD).parent.buy.text == "20" and wantBox(FLASK).parent.buy.text == "0",
     "what I want myself is not to mail")
   check(totalRow().send.text == "8" and totalRow().buy.text == "32", "the Total row adds up Send")
+
+  -- With Everything in my bags on, Shopping still goes by the Setups alone.
+  do
+    local JUJU, slotsBefore = 12451, slots
+    local function rows(target)
+      local parts = {}
+      for i, s in ipairs((App.ShoppingRows(target))) do
+        parts[i] = s.itemID .. ":" .. s.want .. ":" .. s.missing .. ":" .. s.send .. ":" .. s.buy
+      end
+      return table.concat(parts, " ")
+    end
+    slots = { FLASK, FOOD, POTION, JUJU }
+    bags[JUJU] = 20
+    App.SetWant(JUJU, 18) -- kept from the time it was in a Setup: it is in none now
+    store:Add(BANKER, JUJU)
+    store:SetWant(BANKER, JUJU, 5)
+    local mine, theirs, everyone = rows(), rows({ who = BANKER }), rows({ all = true })
+    App.SetSetting("bags", true)
+    App.ToggleCrossedOut(POTION)
+    fireEvent("BAG_UPDATE_DELAYED")
+    check(rows() == mine and rows({ who = BANKER }) == theirs and rows({ all = true }) == everyone and theirs:find(JUJU .. ":5:5:5:0", 1, true),
+      "neither Everything in my bags nor a crossed out item changes what is to buy and to send")
+    subTab("Shopping")
+    snackNs.Shop.Choose()
+    check(visibleText("What you want to carry. Goes by your Setups, also while they rest."), "my own page says that it goes by the Setups")
+    App.SetWant(POTION, 50)
+    check(Tab.BarState():find("everything in my bags", 1, true) and Tab.BarState():find("(1 crossed out)   Shopping: |cffff9d38" .. "1|r to buy", 1, true),
+      "the header says both what is on the Bar and what is to buy")
+    App.SetWant(POTION, 4)
+    App.ToggleCrossedOut(POTION)
+    App.SetSetting("bags", false)
+    App.SetWant(JUJU, 0)
+    store:SetWant(BANKER, JUJU, 0)
+    store:Remove(BANKER, JUJU)
+    slots, bags[JUJU] = slotsBefore, 0
+    fireEvent("BAG_UPDATE_DELAYED")
+    snackNs.Shop.Choose(BANKER)
+  end
   check(not Tab.BarState():find("Shopping"), "the header stays about my own Snacks")
   type_(POTION, "25")
   chat = {}

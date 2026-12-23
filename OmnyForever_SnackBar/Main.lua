@@ -630,7 +630,8 @@ function App.ShopTargets()
   return targets
 end
 
--- The Snacks of the target, each once.
+-- The Snacks of the target, each once: those of the Setups. Bag Mode and what
+-- is Crossed out are about the Bar only (so not App.AllSnacks here).
 local function shopSnacks(target)
   if not App.store then return {} end
   local list, seen = {}, {}
@@ -695,7 +696,7 @@ function App.ShoppingRows(target)
   if who then
     stock = ns.Stock.Of(who)
     if not stock then return list, nil end
-    for _, id in ipairs(App.AllSnacks()) do mine[id] = true end
+    for _, id in ipairs(shopSnacks(OWN)) do mine[id] = true end
   end
   for i, id in ipairs(shopSnacks(target)) do
     local row, owned = shopRow(id), Game.Owned(id)

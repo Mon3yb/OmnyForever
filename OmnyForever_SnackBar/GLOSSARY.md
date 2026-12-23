@@ -10,7 +10,7 @@ A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
 **Want**:
-How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups.
+How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
 
 **Shopping List**:

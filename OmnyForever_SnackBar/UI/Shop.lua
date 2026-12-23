@@ -1,7 +1,7 @@
 -- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). A table of the Snacks
 -- of every Setup, or of the one picked, yours, another character's or everyone's,
--- each once: how many are in the bags and the bank, the Want (typed here), what is missing and about what it costs (Auctionator's last
--- scan), closed by a Total row. Below, the button that writes the Shopping List.
+-- each once: how many are in the bags and the bank, the Want (typed here), what is missing and
+-- about what it costs (Auctionator's last scan), closed by a Total row. Below, the button that writes the Shopping List.
 local _, ns = ...
 
 local Style = ns.Style
@@ -265,7 +265,8 @@ local function checkTarget()
   picker:SetShown(#targets.setups > 1 or #targets.others > 0)
   picker.label:SetText(target.all and "All characters" or (target.who and (target.who .. ": ") or "") .. (target.setup or "All Setups"))
   setColor(picker.label, (target.all or target.who or target.setup) and C.accent or C.text)
-  intro:SetText(target.all and "Hover a row to see who needs what." or target.who and "Send: mail it from here. Buy: the rest." or "What you want to carry.")
+  intro:SetText(target.all and "Hover a row to see who needs what." or target.who and "Send: mail it from here. Buy: the rest."
+    or ns.App.BagMode() and "What you want to carry. Goes by your Setups, also while they rest." or "What you want to carry.")
   return true
 end
 
