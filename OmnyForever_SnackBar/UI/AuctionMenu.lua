@@ -22,13 +22,22 @@ local function create()
   local holder = CreateFrame("Frame", nil, AuctionHouseFrame)
   holder:SetAllPoints(AuctionHouseFrame)
   holder:SetFrameStrata("HIGH")
-  button = Style.Button(holder, "SnackBar", 74, 18, function(self)
+  button = Style.Button(holder, "SnackBar", 92, 20, function(self)
     ns.Shop.Commit() -- a number still being typed on the Shopping page counts
     ns.Shop.OpenMenu(self, function(who, setup, all) ns.App.WriteShoppingList({ who = who, setup = setup, all = all }) end, toBuy)
   end)
   button.auctionButton = true
-  button:SetPoint("TOPRIGHT", -30, -3) -- in the title bar, left of the close button
-  button.label:SetTextColor(Style.COLOR.accent[1], Style.COLOR.accent[2], Style.COLOR.accent[3])
+  button:SetPoint("TOPRIGHT", -44, -2) -- in the title bar, left of the close button
+  -- The logo and a coloured border, or it is lost in the game's dark title bar.
+  local accent = Style.COLOR.accent
+  Style.Border(button, accent, "ARTWORK")
+  local icon = button:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(OmnyForever.ICON)
+  icon:SetSize(16, 16)
+  icon:SetPoint("LEFT", 4, 0)
+  button.label:SetTextColor(accent[1], accent[2], accent[3])
+  button.label:ClearAllPoints()
+  button.label:SetPoint("LEFT", icon, "RIGHT", 5, 0)
   button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("Shop for Snacks", 1, 1, 1)
