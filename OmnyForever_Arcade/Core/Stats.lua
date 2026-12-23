@@ -2,7 +2,7 @@
 -- OmnyArcadeDB.stats). Practice and called-off Duels are not recorded. Pure.
 local _, ns = ...
 
-local Rules = ns.Rules
+local Rules, Games = ns.Rules, ns.Games
 
 local Stats = {}
 Stats.__index = Stats
@@ -18,6 +18,8 @@ function Stats.Open(db)
   s.w, s.l, s.d = tonumber(s.w) or 0, tonumber(s.l) or 0, tonumber(s.d) or 0
   if type(s.byClass) ~= "table" then s.byClass = {} end
   if type(s.byOpponent) ~= "table" then s.byOpponent = {} end
+  -- Before 0.2.0 every Duel was a Class Duel.
+  if type(s.byGame) ~= "table" then s.byGame = { [Games.DEFAULT] = { w = s.w, l = s.l, d = s.d } } end
   if type(s.recent) ~= "table" then s.recent = {} end
   db.stats = s
   return setmetatable({ data = s }, Stats)
@@ -25,13 +27,16 @@ end
 
 local KEY = { win = "w", loss = "l", draw = "d" }
 
--- Adds a finished Duel: { result = "win"/"loss"/"draw", opponent, myClass,
+-- Adds a finished Duel: { result = "win"/"loss"/"draw", game, opponent, myClass,
 -- theirClass, rounds, time }. Any other result is ignored.
 function Stats:Record(duel)
   local key = KEY[duel.result]
   if not key then return false end
   local s = self.data
+  local game = duel.game or Games.DEFAULT
   s[key] = s[key] + 1
+  s.byGame[game] = s.byGame[game] or record()
+  s.byGame[game][key] = s.byGame[game][key] + 1
   if duel.myClass then
     s.byClass[duel.myClass] = s.byClass[duel.myClass] or record()
     s.byClass[duel.myClass][key] = s.byClass[duel.myClass][key] + 1
@@ -41,7 +46,7 @@ function Stats:Record(duel)
     o[key], o.last = o[key] + 1, duel.time
     s.byOpponent[duel.opponent] = o
   end
-  table.insert(s.recent, 1, { result = duel.result, opponent = duel.opponent, myClass = duel.myClass,
+  table.insert(s.recent, 1, { result = duel.result, game = game, opponent = duel.opponent, myClass = duel.myClass,
     theirClass = duel.theirClass, rounds = duel.rounds, time = duel.time })
   while #s.recent > Stats.RECENT do table.remove(s.recent) end
   return true
@@ -63,6 +68,16 @@ function Stats:Streak()
     n = n + 1
   end
   return (KEY[first] or "?"):upper() .. n
+end
+
+-- Every game in the order of the tab: { game, w, l, d, games }.
+function Stats:Games()
+  local list = {}
+  for _, game in ipairs(Games.ORDER) do
+    local r = self.data.byGame[game] or record()
+    list[#list + 1] = { game = game, w = r.w, l = r.l, d = r.d, games = r.w + r.l + r.d }
+  end
+  return list
 end
 
 -- Every class of the rules in their order: { class, w, l, d, games }.

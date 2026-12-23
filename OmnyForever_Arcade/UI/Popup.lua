@@ -1,4 +1,4 @@
--- Arcade: the Challenge popup (260x96): "Bob challenges you to a Class Duel",
+-- Arcade: the Challenge popup (260x96): "Bob challenges you to Shove Off",
 -- Accept / Decline and the time left to answer. Movable, position per
 -- account in OmnyArcadeDB.popup; top centre by default. Only one at a time.
 local _, ns = ...
@@ -69,7 +69,7 @@ end
 -- Duel window instead while it is open.
 function Popup.Refresh()
   local inv = S().incoming
-  local inWindow = inv and inv.rematch and ns.Duel.IsShown()
+  local inWindow = inv and inv.rematch and ns.App.WindowShown()
   if not inv or inWindow then
     if frame then frame:Hide() end
     return
@@ -83,7 +83,7 @@ function Popup.Refresh()
   Style.SetClassIcon(icon, nil)
   icon:SetTexture("Interface\\Icons\\Ability_DualWield")
   icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  text:SetText(Style.Colored(name, C.accent) .. (inv.rematch and " wants a rematch." or " challenges you to a Class Duel."))
+  text:SetText(Style.Colored(name, C.accent) .. (inv.rematch and " wants a rematch." or " challenges you to " .. (inv.game == "cards" and "a " or "") .. ns.Games.Get(inv.game).name .. "."))
   local left = math.max(0, inv.deadline - ns.Game.Now())
   seconds:SetText(tostring(math.ceil(left)))
   timer:SetValue(left, ns.Session.REPLY_TIME)

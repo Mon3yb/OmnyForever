@@ -1,12 +1,14 @@
--- Arcade: its Module Tab in the Omny Forever Hub, filling the page in two
--- columns of equal width (Practice vs Bot is the Hub's header button). Left: a Challenge by name, the group members with Omny Arcade (asked when
--- the tab shows) and the Challenge waiting for an answer. Right: the Stats
--- (totals and Classes | Opponents | Recent) and the settings.
+-- Arcade: its Module Tab in the Omny Forever Hub. On top a tile per game: the
+-- chosen one is what Challenge and the Hub's header button (Practice vs Bot)
+-- start. Below two columns of equal width. Left: a Challenge by name, the
+-- group members with Omny Arcade (asked when the tab shows) and the Challenge
+-- waiting for an answer; for Solitaire its own panel. Right: the Stats
+-- (totals and Games | Classes | Opponents | Recent) and the settings.
 local _, ns = ...
 
 local Style = ns.Style
 local C = Style.COLOR
-local Rules = ns.Rules
+local Rules, Games, Solitaire = ns.Rules, ns.Games, ns.Solitaire
 
 local Tab = {}
 ns.Tab = Tab
@@ -15,21 +17,28 @@ local PAGE_W, PAGE_H = OmnyForever.PAGE_W, OmnyForever.PAGE_H -- the Hub's page 
 local PAD, GAP = 16, 32 -- the page's edges, between the columns
 local LEFT_W = math.floor((PAGE_W - 2 * PAD - GAP) / 2) -- 387
 local RIGHT_X, RIGHT_W = PAD + LEFT_W + GAP, LEFT_W
-local GROUP_TOP = 92 -- the first Group row
+local TILE_H, TILE_GAP = 46, 8 -- the games on top
+local TOP = 72 -- the columns
+local GROUP_TOP = TOP + 92 -- the first Group row
 local ROW_H = 22
-local ROWS = math.floor((PAGE_H - GROUP_TOP - 36) / ROW_H) -- 16, room for the Challenge waiting below
+local ROWS = math.floor((PAGE_H - GROUP_TOP - 36) / ROW_H) -- 13, room for the Challenge waiting below
 local STATUS_X = math.floor(LEFT_W * 0.4) -- a Group row's status
-local LIST_TOP, LIST_ROW_H = 94, 18 -- the Stats list
+local LIST_TOP, LIST_ROW_H = TOP + 94, 18 -- the Stats list
 local SETTINGS_H = 108 -- below the Stats list: a gap, the header, three switches, the bottom margin
-local LIST_ROWS = math.floor((PAGE_H - LIST_TOP - SETTINGS_H) / LIST_ROW_H) -- 15
+local LIST_ROWS = math.floor((PAGE_H - LIST_TOP - SETTINGS_H) / LIST_ROW_H) -- 11
 local SETTINGS_TOP = LIST_TOP + LIST_ROWS * LIST_ROW_H + 12
-local VIEW_W = math.floor((RIGHT_W - 4) / 3) -- a Classes | Opponents | Recent button
+local VIEWS = { "Games", "Classes", "Opponents", "Recent" }
+local VIEW_W = math.floor((RIGHT_W - 2 * (#VIEWS - 1)) / #VIEWS)
+local TILES = { { "shove", "INV_Misc_Head_Dwarf_01" }, { "boom", "INV_Misc_Bomb_08" }, { "hockey", "Spell_Magic_PolymorphChicken" },
+  { "solitaire", "INV_MISC_TICKET_TAROT_STACK_01" }, { "cards", "Ability_DualWield" } }
 
-local page, nameBox, groupRows, groupEmpty, pendingText, cancelBtn
+local page, duelPanel, soloPanel, gameHeader, gameBlurb
+local tiles, solo = {}, {}
+local nameBox, groupRows, groupEmpty, pendingText, cancelBtn
 local totalsText, rateText, viewButtons, listRows, listEmpty
 local switches, settingsOrder = {}, {}
 local refreshButton, wheel, statsHeader, list, settingsHeader
-local view, listOffset, groupOffset = "Classes", 0, 0
+local view, listOffset, groupOffset = "Games", 0, 0
 
 local function S() return ns.App.session end
 
@@ -38,11 +47,48 @@ local STATUS = {
   version = { "Other Omny Arcade version", "low" }, asking = { "Asking...", "dim" }, none = { "No Omny Arcade", "faint" },
 }
 
-local function header(text, x, y)
-  local fs = Style.Text(page, "GameFontHighlightSmall", C.dim)
+local function tileWidth(pageWidth) return math.floor((pageWidth - 2 * PAD - (#TILES - 1) * TILE_GAP) / #TILES) end
+
+local function header(text, x, y, parent)
+  local fs = Style.Text(parent or page, "GameFontHighlightSmall", C.dim)
   fs:SetPoint("TOPLEFT", x, y)
   fs:SetText(text)
   return fs
+end
+
+-- Top: the games ------------------------------------------------------------------------
+
+local function buildTiles()
+  local width = tileWidth(PAGE_W)
+  for i, def in ipairs(TILES) do
+    local key = def[1]
+    local game = Games.Get(key)
+    local b = CreateFrame("Button", nil, page)
+    b:SetSize(width, TILE_H)
+    b:SetPoint("TOPLEFT", PAD + (i - 1) * (width + TILE_GAP), -12)
+    Style.Fill(b, C.panel)
+    b.border = Style.Border(b, C.line)
+    b.wash = Style.Rect(b, { C.accent[1], C.accent[2], C.accent[3], 0.12 }, "BORDER")
+    b.wash:SetAllPoints()
+    Style.Highlight(b)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(30, 30)
+    icon:SetPoint("LEFT", 8, 0)
+    icon:SetTexture("Interface\\Icons\\" .. def[2])
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.label = Style.Text(b, "GameFontHighlightSmall", C.text)
+    b.label:SetPoint("TOPLEFT", 44, -10)
+    b.label:SetPoint("RIGHT", -2, 0)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(false)
+    b.label:SetText(game and game.name or "Darkmoon Solitaire")
+    b.sub = Style.Text(b, "GameFontHighlightSmall", (not game or game.experimental) and C.amber or C.dim)
+    b.sub:SetPoint("BOTTOMLEFT", 44, 9)
+    b.sub:SetText((not game or game.experimental) and "Experimental" or "Card duel")
+    b:SetScript("OnClick", function() ns.App.ChooseGame(key) end)
+    b.key = key
+    tiles[i] = b
+  end
 end
 
 -- Left: play ---------------------------------------------------------------------------
@@ -55,7 +101,7 @@ local function challengeTyped()
 end
 
 local function addGroupRow(i)
-  local row = CreateFrame("Frame", nil, page)
+  local row = CreateFrame("Frame", nil, duelPanel)
   row:SetSize(LEFT_W, ROW_H)
   row:SetPoint("TOPLEFT", PAD, -GROUP_TOP - (i - 1) * ROW_H)
   if i % 2 == 0 then Style.Fill(row, C.panel) end
@@ -72,11 +118,13 @@ local function addGroupRow(i)
 end
 
 local function buildLeft()
-  header("CLASS DUEL", PAD, -12) -- Practice vs Bot is the Hub's header button (Main.lua)
+  duelPanel = CreateFrame("Frame", nil, page)
+  duelPanel:SetAllPoints()
+  gameHeader = header("", PAD, -TOP) -- Practice vs Bot is the Hub's header button (Main.lua)
 
-  local box = CreateFrame("EditBox", nil, page)
+  local box = CreateFrame("EditBox", nil, duelPanel)
   box:SetSize(200, 22)
-  box:SetPoint("TOPLEFT", PAD, -30)
+  box:SetPoint("TOPLEFT", PAD, -TOP - 18)
   box:SetAutoFocus(false)
   box:SetFontObject(GameFontHighlightSmall)
   box:SetTextInsets(6, 6, 0, 0)
@@ -90,21 +138,23 @@ local function buildLeft()
   placeholder:SetPoint("LEFT", 6, 0)
   placeholder:SetText("Player name")
   box:SetScript("OnTextChanged", function(self) placeholder:SetShown((self:GetText() or "") == "") end)
-  local challenge = Style.Button(page, "Challenge", 76, 22, challengeTyped)
+  local challenge = Style.Button(duelPanel, "Challenge", 76, 22, challengeTyped)
   challenge:SetPoint("LEFT", box, "RIGHT", 6, 0)
-  local hint = Style.Text(page, "GameFontDisableSmall", C.faint)
-  hint:SetPoint("TOPLEFT", PAD, -56)
-  hint:SetText("or /oa duel <name>, or /oa duel with a player targeted")
+  gameBlurb = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  gameBlurb:SetPoint("TOPLEFT", PAD, -TOP - 47)
+  gameBlurb:SetWidth(LEFT_W)
+  gameBlurb:SetJustifyH("LEFT")
+  gameBlurb:SetWordWrap(false)
 
-  header("GROUP", PAD, -GROUP_TOP + 16)
-  refreshButton = Style.Button(page, "Refresh", 60, 16, function() ns.App.AskGroup() end)
+  header("GROUP", PAD, -GROUP_TOP + 16, duelPanel)
+  refreshButton = Style.Button(duelPanel, "Refresh", 60, 16, function() ns.App.AskGroup() end)
   refreshButton:SetPoint("TOPLEFT", PAD + LEFT_W - 60, -GROUP_TOP + 18)
   groupRows = {}
   for i = 1, ROWS do
     addGroupRow(i)
   end
   -- A raid has more members than rows: the mouse wheel scrolls them.
-  wheel = CreateFrame("Frame", nil, page)
+  wheel = CreateFrame("Frame", nil, duelPanel)
   wheel:SetSize(LEFT_W, ROWS * ROW_H)
   wheel:SetPoint("TOPLEFT", PAD, -GROUP_TOP)
   wheel:EnableMouseWheel(true)
@@ -112,7 +162,7 @@ local function buildLeft()
     groupOffset = math.max(0, groupOffset - delta)
     Tab.Refresh()
   end)
-  groupEmpty = Style.Text(page, "GameFontDisableSmall", C.faint)
+  groupEmpty = Style.Text(duelPanel, "GameFontDisableSmall", C.faint)
   groupEmpty:SetPoint("TOPLEFT", PAD + 6, -GROUP_TOP - 6)
   groupEmpty:SetText("Join a party or raid to see players here.")
 
@@ -120,6 +170,37 @@ local function buildLeft()
   pendingText:SetPoint("BOTTOMLEFT", PAD, 14)
   cancelBtn = Style.Button(page, "Cancel", 60, 18, function() S():CancelChallenge() end)
   cancelBtn:SetPoint("BOTTOMLEFT", PAD + LEFT_W - 60, 11)
+end
+
+-- Left, for Solitaire: go on or deal, the results and the rules.
+local function buildSolo()
+  soloPanel = CreateFrame("Frame", nil, page)
+  soloPanel:SetAllPoints()
+  solo.play = Style.PrimaryButton(soloPanel, "Play", 130, 24, function() ns.SolitaireWindow.Show() end)
+  solo.play:SetPoint("TOPLEFT", PAD, -TOP - 18)
+  solo.day = Style.Button(soloPanel, "Deal of the day", 130, 24, function() ns.SolitaireWindow.Show("day") end)
+  solo.day:SetPoint("LEFT", solo.play, "RIGHT", 6, 0)
+  header("RESULTS", PAD, -GROUP_TOP + 16, soloPanel)
+  solo.rows = {}
+  for i, label in ipairs({ "Solved", "Fewest moves", "Best time", "Deal of the day" }) do
+    local row = CreateFrame("Frame", nil, soloPanel)
+    row:SetSize(LEFT_W, ROW_H)
+    row:SetPoint("TOPLEFT", PAD, -GROUP_TOP - (i - 1) * ROW_H)
+    if i % 2 == 0 then Style.Fill(row, C.panel) end
+    local left = Style.Text(row, "GameFontHighlightSmall", C.dim)
+    left:SetPoint("LEFT", 6, 0)
+    left:SetText(label)
+    row.right = Style.Text(row, "GameFontHighlightSmall", C.text)
+    row.right:SetPoint("RIGHT", -6, 0)
+    solo.rows[i] = row
+  end
+  header("RULES", PAD, -GROUP_TOP - 4 * ROW_H - 14, soloPanel)
+  solo.rules = Style.Text(soloPanel, "GameFontHighlightSmall", C.dim)
+  solo.rules:SetPoint("TOPLEFT", PAD, -GROUP_TOP - 4 * ROW_H - 32)
+  solo.rules:SetWidth(LEFT_W)
+  solo.rules:SetJustifyH("LEFT")
+  solo.rules:SetSpacing(3)
+  solo.rules:SetText(table.concat(Solitaire.RULES, "\n"))
 end
 
 -- Right: Stats and settings ------------------------------------------------------------------
@@ -130,20 +211,26 @@ local function listItems()
   local stats = ns.App.stats
   if not stats then return {} end
   local items = {}
-  if view == "Classes" then
+  local function record(r) return r.w .. "-" .. r.l .. (r.d > 0 and ("-" .. r.d) or "") end
+  if view == "Games" then
+    for _, r in ipairs(stats:Games()) do
+      items[#items + 1] = { left = Games.Get(r.game).name, right = record(r), share = r.games > 0 and r.w / r.games or nil }
+    end
+  elseif view == "Classes" then
     for _, r in ipairs(stats:Classes()) do
       items[#items + 1] = { left = Style.PlayerName(Rules.Class(r.class).name, r.class),
-        right = r.w .. "-" .. r.l .. (r.d > 0 and ("-" .. r.d) or ""), share = r.games > 0 and r.w / r.games or nil }
+        right = record(r), share = r.games > 0 and r.w / r.games or nil }
     end
   elseif view == "Opponents" then
     for _, r in ipairs(stats:Opponents()) do
-      items[#items + 1] = { left = r.name, right = r.w .. "-" .. r.l .. (r.d > 0 and ("-" .. r.d) or "") }
+      items[#items + 1] = { left = r.name, right = record(r) }
     end
   else
     for _, r in ipairs(stats:Recent()) do
       local mark = r.result == "win" and Style.Colored("W", C.hp) or r.result == "loss" and Style.Colored("L", C.low) or "D"
+      local game = Games.Get(r.game or Games.DEFAULT)
       items[#items + 1] = { left = mark .. "  " .. tostring(r.opponent),
-        right = (r.myClass and Rules.Class(r.myClass) and Rules.Class(r.myClass).name or "?") .. " vs "
+        right = game and game.physics and game.name .. ", " .. tostring(r.rounds) .. " turns" or (r.myClass and Rules.Class(r.myClass) and Rules.Class(r.myClass).name or "?") .. " vs "
           .. (r.theirClass and Rules.Class(r.theirClass) and Rules.Class(r.theirClass).name or "?") .. ", R" .. tostring(r.rounds) }
     end
   end
@@ -165,19 +252,19 @@ local function addStatRow(i)
 end
 
 local function buildRight()
-  statsHeader = header("STATS", RIGHT_X, -12)
+  statsHeader = header("STATS", RIGHT_X, -TOP)
   totalsText = Style.Text(page, "GameFontNormalLarge", C.text)
-  totalsText:SetPoint("TOPLEFT", RIGHT_X, -28)
+  totalsText:SetPoint("TOPLEFT", RIGHT_X, -TOP - 16)
   rateText = Style.Text(page, "GameFontHighlightSmall", C.dim)
-  rateText:SetPoint("TOPLEFT", RIGHT_X, -50)
+  rateText:SetPoint("TOPLEFT", RIGHT_X, -TOP - 38)
   viewButtons = {}
-  for i, name in ipairs({ "Classes", "Opponents", "Recent" }) do
+  for i, name in ipairs(VIEWS) do
     local b = Style.ViewButton(page, name, VIEW_W, 18)
     b:SetScript("OnClick", function()
       view, listOffset = name, 0
       Tab.Refresh()
     end)
-    b:SetPoint("TOPLEFT", RIGHT_X + (i - 1) * (VIEW_W + 2), -70)
+    b:SetPoint("TOPLEFT", RIGHT_X + (i - 1) * (VIEW_W + 2), -TOP - 58)
     viewButtons[name] = b
   end
   list = CreateFrame("Frame", nil, page)
@@ -236,14 +323,38 @@ local function refreshGroup()
   groupEmpty:SetShown(#members == 0)
 end
 
+local function refreshGame()
+  local chosen = ns.App.GameChosen()
+  for _, b in ipairs(tiles) do
+    local on = b.key == chosen
+    local edge = on and C.accent or C.line
+    b.border(edge[1], edge[2], edge[3], 1)
+    b.wash:SetShown(on)
+  end
+  local game = Games.Get(chosen)
+  gameHeader:SetText((game and game.name or "Darkmoon Solitaire"):upper())
+  gameBlurb:SetText(game and game.blurb or "The classic with the Darkmoon suits, and one Hearthstone per game.")
+  duelPanel:SetShown(game ~= nil)
+  soloPanel:SetShown(game == nil)
+  if game then return end
+  local r = ns.SolitaireWindow.Record()
+  local today = type(r.days) == "table" and r.days[ns.Game.Day()]
+  local clock = ns.SolitaireWindow.Clock
+  solo.play.label:SetText(r.game and r.counted and "Continue" or "Play")
+  solo.rows[1].right:SetText((r.won or 0) .. " of " .. (r.played or 0))
+  solo.rows[2].right:SetText(r.bestMoves and tostring(r.bestMoves) or "-")
+  solo.rows[3].right:SetText(r.bestTime and clock(r.bestTime) or "-")
+  solo.rows[4].right:SetText(today and "solved in " .. today.moves .. " moves, " .. clock(today.secs) or "not solved yet")
+end
+
 local function refreshPending()
   local s = S()
   if s.phase == "challenging" then
     local left = math.max(0, math.ceil(s.deadline - ns.Game.Now()))
-    pendingText:SetText("Challenge sent to " .. Style.Short(s.opponent) .. "... " .. left .. "s")
+    pendingText:SetText(s:Game().name .. ": Challenge sent to " .. Style.Short(s.opponent) .. "... " .. left .. "s")
     cancelBtn:Show()
   else
-    pendingText:SetText(s:InDuel() and ("In a Duel with " .. Style.Short(s.opponent)) or "")
+    pendingText:SetText(s:InDuel() and (s:Game().name .. " with " .. Style.Short(s.opponent)) or "")
     cancelBtn:Hide()
   end
 end
@@ -278,6 +389,7 @@ end
 
 function Tab.Refresh()
   if not page or not page:IsVisible() then return end
+  refreshGame()
   refreshGroup()
   refreshPending()
   refreshStats()
@@ -295,7 +407,15 @@ local function resize(w, h)
   ROWS = math.floor((h - GROUP_TOP - 36) / ROW_H)
   LIST_ROWS = math.floor((h - LIST_TOP - SETTINGS_H) / LIST_ROW_H)
   SETTINGS_TOP = LIST_TOP + LIST_ROWS * LIST_ROW_H + 12
-  VIEW_W = math.floor((RIGHT_W - 4) / 3)
+  VIEW_W = math.floor((RIGHT_W - 2 * (#VIEWS - 1)) / #VIEWS)
+  local tile = tileWidth(w)
+  for i, b in ipairs(tiles) do
+    b:SetSize(tile, TILE_H)
+    at(b, "TOPLEFT", PAD + (i - 1) * (tile + TILE_GAP), -12)
+  end
+  gameBlurb:SetWidth(LEFT_W)
+  solo.rules:SetWidth(LEFT_W)
+  for _, row in ipairs(solo.rows) do row:SetSize(LEFT_W, ROW_H) end
   at(refreshButton, "TOPLEFT", PAD + LEFT_W - 60, -GROUP_TOP + 18)
   at(cancelBtn, "BOTTOMLEFT", PAD + LEFT_W - 60, 11)
   wheel:SetSize(LEFT_W, ROWS * ROW_H)
@@ -305,12 +425,12 @@ local function resize(w, h)
     row.name:SetPoint("RIGHT", row, "LEFT", STATUS_X - 6, 0)
     at(row.status, "LEFT", STATUS_X, 0)
   end
-  at(statsHeader, "TOPLEFT", RIGHT_X, -12)
-  at(totalsText, "TOPLEFT", RIGHT_X, -28)
-  at(rateText, "TOPLEFT", RIGHT_X, -50)
-  for i, key in ipairs({ "Classes", "Opponents", "Recent" }) do
+  at(statsHeader, "TOPLEFT", RIGHT_X, -TOP)
+  at(totalsText, "TOPLEFT", RIGHT_X, -TOP - 16)
+  at(rateText, "TOPLEFT", RIGHT_X, -TOP - 38)
+  for i, key in ipairs(VIEWS) do
     viewButtons[key]:SetSize(VIEW_W, 18)
-    at(viewButtons[key], "TOPLEFT", RIGHT_X + (i - 1) * (VIEW_W + 2), -70)
+    at(viewButtons[key], "TOPLEFT", RIGHT_X + (i - 1) * (VIEW_W + 2), -TOP - 58)
   end
   list:SetSize(RIGHT_W, LIST_ROWS * LIST_ROW_H)
   at(list, "TOPLEFT", RIGHT_X, -LIST_TOP)
@@ -327,7 +447,9 @@ end
 function Tab.Build(p)
   p.OmnyResize = resize
   page = p
+  buildTiles()
   buildLeft()
+  buildSolo()
   buildRight()
   local elapsed = 0
   p:SetScript("OnUpdate", function(_, dt)

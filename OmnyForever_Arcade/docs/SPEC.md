@@ -6,6 +6,8 @@ Grilled with the user 2026-12-06 (Q1–Q21); look and feel designed with Fable t
 
 Play something **against another player who has Omny Forever**: v1 has one game, the **Class Duel**, a 1v1 card duel with simultaneous hidden **Picks** and mind games ("he knows that I block …"). Practice against a bot when nobody is around.
 
+0.2.0 (2026-12-23) makes Arcade a play area with several games: three **Physics Games** and Solitaire, all experimental (see "Physics games" and "Darkmoon Solitaire"). They were tried as HTML prototypes first; the user picked these four.
+
 ## Hard constraints (user)
 
 - Every game works with **2 players**.
@@ -32,9 +34,25 @@ The numbers live in `Core/Rules.lua` (`Rules.CLASSES`, constants) and are the so
 - **Enrage** from Round 13: every hit deals 1 more. After **Round 15** more health wins; equal health is a Draw. Both falling in the same Round: the one less deep in the negative wins (equal: Draw).
 - Target length 8–12 Rounds: Bot against Bot (2026-12-06, with Guard Break) averages 9.5 Rounds, every class wins 45–54 %, 2.5 % draws.
 
+## Physics games (0.2.0, `Core/Shove.lua`, `Boom.lua`, `Hockey.lua`, `Sim.lua`)
+
+Turn-based with hidden, simultaneous Picks like the Class Duel. Only the Picks go over the wire (at most about 100 bytes); both clients compute the turn from them, 60 steps a second, and show the same frames.
+
+- **Same result on both clients**: only `+ - * /` and `sqrt`, no trigonometry, an own random sequence (seed = the two random numbers of Round 0, so neither player chooses it), positions rounded to 1/1024 between turns. The checksum in every Lock would notice a difference (desync).
+- **One interface** (`Core/Games.lua`): Start, CanPlay, Resolve, RevealTime, Serialize, Auto, Open, Concede, NewBot. The Session knows nothing else about a game; Class Duel sits behind the same functions.
+- **Pick time** 60 s (hockey 45 s). When it runs out, the plan as drawn so far is the Pick; without one nobody moves (Boomtown: the last aim with a cannonball) and it counts as missed.
+- **Shove Off**: Tauren, two Dwarfs, Gnome a side; radius 200, from turn 2 on x0.88 after every turn; a kodo every third turn, announced a turn ahead. Last team standing wins the Arena, two Arenas the Duel; nobody left: the Arena does not count unless one team fell later. Tools: one per turn, both start with the same two, open hands, a new one for each lost piece (at most 4). Rule from the user's feedback on the first prototype: **a tool never takes a piece's move away and never rolls dice**.
+- **Boomtown Brawl**: a mirrored island of 160 columns, 100 health, wind -5..5 anew each turn, three kinds of ammo (four when behind). Shots can meet in the air. After 12 turns more health wins.
+- **Tauren Air Hockey**: one flick each; afterwards Tauren leave the creases and the chicken runs from the nearest one. Three goals win; after 16 turns the lead, else the next goal.
+- **Bots** try 40 to 75 random plans in the real simulation against guesses of the other side (never the real Pick), one plan per step, at most 3 ms a frame. Bot against bot (120 matches each): Shove Off 12 turns, Boomtown 6, hockey 16; seats even (62:58, 58:62, 60:60).
+
+## Darkmoon Solitaire (0.2.0, `Core/Solitaire.lua`, `UI/Solitaire.lua`)
+
+Klondike, one card at a time, suits Elements and Warlords (warm), Beasts and Portals (cold). One **Hearthstone** per game shuffles the face-down cards and the stock (no Undo past it). Deal of the day: the seed is the local date. The running game, the time and the results are in `OmnyArcadeDB.solitaire`; nothing is sent.
+
 ## Flow (protocol, `Core/Session.lua`, `Core/Protocol.lua`)
 
-- AddOn messages with prefix `OmnyArcade`, format `<version>|<TYPE>|<fields>` (version 1). The version and type come first in every version, so another version is answered with `DEC …|version`; the lobby shows "Other Omny Arcade version".
+- AddOn messages with prefix `OmnyArcade`, format `<version>|<TYPE>|<fields>` (version 2 since 0.2.0: `CHAL` names the game; a game the client does not know is declined with "version"). Sends go out strictly in order, a throttled one holds back the next. The version and type come first in every version, so another version is answered with `DEC …|version`; the lobby shows "Other Omny Arcade version".
 - **Challenge** (`CHAL`, whisper): the challenger takes seat 1. The challenged gets a popup (Accept / Decline, 30 s, then declined as timeout). Declined at once: already in a Duel or asked by someone else (busy), Do not disturb (dnd), in combat, in an instance; a second Challenge from the same player within 60 s of one that was declined, withdrawn or unanswered ("wait", rematches too). The challenger stops waiting after 35 s (no answer). Withdraw: `CAN`. Both challenging each other at once: the smaller id wins on both sides, one Duel.
 - **Commit-reveal** for every hidden Pick (class = Round 0, then each Round): `LOCK` carries a hash of choice + secret salt and a checksum of the Duel so far; once both Locks are in, both `SHOW` choice + salt; each client checks the hash (mismatch or unplayable card: called off as **cheat**) and the checksum (mismatch: called off as **desync**). An open Pick is shown at once; the other side answers after seeing it.
 - Both clients resolve the same Picks with the same Rules (lockstep, no host). The reveal stays **5 s**; a Lock of the next Round arriving during it is kept.
@@ -57,13 +75,15 @@ Original design:
 
 - **Duel window** 640×438, movable (position per account), title bar "Class Duel", Round, Surrender, X. Top to bottom: opponent panel (class icon, name, health and resource bars, combo pips, up to 3 chips: STUNNED - OPEN PICK, STUN-IMMUNE, NEXT ATTACK x2, AFK n/3, … USED; their six cards as small chips for reference, dimmed when unaffordable), **stage** (my and their slot: "?", LOCKED, OPEN, the revealed cards; the keyword TRADE / BLOCKED / INTERRUPTED / EXPOSED / GUARD BROKEN / FIZZLED / CLASH / STANDOFF and the health changes) beside the **log** (every Round, mouse wheel), my panel (bars, chips, what to do now, seconds and timer bar), my **hand** (six cards 100×116: type stripe and label, icon, cost, name, text, the reason when unplayable; tooltip with the full card). Before Round 1 four class tiles replace stage and log (Ready button). After the Duel: VICTORY / DEFEAT / DRAW / CALLED OFF, Rounds, health left, the reason, Rematch (Accept rematch, Play again in Practice) and Close.
 - Card type colours: Attack red `#E5645A`, Control amber `#E8B64C`, Block steel `#9FB4C8`, Focus blue `#5AA9E6`; the type is always written too.
-- **Challenge popup** 260×96, top centre (movable): "Bob challenges you to a Class Duel." / "wants a rematch.", Accept / Decline, countdown; a sound.
-- **Module Tab** (fills the Core's page, `OmnyForever.PAGE_W`/`PAGE_H`, 838×489 in the 840×560 Hub; since v0.1.2, before centred at 598×333; two columns of 387 px, 16 px from the edges and 32 px between them; the Group list shows 16 rows, the mouse wheel over them scrolls a bigger raid; the Stats list 15 rows, the settings below it): Practice vs Bot is the Hub's header button (0.1.3); left a name box + Challenge, the group members with their status (Ready + Challenge button, In a Duel, Do not disturb, Other Omny Arcade version, No Omny Arcade; asked by PARTY/RAID PING when the tab shows, Refresh), the Challenge waiting for an answer (Cancel). Right: Stats (W/L/D, % won, streak; Classes | Opponents | Recent), settings: Do not disturb, Sounds (on), Auto-emotes (off: /cheer on a win, /bow on a loss, plain emotes at the current target, real Duels only). Sounds: a Challenge, a Pick made, the reveal, a stun, win, loss.
-- Violet accent `#B98CF5`. Slash: **`/oa`** (and `/omnyarcade`) because Polestar Arcade (installed) owns `/arcade`: `/oa`, `/oa duel [name]` (or the target), `/oa practice`, `/oa show`, `/oa ping [name]` (yourself by default: tests the line), `/oa debug`.
+- **Challenge popup** 260×96, top centre (movable): "Bob challenges you to Shove Off." (the game's name) / "wants a rematch.", Accept / Decline, countdown; a sound.
+- **Module Tab** (fills the Core's page, `OmnyForever.PAGE_W`/`PAGE_H`, 838×489 in the 840×560 Hub; since v0.1.2, before centred at 598×333; two columns of 387 px, 16 px from the edges and 32 px between them; since 0.2.0 a tile per game on top; the chosen one, kept in `OmnyArcadeDB.game`, is what Challenge and Practice start, and Solitaire has its own left column; the Group list shows 13 rows, the mouse wheel over them scrolls a bigger raid; the Stats list 11 rows, the settings below it): Practice vs Bot is the Hub's header button (0.1.3); left a name box + Challenge, the group members with their status (Ready + Challenge button, In a Duel, Do not disturb, Other Omny Arcade version, No Omny Arcade; asked by PARTY/RAID PING when the tab shows, Refresh), the Challenge waiting for an answer (Cancel). Right: Stats (W/L/D, % won, streak; Games | Classes | Opponents | Recent), settings: Do not disturb, Sounds (on), Auto-emotes (off: /cheer on a win, /bow on a loss, plain emotes at the current target, real Duels only). Sounds: a Challenge, a Pick made, the reveal, a stun, win, loss.
+- **Game window** (0.2.0, `UI/GameWindow.lua`, 660×596, movable) for all three Physics Games: title bar (turn and seconds, Rules, Surrender, X), the score, the board 640×470 (`UI/Canvas.lua`: pooled textures, drawn anew every frame), the tools with Replay and Lock in, two lines of text and the timer bar. The rules open by themselves the first time a game is played. Me green, the opponent red, seat 1 always left. A slow motion when a piece teeters on the edge.
+- **Sounds** of the Physics Games are sound kits of the client's own Cooldown Manager list (cow, chicken, thud, air horn; `Game.KITS`).
+- Violet accent `#B98CF5`. Slash: **`/oa`** (and `/omnyarcade`) because Polestar Arcade (installed) owns `/arcade`: `/oa`, `/oa duel [game] [name]` (or the target; games: shove, boom, hockey, cards), `/oa practice [game]`, `/oa solitaire`, `/oa show`, `/oa ping [name]` (yourself by default: tests the line), `/oa debug`.
 
 ## Data
 
-`OmnyArcadeDB` (per account): `settings = { dnd, sounds, emotes }`, `stats = { w, l, d, byClass, byOpponent, recent (20) }`, `duelWindow`, `popup` positions.
+`OmnyArcadeDB` (per account): `settings = { dnd, sounds, emotes }`, `stats = { w, l, d, byGame, byClass, byOpponent, recent (20) }` (results from before 0.2.0 count as Class Duels), `game`, `duelGame` (the chosen tile), `knows` (games whose rules were shown), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `popup`.
 
 ## Platform facts (seen in game 2026-12-06)
 
@@ -78,3 +98,4 @@ Original design:
 - `/oa debug`: prefix registered, which SOUNDKIT keys exist, `DoEmote`.
 - Spell icon paths of the cards and the class icon atlas (`CLASS_ICON_TCOORDS`).
 - Card texts fit on 100×116 at the client's font size.
+- 0.2.0: round icons (masks) and lines on the board, the frame rate while a turn plays, the sound kits, dragging outside the board, a whole match between two clients (no desync).
