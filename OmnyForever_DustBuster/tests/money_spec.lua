@@ -13,3 +13,8 @@ end)
 H.test("signed for a Gain or a difference", function()
   H.eq({ M.Signed(1060), M.Signed(-250), M.Signed(0) }, { "+10s 60c", "-2s 50c", "0c" })
 end)
+
+H.test("short money: whole silver from one gold on", function()
+  H.eq({ M.Short(71685), M.Short(13387), M.Short(9950), M.Short(70000), M.Short(9999), M.Short(0) },
+    { "7g 17s", "1g 34s", "99s 50c", "7g", "99s 99c", "0c" })
+end)

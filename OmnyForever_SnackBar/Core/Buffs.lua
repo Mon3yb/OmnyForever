@@ -189,7 +189,11 @@ end
 function Tracker:Read(snacks, auras, now, learnedOf, partial)
   local timers, matched, seen, eating, eatingSince, spellOf, nameOf, longNames = {}, {}, {}, {}, {}, {}, {}, {}
   local eatingEnds, knownBy = {}, {}
-  for _, snack in ipairs(snacks) do spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name end
+  local learnedBy = {} -- asked once per Snack, not once per Snack and Aura
+  for _, snack in ipairs(snacks) do
+    spellOf[snack.itemID], nameOf[snack.itemID] = snack.spellID, snack.name
+    learnedBy[snack.itemID] = learnedOf(snack.itemID)
+  end
   for _, aura in ipairs(auras) do
     if aura.name and long(aura) then longNames[aura.name] = true end
   end
@@ -197,7 +201,7 @@ function Tracker:Read(snacks, auras, now, learnedOf, partial)
     -- by instance, with when it began: a refreshed Buff keeps its instance
     if aura.id ~= nil then seen[aura.id] = (tonumber(aura.expires) or 0) - (tonumber(aura.duration) or 0) end
     for _, snack in ipairs(snacks) do
-      local learned = learnedOf(snack.itemID)
+      local learned = learnedBy[snack.itemID]
       local kind = Buffs.MatchKind(snack, aura, learned)
       if not kind and self:eatingAura(snack, aura) then kind = "own" end
       if kind then

@@ -546,4 +546,18 @@ fireEvent("UPDATE_MOUSEOVER_UNIT")
 check(#entries() == 5 and saidTimes("Instances 5/5: the Limit is reached. Next Free Slot in 53:00.") == 1,
   "an Entry counted from another instance ID is warned of too")
 
+-- The public face for other Modules (GoldDigger's Dungeon Reset).
+do
+  local free, limit = OmnyForever_LockedOut.FreeSlots()
+  check(free == 0 and limit == 5, "OmnyForever_LockedOut.FreeSlots: no Free Slot of 5 at the Limit")
+  clock = clock + 7200
+  zone(WORLD, 0)
+  clock = clock + 3601
+  check(OmnyForever_LockedOut.FreeSlots() == 5, "... all 5 once the hour is over")
+  local name = UnitName
+  _G.UnitName = function() return SECRET end
+  check(OmnyForever_LockedOut.FreeSlots() == nil, "... nil while the character cannot be read")
+  _G.UnitName = name
+end
+
 io.write("\nsmoke passed\n")

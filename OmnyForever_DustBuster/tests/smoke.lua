@@ -84,14 +84,32 @@ end
 _G.Enum = { TooltipDataType = { Item = 0 } }
 local postCalls = {}
 _G.TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[#postCalls + 1] = fn end }
+local shift = false
+_G.IsShiftKeyDown = function() return shift end
+-- A tooltip text as read: coin icons as letters, bars and marks left out.
+local function plain(text)
+  local letters = { Gold = "g", Silver = "s", Copper = "c" }
+  text = text:gsub("|TInterface\\MoneyFrame\\UI%-(%a-)Icon:[%d:]+|t", letters)
+  return (text:gsub("|TInterface\\Buttons\\WHITE8X8:[%d:]+|t", ""):gsub("^%s+", ""))
+end
+local raw -- the last tooltip's lines as given to the client
 local function hover(data, owner)
   local lines = {}
+  raw = {}
+  local function add(text) raw[#raw + 1] = text; lines[#lines + 1] = plain(text) end
   local tip = {
     GetOwner = function() return owner end,
-    AddLine = function(_, text) lines[#lines + 1] = text end,
-    AddDoubleLine = function(_, l, r) lines[#lines + 1] = l .. " | " .. r end,
+    AddLine = function(_, text) add(text) end,
+    AddDoubleLine = function(_, l, r) add(l .. " | " .. r) end,
   }
   for _, fn in ipairs(postCalls) do fn(tip, data) end
+  return lines
+end
+-- The same with Shift held: with what the values are based on.
+local function hoverDetails(data)
+  shift = true
+  local lines = hover(data)
+  shift = false
   return lines
 end
 
@@ -185,7 +203,12 @@ local mantle = hover({ id = 9881, guid = nil, lines = { { leftText = "Sorcerer M
 check(mantle[1] == "DustBuster: Disenchant | +10s 60c", "Sorcerer Mantle: Disenchant by 10s 60c (" .. tostring(mantle[1]) .. ")")
 check(has(mantle, "Disenchant | 45s 24c") and has(mantle, "Vendor | 34s 64c"), "its Disenchant Value and vendor price")
 check(not has(mantle, "Auction |"), "soulbound: no Auction Value")
-check(has(mantle, "default table, verified · prices up to 3 days old"), "basis and price age")
+check(not has(mantle, "default table") and has(hoverDetails({ id = 9881, lines = { { leftText = "Soulbound" } } }),
+  "default table, verified · prices up to 3 days old"), "basis and price age only with Shift held")
+-- The bars: the winner's full, the other's share of it (34s 64c of 45s 24c: 46 of 60 px) and the empty rest.
+hover({ id = 9881, lines = { { leftText = "Soulbound" } } })
+check(raw[2]:match("WHITE8X8:8:(%d+)") == "60" and raw[3]:match("WHITE8X8:8:(%d+).-WHITE8X8:8:(%d+)") == "46"
+  and select(2, raw[3]:match("WHITE8X8:8:(%d+).-WHITE8X8:8:(%d+)")) == "14", "the values' bars, 60 px each")
 check(callers.DustBuster, "Auctionator is asked as DustBuster")
 
 local blue = hover({ id = 12927, lines = {} })
@@ -563,17 +586,17 @@ end
 check(DustBusterDB.settings.useOwn == true and DustBusterDB.settings.sampleSize == 30, "Own Rates: on, Sample Size 30 by default")
 for _ = 1, 8 do button("-").scripts.OnClick(button("-")) end
 check(DustBusterDB.settings.sampleSize == 5, "the Sample Size goes down in steps of 5, not below 5")
-local mantleTip = hover({ id = 9881, lines = {} })
+local mantleTip = hoverDetails({ id = 9881, lines = {} })
 check(has(mantleTip, "default table, verified"), "2 Disenchants of the Bucket: still the Default Table")
 for _ = 1, 3 do disenchant({ loot = { { id = 11137, count = 4 } } }) end
-mantleTip = hover({ id = 9881, lines = {} })
+mantleTip = hoverDetails({ id = 9881, lines = {} })
 check(has(mantleTip, "own rates, n=5"), "5 Disenchants of the Bucket: its Own Rates, n=5 (" .. tostring(mantleTip[5]) .. ")")
 -- Vision Dust in all 5 (3, 1, 4, 4, 4: avg 3.2), Lesser Nether Essence in 1 of 5.
 check(mantleTip[1] == "DustBuster: Disenchant | +15s 71c",
   "valued by them: 0.95 × (1 × 3.2 × 15s + 0.2 × 25s) - 34s 64c (" .. tostring(mantleTip[1]) .. ")")
 local switch = button("Use own rates")
 switch.scripts.OnClick(switch)
-check(DustBusterDB.settings.useOwn == false and has(hover({ id = 9881, lines = {} }), "default table, verified"),
+check(DustBusterDB.settings.useOwn == false and has(hoverDetails({ id = 9881, lines = {} }), "default table, verified"),
   "Use own rates off: back to the Default Table")
 switch.scripts.OnClick(switch)
 chat = {}
@@ -586,5 +609,43 @@ check(has(rateTexts, "table may be wrong (Dream Dust)"), "Dream Dust from green 
 chat = {}
 SlashCmdList.DUSTBUSTER("debug")
 check(chatHas("Own Rates: on, Sample Size 5, 1 Buckets with Disenchants"), "/dust debug: the Own Rates settings")
+
+-- The Verdict's and the tooltip's settings (0.8.0), through the tab's own controls. The Mantle: vendor 34s 64c,
+-- disenchanting 45s 24c, 60s at the auction house → 57s, 11s 76c more. Deposit: 8 h 6s 92c, 24 h 20s 78c.
+switch.scripts.OnClick(switch) -- Own Rates off
+PRICES[9881] = 6000
+local settings = function() return DustBusterDB.settings end
+local function click(label) button(label).scripts.OnClick(button(label)) end
+local public = OmnyForever_DustBuster.VerdictFor
+check(settings().hours == 8 and settings().caution == "normal" and settings().showDisenchant == "possible" and settings().bars,
+  "auctions for 8 h, caution Normal, Disenchant when possible, bars on by default")
+local tip = hover({ id = 9881, lines = {} })
+check(tip[1] == "DustBuster: Auction | +11s 76c" and has(tip, "if unsold | -6s 92c") and public(9881) == "AH",
+  "8 h: the Mantle goes to the auction house, 6s 92c at stake")
+click("24 h")
+tip = hover({ id = 9881, lines = {} })
+check(tip[1] == "DustBuster: Disenchant | AH too risky" and has(tip, "if unsold | -20s 78c") and public(9881) == "DE",
+  "24 h: too risky, the tooltip and VerdictFor say Disenchant")
+click("Off")
+check(hover({ id = 9881, lines = {} })[1] == "DustBuster: Auction | +11s 76c" and public(9881) == "AH", "caution Off: Auction again")
+click("Normal"); click("8 h")
+local bars = button("Bars in the tooltip")
+bars.scripts.OnClick(bars)
+tip = hover({ id = 9881, lines = {} })
+check(settings().bars == false and tip[1] == "DustBuster: Auction | +11s 76c" and not raw[2]:find("WHITE8X8:8:", 1, true)
+  and raw[4]:find("WHITE8X8:11:3:", 1, true), "bars off: the same lines, a mark on the Verdict's own")
+bars.scripts.OnClick(bars)
+PRICES[9881] = nil
+skill = nil
+DustBusterDB.enchanters["Ench Smith"] = nil
+fireEvent("SKILL_LINES_CHANGED")
+local BOUND = { id = 9881, lines = { { leftText = "Soulbound" } } }
+check(not has(hover(BOUND), "Disenchant |"), "a soulbound Mantle without enchanting: no Disenchant Value")
+click("Always")
+tip = hover(BOUND)
+check(tip[1] == "DustBuster: Vendor" and has(tip, "Disenchant | 45s 24c"), "Disenchant Always: its value shows, the Verdict stays Vendor")
+chat = {}
+SlashCmdList.DUSTBUSTER("debug")
+check(chatHas("Verdict: auctions for 8 h, caution normal; tooltip: Disenchant always, bars on"), "/dust debug: the settings")
 
 io.write("\nsmoke passed\n")

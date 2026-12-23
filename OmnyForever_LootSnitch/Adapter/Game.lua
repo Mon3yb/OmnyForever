@@ -58,11 +58,22 @@ local function inRaid()
   return ok and plain(raid, "boolean") == true
 end
 
--- nil too while the client has not loaded the name yet (it says "Unknown" then).
+-- Between a first name and its surname, as the game writes both together.
+local function separator()
+  local c = type(_G.Constants) == "table" and _G.Constants.CharacterNameSeparatorConsts
+  return type(c) == "table" and plain(c.CHARACTERNAME_SURNAME_SEPARATOR, "string") or " "
+end
+
+-- A unit's full name: first name and surname (WoW Forever has no realms and
+-- gives the surname as UnitName's second result). nil when the client hides
+-- one of them (half a name would be someone else) and while it has not loaded
+-- the name yet (it says "Unknown" then).
 local function unitName(unit)
-  local ok, name = call("UnitName", unit)
-  name = ok and plain(name, "string") or nil
-  if name == "" or name == _G.UNKNOWNOBJECT then return nil end
+  local ok, name, surname = call("UnitName", unit)
+  if not ok or Game.IsSecret(surname) then return nil end
+  name, surname = plain(name, "string"), plain(surname, "string")
+  if name == nil or name == "" or name == _G.UNKNOWNOBJECT then return nil end
+  if surname and surname ~= "" then return name .. separator() .. surname end
   return name
 end
 
@@ -114,7 +125,7 @@ function Game.Quality(t)
   return name, hex
 end
 
--- The player's name (for the warning preview).
+-- The player's full name (for the warning preview).
 function Game.PlayerName()
   return unitName("player")
 end

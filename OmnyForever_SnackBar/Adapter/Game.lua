@@ -177,12 +177,6 @@ function Game.ItemByName(name)
   return link and tonumber(link:match("item:(%d+)"))
 end
 
--- Whether the item is a consumable (potion, elixir, flask, food, scroll …).
-function Game.IsConsumable(itemID)
-  local ok, _, _, _, _, _, classID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)
-  return ok and plain(classID, "number") == CONSUMABLE
-end
-
 -- Whether the item is Food & Drink (the only consumables that are eaten for
 -- their Buff): true, false, or nil when the client can't say.
 function Game.IsFood(itemID)
@@ -192,10 +186,9 @@ function Game.IsFood(itemID)
   return classID == CONSUMABLE and subclassID == FOOD_AND_DRINK
 end
 
--- The consumables in the bags: their item IDs, each once, in bag order.
--- also(itemID) truthy takes an item of another class too (a weapon Snack:
--- the client may file oils and stones as Item Enhancement or Trade Goods).
-function Game.BagConsumables(also)
+-- What is in the bags, each item once, in bag order: { { itemID, classID,
+-- subclassID, consumable = whether its class is Consumable (potion, food, scroll …) } }.
+function Game.BagItems()
   local found, seen = {}, {}
   for _, bag in ipairs(BAGS) do
     local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
@@ -205,7 +198,9 @@ function Game.BagConsumables(also)
       id = okID and plain(id, "number")
       if id and not seen[id] then
         seen[id] = true
-        if Game.IsConsumable(id) or (also and also(id)) then found[#found + 1] = id end
+        local okInfo, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, id)
+        classID, subclassID = okInfo and plain(classID, "number") or nil, okInfo and plain(subclassID, "number") or nil
+        found[#found + 1] = { itemID = id, classID = classID, subclassID = subclassID, consumable = classID == CONSUMABLE }
       end
     end
   end
