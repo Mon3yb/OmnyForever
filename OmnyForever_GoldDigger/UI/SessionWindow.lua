@@ -20,8 +20,12 @@
 -- ticker without their coin and quality colours (dim, the bar in greys).
 -- Paused, Resume is the filled accent button. The compact bar is tinted,
 -- its stripe in the colour, "AWAY 0:30" in place of the square, its values dim.
+-- In a dungeon the window has the switch "Auto reset instance" (App.AutoReset:
+-- what it is as the character plays now, alone or in a group; none for a
+-- member of someone else's group): a row above the buttons, in the compact
+-- bar a button "R", filled while it is on.
 -- After a dungeon was left (Dungeon Reset, App.ResetView) a second strip
--- asks whether to reset it, counts down or says what the game answered: in
+-- counts down, asks or says what the game answered: in
 -- the normal window below the title bar (and the state strip), 44 px with its
 -- two buttons, 16 px without; in the compact one a 22 px line below the bar.
 -- At its right LockedOut's Free Slots ("3/5 free", red at 0), when it runs.
@@ -57,12 +61,13 @@ local EDGE = (COMPACT_H - ICON_BUTTON) / 2 -- px right of the stop button (as ab
 local DOT_X = 1 + STRIPE_W + 6 -- the square's left (the border is 1 px)
 local RENDER_EVERY = 1 -- seconds between renders of the running time
 local STRIP_H = 16 -- the state strip below the title bar while the clock stands
+local SWITCH_H, SWITCH_ROW_H = 16, 22 -- the switch Auto reset instance; its row above the buttons with the gap below
 local RESET_H, RESET_LINE_H, RESET_BUTTON_H = 44, 16, 18 -- the reset strip with buttons, without, its buttons
 local RESET_BAR_H, RESET_BAR_BUTTON_H = 22, 16 -- the same below the compact bar
 local ZONE_W = WIDTH - PAD - DOT - 6 - 8 - 46 - PAD -- the zone left of the time ("1:00:00" is about 40 px)
 
 local frame, normal, bar
-local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, body
+local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, autoReset, body
 local lines = {}
 
 -- Position ----------------------------------------------------------------------------
@@ -255,9 +260,12 @@ local function renderNormal(s, now, color)
   local moreLine = lines[#lines]
   if more then fillMore(moreLine, more) end
   moreLine:SetShown(more ~= nil)
+  local auto = ns.App.AutoReset()
+  autoReset:SetShown(auto ~= nil)
+  if auto ~= nil then autoReset:Set(auto) end
   local n = #shown + (more and 1 or 0)
   rule:SetShown(n > 0)
-  frame:SetSize(WIDTH, HEIGHT + top + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
+  frame:SetSize(WIDTH, HEIGHT + top + (auto ~= nil and SWITCH_ROW_H or 0) + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
 end
 
 -- The strip below the compact bar; returns its width and height (0, 0 when
@@ -319,8 +327,12 @@ local function renderCompact(s, now, color)
   bar.pause.label:SetText(running and "II" or ">")
   local texts = 0
   for _, text in ipairs({ bar.time, bar.haul, bar.rate }) do texts = texts + math.ceil(text:GetStringWidth() or 0) end
+  local auto = ns.App.AutoReset()
+  bar.autoReset:SetShown(auto ~= nil)
+  if auto ~= nil then bar.autoReset:Set(auto) end
   local resetW, resetH = renderBarReset()
-  local width = math.max(DOT_X + lead + 6 + texts + 3 * GAP + ICON_BUTTON + BUTTON_GAP + ICON_BUTTON + EDGE, resetW)
+  local buttons = (auto ~= nil and 3 or 2) * (ICON_BUTTON + BUTTON_GAP) - BUTTON_GAP
+  local width = math.max(DOT_X + lead + 6 + texts + 3 * GAP + buttons + EDGE, resetW)
   if bar.reset.share then bar.reset.left:SetWidth(math.max(1, (width - 2) * bar.reset.share)) end
   frame:SetSize(width, COMPACT_H + resetH)
 end
@@ -485,6 +497,41 @@ local function createTicker()
   frame.ticker = lines
 end
 
+-- What the switch Auto reset instance does, for its tooltip in both modes.
+local function showResetTooltip(owner, on)
+  ns.Game.ShowTextTooltip(owner, "Auto reset instance: " .. (on and "on" or "off"), {
+    string.format("On: leaving a dungeon alive resets it after %d s. Keep or walking back in stops it.", ns.App.ResetDelay()),
+    "After a death it only asks.",
+    "In a group it is off until you switch it on, for that group.",
+    "The game resets all of your instances at once." })
+end
+
+-- The switch Auto reset instance above the buttons: its label left, the
+-- switch right; the whole row is clickable.
+local function createAutoReset()
+  autoReset = Style.Switch(normal, "", function(on)
+    ns.Game.HideTooltip()
+    ns.App.SetAutoReset(on)
+  end)
+  autoReset:SetPoint("BOTTOMRIGHT", -PAD, PAD + BUTTON_H + SWITCH_ROW_H - SWITCH_H)
+  autoReset:SetHitRectInsets(-(WIDTH - 2 * PAD - 30), 0, -2, -2)
+  local label = Style.Text(autoReset, "GameFontHighlightSmall", C.dim)
+  label:SetPoint("RIGHT", autoReset, "RIGHT", -(WIDTH - 2 * PAD) + 110, 0)
+  label:SetWidth(110)
+  label:SetJustifyH("LEFT")
+  label:SetWordWrap(false)
+  label:SetText("Auto reset instance")
+  function autoReset:Set(on)
+    self:SetOn(on)
+    local c = on and C.text or C.dim
+    label:SetTextColor(c[1], c[2], c[3])
+  end
+  autoReset:SetScript("OnEnter", function(self) showResetTooltip(self, self.on) end)
+  autoReset:SetScript("OnLeave", ns.Game.HideTooltip)
+  autoReset:Hide()
+  frame.autoReset = autoReset
+end
+
 local function createButtons()
   local w = (WIDTH - 3 * PAD) / 2
   pauseButton = Style.Button(normal, "Pause", w, BUTTON_H, function() ns.App.TogglePause() end)
@@ -540,6 +587,23 @@ local function createCompact()
     return s and s.state == "paused" and "Resume the Session" or "Pause the Session"
   end)
   bar.pause:SetPoint("RIGHT", bar.stop, "LEFT", -BUTTON_GAP, 0)
+  -- Auto reset instance: "R", filled while it is on.
+  local auto = Style.Button(bar, "R", ICON_BUTTON, ICON_BUTTON, function(self)
+    ns.Game.HideTooltip()
+    ns.App.SetAutoReset(not self.on)
+  end)
+  auto.paint = Style.Fill(auto, C.accent, "ARTWORK")
+  function auto:Set(on)
+    self.on = on
+    self.paint:SetShown(on)
+    local c = on and C.onAccent or C.faint
+    self.label:SetTextColor(c[1], c[2], c[3])
+  end
+  auto:SetScript("OnEnter", function(self) showResetTooltip(self, self.on) end)
+  auto:SetScript("OnLeave", ns.Game.HideTooltip)
+  auto:SetPoint("RIGHT", bar.pause, "LEFT", -BUTTON_GAP, 0)
+  auto:Hide()
+  bar.autoReset = auto
   -- The reset strip below the bar: all in one line.
   local r = newReset(bar, STRIPE_W, RESET_BAR_BUTTON_H)
   r:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
@@ -569,6 +633,7 @@ local function create()
   createBody()
   createTicker()
   createButtons()
+  createAutoReset()
   createCompact()
   frame.sinceRender = 0
   frame:SetScript("OnUpdate", function(_, elapsed)

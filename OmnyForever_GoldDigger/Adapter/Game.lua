@@ -198,6 +198,9 @@ function Game.InInstance()
   return ok and not Game.IsSecret(inside) and (inside == true or inside == 1)
 end
 
+-- The event that says the group changed (joined, left, another leader).
+Game.GROUP_EVENT = "GROUP_ROSTER_UPDATE"
+
 -- The Dungeon Reset: the events that carry the game's messages (its answer
 -- to a reset), and the client's own texts of the answers by the kinds of
 -- DungeonReset.Read (a missing one stays nil).

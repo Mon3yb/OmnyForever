@@ -1,13 +1,13 @@
 # 13: Dungeon Reset
 
-**What to build:** Leaving a dungeon during a Session, the Session window asks whether to reset it, or resets it by itself after a countdown (asked by the user, 2026-12-23; design shown as a picture and approved the same day).
+**What to build:** Leaving a dungeon during a Session resets it after a countdown, when the switch "Auto reset instance" in the Session window is on (asked by the user, 2026-12-23; reworked the same day, see Comments).
 
 **Blocked by:** 06, 09
 
 **Status:** resolved
 
 - [x] `Core/DungeonReset.lua` (pure, test-first): when to ask, the countdown, the game's answers, what the strip says.
-- [x] Strip in the Session window, normal and compact; the setting `Off | Ask | Auto` on the Session card, `/gd reset off|ask|auto`, a `/gd debug` line.
+- [x] Strip and switch in the Session window, normal and compact; the countdown's setting on the Session card, `/gd reset on|off|<seconds>`, a `/gd debug` line.
 - [x] LockedOut 0.4.2: public `OmnyForever_LockedOut.FreeSlots()`; GoldDigger shows `3/5 free` when it runs.
 - [x] GLOSSARY, SPEC, CHANGELOG, TOC 0.16.0.
 - [ ] In-game check.
@@ -25,12 +25,17 @@
 
 **Left out:** the number of runs per Session (offered, not asked for).
 
+### 2026-12-23: from a setting to a switch
+
+The first build had a setting `Off | Ask | Auto` in the tab. The user: farming alone it should simply be on, but in a group, on a normal run with a Session still running, it should not happen; so it belongs to the Session. Now one switch in the Session window, with a choice for playing alone (kept) and one per group (off at first). Ask is gone as a mode: the countdown has Keep. Also from the user: the name `Auto reset instance` ("Auto reset" could mean GoldDigger's own numbers), a countdown that can be set, and no reset after a death unless the player wants it (so it asks).
+
 **In-game check**
 
-1. Ask, solo: run into a dungeon and out: the strip, `Reset`, "... has been reset", gone after 5 s. The same with `Keep`.
-2. Auto, solo: the countdown; once walk back in during it; once let it run out.
-3. Die inside, run back as a ghost: no strip.
-4. With a friend, as leader: leave first. What does the game say, and is the dungeon new afterwards? As a member: no strip.
-5. The compact bar: the strip below it, nothing overlapping. Long names (Stormwind Stockade, The Temple of Atal'Hakkar) in both windows.
-6. The setting on the Session card, with and without a Session.
-7. `/gd debug`: the line `Dungeon Reset = ...` with the last answer.
+1. Alone: into a dungeon, the switch appears; on; out: the countdown, "... has been reset". Once `Keep`, once walk back in.
+2. The countdown at 0, 3 and 15 s (Session card, `/gd reset 3`).
+3. Die inside, run back: nothing. Die inside, spirit healer: the question, no countdown.
+4. In a group as leader: the switch is off, leaving does nothing. On: it counts down. Leave the group and join again: off. As a member: no switch.
+5. Leave the group inside the dungeon after a normal run: nothing is reset on the way out.
+6. Farming together, leave first: what does the game say, and is the dungeon new afterwards?
+7. The compact bar: `R` and the strip, nothing overlapping. Long names (Stormwind Stockade) in both windows.
+8. `/gd debug`: the line `Auto reset instance = ...` with the last answer.

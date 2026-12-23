@@ -65,5 +65,5 @@ What a **Session**'s loot came from: an NPC's corpse, an object in the world (an
 _Avoid_: Mob, node, origin
 
 **Dungeon Reset**:
-Resetting the dungeon the character just left, so that the next visit is a new one: asked in the Session window (Ask) or done after a countdown (Auto), only while a **Session** runs, for a living character that is alone or leads its group. The game resets all of the player's instances at once. Off unless turned on.
-_Avoid_: Auto-reset, instance reset, lockout reset
+Resetting the dungeon the character just left, so that the next visit is a new one: after a countdown in the Session window, or on a click. It happens only while a **Session** runs, for a living character that is alone or leads its group, and with the switch "Auto reset instance" on. The switch has one choice for playing alone, which stays, and one for the current group, off at first and forgotten when the group is left. After a death the player is asked instead. The game resets all of the player's instances at once.
+_Avoid_: Auto reset (could mean the Session's numbers), lockout reset

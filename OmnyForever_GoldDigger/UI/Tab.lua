@@ -85,13 +85,7 @@ local BASE_LIST_W = OmnyForever.PAGE_W - 3 * PAD - LEDGER_W
 local CARD_H, STRIPE_W, CARD_IN = 128, 3, 16 -- height; the stripe on the left; where the texts start
 local CARD_STATE_Y, CARD_RATE_Y, CARD_VALUES_Y, CARD_BAR_Y, CARD_BAR_H, CARD_HINT_Y = 14, 30, 58, 92, 6, 104
 local CARD_BUTTON_W, START_W = 80, 120
-local RESET_Y, RESET_H = 68, 18 -- the Dungeon Reset's setting, at the right of both layers (between Stop / Start and the bar)
-local RESET_CHOICES = {
-  { mode = "off", label = "Off", width = 32, note = "Leaving a dungeon changes nothing." },
-  { mode = "ask", label = "Ask", width = 32, note = "The Session window asks whether to reset it." },
-  { mode = "auto", label = "Auto", width = 36,
-    note = string.format("It is reset after %d seconds, unless you press Keep or walk back in.", ns.DungeonReset.COUNTDOWN) },
-}
+local RESET_Y, RESET_H, RESET_VALUE_W = 68, 18, 34 -- the countdown's setting, at the right of both layers (between Stop / Start and the bar)
 local AUTO_LABEL_W = 62 -- room right of the Auto-start switch for its label
 -- The saved Sessions: the rest of the left column, below the card, a rule
 -- (LIST_TOP - 32) and the heading (LIST_TOP - 22); the header at LIST_TOP,
@@ -200,12 +194,7 @@ end
 local function refreshSession()
   local s = ns.App.Session()
   local running = s ~= nil and s.state == "running"
-  for mode, b in pairs(card.reset) do
-    local on = mode == ns.App.ResetMode()
-    local c = on and C.accent or C.dim
-    b.label:SetTextColor(c[1], c[2], c[3])
-    b.mark:SetShown(on)
-  end
+  card.delay.value:SetText(ns.App.ResetDelay() .. " s")
   local color, stripe = running and C.accent or C.dim, running and C.accent or C.track
   card.stripe:SetVertexColor(stripe[1], stripe[2], stripe[3], 1)
   card.dot:SetVertexColor(color[1], color[2], color[3], 1)
@@ -243,31 +232,32 @@ local function cardValue(label, x)
   return value
 end
 
--- The Dungeon Reset's setting on the card, in both layers: "Dungeon reset"
--- and Off, Ask, Auto, the chosen one accent with a line under it.
-local function buildReset()
-  card.reset = {}
-  local x = -CARD_IN
-  for i = #RESET_CHOICES, 1, -1 do
-    local choice = RESET_CHOICES[i]
-    local b = Style.Button(card, choice.label, choice.width, RESET_H, function() ns.App.SetResetMode(choice.mode) end)
-    b:SetPoint("TOPRIGHT", x, -RESET_Y)
-    b.mark = Style.Rect(b, C.accent, "OVERLAY")
-    b.mark:SetPoint("BOTTOMLEFT", 1, 1)
-    b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
-    b.mark:SetHeight(2)
+-- The countdown of the Dungeon Reset on the card, in both layers: "Auto
+-- reset instance after", -, "8 s", +. The switch itself is in the Session window.
+local function buildDelay()
+  local set = {}
+  card.delay = set
+  local function step(label, direction)
+    local b = Style.Button(card, label, RESET_H, RESET_H, function() ns.App.StepResetDelay(direction) end)
     b:SetScript("OnEnter", function(self)
-      ns.Game.ShowTextTooltip(self, "Reset dungeon when I leave: " .. choice.label, { choice.note,
-        "Only while a Session runs, alone or as the group's leader, never as a ghost.",
-        "The game resets all of your instances at once, not only the last one." })
+      ns.Game.ShowTextTooltip(self, "Auto reset instance after", {
+        "How long the Session window counts down once you left a dungeon, 0 to 60 s (/gd reset <seconds>).",
+        "Switch it on or off in the Session window while you are in a dungeon." })
     end)
     b:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
-    card.reset[choice.mode] = b
-    x = x - choice.width - 2
+    return b
   end
+  set.more = step("+", 1)
+  set.more:SetPoint("TOPRIGHT", -CARD_IN, -RESET_Y)
+  set.less = step("-", -1)
+  set.less:SetPoint("RIGHT", set.more, "LEFT", -RESET_VALUE_W, 0)
+  set.value = Style.Text(card, "GameFontHighlightSmall", C.text)
+  set.value:SetPoint("LEFT", set.less, "RIGHT", 0, 0)
+  set.value:SetWidth(RESET_VALUE_W)
+  set.value:SetJustifyH("CENTER")
   local label = Style.Text(card, "GameFontHighlightSmall", C.dim)
-  label:SetPoint("RIGHT", card.reset.off, "LEFT", -6, 0)
-  label:SetText("Dungeon reset")
+  label:SetPoint("RIGHT", set.less, "LEFT", -6, 0)
+  label:SetText("Auto reset instance after")
 end
 
 local function buildSession()
@@ -288,7 +278,7 @@ local function buildSession()
   card.state:SetPoint("LEFT", card.dot, "RIGHT", 6, 0)
   card.state:SetJustifyH("LEFT")
   card.state:SetWordWrap(false)
-  buildReset()
+  buildDelay()
 
   -- Running or paused.
   local live = CreateFrame("Frame", nil, card)
