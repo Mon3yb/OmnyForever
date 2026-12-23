@@ -50,10 +50,12 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 - **All characters** (`Shopping.WorkAll`, chosen 2026-12-23): one read-only row per Snack, as the sums of Want and Missing; Missing = Send + Buy. No Bags and Bank there: one character's surplus would hide another's gap. Only the surplus of the character you play is shared out, in name order; other characters' surplus is not, as it cannot be mailed from here.
 - **Fill mail** (`Core/Mail.lua` picks the stacks, `Adapter/Mailbox.lua` puts them in): it only fills, sending is always the player's click on the game's Send button (asked 2026-12-23). Items go by the cursor (`PickupContainerItem`, `ClickSendMailItemButton`), never `UseContainerItem`: with the mail closed that would consume them. A split part goes to a free bag slot first and is attached once it is there.
 - **SnackBar tab at the mail window** (`UI/MailMenu.lua`, chosen 2026-12-23 over a button at the window's edge): next to Send Mail, from the game's `PanelTabButtonTemplate`, on a holder frame so the window's own list of tabs stays as it is. While its list is open it is the tab lit up, in place of Send Mail; the page behind stays Send Mail. A click on another tab closes it. From the Inbox it calls the game's own `MailFrameTab_OnClick`. No hook in the game's mail code: events keep the list up to date.
+- **Shopping in the review of PR #19** (2026-12-23): Shopping goes by the Setups also in Bag Mode, and what is Crossed out stays on the list (proposed, the user has not decided). Nothing is to Send to another faction or ruleset (`details.faction`, `details.realmNormalized` in Syndicator). An Auctionator list "SnackBar" with items from before SnackBar wrote one (`SnackBarDB.wroteList`) is left alone. Fill mail takes the place free at that moment and no reply (`SendMailFrame.sendMode`).
 
 ## Open questions for the in-game test
 
-
+- From the Inbox the SnackBar tab calls the game's `MailFrameTab_OnClick`, which taints `MailFrame.activeSubFrame`; the next time the mailbox opens the game reads it before `C_ChatInfo.PerformEmote("READ")`, a restricted function. Does BugSack then name SnackBar as blocked? If so: no switch of the page from the tab.
+- Does mail between characters of one account really stay within the faction on Forever?
 - Are the player's Auras secret in combat on Forever, and are they readable again right after?
 - Does the item spell match the Buff for Classic flasks, elixirs, scrolls and juju? Which consumables need learning?
 - Does Well Fed arrive within 45 s of starting to eat for every food?
