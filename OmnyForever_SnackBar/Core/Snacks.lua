@@ -8,7 +8,7 @@ local Snacks = {}
 ns.Snacks = Snacks
 
 Snacks.VERSION = 1
-Snacks.MAX = 12 -- Snacks per character
+Snacks.MAX = 12 -- Snacks picked per Setup (Bag Mode has no limit)
 
 -- The Layouts: "one" = One Bar (count and time on each icon), "stacked" =
 -- Stacked (the Count Bar with the Timer Bar on top of it).
@@ -29,6 +29,7 @@ Snacks.DEFAULTS = {
   showOverlap = true, -- a scroll that a class Buff on you (or in the group) replaces is marked
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
+  bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
@@ -66,12 +67,27 @@ end
 local Store = {}
 Store.__index = Store
 
+-- The first 0.2.0 kept Everything in my bags per Setup (never released, but
+-- tried in game): a Setup that had it on switches the setting on.
+local function liftBags(db)
+  for _, c in pairs(db.characters) do
+    for _, s in ipairs(type(c) == "table" and type(c.setups) == "table" and c.setups or {}) do
+      if type(s) == "table" and s.bags ~= nil then
+        if s.bags == true then db.settings.bags = true end
+        s.bags = nil
+      end
+    end
+  end
+end
+
 -- Opens the store on db (SnackBarDB, a table), repairing what is broken.
 function Snacks.Open(db)
   db.version = Snacks.VERSION
   if type(db.settings) ~= "table" then db.settings = {} end
   if type(db.characters) ~= "table" then db.characters = {} end
   if type(db.buffs) ~= "table" then db.buffs = {} end
+  if type(db.crossedOut) ~= "table" then db.crossedOut = {} end
+  liftBags(db)
   return setmetatable({ db = db }, Store)
 end
 
@@ -101,6 +117,32 @@ function Store:Step(key, dir)
   local range = Snacks.RANGES[key]
   if not range then return false end
   return self:Set(key, valid(key, self.db.settings[key]) + dir * range[3])
+end
+
+-- Bag Mode ------------------------------------------------------------------------------
+
+-- Whether the Bar shows every consumable in the bags (the setting `bags`).
+function Store:BagMode() return self.db.settings.bags == true end
+
+-- The items the player keeps off the Bar in Bag Mode, for the account:
+-- crossedOut = { [itemID] = true }. They stay so whether owned or not.
+function Store:IsCrossedOut(id) return self.db.crossedOut[id] == true end
+
+-- Crosses the item out, or brings it back; returns whether it is crossed out now.
+function Store:ToggleCrossedOut(id)
+  local on = not self:IsCrossedOut(id)
+  self.db.crossedOut[id] = on or nil
+  return on
+end
+
+-- The item IDs crossed out, sorted.
+function Store:CrossedOut()
+  local list = {}
+  for id, on in pairs(self.db.crossedOut) do
+    if type(id) == "number" and id > 0 and on == true then list[#list + 1] = id end
+  end
+  table.sort(list)
+  return list
 end
 
 -- Setups --------------------------------------------------------------------------------
