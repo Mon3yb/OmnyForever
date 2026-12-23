@@ -2,7 +2,7 @@
 ## Title: Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r
 ## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; and Darkmoon Solitaire with Spider, a daily deal and a race (/oa).
 ## Author: Omny
-## Version: 0.4.0
+## Version: 0.4.1
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon

@@ -155,6 +155,7 @@ local bobDrives = true
 
 -- The client's AddOn messages.
 local sent, prefixes = {}, {}
+local deaf = false -- what I whisper gets lost
 local throttled = 0 -- so many sends are refused (AddonMessageThrottle)
 _G.C_ChatInfo = {
   RegisterAddonMessagePrefix = function(prefix) prefixes[prefix] = true; return true end,
@@ -168,7 +169,7 @@ _G.C_ChatInfo = {
     end
     sent[#sent + 1] = { text = text, channel = channel, target = target }
     if channel == "WHISPER" and target == "Bob Stone" then
-      deliver(function() Bob:Receive("Omny Bonk", text) end)
+      if not deaf then deliver(function() Bob:Receive("Omny Bonk", text) end) end
     elseif channel == "WHISPER" and target == "Omny Bonk" then
       deliver(function() fireEvent("CHAT_MSG_ADDON", prefix, text, "WHISPER", "Omny Bonk") end)
     elseif channel == "PARTY" then
@@ -1358,6 +1359,30 @@ do
   UIParent.GetWidth, UIParent.GetHeight, _G.ChatFrameUtil = nil, nil, nil
 end
 tile("cards"):Click()
+
+-- A start whose messages get lost -----------------------------------------------------------------
+
+do
+  bobDrives, inGroup = true, true
+  run(ns.Session.REMATCH_WINDOW)
+  Bob:Challenge("Omny Bonk", "hockey")
+  run(0.3)
+  deaf = true
+  App.AcceptChallenge()
+  run(1)
+  check(s.phase == "class" and gameWindow():IsShown() and shows(gameWindow(), "Getting ready..."), "hockey: the start waits for Bob")
+  run(5)
+  check(shows(gameWindow(), "Waiting for Bob Stone... ") and shows(gameWindow(), "asking again"), "no answer: the window says what it waits for")
+  oa("debug")
+  check(said("my Pick: locked true, shown false; theirs: locked false"), "/oa debug says what the match waits for")
+  deaf = false
+  run(11)
+  check(s.phase == "round" and Bob.phase == "round" and not shows(gameWindow(), "Waiting for Bob Stone... "), "the messages get through again: the match begins")
+  s:Surrender()
+  run(1)
+  ns.GameWindow.Leave()
+  Bob:Close()
+end
 
 -- Logout during a Duel -------------------------------------------------------------------------
 

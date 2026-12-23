@@ -516,7 +516,7 @@ end)
 H.test("a lost acceptance is said again with the start: the race begins", function()
   local lost
   local t = line({ lose = function(m) if m.type == "ACC" and not lost then lost = true return true end end })
-  t.Ann:Challenge("Bob", "race"); t.run(1); t.Bob:AcceptChallenge(); t.run(Session.START_REPEAT + 1)
+  t.Ann:Challenge("Bob", "race"); t.run(1); t.Bob:AcceptChallenge(); t.run(Session.REPEAT + 1)
   H.eq({ t.Ann.phase, t.Bob.phase, t.count("ACC") }, { "race", "race", 2 })
 end)
 

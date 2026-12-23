@@ -34,6 +34,7 @@ local PAD, BOARD_W, BOARD_H = 10, 640, 470
 local BOARD_Y = -(TITLE_H + 24)
 local TOOLS_Y = BOARD_Y - BOARD_H - 6
 local CONFIRM_FOR = 6 -- seconds the Surrender question stays
+local SLOW_START = 4 -- seconds without an answer to the start before the window says so
 local ME, THEM = { 0.49, 0.86, 0.54 }, { 0.94, 0.54, 0.50 } -- my side green, theirs red
 GameWindow.ME, GameWindow.THEM = ME, THEM
 GameWindow.FILL = { me = { 0.17, 0.42, 0.22 }, them = { 0.49, 0.18, 0.17 } }
@@ -283,7 +284,12 @@ function GameWindow.Texts()
   if v.play then
     hint, tip = v.lines[1] or (v.replay and "Replay" or board.Wait and board.Wait(v) or "Both are locked in. Here goes..."), v.lines[2] or ""
   elseif s.phase == "class" then
-    hint = "Getting ready..."
+    local waited = ns.Game.Now() - s.heard
+    if waited < SLOW_START then hint = "Getting ready..."
+    else
+      hint = "Waiting for " .. them .. "... " .. math.floor(waited) .. " s"
+      tip = "No answer to the start yet, asking again. Called off after " .. ns.Session.START_WAIT .. " s."
+    end
   elseif s.phase == "round" and s.mine.lock then
     hint = board.Wait and board.Wait(v) or "Locked in. Waiting for " .. them .. "..."
   elseif v.canPlan then
