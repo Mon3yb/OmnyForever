@@ -257,8 +257,10 @@ local REFUSED = { offline = "Not reset: someone is offline", zoning = "Not reset
 -- What the strip shows at `now`, nil when there is none: { text, tone
 -- ("accent" or "away"), reset and keep (the buttons' labels; nil: no
 -- buttons), filled (the button that stands out: "reset" or "keep"), seconds
--- (until it is tried again), share (of the countdown left, 0 to 1), slots
--- (whether LockedOut's Free Slots belong beside it) }.
+-- (until it is tried again), share (of the countdown left, 0 to 1) and total
+-- (the whole countdown in seconds), slots (whether LockedOut's Free Slots
+-- belong beside it) }. The countdown does not name the dungeon: it is the one
+-- just left.
 function Machine:View(now)
   local strip = self.strip
   if not strip then return nil end
@@ -267,8 +269,9 @@ function Machine:View(now)
   if state == "ask" then
     return { text = "Reset " .. strip.name .. "?", tone = "accent", reset = "Reset", keep = "Keep", filled = "reset", slots = true }
   elseif state == "countdown" then
-    return { text = string.format("Reset in %d s: %s", math.ceil(left), strip.name), tone = "accent",
-      reset = "Reset now", keep = "Keep", filled = "keep", slots = true, share = self.delay > 0 and math.min(1, left / self.delay) or 0 }
+    return { text = string.format("Reset in %d s", math.ceil(left)), tone = "accent",
+      reset = "Reset now", keep = "Keep", filled = "keep", slots = true, total = self.delay,
+      share = self.delay > 0 and math.min(1, left / self.delay) or 0 }
   elseif state == "waiting" then
     return { text = "Resetting...", tone = "accent" }
   elseif state == "done" then
@@ -277,7 +280,7 @@ function Machine:View(now)
     return { text = "Someone inside, likely reset", tone = "away", reset = "Reset again", keep = "OK", filled = "keep" }
   elseif state == "refused" then
     return { text = REFUSED[strip.reason], tone = "away", reset = "Retry", keep = "Keep", filled = "reset",
-      seconds = left and math.ceil(left), share = left and math.min(1, left / DungeonReset.AGAIN) }
+      seconds = left and math.ceil(left), total = DungeonReset.AGAIN, share = left and math.min(1, left / DungeonReset.AGAIN) }
   end
   return { text = "No answer from the game", tone = "away", reset = "Retry", keep = "OK", filled = "keep" }
 end

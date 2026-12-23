@@ -65,6 +65,12 @@ function Game.Now()
   return ok and plain(now, "number") or 0
 end
 
+-- The server's clock (seconds since 1970), or nil.
+function Game.ServerTime()
+  local ok, now = call({ "GetServerTime", "time" })
+  return ok and plain(now, "number") or nil
+end
+
 -- The player's character: first name and surname (WoW Forever has no
 -- realms); nil when the client gives no name.
 function Game.Character()
@@ -126,6 +132,13 @@ function Game.Count(itemID, uses)
   return ok and plain(n, "number") or 0
 end
 
+-- How many of the item the character owns: in the bags and in the bank (as the
+-- client last saw it). Items, not charges.
+function Game.Owned(itemID)
+  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, true, false)
+  return ok and plain(n, "number") or 0
+end
+
 -- The item's cooldown as the bags show it (the global cooldown after any
 -- use, the shared potion cooldown, a food's own): start (GetTime seconds),
 -- duration; nil when none runs or the client can't say. Not secret in combat.
@@ -138,13 +151,14 @@ function Game.Cooldown(itemID)
 end
 
 -- The item as SnackBar needs it: { itemID, name, icon, quality, spellID,
--- spellName, food } (name nil while the client has not loaded the item; it is then
+-- spellName, food, bindType } (name nil while the client has not loaded the item; it is then
 -- asked to, and GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT follow).
 function Game.Item(itemID)
   local item = { itemID = itemID, food = Game.IsFood(itemID) }
   local r = { call({ "C_Item.GetItemInfo", "GetItemInfo" }, itemID) }
   if r[1] then
     item.name, item.quality, item.icon = plain(r[2], "string"), plain(r[4], "number"), r[11]
+    item.bindType = plain(r[15], "number")
   end
   if not item.icon then
     local ok, icon = call({ "C_Item.GetItemIconByID", "GetItemIcon" }, itemID)

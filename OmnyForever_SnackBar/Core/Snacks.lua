@@ -424,6 +424,45 @@ function Store:Others(name)
   return list
 end
 
+-- The account's other characters that have a Snack in a Setup, by name.
+function Store:OtherCharacters(name)
+  local list = {}
+  for other in pairs(self.db.characters) do
+    if type(other) == "string" and other ~= name then
+      for _, s in ipairs(self:Setups(other)) do
+        if #s.snacks > 0 then list[#list + 1] = other break end
+      end
+    end
+  end
+  table.sort(list)
+  return list
+end
+
+-- The Want: how many of a Snack the character likes to carry (0 = none set),
+-- the same in every Setup. Kept when the Snack leaves its Setups.
+Snacks.WANT_MAX = 999
+
+function Store:Want(name, id)
+  local c = character(self, name, false)
+  local n = c and type(c.want) == "table" and tonumber(c.want[id]) or 0
+  return math.max(0, math.min(Snacks.WANT_MAX, math.floor(n)))
+end
+
+function Store:SetWant(name, id, amount)
+  amount = tonumber(amount)
+  local c = type(id) == "number" and amount and character(self, name, true)
+  if not c then return false end
+  amount = math.max(0, math.min(Snacks.WANT_MAX, math.floor(amount)))
+  if type(c.want) ~= "table" then c.want = {} end
+  c.want[id] = amount > 0 and amount or nil
+  return true
+end
+
+-- Whether SnackBar has written its list in Auctionator: one of that name from
+-- before is the player's own, not to be replaced.
+function Store:WroteList() return self.db.wroteList == true end
+function Store:SetWroteList() self.db.wroteList = true end
+
 -- Learned Buffs ------------------------------------------------------------------------
 
 -- The Learned Buff of an item: { spells = { [spellID] = name }, duration }

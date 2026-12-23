@@ -26,8 +26,8 @@
 -- bar a button "R", filled while it is on.
 -- After a dungeon was left (Dungeon Reset, App.ResetView) a second strip
 -- counts down, asks or says what the game answered: in
--- the normal window below the title bar (and the state strip), 44 px with its
--- two buttons, 16 px without; in the compact one a 22 px line below the bar.
+-- the normal window below the title bar (and the state strip), 52 px with its
+-- two buttons, 20 px without; in the compact one a 24 px line below the bar.
 -- At its right LockedOut's Free Slots ("3/5 free", red at 0), when it runs.
 -- Movable (left button) by the title bar or the bar; the position is kept in
 -- GoldDiggerDB.window (per account), the same for both modes.
@@ -62,8 +62,8 @@ local DOT_X = 1 + STRIPE_W + 6 -- the square's left (the border is 1 px)
 local RENDER_EVERY = 1 -- seconds between renders of the running time
 local STRIP_H = 16 -- the state strip below the title bar while the clock stands
 local SWITCH_H, SWITCH_ROW_H = 16, 22 -- the switch Auto reset instance; its row above the buttons with the gap below
-local RESET_H, RESET_LINE_H, RESET_BUTTON_H = 44, 16, 18 -- the reset strip with buttons, without, its buttons
-local RESET_BAR_H, RESET_BAR_BUTTON_H = 22, 16 -- the same below the compact bar
+local RESET_H, RESET_LINE_H, RESET_BUTTON_H = 52, 20, 18 -- the reset strip with buttons, without, its buttons
+local RESET_BAR_H, RESET_BAR_BUTTON_H = 24, 16 -- the same below the compact bar, its content 1 px up, off the countdown's line
 local ZONE_W = WIDTH - PAD - DOT - 6 - 8 - 46 - PAD -- the zone left of the time ("1:00:00" is about 40 px)
 
 local frame, normal, bar
@@ -168,13 +168,12 @@ end
 -- Fills a reset strip (`r`, below the title or below the compact bar) with
 -- what App.ResetView says: the text in its tone, at the right the seconds
 -- until the next try or the Free Slots, the buttons (one filled in the
--- tone), a 2 px line for what is left of the countdown. `room`: the px the
--- text and its right share (nil: as much as they need); the Free Slots are
--- shortened before the text is cut off.
+-- tone). `room`: the px the text and its right share (nil: as much as they
+-- need); the Free Slots are shortened before the text is cut off.
 local function fillReset(r, view, room)
   local c = C[view.tone]
-  r.fill:SetVertexColor(c[1], c[2], c[3], 0.15)
-  r.edge:SetVertexColor(c[1], c[2], c[3], 1)
+  r.fill:SetVertexColor(c[1], c[2], c[3], 0.1)
+  if r.edge then r.edge:SetVertexColor(c[1], c[2], c[3], 1) end
   r.text:SetText(view.text)
   r.text:SetTextColor(c[1], c[2], c[3])
   r.text:SetWidth(0) -- as wide as the text, to measure it
@@ -194,12 +193,33 @@ local function fillReset(r, view, room)
     local filled = view.filled == key
     b.paint:SetShown(filled)
     b.paint:SetVertexColor(c[1], c[2], c[3], 1)
-    local lc = filled and C.onAccent or C.text
-    b.label:SetTextColor(lc[1], lc[2], lc[3])
+    Style.LabelOn(b.label, filled)
   end
-  r.left:SetShown(view.share ~= nil and view.share > 0)
+end
+
+-- The 2 px line of the countdown along the strip's bottom, on a faint track;
+-- `width`: the window's. The clock counts whole seconds, so the line is set
+-- when the time left changes and glides on through that second (OnUpdate).
+local function fillCountdown(r, view, width)
+  local on = view.share ~= nil and view.share > 0
+  r.left:SetShown(on)
+  r.track:SetShown(on)
+  if not on then r.share = nil; return end
+  local full = width - r.inset - 1
+  if r.share == view.share and r.full == full then return end
+  local c = C[view.tone]
   r.left:SetVertexColor(c[1], c[2], c[3], 1)
-  r.share = view.share
+  r.track:SetVertexColor(c[1], c[2], c[3], 0.2)
+  r.share, r.full, r.speed = view.share, full, full / view.total
+  r.length = full * view.share
+  r.low = math.max(0, r.length - r.speed)
+  r.left:SetWidth(math.max(1, r.length))
+end
+
+local function glide(r, elapsed)
+  if not r.share or r.length <= r.low then return end
+  r.length = math.max(r.low, r.length - r.speed * elapsed)
+  r.left:SetWidth(math.max(1, r.length))
 end
 
 -- Shows the normal window's reset strip `top` px below the title bar;
@@ -207,14 +227,17 @@ end
 local function renderReset(top)
   local view = ns.App.ResetView()
   resetStrip:SetShown(view ~= nil)
-  if not view then return 0 end
+  if not view then resetStrip.share = nil; return 0 end
   fillReset(resetStrip, view, WIDTH - 2 * PAD)
   local h = view.reset and RESET_H or RESET_LINE_H
   resetStrip:ClearAllPoints()
   resetStrip:SetPoint("TOPLEFT", 0, -TITLE_H - top)
   resetStrip:SetPoint("TOPRIGHT", 0, -TITLE_H - top)
   resetStrip:SetHeight(h)
-  if view.share then resetStrip.left:SetWidth(math.max(1, (WIDTH - 2) * view.share)) end
+  local y = view.reset and -7 or -5
+  resetStrip.text:SetPoint("TOPLEFT", PAD, y)
+  resetStrip.right:SetPoint("TOPRIGHT", -PAD, y)
+  fillCountdown(resetStrip, view, WIDTH)
   return h
 end
 
@@ -274,7 +297,7 @@ local function renderBarReset()
   local r = bar.reset
   local view = ns.App.ResetView()
   r:SetShown(view ~= nil)
-  if not view then return 0, 0 end
+  if not view then r.share = nil; return 0, 0 end
   fillReset(r, view)
   local w = DOT_X + math.ceil(r.text:GetStringWidth() or 0) + GAP + math.ceil(r.right:GetStringWidth() or 0) + EDGE
   r.right:ClearAllPoints()
@@ -287,10 +310,10 @@ local function renderBarReset()
     r.right:SetPoint("RIGHT", r.reset, "LEFT", -6, 0)
     w = w + 6 - BUTTON_GAP
   else
-    r.right:SetPoint("RIGHT", -EDGE - 2, 0)
+    r.right:SetPoint("RIGHT", -EDGE - 2, 1)
     w = w + 2
   end
-  return w, RESET_BAR_H
+  return w, RESET_BAR_H, view
 end
 
 -- The compact bar: stripe, square (or the state and how long it has stood),
@@ -330,10 +353,10 @@ local function renderCompact(s, now, color)
   local auto = ns.App.AutoReset()
   bar.autoReset:SetShown(auto ~= nil)
   if auto ~= nil then bar.autoReset:Set(auto) end
-  local resetW, resetH = renderBarReset()
+  local resetW, resetH, resetView = renderBarReset()
   local buttons = (auto ~= nil and 3 or 2) * (ICON_BUTTON + BUTTON_GAP) - BUTTON_GAP
   local width = math.max(DOT_X + lead + 6 + texts + 3 * GAP + buttons + EDGE, resetW)
-  if bar.reset.share then bar.reset.left:SetWidth(math.max(1, (width - 2) * bar.reset.share)) end
+  if resetView then fillCountdown(bar.reset, resetView, width) end
   frame:SetSize(width, COMPACT_H + resetH)
 end
 
@@ -371,17 +394,22 @@ local function createStrip()
   frame.strip = strip
 end
 
--- A reset strip on `parent`, not placed yet: a tinted fill, an edge of
--- `edge` px, the text and what stands at its right, two buttons `buttonH` px
--- high (each with a fill in the strip's tone for the one that stands out)
--- and the line of the countdown along the bottom.
+-- A reset strip on `parent`, not placed yet: a tinted fill inside the
+-- window's border, an edge of `edge` px (0: none), the text and what stands
+-- at its right, two buttons `buttonH` px high (each with a fill in the
+-- strip's tone for the one that stands out) and the line of the countdown along the bottom, right of the edge.
 local function newReset(parent, edge, buttonH)
   local r = CreateFrame("Frame", nil, parent)
-  r.fill = Style.Fill(r, C.accent)
-  r.edge = Style.Rect(r, C.accent)
-  r.edge:SetPoint("TOPLEFT", 1, 0)
-  r.edge:SetPoint("BOTTOMLEFT", 1, 0)
-  r.edge:SetWidth(edge)
+  r.fill = Style.Rect(r, C.accent, "BACKGROUND")
+  r.fill:SetPoint("TOPLEFT", 1, 0)
+  r.fill:SetPoint("BOTTOMRIGHT", -1, 0)
+  if edge > 0 then
+    r.edge = Style.Rect(r, C.accent)
+    r.edge:SetPoint("TOPLEFT", 1, 0)
+    r.edge:SetPoint("BOTTOMLEFT", 1, 0)
+    r.edge:SetWidth(edge)
+  end
+  r.inset = 1 + edge
   r.text = Style.Text(r, "GameFontHighlightSmall", C.accent)
   r.text:SetJustifyH("LEFT")
   r.text:SetWordWrap(false)
@@ -399,22 +427,25 @@ local function newReset(parent, edge, buttonH)
     "Resets all of your instances, not only the last one.")
   r.keep = button(function() ns.Game.HideTooltip(); ns.App.KeepDungeon() end, "Resets nothing and closes this line.")
   r.left = Style.Rect(r, C.accent, "OVERLAY")
-  r.left:SetPoint("BOTTOMLEFT", 1, 0)
+  r.left:SetPoint("BOTTOMLEFT", r.inset, 0)
   r.left:SetHeight(2)
+  r.track = Style.Rect(r, C.accent)
+  r.track:SetPoint("BOTTOMLEFT", r.inset, 0)
+  r.track:SetPoint("BOTTOMRIGHT", -1, 0)
+  r.track:SetHeight(2)
+  r:SetScript("OnUpdate", glide)
   r:Hide()
   return r
 end
 
 -- The reset strip of the normal window: a line of text, the buttons below.
 local function createResetStrip()
-  resetStrip = newReset(normal, 2, RESET_BUTTON_H)
-  resetStrip.text:SetPoint("TOPLEFT", PAD, -3)
-  resetStrip.right:SetPoint("TOPRIGHT", -PAD, -3)
+  resetStrip = newReset(normal, 0, RESET_BUTTON_H)
   local w = (WIDTH - 3 * PAD) / 2
   resetStrip.reset:SetWidth(w)
-  resetStrip.reset:SetPoint("BOTTOMLEFT", PAD, 6)
+  resetStrip.reset:SetPoint("BOTTOMLEFT", PAD, 10)
   resetStrip.keep:SetWidth(w)
-  resetStrip.keep:SetPoint("BOTTOMRIGHT", -PAD, 6)
+  resetStrip.keep:SetPoint("BOTTOMRIGHT", -PAD, 10)
   frame.resetStrip = resetStrip
 end
 
@@ -596,8 +627,7 @@ local function createCompact()
   function auto:Set(on)
     self.on = on
     self.paint:SetShown(on)
-    local c = on and C.onAccent or C.faint
-    self.label:SetTextColor(c[1], c[2], c[3])
+    Style.LabelOn(self.label, on, C.faint)
   end
   auto:SetScript("OnEnter", function(self) showResetTooltip(self, self.on) end)
   auto:SetScript("OnLeave", ns.Game.HideTooltip)
@@ -609,8 +639,8 @@ local function createCompact()
   r:SetPoint("TOPLEFT", bar, "BOTTOMLEFT")
   r:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT")
   r:SetHeight(RESET_BAR_H)
-  r.text:SetPoint("LEFT", DOT_X, 0)
-  r.keep:SetPoint("RIGHT", -EDGE, 0)
+  r.text:SetPoint("LEFT", DOT_X, 1)
+  r.keep:SetPoint("RIGHT", -EDGE, 1)
   r.reset:SetPoint("RIGHT", r.keep, "LEFT", -BUTTON_GAP, 0)
   bar.reset = r
   bar:Hide()

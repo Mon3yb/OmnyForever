@@ -1,4 +1,4 @@
--- SnackBar: its Module Tab in the Omny Forever Hub. Three sub-tabs and, at the
+-- SnackBar: its Module Tab in the Omny Forever Hub. Four sub-tabs and, at the
 -- right end of their row, the switch Everything in my bags (Bag Mode): it is
 -- for the whole Bar, whichever sub-tab shows. While it is on the Setups rest,
 -- which the Setups sub-tab says; they can still be edited.
@@ -20,6 +20,8 @@
 --   A card with the consumables in the bags now, by kind: what the Bar shows in
 --   Bag Mode. A click crosses an item out (off the Bar for good, still in the
 --   card), another brings it back.
+-- Shopping (UI/Shop.lua)
+--   Every Snack of every Setup with its Want, and the Shopping List.
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
 --   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
@@ -49,7 +51,7 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local page
 local W, H = MIN_W, MIN_H -- the page as last laid out
-local view -- the sub-tab shown: "setups", "bags" or "bar" (first: "bags" in Bag Mode, else "setups")
+local view -- the sub-tab shown: "setups", "bags", "shop" or "bar" (first: "bags" in Bag Mode, else "setups")
 local modeSwitch
 local views, viewButtons = {}, {}
 local selected -- the index of the Setup the tab edits (nil: the one on the Bar)
@@ -1257,6 +1259,7 @@ local function layout(w, h)
   layoutBar()
   layoutBags()
   layoutSetups()
+  ns.Shop.Layout(W, H - HEAD_H)
   Tab.Refresh()
 end
 
@@ -1315,23 +1318,33 @@ function Tab.AskDelete(i)
   confirm:Show()
 end
 
--- Shows sub-tab `key` ("setups", "bags" or "bar"), also before the tab was built.
+local SUB_TABS = { setups = true, bags = true, shop = true, bar = true }
+
+-- Shows sub-tab `key` (SUB_TABS), also before the tab was built.
 function Tab.Show(key)
-  view = (key == "bar" or key == "bags") and key or "setups"
+  if page then ns.Shop.Commit() end -- a number still being typed is kept
+  view = SUB_TABS[key] and key or "setups"
   Tab.Refresh()
 end
 
+-- "Shopping: 3 to buy" when Snacks are missing, else "": the end of the status.
+local function shoppingState()
+  local missing = ns.App.ShoppingCount()
+  return missing > 0 and ("   Shopping: |cffff9d38" .. missing .. "|r to buy") or ""
+end
+
 -- "On the Bar: <Setup> (pinned | automatic)", in Bag Mode what is crossed
--- out: the Hub's status (not repeated on the page).
+-- out, and what is to buy: the Hub's status (not repeated on the page).
 function Tab.BarState()
   if ns.App.BagMode() then
     local bags = ns.App.BagSnacks()
     local crossedOut = #bags.all - #bags.shown
-    return "On the Bar: |cff2ec4b6everything in my bags|r" .. (crossedOut > 0 and (" (" .. crossedOut .. " crossed out)") or "")
+    return "On the Bar: |cff2ec4b6everything in my bags|r" .. (crossedOut > 0 and (" (" .. crossedOut .. " crossed out)") or "") .. shoppingState()
   end
   local s = setups()[ns.App.active]
   return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
     .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
+    .. shoppingState()
 end
 
 -- Shows the sub-tab chosen as things are now, while the tab is shown (the
@@ -1342,6 +1355,11 @@ function Tab.Refresh()
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
   modeSwitch:SetOn(ns.App.BagMode())
+  if view == "shop" then
+    picker.CloseZonePicker()
+    ns.Shop.Refresh()
+    return
+  end
   if view == "bags" then
     picker.CloseZonePicker()
     showBagView()
@@ -1366,10 +1384,10 @@ function Tab.Build(p)
   page = p
   Style.Fill(page, C.panel)
 
-  -- The sub-tab row: Setups | In my bags | Bar appearance, and the switch for the whole Bar.
+  -- The sub-tab row: Setups | In my bags | Shopping | Bar appearance, and the switch for the whole Bar.
   view = view or (ns.App.BagMode() and "bags" or "setups")
   local x = PAD
-  for _, v in ipairs({ { "setups", "Setups", 80 }, { "bags", "In my bags", 96 }, { "bar", "Bar appearance", 116 } }) do
+  for _, v in ipairs({ { "setups", "Setups", 80 }, { "bags", "In my bags", 96 }, { "shop", "Shopping", 100 }, { "bar", "Bar appearance", 116 } }) do
     local b = Style.ViewButton(page, v[2], v[3], 22)
     b:SetPoint("TOPLEFT", x, -6)
     b:SetScript("OnClick", function() Tab.Show(v[1]) end)
@@ -1396,6 +1414,7 @@ function Tab.Build(p)
   rule:SetHeight(1)
 
   createBarView()
+  ns.Shop.Build(views.shop)
   createLeft()
   createDetail()
   createList()
@@ -1410,6 +1429,7 @@ function Tab.Build(p)
   page:SetScript("OnMouseUp", drop)
   page:SetScript("OnShow", Tab.Refresh)
   page:SetScript("OnHide", function()
+    ns.Shop.Commit()
     picker.CloseZonePicker()
     if confirm then confirm:Hide() end -- not left open for the next visit
   end)
