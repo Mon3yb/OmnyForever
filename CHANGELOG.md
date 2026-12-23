@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta17
 
 - **NeedyGreedy 0.3.3**: the Winner always stands first in their Pick, also when two players rolled the same number (before, the names decided and the Winner could be second). Drops already in the History show it too. The Winner's name is on a card only once: first in the list, with the star. The top right corner keeps the time left and "All Passed", and names the Winner only when the list cannot (the game left them out of it or hid their name there).
 - **NeedyGreedy 0.3.4**: your character is known by the full name. The **You** card of the Stats looked for "Omny" instead of "Omny Bonk" and said "No Drops yet"; now it shows your Drops. The header of each boss kill in the History names the character in full, too. Drops stored before are corrected at your next login: the full name is taken from the players of the same boss kill. A kill where that is not clear keeps the first name. Your own characters are pinned in the Stats by their full names.
@@ -21,7 +21,7 @@
   - **Darkmoon Solitaire**: Klondike with the Darkmoon suits, one Hearthstone per game for a dead end, Undo, and a deal of the day that is the same for everyone. Your game is still there after a logout.
   - The games for two send two short whispers per player and turn; both clients work out the same result. **Replay** shows the last turn again. If your time runs out, the plan you have drawn so far counts.
   - Class Duel is still there. The Stats count each game on its own; your old results stay with Class Duel.
-  - Both players need this version: an older Arcade is told apart and answers "another version".
+  - Both players need this version: an older Arcade is told apart and answers "another version". Needs a full client restart once (new files). The new games are tested against simulated clients only, not in the game yet.
 
 ## v0.9.0-beta16
 
