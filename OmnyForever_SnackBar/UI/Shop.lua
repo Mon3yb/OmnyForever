@@ -86,6 +86,7 @@ local function addParts(parts)
       local text = part.name .. ": want " .. part.want .. ", has " .. part.owned
       if part.missing > 0 then text = text .. ", missing " .. part.missing end
       if part.send > 0 then text = text .. " (" .. part.send .. " by mail)" end
+      if part.far then text = text .. " (your mail does not reach it)" end
       if spare then text = text .. ", " .. part.spare .. " to spare" end
       local color = part.missing > part.send and C.warn or C.text
       GameTooltip:AddLine(text, color[1], color[2], color[3])
@@ -315,6 +316,7 @@ function Shop.Refresh()
     text = "Left out, not seen by Syndicator yet: " .. table.concat(stock.unseen, ", ")
   elseif target.all and #stock.noBank > 0 then
     text = "Bank not seen by Syndicator, not counted: " .. table.concat(stock.noBank, ", ")
+  elseif target.who and not stock.reached then text = "Your mail does not reach this character: another faction or ruleset."
   elseif target.who and not stock.bankSeen then text = "Syndicator has not seen this character's bank yet: it is not counted."
   elseif total.buy == 0 and total.send == 0 then text = (target.who or target.all) and "Nothing is missing." or "You have everything you want."
   elseif total.cost > 0 and total.unpriced > 0 then

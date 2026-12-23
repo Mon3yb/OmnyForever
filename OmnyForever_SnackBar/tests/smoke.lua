@@ -1774,6 +1774,26 @@ do
     snackNs.Shop.Choose(BANKER)
   end
   check(not Tab.BarState():find("Shopping"), "the header stays about my own Snacks")
+  -- Mail stays within a faction and a ruleset (Syndicator's realm on Forever).
+  do
+    local mine = { details = { character = me, faction = "Alliance", realmNormalized = "PvE" } }
+    local byName = Syndicator.API.GetByCharacterFullName
+    Syndicator.API.GetByCharacterFullName = function(name) return name == BANKER .. "-PvE" and data or mine end
+    data.details.faction, data.details.realmNormalized = "Alliance", "PvE"
+    Tab.Refresh()
+    check(wantBox(POTION).parent.send.text == "8", "one of my faction and ruleset gets mail")
+    for _, far in ipairs({ { "Horde", "PvE" }, { "Alliance", "PvP" } }) do
+      data.details.faction, data.details.realmNormalized = far[1], far[2]
+      Tab.Refresh()
+      check(wantBox(POTION).parent.send.text == "0" and wantBox(POTION).parent.buy.text == "20"
+        and visibleText("Your mail does not reach this character: another faction or ruleset."), "nothing is to send to one of " .. far[1] .. ", " .. far[2])
+      check(App.ShoppingRows({ all = true })[1].send == 0 and #App.MailReceivers() == 0, "nor under All characters and at the mailbox")
+    end
+    data.details.faction, data.details.realmNormalized = nil, nil
+    Syndicator.API.GetByCharacterFullName = byName
+    Tab.Refresh()
+  end
+
   type_(POTION, "25")
   chat = {}
   click(shop())

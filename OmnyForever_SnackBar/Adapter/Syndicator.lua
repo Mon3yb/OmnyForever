@@ -46,12 +46,25 @@ end
 -- Whether Syndicator has seen the character.
 function Stock.Knows(character) return dataOf(character) ~= nil end
 
--- { bags, away = item ID -> count (away: bank and mail), bankSeen }, or nil
--- when Syndicator is missing or never saw the character.
+-- Whether mail from the character you play goes to the one of `data`: on WoW
+-- Forever it stays within a faction and a ruleset (PvE, PvP ..., which
+-- Syndicator keeps as the realm). True when either is not known.
+local function reached(data)
+  local mine = dataOf(ns.Game.Character())
+  if not mine then return true end
+  for _, key in ipairs({ "faction", "realmNormalized" }) do
+    local a, b = mine.details[key], data.details[key]
+    if readable(a, "string") and readable(b, "string") and a ~= b then return false end
+  end
+  return true
+end
+
+-- { bags, away = item ID -> count (away: bank and mail), bankSeen, reached =
+-- whether your mail goes to it }, or nil when Syndicator is missing or never saw the character.
 function Stock.Of(character)
   local data = dataOf(character)
   if not data then return nil end
-  local stock = { bags = {}, away = {}, bankSeen = false }
+  local stock = { bags = {}, away = {}, bankSeen = false, reached = reached(data) }
   for _, bag in pairs(type(data.bags) == "table" and data.bags or {}) do add(stock.bags, bag) end
   -- WoW Forever's bank has tabs; `bank` is the one of older clients.
   if type(data.bankTabs) == "table" and next(data.bankTabs) ~= nil then

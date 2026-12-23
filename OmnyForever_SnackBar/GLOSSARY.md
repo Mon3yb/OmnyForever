@@ -18,7 +18,7 @@ What the character is short of: each **Snack** of every **Setup** whose **Want**
 _Avoid_: Restock list, order
 
 **Send**:
-Shopping for another character: how many of a missing **Snack** the character you play can mail to it, that is what it owns (bags and bank) beyond its own **Want**. Only the rest is bought. For all characters at once it is shared out in the order of their names, each item once. What the other character owns (bags, bank, mail) is as Syndicator last recorded it; without Syndicator only your own Snacks can be shopped for.
+Shopping for another character: how many of a missing **Snack** the character you play can mail to it, that is what it owns (bags and bank) beyond its own **Want**; none to a character of another faction or ruleset, as mail does not go there. Only the rest is bought. For all characters at once it is shared out in the order of their names, each item once. What the other character owns (bags, bank, mail) is as Syndicator last recorded it; without Syndicator only your own Snacks can be shopped for.
 _Avoid_: Transfer, spare, here
 
 **Fill mail**:

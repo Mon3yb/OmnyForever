@@ -14,10 +14,11 @@ local NOT_SOLD = { [1] = true, [4] = true, [7] = true, [8] = true }
 
 function Shopping.NotSold(bindType) return NOT_SOLD[bindType] == true end
 
--- What to do about row.missing: mail what is spare, buy the rest.
-local function finish(row)
+-- What to do about row.missing: mail what is spare (at most `reach` of it, when
+-- given: what is missing where mail goes), buy the rest.
+local function finish(row, reach)
   row.notSold = Shopping.NotSold(row.bindType) -- bound: neither sold nor mailed
-  row.send = row.notSold and 0 or math.min(row.missing, row.spare or 0)
+  row.send = row.notSold and 0 or math.min(reach or row.missing, row.spare or 0)
   row.buy = row.notSold and 0 or row.missing - row.send
   row.cost = row.buy > 0 and row.price and row.price * row.buy or nil
   return row
@@ -35,24 +36,25 @@ end
 
 -- Works out a row for several characters at once: { itemID, name, bindType,
 -- price } with parts = { { name, want, owned, me = true for the character you
--- play } }. What you own beyond your own Want is shared out in the order of
+-- play, far = true for one your mail does not reach } }. What you own beyond your own Want is shared out in the order of
 -- the parts, each item once. Adds to every part missing and send (to mail to
 -- it), to yours spare; to the row the sums want and missing, and send, buy,
 -- cost and notSold as Work does.
 function Shopping.WorkAll(row)
   row.want, row.missing, row.spare = 0, 0, 0
+  local reach = 0
   for _, part in ipairs(row.parts) do
     part.missing = math.max(0, part.want - part.owned)
     row.want, row.missing = row.want + part.want, row.missing + part.missing
     if part.me then
       part.spare = math.max(0, part.owned - part.want)
       row.spare = part.spare
-    end
+    elseif not part.far then reach = reach + part.missing end
   end
-  finish(row)
+  finish(row, reach)
   local left = row.send
   for _, part in ipairs(row.parts) do
-    part.send = part.me and 0 or math.min(part.missing, left)
+    part.send = (part.me or part.far) and 0 or math.min(part.missing, left)
     left = left - part.send
   end
   return row

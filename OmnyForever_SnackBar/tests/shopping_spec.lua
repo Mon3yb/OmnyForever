@@ -48,6 +48,13 @@ H.test("for all characters what is spare is shared out once", function()
   H.eq(Shopping.Plan({ potion, short, bound }).buy, { { itemID = 1, name = "Potion", amount = 15 }, { itemID = 2, name = "Flask", amount = 6 } })
 end)
 
+H.test("nothing is to send to a character mail does not reach", function()
+  local potion = Shopping.WorkAll({ itemID = 1, name = "Potion", parts = {
+    { name = "Me", want = 0, owned = 8, me = true }, { name = "A", want = 10, owned = 0, far = true },
+    { name = "B", want = 5, owned = 0 } } })
+  H.eq({ potion.missing, potion.send, potion.buy, potion.parts[2].send, potion.parts[3].send }, { 15, 5, 10, 0, 5 })
+end)
+
 H.test("the total counts what can be bought and what has no price", function()
   H.eq(Shopping.Total({ row({ want = 5, bags = 3, price = 150 }), row({ want = 5, bags = 4 }), row({ want = 5, bags = 5 }), row({}),
     row({ want = 3, bindType = 1 }) }), { wanted = 4, buy = 2, items = 3, send = 0, cost = 300, unpriced = 1 })

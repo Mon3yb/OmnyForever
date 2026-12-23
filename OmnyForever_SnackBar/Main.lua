@@ -676,7 +676,8 @@ local function allRows()
       if not theirs.bankSeen then stock.noBank[#stock.noBank + 1] = name end
       for _, id in ipairs(shopSnacks({ who = name })) do
         local parts = rowOf(id).parts
-        parts[#parts + 1] = { name = name, want = App.Want(id, name), owned = (theirs.bags[id] or 0) + (theirs.away[id] or 0) }
+        parts[#parts + 1] = { name = name, want = App.Want(id, name), owned = (theirs.bags[id] or 0) + (theirs.away[id] or 0),
+          far = not theirs.reached }
       end
     end
   end
@@ -703,7 +704,7 @@ function App.ShoppingRows(target)
     row.want = App.Want(id, who)
     if who then
       row.bags, row.bank = stock.bags[id] or 0, stock.away[id] or 0
-      row.spare = math.max(0, owned - (mine[id] and App.Want(id) or 0))
+      row.spare = stock.reached and math.max(0, owned - (mine[id] and App.Want(id) or 0)) or 0
     else
       row.bags = Game.Count(id)
       row.bank = math.max(0, owned - row.bags)
