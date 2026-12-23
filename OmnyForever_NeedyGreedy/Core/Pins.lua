@@ -36,7 +36,7 @@ function Store:Toggle(name)
   self.db.pinned[key] = not self.db.pinned[key] or nil
 end
 
--- Pins the account's own characters ("Name-Realm") the first time they show
+-- Pins the account's own characters ("Omny Bonk") the first time they show
 -- up; one the player unpinned since is not pinned again.
 function Store:AutoPin(characters)
   for _, character in ipairs(characters) do

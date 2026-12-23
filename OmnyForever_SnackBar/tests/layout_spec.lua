@@ -64,3 +64,27 @@ H.test("the Anchor point per direction, and where it is on a box", function()
   H.eq({ Layout.PointOf("BOTTOM", 10, 50, 100, 80) }, { 30, 80 })
   H.eq({ Layout.PointOf("CENTER", 10, 50, 100, 80) }, { 30, 90 })
 end)
+
+H.test("more Snacks than fit in a line go on in the next: 12 across, then a second row", function()
+  local l = Layout.Compute(settings("one", "horizontal"), 14)
+  H.eq(l.cells[12], { x = 4 + 11 * 40, y = 4 })
+  H.eq(l.cells[13], { x = 4, y = 44 })
+  H.eq({ l.width, l.height, #l.cells }, { 4 + 12 * 40 - 4 + 4, 4 + 36 + 4 + 36 + 4, 14 })
+  -- exactly 12: one row, as ever
+  H.eq(Layout.Compute(settings("one", "horizontal"), 12).height, 44)
+end)
+
+H.test("down the screen, a second column", function()
+  local l = Layout.Compute(settings("one", "vertical"), 25)
+  H.eq(l.cells[13], { x = 44, y = 4 })
+  H.eq(l.cells[25], { x = 84, y = 4 })
+  H.eq({ l.width, l.height }, { 4 + 3 * 40 - 4 + 4, 4 + 12 * 40 - 4 + 4 })
+end)
+
+H.test("Stacked: every row has its own Timer Bar on top, apart from the icons above it", function()
+  local l = Layout.Compute(settings("stacked", "horizontal"), 13)
+  -- A row is 16 (timer) + 4 + 36 (icon) high, 8 between the rows.
+  H.eq(l.cells[1].y, 24)
+  H.eq(l.cells[13], { x = 4, y = 4 + 56 + 8 + 20, timer = { x = 4, y = 4 + 56 + 8, w = 36, h = 16 } })
+  H.eq(l.height, 4 + 56 + 8 + 56 + 4)
+end)

@@ -47,6 +47,10 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
   - A Material with a chance of 10 % or more and no price makes the Verdict **Unknown**.
 - **Auction Value** = 0.95 × the item's own price. It exists only for an item that is not bound and has a price.
 - **Verdict**: the highest of Disenchant Value (only if someone can disenchant it, see below), vendor price and Auction Value. A tie goes to Vendor, then Auction.
+- **Deposit and Caution** (0.8.0, ticket 07): when the Auction Value is the highest, it is the Verdict only when it leads the next best by at least Caution × Deposit (Off 0, Normal 1, High 2); otherwise the next best is, and the result is marked risky.
+  - The Deposit is 5 / 20 / 60 % of the vendor price for 2 / 8 / 24 hours, rounded down, at least 1 copper. Read in game 2026-12-23 with `C_AuctionHouse.CalculateItemDeposit` (vendor price 80s 47c → 402, 1609, 4828; the same with the auction house closed). Auction length is a setting, default 8 h.
+  - It comes back on a sale (wowfah's posting ledger, not checked in game). The Materials' Deposit is about 1 copper each (their vendor price is 1 copper), so it is left out.
+  - The chance to sell is not known: nothing shows one. Normal breaks even when one listing fails for each one that sells, High when two do.
 - **Who can disenchant (visibility)**:
   - The player's character's skill (`C_SkillInfo.GetSkillLineInfoByID(333).rank`) ≥ Required Skill → every Disenchantable Item gets a Verdict, bound or not.
   - Otherwise an item that is not bound gets one with disenchanting as an option. The tooltip names an **Enchanter** of the account whose remembered skill suffices, or says "no enchanter known".
@@ -60,11 +64,12 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
   - A small outlined text in the icon's bottom right corner (the stack count's place, which armor and weapons never use): "DE" violet, "V" gold, "AH" light blue, "?" grey. The top is taken by EllesmereUI's item level (it reached into the top right corner in game, 2026-12-10), the bottom left by the bind text and the protect lock.
   - Bags only, no bank. EllesmereUIBags through its public `EUI_Bags.RegisterItemOverlayIcon(name, fn)`; Blizzard's bags best effort (guarded hooks).
   - Refreshed when prices, skill or settings change.
-- **Tooltip** (`TooltipDataProcessor.AddTooltipPostCall`, as UwUnravelator) on every item tooltip:
-  - The Verdict line.
-  - Disenchant Value, vendor price, Auction Value, the difference to the runner-up.
-  - The data basis ("default table, verified" / "default table, unverified" / "own rates, n=47").
-  - "prices up to N days old", grey and "old prices" when older than 7 days.
+- **Tooltip** (`TooltipDataProcessor.AddTooltipPostCall`, as UwUnravelator) on every item tooltip (since 0.8.0, ticket 07):
+  - The Verdict line with the difference to the runner-up, or "AH too risky".
+  - The values with a bar each: vendor price always; Auction Value when the item is not bound ("no price" without one); Disenchant Value when disenchanting is an option, or always (setting). "if unsold" with the Deposit when the auction house earns the most.
+  - The bars are inline textures at the start of the line (setting; off: a mark on the Verdict's own line).
+  - Always: missing prices, "old prices" when older than 7 days, who can disenchant it.
+  - Only with Shift held: the data basis ("default table, verified" / "default table, unverified" / "own rates, n=47"), "prices up to N days old", the Deposit's share, Materials left out.
 - **Disenchant detection**:
   - Disenchant is spell 13262. When the cast starts, the item in the bags that the client locked is the one being disenchanted.
   - After the cast succeeds, the next loot window (within a few seconds) holds the Materials.

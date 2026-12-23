@@ -1,10 +1,11 @@
 -- NeedyGreedy: one card of a Drop, as the Board and the History in the Module
 -- Tab show it: item icon and name in quality colour (item tooltip on hover),
--- top right the time left, the starred Winner or All Passed, below one line
--- per Pick (its roll-button art: dice, coin, cross, waiting mark): each
--- player who rolled on a row of their own, name in class colour and the Roll
--- in one column for the whole card (the Winner starred), then the others on
--- one line. The History's cards are compact (smaller icon and name), the
+-- top right the time left or All Passed, below one line per Pick (its
+-- roll-button art: dice, coin, cross, waiting mark): the Winner (starred) and
+-- each player who rolled on a row of their own, name in class colour and the
+-- Roll in one column for the whole card, then the others on one line. The
+-- Winner's name stands top right only when the Picks do not name them, so it
+-- is on the card once. The History's cards are compact (smaller icon and name), the
 -- Board's too with its look's Compact cards. Card.Resize gives a card a new
 -- width (the Board look's), f.bg is its fill (the Board look's opacity).
 local _, ns = ...
@@ -51,26 +52,26 @@ end
 -- A player as text: the name in class colour.
 local function playerText(p) return Style.PlayerName(p.name, p.class) end
 
--- The Roll column of a player who rolled: the Roll in white, the Winner starred.
+-- The Roll column of a player with a row of their own: the Roll in white, the
+-- Winner starred (only the star for a Winner without a Roll).
 local function rollText(p)
-  local text = "|cffffffff" .. tostring(p.roll) .. "|r"
-  if p.isWinner then text = text .. " " .. STAR end
-  return text
+  local roll = p.roll and ("|cffffffff" .. tostring(p.roll) .. "|r")
+  if not p.isWinner then return roll end
+  return roll and (roll .. " " .. STAR) or STAR
 end
 
--- The players without a Roll (Pass, Waiting, no Roll yet), comma separated;
--- a Winner without a Roll is starred.
+-- The players without a Roll (Pass, Waiting, no Roll yet), comma separated.
 local function restText(players)
   local parts = {}
-  for _, p in ipairs(players) do
-    parts[#parts + 1] = playerText(p) .. (p.isWinner and (" " .. STAR) or "")
-  end
+  for _, p in ipairs(players) do parts[#parts + 1] = playerText(p) end
   return table.concat(parts, Style.Colored(",", C.faint) .. " ")
 end
 
--- Top right of a card: the time left while it runs, the Winner, or All Passed.
+-- Top right of a card: the time left while it runs, All Passed, or the Winner
+-- when the Picks below do not name them.
 local function stateText(card)
   local d = card.drop
+  if ns.Drop.WinnerNamed(d) then return "" end
   if d.winner then return STAR .. " " .. Style.PlayerName(d.winner.name, d.winner.class) end
   if d.allPassed then return Style.Colored("All Passed", C.dim) end
   if card.timeLeft then return Style.Colored(card.timeLeft .. " s", C.dim) end
@@ -189,11 +190,11 @@ function Card.Fill(f, card)
     line.label:ClearAllPoints()
     line.label:SetPoint("TOPLEFT", PAD + PICK_ICON + 4, y)
     line.label:Show()
-    -- One row per player who rolled (the group is sorted highest Roll first),
-    -- then one wrapping line for the others.
+    -- One row for the Winner and each player who rolled (the group is sorted:
+    -- the Winner, then the highest Roll), then one wrapping line for the others.
     local rest = {}
     for _, p in ipairs(group.players) do
-      if p.roll then
+      if p.roll or p.isWinner then
         nRows = nRows + 1
         local row = cardRow(f, nRows)
         row.name:SetText(playerText(p))

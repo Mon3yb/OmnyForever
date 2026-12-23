@@ -1,8 +1,9 @@
 -- DustBuster: its Module Tab in the Omny Forever Hub. Left: the character's
 -- skill and whether Auctionator's prices are there, the Gain of the
 -- Session, today and in total, and below either the newest Disenchants or
--- the Buckets with Own Rates. Right: the account's Enchanters and the Own
--- Rates settings. Also its section in the Minimap Button tooltip.
+-- the Buckets with Own Rates. Right: the account's Enchanters and the
+-- settings (the Verdict's and the tooltip's, the Own Rates'). Also its
+-- section in the Minimap Button tooltip.
 local _, ns = ...
 
 local Style = ns.Style
@@ -14,12 +15,15 @@ ns.Tab = Tab
 
 local PAD = 16
 local RIGHT_W = 260 -- the Enchanters column
-local ENCHANTER_ROWS = 12
+local ENCHANTER_ROWS = 4
 local CARD_W, CARD_H, CARD_GAP = 150, 58, 10
 local LIST_TOP, ROW_H, ROWS = 170, 22, 12
-local SETTINGS_TOP = PAD + 44 + ENCHANTER_ROWS * 20 + 28
+local VERDICT_TOP = PAD + 44 + ENCHANTER_ROWS * 20 + 28
+local SETTINGS_TOP = VERDICT_TOP + 164
 local page, status, enchantersEmpty, enchantersMore, listEmpty, listMore, newestButton, listHint, ratesButton
-local useOwnSwitch, sampleText
+local useOwnSwitch, sampleText, barsSwitch
+-- The rows of choices: { key, buttons = { [value] = button } }.
+local choiceRows = {}
 local enchanterRows, cards, rows = {}, {}, {}
 -- What the list shows: "newest" (the newest Disenchants) or "rates" (the Buckets with Own Rates).
 local view = "newest"
@@ -141,6 +145,10 @@ local function refreshSettings()
   local s = ns.App.Settings()
   useOwnSwitch:SetOn(s.useOwn)
   sampleText:SetText(tostring(s.sampleSize))
+  barsSwitch:SetOn(s.bars)
+  for _, row in ipairs(choiceRows) do
+    for value, button in pairs(row.buttons) do button:SetActive(s[row.key] == value) end
+  end
 end
 
 -- Shows the skill, the prices, the Gain and the Enchanters as they are now.
@@ -154,12 +162,48 @@ function Tab.Refresh()
   refreshSettings()
 end
 
+-- A label and its buttons ({ value, text, width }) to pick setting `key`, at y.
+local function choice(label, y, key, options)
+  local x = -PAD - RIGHT_W
+  local text = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  text:SetPoint("TOPLEFT", page, "TOPRIGHT", x, y - 4)
+  text:SetText(label)
+  local buttons, at = {}, x + 88
+  for _, o in ipairs(options) do
+    local b = Style.ViewButton(page, o[2], o[3], 20)
+    b:SetPoint("TOPLEFT", page, "TOPRIGHT", at, y)
+    b:SetScript("OnClick", function() ns.App.Set(key, o[1]) end)
+    buttons[o[1]] = b
+    at = at + o[3] + 4
+  end
+  choiceRows[#choiceRows + 1] = { key = key, buttons = buttons }
+end
+
+local function buildVerdictSettings()
+  local x = -PAD - RIGHT_W
+  local head = Style.Text(page, "GameFontNormal", C.accent)
+  head:SetPoint("TOPLEFT", page, "TOPRIGHT", x, -VERDICT_TOP)
+  head:SetText("Verdict and tooltip")
+  choice("Auction length", -VERDICT_TOP - 22, "hours", { { 2, "2 h", 50 }, { 8, "8 h", 50 }, { 24, "24 h", 50 } })
+  choice("Auction caution", -VERDICT_TOP - 46, "caution",
+    { { "off", "Off", 50 }, { "normal", "Normal", 50 }, { "high", "High", 50 } })
+  choice("Disenchant", -VERDICT_TOP - 70, "showDisenchant",
+    { { "possible", "When possible", 92 }, { "always", "Always", 58 } })
+  barsSwitch = Style.Switch(page, "Bars in the tooltip", function(on) ns.App.Set("bars", on) end)
+  barsSwitch:SetPoint("TOPLEFT", page, "TOPRIGHT", x, -VERDICT_TOP - 98)
+  local note = Style.Text(page, "GameFontDisableSmall", C.dim)
+  note:SetPoint("TOPLEFT", page, "TOPRIGHT", x, -VERDICT_TOP - 122)
+  note:SetWidth(RIGHT_W)
+  note:SetJustifyH("LEFT")
+  note:SetText("Auction wins only if it earns more by at least the deposit (High: twice), which is lost if unsold.")
+end
+
 local function buildSettings()
   local x = -PAD - RIGHT_W
   local head = Style.Text(page, "GameFontNormal", C.accent)
   head:SetPoint("TOPLEFT", page, "TOPRIGHT", x, -SETTINGS_TOP)
   head:SetText("Own Rates")
-  useOwnSwitch = Style.Switch(page, "Use own rates", function(on) ns.App.SetUseOwn(on) end)
+  useOwnSwitch = Style.Switch(page, "Use own rates", function(on) ns.App.Set("useOwn", on) end)
   useOwnSwitch:SetPoint("TOPLEFT", page, "TOPRIGHT", x, -SETTINGS_TOP - 24)
   local label = Style.Text(page, "GameFontHighlightSmall", C.dim)
   label:SetPoint("TOPLEFT", page, "TOPRIGHT", x, -SETTINGS_TOP - 54)
@@ -167,7 +211,7 @@ local function buildSettings()
   -- Steps of 5, of 25 with Shift.
   local function step(sign)
     local size = (IsShiftKeyDown and IsShiftKeyDown()) and 25 or 5
-    ns.App.SetSampleSize(ns.App.Settings().sampleSize + sign * size)
+    ns.App.Set("sampleSize", ns.App.Settings().sampleSize + sign * size)
   end
   local minus = Style.Button(page, "-", 22, 18, function() step(-1) end)
   minus:SetPoint("TOPLEFT", page, "TOPRIGHT", x + 90, -SETTINGS_TOP - 51)
@@ -271,9 +315,10 @@ function Tab.Build(parent)
   status:SetJustifyH("LEFT")
   local usage = Style.Text(page, "GameFontDisableSmall", C.dim)
   usage:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -4)
-  usage:SetText("Verdicts in every item tooltip and as Badges in the bags. /dust debug, /dust <item link>")
+  usage:SetText("Verdicts in every item tooltip and as Badges in the bags. Hold Shift for what they are based on.")
   buildGain(width)
   buildEnchanters()
+  buildVerdictSettings()
   buildSettings()
   page.OmnyResize = function(w, h)
     width = w - 3 * PAD - RIGHT_W

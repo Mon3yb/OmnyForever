@@ -97,31 +97,82 @@ end
 
 -- Snacks ----------------------------------------------------------------------------------
 
--- The Snacks of Setup i (nil: the Setup on the Bar), in their order on the Bar.
+-- Bag Mode (setting `bags`): the Bar shows everything in the bags and the
+-- Setups rest; which one would show is still followed (App.active).
+function App.BagMode() return App.store ~= nil and App.store:BagMode() end
+
+local bagItems = {} -- what was in the bags at the last scan (Game.BagItems)
+local sorted -- what App.BagSnacks returns, or nil: to be sorted out anew
+
+-- The consumables in the bags (Core/Bags.lua): { all = every one, shown =
+-- those not crossed out (the Bar's in Bag Mode), kinds = { [itemID] = its
+-- kind (Bags.KINDS) } }. An item the client has not loaded yet may not say
+-- its use: asked again until it has.
+function App.BagSnacks()
+  if sorted then return sorted end
+  local loading = false
+  for _, entry in ipairs(bagItems) do
+    if entry.consumable then
+      local item = App.Item(entry.itemID)
+      entry.usable = item.spellID ~= nil or item.spellName ~= nil
+      if not item.name and not failed[entry.itemID] then loading = true end
+    end
+  end
+  local all, kinds = ns.Bags.List(bagItems)
+  local shown = {}
+  for _, id in ipairs(all) do
+    if not App.IsCrossedOut(id) then shown[#shown + 1] = id end
+  end
+  local result = { all = all, shown = shown, kinds = kinds }
+  if not loading then sorted = result end
+  return result
+end
+
+function App.IsCrossedOut(itemID) return App.store ~= nil and App.store:IsCrossedOut(itemID) end
+
+-- Keeps the item off the Bar in Bag Mode from now on, or brings it back.
+function App.ToggleCrossedOut(itemID)
+  if not App.store then return end
+  App.store:ToggleCrossedOut(itemID)
+  sorted = nil
+  changed()
+end
+
+-- The Snacks of Setup i in their order; without i the Snacks of the Bar: in
+-- Bag Mode what is in the bags, else those of the Setup that shows.
 function App.List(i)
   if not App.store then return {} end
+  if not i and App.BagMode() then return App.BagSnacks().shown end
   return App.store:List(Game.Character(), i or App.active)
 end
 
--- Every Snack of every Setup of the character, each once (their counts and
--- Buffs are followed whichever Setup shows).
+-- Every Snack of every Setup of the character and of the Bar, each once
+-- (their counts and Buffs are followed whichever Setup shows).
 function App.AllSnacks()
   local list, seen = {}, {}
-  for _, s in ipairs(App.Setups()) do
-    for _, id in ipairs(s.snacks) do
+  local function add(ids)
+    for _, id in ipairs(ids) do
       if not seen[id] then seen[id] = true; list[#list + 1] = id end
     end
   end
+  for _, s in ipairs(App.Setups()) do add(s.snacks) end
+  add(App.List())
   return list
 end
 
--- The consumables SnackBar watches to learn their Buffs: every Snack of
--- the Setups plus each consumable seen in the bags this session (kept once
--- seen, so the last one eaten still learns). Learning needs no Bar.
+-- The consumables SnackBar watches to learn their Buffs and to see them used:
+-- every Snack of the Setups plus each consumable seen in the bags this session
+-- (kept once seen, so the last one eaten still learns, and counts 0 while the
+-- Bar in Bag Mode waits for the end of combat). Learning needs no Bar.
 local bagSeen, bagOrder = {}, {}
 local function scanBags()
-  for _, id in ipairs(Game.BagConsumables()) do
-    if not bagSeen[id] then bagSeen[id] = true; bagOrder[#bagOrder + 1] = id end
+  bagItems, sorted = Game.BagItems(), nil
+  for _, entry in ipairs(bagItems) do
+    local id = entry.itemID
+    if not bagSeen[id] and (entry.consumable or ns.Bags.Kind(entry)) then
+      bagSeen[id] = true
+      bagOrder[#bagOrder + 1] = id
+    end
   end
 end
 
@@ -174,6 +225,7 @@ end
 -- be hidden: the last ones stand), the classes of you and your group, the
 -- client's names of the class Buffs.
 local lastAuras, groupClasses, spellNames
+local itemSpells, itemSpellsAt -- the grouped items' own spells, and when they were collected
 
 local function overlapNames()
   if not spellNames then
@@ -192,8 +244,12 @@ function App.Overlap(itemID)
     return ns.Overlap.SameName(App.store and App.store:Learned(itemID), lastAuras)
   end
   groupClasses = groupClasses or Game.GroupClasses()
-  local itemSpells = {}
-  for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
+  -- Collected once per frame (GetTime stands still in one), not once per Snack.
+  local now = Game.Now()
+  if itemSpellsAt ~= now then
+    itemSpells, itemSpellsAt = {}, now
+    for _, id in ipairs(ns.Overlap.GroupItems()) do itemSpells[id] = App.Item(id).spellID end
+  end
   return ns.Overlap.Check(itemID, lastAuras, overlapNames(), groupClasses, itemSpells)
 end
 
@@ -461,6 +517,9 @@ local REFUSED = {
   invalid = "is no item.",
 }
 
+-- Said after a change of the Setups that the Bar does not show in Bag Mode.
+local RESTING = "Your Setups rest while Everything in my bags is on."
+
 -- Adds the item to Setup i (nil: the one the tab shows while it is open,
 -- else the one on the Bar).
 function App.Add(itemID, i)
@@ -474,6 +533,9 @@ function App.Add(itemID, i)
   readCount(itemID)
   readAuras()
   changed()
+  if App.BagMode() and not ns.Tab.Visible() then -- the tab itself says they rest
+    App.Print((App.Item(itemID).name or ("item " .. itemID)) .. " is in the Setup '" .. App.Setups()[i].name .. "'. " .. RESTING)
+  end
 end
 
 function App.Remove(itemID, i)
@@ -500,8 +562,9 @@ end
 function App.BagCandidates(i)
   local tracked, list = {}, {}
   for _, id in ipairs(App.List(i)) do tracked[id] = true end
-  for _, id in ipairs(Game.BagConsumables(ns.Weapons.Info)) do
-    if not tracked[id] then list[#list + 1] = id end
+  for _, entry in ipairs(Game.BagItems()) do
+    local id = entry.itemID
+    if not tracked[id] and (entry.consumable or ns.Weapons.Info(id)) then list[#list + 1] = id end
   end
   return list
 end
@@ -687,9 +750,24 @@ local function debugLines(print)
     .. ", waiting for the end of combat = " .. tostring(ns.Bar.Pending()))
   local setups = App.Setups()
   local w = Game.World()
-  print("  Setup on the Bar = " .. tostring(setups[App.active] and setups[App.active].name) .. ", pinned = "
+  print("  " .. (App.BagMode() and "Setup, resting = " or "Setup on the Bar = ") .. tostring(setups[App.active] and setups[App.active].name) .. ", pinned = "
     .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zone) .. " / "
     .. tostring(w.subZone) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting))
+  print("  everything in my bags = " .. tostring(App.BagMode()))
+  if App.BagMode() then
+    local bags, left, crossed = App.BagSnacks(), {}, {}
+    for _, entry in ipairs(bagItems) do
+      if entry.consumable and not ns.Bags.Kind(entry) then
+        left[#left + 1] = tostring(App.Item(entry.itemID).name) .. " (item " .. entry.itemID .. ", subclass " .. tostring(entry.subclassID)
+          .. (entry.usable and "" or ", no use") .. ")"
+      end
+    end
+    for _, id in ipairs(App.store:CrossedOut()) do
+      crossed[#crossed + 1] = tostring(App.Item(id).name) .. " (item " .. id .. (bags.kinds[id] and "" or ", not in the bags") .. ")"
+    end
+    print("  in the bags: " .. #bags.shown .. " Snacks for the Bar; consumables left out = " .. (#left > 0 and table.concat(left, ", ") or "none"))
+    print("  crossed out by you = " .. (#crossed > 0 and table.concat(crossed, ", ") or "none"))
+  end
   print("  layout = " .. settings.layout .. ", " .. settings.orientation .. ", size " .. settings.size
     .. ", scale " .. settings.scale .. "%, locked = " .. tostring(settings.locked))
   for i, id in ipairs(App.List()) do
@@ -761,11 +839,12 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "use" then
     if rest == "" or rest:lower() == "auto" then
       App.Pin(nil)
-      App.Print("Setups are chosen by their Conditions.")
+      App.Print("Setups are chosen by their Conditions." .. (App.BagMode() and (" " .. RESTING) or ""))
     else
       local found
       for _, s in ipairs(App.Setups()) do if s.name:lower() == rest:lower() then found = s.name end end
-      if found and App.Pin(found) then App.Print("Showing " .. found .. " until /snack use auto.")
+      if found and App.Pin(found) then
+        App.Print(App.BagMode() and (found .. " is pinned. " .. RESTING) or ("Showing " .. found .. " until /snack use auto."))
       else App.Print("No Setup named '" .. rest .. "'.") end
     end
   elseif cmd == "preset" then

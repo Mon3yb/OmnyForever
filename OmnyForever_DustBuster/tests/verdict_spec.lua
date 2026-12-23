@@ -89,3 +89,51 @@ H.test("the Verdict other Modules get (VerdictFor): AH, vendor or DE; Unknown an
   H.eq({ V.Public("auction"), V.Public("vendor"), V.Public("disenchant"), V.Public("unknown"), V.Public(nil) },
     { "AH", "vendor", "DE" })
 end)
+
+-- The deposit and the caution.
+
+H.test("the deposit is 5, 20 or 60 % of the vendor price for 2, 8 or 24 hours, rounded down", function()
+  -- Measured in game 2026-12-23: an item with a vendor price of 80s 47c → 402, 1609, 4828 copper.
+  H.eq({ V.Deposit(8047, 2), V.Deposit(8047, 8), V.Deposit(8047, 24) }, { 402, 1609, 4828 })
+end)
+
+H.test("the deposit is at least 1 copper", function()
+  H.eq({ V.Deposit(1, 8), V.Deposit(0, 24) }, { 1, 1 })
+end)
+
+local function sell(t)
+  return V.Of({ yield = G36, price = P36, disenchant = false, vendor = t.vendor, auction = t.auction, hours = t.hours,
+    caution = t.caution })
+end
+
+H.test("vendor 7g, auction house 8g: 60s more is not worth 1g 40s at risk, Vendor", function()
+  local r = sell({ vendor = 70000, auction = 80000, hours = 8, caution = "normal" })
+  H.eq({ r.verdict, r.auction, r.deposit, r.risky, r.margin }, { "vendor", 76000, 14000, true, nil })
+end)
+
+H.test("the same for 2 hours risks only 35s: Auction", function()
+  local r = sell({ vendor = 70000, auction = 80000, hours = 2, caution = "normal" })
+  H.eq({ r.verdict, r.deposit, r.risky, r.margin }, { "auction", 3500, nil, 6000 })
+end)
+
+H.test("caution off: one copper more is enough", function()
+  H.eq(sell({ vendor = 70000, auction = 73686, hours = 24, caution = "off" }).verdict, "auction")
+end)
+
+H.test("normal caution wants the deposit as the lead, high caution twice the deposit", function()
+  -- Vendor 1g, 8 hours: deposit 20s. Auction house 1g 26s 32c → 1g 20s after the cut; 1g 47s 37c → 1g 40s.
+  local function verdict(auction, caution) return sell({ vendor = 10000, auction = auction, hours = 8, caution = caution }).verdict end
+  H.eq({ verdict(12631, "normal"), verdict(12632, "normal") }, { "vendor", "auction" })
+  H.eq({ verdict(14735, "high"), verdict(14737, "high") }, { "vendor", "auction" })
+end)
+
+H.test("a risky auction falls back to the best of the others, disenchanting too", function()
+  -- Disenchant 3301; auction house 3600 → 3420, 119 more; vendor 1000 → deposit 200.
+  local r = V.Of({ yield = G36, price = P36, vendor = 1000, auction = 3600, disenchant = true, hours = 8, caution = "normal" })
+  H.eq({ r.verdict, r.risky, r.deposit }, { "disenchant", true, 200 })
+end)
+
+H.test("no deposit at stake when the auction does not earn the most", function()
+  local r = sell({ vendor = 70000, auction = 70000, hours = 8, caution = "normal" })
+  H.eq({ r.verdict, r.deposit, r.risky, r.margin }, { "vendor", nil, nil, 3500 })
+end)

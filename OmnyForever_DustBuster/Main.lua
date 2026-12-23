@@ -68,28 +68,18 @@ function App.RateIndex()
   return rateIndex
 end
 
--- The settings { useOwn, sampleSize }.
+-- The settings (Core/Settings.lua).
 function App.Settings()
-  return db and db.settings or ns.Rates.Settings(nil)
+  return db and db.settings or ns.Settings.From(nil)
 end
 
-local function settingsChanged()
+-- Changes one setting; a value that is none becomes the default.
+function App.Set(key, value)
+  if not db then return end
+  db.settings[key] = value
+  db.settings = ns.Settings.From(db.settings)
   ns.Tab.Refresh()
   ns.Badges.Repaint()
-end
-
--- Switches "Use own rates" on or off.
-function App.SetUseOwn(on)
-  if not db then return end
-  db.settings.useOwn = on and true or false
-  settingsChanged()
-end
-
--- Sets the Sample Size, kept within its limits.
-function App.SetSampleSize(n)
-  if not db then return end
-  db.settings.sampleSize = ns.Rates.SampleSize(n)
-  settingsChanged()
 end
 
 local function pick(bucket)
@@ -106,15 +96,16 @@ function App.Appraise(id, bound)
   item.id = item.id or id
   local others = ns.Enchanters.Others(db and db.enchanters, Game.Character())
   local a = ns.Appraise.Of(item, { bound = bound, skill = App.skill, enchanters = others, pick = pick, price = Auction.Price,
-    age = Auction.Age, noPrices = not Auction.Available() })
+    age = Auction.Age, noPrices = not Auction.Available(), settings = App.Settings() })
   if not a then return nil, "no Verdict" end
   return a
 end
 
--- The tooltip lines of item `id` (Core/Lines.lua); nil and why when it has no Verdict.
-function App.TooltipLines(id, bound)
+-- The tooltip lines of item `id` (Core/Lines.lua), with `details` also what
+-- they are based on; nil and why when it has no Verdict.
+function App.TooltipLines(id, bound, details)
   local a, why = App.Appraise(id, bound)
-  if a then return ns.Lines.For(a.result, a.context), a.result.verdict end
+  if a then return ns.Lines.For(a.result, a.context, details), a.result.verdict end
   return nil, why
 end
 
@@ -260,7 +251,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     for _, key in ipairs({ "enchanters", "disenchants", "sessions", "settings" }) do
       if type(db[key]) ~= "table" then db[key] = {} end
     end
-    db.settings = ns.Rates.Settings(db.settings)
+    db.settings = ns.Settings.From(db.settings)
     rateIndex = nil
   end
   readSkill(event)
@@ -293,6 +284,8 @@ local function debugLines(print, link)
   local buckets = ns.Rates.Buckets(App.RateIndex())
   print(string.format("  Own Rates: %s, Sample Size %d, %d Buckets with Disenchants", settings.useOwn and "on" or "off",
     settings.sampleSize, #buckets))
+  print(string.format("  Verdict: auctions for %d h, caution %s; tooltip: Disenchant %s, bars %s", settings.hours, settings.caution,
+    settings.showDisenchant, settings.bars and "on" or "off"))
   local t = App.Totals()
   print(string.format("  Gain: Session %s (%d), today %s (%d), total %s (%d)", ns.Money.Signed(t.session.gain),
     t.session.count, ns.Money.Signed(t.today.gain), t.today.count, ns.Money.Signed(t.total.gain), t.total.count))
@@ -303,7 +296,7 @@ local function debugLines(print, link)
     if not item then print("  item = " .. tostring(whyItem) .. " (try again)"); return end
     print(string.format("  item %d: class %s, quality %s, item level %s, vendor %s, bind type %s", id, tostring(item.class),
       tostring(item.quality), tostring(item.level), tostring(item.vendor), tostring(item.bind)))
-    local lines = App.TooltipLines(id)
+    local lines = App.TooltipLines(id, nil, true)
     if not lines then print("  no Verdict (cannot be disenchanted)"); return end
     for _, l in ipairs(lines) do print("  " .. l.left .. (l.right and ("  " .. l.right) or "")) end
   end

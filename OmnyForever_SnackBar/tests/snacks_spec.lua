@@ -371,3 +371,46 @@ H.test("CanForget: only what the account learned itself, not a Known Buff", func
   H.eq(store:CanForget(99002), false)
   ns.Known.BUFFS[99002] = nil
 end)
+
+H.test("Everything in my bags is a setting of the whole Bar, off by default; Setups are not touched by it", function()
+  local db = {}
+  local store = ns.Snacks.Open(db)
+  store:Add("Omny", 13510)
+  H.eq({ store:Settings().bags, store:BagMode() }, { false, false })
+  H.eq(store:Set("bags", true), true)
+  store = ns.Snacks.Open(db) -- a reload
+  H.eq({ store:Settings().bags, store:BagMode(), store:List("Omny", 1) }, { true, true, { 13510 } })
+  H.eq(store:Set("bags", "yes"), false)
+end)
+
+H.test("an item is crossed out for good and brought back by the same call", function()
+  local db = {}
+  local store = ns.Snacks.Open(db)
+  H.eq(store:IsCrossedOut(13446), false)
+  H.eq(store:ToggleCrossedOut(13446), true)
+  store:ToggleCrossedOut(15869)
+  store = ns.Snacks.Open(db) -- a reload
+  H.eq({ store:IsCrossedOut(13446), store:CrossedOut() }, { true, { 13446, 15869 } })
+  H.eq(store:ToggleCrossedOut(13446), false)
+  H.eq({ store:IsCrossedOut(13446), store:CrossedOut() }, { false, { 15869 } })
+end)
+
+H.test("broken crossed out items are dropped", function()
+  local store = ns.Snacks.Open({ crossedOut = { [13446] = true, [15869] = "x", name = true, [-3] = true } })
+  H.eq(store:CrossedOut(), { 13446 })
+  H.eq(ns.Snacks.Open({ crossedOut = 7 }):CrossedOut(), {})
+end)
+
+H.test("a switch kept in a Setup (the first 0.2.0) becomes the setting, on any character", function()
+  local db = { characters = { Omny = { setups = { { name = "Default", default = true, snacks = { 13510 } } } },
+    Twink = { setups = { { name = "Raid", bags = true, snacks = { 13444 }, conditions = {} }, { name = "Default", default = true } } },
+    Broken = 3 } }
+  local store = ns.Snacks.Open(db)
+  H.eq(store:BagMode(), true)
+  H.eq(db.characters.Twink.setups[1], { name = "Raid", snacks = { 13444 }, conditions = {} })
+  -- Switched off later it stays off.
+  store:Set("bags", false)
+  H.eq(ns.Snacks.Open(db):BagMode(), false)
+  -- A Setup that had it off does not switch it on.
+  H.eq(ns.Snacks.Open({ characters = { Omny = { setups = { { name = "Default", default = true, bags = false } } } } }):BagMode(), false)
+end)
