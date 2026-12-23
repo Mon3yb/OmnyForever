@@ -11,6 +11,7 @@ ns.Style.VERDICT = {
   vendor = { 1, 0.82, 0 },           -- gold
   auction = { 0.45, 0.8, 1 },        -- light blue
   unknown = { 0.6, 0.6, 0.6 },       -- grey
+  risk = { 1, 0.5, 0.4 },            -- red, the Deposit at stake
   dim = { 0.6, 0.6, 0.6 },
   old = { 1, 0.5, 0.3 },
 }
