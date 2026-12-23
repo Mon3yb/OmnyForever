@@ -377,6 +377,7 @@ local CALLED_OFF = {
   surrender = "given up before Round 1", closed = "given up before Round 1", left = "a player left the game",
   desync = "the Duels drifted apart", cheat = "a Pick did not match its Lock", noresponse = "no answer from the opponent",
 }
+Duel.RESULT, Duel.REASON, Duel.CALLED_OFF = RESULT, REASON, CALLED_OFF -- the games' window says the same
 
 local function setBanner(text, color, sub)
   banner:SetText(text or "")
@@ -471,7 +472,7 @@ local function fillStage(s)
     setBanner(r[1], C[r[2]], table.concat(lines, "\n"))
     for _, b in ipairs(stageBtns) do b:Show() end
     local inv = s.incoming
-    local rematchFromThem = inv and ns.Session.SameName(inv.from, s.opponent)
+    local rematchFromThem = inv and inv.rematch
     stageBtns[1].label:SetText(s.opponent == ns.Practice.BOT and "Play again" or rematchFromThem and "Accept rematch" or "Rematch")
   end
 end
@@ -559,6 +560,10 @@ end
 function Duel.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = S()
+  if s:Game().physics then -- another game took its place
+    frame:Hide()
+    return
+  end
   if not s:InDuel() then confirmUntil = nil end
   local classPick = s.phase == "class"
   for _, t in ipairs(classTiles) do
@@ -607,7 +612,7 @@ function Duel.UpdateTimer()
   paint(classState.seconds, color)
   if left and s.phase == "round" and not confirmUntil then
     timerBar:Show()
-    timerBar:SetValue(math.max(0, left), ns.Session.PICK_TIME)
+    timerBar:SetValue(math.max(0, left), ns.Games.Get("cards").PICK_TIME)
     timerBar:SetColor(left < 10 and C.low or C.accent)
   else
     timerBar:Hide()

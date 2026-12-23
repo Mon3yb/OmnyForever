@@ -1,6 +1,7 @@
 local H = require("harness")
 local ns = H.loadCore()
 local R, S, P, Practice = ns.Rules, ns.Session, ns.Protocol, ns.Practice
+local CARDS = ns.Games.Get("cards")
 
 print("Session (two clients on a fake whisper line)")
 
@@ -44,7 +45,7 @@ local function line(opts)
   -- Both pick, then the reveal runs out.
   function t.round(annCard, bobCard)
     assert(t.Ann:PickCard(annCard)); assert(t.Bob:PickCard(bobCard)); t.flush()
-    t.tick(S.REVEAL_TIME)
+    t.tick(CARDS.REVEAL_TIME)
   end
   return t
 end
@@ -101,7 +102,7 @@ H.test("an open Pick: the stunned player picks first, the other sees it, then ge
   H.eq(t.Bob:CanPick(), true)
   t.Bob:PickCard("frostbolt"); t.flush()
   H.eq(t.Ann.theirs.choice, "frostbolt")
-  H.eq(t.Ann.deadline, t.clock + S.PICK_TIME)
+  H.eq(t.Ann.deadline, t.clock + CARDS.PICK_TIME)
   H.eq(t.kinds("Ann")[#t.kinds("Ann")], "openPick")
   t.Ann:PickCard("divprot"); t.flush()
   H.eq(t.Ann.last.keyword, "BLOCKED")
@@ -112,21 +113,21 @@ H.test("the timer plays the free Block; three in a row is giving up", function()
   local t = line()
   t.start()
   t.Bob:PickCard("frostbolt"); t.flush()
-  t.tick(S.PICK_TIME)
+  t.tick(CARDS.PICK_TIME)
   H.eq(t.Ann.last.picks[1], "divprot")
   H.eq(t.Ann.last.auto[1], true)
   H.eq(t.Bob.theirMissed, 1)
-  t.tick(S.REVEAL_TIME)
-  t.Bob:PickCard("frostbolt"); t.flush(); t.tick(S.PICK_TIME); t.tick(S.REVEAL_TIME)
+  t.tick(CARDS.REVEAL_TIME)
+  t.Bob:PickCard("frostbolt"); t.flush(); t.tick(CARDS.PICK_TIME); t.tick(CARDS.REVEAL_TIME)
   H.eq(t.Ann.missed, 2)
-  t.Bob:PickCard("frostbolt"); t.flush(); t.tick(S.PICK_TIME)
+  t.Bob:PickCard("frostbolt"); t.flush(); t.tick(CARDS.PICK_TIME)
   H.eq({ t.Ann.result, t.Ann.endReason, t.Bob.result }, { "loss", "afk", "win" })
 end)
 
 H.test("a Pick made by hand resets the missed count", function()
   local t = line()
   t.start()
-  t.Bob:PickCard("manashield"); t.flush(); t.tick(S.PICK_TIME); t.tick(S.REVEAL_TIME)
+  t.Bob:PickCard("manashield"); t.flush(); t.tick(CARDS.PICK_TIME); t.tick(CARDS.REVEAL_TIME)
   H.eq(t.Ann.missed, 1)
   t.round("holystrike", "manashield")
   H.eq(t.Ann.missed, 0)
@@ -146,7 +147,7 @@ H.test("a Duel already decided cannot be given up any more", function()
   t.Ann:PickCard("holystrike"); t.Bob:PickCard("evocation"); t.flush()
   H.eq(t.Bob.phase, "reveal")
   H.eq(t.Bob:Surrender(), false)
-  t.tick(S.REVEAL_TIME)
+  t.tick(CARDS.REVEAL_TIME)
   H.eq({ t.Ann.result, t.Ann.endReason, t.Bob.result }, { "win", nil, "loss" })
 end)
 
@@ -184,7 +185,7 @@ H.test("a silent opponent: the Duel is called off after the Pick time and the gr
   t.Ann:PickCard("holystrike")
   t.queue = {}
   t.Bob = nil -- Bob is gone
-  t.clock = t.clock + S.PICK_TIME + S.GRACE + 1
+  t.clock = t.clock + CARDS.PICK_TIME + S.GRACE + 1
   t.Ann:Tick()
   H.eq({ t.Ann.result, t.Ann.endReason }, { "calledoff", "noresponse" })
 end)
@@ -194,7 +195,7 @@ H.test("the next Round's Lock arriving during the reveal is kept for it", functi
   t.start()
   t.Ann:PickCard("holystrike"); t.Bob:PickCard("manashield"); t.flush()
   -- Ann's reveal ends first; she picks while Bob still looks at the last Round.
-  t.clock = t.clock + S.REVEAL_TIME
+  t.clock = t.clock + CARDS.REVEAL_TIME
   t.Ann:Tick()
   t.Ann:PickCard("holystrike"); t.flush()
   H.eq(t.Bob.phase, "reveal")
@@ -222,8 +223,8 @@ H.test("declining, busy, do-not-disturb, and asking again too soon", function()
   t.Ann:Challenge("Bob"); t.flush()
   H.ok(t.Bob.incoming ~= nil)
   -- someone else while Bob is asked already
-  t.Bob:Receive("Cid", P.Encode("CHAL", "77777777"))
-  H.eq(t.queue[1].text, "1|DEC|77777777|busy")
+  t.Bob:Receive("Cid", P.Encode("CHAL", "77777777", "cards"))
+  H.eq(t.queue[1].text, "2|DEC|77777777|busy")
 end)
 
 H.test("unanswered: the invite times out, the challenger stops waiting", function()
@@ -293,7 +294,7 @@ H.test("a timed-out class pick does not count as a missed Pick", function()
   local t = line()
   t.Ann:Challenge("Bob"); t.flush(); t.Bob:AcceptChallenge(); t.flush()
   t.Ann:LockClass(); t.flush()
-  t.tick(S.PICK_TIME)
+  t.tick(CARDS.PICK_TIME)
   H.eq({ t.Ann.phase, t.Ann.theirMissed, t.Bob.missed }, { "round", 0, 0 })
 end)
 
@@ -321,11 +322,11 @@ end)
 
 H.test("another protocol version: a Challenge is answered with version", function()
   local t = line()
-  t.Bob:Receive("Zed", "2|CHAL|55555555|x")
-  H.eq(t.queue[1].text, "1|DEC|55555555|version")
+  t.Bob:Receive("Zed", "3|CHAL|55555555|x")
+  H.eq(t.queue[1].text, "2|DEC|55555555|version")
   t.queue = {}
   t.Ann:Challenge("Zed")
-  t.Ann:Receive("Zed", "2|DEC|" .. t.Ann.id .. "|version|whatever")
+  t.Ann:Receive("Zed", "3|DEC|" .. t.Ann.id .. "|version|whatever")
   H.eq(t.events.Ann[#t.events.Ann - 1].data.reason, "version")
 end)
 

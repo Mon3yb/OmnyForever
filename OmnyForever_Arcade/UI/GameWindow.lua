@@ -1,0 +1,470 @@
+-- Arcade: the window of the physics games (660x596, movable, position per
+-- account in OmnyArcadeDB.gameWindow). Top to bottom: title bar (Rules,
+-- Surrender, X), the score, the board (640x470) with a card over it for the
+-- rules, the Surrender question and the result, the tools with Replay and
+-- Lock in, two lines of text (what to do now, or what just happened) and the
+-- Pick timer. What is on the board is the game's own: see Boards.
+--
+-- A board (ns.Boards[game key]) gets the view v: { seat (mine), state (the one
+-- shown), plan (its own, fresh each turn), canPlan, last, play (a
+-- Sim.Playback while a turn is shown), frame, names, canvas } and has
+--   Reset(v)            a fresh v.plan
+--   Key(v), Back(v, g)  the still part of the picture, redrawn when Key changes
+--   Draw(v, g)          the rest, every frame
+--   Down/Move/Up(v, x, y)   the mouse (Down and Move only while I may plan)
+--   Tools(v)            the buttons: { text, icon, tip, on, off (disabled), width, click }
+--   Choice(v)           the plan as a Pick, nil when there is none yet
+--   Hint(v), Tip(v)     what to do now, and one more line
+--   Score(v)            my text, the middle one, theirs
+--   Event(v, e)         something happened in the turn being shown
+--   Over(v)             that turn has come to rest (optional)
+local _, ns = ...
+
+local Style, Sim = ns.Style, ns.Sim
+local C = Style.COLOR
+
+local GameWindow = {}
+ns.GameWindow = GameWindow
+ns.Boards = ns.Boards or {}
+
+local W, H, TITLE_H = 660, 596, 24
+local PAD, BOARD_W, BOARD_H = 10, 640, 470
+local BOARD_Y = -(TITLE_H + 24)
+local TOOLS_Y = BOARD_Y - BOARD_H - 6
+local CONFIRM_FOR = 6 -- seconds the Surrender question stays
+local ME, THEM = { 0.49, 0.86, 0.54 }, { 0.94, 0.54, 0.50 } -- my side green, theirs red
+GameWindow.ME, GameWindow.THEM = ME, THEM
+GameWindow.FILL = { me = { 0.17, 0.42, 0.22 }, them = { 0.49, 0.18, 0.17 } }
+
+local frame, titleText, turnText, surrenderBtn, scores, canvas, board
+local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
+local card -- over the board: rules, question, result
+local v = { names = {} }
+local confirmUntil, showRules, hoverTip
+OmnyForever.RegisterWindowAnchor("Arcade", "gameWindow", "Games", C.accent,
+  function() return OmnyArcadeDB end, function() return frame end, W, H, "CENTER", 20)
+
+local function S() return ns.App.session end
+local function paint(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
+
+-- For the boards ------------------------------------------------------------------------
+
+-- The fill and edge colour of seat's side.
+function v.Colors(seat)
+  if seat == v.seat then return GameWindow.FILL.me, ME end
+  return GameWindow.FILL.them, THEM
+end
+
+-- "Your gnome", "Bob's gnome".
+function v.Whose(seat, what)
+  return (seat == v.seat and "Your " or v.names[seat] .. "'s ") .. what
+end
+function v.Name(seat) return seat == v.seat and "You" or v.names[seat] end
+
+-- A line about what happened in the turn shown.
+function v.Say(text)
+  table.insert(v.lines, 1, text)
+  v.lines[3] = nil
+end
+
+function v.Sound(what) ns.App.Sound(what) end
+
+-- The plan changed: the Session keeps it for when the time runs out.
+function v.Changed()
+  S():SetDraft(board.Choice(v))
+  GameWindow.Refresh()
+end
+
+-- Showing a turn --------------------------------------------------------------------------
+
+local function stopShowing()
+  if not v.play then return end
+  v.play, v.frame = nil, nil
+  v.state = v.next or v.state
+  v.next, v.scratch = nil, nil
+end
+
+-- Shows the last turn from its start (replay: again, while the next one waits).
+local function showTurn(replay)
+  local last = v.last
+  if not last then return end
+  stopShowing()
+  canvas:StopEffects()
+  v.lines, v.scratch, v.replay = {}, {}, replay
+  v.next = v.state
+  v.state = last.before
+  v.play = Sim.Playback(last, function(e) board.Event(v, e) end)
+  v.frame = last.frames[1]
+end
+
+-- The card over the board ----------------------------------------------------------------
+
+local function buildCard()
+  card = CreateFrame("Frame", nil, frame)
+  card:SetFrameLevel((canvas:GetFrameLevel() or 1) + 10)
+  card:SetPoint("CENTER", canvas, "CENTER", 0, 0)
+  card:EnableMouse(true)
+  Style.Fill(card, { C.bg[1], C.bg[2], C.bg[3], 0.95 })
+  Style.Border(card, C.accent, "OVERLAY")
+  card.title = Style.Text(card, "GameFontNormalHuge", C.text)
+  card.title:SetPoint("TOP", 0, -16)
+  card.body = Style.Text(card, "GameFontHighlight", C.text)
+  card.body:SetPoint("TOP", 0, -48)
+  card.body:SetSpacing(4)
+  card.main = Style.PrimaryButton(card, "", 130, 24, function(self) self.go() end)
+  card.other = Style.Button(card, "", 110, 24, function(self) self.go() end)
+  card:Hide()
+end
+
+local function showCard(title, color, text, width, main, onMain, other, onOther)
+  card.title:SetText(title)
+  paint(card.title, color)
+  card.body:SetWidth(width - 48)
+  card.body:SetJustifyH(width > 400 and "LEFT" or "CENTER")
+  card.body:SetText(text)
+  card.main.label:SetText(main)
+  card.main.go = onMain
+  card.main:ClearAllPoints()
+  card.main:SetPoint("BOTTOM", other and -66 or 0, 14)
+  card.other:SetShown(other ~= nil)
+  if other then
+    card.other.label:SetText(other)
+    card.other.go = onOther
+    card.other:ClearAllPoints()
+    card.other:SetPoint("BOTTOM", 72, 14)
+  end
+  card:SetSize(width, 48 + math.max(20, math.floor(card.body:GetStringHeight() or 20)) + 60)
+  card:Show()
+end
+
+local function refreshCard(s)
+  local game = s:Game()
+  if confirmUntil then
+    return showCard("SURRENDER?", C.low, "You lose this match.", 340, "Yes, surrender", function()
+      confirmUntil = nil
+      s:Surrender("surrender")
+      GameWindow.Refresh()
+    end, "Keep playing", function()
+      confirmUntil = nil
+      GameWindow.Refresh()
+    end)
+  elseif showRules then
+    local lines = {}
+    for i, rule in ipairs(game.RULES) do lines[i] = "|cff8a94a1" .. i .. ".|r  " .. rule end
+    return showCard(game.name, C.accent, table.concat(lines, "\n"), 500, "Got it", function()
+      showRules = false
+      if type(OmnyArcadeDB) == "table" then
+        if type(OmnyArcadeDB.knows) ~= "table" then OmnyArcadeDB.knows = {} end
+        OmnyArcadeDB.knows[game.key] = true
+      end
+      GameWindow.Refresh()
+    end)
+  elseif s.phase == "over" and not v.play then
+    local them = Style.Short(s.opponent)
+    local r = ns.Duel.RESULT[s.result] or ns.Duel.RESULT.calledoff
+    local lines = {}
+    if s.duel then lines[1] = (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") end
+    if s.result == "calledoff" then
+      lines[#lines + 1] = "Called off: " .. (ns.Duel.CALLED_OFF[s.endReason] or tostring(s.endReason))
+    elseif s.endReason and ns.Duel.REASON[s.endReason] then
+      lines[#lines + 1] = (s.result == "win" and them or "You") .. " " .. ns.Duel.REASON[s.endReason]
+    end
+    local theirs = s.incoming and s.incoming.rematch
+    return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340,
+      s.opponent == ns.Practice.BOT and "Play again" or theirs and "Accept rematch" or "Rematch",
+      function() ns.App.Rematch() end, "Close", function() GameWindow.Leave() end)
+  elseif s.phase == "challenging" then
+    return showCard("WAITING", C.dim, "for " .. Style.Short(s.opponent) .. " to accept.", 340, "Cancel",
+      function() s:CancelChallenge() end)
+  end
+  card:Hide()
+end
+
+-- Building --------------------------------------------------------------------------------
+
+local function savePosition(point, relPoint, x, y)
+  if type(OmnyArcadeDB) == "table" then OmnyArcadeDB.gameWindow = { point = point, relPoint = relPoint, x = x, y = y } end
+end
+
+local function newToolButton(i)
+  local b = Style.Button(frame, "", 100, 28, function(self) if self.click then self.click() end end)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetSize(20, 20)
+  b.icon:SetPoint("LEFT", 4, 0)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.wash = Style.Rect(b, { C.accent[1], C.accent[2], C.accent[3], 0.35 }, "BORDER")
+  b.wash:SetAllPoints()
+  b:SetScript("OnEnter", function(self) hoverTip = self.tip; GameWindow.Texts() end)
+  b:SetScript("OnLeave", function() hoverTip = nil; GameWindow.Texts() end)
+  toolButtons[i] = b
+  return b
+end
+
+local function lockIn()
+  local choice = v.canPlan and board.Choice(v)
+  if choice and S():Pick(choice) then ns.App.Sound("pick") end
+end
+
+local function build()
+  frame = CreateFrame("Frame", "OmnyArcadeGameWindow", UIParent)
+  frame:SetSize(W, H)
+  frame:SetFrameStrata("HIGH")
+  frame:EnableMouse(true)
+  Style.Fill(frame, C.bg)
+  Style.Border(frame, C.line)
+  frame:Hide()
+  local bar
+  bar, titleText = Style.TitleBar(frame, "", TITLE_H)
+  Style.Movable(frame, bar, savePosition)
+  turnText = Style.Text(bar, "GameFontHighlightSmall", C.dim)
+  turnText:SetPoint("CENTER")
+  local close = Style.Button(bar, "X", 18, 18, function() GameWindow.AskClose() end)
+  close:SetPoint("RIGHT", -4, 0)
+  surrenderBtn = Style.Button(bar, "Surrender", 72, 18, function() GameWindow.AskSurrender() end)
+  surrenderBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  local rules = Style.Button(bar, "Rules", 48, 18, function()
+    showRules = not showRules
+    GameWindow.Refresh()
+  end)
+  rules:SetPoint("RIGHT", surrenderBtn, "LEFT", -6, 0)
+
+  scores = {}
+  for i, point in ipairs({ "TOPLEFT", "TOP", "TOPRIGHT" }) do
+    local fs = Style.Text(frame, "GameFontHighlight", i == 1 and ME or i == 3 and THEM or C.dim)
+    fs:SetPoint(point, i == 1 and PAD + 2 or i == 3 and -PAD - 2 or 0, -TITLE_H - 6)
+    scores[i] = fs
+  end
+
+  canvas = ns.Canvas.New(frame, BOARD_W, BOARD_H)
+  canvas:SetPoint("TOPLEFT", PAD, BOARD_Y)
+  canvas:EnableMouse(true)
+  canvas:SetScript("OnMouseDown", function(_, button)
+    if button ~= "LeftButton" or not v.canPlan or card:IsShown() then return end
+    v.dragging = true
+    board.Down(v, canvas:Mouse())
+  end)
+  canvas:SetScript("OnMouseUp", function()
+    if not v.dragging then return end
+    v.dragging = false
+    if board.Up then board.Up(v) end
+    if v.canPlan then v.Changed() end
+  end)
+  v.canvas = canvas
+  buildCard()
+
+  toolButtons = {}
+  lockBtn = Style.PrimaryButton(frame, "Lock in", 96, 28, lockIn)
+  lockBtn:SetPoint("TOPRIGHT", -PAD, TOOLS_Y)
+  replayBtn = Style.Button(frame, "Replay", 56, 28, function()
+    showTurn(true)
+    GameWindow.Refresh()
+  end)
+  replayBtn:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+  hintText = Style.Text(frame, "GameFontHighlight", C.text)
+  hintText:SetPoint("TOPLEFT", PAD + 2, TOOLS_Y - 36)
+  tipText = Style.Text(frame, "GameFontHighlightSmall", C.dim)
+  tipText:SetPoint("TOPLEFT", PAD + 2, TOOLS_Y - 54)
+  for _, fs in ipairs({ hintText, tipText }) do
+    fs:SetWidth(BOARD_W - 4)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+  end
+  timerBar = Style.Bar(frame, W - 2, 3)
+  timerBar:SetPoint("BOTTOMLEFT", 1, 1)
+
+  frame:SetScript("OnUpdate", function(_, dt) GameWindow.Tick(dt) end)
+  local p = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.gameWindow
+  if type(p) == "table" and p.point then
+    frame:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
+  else
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+  end
+end
+
+-- Refresh -----------------------------------------------------------------------------------
+
+-- The two lines under the tools and the timer.
+function GameWindow.Texts()
+  local s = S()
+  local them = Style.Short(s.opponent)
+  local hint, tip = "", ""
+  if v.play then
+    hint, tip = v.lines[1] or (v.replay and "Replay" or "Both are locked in. Here goes..."), v.lines[2] or ""
+  elseif s.phase == "class" then
+    hint = "Getting ready..."
+  elseif s.phase == "round" and s.mine.lock then
+    hint = "Locked in. Waiting for " .. them .. "..."
+  elseif v.canPlan then
+    hint, tip = board.Hint(v), hoverTip or board.Tip(v) or ""
+    if s.theirs.lock then hint = hint .. "  " .. Style.Colored(them .. " has locked in.", C.amber) end
+  end
+  hintText:SetText(hint)
+  tipText:SetText(tip)
+  local left = s.phase == "round" and not s.mine.lock and s.deadline and math.max(0, s.deadline - ns.Game.Now())
+  timerBar:SetShown(left and true or false)
+  local turn = v.state and ("Turn " .. v.state.round) or ""
+  if left then
+    timerBar:SetValue(left, s:Game().PICK_TIME)
+    timerBar:SetColor(left < 10 and C.low or C.accent)
+    turn = turn .. "   " .. (left < 10 and Style.Colored(math.ceil(left) .. " s", C.low) or math.ceil(left) .. " s")
+  end
+  turnText:SetText(turn)
+end
+
+local function refreshTools()
+  local list = v.canPlan and board.Tools(v) or {}
+  local x = PAD
+  for i, tool in ipairs(list) do
+    local b = toolButtons[i] or newToolButton(i)
+    local width = tool.width or 100
+    b:SetSize(width, 28)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", x, TOOLS_Y)
+    b.label:SetText(tool.text or "")
+    b.label:ClearAllPoints()
+    b.label:SetPoint("CENTER", tool.icon and tool.text and 11 or 0, 0)
+    b.icon:SetShown(tool.icon ~= nil)
+    if tool.icon then b.icon:SetTexture("Interface\\Icons\\" .. tool.icon) end
+    paint(b.label, tool.off and C.faint or C.text)
+    b.wash:SetShown(tool.on and true or false)
+    b.tip, b.click = tool.tip, not tool.off and tool.click or nil
+    b:Show()
+    x = x + width + 4
+  end
+  for i = #list + 1, #toolButtons do toolButtons[i]:Hide() end
+end
+
+function GameWindow.Refresh()
+  if not frame or not frame:IsShown() then return end
+  local s = S()
+  local game = s:Game()
+  if not game.physics or s.phase == "idle" or (s.phase == "challenging" and not s.rematching) then
+    frame:Hide()
+    return
+  end
+  if not s:InDuel() then confirmUntil = nil end
+  if board ~= ns.Boards[game.key] or v.id ~= s.id and s:InDuel() then
+    -- Another match (or game) begins.
+    stopShowing()
+    canvas:StopEffects()
+    canvas.back:Clear()
+    canvas.main:Clear()
+    board, v.id, v.key, v.state, v.last, v.lines = ns.Boards[game.key], s.id, nil, nil, nil, {}
+    showRules = not (type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.knows) == "table" and OmnyArcadeDB.knows[game.key])
+  end
+  v.seat, v.names[1], v.names[2] = s.seat, Style.Short(s.opponent), Style.Short(s.opponent)
+  if s.last and s.last ~= v.last then
+    stopShowing()
+    v.last = s.last
+    v.state = s.duel or s.last.after
+    showTurn(false)
+  end
+  if v.play and not v.replay and s.phase ~= "reveal" then stopShowing() end
+  if s.phase == "round" and s.duel ~= v.planned then
+    v.planned = s.duel
+    if v.play then v.next = s.duel else v.state = s.duel end
+    v.dragging, v.plan = false, {}
+    board.Reset(v)
+  elseif not v.play then
+    v.state = s.duel or v.state
+  end
+  v.canPlan = s.phase == "round" and s:CanPick() and not v.play
+
+  titleText:SetText(game.name)
+  surrenderBtn:SetShown(s:InDuel() and not (s.duel and s.duel.winner))
+  local mine, middle, theirs = "", "", ""
+  if v.state then mine, middle, theirs = board.Score(v) end
+  scores[1]:SetText((ns.Game.Me() and Style.Short(ns.Game.Me()) or "You") .. "   " .. mine)
+  scores[2]:SetText(middle)
+  scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
+  refreshTools()
+  replayBtn:SetShown(v.last ~= nil and not v.play and s.phase ~= "reveal")
+  lockBtn:SetShown(s.phase == "round" and not v.play)
+  lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
+  lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")
+  refreshCard(s)
+  GameWindow.Texts()
+end
+
+local textsIn = 0
+function GameWindow.Tick(dt)
+  local s = S()
+  if confirmUntil and ns.Game.Now() >= confirmUntil then
+    confirmUntil = nil
+    GameWindow.Refresh()
+  end
+  if v.play then
+    v.play:Advance(dt)
+    v.frame = v.play.last.frames[v.play.index]
+    if v.play.over and not v.scratch.over then
+      v.scratch.over = true
+      if board.Over then board.Over(v) end
+    end
+    if v.play.done then
+      -- The turn just revealed stays on show until the Session moves on.
+      if v.replay or s.phase ~= "reveal" then
+        stopShowing()
+        GameWindow.Refresh()
+      end
+    end
+  end
+  if not frame:IsShown() then return end
+  if v.dragging and v.canPlan then board.Move(v, canvas:Mouse()) end
+  if v.state then
+    local key = board.Key(v)
+    if key ~= v.key then
+      v.key = key
+      canvas.back:Begin()
+      board.Back(v, canvas.back)
+      canvas.back:Finish()
+    end
+    canvas.main:Begin()
+    board.Draw(v, canvas.main)
+    canvas.main:Finish()
+  end
+  canvas:UpdateEffects(dt)
+  textsIn = textsIn - dt
+  if textsIn <= 0 then
+    textsIn = 0.2
+    GameWindow.Texts()
+    if v.play and v.state then
+      local mine, middle, theirs = board.Score(v)
+      scores[1]:SetText((ns.Game.Me() and Style.Short(ns.Game.Me()) or "You") .. "   " .. mine)
+      scores[2]:SetText(middle)
+      scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
+    end
+  end
+end
+
+-- Leaving --------------------------------------------------------------------------------------
+
+function GameWindow.AskSurrender()
+  if not S():InDuel() then return end
+  if S().phase == "class" then
+    S():Surrender("surrender")
+    return GameWindow.Refresh()
+  end
+  confirmUntil = ns.Game.Now() + CONFIRM_FOR
+  GameWindow.Refresh()
+end
+
+-- The X: asks first while a match runs, else closes.
+function GameWindow.AskClose()
+  if S():InDuel() then return GameWindow.AskSurrender() end
+  GameWindow.Leave()
+end
+
+function GameWindow.Leave()
+  if S().phase == "challenging" then S():CancelChallenge() end
+  S():Close()
+  frame:Hide()
+  ns.App.AfterClose()
+end
+
+function GameWindow.Show()
+  if not frame then build() end
+  frame:Show()
+  GameWindow.Refresh()
+end
+
+function GameWindow.IsShown() return frame ~= nil and frame:IsShown() end

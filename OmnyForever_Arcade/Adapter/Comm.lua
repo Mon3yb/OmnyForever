@@ -1,7 +1,8 @@
 -- Arcade: the AddOn messages (C_ChatInfo) on the client. Whispers to one
 -- player, PARTY/RAID for the lobby (never GUILD). A send the client throttles
 -- (result 3 AddonMessageThrottle, 8 ChannelThrottle, 9 GeneralError, as
--- LibKeystone reads them on Forever) is tried again a second later, up to 5 times.
+-- LibKeystone reads them on Forever) is tried again a second later, up to 5
+-- times; what comes after it waits, so messages arrive in the order they were sent.
 local _, ns = ...
 
 local Protocol = ns.Protocol
@@ -34,25 +35,45 @@ function Comm.Short(name)
   return name:match("^([^%-]+)") or name
 end
 
-local function send(text, channel, target, tries)
+-- One try; true when the message should be tried again.
+local function try(text, channel, target)
   local api = C_ChatInfo and C_ChatInfo.SendAddonMessage
-  if not api then return end
+  if not api then return false end
   local ok, result = pcall(api, Protocol.PREFIX, text, channel, target)
   local failed = not ok or result == false or (type(result) == "number" and result ~= 0)
   remember(string.format("out %s%s: %s%s", channel, target and (" " .. target) or "", text,
     failed and (" (result " .. tostring(ok and result or "error") .. ")") or ""))
-  if failed and (not ok or result == false or RETRY[result]) and tries < MAX_TRIES and C_Timer then
-    C_Timer.After(RETRY_AFTER, function() send(text, channel, target, tries + 1) end)
+  return failed and (not ok or result == false or RETRY[result]) and true or false
+end
+
+local queue, waiting = {}, false -- { text, channel, target, tries }, oldest first
+
+local function pump()
+  waiting = false
+  while queue[1] do
+    local m = queue[1]
+    m.tries = m.tries + 1
+    if try(m.text, m.channel, m.target) and m.tries < MAX_TRIES and C_Timer then
+      waiting = true
+      C_Timer.After(RETRY_AFTER, pump)
+      return
+    end
+    table.remove(queue, 1)
   end
 end
 
-function Comm.Whisper(target, text) send(text, "WHISPER", target, 1) end
+local function send(text, channel, target)
+  queue[#queue + 1] = { text = text, channel = channel, target = target, tries = 0 }
+  if not waiting then pump() end
+end
+
+function Comm.Whisper(target, text) send(text, "WHISPER", target) end
 
 -- To the raid or party the player is in (nothing when alone). true when sent.
 function Comm.Group(text)
   local channel = (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
   if not channel then return false end
-  send(text, channel, nil, 1)
+  send(text, channel)
   return true
 end
 

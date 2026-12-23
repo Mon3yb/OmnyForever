@@ -3,7 +3,7 @@
 -- (/arcade is Polestar Arcade's, so Omny Arcade uses /oa and /omnyarcade.)
 local _, ns = ...
 
-local Rules, Session, Practice, Protocol = ns.Rules, ns.Session, ns.Practice, ns.Protocol
+local Rules, Session, Practice, Protocol, Games = ns.Rules, ns.Session, ns.Practice, ns.Protocol, ns.Games
 local Game, Comm = ns.Game, ns.Comm
 
 local App = {}
@@ -13,8 +13,13 @@ App.Print = OmnyForever.Printer("Arcade", "b98cf5")
 
 OmnyForever.RegisterModule({
   key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
-  status = "Class Duel   /oa",
-  action = { label = "Practice vs Bot", onClick = function() App.Practice() end },
+  status = "Games for two and Solitaire   /oa",
+  action = function()
+    if App.GameChosen() == App.SOLITAIRE then
+      return { label = "Play Solitaire", onClick = function() ns.SolitaireWindow.Show() end }
+    end
+    return { label = "Practice vs Bot", onClick = function() App.Practice() end }
+  end,
 })
 
 App.lobby = ns.Lobby.New()
@@ -37,6 +42,30 @@ end
 
 function App.Sound(what)
   if App.Setting("sounds") then Game.Sound(what) end
+end
+
+-- The game chosen in the tab (OmnyArcadeDB.game): what Challenge and Practice
+-- start. Solitaire is none for two, so OmnyArcadeDB.duelGame keeps the last one that is.
+App.SOLITAIRE = "solitaire"
+
+function App.GameChosen()
+  local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.game
+  return (key == App.SOLITAIRE or Games.Get(key)) and key or Games.ORDER[1]
+end
+
+function App.DuelGame()
+  local key = App.GameChosen()
+  if Games.Get(key) then return key end
+  key = OmnyArcadeDB.duelGame
+  return Games.Get(key) and key or Games.ORDER[1]
+end
+
+function App.ChooseGame(key)
+  if type(OmnyArcadeDB) ~= "table" then return end
+  OmnyArcadeDB.game = key
+  if Games.Get(key) then OmnyArcadeDB.duelGame = key end
+  ns.Tab.Refresh()
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
 end
 
 -- Texts -------------------------------------------------------------------------------------
@@ -96,8 +125,21 @@ local function sendFromPlayer(target, text)
   end
 end
 
+-- The window of the game played: Class Duel has its own, the physics games share one.
+function App.ShowWindow()
+  if App.session:Game().physics then
+    ns.GameWindow.Show()
+    ns.Duel.Hide()
+  else
+    ns.Duel.Show()
+  end
+end
+
+function App.WindowShown() return ns.Duel.IsShown() or ns.GameWindow.IsShown() end
+
 local function refreshAll()
   ns.Duel.Refresh()
+  ns.GameWindow.Refresh()
   ns.Popup.Refresh()
   ns.Tab.Refresh()
 end
@@ -107,7 +149,7 @@ local function onEnded(data)
   if data.result == "win" then App.Sound("win") elseif data.result == "loss" then App.Sound("loss") end
   if practice then return end
   if App.stats then
-    App.stats:Record({ result = data.result, opponent = data.opponent, myClass = data.myClass,
+    App.stats:Record({ result = data.result, game = data.game, opponent = data.opponent, myClass = data.myClass,
       theirClass = data.theirClass, rounds = data.rounds, time = Game.Time() })
   end
   if App.Setting("emotes") then
@@ -125,13 +167,13 @@ local function notify(kind, data)
   elseif kind == "theyLocked" then
     if App.session.phase == "round" and not App.session.mine.lock then App.Sound("lock") end
   elseif kind == "started" then
-    ns.Duel.Show()
+    App.ShowWindow()
   elseif kind == "revealed" then
     App.Sound("reveal")
     -- Someone was stunned (a stun also makes them immune; Vanish does not).
     local after = App.session.duel
-    for seat = 1, 2 do
-      if after and after.players[seat].stunImmune and not data.before.players[seat].stunImmune then App.Sound("stun") break end
+    for seat = 1, after and after.players and 2 or 0 do
+      if after.players[seat].stunImmune and not data.before.players[seat].stunImmune then App.Sound("stun") break end
     end
   elseif kind == "ended" then
     onEnded(data)
@@ -148,8 +190,9 @@ local function newPlayerSession()
   })
 end
 
--- Practice vs Bot: a fresh Training Dummy, challenged at once.
-function App.Practice()
+-- Practice vs Bot: a fresh Training Dummy, challenged at once to game (the
+-- one chosen in the tab by default).
+function App.Practice(game)
   local s = App.session
   if not s:IsFree() then
     App.Print(FINISH_FIRST)
@@ -160,16 +203,16 @@ function App.Practice()
     send = function(_, text) later(App.session, Practice.BOT, text) end,
   })
   dummy = Practice.New(bot, Game.Random)
-  s:Challenge(Practice.BOT)
+  s:Challenge(Practice.BOT, game or App.DuelGame())
 end
 
--- Challenges a player by name. true when sent.
-function App.Challenge(name)
+-- Challenges a player by name to game (the one chosen in the tab by default). true when sent.
+function App.Challenge(name, game)
   name = properName(name)
   if name == "" then return false end
-  local ok, why = App.session:Challenge(name)
+  local ok, why = App.session:Challenge(name, game or App.DuelGame())
   if ok then
-    if App.session.phase == "challenging" then App.Print("Challenge sent to " .. short(name) .. ".") end
+    if App.session.phase == "challenging" then App.Print("Challenge to " .. App.session:Game().name .. " sent to " .. short(name) .. ".") end
   elseif why == "busy" then
     App.Print(FINISH_FIRST)
   elseif why == "self" then
@@ -184,7 +227,7 @@ end
 
 function App.Rematch()
   local s = App.session
-  if s.opponent == Practice.BOT then return App.Practice() end
+  if s.opponent == Practice.BOT then return App.Practice(s.game) end
   s:Rematch()
 end
 
@@ -234,7 +277,17 @@ end
 
 local ticker = CreateFrame("Frame")
 local elapsed = 0
+-- The Dummy thinks about a physics game's turn a little every frame.
+local THINK_MS = 3
+local function think()
+  local start = Game.Clock()
+  while dummy:Think() do
+    if not start or (Game.Clock() or 0) - start >= THINK_MS then return end
+  end
+end
+
 ticker:SetScript("OnUpdate", function(_, dt)
+  if dummy then think() end
   elapsed = elapsed + dt
   if elapsed < 0.2 or not App.session then return end
   elapsed = 0
@@ -277,6 +330,7 @@ local function debugLines(print)
   local s = App.session
   print(string.format("  me = %s, phase = %s, opponent = %s, seat = %s, round = %s", tostring(App.me), s.phase,
     tostring(s.opponent), tostring(s.seat), tostring(s.round)))
+  print(string.format("  game = %s, chosen = %s, result = %s, reason = %s", tostring(s.game), App.GameChosen(), tostring(s.result), tostring(s.endReason)))
   print(string.format("  busy reason = %s, in group = %s", tostring((busyReason())), tostring(Game.InGroup())))
   local sounds = {}
   for what, key in pairs(Game.SOUNDS) do
@@ -291,8 +345,9 @@ end
 
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
-local HELP = "/oa - open the Arcade tab, /oa duel [name] - challenge a player (or your target), "
-  .. "/oa practice - Practice vs Bot, /oa show - show the Duel window, /oa ping [name] - test the line (yourself by default), "
+local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, cards), /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 
 SLASH_OMNYARCADE1 = "/oa"
@@ -302,13 +357,17 @@ SlashCmdList.OMNYARCADE = function(msg)
   cmd = (cmd or ""):lower()
   if cmd == "" then OmnyForever.OpenHub("Arcade")
   elseif cmd == "duel" then
+    local game, others = rest:match("^(%S+)%s*(.*)$")
+    game = game and Games.Get(game:lower()) and game:lower() or nil
+    if game then rest = others end
     local name = rest ~= "" and rest or Game.TargetPlayer()
     if not name then App.Print("/oa duel <name>, or target a player first.") return end
-    App.Challenge(name)
-  elseif cmd == "practice" then App.Practice()
+    App.Challenge(name, game)
+  elseif cmd == "practice" then App.Practice(Games.Get(rest:lower()) and rest:lower() or nil)
+  elseif cmd == "solitaire" then ns.SolitaireWindow.Show()
   elseif cmd == "show" then
     if App.session.phase == "idle" or App.session.phase == "challenging" then App.Print("No Duel to show.")
-    else ns.Duel.Show() end
+    else App.ShowWindow() end
   elseif cmd == "ping" then
     local name = rest ~= "" and properName(rest) or App.me
     pings[name] = Game.Now()

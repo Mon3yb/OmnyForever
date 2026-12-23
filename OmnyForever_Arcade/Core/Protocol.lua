@@ -6,11 +6,11 @@
 -- older or newer client can still read them and answer "version".
 --   PING                          who has Omny Arcade? (party/raid, or a whisper for /oa ping)
 --   PONG|<status>                 answer: ready, busy or dnd
---   CHAL|<id>                     a Challenge to a Class Duel (the sender takes seat 1)
+--   CHAL|<id>|<game>              a Challenge to a game (Games' key; the sender takes seat 1)
 --   ACC|<id>                      Challenge accepted
 --   DEC|<id>|<reason>             Challenge declined (declined, busy, dnd, combat, instance, timeout, wait, version)
 --   CAN|<id>                      Challenge withdrawn
---   LOCK|<id>|<round>|<hash>|<checksum>   a hidden Pick is made (round 0 = the class)
+--   LOCK|<id>|<round>|<hash>|<checksum>   a hidden Pick is made (round 0 = the class, or a random number)
 --   SHOW|<id>|<round>|<choice>|<salt>|<auto>   the Pick revealed (auto 1 = picked by the timer)
 --   GG|<id>|<reason>              the sender gives up (surrender, afk, closed): the receiver wins
 --   BYE|<id>|<reason>             the Duel is called off without a result (desync, cheat)
@@ -20,10 +20,10 @@ local Protocol = {}
 ns.Protocol = Protocol
 
 Protocol.PREFIX = "OmnyArcade"
-Protocol.VERSION = "1"
+Protocol.VERSION = "2" -- 2: CHAL names the game
 
 -- How many fields (after version and type) each type carries.
-local FIELDS = { PING = 0, PONG = 1, CHAL = 1, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2 }
+local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2 }
 Protocol.FIELDS = FIELDS
 
 -- The message text for type and its fields (strings or numbers without "|").

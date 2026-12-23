@@ -50,6 +50,8 @@ _G.RAID_CLASS_COLORS = { WARRIOR = { colorStr = "ffc69b6d" }, MAGE = { colorStr 
   ROGUE = { colorStr = "fffff468" }, PALADIN = { colorStr = "fff48cba" } }
 _G.CLASS_ICON_TCOORDS = { WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, ROGUE = { 0.5, 0.75, 0, 0.25 },
   PALADIN = { 0, 0.25, 0.5, 0.75 } }
+local cursorX, cursorY = 0, 0
+_G.GetCursorPosition = function() return cursorX, cursorY end
 _G.GameTooltip = setmetatable({}, { __index = function() return function() end end })
 
 -- Timers (C_Timer.After), run by run(). Timers falling due together fire
@@ -92,6 +94,9 @@ function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
 function Widget:CreateTexture() return newWidget("Texture", self) end
+function Widget:CreateLine() return newWidget("Line", self) end
+function Widget:CreateMaskTexture() return newWidget("Mask", self) end
+function Widget:SetVertexColor(red, green, blue, alpha) self.color = { red, green, blue, alpha } end
 function Widget:CreateFontString() return newWidget("FontString", self) end
 function Widget:SetPoint(...) self.points = self.points or {}; self.points[#self.points + 1] = { ... } end
 function Widget:ClearAllPoints() self.points = {} end
@@ -128,9 +133,8 @@ local function rng(seed)
   end
 end
 local bobNs = {}
-for _, f in ipairs({ "Core/Rules.lua", "Core/Bot.lua", "Core/Hash.lua", "Core/Protocol.lua", "Core/Session.lua",
-  "Core/Practice.lua" }) do
-  assert(loadfile(f))("OmnyForever_Arcade", bobNs)
+for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "Solitaire", "Games", "Hash", "Protocol", "Session", "Practice" }) do
+  assert(loadfile("Core/" .. f .. ".lua"))("OmnyForever_Arcade", bobNs)
 end
 local mail = {} -- messages on their way: { at, fn }
 local function deliver(fn) mail[#mail + 1] = { at = clock + 0.1, fn = fn } end
@@ -147,12 +151,17 @@ local bobDrives = true
 
 -- The client's AddOn messages.
 local sent, prefixes = {}, {}
+local throttled = 0 -- so many sends are refused (AddonMessageThrottle)
 _G.C_ChatInfo = {
   RegisterAddonMessagePrefix = function(prefix) prefixes[prefix] = true; return true end,
   SendAddonMessage = function(prefix, text, channel, target)
     assert(prefixes[prefix], "prefix not registered")
     assert(#text <= 255, "message too long")
     assert(channel ~= "GUILD", "Arcade must never use GUILD")
+    if throttled > 0 then
+      throttled = throttled - 1
+      return 3
+    end
     sent[#sent + 1] = { text = text, channel = channel, target = target }
     if channel == "WHISPER" and target == "Bob Stone" then
       deliver(function() Bob:Receive("Omny Bonk", text) end)
@@ -161,7 +170,7 @@ _G.C_ChatInfo = {
     elseif channel == "PARTY" then
       deliver(function() fireEvent("CHAT_MSG_ADDON", prefix, text, "PARTY", "Omny Bonk") end)
       if text:find("|PING") then
-        deliver(function() fireEvent("CHAT_MSG_ADDON", prefix, "1|PONG|" .. (Bob:InDuel() and "busy" or "ready"), "WHISPER", "Bob Stone") end)
+        deliver(function() fireEvent("CHAT_MSG_ADDON", prefix, bobNs.Protocol.VERSION .. "|PONG|" .. (Bob:InDuel() and "busy" or "ready"), "WHISPER", "Bob Stone") end)
       end
     end
     return 0
@@ -273,12 +282,18 @@ check(type(OmnyArcadeDB) == "table" and App.session and App.session.me == "Omny 
 check(prefixes.OmnyArcade, "the AddOn message prefix is registered")
 
 oa("")
-check(shows(nil, "CLASS DUEL") and shows(nil, "Join a party or raid to see players here.") and shows(nil, "No Duels yet"),
+check(shows(nil, "SHOVE OFF") and shows(nil, "Experimental"), "a fresh account starts on Shove Off, marked as experimental")
+local function tile(key)
+  for _, w in ipairs(widgets) do if w.key == key and w.kind == "Button" and w.wash then return w end end
+end
+tile("cards"):Click()
+check(OmnyArcadeDB.game == "cards" and shows(nil, "CLASS DUEL") and shows(nil, "Join a party or raid to see players here.") and shows(nil, "No Duels yet"),
   "/oa opens the Arcade tab: play column (no group), Stats empty")
--- The page size: the tab fills its 838x489 page in the 1016x560 Hub. Two
--- columns of 387 (16 px from the edges, 32 between): left Class Duel and the
--- Group (16 rows of 22, the mouse wheel over all of them), right the Stats
--- (15 rows of 18) and the settings, the last one 30 px above the page bottom.
+-- The page size: the tab fills its 838x489 page in the 1016x560 Hub. On top
+-- the five games, below two columns of 387 (16 px from the edges, 32
+-- between): left the chosen game and the Group (13 rows of 22, the mouse
+-- wheel over all of them), right the Stats (11 rows of 18) and the
+-- settings, the last one at least 30 px above the page bottom.
 local centred, groupRows, statsRows, wheels = nil, 0, 0, {}
 local fontAt = {}
 for _, w in ipairs(widgets) do
@@ -295,9 +310,9 @@ for _, w in ipairs(widgets) do
   if w.kind ~= "FontString" and w.label and w.label.text == "Auto-emotes (cheer, bow)" then lastSwitchY = w.points[1][3] end
 end
 check(OmnyForeverHub.sizeW == 1016 and OmnyForeverHub.sizeH == 560 and not centred
-  and fontAt["CLASS DUEL"][2] == 16 and fontAt["STATS"][2] == 435 and groupRows == 16 and statsRows == 15
-  and table.concat(wheels, " ") == "387x352 387x270" and lastSwitchY and lastSwitchY >= -(489 - 30),
-  "the 1016x560 Hub: the tab fills the page, two columns spread over it, the Group list 16 rows tall")
+  and fontAt["CLASS DUEL"][2] == 16 and fontAt["STATS"][2] == 435 and groupRows == 13 and statsRows == 11
+  and table.concat(wheels, " ") == "387x286 387x198" and lastSwitchY and lastSwitchY >= -(489 - 30),
+  "the 1016x560 Hub: the tab fills the page, two columns spread over it, the Group list 13 rows tall")
 
 do
   local grip = OmnyForeverHubResize
@@ -314,9 +329,9 @@ do
     end
     return n
   end
-  check(countRows(487) == 25, "both columns grow and nine extra group members fit")
+  check(countRows(487) == 22, "both columns grow and nine extra group members fit")
   shrink()
-  check(countRows(387) == 25, "reuses the expanded pool when the Hub shrinks")
+  check(countRows(387) == 22, "reuses the expanded pool when the Hub shrinks")
 end
 
 -- Practice vs Bot ------------------------------------------------------------------------
@@ -380,7 +395,7 @@ button(window(), "Close"):Click()
 
 run(Bob.SPAM_WINDOW or 0)
 oa("duel bob  stone")
-check(said("Challenge sent to Bob Stone."), "/oa duel bob  stone challenges Bob Stone (name written as the game does)")
+check(said("Challenge to Class Duel sent to Bob Stone."), "/oa duel bob  stone challenges Bob Stone (name written as the game does)")
 run(1)
 check(window():IsShown() and s.phase == "class" and s.seat == 1, "Bob accepts: the Duel starts, seat 1")
 playThrough(3)
@@ -422,10 +437,175 @@ check(said("Pong from Omny Bonk"), "/oa ping whispers oneself (full name) and he
 oa("debug")
 check(said("registered = true") and said("last messages"), "/oa debug lists the prefix and the last messages")
 
+-- The physics games -------------------------------------------------------------------------
+
+local function gameWindow() return OmnyArcadeGameWindow end
+-- The canvas: the frame in the window that takes the mouse and has a stage.
+local function canvas()
+  for _, w in ipairs(widgets) do if rawget(w, "stage") and isInside(w, gameWindow()) then return w end end
+end
+local function drag(x1, y1, x2, y2)
+  local c = canvas()
+  cursorX, cursorY = x1, -y1
+  c.scripts.OnMouseDown(c, "LeftButton")
+  run(0.1)
+  cursorX, cursorY = x2, -y2
+  run(0.1)
+  c.scripts.OnMouseUp(c, "LeftButton")
+end
+-- Aims in the board's own px, as a player would.
+local AIM = {
+  shove = function(duel, seat)
+    local tool = button(gameWindow(), ns.Shove.TOOLS[duel.tools[seat][1] or "keg"].name)
+    if tool and tool.shown then
+      tool:Click()
+      for _, p in ipairs(duel.pieces) do
+        if p.alive then drag(320 + p.x, 235 + p.y, 320 + p.x, 235 + p.y) end
+      end
+      if tool.wash.shown and button(gameWindow(), "Lock in") then drag(320, 235, 320, 235) end
+    end
+    for _, p in ipairs(duel.pieces) do
+      if p.alive and p.team == seat then drag(320 + p.x, 235 + p.y, 320 - p.x * 0.8, 235 - p.y * 0.8) end
+    end
+  end,
+  boom = function(duel, seat)
+    local x, y = ns.Boom.Muzzle(duel.h, duel.guns[seat].col)
+    drag(x, y, x + (seat == 1 and 95 or -95), y - 100)
+  end,
+  hockey = function(duel, seat)
+    local p, c = duel.p[seat == 1 and 1 or 4], duel.c
+    drag(p[1], p[2], p[1] + (c[1] - p[1]) * 1.6, p[2] + (c[2] - p[2]) * 1.6)
+  end,
+}
+local function playGame(key, maxSeconds)
+  local stop = clock + maxSeconds
+  local plan
+  while s.phase ~= "over" and clock < stop do
+    if s:CanPick() and s.duel ~= plan and not button(gameWindow(), "Got it") then
+      plan = s.duel
+      AIM[key](s.duel, s.seat)
+      local lock = button(gameWindow(), "Lock in")
+      if lock and lock.shown then lock:Click() end
+    end
+    run(0.3)
+  end
+end
+
+inGroup = false
+bobDrives = false
+Bob:Close()
+for _, key in ipairs({ "shove", "boom", "hockey" }) do
+  local name = ns.Games.Get(key).name
+  local before = App.stats:Totals().games
+  oa("practice " .. key)
+  run(1)
+  check(gameWindow():IsShown() and not window():IsShown() and shows(gameWindow(), name) and shows(gameWindow(), "Got it") and s.phase == "round",
+    "/oa practice " .. key .. " opens " .. name .. " with its rules")
+  button(gameWindow(), "Got it"):Click()
+  check(not shows(gameWindow(), "Got it") and OmnyArcadeDB.knows[key] and button(gameWindow(), "Lock in"), "Got it closes them for good")
+  playGame(key, 3000)
+  check(s.phase == "over" and s.endReason == nil and (shows(gameWindow(), "VICTORY") or shows(gameWindow(), "DEFEAT") or shows(gameWindow(), "DRAW")),
+    "a match against the bot runs to its end: " .. tostring(s.result) .. " after " .. (s.duel.round - 1) .. " turns")
+  button(gameWindow(), "Replay"):Click()
+  run(0.5)
+  check(not shows(gameWindow(), "VICTORY") and not shows(gameWindow(), "DEFEAT"), "Replay shows the last turn again")
+  run(30)
+  button(gameWindow(), "Play again"):Click()
+  run(1)
+  check(s.game == key and s.phase == "round" and s.duel.round == 1, "Play again starts the same game")
+  button(gameWindow(), "Surrender"):Click()
+  check(shows(gameWindow(), "SURRENDER?"), "Surrender asks first")
+  button(gameWindow(), "Yes, surrender"):Click()
+  check(s.result == "loss" and shows(gameWindow(), "DEFEAT"), "and then gives up")
+  button(gameWindow(), "Close"):Click()
+  check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "Close closes; Practice does not count")
+end
+
+tile("boom"):Click()
+Bob:Challenge("Omny Bonk", "shove")
+run(0.5)
+check(popup():IsShown() and shows(popup(), "challenges you to Shove Off."), "Bob's Challenge names the game")
+button(popup(), "Accept"):Click()
+bobDrives = true
+run(1)
+check(gameWindow():IsShown() and s.seat == 2 and s.game == "shove", "accepted: Shove Off, seat 2, whatever tile is chosen")
+local first = #sent
+playGame("shove", 3000)
+run(1) -- Bob's reveal may end a moment later
+local shoveTurns = s.duel.round - 1
+check(s.phase == "over" and Bob.phase == "over" and s.endReason == nil and ns.Shove.Serialize(s.duel) == bobNs.Shove.Serialize(Bob.duel),
+  "both clients agree on the whole match: " .. tostring(s.result))
+check(#sent - first <= 2 * shoveTurns + 2, "two messages a turn: " .. (#sent - first) .. " for " .. shoveTurns .. " turns")
+check(App.stats:Games()[1].games == 1 and App.stats:Recent()[1].game == "shove", "counted for Shove Off")
+throttled = 1
+button(gameWindow(), "Rematch"):Click()
+check(shows(gameWindow(), "WAITING"), "Rematch waits for the answer")
+run(1)
+run(1)
+check(s.game == "shove" and s.phase == "round" and s.seat == 1, "a rematch keeps the game, also when the client throttles a message first")
+run(59)
+check(s.missed == 0 or s.missed == 1, "no plan: the Pick time runs out")
+AIM.shove(s.duel, 1)
+button(gameWindow(), "Surrender"):Click()
+button(gameWindow(), "Yes, surrender"):Click()
+button(gameWindow(), "Close"):Click()
+
+-- Solitaire ------------------------------------------------------------------------------------
+
+tile("solitaire"):Click()
+oa("")
+check(shows(nil, "DARKMOON SOLITAIRE") and shows(nil, "RULES") and not shows(nil, "GROUP"), "the Solitaire tile shows its own panel")
+OmnyForeverHub:Hide()
+oa("solitaire")
+local solitaire = OmnyArcadeSolitaireWindow
+check(solitaire:IsShown() and shows(solitaire, "Moves 0") and shows(solitaire, "24"), "/oa solitaire deals a game")
+local solBoard
+for _, w in ipairs(widgets) do if w.scripts.OnMouseUp and w.sizeW == 624 then solBoard = w end end
+local function press(x, y)
+  cursorX, cursorY = x, -y
+  solBoard.scripts.OnMouseDown(solBoard, "LeftButton")
+  run(0.1)
+end
+local function letGo(x, y)
+  cursorX, cursorY = x, -y
+  run(0.1)
+  solBoard.scripts.OnMouseUp(solBoard, "LeftButton")
+end
+press(40, 50); letGo(40, 50)
+check(shows(solitaire, "Moves 1") and shows(solitaire, "23"), "a click on the stock turns a card")
+button(solitaire, "Undo"):Click()
+check(shows(solitaire, "24") and shows(solitaire, "Moves 2"), "Undo takes it back (and counts as a move)")
+for _ = 1, 40 do
+  for c = 1, 7 do
+    local pile = (c - 1) * 88 + 40
+    for y = 440, 130, -30 do press(pile, y); letGo(pile, y) end
+  end
+  press(130, 50); letGo(130, 50)
+  press(40, 50); letGo(40, 50)
+end
+local home = OmnyArcadeDB.solitaire.game and ns.Solitaire.Home(ns.Solitaire.Load(OmnyArcadeDB.solitaire.game)) or 52
+check(home > 0, "clicking cards sends them home: " .. home .. " of 52")
+press(40, 200); letGo(300, 300) -- a drag to nowhere in particular
+button(solitaire, "Hearthstone"):Click()
+local saved = OmnyArcadeDB.solitaire.game
+check(saved == nil or ns.Solitaire.Load(saved).hearth == 0, "the Hearthstone is used up")
+button(solitaire, "New deal"):Click()
+if saved then
+  check(OmnyArcadeDB.solitaire.game == saved and shows(solitaire, "Drop this game?"), "New deal asks before it drops a game")
+  button(solitaire, "Drop this game?"):Click()
+end
+check(shows(solitaire, "Moves 0") and OmnyArcadeDB.solitaire.game ~= saved, "then deals")
+button(solitaire, "Deal of the day"):Click()
+check(OmnyArcadeDB.solitaire.day == os.date("%Y%m%d") and shows(solitaire, "Deal of the day"), "the deal of the day")
+button(solitaire, "X"):Click()
+check(not solitaire:IsShown(), "X closes it")
+tile("cards"):Click()
+
 -- Logout during a Duel -------------------------------------------------------------------------
 
 bobDrives = true
-run(61)
+inGroup = true
+run(ns.Session.REMATCH_WINDOW)
 oa("duel")
 run(1)
 fireEvent("PLAYER_LOGOUT")
