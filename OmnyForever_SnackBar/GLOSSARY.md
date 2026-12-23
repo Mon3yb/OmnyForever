@@ -10,7 +10,7 @@ A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
 **Want**:
-How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
+How many of a **Snack** the character likes to carry, typed on the Shopping page, empty for none: one number for every **Setup**, or a Setup's own in its place (0 is one too). For all Setups together the highest counts, as the same items serve each. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
 
 **Shopping List**:
@@ -22,7 +22,7 @@ Shopping for another character: how many of a missing **Snack** the character yo
 _Avoid_: Transfer, spare, here
 
 **Fill mail**:
-Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character; there, and on the Shopping page, it can be only for one **Setup** of the receiver: what it misses of the **Snacks** in that Setup.
+Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character; there, and on the Shopping page, it can be only for one **Setup** of the receiver: what it misses for that Setup, by its **Want** there.
 _Avoid_: Auto mail, send mail
 
 **Common Snacks**:

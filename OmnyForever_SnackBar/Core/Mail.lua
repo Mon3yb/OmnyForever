@@ -49,22 +49,26 @@ function Mail.Cover(receivers, counts, attached, to)
   return list
 end
 
--- Those of `items` (what a receiver needs, each with its itemID) that are among
--- `snacks` (item IDs, of one Setup), in their order.
-function Mail.Only(items, snacks)
-  local wanted, list = {}, {}
-  for _, id in ipairs(snacks) do wanted[id] = true end
-  for _, item in ipairs(items) do if wanted[item.itemID] then list[#list + 1] = item end end
+-- What of `items` (what a receiver needs, each with its itemID and amount) one
+-- of its Setups misses: `missing` is item ID -> how many. In their order.
+function Mail.Only(items, missing)
+  local list = {}
+  for _, item in ipairs(items) do
+    local amount = math.min(item.amount, missing[item.itemID] or 0)
+    if amount > 0 then
+      list[#list + 1] = { itemID = item.itemID, name = item.name, amount = amount, inBags = item.inBags and math.min(item.inBags, amount) }
+    end
+  end
   return list
 end
 
 -- What a covered receiver (Mail.Cover) needs for each of its Setups (list of
--- { name, snacks }): a list of { name, amount, inBags, items }, as for the
+-- { name, missing }): a list of { name, amount, inBags, items }, as for the
 -- receiver itself. A Snack of two Setups counts in both.
 function Mail.BySetup(entry, setups)
   local list = {}
   for i, setup in ipairs(setups) do
-    local part = { name = setup.name, amount = 0, inBags = 0, items = Mail.Only(entry.items, setup.snacks) }
+    local part = { name = setup.name, amount = 0, inBags = 0, items = Mail.Only(entry.items, setup.missing) }
     for _, item in ipairs(part.items) do
       part.amount, part.inBags = part.amount + item.amount, part.inBags + item.inBags
     end

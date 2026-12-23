@@ -2067,6 +2067,24 @@ do
       pick("Raid (5 / 5)")
       run()
       check(inMail(FOOD) == 5 and chatHas("in the mail already"), "the same Setup again adds nothing")
+      -- Another Want in each Setup: Raid wants 5 food, Default 2 of the same.
+      store:Add(MATE, FOOD, store:DefaultIndex(MATE))
+      store:SetWant(MATE, FOOD, 2, "Default")
+      mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
+      SendMailNameEditBox:SetText("")
+      fireEvent("BAG_UPDATE_DELAYED")
+      click(tab)
+      check(mateRow().amount.text == "8 / 8", "all Setups together: the highest Want, not the sum")
+      click(mateRow().setup)
+      pick("Default (5 / 5)")
+      run()
+      check(inMail(FOOD) == 2 and inMail(POTION) == 3, "a Setup is mailed up to its own Want")
+      click(tab)
+      click(mateRow().setup)
+      pick("Raid (5 / 5)")
+      run()
+      check(inMail(FOOD) == 5, "another one then adds only what it wants more")
+      store:Remove(MATE, FOOD, store:DefaultIndex(MATE))
       -- The Shopping page's menu: Fill mail goes by its Setup too.
       mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
       SendMailNameEditBox:SetText("")
@@ -2099,6 +2117,40 @@ do
     _G.PanelTemplates_SelectTab, _G.PanelTemplates_DeselectTab = nil, nil
     _G.SendMailFrame, _G.SendMailNameEditBox, _G.SendMailSubjectEditBox = nil, nil, nil
     _G.ClickSendMailItemButton, _G.GetSendMailItem, _G.SendMail = nil, nil, nil
+  end
+
+  -- A Want of its own for one Setup, typed on the Shopping page.
+  do
+    local i = store:NewSetupWith(me, "Dive", { POTION })
+    local before = App.Want(POTION)
+    local function type_(text)
+      local box = wantBox(POTION)
+      box.scripts.OnEditFocusGained(box)
+      box:SetText(text)
+      box.scripts.OnEditFocusLost(box)
+    end
+    snackNs.Shop.Choose(nil, "Dive")
+    check(wantBox(POTION):GetText() == tostring(before), "a Setup shows the Want for all Setups at first")
+    type_(tostring(before))
+    check(not App.SetupWants(POTION)[1].own, "a box only clicked into sets nothing")
+    type_("33")
+    check(App.Want(POTION, nil, "Dive") == 33 and App.Want(POTION) == 33 and App.Want(POTION, nil, App.Setups()[#App.Setups()].name) == before
+      and wantBox(POTION):GetText() == "33", "a number typed for one Setup is for it alone")
+    local box = wantBox(POTION)
+    box.scripts.OnEnter(box)
+    check(tip("Dive: 33"), "its tooltip says the number of each Setup")
+    type_("0")
+    check(App.Want(POTION, nil, "Dive") == 0 and wantBox(POTION):GetText() == "0" and App.Want(POTION) == before, "0 is a number too")
+    type_("")
+    check(App.Want(POTION, nil, "Dive") == before and wantBox(POTION):GetText() == tostring(before), "emptied it goes back to the one for all")
+    type_("33")
+    snackNs.Shop.Choose()
+    check(wantBox(POTION):GetText() == "33", "All Setups shows the highest")
+    type_("7")
+    check(App.Want(POTION, nil, "Dive") == 7 and App.Want(POTION) == 7, "a number typed there is for every Setup")
+    App.SetWant(POTION, before)
+    store:DeleteSetup(me, i)
+    snackNs.Shop.Choose(nil, nil, true)
   end
 
   -- The button at the auction house.

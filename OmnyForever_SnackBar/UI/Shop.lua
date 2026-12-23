@@ -64,7 +64,11 @@ local function keep(box)
   local id = box.editing
   if not id then return false end
   box.editing = nil
-  ns.App.SetWant(id, tonumber(box:GetText()) or 0, box.who)
+  -- Only looked at: what it shows may come from the Want for all Setups, or be the highest of several.
+  if box:GetText() == box.before then return true end
+  local amount = tonumber(box:GetText())
+  if not box.setup then amount = amount or 0 end -- empty in a Setup: none of its own
+  ns.App.SetWant(id, amount, box.who, box.setup)
   return true
 end
 
@@ -104,6 +108,24 @@ local function tooltip(owner, line, note)
   owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+-- What a number typed here is for, and the numbers of the Setups when they differ.
+local function wantTooltip(box, itemID)
+  GameTooltip:SetOwner(box, "ANCHOR_BOTTOMRIGHT")
+  GameTooltip:AddLine("How many you want to carry" .. (target.setup and (" with " .. target.setup) or ""), 1, 1, 1)
+  local wants, differ = ns.App.SetupWants(itemID, target.who), false
+  for _, w in ipairs(wants) do differ = differ or w.own end
+  if differ then
+    for _, w in ipairs(wants) do
+      local color = w.own and C.accent or C.text
+      GameTooltip:AddLine(w.setup .. ": " .. w.want, color[1], color[2], color[3])
+    end
+  end
+  GameTooltip:AddLine(target.setup and "Only for this Setup. Empty: the number typed under All Setups."
+    or differ and "The highest of them counts. A number typed here replaces them all."
+    or "For every Setup. Pick one in the menu above to type another number for it. Empty: never on the shopping list.", 0.7, 0.7, 0.7, true)
+  GameTooltip:Show()
+end
+
 local function createWant(row, column)
   local box = CreateFrame("EditBox", nil, row)
   box.wantBox = true
@@ -116,7 +138,7 @@ local function createWant(row, column)
   box:SetNumeric(true)
   box:SetMaxLetters(3)
   box:SetScript("OnEditFocusGained", function(self)
-    self.editing, self.who = row.itemID, target.who
+    self.editing, self.who, self.setup, self.before = row.itemID, target.who, target.setup, self:GetText()
     self:HighlightText()
   end)
   box:SetScript("OnEditFocusLost", function(self)
@@ -132,7 +154,10 @@ local function createWant(row, column)
     self:ClearFocus()
     ns.Tab.Refresh()
   end)
-  tooltip(box, "How many you want to carry", "The same in every Setup of the character. Empty: never on the shopping list.")
+  box:SetScript("OnEnter", function(self)
+    if row.itemID then wantTooltip(self, row.itemID) end
+  end)
+  box:SetScript("OnLeave", function() GameTooltip:Hide() end)
   row.want = box
 end
 
@@ -191,7 +216,13 @@ local function fill(row, r)
     row.bags:SetText(tostring(r.bags))
     setColor(row.bags, r.bags > 0 and C.text or C.dim)
     row.bank:SetText(r.bank > 0 and tostring(r.bank) or "-")
-    if not row.want.editing then row.want:SetText(r.want > 0 and tostring(r.want) or "") end
+    -- In one Setup: its own number coloured, that of all Setups grey.
+    local own = false
+    if target.setup then
+      for _, w in ipairs(ns.App.SetupWants(r.itemID, target.who)) do own = own or w.setup == target.setup and w.own end
+    end
+    if not row.want.editing then row.want:SetText((r.want > 0 or own) and tostring(r.want) or "") end
+    setColor(row.want, own and C.accent or target.setup and C.dim or C.text)
   end
   row.buy:SetText(r.missing > 0 and r.notSold and "not sold" or tostring(r.buy))
   setColor(row.buy, r.buy > 0 and C.warn or C.dim)
@@ -270,7 +301,8 @@ local function checkTarget()
   picker:SetShown(#targets.setups > 1 or #targets.others > 0)
   picker.label:SetText(target.all and "All characters" or (target.who and (target.who .. ": ") or "") .. (target.setup or "All Setups"))
   setColor(picker.label, (target.all or target.who or target.setup) and C.accent or C.text)
-  intro:SetText(target.all and "Hover a row to see who needs what." or target.who and "Send: mail it from here. Buy: the rest."
+  intro:SetText(target.setup and not target.who and "Want: only for this Setup. Grey: as in all Setups."
+    or target.all and "Hover a row to see who needs what." or target.who and "Send: mail it from here. Buy: the rest."
     or ns.App.BagMode() and "What you want to carry. Goes by your Setups, also while they rest." or "What you want to carry.")
   return true
 end
