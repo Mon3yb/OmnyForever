@@ -1248,4 +1248,89 @@ do
   ngNs.App.SetLook("scale", 1)
 end
 
+-- Roll effects: the sub-tab, and a real Drop from its offer to the effect.
+do
+  ENCOUNTERS, DROPS, ROLLS = {}, {}, {}
+  reload(true)
+  local sounds = {}
+  _G.PlaySoundFile = function(file) sounds[#sounds + 1] = file end
+  _G.STANDARD_TEXT_FONT = "font"
+  local function screenHas(text)
+    for _, w in ipairs(widgets) do
+      if w.kind == "FontString" and type(w.text) == "string" and w.text:find(text, 1, true) and w:IsVisible()
+        and not (_G.OmnyForeverHub and isInside(w, OmnyForeverHub)) and not isInside(w, NeedyGreedyBoard) then return true end
+    end
+    return false
+  end
+  -- Lets the frames without a parent run (the effects' one among them).
+  local function frames(n)
+    for _ = 1, n do
+      for _, w in ipairs(widgets) do
+        if w.kind == "Frame" and not w.parent and w ~= UIParent and w.scripts.OnUpdate then w.scripts.OnUpdate(w, 0.05) end
+      end
+    end
+  end
+  -- A Drop I roll `mine` on and Ann wins with `theirs`; lootListID and rollID id.
+  local function lose(id, mine, theirs)
+    ENCOUNTERS = { { encounterID = 900, encounterName = "Onyxia", startTime = 900 } }
+    local d = { lootListID = id, itemHyperlink = PANTS, allPassed = false,
+      rollInfos = { roller("Ann Oak", "MAGE", S.NoRoll), roller("Omny Bonk", "PALADIN", S.NoRoll) } }
+    DROPS[900] = DROPS[900] or {}
+    table.insert(DROPS[900], d)
+    ROLLS[id] = { link = PANTS, ms = 60000 }
+    fireEvent("START_LOOT_ROLL", id, 60000)
+    update(900, id)
+    ROLLS[id] = nil
+    fireEvent("CANCEL_LOOT_ROLL", id)
+    d.rollInfos = { roller("Ann Oak", "MAGE", S.Greed, theirs, true), roller("Omny Bonk", "PALADIN", S.Greed, mine) }
+    d.winner = roller("Ann Oak", "MAGE", S.Greed, theirs, true)
+    update(900, id)
+    frames(2)
+  end
+
+  lose(90, 99, 100)
+  check(not screenHas("So close") and #sounds == 0, "Roll effects are off at first: losing 99 to 100 shows nothing")
+
+  ng("effects")
+  hub = OmnyForeverHub
+  check(chosen("Roll effects") and not chosen("Board look") and tabHas("A short effect when one of your Rolls")
+    and not lookShown() and tabHas("You lose by 3 or less.") and button("Both").mark:IsShown() and button("Medium").mark:IsShown(),
+    "/ng effects opens the Roll effects sub-tab: what shows, the candle's size, each kind with its rule")
+  button("Show Roll effects"):Click()
+  button("Item flight"):Click()
+  check(NeedyGreedyDB.effects.on == true and NeedyGreedyDB.effects.mode == "flight" and button("Item flight").mark:IsShown()
+    and not button("Both").mark:IsShown(), "switched on and set to the item flight, kept per account")
+
+  lose(91, 99, 100)
+  check(screenHas("So close") and screenHas("99 to Ann's 100") and #sounds == 1 and sounds[1]:find("close.ogg", 1, true),
+    "losing 99 to 100 plays the effect as soon as the Winner is known, with its sound")
+  frames(200)
+  check(not screenHas("So close"), "and it goes by itself")
+  update(900, 91)
+  frames(2)
+  check(#sounds == 1, "a further update of the finished Drop plays nothing again")
+  lose(92, 50, 80)
+  check(#sounds == 1, "an ordinary loss plays nothing")
+  button("So close"):Click()
+  lose(93, 99, 100)
+  check(#sounds == 1 and NeedyGreedyDB.effects.skip.close == true, "a kind switched off plays nothing")
+  button("So close"):Click()
+
+  check(has(ng("debug"), "Roll effects: on, show flight, candle medium, sound true") and has(chat, "Bag button = not to be seen"),
+    "/ng debug: the Roll effects' settings and where the item flies")
+
+  reload()
+  frames(2)
+  check(#sounds == 1 and NeedyGreedyDB.effects.on == true, "a /reload keeps the settings and replays no finished Drop")
+  ng("effects")
+  button("Try"):Click()
+  check(#sounds == 2 and screenHas("Jackpot!"), "Try plays a kind with a made-up result")
+  button("Show Roll effects"):Click()
+  check(not screenHas("Jackpot!"), "switching the effects off ends what plays")
+  button("History"):Click()
+  check(chosen("History") and not tabHas("You lose by 3 or less."), "the History again")
+  check(anchorOf(ngNs.Effects.ANCHOR) and anchorOf(ngNs.Effects.ANCHOR).label == "Roll effect candle",
+    "the candle's place is an anchor of the layout editor")
+end
+
 io.write("\nsmoke passed\n")

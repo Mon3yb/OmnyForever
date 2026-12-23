@@ -13,7 +13,7 @@
 Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot keeps a Baseline, what you wear in each slot when no Situation decides it, puts it back when a Situation ends and shows it in its tab. Sets you put on with the Blizzard Equipment Manager stay whole.
 
 ### NeedyGreedy (`/ng`)
-Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; players who could not roll show as No Roll once a Drop is finished, and finished Drops go into a History with Stats per player. Its look (size, background, strata, compact cards) is yours to set.
+Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; players who could not roll show as No Roll once a Drop is finished, and finished Drops go into a History with Stats per player. Its look (size, background, strata, compact cards) is yours to set. Optional Roll effects: a flying item and a candle when you hit the jackpot or lose 99 to 100.
 
 ### LootBoss (`/lootboss`)
 Reminds you to loot the daily Tarnished Undermine Real after a dungeon boss kill, before you run on. It learns which bosses pay a Real and shows which of them paid you today. In dungeons too low for a Real, and for a boss you marked "No Real", it stays quiet.

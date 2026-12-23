@@ -36,7 +36,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever` | `Omny Forever [Core]` | – | `OmnyForeverDB` (per account: minimap angle, Hub position) |
 | `OmnyForever_BetaCarrot` | `Omny Forever [BetaCarrot]` | `OmnyForever` | `BetaCarrotDB` (per character, unchanged) |
 | `OmnyForever_UwUnravelator` | `Omny Forever [UwUnravelator]` | `OmnyForever, AtlasLootClassic, Auctionator` | `UwUnravelatorDB` (per account, unchanged) |
-| `OmnyForever_NeedyGreedy` | `Omny Forever [NeedyGreedy]` (gold `#FFD24A`) | `OmnyForever` | `NeedyGreedyDB` (per account: History, Board position, close delay, Board look) |
+| `OmnyForever_NeedyGreedy` | `Omny Forever [NeedyGreedy]` (gold `#FFD24A`) | `OmnyForever` | `NeedyGreedyDB` (per account: History, Board position, close delay, Board look, Roll effects) |
 | `OmnyForever_Arcade` | `Omny Forever [Arcade] (experimental)` (violet `#B98CF5`, the suffix grey `#808080`) | `OmnyForever` | `OmnyArcadeDB` (per account: settings, Stats, window positions) |
 | `OmnyForever_GoldDigger` | `Omny Forever [GoldDigger]` (lime `#B8E04A`) | `OmnyForever` (optional: `Auctionator`, `QuestieDB`, `Syndicator`, `OmnyForever_LockedOut`) | `GoldDiggerDB` (per account: the current Session per character, the saved Sessions, the Session window's position, the Ledger) |
 | `OmnyForever_DustBuster` | `Omny Forever [DustBuster]` (violet `#A335EE`) | `OmnyForever` (optional: `Auctionator`) | `DustBusterDB` (per account: the Enchanters, the Disenchants, the settings) |

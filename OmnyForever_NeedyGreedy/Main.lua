@@ -58,6 +58,24 @@ function App.ResetLook()
   applyLook()
 end
 
+-- The Roll Effects' settings (Core/RollEffect.lua, NeedyGreedyDB.effects, per
+-- account); nil before login.
+function App.Effects() return App.effects end
+
+function App.SetEffect(key, value)
+  if not App.effects then return end
+  App.effects:Set(key, value)
+  if not App.effects:Get("on") then ns.Effects.Stop() end
+  ns.Tab.Refresh()
+end
+
+function App.SetWantsEffect(kind, on)
+  if App.effects then App.effects:SetWants(kind, on) end
+  ns.Tab.Refresh()
+end
+
+App.effectWatch = ns.RollEffect.NewWatch()
+
 App.boardTiming = ns.BoardTiming.New(App.CloseDelay)
 ns.Board.Init(App.boardTiming)
 
@@ -95,6 +113,8 @@ local function refresh()
   local drops = ns.LootHistory.Drops()
   App.boardTiming:Read(drops, ownDropInfos(), ns.Game.Now())
   ns.Board.Refresh()
+  -- After the Board: a lost item flies to the Winner there.
+  ns.Effects.Finished(App.effectWatch:Read(drops), ns.Game.Character())
   if App.history then
     local before = #App.history:Drops()
     App.history:Read(drops, { now = ns.Game.Time(), character = ns.Game.Character() })
@@ -144,10 +164,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     -- Per account: the Board's position (UI/Board.lua), the close delay, the
     -- Module Tab's view, the History (Core/History.lua), the Pinned Players
-    -- (Core/Pins.lua) and the Board look (Core/Look.lua).
+    -- (Core/Pins.lua), the Board look (Core/Look.lua) and the Roll Effects (Core/RollEffect.lua).
     if type(NeedyGreedyDB) ~= "table" then NeedyGreedyDB = {} end
     App.look = ns.Look.Open(NeedyGreedyDB)
     ns.Board.ApplyLook(App.look:Get())
+    App.effects = ns.RollEffect.Open(NeedyGreedyDB)
+    ns.Effects.Init(App.effects)
     App.history = ns.History.Open(NeedyGreedyDB)
     App.history:NameCharacters() -- Drops of versions up to 0.3.2
     -- The own characters (those of the History and this one) are pinned the first time they show up.
@@ -169,7 +191,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
   seen[event] = s
   local rollID = ...
   if ns.LootHistory.IsSecret(rollID) then rollID = nil end
-  if event == "START_LOOT_ROLL" and rollID then ownDrops[rollID] = true
+  if event == "START_LOOT_ROLL" and rollID then
+    ownDrops[rollID] = true
+    App.effectWatch:Offer(ns.Drop.ItemID((ns.LootHistory.OwnDrop(rollID))))
   elseif event == "CANCEL_LOOT_ROLL" and rollID then ownDrops[rollID] = nil
   elseif event == "CANCEL_ALL_LOOT_ROLLS" then ownDrops = {} end
   refresh()
@@ -222,6 +246,13 @@ local function debugLines(print)
   local look = App.Look()
   print(string.format("  Board look: scale %.2f, background %.2f, width %d, max height %.2f, compact %s, strata %s",
     look.scale, look.opacity, look.width, look.maxHeight, tostring(look.compact), tostring(look.strata)))
+  local fx = App.effects
+  if fx then
+    print(string.format("  Roll effects: %s, show %s, candle %s, sound %s", fx:Get("on") and "on" or "off", fx:Get("mode"),
+      fx:Get("size"), tostring(fx:Get("sound"))))
+  end
+  local bagX, bagY = ns.Game.Centre(_G.MainMenuBarBackpackButton)
+  print("  Bag button = " .. (bagX and string.format("%d, %d", bagX, bagY) or "not to be seen (effects fly to the corner)"))
   local history = App.history and App.history:Drops() or {}
   local last = history[#history]
   print("  History = " .. #history .. " Drops stored" .. (last and string.format(" (last: %s %s, zone %s, %s)",
@@ -235,10 +266,11 @@ local function debugDump(...) OmnyForever.Debug("NeedyGreedy", "OmnyForever_Need
 SLASH_NEEDYGREEDY1 = "/ng"
 SlashCmdList.NEEDYGREEDY = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
-  if cmd == "" or cmd == "look" then
-    ns.Tab.ShowLook(cmd == "look") -- the Board opens only by its Preview button
+  if cmd == "" or cmd == "look" or cmd == "effects" then
+    ns.Tab.ShowPage(cmd ~= "" and cmd or nil) -- the Board opens only by its Preview button
     OmnyForever.OpenHub("NeedyGreedy")
     ns.Tab.Refresh()
   elseif cmd == "debug" then debugDump()
-  else App.Print("/ng - open the NeedyGreedy tab, /ng look - the Board's look, /ng debug - loot history checks") end
+  else App.Print("/ng - open the NeedyGreedy tab, /ng look - the Board's look, /ng effects - the Roll effects, "
+    .. "/ng debug - loot history checks") end
 end

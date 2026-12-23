@@ -66,6 +66,7 @@ local function render(now)
   local y = -PAD
   for i, card in ipairs(list) do
     local f = cardFrame(i)
+    f.key = card.key
     f.bg:SetVertexColor(C.panel[1], C.panel[2], C.panel[3], look.opacity)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
@@ -185,6 +186,7 @@ local function sampleLink(itemID, color, name)
   return "|c" .. color .. "|Hitem:" .. itemID .. "::::::::60:::::|h[" .. name .. "]|h|r"
 end
 -- ending: nil while it runs, { winner = { name, class } } or { allPassed = true }.
+Board.SAMPLE_WON = "sample:2" -- the key of the sample with a Winner
 local function sample(n, itemLink, groups, ending)
   local d = { itemLink = itemLink, itemID = ns.Drop.ItemID(itemLink), groups = groups, finished = ending ~= nil,
     winner = ending and ending.winner, allPassed = ending and ending.allPassed == true or false }
@@ -231,6 +233,26 @@ function Board.Previewing() return timing ~= nil and timing:Previewing() end
 
 -- Whether the Board is open (also with Preview's samples).
 function Board.IsShown() return timing ~= nil and timing:IsShown() end
+
+-- Where the Winner of Drop `key` is named on the open Board, in UIParent
+-- units (at the edge of its cards when scrolled out of sight); nothing when
+-- the Board or the Drop does not show.
+function Board.WinnerSpot(key)
+  if not (key and frame and frame:IsVisible()) then return end
+  for _, f in ipairs(cards) do
+    if f.key == key and f:IsVisible() then
+      local ok, x, y = pcall(function()
+        local name = f.winnerName or f.state
+        local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local _, middle = name:GetCenter()
+        middle = math.max(scroll:GetBottom(), math.min(scroll:GetTop(), middle))
+        return ((name:GetLeft() or 0) + 24) * k, middle * k
+      end)
+      if ok then return x, y end
+      return
+    end
+  end
+end
 
 -- The Board look { scale, opacity, width, maxHeight, compact, strata } (Look:Get()),
 -- applied at once: an open Board takes it on the spot (it stays clamped to
