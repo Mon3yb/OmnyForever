@@ -1908,7 +1908,11 @@ do
     _G.CursorHasItem = function() return hand ~= nil end
     _G.ClearCursor = function() hand = nil end
     _G.ClickSendMailItemButton = function(i)
-      if hand and hand.slot and not mail[i] then mail[i] = bag[hand.slot]; mail[i].isLocked = true; hand = nil end
+      if not (hand and hand.slot) then return end
+      local before = mail[i] -- the game swaps: what was there is on the cursor then
+      mail[i] = bag[hand.slot]
+      mail[i].isLocked, hand = true, nil
+      if before then before.isLocked, hand = nil, { swapped = before } end
     end
     _G.GetSendMailItem = function(i) if mail[i] then return "x", mail[i].itemID, "icon", mail[i].stackCount, 1 end end
     _G.SendMail = function() sent = sent + 1 end
@@ -1953,6 +1957,13 @@ do
     bag[1], bag[3], bag[5], bag[6] = nil, nil, nil, nil
     fill()
     check(next(mail) == nil and chatHas("needs a free bag slot"), "without a free bag slot a stack is not split, and chat says why")
+    -- The fifth bag slot may hold a reagent bag (its family is 0 as well), which takes no potion.
+    local numSlots, numFree = C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots
+    C_Container.GetContainerNumSlots = function(b) return b == 5 and 20 or numSlots(b) end
+    C_Container.GetContainerNumFreeSlots = function(b) if b == 5 then return 20, 0 end return numFree(b) end
+    fill()
+    check(next(mail) == nil and chatHas("needs a free bag slot"), "nor is it put into a reagent bag, which would not take it")
+    C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = numSlots, numFree
     bag = {}
     fill()
     check(next(mail) == nil and chatHas("Take them out of the bank first."), "what is only in the bank is said")
@@ -1962,6 +1973,35 @@ do
     open = false
     for _ = 1, 12 do wait(0.1) end
     check(next(mail) == nil and chatHas("The mail was closed"), "closing the mail meanwhile stops it")
+
+    -- The player drops something into the mail while a stack is being split.
+    open, bag, mail = true, { { itemID = POTION, stackCount = 9 } }, {}
+    SendMailNameEditBox:SetText("")
+    chat = {}
+    click(buttons("Fill mail")[1])
+    mail[1] = { itemID = FOOD, stackCount = 2, isLocked = true }
+    for _ = 1, 12 do wait(0.1) end
+    check(mail[1].itemID == FOOD and inMail(POTION) == 3 and hand == nil, "what the player puts in meanwhile stays in the mail")
+
+    -- A client that shows what was put in only a moment later: no place is used twice.
+    bag, mail = { { itemID = POTION, stackCount = 2 }, { itemID = POTION, stackCount = 1 } }, {}
+    SendMailNameEditBox:SetText("")
+    local getItem, late = GetSendMailItem, true
+    C_Timer.After(0.05, function() late = false end)
+    _G.GetSendMailItem = function(i) if not late then return getItem(i) end end
+    fill()
+    check(inMail(POTION) == 3 and mail[1] and mail[2], "two stacks go into two places")
+    _G.GetSendMailItem = getItem
+
+    -- A reply goes out as one to the mail it answers, whoever is in the To: box.
+    bag, mail = { { itemID = POTION, stackCount = 9 } }, {}
+    SendMailFrame.sendMode = "reply"
+    SendMailNameEditBox:SetText("Someone Else")
+    fill()
+    check(SendMailNameEditBox:GetText() == "Someone Else" and next(mail) == nil and chatHas("This mail is a reply."), "a reply is not filled")
+    SendMailFrame.sendMode = "send"
+    SendMailNameEditBox:SetText("")
+    open, bag = false, { { itemID = POTION, stackCount = 9 } }
 
     -- The tab at the mailbox.
     check(OmnyForeverSnackBarMailTab == nil, "no tab before the mailbox is open")

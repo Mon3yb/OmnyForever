@@ -20,6 +20,10 @@ function Mailbox.IsOpen()
     and type(ClickSendMailItemButton) == "function" and type(GetSendMailItem) == "function"
 end
 
+-- Whether the page is a reply: the game sends it as one to the mail it
+-- answers, whoever is in the To: box by then.
+function Mailbox.IsReply() return SendMailFrame.sendMode == "reply" end
+
 function Mailbox.IsBusy() return busy end
 
 -- Who is in the To: box, "" for nobody.
@@ -68,9 +72,10 @@ function Mailbox.Stacks()
   return stacks
 end
 
--- An empty slot of a bag that takes any item.
+-- An empty slot of a bag that takes any item. Not the fifth: a reagent bag
+-- there takes only reagents, and says family 0 all the same.
 local function emptySlot()
-  for _, bag in ipairs(BAGS) do
+  for bag = 0, 4 do
     local ok, free, family = pcall(C_Container.GetContainerNumFreeSlots, bag)
     if ok and readable(free, "number") and free > 0 and (family == nil or family == 0) then
       for slot = 1, slotCount(bag) do
@@ -84,10 +89,18 @@ end
 local function cursorFull() return type(CursorHasItem) == "function" and CursorHasItem() == true end
 Mailbox.CursorFull = cursorFull
 
--- Puts the stack into the place of the mail when it still is what was picked.
-local function attach(bag, slot, itemID, count, place)
+-- Puts the stack into the mail when it still is what was picked. Into the
+-- first place free now: the player may have put something in since, and an
+-- item let go on a taken place would push that one out. `used` holds the
+-- places of this Fill, in case the client is slow to show them as taken.
+local function attach(bag, slot, itemID, count, used)
   local info = slotInfo(bag, slot)
   if not info or info.isLocked or info.itemID ~= itemID or info.stackCount ~= count then return end
+  local _, _, free = Mailbox.Attached()
+  local place
+  for _, i in ipairs(free) do if not used[i] then place = i break end end
+  if not place then return end
+  used[place] = true
   pcall(C_Container.PickupContainerItem, bag, slot)
   if cursorFull() then pcall(ClickSendMailItemButton, place) end
   if cursorFull() then ClearCursor() end
@@ -99,11 +112,12 @@ end
 -- slot to split a stack) or nil).
 function Mailbox.Fill(name, picks, done)
   busy = true
-  local _, before, free = Mailbox.Attached()
+  local _, before = Mailbox.Attached()
   SendMailNameEditBox:SetText(name)
   pcall(SendMailNameEditBox.SetCursorPosition, SendMailNameEditBox, 0) -- a long name shows from its start
   if type(SendMailSubjectEditBox) == "table" and SendMailSubjectEditBox:GetText() == "" then SendMailSubjectEditBox:SetText(SUBJECT) end
   local problem
+  local used = {}
   local function ready() return Mailbox.IsOpen() and Mailbox.Receiver() == name end
   local function finish()
     ns.Game.After(WAIT * 3, function()
@@ -118,9 +132,9 @@ function Mailbox.Fill(name, picks, done)
     local pick = picks[i]
     if not pick then return finish() end
     if not ready() then problem = "closed" return finish() end
-    local s, place = pick.stack, free[i]
+    local s = pick.stack
     if not pick.split then
-      attach(s.bag, s.slot, s.itemID, s.count, place)
+      attach(s.bag, s.slot, s.itemID, s.count, used)
       return step(i + 1)
     end
     local bag, slot = emptySlot()
@@ -135,7 +149,7 @@ function Mailbox.Fill(name, picks, done)
       if not ready() then problem = "closed" return finish() end
       local now = slotInfo(bag, slot)
       if now and now.itemID == s.itemID and now.stackCount == pick.amount and not now.isLocked then
-        attach(bag, slot, s.itemID, pick.amount, place)
+        attach(bag, slot, s.itemID, pick.amount, used)
         return step(i + 1)
       end
       tries = tries + 1

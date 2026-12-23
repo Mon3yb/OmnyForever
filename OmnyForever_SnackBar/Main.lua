@@ -781,6 +781,7 @@ function App.FillMail(target, only)
   local Mailbox = ns.Mailbox
   if Mailbox.IsBusy() then return end
   if not Mailbox.IsOpen() then return App.Print("Open a mailbox and its Send Mail page first.") end
+  if Mailbox.IsReply() then return App.Print("This mail is a reply. Click Inbox and Send Mail for a new one, then fill it.") end
   if Game.InCombat() then return App.Print("The mail can be filled after combat.") end
   if Mailbox.CursorFull() then return App.Print("Put down the item on your cursor first.") end
   local receivers = ns.Mail.Receivers((App.ShoppingRows(target)), target.who)
