@@ -13,12 +13,7 @@ App.Print = OmnyForever.Printer("Arcade", "b98cf5")
 
 OmnyForever.RegisterModule({
   key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
-  status = "Games for two and Solitaire   /oa",
-  action = function()
-    if App.GameChosen() == App.SOLITAIRE then
-      return { label = "Play Solitaire", onClick = function() ns.SolitaireWindow.Show() end }
-    end
-  end,
+  status = function() return App.Status() end,
 })
 
 App.lobby = ns.Lobby.New()
@@ -254,13 +249,92 @@ end
 -- After the Duel window closed: a waiting Challenge shows in the popup.
 function App.AfterClose() refreshAll() end
 
--- Lobby: asks the party or raid who has Omny Arcade (at most every 3 s).
+-- Lobby: asks the party or raid who has Omny Arcade (at most every 3 s). quietly:
+-- who has not answered so far does not show as being asked again.
 local lastAsk = -100
-function App.AskGroup()
+function App.AskGroup(quietly)
   local now = Game.Now()
   if now - lastAsk < 3 then return end
   lastAsk = now
-  if Comm.Group(Protocol.Encode("PING")) then App.lobby:Asked(now) end
+  if Comm.Group(Protocol.Encode("PING")) and not quietly then App.lobby:Asked(now) end
+end
+
+-- The other members of the group ({ name, class }), read again every few seconds and
+-- when the group changes (App.GroupChanged).
+local MEMBERS_FOR = 5
+local members, membersAt = {}, nil
+function App.Members()
+  local now = Game.Now()
+  if not membersAt or now - membersAt >= MEMBERS_FOR then members, membersAt = Game.GroupMembers(), now end
+  return members
+end
+
+local function memberNamed(name)
+  for _, member in ipairs(App.Members()) do
+    if Session.SameName(member.name, name) then return member end
+  end
+end
+
+-- Who plays? The opponent chosen in the tab: a name and, when in the group, the
+-- member; nil: the Training Dummy. A member who has left the group is no longer
+-- chosen (LEFT_FOR seconds later: names can be unreadable for a moment).
+local LEFT_FOR = 5
+local chosen -- { name, grouped, goneAt } or nil
+function App.Opponent()
+  if not chosen then return nil end
+  local member = memberNamed(chosen.name)
+  if member then
+    chosen.name, chosen.grouped, chosen.goneAt = member.name, true, nil
+  elseif chosen.grouped then
+    chosen.goneAt = chosen.goneAt or Game.Now()
+    if Game.Now() - chosen.goneAt >= LEFT_FOR then
+      chosen = nil
+      return nil
+    end
+  end
+  return chosen.name, member
+end
+
+-- Chooses name (as typed; nil: the Training Dummy). false when it is no possible opponent.
+function App.ChooseOpponent(name)
+  if name ~= nil then
+    name = properName(name)
+    if name == "" then return false end
+    if Session.SameName(name, App.me) then
+      App.Print("You cannot challenge yourself (try /oa ping to test the line).")
+      return false
+    end
+  end
+  chosen = name and { name = name } or nil
+  if name then App.AskGroup(true) end
+  ns.Tab.Refresh()
+  return true
+end
+
+function App.GroupChanged()
+  membersAt = nil
+  ns.Tab.Refresh()
+end
+
+-- The opponent of the Duel or Challenge as the tab writes the name.
+function App.OpponentName()
+  local name = App.session.opponent
+  return name == Practice.BOT and "the Training Dummy" or short(name)
+end
+
+-- The Hub's line about the Module: what goes on, else who is ready.
+function App.Status()
+  local s = App.session
+  if not s then return nil end
+  if s.incoming then return short(s.incoming.from) .. " challenges you to " .. Games.Get(s.incoming.game).name end
+  if s:InDuel() then return s:Game().name .. " with " .. App.OpponentName() end
+  if s.phase == "challenging" then return "Challenge to " .. s:Game().name .. " sent to " .. App.OpponentName() end
+  local ready, now = 0, Game.Now()
+  for _, member in ipairs(App.Members()) do
+    if App.lobby:Status(member.name, now) == "ready" then ready = ready + 1 end
+  end
+  if ready > 0 then return ready .. (ready == 1 and " player" or " players") .. " ready in your group" end
+  return "Games for two and Solitaire   /oa"
 end
 
 local function myStatus()
@@ -345,7 +419,7 @@ events:SetScript("OnEvent", function(_, event)
     s:CancelChallenge()
     s:DeclineChallenge("declined")
   elseif event == "GROUP_ROSTER_UPDATE" then
-    ns.Tab.Refresh()
+    App.GroupChanged()
   end
 end)
 

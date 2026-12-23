@@ -20,6 +20,7 @@ Core\Solitaire.lua
 Core\Spider.lua
 Core\Deals.lua
 Core\Daily.lua
+Core\Book.lua
 Core\Games.lua
 Core\Hash.lua
 Core\Protocol.lua
@@ -42,7 +43,15 @@ UI\BoardShove.lua
 UI\BoardBoom.lua
 UI\BoardHockey.lua
 UI\BoardTicTacToe.lua
+UI\SolitaireTable.lua
+UI\SolitaireOptions.lua
+UI\SolitaireRail.lua
 UI\Solitaire.lua
 UI\Popup.lua
+UI\List.lua
+UI\Poster.lua
+UI\Opponents.lua
+UI\Play.lua
+UI\Scores.lua
 UI\Tab.lua
 Main.lua

@@ -16,7 +16,8 @@ end
 function Game.Now() return call(GetTime) or 0 end
 function Game.Time() return call(time) or 0 end
 function Game.Random() return math.random() end
-function Game.Day() return call(date, "%Y%m%d") or "20260101" end -- the seed of Solitaire's deal of the day
+-- The server's clock (seconds since 1970): the same day for everyone, whatever the PC says.
+function Game.ServerTime() return call(GetServerTime) or Game.Time() end
 
 -- Milliseconds with fractions, nil when this client has no such clock.
 function Game.Clock() return (call(debugprofilestop)) end
@@ -90,6 +91,21 @@ end
 
 -- Whether the player is in a party or raid (for /oa debug).
 function Game.InGroup() return call(IsInGroup) == true end
+
+-- Puts text into the chat box without sending it: for the raid or party when in one,
+-- else for /say. The command goes in front, so a sticky guild chat never gets it. false
+-- when this client has no such function.
+function Game.OpenChat(text)
+  local command = call(IsInRaid) == true and (SLASH_RAID1 or "/raid") or Game.InGroup() and (SLASH_PARTY1 or "/p") or (SLASH_SAY1 or "/s")
+  local open = ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
+  return type(open) == "function" and (pcall(open, command .. " " .. text)) or false
+end
+
+-- Whether the left mouse button is held; nil when this client cannot say.
+function Game.MouseHeld()
+  if type(IsMouseButtonDown) ~= "function" then return nil end
+  return call(IsMouseButtonDown, "LeftButton") == true
+end
 
 -- "ffRRGGBB" of a class, nil when unknown.
 function Game.ClassColor(class)
