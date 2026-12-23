@@ -32,7 +32,7 @@ function Group.Watch(on)
   local kinds = { CHAT_MSG_SYSTEM = "system" }
   for _, e in ipairs(LINKED) do kinds[e] = "linked" end
   for _, e in ipairs(BLOCKED) do kinds[e] = "blocked" end
-  for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "LOOT_OPENED", "LOOT_CLOSED", "LOOT_SLOT_CLEARED" }) do kinds[e] = "changed" end
+  for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "LOOT_READY", "LOOT_OPENED" }) do kinds[e] = "changed" end
   local frame = CreateFrame("Frame")
   for event in pairs(kinds) do
     local isValid = C_EventUtils and C_EventUtils.IsEventValid
@@ -88,17 +88,22 @@ function Group.Roster()
   return list, whole and #list > 0
 end
 
--- The links of the items (uncommon and better) in the open loot window.
+-- What the open loot window holds, one entry per slot: { link, from (the
+-- corpse), quality }. Uncommon items count in a party, rare ones in a raid;
+-- nothing outside a group.
 function Group.Loot()
-  local links = {}
-  local n = call(GetNumLootItems)
-  if IsSecret(n) or type(n) ~= "number" then return links end
+  local slots = {}
+  local n = Group.InGroup() and call(GetNumLootItems)
+  if not n or IsSecret(n) or type(n) ~= "number" then return slots end
+  local least = Group.InRaid() and 3 or 2
   for i = 1, n do
     local link = text((call(GetLootSlotLink, i)))
     local quality = link and ns.Game.Quality(ns.Drop.ItemID(link))
-    if link and (not quality or quality >= 2) then links[#links + 1] = link end
+    if link and ns.Drop.ItemID(link) and (not quality or quality >= least) then
+      slots[#slots + 1] = { link = link, from = text((call(GetLootSourceInfo, i))) or "?", quality = quality }
+    end
   end
-  return links
+  return slots
 end
 
 -- The link of the item on the cursor (then dropped from it), or nil.

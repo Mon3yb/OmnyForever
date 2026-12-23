@@ -38,6 +38,10 @@ _Avoid_: Manual roll, random roll
 The **Chat Rolls** for one item (or for none named) from its start until it is stopped or its time is up. One at a time; opened by hand (`/ng roll`), each player sees their own.
 _Avoid_: Auction, round, poll
 
+**Loot list**:
+The items to start a **Roll Session** for, one entry per copy: from opened corpses, linked in the group's chat or added by hand, with the winner once there is one. Kept for an hour.
+_Avoid_: History (that is finished **Drops**), queue
+
 **Main**, **Off**:
 The two ranges of a **Roll Session**: 1-100 is Main spec, 1-99 (or 1-50, or none) Off spec. Any Main beats any Off.
 _Avoid_: MS/OS, Need/Greed (those are **Picks**)

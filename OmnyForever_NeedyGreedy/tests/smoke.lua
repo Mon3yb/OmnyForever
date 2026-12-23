@@ -42,7 +42,7 @@ _G.C_Timer = { After = function() end }
 -- Events this client knows; registering any other one errors, as in WoW.
 local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true, LOOT_HISTORY_UPDATE_DROP = true,
   START_LOOT_ROLL = true, CANCEL_LOOT_ROLL = true, CANCEL_ALL_LOOT_ROLLS = true, LOOT_HISTORY_FULL_UPDATE = true,
-  CHAT_MSG_SYSTEM = true, CHAT_MSG_RAID = true, GROUP_ROSTER_UPDATE = true, ADDON_ACTION_BLOCKED = true }
+  CHAT_MSG_SYSTEM = true, CHAT_MSG_RAID = true, GROUP_ROSTER_UPDATE = true, LOOT_OPENED = true, ADDON_ACTION_BLOCKED = true }
 
 -- Frames, textures and font strings: every widget remembers its parent, shown
 -- state, text and scripts; unknown methods (layout, colours) do nothing.
@@ -1424,8 +1424,46 @@ do
   check(#said == saidBefore and #typed == typedBefore, "Only watch says nothing")
   ngNs.Rolls.Clear()
   check(has(ng("debug"), "Chat Rolls read = "), "/ng debug tells about the Chat Rolls")
+
+  -- The loot list: a whole corpse, kept when its window closes.
+  ngNs.Rolls.Clear()
+  local corpse = {}
+  local function item(id, name) return "|cffa335ee|Hitem:" .. id .. "::::::::60:::::|h[" .. name .. "]|h|r" end
+  _G.GetNumLootItems = function() return #corpse end
+  _G.GetLootSlotLink = function(i) return corpse[i] end
+  _G.GetLootSourceInfo = function() return "Creature-0-10184" end
+  corpse = { item(1, "Alpha"), item(2, "Beta"), item(2, "Beta") }
+  fireEvent("LOOT_OPENED")
+  corpse = {}
+  ng("roll")
+  local function lootRows()
+    local n = 0
+    for _, w in ipairs(widgets) do if w.kind == "Button" and rawget(w, "edge") and rawget(w, "link") and w:IsVisible() then n = n + 1 end end
+    return n
+  end
+  local many = lootRows()
+  check(shows("Alpha") and shows("Beta") and many >= 3, "the loot of an opened corpse is listed, also after its window closed")
+  for i = 1, 20 do corpse[i] = item(100 + i, "Item " .. i) end
+  fireEvent("LOOT_OPENED")
+  local rowsNow, _, left = lootRows(), ngNs.Rolls.LootRows()
+  check(rowsNow < left and rowsNow >= 5 and shows("Item 1"), "a long list shows a part and scrolls")
+  ngNs.RollWindow.Open(ngNs.Rolls.Pick(item(1, "Alpha")).id)
+  click("Only watch")
+  roll("Ann Stone rolls 40 (1-100)")
+  click("Stop with 3, 2, 1"); click("Stop now")
+  check(shows("Next item (" .. (left - 1) .. ")"), "after a Winner the button counts the items left")
+  click("Next item (" .. (left - 1) .. ")")
+  local list = ngNs.Rolls.LootRows()
+  check(list[#list].link:find("Alpha", 1, true) and list[#list].done.name == "Ann Stone" and shows("Item 1"),
+    "the item stands at the end of the list with its Winner, the next one is chosen")
+
   ng("roll demo")
-  check(shows("Deathbringer") and shows("name fits several"), "/ng roll demo shows a made-up session")
+  check(shows("Head of Onyxia") and shows("13 of 14 TO ROLL FOR"), "/ng roll demo shows a made-up loot list")
+  saidBefore = #said
+  click("Start and announce")
+  check(shows("name fits several") and #said == saidBefore, "a session started there gets made-up rolls and says nothing")
+  ng("roll")
+  check(not shows("Head of Onyxia") and shows("Item 1"), "/ng roll ends the demo and shows the real list")
   _G.UnitName, _G.UnitClass = oldName, oldClass
 end
 

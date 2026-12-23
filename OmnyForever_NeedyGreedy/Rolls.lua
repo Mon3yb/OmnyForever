@@ -10,10 +10,30 @@ local db = {} -- NeedyGreedyDB from login on
 local parse -- function(text) -> a Chat Roll
 local session
 local recent = {} -- Chat Rolls outside a session: { roll, at }
-local linked = {} -- item links from the group's chat, newest first
 local seen, hidden = 0, 0 -- Chat Rolls read; system lines the game hid
 local note -- one line in the window about the last announcement
-local LINKS = 9
+local loot -- the items to roll for (Core/LootList.lua)
+local demo -- while the demo shows: { loot, roster }
+
+-- The Winner of an ended session stands on the loot list; then the window shows what changed.
+local function changed()
+  if session and session.lootId and loot then
+    local best = session.open and {} or session:Leaders()
+    local r = #best == 1 and best[1]
+    Rolls.Loot():Done(session.lootId, r and { name = r.name, class = r.class, roll = r.roll } or nil)
+  end
+  ns.RollWindow.Refresh()
+end
+
+function Rolls.Loot() return demo and demo.loot or loot end
+function Rolls.InDemo() return demo ~= nil end
+-- The rows of the loot list and how many are still to roll for.
+function Rolls.LootRows() return Rolls.Loot():Rows(ns.Game.Time() or 0) end
+function Rolls.RemoveLoot(id) Rolls.Loot():Remove(id); changed() end
+
+local function quality(link) return ns.Game.Quality(ns.Drop.ItemID(link)) end
+-- The entry of the loot list for an item named by hand (dropped, or linked to /ng roll).
+function Rolls.Pick(link) return Rolls.Loot():Pick(link, ns.Game.Time() or 0, quality(link)) end
 
 function Rolls.Session() return session end
 function Rolls.Rules() return ns.RollSession.Rules(db.chatRolls) end
@@ -25,7 +45,7 @@ function Rolls.SetRule(key, value)
   local rules = Rolls.Rules()
   rules[key] = value
   db.chatRolls = ns.RollSession.Rules(rules)
-  ns.RollWindow.Refresh()
+  changed()
 end
 
 function Rolls.Roster()
@@ -46,7 +66,7 @@ local function onSystem(text)
   local now = ns.Game.Now()
   if session and not session.demo then
     take(chatRoll, now)
-    ns.RollWindow.Refresh()
+    changed()
   else
     recent[#recent + 1] = { roll = chatRoll, at = now }
     if #recent > 80 then table.remove(recent, 1) end
@@ -55,75 +75,67 @@ end
 
 local function onLinked(text)
   local links = ns.ChatRoll.Links(text)
-  for i = #links, 1, -1 do
-    for k = #linked, 1, -1 do if linked[k] == links[i] then table.remove(linked, k) end end
-    table.insert(linked, 1, links[i])
-  end
-  while #linked > LINKS do table.remove(linked) end
-  if #links > 0 then ns.RollWindow.Refresh() end
+  for _, link in ipairs(links) do loot:Linked(link, ns.Game.Time() or 0, quality(link)) end
+  if #links > 0 then changed() end
 end
 
--- The items to choose from: the open loot window's, then those linked in the group's chat.
-function Rolls.Choices()
-  local list, has = {}, {}
-  for _, links in ipairs({ ns.Group.Loot(), linked }) do
-    for _, link in ipairs(links) do
-      if not has[link] and #list < LINKS then has[link] = true; list[#list + 1] = link end
-    end
-  end
-  return list
+local function readLoot()
+  loot:Read(ns.Group.Loot(), ns.Game.Time() or 0)
 end
 
 local function say(line, warning)
-  if not line or session.demo then note = session.demo and "Demo: nothing is said in chat." or nil return end
+  if not line or session.demo then if session.demo then return true end return end
   local how, why = ns.Group.Say(line, warning)
   note = how == "typed" and "Press Enter to send the line in the chat box." or not how and ("Not announced: " .. why) or nil
   return how ~= nil
 end
 
--- Starts a session for item (a link or nil); announce: say so in the group,
+-- Starts a session for an entry of the loot list (or nil: no item named); announce: say so in the group,
 -- and later offer to name the Winner there.
-function Rolls.Start(item, announce)
+function Rolls.Start(entry, announce)
   local rules, now = Rolls.Rules(), ns.Game.Now()
-  session = ns.RollSession.New({ item = item, off = rules.off, seconds = rules.seconds, announce = announce }, now)
+  session = ns.RollSession.New({ item = entry and entry.link, off = rules.off, seconds = rules.seconds, announce = announce }, now)
+  session.lootId = entry and entry.id
+  if demo then return Rolls.DemoRolls(now) end
   db.rollSession, note = session, nil
   for _, r in ipairs(recent) do
     if now - r.at <= ns.RollSession.EARLY then take(r.roll, now, true) end
   end
   recent = {}
   if announce then say(session:StartLine(), true) end
-  ns.RollWindow.Refresh()
+  changed()
 end
 
 -- Counts 3, 2, 1 and ends; a second click ends at once.
 function Rolls.Stop()
   if session then session:CountDown(ns.Game.Now()) end
   Rolls.Tick()
-  ns.RollWindow.Refresh()
+  changed()
 end
 
 -- Back to choosing an item.
 function Rolls.Clear()
-  session, note, db.rollSession = nil, nil, nil
-  ns.RollWindow.Refresh()
+  session, note = nil, demo and note or nil
+  if not demo then db.rollSession = nil end
+  changed()
 end
 
 function Rolls.TieBreak()
   if session and session:TieBreak(ns.Game.Now()) then
-    note = nil
+    if not demo then note = nil end
     if session.announce then say(session:StartLine(), true) end
   end
-  ns.RollWindow.Refresh()
+  changed()
 end
 
 function Rolls.AnnounceWinner()
   if session and say(session:WinnerLine(), false) then session.told = true end
-  ns.RollWindow.Refresh()
+  changed()
 end
 
 function Rolls.Toggle(roll)
   if session and session:Toggle(roll) then session.told = nil end
-  ns.RollWindow.Refresh()
+  changed()
 end
 
 -- Says the countdown and ends the session when its time is up, also with the window closed.
@@ -133,9 +145,9 @@ function Rolls.Tick()
   local n = session:NextCount(now)
   if n then
     if session.announce and not session.demo and Rolls.Rules().countdown then ns.Group.Call(tostring(n)) end
-    ns.RollWindow.Refresh()
+    changed()
   end
-  if session:Tick(now) then ns.RollWindow.Refresh() end
+  if session:Tick(now) then changed() end
 end
 
 -- Opens the window; with an item it is chosen, unless a session still runs.
@@ -146,36 +158,61 @@ function Rolls.Open(item)
       item = nil
     else Rolls.Clear() end
   end
-  ns.RollWindow.Open(item)
+  readLoot()
+  ns.RollWindow.Open(item and Rolls.Pick(item).id)
 end
 
 function Rolls.Command(rest)
   if rest:lower() == "demo" then return Rolls.Demo() end
+  Rolls.EndDemo()
   Rolls.Open(ns.ChatRoll.Links(rest)[1])
 end
 
--- A made-up session with every kind of Issue, to look at; nothing is said.
+-- The demo: a made-up raid with Onyxia's loot; a started session gets rolls
+-- with every kind of Issue at once. Nothing is said, nothing is kept. Closing
+-- the window ends it, any other /ng roll too.
+local DEMO_LOOT = "18423:4:Head of Onyxia,17068:4:Deathbringer,17075:4:Vis'kag the Bloodletter,18813:4:Ring of Binding,"
+  .. "17064:4:Shard of the Scale,18205:4:Eskhandar's Collar,17067:4:Ancient Cornerstone Grimoire,18705:4:Mature Black Dragon Sinew,"
+  .. "16921:4:Halo of Transcendence,16914:4:Netherwind Crown,16908:4:Bloodfang Hood,16939:4:Dragonstalker's Helm,"
+  .. "16963:4:Helm of Wrath,17966:3:Onyxia Hide Backpack"
+local DEMO_NOTE = "Demo: nothing is said in chat. Close the window to end it."
+
 function Rolls.Demo()
   if session and session.open and not session.demo then return Rolls.Open() end
-  local G = {}
+  local G, slots = {}, {}
   for name, class in ("Omny Bonk=PALADIN,Mira Vale=ROGUE,Borin Flint=WARRIOR,Kael Dusk=MAGE,Tor Stone=WARRIOR,Thorn Ash=DRUID,"
     .. "Mira Frost=MAGE,Sera Dawn=PRIEST,Fen Oak=HUNTER,Nia Snow=PRIEST,Vex Shade=WARLOCK,Hal Brook=HUNTER"):gmatch("([^=,]+)=(%u+)") do
     G[#G + 1] = { name = name, class = class }
   end
-  local now = ns.Game.Now()
-  session = ns.RollSession.New({ item = "|cffa335ee|Hitem:17068::::::::60:::::|h[Deathbringer]|h|r", off = 99, seconds = 30,
-    announce = true }, now)
-  session.demo, note = G, "Demo: nothing is said in chat."
+  for id, q, name in DEMO_LOOT:gmatch("(%d+):(%d):([^,]+)") do
+    slots[#slots + 1] = { from = "demo", quality = tonumber(q),
+      link = (q == "4" and "|cffa335ee" or "|cff0070dd") .. "|Hitem:" .. id .. "::::::::60:::::|h[" .. name .. "]|h|r" }
+  end
+  demo = { roster = G, loot = ns.LootList.Open({}) }
+  demo.loot:Read(slots, ns.Game.Time() or 0)
+  demo.loot:Done(8, { name = "Hal Brook", class = "HUNTER", roll = 71 })
+  session, note = nil, DEMO_NOTE
+  ns.RollWindow.Open()
+end
+
+function Rolls.EndDemo()
+  if not demo then return end
+  demo, session, note = nil, nil, nil
+end
+
+function Rolls.DemoRolls(now)
+  session.demo, session.announce, note = demo.roster, true, DEMO_NOTE
   for name, roll, high, early in ("Vex Shade,91,100,e;Borin Flint,87,100;Omny Bonk,96,100;Mira Frost,88,99;Nia Snow,113,150;"
     .. "Mira Vale,96,100;Borin Flint,100,100;Thorn Ash,99,99;Rook Hill,84,100;Kael Dusk,58,100;Mira,75,100;Sera Dawn,72,99;"
     .. "Mira Vale,98,99;Tor Stone,21,100;Fen Oak,44,99"):gmatch("([^,;]+),(%d+),(%d+),?(e?)") do
     take({ name = name, roll = tonumber(roll), low = 1, high = tonumber(high) }, now, early == "e")
   end
-  ns.RollWindow.Open()
+  changed()
 end
 
 function Rolls.Login(store)
   db = store
+  loot = ns.LootList.Open(db)
   session = ns.RollSession.Restore(db.rollSession, ns.Game.Now())
   db.rollSession = session
   parse = ns.ChatRoll.Parser(ns.Group.RollFormat())
@@ -183,9 +220,9 @@ function Rolls.Login(store)
     system = onSystem, linked = onLinked,
     hidden = function()
       hidden = hidden + 1
-      if session and session.open then session.hidden = (session.hidden or 0) + 1; ns.RollWindow.Refresh() end
+      if session and session.open then session.hidden = (session.hidden or 0) + 1; changed() end
     end,
-    changed = function() ns.RollWindow.Refresh() end,
+    changed = function() readLoot(); changed() end,
   })
   local ticker, since = CreateFrame("Frame"), 0
   ticker:SetScript("OnUpdate", function(_, elapsed)
@@ -203,6 +240,7 @@ function Rolls.DebugLines()
       whole and "" or " (not all readable)"),
     "Group chat = " .. (ns.Group.ChatRefused() and "refused by the game (lines go into the chat box)" or ns.Group.Locked()
       and "closed right now" or "open"),
+    "Loot list = " .. #loot:Rows(ns.Game.Time() or 0) .. " items",
     "Roll session = " .. (session and string.format("%s, round %d, %d rolls", session.open and "open" or "ended", session.round,
       #session.rolls) or "none"),
   }

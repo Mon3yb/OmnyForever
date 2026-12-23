@@ -18,6 +18,7 @@ Core\Look.lua
 Core\RollEffect.lua
 Core\ChatRoll.lua
 Core\RollSession.lua
+Core\LootList.lua
 Adapter\LootHistory.lua
 Adapter\Game.lua
 Adapter\Group.lua

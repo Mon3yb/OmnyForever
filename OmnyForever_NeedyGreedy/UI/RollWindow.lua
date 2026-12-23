@@ -1,6 +1,7 @@
 -- NeedyGreedy: the window of the Roll Session. Before the start: the item
--- (dropped here, or picked from the open loot window and the links of the
--- group's chat), the off-spec range and the time. Then the rolls as they
+-- (picked from the loot list, Core/LootList.lua, or dropped here), the
+-- off-spec range and the time. A short list has large rows, a long one small
+-- rows, and scrolls when it fills the Board look's maximum height. Then the rolls as they
 -- come: who is in front in large on top, Main and Off highest first, each
 -- with a bar in class colour as long as the roll is high, and below every
 -- roll that does not count and why. The last seconds count down 3, 2, 1. Right-click on a roll decides
@@ -24,7 +25,9 @@ local SHOWN_MISSING = 40
 
 local win, setup, live, primary, secondary, noteText
 local rows, issueRows, heads = {}, {}, {}
-local chosen -- the item link chosen for the next session
+local chosen -- the loot list entry (its id) chosen for the next session; false: none, nil: the next one
+local first = 0 -- the loot rows scrolled past
+local FEW, BIG_H, SMALL_H, LIST_Y, RULES_H = 5, 32, 23, 76, 80
 local offset, maxOffset = 0, 0
 
 local function color(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
@@ -69,12 +72,12 @@ end
 
 -- One of several values of a rule as a row of buttons.
 local function choice(y, label, key, options)
-  local text = Style.Text(setup, "GameFontHighlightSmall", C.dim)
+  local text = Style.Text(setup.rules, "GameFontHighlightSmall", C.dim)
   text:SetPoint("TOPLEFT", PAD, -y - 5)
   text:SetText(label)
   local buttons = {}
   for i, o in ipairs(options) do
-    local b = Style.ViewButton(setup, o[2], 52, 20)
+    local b = Style.ViewButton(setup.rules, o[2], 52, 20)
     b:SetPoint("TOPLEFT", PAD + 76 + (i - 1) * 56, -y)
     b:SetScript("OnClick", function() ns.Rolls.SetRule(key, o[1]) end)
     buttons[i] = b
@@ -91,12 +94,12 @@ local function createSetup()
   slot:SetPoint("TOPLEFT", PAD, -PAD)
   local function drop()
     local link = ns.Group.CursorItem()
-    if link then chosen = link; RollWindow.Refresh() end
+    if link then chosen = ns.Rolls.Pick(link).id; RollWindow.Refresh() end
   end
   slot:SetScript("OnReceiveDrag", drop)
   if slot.RegisterForClicks then slot:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
   slot:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then chosen = nil; RollWindow.Refresh() else drop() end
+    if button == "RightButton" then chosen = false; RollWindow.Refresh() else drop() end
   end)
   setup.slot = slot
   setup.name = Style.Text(setup, "GameFontNormal", C.text)
@@ -107,33 +110,106 @@ local function createSetup()
   setup.hint = Style.Text(setup, "GameFontDisableSmall", C.dim)
   setup.hint:SetPoint("TOPLEFT", slot, "TOPRIGHT", 8, -22)
 
-  local heading = Style.Heading(setup, "Loot window and links in chat")
-  heading:SetPoint("TOPLEFT", PAD, -54)
-  setup.items = {}
-  for i = 1, 9 do
-    local b = itemButton(setup, 30)
-    b:SetPoint("TOPLEFT", PAD + (i - 1) * 34, -70)
-    b:SetScript("OnClick", function(self) chosen = self.link; RollWindow.Refresh() end)
-    setup.items[i] = b
-  end
-  setup.none = Style.Text(setup, "GameFontDisableSmall", C.faint)
-  setup.none:SetPoint("TOPLEFT", PAD, -78)
-  setup.none:SetText("Nothing yet. An item is not needed to start.")
+  setup.heading = Style.Text(setup, "GameFontNormalSmall", C.dim)
+  setup.heading:SetPoint("TOPLEFT", PAD, -LIST_Y + 18)
+  setup.help = Style.Text(setup, "GameFontHighlightSmall", C.faint)
+  setup.help:SetPoint("TOPRIGHT", -PAD, -LIST_Y + 18)
+  setup.help:SetText("right-click removes")
+  setup.none = Style.Text(setup, "GameFontHighlightSmall", C.faint)
+  setup.none:SetPoint("TOPLEFT", PAD, -LIST_Y - 4)
+  setup.none:SetWidth(IN)
+  setup.none:SetJustifyH("LEFT")
+  setup.none:SetText("Open a corpse or link an item in the group's chat, and it stands here. You can also start without an item.")
+  setup.list = CreateFrame("Frame", nil, setup)
+  setup.list:SetPoint("TOPLEFT", PAD, -LIST_Y)
+  setup.list:EnableMouseWheel(true)
+  setup.list:SetScript("OnMouseWheel", function(_, delta) first = first - delta * 2; RollWindow.Refresh() end)
+  setup.bar = Style.ListBar(setup, function(n) first = n; RollWindow.Refresh() end)
+  setup.bar:SetPoint("TOPLEFT", setup.list, "TOPRIGHT", 4, 0)
+  setup.rows = {}
 
-  local main = Style.Text(setup, "GameFontHighlightSmall", C.dim)
-  main:SetPoint("TOPLEFT", PAD, -115)
-  main:SetText("Main spec")
-  local range = Style.Text(setup, "GameFontHighlightSmall", C.text)
-  range:SetPoint("TOPLEFT", PAD + 84, -115)
-  range:SetText("/roll 100")
+  setup.rules = CreateFrame("Frame", nil, setup)
+  setup.rules:SetSize(W, RULES_H)
   setup.show = {
-    choice(134, "Off spec", "off", { { false, "None" }, { 99, "/roll 99" }, { 50, "/roll 50" } }),
-    choice(160, "Time", "seconds", { { 0, "No limit" }, { 15, "15 s" }, { 30, "30 s" }, { 60, "60 s" } }),
+    choice(0, "Off spec", "off", { { false, "None" }, { 99, "/roll 99" }, { 50, "/roll 50" } }),
+    choice(26, "Time", "seconds", { { 0, "No limit" }, { 15, "15 s" }, { 30, "30 s" }, { 60, "60 s" } }),
   }
-  local count = Style.Switch(setup, "Count 3, 2, 1 in chat", function(on) ns.Rolls.SetRule("countdown", on) end)
-  count:SetPoint("TOPLEFT", PAD + 76, -190)
+  local count = Style.Switch(setup.rules, "Count 3, 2, 1 in chat", function(on) ns.Rolls.SetRule("countdown", on) end)
+  count:SetPoint("TOPLEFT", PAD + 76, -54)
   setup.show[3] = function(rules) count:SetOn(rules.countdown) end
-  setup.height = 218
+end
+
+-- One item of the loot list: icon, name in quality colour, and on the right who won it.
+local function lootRow(i)
+  if setup.rows[i] then return setup.rows[i] end
+  local row = CreateFrame("Button", nil, setup.list)
+  local back = Style.Rect(row, C.panel, "BACKGROUND")
+  back:SetPoint("TOPLEFT", 0, -1); back:SetPoint("BOTTOMRIGHT", 0, 1)
+  row.on = Style.Rect(row, { C.accent[1], C.accent[2], C.accent[3], 0.2 }, "BORDER")
+  row.on:SetPoint("TOPLEFT", 0, -1); row.on:SetPoint("BOTTOMRIGHT", 0, 1)
+  row.edge = Style.Rect(row, C.accent, "ARTWORK")
+  row.edge:SetPoint("TOPLEFT", 0, -1); row.edge:SetPoint("BOTTOMLEFT", 0, 1); row.edge:SetWidth(3)
+  Style.Highlight(row, 0.1)
+  row.icon = Style.Icon(row, SMALL_H - 4)
+  row.icon:SetPoint("LEFT", 6, 0)
+  row.name = Style.Text(row, "GameFontHighlight", C.text)
+  row.name:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
+  row.name:SetJustifyH("LEFT")
+  row.name:SetWordWrap(false)
+  row.right = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.right:SetPoint("RIGHT", -6, 0)
+  row.right:SetWidth(120)
+  row.right:SetJustifyH("RIGHT")
+  row.right:SetWordWrap(false)
+  if row.RegisterForClicks then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  row:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      if chosen == self.id then chosen = nil end
+      ns.Game.HideItemTooltip()
+      ns.Rolls.RemoveLoot(self.id)
+    else
+      chosen = self.id
+      RollWindow.Refresh()
+    end
+  end)
+  row:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link) end)
+  row:SetScript("OnLeave", ns.Game.HideItemTooltip)
+  setup.rows[i] = row
+  return row
+end
+
+-- Shows the loot list in at most `room` of height; returns the height it takes.
+local function showLoot(room)
+  local list, left = ns.Rolls.LootRows()
+  setup.heading:SetText(#list == 0 and "LOOT" or "LOOT  " .. left .. (left < #list and " of " .. #list or "") .. " TO ROLL FOR")
+  setup.help:SetShown(#list > 0)
+  setup.none:SetShown(#list == 0)
+  setup.list:SetShown(#list > 0)
+  local h = #list <= FEW and BIG_H or SMALL_H
+  local shown = math.min(#list, math.max(FEW, math.floor(room / h)))
+  first = math.max(0, math.min(first, #list - shown))
+  local width = IN - (shown < #list and 11 or 0)
+  for i = 1, shown do
+    local e, row = list[first + i], lootRow(i)
+    row.id, row.link = e.id, e.link
+    row:SetSize(width, h)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * h)
+    row.icon:SetSize(h - 4, h - 4)
+    row.icon.icon:SetTexture(ns.Game.ItemIcon(ns.Drop.ItemID(e.link)))
+    row.name:SetText(itemName(e.link))
+    row.name:SetWidth(width - h - 16 - (e.done and 124 or e.from == "chat" and 44 or 0))
+    row.right:SetText(e.done and (Style.PlayerName(e.done.name, e.done.class) .. "  " .. e.done.roll)
+      or e.from == "chat" and "in chat" or "")
+    row.on:SetShown(chosen == e.id)
+    row.edge:SetShown(chosen == e.id)
+    row:SetAlpha(e.done and chosen ~= e.id and 0.55 or 1)
+    row:Show()
+  end
+  for i = shown + 1, #setup.rows do setup.rows[i]:Hide() end
+  setup.list:SetSize(width, math.max(1, shown * h))
+  setup.bar:SetView(first, math.max(1, shown), #list, math.max(1, shown * h))
+  return #list == 0 and 32 or shown * h
 end
 
 -- While it runs, and after ---------------------------------------------------------------------
@@ -445,8 +521,9 @@ end
 local function create()
   win = Style.Window(W, 300, "NeedyGreedy  |cffeff4faRoll session|r", { name = "NeedyGreedyRolls", onMoved = savePosition,
     onClose = function()
+      if ns.Rolls.InDemo() then return ns.Rolls.EndDemo() end
       local s = ns.Rolls.Session()
-      if s and s.open and not s.demo then ns.App.Print("The Roll session goes on. /ng roll shows it again.") end
+      if s and s.open then ns.App.Print("The Roll session goes on. /ng roll shows it again.") end
     end })
   local p = type(NeedyGreedyDB) == "table" and NeedyGreedyDB.rollWindow
   if type(p) == "table" and p.point then win:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
@@ -484,23 +561,29 @@ local function buttons(first, second)
   end
 end
 
-local function start(announce)
-  local item = chosen
-  chosen = nil
-  offset = 0
-  ns.Rolls.Start(item, announce)
+-- The chosen entry of the loot list; the first one still to roll for when none was chosen.
+local function chosenEntry()
+  if chosen == nil then
+    local first = ns.Rolls.LootRows()[1]
+    if first and not first.done then chosen = first.id end
+  end
+  return chosen and ns.Rolls.Loot():Get(chosen) or nil
 end
 
-local function refreshSetup()
-  setup.slot:SetItem(chosen)
-  setup.name:SetText(itemName(chosen) or "Roll for what?")
-  setup.hint:SetText(chosen and "Right-click the icon to clear" or "Drop an item here or pick one below")
-  local choices = ns.Rolls.Choices()
-  for i, b in ipairs(setup.items) do
-    b:SetShown(choices[i] ~= nil)
-    if choices[i] then b:SetItem(choices[i]) end
-  end
-  setup.none:SetShown(#choices == 0)
+local function start(announce)
+  local entry = chosenEntry()
+  chosen, offset = nil, 0
+  ns.Rolls.Start(entry, announce)
+end
+
+local function refreshSetup(maxBody, footer)
+  local entry = chosenEntry()
+  setup.slot:SetItem(entry and entry.link)
+  setup.name:SetText(entry and itemName(entry.link) or "Roll for what?")
+  setup.hint:SetText(entry and "Next to roll for (right-click the icon: no item)" or "Pick an item below or drop one here")
+  local height = LIST_Y + showLoot(maxBody - LIST_Y - 10 - RULES_H - footer) + 10
+  setup.rules:ClearAllPoints()
+  setup.rules:SetPoint("TOPLEFT", 0, -height)
   local rules = ns.Rolls.Rules()
   for _, show in ipairs(setup.show) do show(rules) end
   if ns.Group.InGroup() then
@@ -508,7 +591,7 @@ local function refreshSetup()
   else
     buttons({ "Start", function() start(false) end })
   end
-  return setup.height
+  return height + RULES_H
 end
 
 local function refreshLive(s, maxBody, footer)
@@ -524,7 +607,8 @@ local function refreshLive(s, maxBody, footer)
   live.scroll:SetSize(IN, shown)
   maxOffset = math.max(0, height - shown)
   seek(offset)
-  local new = { "New item", ns.Rolls.Clear }
+  local _, left = ns.Rolls.LootRows()
+  local new = { left > 0 and "Next item (" .. left .. ")" or "New item", function() first = 0; ns.Rolls.Clear() end }
   if s.open then buttons({ s:Counted(ns.Game.Now()) and "Stop now" or "Stop with 3, 2, 1", ns.Rolls.Stop })
   elseif #best > 1 then buttons({ "Tie-break", ns.Rolls.TieBreak }, new)
   elseif #best == 1 and s.announce and not s.told then buttons({ "Announce winner", ns.Rolls.AnnounceWinner }, new)
@@ -549,14 +633,14 @@ function RollWindow.Refresh()
   live:SetShown(s ~= nil)
   local screen = UIParent:GetHeight()
   local maxBody = (type(screen) == "number" and screen > 0 and screen or 768) * look.maxHeight / look.scale - 30
-  local height = s and refreshLive(s, maxBody, footer) or refreshSetup()
+  local height = s and refreshLive(s, maxBody, footer) or refreshSetup(maxBody, footer)
   win:SetHeight(30 + height + footer)
 end
 
 function RollWindow.Open(item)
   if not win then create() end
   if item then chosen = item end
-  offset = 0
+  offset, first = 0, 0
   win:Show()
   RollWindow.Refresh()
 end
