@@ -1,5 +1,5 @@
--- Arcade: the window of the physics games (660x596, movable, position per
--- account in OmnyArcadeDB.gameWindow). Top to bottom: title bar (Rules,
+-- Arcade: the window of the board games (660x596, movable, scaled by its grip:
+-- UI/Resize.lua; position per account in OmnyArcadeDB.gameWindow). Top to bottom: title bar (Rules,
 -- Surrender, X), the score, the board (640x470) with a card over it for the
 -- rules, the Surrender question and the result, the tools with Replay and
 -- Lock in, two lines of text (what to do now, or what just happened) and the
@@ -18,6 +18,8 @@
 --   Score(v)            my text, the middle one, theirs
 --   Event(v, e)         something happened in the turn being shown
 --   Over(v)             that turn has come to rest (optional)
+--   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
+--   Wait(v)             DIRECT games: the text while the other player is to act
 local _, ns = ...
 
 local Style, Sim = ns.Style, ns.Sim
@@ -41,8 +43,7 @@ local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
 local card -- over the board: rules, question, result
 local v = { names = {} }
 local confirmUntil, showRules, hoverTip
-OmnyForever.RegisterWindowAnchor("Arcade", "gameWindow", "Games", C.accent,
-  function() return OmnyArcadeDB end, function() return frame end, W, H, "CENTER", 20)
+ns.Resize.Window("gameWindow", { label = "Games", width = W, height = H, y = 20 })
 
 local function S() return ns.App.session end
 local function paint(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
@@ -182,10 +183,6 @@ end
 
 -- Building --------------------------------------------------------------------------------
 
-local function savePosition(point, relPoint, x, y)
-  if type(OmnyArcadeDB) == "table" then OmnyArcadeDB.gameWindow = { point = point, relPoint = relPoint, x = x, y = y } end
-end
-
 local function newToolButton(i)
   local b = Style.Button(frame, "", 100, 28, function(self) if self.click then self.click() end end)
   b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -207,15 +204,14 @@ end
 
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeGameWindow", UIParent)
-  frame:SetSize(W, H)
   frame:SetFrameStrata("HIGH")
+  frame:SetToplevel(true)
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
   frame:Hide()
   local bar
   bar, titleText = Style.TitleBar(frame, "", TITLE_H)
-  Style.Movable(frame, bar, savePosition)
   turnText = Style.Text(bar, "GameFontHighlightSmall", C.dim)
   turnText:SetPoint("CENTER")
   local close = Style.Button(bar, "X", 18, 18, function() GameWindow.AskClose() end)
@@ -246,8 +242,9 @@ local function build()
   canvas:SetScript("OnMouseUp", function()
     if not v.dragging then return end
     v.dragging = false
-    if board.Up then board.Up(v) end
-    if v.canPlan then v.Changed() end
+    if board.Up then board.Up(v, canvas:Mouse()) end
+    if not v.canPlan then return end
+    if board.DIRECT then lockIn() else v.Changed() end
   end)
   v.canvas = canvas
   buildCard()
@@ -265,7 +262,7 @@ local function build()
   tipText = Style.Text(frame, "GameFontHighlightSmall", C.dim)
   tipText:SetPoint("TOPLEFT", PAD + 2, TOOLS_Y - 54)
   for _, fs in ipairs({ hintText, tipText }) do
-    fs:SetWidth(BOARD_W - 4)
+    fs:SetWidth(BOARD_W - 20) -- clear of the grip
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
   end
@@ -273,12 +270,7 @@ local function build()
   timerBar:SetPoint("BOTTOMLEFT", 1, 1)
 
   frame:SetScript("OnUpdate", function(_, dt) GameWindow.Tick(dt) end)
-  local p = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.gameWindow
-  if type(p) == "table" and p.point then
-    frame:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
-  else
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-  end
+  ns.Resize.Scale(frame, { key = "gameWindow", handle = bar })
 end
 
 -- Refresh -----------------------------------------------------------------------------------
@@ -289,14 +281,14 @@ function GameWindow.Texts()
   local them = Style.Short(s.opponent)
   local hint, tip = "", ""
   if v.play then
-    hint, tip = v.lines[1] or (v.replay and "Replay" or "Both are locked in. Here goes..."), v.lines[2] or ""
+    hint, tip = v.lines[1] or (v.replay and "Replay" or board.Wait and board.Wait(v) or "Both are locked in. Here goes..."), v.lines[2] or ""
   elseif s.phase == "class" then
     hint = "Getting ready..."
   elseif s.phase == "round" and s.mine.lock then
-    hint = "Locked in. Waiting for " .. them .. "..."
+    hint = board.Wait and board.Wait(v) or "Locked in. Waiting for " .. them .. "..."
   elseif v.canPlan then
     hint, tip = board.Hint(v), hoverTip or board.Tip(v) or ""
-    if s.theirs.lock then hint = hint .. "  " .. Style.Colored(them .. " has locked in.", C.amber) end
+    if s.theirs.lock and not board.DIRECT then hint = hint .. "  " .. Style.Colored(them .. " has locked in.", C.amber) end
   end
   hintText:SetText(hint)
   tipText:SetText(tip)
@@ -338,7 +330,7 @@ function GameWindow.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = S()
   local game = s:Game()
-  if not game.physics or s.phase == "idle" or (s.phase == "challenging" and not s.rematching) then
+  if not game.board or s.phase == "idle" or (s.phase == "challenging" and not s.rematching) then
     frame:Hide()
     return
   end
@@ -378,8 +370,8 @@ function GameWindow.Refresh()
   scores[2]:SetText(middle)
   scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
   refreshTools()
-  replayBtn:SetShown(v.last ~= nil and not v.play and s.phase ~= "reveal")
-  lockBtn:SetShown(s.phase == "round" and not v.play)
+  replayBtn:SetShown(not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
+  lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play)
   lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
   lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")
   refreshCard(s)
@@ -464,6 +456,7 @@ end
 function GameWindow.Show()
   if not frame then build() end
   frame:Show()
+  frame:Raise() -- over the Hub it was opened from
   GameWindow.Refresh()
 end
 

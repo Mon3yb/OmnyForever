@@ -1,4 +1,4 @@
--- Arcade: what the physics games share. Both clients compute a turn from the
+-- Arcade: what the board games share. Both clients compute a turn from the
 -- two Picks alone, so everything here is exact in Lua 5.1 doubles: only
 -- + - * / and sqrt, no trigonometry, an own random sequence, positions
 -- rounded to 1/1024 between turns. Pure.
@@ -19,7 +19,7 @@ end
 
 function Sim.Int(o, n) return floor(Sim.Next(o) * n) end -- 0 .. n-1
 
--- The Pick both make before the first Round of a physics game: a random number
+-- The Pick both make before the first Round of a board game: a random number
 -- each. Together they are the seed, so neither player chooses it.
 function Sim.StartChoice(random) return string.format("%d", floor(random() * 2147483646)) end
 function Sim.ValidStart(choice)

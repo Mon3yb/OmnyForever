@@ -68,6 +68,10 @@ _Avoid_: Popup, overview, roll frame, roll window
 How the **Board** looks, per account: its scale, the opacity of its background (and its cards'), its width, its maximum height (a share of the screen, then it scrolls), compact cards and its frame strata (what it covers and what covers it; High at first). Its defaults are the look before 0.2.0; Reset look goes back to them. Set in the Module Tab's Board look sub-tab (next to History and Stats); its Preview opens the Board with sample Drops.
 _Avoid_: Skin, theme, style (the Core's Style is the colours and widgets)
 
+**Roll Effect**:
+A short show the moment a **Drop** the player rolled on finishes with something special: the item flight, the candle, or both. Its kinds: Jackpot (won with **Need**, an epic, or a **Roll** of 100), Lucky win (won with less than 40), So close (lost by 3 or less), Tied (lost with the **Winner**'s own number), Rolled a 1. Set in the Module Tab's Roll effects sub-tab, off at first.
+_Avoid_: Animation, celebration, special (for the kind)
+
 **History**:
 Every finished **Drop** the Module has seen, kept for the account across reloads and logouts, with the character of the player who saw it; shown in the Module Tab.
 _Avoid_: Log, loot history (that is the game's own record)

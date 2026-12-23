@@ -2,9 +2,9 @@ local H = require("harness")
 local ns = H.loadCore()
 local Sim, Games, Session, Protocol, Practice = ns.Sim, ns.Games, ns.Session, ns.Protocol, ns.Practice
 local Shove, Boom, Hockey = ns.Shove, ns.Boom, ns.Hockey
-local PHYSICS = { "shove", "boom", "hockey" }
+local BOARD = { "shove", "boom", "hockey", "tictactoe" }
 
-print("Physics games")
+print("Board games")
 
 local function plan(state, game, seat, rnd, tries)
   local bot = game.NewBot(state, seat, rnd, tries)
@@ -17,7 +17,7 @@ local function finite(st)
   return not text:find("nan") and not text:find("inf")
 end
 
-for _, key in ipairs(PHYSICS) do
+for _, key in ipairs(BOARD) do
   local game = Games.Get(key)
 
   H.test(game.name .. ": whole matches end, twice the same Picks give the same states", function()
@@ -206,6 +206,102 @@ H.test("Hockey: the chicken runs from the nearest Tauren; nobody stays in the cr
   local after = Hockey.Resolve(st, { "-", "-" })
   H.ok(after.c[1] > 325)
   H.ok(after.p[2][1] >= 40 + 80)
+end)
+
+-- Tic-Tac-Toe ----------------------------------------------------------------------------------
+
+local TicTacToe = ns.TicTacToe
+local function position(text, turn) -- "110 220 000": the fields row by row
+  local st = { round = 5, first = 1, turn = turn, cells = {} }
+  for d in text:gmatch("%d") do st.cells[#st.cells + 1] = tonumber(d) end
+  return st
+end
+local function mark(st, cell)
+  local picks = {}
+  picks[st.turn], picks[3 - st.turn] = tostring(cell), "-"
+  return TicTacToe.Resolve(st, picks)
+end
+
+H.test("Tic-Tac-Toe: chance decides who starts, both seats do", function()
+  local starts = { 0, 0 }
+  local rnd = H.rng(3)
+  for _ = 1, 200 do
+    local st = TicTacToe.Start(Sim.StartChoice(rnd), Sim.StartChoice(rnd))
+    H.eq({ st.first == st.turn, TicTacToe.Mark(st, st.first) }, { true, "X" })
+    starts[st.first] = starts[st.first] + 1
+  end
+  H.ok(starts[1] > 70 and starts[2] > 70, starts[1] .. ":" .. starts[2])
+end)
+
+H.test("Tic-Tac-Toe: only the seat to move picks, and only a free field", function()
+  local st = position("100 020 000", 1)
+  H.eq({ TicTacToe.CanPlay(st, 1, "1"), TicTacToe.CanPlay(st, 1, "5"), TicTacToe.CanPlay(st, 1, "2") }, { false, false, true })
+  for _, bad in ipairs({ "-", "0", "10", "a" }) do H.eq((TicTacToe.CanPlay(st, 1, bad)), false) end
+  H.eq({ TicTacToe.CanPlay(st, 2, "2"), TicTacToe.CanPlay(st, 2, "-") }, { false, true })
+  H.eq({ TicTacToe.Idle(st, 1), TicTacToe.Idle(st, 2) }, { nil, "-" })
+end)
+
+H.test("Tic-Tac-Toe: every row, column and diagonal wins, for either seat", function()
+  for _, l in ipairs({ "123", "456", "789", "147", "258", "369", "159", "357" }) do
+    for seat = 1, 2 do
+      local st = position("000 000 000", seat)
+      st.cells[tonumber(l:sub(1, 1))], st.cells[tonumber(l:sub(2, 2))] = seat, seat
+      local after, last = mark(st, l:sub(3, 3))
+      H.eq({ after.winner, table.concat(last.line) }, { seat, l })
+    end
+  end
+end)
+
+H.test("Tic-Tac-Toe: a full board without a row is a draw, the last field can still win", function()
+  H.eq(mark(position("121 122 210", 1), 9).winner, "draw")
+  H.eq(mark(position("122 211 210", 1), 9).winner, 1)
+  local after = mark(position("100 020 000", 1), 9)
+  H.eq({ after.winner, after.turn, after.round }, { nil, 2, 6 })
+end)
+
+H.test("Tic-Tac-Toe: the bot takes a row before it stops one", function()
+  local function bot(text, seat) return TicTacToe.NewBot(position(text, 1), seat, H.rng(9)):Choice() end
+  H.eq({ bot("110 220 000", 1), bot("100 220 010", 1), bot("110 220 000", 2) }, { "3", "6", "-" })
+end)
+
+H.test("Tic-Tac-Toe: two Sessions take turns; the one waiting has no timer and misses nothing", function()
+  local clock, queue, sessions, locked = 0, {}, {}, 0
+  for i, me in ipairs({ "Ann", "Bob" }) do
+    sessions[me] = Session.New({ me = me, random = H.rng(i), now = function() return clock end,
+      send = function(to, t) queue[#queue + 1] = { me, to, t } end,
+      notify = function(kind) if kind == "theyLocked" then locked = locked + 1 end end })
+  end
+  local function flush() while queue[1] do local m = table.remove(queue, 1); sessions[m[2]]:Receive(m[1], m[3]) end end
+  local Ann, Bob = sessions.Ann, sessions.Bob
+  Ann:Challenge("Bob", "tictactoe"); flush(); Bob:AcceptChallenge(); flush()
+  local mover, waiter = Ann, Bob
+  if Ann.duel.turn ~= Ann.seat then mover, waiter = Bob, Ann end
+  H.eq({ mover:CanPick(), waiter:CanPick(), (waiter:Pick("1")) }, { true, false, false })
+  locked = 0
+  -- Both timers: the mover gets a mark placed, the waiter nothing.
+  clock = 30
+  waiter:Tick(); mover:Tick(); flush()
+  H.eq({ mover.phase, waiter.phase, mover.missed, waiter.missed, locked }, { "reveal", "reveal", 1, 0, 1 })
+  H.eq(mover.duel.cells[5], mover.seat)
+  clock = 40
+  Ann:Tick(); Bob:Tick(); flush()
+  H.eq({ mover:CanPick(), waiter:CanPick() }, { false, true })
+  -- One client is still showing the last mark when the other has gone on.
+  H.ok(waiter:Pick("1")); flush()
+  clock = 50
+  waiter:Tick(); flush()
+  H.eq({ waiter.phase, mover.phase }, { "round", "reveal" })
+  mover:Tick(); flush()
+  H.ok(mover:CanPick() and mover:Pick("9")); flush()
+  H.eq(TicTacToe.Serialize(Ann.duel), TicTacToe.Serialize(Bob.duel))
+end)
+
+-- Registering ----------------------------------------------------------------------------------
+
+H.test("Games.Add: a game that has everything itself is found and listed last", function()
+  local own = H.loadCore()
+  own.Games.Add({ key = "extra", name = "Extra", live = true })
+  H.eq({ own.Games.Get("extra").name, own.Games.ORDER[#own.Games.ORDER], own.Games.ORDER[1] }, { "Extra", "extra", "shove" })
 end)
 
 -- Playback -------------------------------------------------------------------------------------

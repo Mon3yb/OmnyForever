@@ -87,15 +87,31 @@ function Game.ClassColor(class)
   end
 end
 
--- "ffRRGGBB" of an item's quality (cached items only), nil when the client does not know it.
-function Game.QualityColor(itemID)
+-- An item's quality (4 = epic; cached items only), nil when the client does not know it.
+function Game.Quality(itemID)
   if type(itemID) ~= "number" then return nil end
   local get = (C_Item and C_Item.GetItemQualityByID) or false
   if type(get) ~= "function" then return nil end
   local ok, quality = pcall(get, itemID)
-  if not ok or type(quality) ~= "number" or ns.LootHistory.IsSecret(quality) then return nil end
-  local c = type(ITEM_QUALITY_COLORS) == "table" and ITEM_QUALITY_COLORS[quality]
-  if type(c) ~= "table" then return nil end
+  if ok and not ns.LootHistory.IsSecret(quality) and type(quality) == "number" then return quality end
+end
+
+local function qualityColor(itemID)
+  local c = type(ITEM_QUALITY_COLORS) == "table" and ITEM_QUALITY_COLORS[Game.Quality(itemID)]
+  return type(c) == "table" and c or nil
+end
+
+-- { r, g, b } of an item's quality, white when the client does not know it.
+function Game.QualityRGB(itemID)
+  local c = qualityColor(itemID)
+  if c and type(c.r) == "number" and type(c.g) == "number" and type(c.b) == "number" then return { c.r, c.g, c.b } end
+  return { 1, 1, 1 }
+end
+
+-- "ffRRGGBB" of an item's quality (cached items only), nil when the client does not know it.
+function Game.QualityColor(itemID)
+  local c = qualityColor(itemID)
+  if not c then return nil end
   if type(c.hex) == "string" then return (c.hex:gsub("^|c", "")) end
   if type(c.r) == "number" and type(c.g) == "number" and type(c.b) == "number" then
     return string.format("ff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255)
@@ -112,6 +128,23 @@ end
 
 function Game.HideItemTooltip()
   GameTooltip:Hide()
+end
+
+-- The middle of a frame in UIParent units; nothing when it does not show.
+function Game.Centre(frame)
+  if type(frame) ~= "table" then return end
+  local ok, x, y = pcall(function()
+    if not frame:IsVisible() or (frame:GetEffectiveAlpha() or 1) < 0.05 then return end
+    local cx, cy = frame:GetCenter()
+    local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return cx * k, cy * k
+  end)
+  if ok and type(x) == "number" and type(y) == "number" and not ns.LootHistory.IsSecret(x) then return x, y end
+end
+
+-- Plays a sound file as a sound effect (the game's own volume for those).
+function Game.PlaySound(file)
+  pcall(PlaySoundFile, file, "SFX")
 end
 
 -- The art of each Pick as the game's roll buttons draw it: the dice (Need),

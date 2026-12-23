@@ -1,4 +1,4 @@
--- Arcade: a drawing area for the physics games. The game draws its whole
+-- Arcade: a drawing area for the board games. The game draws its whole
 -- picture anew (discs, rings, icons, lines, text) between Begin and Finish
 -- of a group; the textures behind it are pooled and only told what changed.
 -- x runs right, y down, both in px from the top left corner. On top come

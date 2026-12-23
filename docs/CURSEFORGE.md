@@ -13,7 +13,7 @@
 Equips the right gear for the Situation you are in. Carrot on a Stick while Mounted, fishing gear while a pole is in your hand, gathering gear when you mouse over ore, herbs or a skinnable corpse, and sets for Battlegrounds, Raids and Dungeons. Every Situation is built from Conditions you can edit, and you can add your own. Outside a Situation your gear is your own: BetaCarrot keeps a Baseline, what you wear in each slot when no Situation decides it, puts it back when a Situation ends and shows it in its tab. Sets you put on with the Blizzard Equipment Manager stay whole.
 
 ### NeedyGreedy (`/ng`)
-Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; players who could not roll show as No Roll once a Drop is finished, and finished Drops go into a History with Stats per player. Its look (size, background, strata, compact cards) is yours to set.
+Shows who picked Need, Greed or Pass for each Drop your group rolls on. The Board opens by itself during a roll; players who could not roll show as No Roll once a Drop is finished, and finished Drops go into a History with Stats per player. Its look (size, background, strata, compact cards) is yours to set. Optional Roll effects: a flying item and a candle when you hit the jackpot or lose 99 to 100.
 
 ### LootBoss (`/lootboss`)
 Reminds you to loot the daily Tarnished Undermine Real after a dungeon boss kill, before you run on. It learns which bosses pay a Real and shows which of them paid you today. In dungeons too low for a Real, and for a boss you marked "No Real", it stays quiet.
@@ -43,7 +43,7 @@ Watches your group's loot rules. When you join a group a small popup shows the l
 Reminders you put together yourself: "every day, in Stormwind City, until the auction house is scanned", "every Wednesday, raid reset", "48 hours after the last transmute". Choose how often, under which Conditions (place, instance type, group, character, time of day) and what ticks it off: a click, or by itself when you scan (Auctionator) or open the auction house, open a mailbox or the bank. Each Reminder has its own look: a Note that waits for your answer, a short Toast, a big Banner or just a line on the To do here list. Later keeps it quiet for a while, and nothing pops up in combat unless you want it to.
 
 ### Arcade (`/oa`), experimental
-Small games against another player who has Arcade, or against a bot. Shove Off: both flick all their pieces at once, last team on the arena wins. Boomtown Brawl: two cannons on a crumbling island, with chickens and sheep for ammunition. Tauren Air Hockey: the puck is a chicken, and it runs away. Class Duel: a card duel of hidden picks. And on your own: Darkmoon Solitaire with a deal of the day. Early version, expect rough edges.
+Small games against another player who has Arcade, or against a bot. Shove Off: both flick all their pieces at once, last team on the arena wins. Boomtown Brawl: two cannons on a crumbling island, with chickens and sheep for ammunition. Tauren Air Hockey: the puck is a chicken, and it runs away. Tic-Tac-Toe: you know that one. Class Duel: a card duel of hidden picks. And Darkmoon Solitaire: Klondike and Spider, a deal of the day, and a race where you and another player play the same deal. Windows can be resized. Early version, expect rough edges.
 
 ### Good to know
 - English only (runs on any client language).

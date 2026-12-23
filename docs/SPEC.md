@@ -36,7 +36,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever` | `Omny Forever [Core]` | – | `OmnyForeverDB` (per account: minimap angle, Hub position) |
 | `OmnyForever_BetaCarrot` | `Omny Forever [BetaCarrot]` | `OmnyForever` | `BetaCarrotDB` (per character, unchanged) |
 | `OmnyForever_UwUnravelator` | `Omny Forever [UwUnravelator]` | `OmnyForever, AtlasLootClassic, Auctionator` | `UwUnravelatorDB` (per account, unchanged) |
-| `OmnyForever_NeedyGreedy` | `Omny Forever [NeedyGreedy]` (gold `#FFD24A`) | `OmnyForever` | `NeedyGreedyDB` (per account: History, Board position, close delay, Board look) |
+| `OmnyForever_NeedyGreedy` | `Omny Forever [NeedyGreedy]` (gold `#FFD24A`) | `OmnyForever` | `NeedyGreedyDB` (per account: History, Board position, close delay, Board look, Roll effects) |
 | `OmnyForever_Arcade` | `Omny Forever [Arcade] (experimental)` (violet `#B98CF5`, the suffix grey `#808080`) | `OmnyForever` | `OmnyArcadeDB` (per account: settings, Stats, window positions) |
 | `OmnyForever_GoldDigger` | `Omny Forever [GoldDigger]` (lime `#B8E04A`) | `OmnyForever` (optional: `Auctionator`, `QuestieDB`, `Syndicator`, `OmnyForever_LockedOut`) | `GoldDiggerDB` (per account: the current Session per character, the saved Sessions, the Session window's position, the Ledger) |
 | `OmnyForever_DustBuster` | `Omny Forever [DustBuster]` (violet `#A335EE`) | `OmnyForever` (optional: `Auctionator`) | `DustBusterDB` (per account: the Enchanters, the Disenchants, the settings) |
@@ -111,7 +111,7 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 
 ### Arcade (new, grilled 2026-12-06)
 
-- Games against other players who have Omny Forever; v1: the **Class Duel**, a 1v1 card duel with simultaneous hidden Picks (commit-reveal over whispers), four classes, a Pick timer, Surrender and Rematch, **Practice vs Bot**, Stats per account. 0.2.0 (2026-12-23) adds the experimental **Shove Off**, **Boomtown Brawl** and **Tauren Air Hockey** (turn-based physics games: both clients compute the same result from the two Picks) and **Darkmoon Solitaire**. Always 2 players, never GUILD messages, no gold stakes.
+- Games against other players who have Omny Forever; v1: the **Class Duel**, a 1v1 card duel with simultaneous hidden Picks (commit-reveal over whispers), four classes, a Pick timer, Surrender and Rematch, **Practice vs Bot**, Stats per account. 0.2.0 (2026-12-23) adds the experimental **Shove Off**, **Boomtown Brawl** and **Tauren Air Hockey** (turn-based physics games: both clients compute the same result from the two Picks) and **Darkmoon Solitaire**; 0.3.0 adds **Tic-Tac-Toe** (alternating turns). Always 2 players, never GUILD messages, no gold stakes.
 - Violet accent `#B98CF5`; `/oa` (Polestar Arcade owns `/arcade`) opens the Hub on its tab; no section in the Minimap Button tooltip. Its AddOn messages stay inside the Module (the Core gets no speculative service).
 - Details: [Arcade SPEC](../OmnyForever_Arcade/docs/SPEC.md); terms: [Arcade GLOSSARY](../OmnyForever_Arcade/GLOSSARY.md).
 

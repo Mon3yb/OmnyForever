@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel** and the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -18,6 +18,70 @@ The card game: each player has a class and its six **Cards**; played in **Rounds
 **Physics Game**:
 Shove Off, Boomtown Brawl or Tauren Air Hockey: both make a plan, then both clients compute what comes of it, alike to the last digit, and show it.
 _Avoid_: Real-time game
+
+**Tic-Tac-Toe**:
+The game of three in a row. The players take turns; each mark is a **Round** in which the other player's **Pick** is empty and made by itself.
+_Avoid_: TTT, Noughts and Crosses
+
+**Poster**:
+One game in the Module Tab's grid: a sky, the skyline, the game's pixel sprite, its name and a short line. Clicking it chooses the game; its panel appears on the right.
+_Avoid_: Tile, card (a Card is a Class Duel card)
+
+**Panel**:
+The right half of the Play view: who plays and one big button for the chosen game, or for Solitaire the segments Solo, Daily and Race.
+
+**Seat**:
+One of the two places in a Duel. The challenger takes seat 1; seat 1 is always shown left.
+
+**Darkmoon Solitaire**:
+Klondike and Spider with the Darkmoon suits (Elements, Warlords, Beasts, Portals). Played alone (**Solo**, the **Daily**) or against another player (**Race**).
+
+**Variant**:
+One way to play Solitaire: Klondike drawing one card or three, or Spider with one, two or four suits. The chosen one is dealt next.
+_Avoid_: Mode, level
+
+**Draw**:
+How many cards the stock turns over at a time in Klondike: one or three.
+
+**Save slot**:
+Where an unfinished Solitaire game is kept: one each for Klondike, Spider and the **Daily**, so starting one never drops another. Also called the kind of the game.
+
+**Hearthstone**:
+Once per Solitaire game: shuffles the face-down cards and the stock. Not in the **Daily** or the **Race**.
+
+**Hint**:
+The window's suggestion of one move. Not in the **Daily** or the **Race**.
+
+**Home**:
+The cards on the four foundations (Klondike, 0 to 52) or the finished runs (Spider, 0 to 104).
+
+**Safe card**:
+A card that can go home without ever being needed on the table. With the option on, such cards go home by themselves.
+
+**Solvable deal**:
+A deal that can be won. The shipped deals were solved by a program and replayed through the game's own rules before they went in. Spider deals are not all solvable.
+
+**Daily**:
+The deal of the day, the same for everyone: Klondike, drawing one card, no Hint and no Hearthstone. A new one at midnight UTC by the server's clock; numbered from 1 (2026-12-23). The first solution counts; playing it again is practice.
+_Avoid_: Deal of the day (in code and docs), challenge
+
+**Par**:
+In the **Daily**: the number of moves of the shipped solution. A good result, not the best possible one.
+
+**Ticket**:
+The Daily's card in the Panel: number, state, par, time to the next deal.
+
+**Race**:
+Solitaire Race: two players get the same solvable deal and play it at once. First with all 52 cards home wins; after 10 minutes more cards home, then fewer face down, else a draw. The other's cards are never shown, only bars.
+
+**Stop here**:
+In a **Race**: stops my count where it is. The other wins by passing it; if both have stopped the race ends at once.
+
+**Final**:
+How a player's side of a **Race** ended (solved, time up, done, beaten, gave up), with count and time. It never changes again, so both clients judge alike.
+
+**Rail**:
+The strip under the Solitaire window's title bar in a **Race**: both counts and the bars.
 
 **Replay**:
 The last turn of a Physics Game shown again.

@@ -50,6 +50,23 @@ H.test("Stats per game; results from before there were several count as Class Du
   s:Record({ result = "win", game = "shove", opponent = "Bob", rounds = 9, time = 1 })
   local by = {}
   for _, r in ipairs(s:Games()) do by[r.game] = { r.w, r.l } end
-  H.eq(by, { shove = { 1, 0 }, boom = { 0, 0 }, hockey = { 0, 0 }, cards = { 3, 1 } })
+  H.eq(by, { shove = { 1, 0 }, boom = { 0, 0 }, hockey = { 0, 0 }, tictactoe = { 0, 0 }, cards = { 3, 1 } })
   H.eq({ s:Totals().w, s:Recent()[1].game }, { 4, "shove" })
+end)
+
+H.test("Lobby: a result in the daily deal, only for its number", function()
+  local l = Lobby.New()
+  l:HeardDaily("Bob", "3", "141", "372")
+  H.eq(l:Daily("bob", 3), { name = "Bob", number = 3, moves = 141, secs = 372 })
+  H.eq({ l:Daily("Bob", 4), l:Daily("Cid", 3) }, {})
+  l:HeardDaily("Bob", "4", "x", "372")
+  l:HeardDaily("Bob", "4", "0", "372")
+  H.eq(l:Daily("Bob", 4), nil)
+end)
+
+H.test("the daily result travels beside the PONG: a PONG with more fields would be dropped", function()
+  local P = ns.Protocol
+  H.eq(P.Decode("2|PONG|ready|3|141|372"), nil) -- so do 0.2 and 0.3, and show "No Omny Arcade"
+  H.eq(P.Decode(P.Encode("PONG", "ready")).fields, { "ready" })
+  H.eq(P.Decode(P.Encode("DAY", 3, 141, 372)).fields, { "3", "141", "372" })
 end)

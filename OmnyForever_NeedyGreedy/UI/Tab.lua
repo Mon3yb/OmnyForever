@@ -1,14 +1,15 @@
 -- NeedyGreedy: its Module Tab in the Omny Forever Hub. Top row: the Board's
 -- close delay (a -/+ stepper, 0-60 s), Preview (the Board with sample Drops)
--- and Clear History (asks first). Below: a History | Stats | Board look
--- switch and the view chosen (History or Stats: the last choice kept per
--- account; the Board look is for the session). The History: a live search
+-- and Clear History (asks first). Below: a History | Stats | Board look |
+-- Roll effects switch and the view chosen (History or Stats: the last choice
+-- kept per account; the other two are for the session). The History: a live search
 -- (item name, item ID or a pasted item link; player names too with
 -- "Players"), then newest boss kill first, each with its header line and its
 -- Drops found as compact cards (UI/Card.lua); the mouse wheel scrolls it one
 -- header or card at a time. The Stats: UI/StatsView.lua. The Board look:
 -- scale, background, width, maximum height, strata, compact cards, Reset
--- look, Preview. Preview opens the Board only when clicked; a second click
+-- look, Preview. The Roll effects: on or off, what shows, the candle's size
+-- and place, sound, each kind by itself with a Try button. Preview opens the Board only when clicked; a second click
 -- ends the samples; while a real Drop runs it shows that one and never hides
 -- it. The tab fills the Hub's page and follows its size (page.OmnyResize).
 local _, ns = ...
@@ -34,7 +35,8 @@ local historyView, statsView, viewButtons, switchRow -- the two views, the switc
 local headers, cards = {}, {} -- reused widgets of the list
 local offset, atEnd = 0, true -- the first item shown; whether the last one is fully shown
 local lookView, lookControls = nil, {} -- the Board look view and what shows its values
-local lookChosen = false -- the Board look is the view shown (this session)
+local chosenPage -- "look" or "effects" while that is the view shown (this session)
+local effectsView, effectControls, effectsNote = nil, {}, nil -- the Roll effects view and what shows its values
 local historyBar, cachedHistory, drawHistory
 local scroll, lookNote -- the History list's scroll frame, the Board look's note
 local searchBox, searchClear, searchPlayers -- the History search, its clear button, its "Players" switch
@@ -219,18 +221,99 @@ local function createLook()
   lookView:Hide()
 end
 
--- Shows the Board look (true) or the History / Stats chosen last (false).
--- Also before the tab was built: it then opens on that view.
-function Tab.ShowLook(on)
-  lookChosen = on == true
-  if lookView and not lookChosen then lookView:Hide() end
+-- Roll effects ---------------------------------------------------------------------------------
+
+-- One of several choices as a row of buttons; options: { { value, text } }.
+local function effectChoice(y, label, key, options)
+  local text = Style.Text(effectsView, "GameFontHighlightSmall", C.dim)
+  text:SetPoint("TOPLEFT", PAD + 4, -y - 4)
+  text:SetText(label)
+  local buttons = {}
+  for i, option in ipairs(options) do
+    local b = Style.ViewButton(effectsView, option[2], 104, 20)
+    b:SetPoint("TOPLEFT", PAD + 4 + 110 + (i - 1) * 108, -y)
+    b:SetScript("OnClick", function() ns.App.SetEffect(key, option[1]) end)
+    if option[3] then tooltip(b, option[2], option[3]) end
+    buttons[i] = b
+  end
+  effectControls[#effectControls + 1] = function(effects)
+    for i, option in ipairs(options) do buttons[i]:SetActive(effects:Get(key) == option[1]) end
+  end
+end
+
+local EFFECT_TEXT = {
+  win = { "Jackpot", "You win with Need, win an epic, or win with a 100." },
+  luck = { "Lucky win", "You win with less than " .. ns.RollEffect.LOW .. "." },
+  close = { "So close", "You lose by " .. ns.RollEffect.CLOSE .. " or less." },
+  tie = { "Tied", "You lose with the Winner's own number." },
+  one = { "Rolled a 1", "You lose with a 1." },
+}
+
+local function createEffects()
+  effectsView = CreateFrame("Frame", nil, page)
+  effectsView:SetAllPoints()
+  effectsNote = Style.Text(effectsView, "GameFontHighlightSmall", C.dim)
+  effectsNote:SetPoint("TOPLEFT", PAD + 4, -LIST_TOP - 6)
+  effectsNote:SetWidth(LIST_W - 8)
+  effectsNote:SetJustifyH("LEFT")
+  effectsNote:SetText("A short effect when one of your Rolls ends in something special. It only shows: it never rolls and "
+    .. "can't be clicked. For the whole account.")
+
+  local y = LOOK_TOP
+  local on = Style.Switch(effectsView, "Show Roll effects", function(v) ns.App.SetEffect("on", v) end)
+  on:SetPoint("TOPLEFT", PAD + 4, -y - 2)
+  local sound = Style.Switch(effectsView, "Sound", function(v) ns.App.SetEffect("sound", v) end)
+  sound:SetPoint("TOPLEFT", PAD + 4 + 218, -y - 2)
+  sound:SetHitRectInsets(0, -50, -3, -3)
+  on:SetHitRectInsets(0, -120, -3, -3)
+  effectControls[#effectControls + 1] = function(effects)
+    on:SetOn(effects:Get("on"))
+    sound:SetOn(effects:Get("sound"))
+  end
+  effectChoice(y + LOOK_STEP + 4, "Show", "mode", {
+    { "both", "Both", "The item always flies; the candle comes up for a Jackpot and a 1 only." },
+    { "flight", "Item flight", "The item flies into your bag, or off its rim and on to the Winner on the Board." },
+    { "candle", "Candle", "The candle of the logo comes up at its place and pulls a face." },
+  })
+  effectChoice(y + 2 * LOOK_STEP + 4, "Candle", "size", { { "small", "Small" }, { "medium", "Medium" }, { "large", "Large" } })
+  if OmnyForever.OpenEditor then
+    local move = Style.Button(effectsView, "Move candle...", 104, 20, function() OmnyForever.OpenEditor(ns.Effects.ANCHOR) end)
+    move:SetPoint("TOPLEFT", PAD + 4 + 110 + 3 * 108 + 8, -(y + 2 * LOOK_STEP + 4))
+    tooltip(move, "Move candle", "Opens Edit layout with the candle selected. The candle stands behind your action bars.")
+  end
+
+  y = y + 3 * LOOK_STEP + 16
+  local heading = Style.Heading(effectsView, "When")
+  heading:SetPoint("TOPLEFT", PAD + 4, -y)
+  for i, kind in ipairs(ns.RollEffect.KINDS) do
+    local top = y + 20 + (i - 1) * LOOK_STEP
+    local wants = Style.Switch(effectsView, EFFECT_TEXT[kind][1], function(v) ns.App.SetWantsEffect(kind, v) end)
+    wants:SetPoint("TOPLEFT", PAD + 4, -top - 2)
+    wants:SetHitRectInsets(0, -80, -3, -3)
+    local try = Style.Button(effectsView, "Try", 50, 20, function() ns.Effects.Try(kind) end)
+    try:SetPoint("TOPLEFT", PAD + 4 + 110, -top)
+    tooltip(try, "Try", "Plays it with a made-up result. With the Board's Preview open, a lost item flies to the Winner there.")
+    local rule = Style.Text(effectsView, "GameFontHighlightSmall", C.dim)
+    rule:SetPoint("LEFT", try, "RIGHT", 10, 0)
+    rule:SetText(EFFECT_TEXT[kind][2])
+    effectControls[#effectControls + 1] = function(effects) wants:SetOn(effects:Wants(kind)) end
+  end
+  effectsView:Hide()
+end
+
+-- Shows the Board look ("look"), the Roll effects ("effects") or the History
+-- / Stats chosen last (nil). Also before the tab was built: it then opens on
+-- that view.
+function Tab.ShowPage(name)
+  chosenPage = name
   Tab.Refresh()
 end
 
--- History | Stats | Board look -----------------------------------------------------------------
+-- History | Stats | Board look | Roll effects ----------------------------------------------------
 
-local LOOK_VIEW = "Board look"
-local VIEWS = { { name = "History", width = 60 }, { name = "Stats", width = 60 }, { name = LOOK_VIEW, width = 84 } }
+local LOOK_VIEW, EFFECTS_VIEW = "Board look", "Roll effects"
+local VIEWS = { { name = "History", width = 60 }, { name = "Stats", width = 60 }, { name = LOOK_VIEW, width = 84, page = "look" },
+  { name = EFFECTS_VIEW, width = 84, page = "effects" } }
 
 -- The switch below the top row: one flat button per view, the chosen one in
 -- gold with a gold line under it.
@@ -251,14 +334,16 @@ local function createSwitch()
     local b = Style.ViewButton(switchRow, view, v.width, 18)
     b:SetPoint("TOPLEFT", x, 0)
     b:SetScript("OnClick", function()
-      if view ~= LOOK_VIEW then ns.App.SetView(view) end
-      Tab.ShowLook(view == LOOK_VIEW)
+      if not v.page then ns.App.SetView(view) end
+      Tab.ShowPage(v.page)
     end)
     viewButtons[view] = b
     x = x + v.width + 4
   end
   tooltip(viewButtons[LOOK_VIEW], LOOK_VIEW, "Scale, background, width, maximum height, strata and compact cards "
     .. "of the Board; its Preview shows them on sample Drops (also /ng look).")
+  tooltip(viewButtons[EFFECTS_VIEW], EFFECTS_VIEW, "A flying item or the candle when you win big or just miss out "
+    .. "(also /ng effects).")
 end
 
 -- The switch with view `chosen` marked.
@@ -272,7 +357,7 @@ end
 
 -- Search -------------------------------------------------------------------------------
 
-local SEARCH_X, SEARCH_W = 232, 220 -- in the switch's row, after its buttons
+local SEARCH_X, SEARCH_W = 320, 180 -- in the switch's row, after its buttons
 local EMPTY = "No Drops yet. The Board opens by itself when your group rolls on loot."
 
 local function setSearch(text)
@@ -470,14 +555,18 @@ function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
   showDelay()
   Tab.ShowPreview()
-  local view = lookChosen and LOOK_VIEW or ns.App.View()
+  local view = chosenPage == "look" and LOOK_VIEW or chosenPage == "effects" and EFFECTS_VIEW or ns.App.View()
   showSwitch(view)
   historyView:SetShown(view == "History")
   statsView:SetShown(view == "Stats")
   lookView:SetShown(view == LOOK_VIEW)
+  effectsView:SetShown(view == EFFECTS_VIEW)
   if view == LOOK_VIEW then
     local look = ns.App.Look()
     for _, show in ipairs(lookControls) do show(look) end
+  elseif view == EFFECTS_VIEW then
+    local effects = ns.App.Effects()
+    for _, show in ipairs(effects and effectControls or {}) do show(effects) end
   elseif view == "Stats" then
     ns.StatsView.Resize(LIST_W, LIST_H)
     ns.StatsView.Refresh()
@@ -501,6 +590,7 @@ function Tab.Resize(w, h)
   emptyText:SetWidth(LIST_W)
   for _, fs in ipairs(headers) do fs:SetWidth(LIST_W) end
   lookNote:SetWidth(LIST_W - 8)
+  effectsNote:SetWidth(LIST_W - 8)
   if statsView:IsVisible() then ns.StatsView.Resize(LIST_W, LIST_H)
   elseif historyView:IsVisible() and cachedHistory then drawHistory() end
 end
@@ -517,6 +607,7 @@ function Tab.Build(p)
   statsView = ns.StatsView.Build(page, PAD, -LIST_TOP, LIST_W, LIST_H, switchRow)
   createConfirmPopup()
   createLook()
+  createEffects()
   -- The Hub calls p.OmnyResize(w, h) on build and whenever its page is
   -- resized (at least 838 x 489); also taken as p:OmnyResize(w, h).
   p.OmnyResize = function(a, b, c)

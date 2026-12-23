@@ -1,6 +1,7 @@
 -- Arcade: who in the group has Omny Arcade. The Module Tab asks the party or
 -- raid (PING) and every client with Omny Arcade whispers back its status
--- (PONG). Pure: the answers and the time they came.
+-- (PONG); who has solved the day's Solitaire deal adds the result (DAY). Pure: the
+-- answers and the time they came.
 local _, ns = ...
 
 local Protocol = ns.Protocol
@@ -12,7 +13,7 @@ ns.Lobby = Lobby
 Lobby.ANSWER_TIME = 3 -- seconds after asking before "no answer" means no Omny Arcade
 Lobby.FORGET_AFTER = 120 -- an answer older than this no longer counts
 
-function Lobby.New() return setmetatable({ answers = {}, askedAt = nil }, Lobby) end
+function Lobby.New() return setmetatable({ answers = {}, dailies = {}, askedAt = nil }, Lobby) end
 
 -- The group was asked at now.
 function Lobby:Asked(now) self.askedAt = now end
@@ -34,4 +35,17 @@ function Lobby:Status(name, now)
   end
   if self.askedAt and now - self.askedAt < Lobby.ANSWER_TIME then return "asking" end
   return "none"
+end
+
+-- name solved the daily deal number in so many moves and seconds.
+function Lobby:HeardDaily(name, number, moves, secs)
+  number, moves, secs = tonumber(number), tonumber(moves), tonumber(secs)
+  if not number or not moves or not secs or moves < 1 or secs < 0 then return end
+  self.dailies[name:lower()] = { name = name, number = number, moves = moves, secs = secs }
+end
+
+-- The result of name in the daily deal number: { name, number, moves, secs }, nil when none is known.
+function Lobby:Daily(name, number)
+  local d = self.dailies[name:lower()]
+  return d and d.number == number and d or nil
 end
