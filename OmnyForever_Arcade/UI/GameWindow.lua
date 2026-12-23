@@ -205,6 +205,7 @@ end
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeGameWindow", UIParent)
   frame:SetFrameStrata("HIGH")
+  frame:SetToplevel(true)
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
@@ -455,6 +456,7 @@ end
 function GameWindow.Show()
   if not frame then build() end
   frame:Show()
+  frame:Raise() -- over the Hub it was opened from
   GameWindow.Refresh()
 end
 

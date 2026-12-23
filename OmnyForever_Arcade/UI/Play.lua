@@ -114,7 +114,7 @@ local function forTwo()
   local challenge = "Challenge " .. name
   if not member then return challenge, "Not in your group: works if " .. name .. " is online and has Omny Arcade.", "go", clicks.challenge end
   local status = ns.App.lobby:Status(member.name, ns.Game.Now())
-  if status == "ready" then return challenge, name .. " has 30 seconds to answer.", "go", clicks.challenge
+  if status == "ready" then return challenge, name .. " has half a minute to answer.", "go", clicks.challenge
   elseif status == "busy" then return challenge, name .. " is playing right now. Wait, or choose somebody else.", "off"
   elseif status == "dnd" then return challenge, name .. " does not want to be disturbed.", "off"
   elseif status == "version" then return challenge, name .. " has another Omny Arcade version. Both need the same one.", "off"
@@ -123,27 +123,29 @@ local function forTwo()
 end
 
 local function homeText(game) return game.home .. " of " .. game.total .. " home" end
+local function movesText(game) return game.moves .. (game.moves == 1 and " move" or " moves") end
+local function continueText(game) return "Continue: " .. movesText(game) .. ", " .. homeText(game) end
 
 local function alone(segment)
   if S():InDuel() and S():Game().live then return running() end -- it needs the Solitaire window
   local Book = ns.Book
   if segment == "daily" then
     local number = Play.Today()
+    local slot, saved = Book.Slot("daily"), Book.Game("daily")
+    local drops = saved and slot.number ~= number and "Opening it drops your unfinished Daily #" .. slot.number .. "."
+    if saved and drops then saved = nil end
     if Book.Daily(number) then
-      local slot = Book.Slot("daily")
-      local again = slot and slot.number == number and Book.Game("daily")
-      return again and "Continue, " .. homeText(again) or "Play it again", "Practice: your first solution stands.", "go", clicks.daily
+      return saved and continueText(saved) or "Play it again", drops or "Practice: your first solution stands.", "go", clicks.daily
     end
-    if Book.DailyOpen(number) then
-      return "Continue, " .. homeText(Book.Game("daily")), "Undo and Restart are free, but moves and time run on.", "go", clicks.daily
-    end
-    return "Play today's deal", "Your first solution counts.", "go", clicks.daily
+    if saved then return continueText(saved), "Undo and Restart are free, but moves and time run on.", "go", clicks.daily end
+    return "Play today's deal", drops or "Your first solution counts.", "go", clicks.daily
   end
   local v = variantOf(Book.Variant())
   local game = Book.Game(v.kind)
-  if game and game.variant == v.key then return "Continue, " .. homeText(game), "", "go", clicks.solo end
+  if game and game.variant == v.key then return continueText(game), "", "go", clicks.solo end
   if game then
-    return "New deal", "Your " .. variantOf(game.variant).name .. " game (" .. homeText(game) .. ") would be dropped. It asks first.", "go", clicks.solo
+    return "New deal", "Replaces your " .. variantOf(game.variant).name .. " game (" .. movesText(game)
+      .. "). You will be asked first. Pick its row to continue it.", "go", clicks.solo
   end
   if v.kind == "spider" then return "Play", "Not every Spider deal can be solved.", "go", clicks.solo end
   return "Play", Book.Option("solvable") and "Only deals that can be solved (see Settings)." or "Any deal, also hopeless ones (see Settings).", "go", clicks.solo
@@ -472,7 +474,9 @@ function Play.Refresh(ticking)
       who:Refresh()
       refreshButton()
     elseif segment == "daily" then
-      if dailyShown ~= Play.Today() then refreshDaily() else refreshNext() end
+      if dailyShown == Play.Today() then return refreshNext() end
+      refreshDaily()
+      refreshButton()
     end
     return
   end

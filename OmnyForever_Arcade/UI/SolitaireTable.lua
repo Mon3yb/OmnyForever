@@ -240,10 +240,7 @@ local function put(self, card, x, y, level, hand)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", hand and self.hand or self.frame, "TOPLEFT", x, -y)
   end
-  if f.level ~= level then
-    f.level = level
-    f:SetFrameLevel(self.level + level)
-  end
+  if f:GetFrameLevel() ~= self.level + level then f:SetFrameLevel(self.level + level) end
   if not f.on then
     f.on = true
     f:Show()
@@ -315,6 +312,17 @@ function Table.New(parent)
   self.marks = {}
   for name, color in pairs(MARK) do self.marks[name] = newMark(self, color) end
   return self
+end
+
+-- The frame levels anew after the window was raised (its own has changed then, and the
+-- client may have moved the others closer together). Returns the table's level.
+function Table:Relevel()
+  self.level = self.frame:GetFrameLevel() or self.level
+  for i, p in ipairs(self.packs) do p:SetFrameLevel(self.level + COLUMN + i) end
+  self.count:SetFrameLevel(self.level + COUNT)
+  for _, ring in pairs(self.marks) do ring:SetFrameLevel(self.level + RING) end
+  self:Layout()
+  return self.level
 end
 
 -- The board and its size ------------------------------------------------------------------------
@@ -412,6 +420,7 @@ end
 
 local function layoutTop(self)
   local g, st = self.g, self.st
+  for _, p in ipairs(self.packs) do p:Hide() end -- a game of Spider may have been on the table
   local n = #st.stock
   if n > 0 then put(self, st.stock[n], g.left, g.top, COLUMN) end
   local x = Table.ColumnX(g, 2)
@@ -457,6 +466,7 @@ end
 function Table:Layout()
   local g, st = self.g, self.st
   self.stamp = self.stamp + 1
+  self.level = self.frame:GetFrameLevel() or self.level -- a click raises the window too
   for c = 1, g.columns do self.slots.t[c].text:SetShown(st ~= nil and not g.spider) end
   if st then
     local least = g.up

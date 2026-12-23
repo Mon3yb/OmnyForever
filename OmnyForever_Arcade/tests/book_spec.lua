@@ -134,4 +134,38 @@ H.test("60 daily results are kept, across the new year", function()
   H.eq({ Book.Daily(newYear - 1).moves, Book.Daily(newYear).moves }, { 150, 151 })
 end)
 
+H.test("what no game can have written is cleaned out once, the rest stays", function()
+  local daily = Solitaire.Save(played(5))
+  fresh({ v = 2, variant = {}, options = { faces = "gold", solvable = "yes", safe = true, [3] = 1 },
+    results = { k1 = { played = "7", won = 1, bestMoves = 0, bestTime = "x" }, s1 = 4, freecell = { played = 1 } },
+    daily = { { moves = 123 }, true, { moves = "150", secs = 80 }, old = { moves = 111, secs = 4 }, [4.5] = { moves = 1, secs = 1 } },
+    saves = { klondike = 5, spider = { variant = "s1", game = "junk" }, daily = { number = "6", game = daily, secs = "x", counted = 1 }, chess = {} } })
+  H.eq({ Book.Variant(), Book.Option("faces"), Book.Option("solvable"), Book.Option("safe") }, { "k1", "classic", true, true })
+  H.eq(Book.Record("k1"), { played = 7, won = 1 })
+  H.eq(Book.Record("s1"), { played = 0, won = 0 })
+  local d = OmnyArcadeDB.solitaire
+  H.eq({ d.results.freecell, d.options[3], d.saves.klondike, d.saves.spider, d.saves.chess }, {})
+  H.ok(Book.Daily(1) == nil and Book.Daily(2) == nil and d.daily.old == nil and d.daily[4] == nil)
+  H.eq(Book.Daily(3), { moves = 150, secs = 80 })
+  H.ok(Book.DailyOpen(6) and Book.Slot("daily").secs == 0 and Book.Slot("daily").counted == nil)
+  H.eq({ Book.DailySolved(1, 111, 12), Book.DailySolved(2, 112, 12), Book.DailySolved(3, 1, 1) }, { true, true, false })
+end)
+
+H.test("old counters as texts are numbers after the cleaning", function()
+  fresh({ played = "7", won = 1 })
+  H.eq(Book.Record("k1"), { played = 7, won = 1 })
+  Book.Played("k1")
+  H.eq(Book.Record("k1").played, 8)
+end)
+
+H.test("a save under other rules than its variant's is none", function()
+  fresh({ v = 2, saves = { daily = { variant = "k3", number = 1, game = Solitaire.Save(played(1, 3)) },
+    klondike = { variant = "k1", game = Solitaire.Save(played(1, 3)) }, spider = { variant = "s1", game = Spider.Save(Spider.Deal(5, 2)) } } })
+  H.ok(Book.Slot("daily") == nil and Book.Slot("klondike") == nil and Book.Slot("spider") == nil)
+  local st = Spider.Deal(5, 1)
+  st.tab[3][#st.tab[3]].up = false
+  Book.Put("spider", { variant = "s1", game = Spider.Save(st) })
+  H.ok(Book.Board("spider") == nil, "a column that ends face down")
+end)
+
 OmnyArcadeDB = nil

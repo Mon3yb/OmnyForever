@@ -455,15 +455,80 @@ H.test("silence: called off after a minute, the other one too once he is back", 
   t.agree("calledoff", "noresponse")
 end)
 
-H.test("one side ended without the other: the next word from there brings the same result", function()
+H.test("a one-way line for 40 s: nobody guesses, both have the result once it is back", function()
   -- Bob solves; whatever Ann says from then on gets lost for 40 s, Bob's words arrive.
   local from
   local t = line({ lose = function(m, all) return from and m.from == "Ann" and all.clock < from + 40 end })
   t.start(); t.run(5); from = t.clock
   t.play("Bob"); t.run(30)
-  H.eq({ t.Ann.phase, t.Ann.result, t.Bob.phase }, { "over", "loss", "race" })
-  t.run(30)
+  H.eq({ t.Ann.phase, t.Ann.race.mine.ended, t.Bob.phase }, { "race", "beaten", "race" })
+  t.run(20)
   t.agree("loss", "solved")
+end)
+
+H.test("both give up while it takes 11 s to say so, on one way or on both: a draw for both", function()
+  for _, from in ipairs({ "Ann", "Bob", "" }) do
+    local t = line({ delay = function(m) return m.type == "FIN" and (from == "" or m.from == from) and 11 or 0.1 end })
+    t.start(); t.Ann:Surrender(); t.Bob:Surrender(); t.run(40)
+    t.agree("draw", "surrender")
+  end
+end)
+
+H.test("an old Final that comes after the end changes nothing", function()
+  -- Bob stops and gives up at once; his "stopped" arrives last.
+  local t = line({ delay = function(m) return m.text:find("|FIN|%d+|d|") and 3 or m.type == "FIN" and m.from == "Ann" and 0.5 or 0.1 end })
+  t.start(); t.play("Bob", stepsFor(9)); t.Bob:RaceDone(); t.Bob:Surrender()
+  t.run(0.5) -- Ann has hers and his confirmation, he waits
+  H.eq(t.Ann.race.theirs.ended, "gaveup")
+  t.run(5)
+  t.agree("win", "surrender")
+  local n = #t.sent
+  t.Ann:Receive("Bob", Protocol.Encode("FIN", t.Ann.id, "d", 9, 9, 100, 0))
+  H.eq(#t.sent, n)
+end)
+
+H.test("no answer to giving up: called off for both, not a guess", function()
+  local dead = false
+  local t = line({ lose = function(m) return dead and m.from == "Bob" end })
+  t.start(); dead = true
+  t.Ann:Surrender(); t.run(Race.GIVE_UP_WAIT - 1)
+  H.eq(t.Ann.phase, "race")
+  t.run(3)
+  t.agree("calledoff", "unconfirmed")
+end)
+
+H.test("both give up and one reloads at once: called off for both", function()
+  local t = line()
+  t.start(); t.Ann:Surrender(); t.Bob:Surrender(); t.Ann:CallOff("left"); t.run(3)
+  t.agree("calledoff", "left")
+end)
+
+H.test("a solver's moves lost: said again until they are there; never there: called off, no endless race", function()
+  local lost = 0
+  local t = line({ lose = function(m) if m.type == "MOV" and lost < 5 then lost = lost + 1 return true end end })
+  t.start(); t.play("Ann"); t.run(25)
+  t.agree("win", "solved")
+  t = line({ lose = function(m) return m.type == "MOV" end })
+  t.start(); t.run(5); t.play("Ann"); t.run(Race.CONFIRM_WAIT + 2)
+  t.agree("calledoff", "unconfirmed")
+end)
+
+H.test("a lost acceptance is said again with the start: the race begins", function()
+  local lost
+  local t = line({ lose = function(m) if m.type == "ACC" and not lost then lost = true return true end end })
+  t.Ann:Challenge("Bob", "race"); t.run(1); t.Bob:AcceptChallenge(); t.run(Session.START_REPEAT + 1)
+  H.eq({ t.Ann.phase, t.Bob.phase, t.count("ACC") }, { "race", "race", 2 })
+end)
+
+H.test("an acceptance that never arrives, or too late: the challenged player is free soon", function()
+  local t = line({ lose = function(m) return m.type == "ACC" end })
+  t.Ann:Challenge("Bob", "race"); t.run(1); t.Bob:AcceptChallenge(); t.run(Session.START_WAIT + 2)
+  H.eq({ t.Ann.phase, t.Bob.result }, { "idle", "calledoff" })
+  H.ok(t.count("LOCK", "Bob") <= 12, t.count("LOCK", "Bob") .. " LOCKs")
+  -- Withdrawn, and the word of it lost.
+  t = line({ lose = function(m) return m.type == "CAN" end })
+  t.Ann:Challenge("Bob", "race"); t.run(1); t.Ann:CancelChallenge(); t.Bob:AcceptChallenge(); t.run(1)
+  H.eq({ t.Ann.phase, t.Bob.result, t.Bob.endReason }, { "idle", "calledoff", "late" })
 end)
 
 H.test("a reload: called off on both sides, even when the word of it gets lost", function()
@@ -567,7 +632,10 @@ H.test("Practice: the Training Dummy really plays the deal, at a person's speed,
     ns.Deals = { Race = function() return seed end }
     local t = line({ seed = i })
     local dummy = Practice.New(t.Bob, H.rng(i))
-    t.each = function() dummy:Tick(t.clock + 5000) end
+    t.each = function()
+      while dummy:Think() do end -- every frame in the client
+      dummy:Tick(t.clock + 5000)
+    end
     t.Ann:Challenge("Bob", "race"); t.run(5)
     H.eq(t.Ann.phase, "race")
     t.run(60)
@@ -581,4 +649,97 @@ H.test("Practice: the Training Dummy really plays the deal, at a person's speed,
     print(string.format("       seed %d: %s, %d home, %d moves, %d s", seed, t.Bob.race.mine.ended, t.Bob.race.mine.home,
       dummy.board.moves, t.Bob.race.mine.time))
   end
+end)
+
+-- The deal that needs the longest search: 105962 after 95 moves by the hints.
+local function hardBoard()
+  local st = Solitaire.Deal(105962, 1)
+  for _ = 1, 95 do
+    local h = Solitaire.Hint(st)
+    if h.draw then Solitaire.Draw(st) else Solitaire.Move(st, h.from, h.n, h.to) end
+  end
+  return st
+end
+
+-- What fn() costs in the interpreter, in 1000 instructions (the client has no compiler).
+local function cost(fn)
+  if jit then jit.off(); jit.flush() end
+  local n = 0
+  debug.sethook(function() n = n + 1 end, "", 1000)
+  local ok, err = pcall(fn)
+  debug.sethook()
+  if jit then jit.on() end
+  assert(ok, err)
+  return n
+end
+
+H.test("Practice: no single tick or step of the Dummy is a long one", function()
+  local deals, now = ns.Deals, 300
+  ns.Deals = { Race = function() return 105962 end }
+  local s = Session.New({ me = "Dummy", now = function() return now end, send = function() end })
+  s.game, s.phase, s.seat, s.id, s.opponent, s.duel = "race", "class", 1, "12345678", "Ann", Race.Start("1", "2")
+  s:_startRace()
+  ns.Deals = deals
+  local dummy = Practice.New(s, function() return 0.9 end)
+  dummy:Tick(now)
+  now = now + 100
+  dummy.board = hardBoard()
+  if Solitaire.HintSteps then dummy.hint = Solitaire.HintSteps(dummy.board) end
+  local whole, most, steps = cost(function() Solitaire.Hint(hardBoard()) end), 0, 0
+  local moves = dummy.board.moves
+  repeat
+    most = math.max(most, cost(function() dummy:Tick(now) end))
+    steps = steps + 1
+  until dummy.board.moves > moves or s.race.mine.ended or steps > 20000
+  H.ok(most < 40, "one tick: " .. most .. "k instructions, the whole hint " .. whole .. "k")
+  H.ok(steps > 100, steps .. " steps")
+end)
+
+H.test("the hint in steps is the hint", function()
+  for _, seed in ipairs({ SEED, 4242, 105962 }) do
+    local st = Solitaire.Deal(seed, 1)
+    for _ = 1, 110 do
+      local h, steps = Solitaire.Hint(st), Solitaire.HintSteps(st)
+      while steps:Step() do end
+      H.eq({ steps.done, steps.hint }, { true, h })
+      if not h then break end
+      if h.draw then Solitaire.Draw(st) else Solitaire.Move(st, h.from, h.n, h.to) end
+    end
+  end
+end)
+
+-- The result in words (UI/SolitaireRail.lua) --------------------------------------------------------------
+
+H.test("the reason always fits how both ended and the counts shown", function()
+  local ui = setmetatable({ Style = { COLOR = {}, Short = function(name) return name end },
+    Duel = { RESULT = { win = { "VICTORY" }, loss = { "DEFEAT" }, draw = { "DRAW" }, calledoff = { "CALLED OFF" } } },
+    SolitaireWindow = { Clock = function(secs) return math.floor(secs) .. "s" end } }, { __index = ns })
+  assert(loadfile("UI/SolitaireRail.lua"))("OmnyForever_Arcade", ui)
+  local function said(session)
+    local _, _, text = ui.SolitaireRail.Result(session)
+    return text:match("^[^\n]*")
+  end
+  local function final(ended, home, down, time) return { ended = ended, home = home, down = down, time = time or 100 } end
+  local cases = {
+    { final("gaveup", 16, 3), final("gaveup", 5, 9), "You both gave up.", "You both gave up." },
+    { final("gaveup", 16, 3), final("beaten", 5, 9), "You gave up.", "Ann gave up." },
+    { final("done", 5, 9), final("time", 5, 9), "You stopped, and Bob ran out of time. The same count for both.",
+      "Ann stopped, and you ran out of time. The same count for both." },
+    { final("done", 6, 9), final("time", 5, 9), "You stopped, and Bob ran out of time.", "Ann stopped, and you ran out of time." },
+    { final("done", 6, 9), final("done", 5, 9), "You both stopped.", "You both stopped." },
+    { final("time", 6, 9), final("time", 6, 9), "Time is up. The same count for both.", "Time is up. The same count for both." },
+    { final("done", 6, 9), final("beaten", 7, 9), "Bob passed your count.", "You passed the count of Ann." },
+    { final("solved", 52, 0, 90), final("beaten", 7, 9), "You solved it in 90s.", "Ann solved it in 90s." },
+    { final("solved", 52, 0, 90), final("solved", 52, 0, 95), "You solved it in 90s, Bob in 95s.", "You solved it in 95s, Ann in 90s." },
+    { final("solved", 52, 0, 90), final("solved", 52, 0, 90), "Both solved it in 90s.", "Both solved it in 90s." },
+  }
+  for _, c in ipairs(cases) do
+    local winner, why = Race.Judge(c[1], c[2])
+    local function session(seat)
+      return { result = winner == "draw" and "draw" or winner == seat and "win" or "loss", endReason = why,
+        opponent = seat == 1 and "Bob" or "Ann", race = { mine = c[seat], theirs = c[3 - seat] } }
+    end
+    H.eq({ said(session(1)), said(session(2)) }, { c[3], c[4] })
+  end
+  H.eq(said({ result = "calledoff", endReason = "unconfirmed", opponent = "Bob" }), "Called off: the result could not be confirmed.")
 end)

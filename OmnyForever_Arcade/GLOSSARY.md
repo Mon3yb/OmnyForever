@@ -74,8 +74,8 @@ The Daily's card in the Panel: number, state, par, time to the next deal.
 **Race**:
 Solitaire Race: two players get the same solvable deal and play it at once. First with all 52 cards home wins; after 10 minutes more cards home, then fewer face down, else a draw. The other's cards are never shown, only bars.
 
-**I'm done**:
-In a **Race**: stops my count where it is. The other wins by passing it; if both are done the race ends at once.
+**Stop here**:
+In a **Race**: stops my count where it is. The other wins by passing it; if both have stopped the race ends at once.
 
 **Final**:
 How a player's side of a **Race** ended (solved, time up, done, beaten, gave up), with count and time. It never changes again, so both clients judge alike.

@@ -22,8 +22,8 @@ H.test("Left counts down to the next number", function()
 end)
 
 H.test("the line to share", function()
-  H.eq(Daily.Line(12, 187, 194, 401.7), "Omny Arcade, Daily Solitaire #12: solved in 187 moves (par 194) and 6:41.")
-  H.eq(Daily.Line(1000, 1187, 194, 3725):match("and (.*)$"), "1:02:05.")
+  H.eq(Daily.Line(12, 187, 194, 401.7), "Omny Arcade, Daily Solitaire #12: 187 moves (par 194) in 6:41.")
+  H.eq(Daily.Line(1000, 1187, 194, 3725):match("in (.*)$"), "1:02:05.")
   H.ok(#Daily.Line(1000, 99999, 194, 359999) < 255 and not Daily.Line(1, 1, 1, 1):find("|", 1, true))
 end)
 

@@ -4,7 +4,8 @@
 -- drives the Dummy's Session: it accepts, picks a class at random and picks
 -- its cards with the Bot after a short "thinking" pause. In a board game it
 -- really thinks: its search is spread over many small steps. In Solitaire Race it plays
--- the deal, one move by Solitaire's Hint at a time, no faster than a person. Pure.
+-- the deal, one move by Solitaire's Hint at a time (worked out in small steps too), no
+-- faster than a person. Pure.
 local _, ns = ...
 
 local Rules, Bot, Solitaire = ns.Rules, ns.Bot, ns.Solitaire
@@ -30,10 +31,12 @@ function Practice.New(session, random)
   return setmetatable({ session = session, random = random or math.random }, Practice)
 end
 
--- One step of the search for the Dummy's plan in a board game; true while
--- there is more to do (Main.lua calls it every frame for a few milliseconds).
+-- One step of the search for the Dummy's plan in a board game, or for its next move in
+-- Solitaire Race; true while there is more to do (Main.lua calls it every frame for a few
+-- milliseconds).
 function Practice:Think()
   local s = self.session
+  if s.phase == "race" then return self.race == s.race and s.race:Playing() and self.hint:Step() end
   if s.phase ~= "round" or not s:Game().board or not s:CanPick() then return false end
   if self.duel ~= s.duel then
     self.duel, self.search = s.duel, s:Game().NewBot(s.duel, s.seat, self.random)
@@ -43,20 +46,22 @@ function Practice:Think()
   return true
 end
 
--- Solitaire Race: the Dummy's next move on its own board, when it is time for one.
+-- Solitaire Race: the Dummy's next move on its own board, when it is time for one and
+-- thought out.
 function Practice:_race(now)
   local s, race = self.session, self.session.race
   if self.race ~= race then
     self.race, self.board, self.idle = race, Solitaire.Deal(race.seed, 1), 0
-    self.moveAt = race.startAt + Practice.MOVE_MIN
+    self.hint, self.moveAt = Solitaire.HintSteps(self.board), race.startAt + Practice.MOVE_MIN
   end
-  if not race:Playing() or now < self.moveAt then return end
+  if self:Think() or not race:Playing() or now < self.moveAt then return end
   self.moveAt = now + Practice.MOVE_MIN + self.random() * Practice.MOVE_SPREAD
   local st, home, down = self.board, race.mine.home, race.mine.down
-  local hint = self.idle < Practice.STUCK and Solitaire.Hint(st)
+  local hint = self.idle < Practice.STUCK and self.hint.hint
   if hint and #st.stock > 0 and self.random() < Practice.OVERLOOK then hint = { draw = true } end
   if hint and (hint.draw and Solitaire.Draw(st) or hint.from and Solitaire.Move(st, hint.from, hint.n, hint.to)) then
     s:RaceBoard(st)
+    self.hint = Solitaire.HintSteps(st)
     self.idle = (race.mine.home ~= home or race.mine.down ~= down) and 0 or self.idle + 1
   else
     s:RaceDone()

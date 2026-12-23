@@ -8,8 +8,15 @@
 -- best count and the time. A Final does not change any more, so two clients that have both
 -- Finals judge alike, whatever their clocks say and in whatever order the messages came
 -- (Race.Judge). A race is over once I have their Final (a solved one replayed) and they
--- confirmed mine; until then a Final is repeated. The one change allowed: who said "done"
--- may still give up before the race is decided.
+-- confirmed mine; until then a Final (with the moves) is repeated. The one change allowed:
+-- who said "done" may still give up before the race is decided.
+--
+-- Without that agreement there is no result: after CONFIRM_WAIT the race is called off (not
+-- in the Stats) and the other side is told, never decided by a guess.
+-- Known limits: a reload in the few seconds between the last Final and its confirmation may
+-- leave one side with the result and the other with "called off"; so may a line that goes
+-- dead in one direction just then. Only a solver's moves are checked; the time and the count
+-- of an unsolved Final are believed.
 --
 -- On the wire (Protocol.lua): RUN progress and sign of life, FIN + MOV the Final and the
 -- moves of a solver, GOT the confirmation.
@@ -27,7 +34,7 @@ local Race = {
     "The first with all 52 cards home wins.",
     "After ten minutes more cards home win, then fewer cards face down.",
     "Your best count is what stands: Undo and Start over are free and never lower it.",
-    "I'm done keeps your count as it is. The other one wins by passing it.",
+    "Stop here keeps your count as it is. The other one wins by passing it.",
     "You see how many cards the other has home, never the cards. No Hint and no Hearthstone.",
   },
 }
@@ -38,9 +45,9 @@ Race.LIMIT = 600 -- seconds a race lasts at most
 Race.SAY_EVERY = 1 -- at most one progress message in so many seconds
 Race.SIGN_EVERY = 10 -- a sign of life when nothing changed
 Race.SILENCE = 60 -- seconds without a word from the other: called off
-Race.REPEAT, Race.REPEAT_MAX = 3, 10 -- an unconfirmed Final goes out again after so long, each time twice as long
-Race.CONFIRM_WAIT = 20 -- both Finals known, mine never confirmed: the result stands anyway
-Race.GIVE_UP_WAIT = 10 -- giving up needs no answer for longer than this
+Race.REPEAT = 3 -- an unconfirmed Final goes out again after so many seconds (one more per message of moves)
+Race.CONFIRM_WAIT = 60 -- seconds a Final may stay unconfirmed, or a solver's moves missing: called off
+Race.GIVE_UP_WAIT = 30 -- the same for giving up, while nothing is known of the other's Final
 Race.PART = 200 -- characters of the move list in one message (255 bytes at most)
 Race.MAX_PARTS = 20
 local DOWN = 21 -- cards face down in a new deal
@@ -257,7 +264,7 @@ function Run:Board(st)
   return true
 end
 
--- "I'm done": my count stays as it is.
+-- "Stop here": my count stays as it is.
 function Run:Done()
   if not self:Playing() then return false end
   self:_end("done")
@@ -294,7 +301,6 @@ function Run:_end(ended)
   mine.ended, mine.time = ended, floor(elapsed * 100) / 100
   self.moves = ended == "solved" and Race.Pack(self:_steps()) or ""
   self.endedAt, self.confirmed = now, false
-  self.wait, self.repeatAt = Race.REPEAT, now + Race.REPEAT
   self:_sendFinal()
   self:_weigh()
 end
@@ -306,6 +312,7 @@ function Run:_sendFinal()
   for i = 1, parts do
     self.send("MOV", i, parts, self.moves:sub((i - 1) * Race.PART + 1, i * Race.PART))
   end
+  self.repeatAt = self.now() + Race.REPEAT + parts
 end
 
 function Run:_confirm() -- their Final, and which one of mine they should know
@@ -329,19 +336,14 @@ function Run:_weigh()
   if self.confirmed and (self.named == "-" or self.named == LETTER[theirs.ended]) then self:Settle() end
 end
 
--- Ends the race with the result as it stands (called when it is confirmed, or when waiting
--- for that makes no sense any more). False when there is none yet.
+-- Ends the race with the result of both Finals: once it is confirmed, or because this client
+-- goes (a reload). False when there is none.
 function Run:Settle()
-  if self.over then return false end
+  if self.over or not self.settled then return false end
   local mine, theirs = self.mine, self.theirs
-  if self.settled then
-    self.over = true
-    if self.seat == 1 then self.out.finish(Race.Judge(mine, theirs)) else self.out.finish(Race.Judge(theirs, mine)) end
-  elseif mine.ended == "gaveup" then
-    self.over = true
-    self.out.finish(3 - self.seat, "surrender")
-  end
-  return self.over == true
+  self.over = true
+  if self.seat == 1 then self.out.finish(Race.Judge(mine, theirs)) else self.out.finish(Race.Judge(theirs, mine)) end
+  return true
 end
 
 function Run:_callOff(reason)
@@ -393,7 +395,7 @@ function receive.FIN(self, f)
     return self:_callOff("cheat")
   end
   theirs.home, theirs.down, theirs.ended, theirs.time, theirs.parts = home, down, ended, time / 100, parts
-  self.checked = ended ~= "solved"
+  self.checked, self.claimedAt = ended ~= "solved", self.now()
   if self.checked then self:_known() else self:_check() end
   if not self.over then self.out.changed() end
 end
@@ -433,14 +435,25 @@ function receive.GOT(self, f)
   end
 end
 
--- After the race: the opponent still asks (a message of ours was lost). What they send
--- while they play or wait gets my Final, their Final its confirmation.
+-- After the race: the opponent says the Final again, so my confirmation was lost (mine is
+-- there: without that I would not be through). Giving up after the Final I judged by cannot
+-- count any more; any other Final is an old message.
 function Run:Remind(msgType, f)
-  if msgType == "RUN" then self:_sendFinal()
-  elseif msgType == "FIN" then self.send("GOT", f[1], LETTER[self.mine.ended]) end
+  if msgType ~= "FIN" then return end
+  if f[1] == LETTER[self.theirs.ended] then self:_confirm()
+  elseif f[1] == LETTER.gaveup then self.send("BYE", "unconfirmed") end
 end
 
 -- Time ------------------------------------------------------------------------------------
+
+-- Whether the agreement on the result takes too long.
+function Run:_overdue(now)
+  local mine = self.mine
+  if self.settled then return now - self.settled >= Race.CONFIRM_WAIT end
+  if mine.ended == "gaveup" then return now - self.endedAt >= Race.GIVE_UP_WAIT end
+  return mine.ended and not self.confirmed and now - self.endedAt >= Race.CONFIRM_WAIT
+    or self.theirs.ended and not self.checked and now - self.claimedAt >= Race.CONFIRM_WAIT
+end
 
 function Run:Tick()
   if self.over then return end
@@ -454,17 +467,9 @@ function Run:Tick()
     end
   end
   if self.over then return end
-  if (self.settled and now - self.settled >= Race.CONFIRM_WAIT)
-    or (mine.ended == "gaveup" and now - self.endedAt >= Race.GIVE_UP_WAIT) then
-    self:Settle()
-    return
-  end
   if now - self.heard > Race.SILENCE then return self:_callOff("noresponse") end
-  if mine.ended and not self.confirmed and now >= self.repeatAt then
-    self:_sendFinal()
-    self.wait = math.min(self.wait * 2, Race.REPEAT_MAX)
-    self.repeatAt = now + self.wait
-  end
+  if self:_overdue(now) then return self:_callOff("unconfirmed") end
+  if mine.ended and not self.confirmed and now >= self.repeatAt then self:_sendFinal() end
   if now - self.saidAt >= (self.unsaid and not mine.ended and Race.SAY_EVERY or Race.SIGN_EVERY) then self:_say(now) end
 end
 

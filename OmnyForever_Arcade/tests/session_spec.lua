@@ -341,6 +341,15 @@ H.test("a Challenge delivered twice is not declined once the Duel runs", functio
   H.eq(t.queue[1].text, "2|DEC|" .. t.Ann.id .. "|busy")
 end)
 
+H.test("in a Duel in Rounds the acceptance and the Locks go out once", function()
+  local t = line()
+  t.Ann:Challenge("Bob"); t.flush(); t.Bob:AcceptChallenge(); t.queue = {} -- the acceptance is lost
+  t.Bob:LockClass()
+  t.queue = {}
+  for _ = 1, 20 do t.clock = t.clock + 1; t.Bob:Tick() end
+  H.eq({ #t.queue, t.Bob.phase }, { 0, "class" })
+end)
+
 H.test("a Duel in Rounds takes nothing from a game in real time; a race nobody knows of is called off", function()
   local t = line()
   t.start()

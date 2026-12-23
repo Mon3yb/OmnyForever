@@ -32,6 +32,7 @@ local MIN_W, MIN_W_SPIDER, MIN_H = 520, 600, 440
 local MAX_UNDO = 300
 local SURE_FOR = 3 -- seconds a second click confirms throwing a game away
 local CONFIRM_FOR = 6 -- seconds the question in a race stays
+local TOO_LATE = "Midnight UTC: a new daily is out."
 local SAY_FOR, HINT_FOR = 4, 3
 local STEP = 0.07 -- seconds between two cards of Finish
 local DRAG_FROM = 6 -- the cursor's way before a click becomes a drag
@@ -48,7 +49,11 @@ local today -- the daily's number, looked up again and again
 local place -- lays the window out, further down
 
 ns.Resize.Window("solitaireWindow", { label = "Solitaire", y = 20,
-  size = function(_, screenH) return 880, min(690, floor(screenH * 0.85)) end })
+  size = function(_, screenH) return 880, min(690, floor(screenH * 0.85)) end,
+  min = function() -- Edit layout asks as well, before the window was ever open
+    local kind = cur and cur.kind or Book.Get(Book.Variant()).kind
+    return kind == "spider" and MIN_W_SPIDER or MIN_W, MIN_H
+  end })
 
 local function now() return ns.Game.Now() end
 local function number() return Daily.Number(ns.Game.ServerTime()) end
@@ -401,14 +406,13 @@ local function openDrawer()
   drawer:Show()
 end
 
-local function buildDrawer(level)
+local function buildDrawer()
   drawer = CreateFrame("Frame", nil, tbl.frame)
-  drawer:SetFrameLevel(level + 10)
   drawer:SetPoint("TOPRIGHT", 0, 0)
   drawer:EnableMouse(true)
   Style.Fill(drawer, { C.panel[1], C.panel[2], C.panel[3], 1 })
   Style.Border(drawer, C.accent, "OVERLAY")
-  drawer.heading = Style.Heading(drawer, "New deal plays")
+  drawer.heading = Style.Heading(drawer, "Next deal")
   drawer.heading:SetPoint("TOPLEFT", 14, -14)
   nextButtons = {}
   for i, variant in ipairs(Book.VARIANTS) do
@@ -423,6 +427,7 @@ local function buildDrawer(level)
     b:SetScript("OnClick", function()
       Book.SetVariant(variant.key)
       for j, other in ipairs(nextButtons) do other.mark:SetShown(j == i) end
+      say(variant.name .. " starts with New deal.")
       ns.Tab.Refresh()
     end)
     nextButtons[i] = b
@@ -432,9 +437,8 @@ local function buildDrawer(level)
 end
 
 -- The card over the table, on a veil that keeps the mouse from what is behind it.
-local function buildCard(level)
+local function buildCard()
   veil = CreateFrame("Frame", nil, tbl.frame)
-  veil:SetFrameLevel(level)
   veil:SetAllPoints()
   veil:EnableMouse(true)
   veil.fill = Style.Fill(veil, { 0.04, 0.05, 0.09, 1 })
@@ -445,7 +449,6 @@ local function buildCard(level)
   veil.sub:SetPoint("CENTER", 0, -36)
   veil:Hide()
   card = CreateFrame("Frame", nil, veil)
-  card:SetFrameLevel(level + 2)
   card:SetPoint("CENTER", 0, 0)
   Style.Fill(card, C.bg)
   Style.Border(card, C.accent, "OVERLAY")
@@ -456,6 +459,7 @@ local function buildCard(level)
   card.body:SetSpacing(4)
   card.main = Style.PrimaryButton(card, "", 140, 26, function(self) self.go() end)
   card.other = Style.Button(card, "", 120, 26, function(self) self.go() end)
+  card.close = Style.Button(card, "Close", 90, 26, function() Window.Hide() end)
 end
 
 local function buildBar()
@@ -506,19 +510,31 @@ local function buildButtons()
   button("restart", "Restart", 84, function(self) ask(self, "Start again?", underWay(cur), restart) end)
   button("today", "Today's daily", 100, function(self) ask(self, "Drop this one?", underWay(cur), openDaily) end)
   button("give", "Give up", 66, function() Window.AskClose() end)
-  button("done", "I'm done", 88, function(self)
-    ask(self, "Really done?", true, function()
-      if cur.session:RaceDone() then say("Your count stands. " .. Rail.Name(cur.session) .. " wins by passing it.") end
+  button("done", "Stop here", 116, function(self)
+    ask(self, "Stop at " .. cur.run.mine.home .. " home?", true, function()
+      cur.session:RaceDone()
+      Window.Refresh()
     end)
   end)
   note = Style.Text(frame, "GameFontDisableSmall", C.dim)
   note:SetJustifyH("CENTER")
-  note:SetWordWrap(false)
+end
+
+-- Over everything else, also over the Hub it was opened from.
+local function raise()
+  frame:Show()
+  frame:Raise()
+  local level = tbl:Relevel() + Table.TOP
+  veil:SetFrameLevel(level)
+  card:SetFrameLevel(level + 2)
+  toast:SetFrameLevel(level + 5)
+  drawer:SetFrameLevel(level + 10)
 end
 
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeSolitaireWindow", UIParent)
   frame:SetFrameStrata("HIGH")
+  frame:SetToplevel(true)
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
@@ -532,11 +548,9 @@ local function build()
   tbl.frame:EnableMouse(true)
   tbl.frame:SetScript("OnMouseDown", function(_, which) if which == "LeftButton" then press() end end)
   tbl.frame:SetScript("OnMouseUp", function(_, which) if which == "LeftButton" then release() end end)
-  local level = tbl.level + Table.TOP
-  buildCard(level)
-  buildDrawer(level)
+  buildCard()
+  buildDrawer()
   toast = CreateFrame("Frame", nil, tbl.frame)
-  toast:SetFrameLevel(level + 5)
   toast:SetPoint("BOTTOM", 0, 12)
   toast:SetHeight(26)
   Style.Fill(toast, C.bg)
@@ -553,7 +567,6 @@ local function build()
     drawer:Hide()
   end)
   sizer = ns.Resize.Free(frame, { key = "solitaireWindow", handle = bar,
-    min = function() return cur and cur.kind == "spider" and MIN_W_SPIDER or MIN_W, MIN_H end,
     onResize = function(w, h, done)
       winW, winH = w, h
       place(done)
@@ -614,7 +627,7 @@ function Window.Buttons()
   end
   note.room = winW - x[1] - x[2] - 16
   note:ClearAllPoints()
-  note:SetPoint("BOTTOMLEFT", x[1] + 8, 15)
+  note:SetPoint("LEFT", frame, "BOTTOMLEFT", x[1] + 8, 21) -- its middle: it can be two lines
   note:SetWidth(max(1, note.room))
   note:SetShown(note.room >= 90)
   note:SetText(noteText())
@@ -625,12 +638,19 @@ function noteText()
   if cur.kind == "race" then
     if cur.session.phase ~= "race" or not cur.st then return "" end
     local ended = cur.run.mine.ended
-    if ended == "done" or ended == "time" then return "Waiting for " .. Rail.Name(cur.session) .. "." end
+    local them = Rail.Name(cur.session)
+    if ended == "done" then
+      local home = cur.run.mine.home
+      return string.format("Your %d home %s. Waiting: %s must pass them, stop too, or run out of time.", home,
+        home == 1 and "stands" or "stand", them)
+    elseif ended == "time" then
+      return "Waiting for " .. them .. "."
+    end
     return wide and "The first with all 52 cards home wins." or "52 home wins."
   elseif cur.kind == "daily" then
     local _, par = Deals.Daily(cur.number)
     if won(cur) then return "" end
-    if cur.number ~= today then return wide and "Midnight UTC has passed: a new daily is out." or "A new daily is out." end
+    if cur.number ~= today then return wide and TOO_LATE or "A new daily is out." end
     if cur.practice then return wide and "Practice. Your first solution stays the result." or "Practice" end
     return "Par " .. par .. (wide and ". Your first solution counts." or "")
   end
@@ -640,7 +660,7 @@ end
 local function titleNow()
   if cur.kind == "race" then return "Race vs " .. Rail.Name(cur.session) end
   if cur.kind ~= "daily" then return Book.Get(cur.variant).name end
-  return "Daily #" .. cur.number .. (cur.number ~= today and ", not today's" or cur.practice and ", practice" or "")
+  return "Daily #" .. cur.number .. (cur.practice and ", practice" or cur.number ~= today and ", not today's" or "")
 end
 
 local function refreshStatus()
@@ -666,26 +686,31 @@ local function showBig(text, sub)
   showVeil(0.88, text, sub)
 end
 
-local function showCard(title, color, text, width, main, onMain, other, onOther)
+-- Up to two buttons, and with close a third one that closes the window.
+local function showCard(title, color, text, width, main, onMain, other, onOther, close)
+  local aside = close and 48 or 0
   card.title:SetText(title)
   card.title:SetTextColor(color[1], color[2], color[3])
   card.body:SetWidth(width - 48)
-  card.body:SetJustifyH(width > 400 and "LEFT" or "CENTER")
+  card.body:SetJustifyH(width >= 480 and "LEFT" or "CENTER")
   card.body:SetText(text)
   card.main:SetShown(main ~= nil)
   if main then
     card.main.label:SetText(main)
     card.main.go = onMain
     card.main:ClearAllPoints()
-    card.main:SetPoint("BOTTOM", other and -66 or 0, 16)
+    card.main:SetPoint("BOTTOM", other and -66 - aside or 0, 16)
   end
   card.other:SetShown(other ~= nil)
   if other then
     card.other.label:SetText(other)
     card.other.go = onOther
     card.other:ClearAllPoints()
-    card.other:SetPoint("BOTTOM", 76, 16)
+    card.other:SetPoint("BOTTOM", 76 - aside, 16)
   end
+  card.close:SetShown(close == true)
+  card.close:ClearAllPoints()
+  card.close:SetPoint("BOTTOM", 143, 16)
   card:SetSize(width, 52 + max(16, floor(card.body:GetStringHeight() or 16)) + (main and 62 or 22))
   card:Show()
   showVeil(0.55)
@@ -700,11 +725,13 @@ local function raceCard()
   local s, run = cur.session, cur.run
   local them = Rail.Name(s)
   if confirmUntil then
-    return showCard("GIVE UP?", C.low, "You lose this race.", 340, "Yes, give up", function()
+    local waiting = run.mine.ended ~= nil -- stopped, or out of time
+    return showCard(waiting and "LEAVE?" or "GIVE UP?", C.low, waiting and "Leave now and you lose this race." or "You lose this race.",
+      340, waiting and "Leave" or "Yes, give up", function()
       confirmUntil = nil
       s:Surrender("surrender")
       Window.Refresh()
-    end, "Keep playing", keepPlaying)
+    end, waiting and "Keep waiting" or "Keep playing", keepPlaying)
   elseif s.phase == "class" then
     return showBig("...", "Shuffling the same deal for both.")
   elseif s.phase == "race" then
@@ -742,10 +769,10 @@ local function dailyCard()
   local old = cur.number ~= today
   card.nextIn = nextIn()
   lines[#lines + 1] = old and "A new daily is out." or "The next daily comes in " .. card.nextIn .. "."
-  showCard("DAILY #" .. cur.number .. " SOLVED", C.hp, table.concat(lines, "\n"), 380, "Share", function() Window.Share() end,
+  showCard("DAILY #" .. cur.number .. " SOLVED", C.hp, table.concat(lines, "\n"), 420, "Share", function() Window.Share() end,
     old and "Today's daily" or "Play again", function()
       if cur.number ~= number() then openDaily() else dealDaily(cur.number) end
-    end)
+    end, true)
 end
 
 local function solvedCard()
@@ -779,8 +806,8 @@ local function refreshCard()
     raceCard()
   elseif asked then
     local key = asked
-    showCard("NEW DEAL?", C.amber, string.format("This drops your game of %s,\n%d of %d cards home.", Book.Get(cur.variant).name,
-      cur.rules.Home(cur.st), cur.kind == "spider" and 104 or 52), 380, "Drop it and deal", function()
+    showCard("NEW DEAL?", C.amber, string.format("This drops your game of %s:\n%d %s, %d of %d cards home.", Book.Get(cur.variant).name,
+      cur.st.moves, cur.st.moves == 1 and "move" or "moves", cur.rules.Home(cur.st), cur.kind == "spider" and 104 or 52), 380, "Drop it and deal", function()
       Book.SetVariant(key)
       deal(key)
     end, "Keep playing", keepPlaying)
@@ -871,7 +898,7 @@ local function tickSlowly()
   if cur.kind ~= "daily" then return end
   if number() ~= today then
     Window.Refresh()
-    if not won(cur) then say("Midnight UTC: a new daily is out. You can still finish this one.") end
+    if not won(cur) then say(cur.practice and TOO_LATE or TOO_LATE .. " You can still finish this one.") end
   elseif won(cur) and nextIn() ~= card.nextIn then
     refreshCard()
   end
@@ -917,7 +944,7 @@ local function ready()
     if old.phase == "over" and old:Game().live then old:Close() end
   end
   toast:Hide()
-  frame:Show()
+  raise()
   return true
 end
 
@@ -1004,7 +1031,7 @@ function Window.RaceShown() return Window.IsShown() and cur ~= nil and cur.kind 
 function Window.ShowRace(session)
   if not frame then build() end
   toast:Hide()
-  frame:Show()
+  raise()
   if not cur or cur.kind ~= "race" or cur.run ~= session.race or not session.race then return newRace(session) end
   Window.Refresh()
 end

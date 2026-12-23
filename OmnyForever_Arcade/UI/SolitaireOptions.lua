@@ -12,7 +12,7 @@ ns.SolitaireOptions = Options
 local FACES = { { "classic", "Classic" }, { "four", "Four colours" }, { "darkmoon", "Darkmoon" } }
 local SWITCHES = {
   { "solvable", "Only solvable deals (Klondike)" },
-  { "safe", "Send safe cards home by themselves" },
+  { "safe", "Move safe cards home automatically" },
   { "clock", "Show moves and time" },
 }
 local built = {}

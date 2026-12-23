@@ -34,5 +34,5 @@ end
 
 -- The line to share.
 function Daily.Line(number, moves, par, secs)
-  return string.format("Omny Arcade, Daily Solitaire #%d: solved in %d moves (par %d) and %s.", number, moves, par, clock(secs))
+  return string.format("Omny Arcade, Daily Solitaire #%d: %d moves (par %d) in %s.", number, moves, par, clock(secs))
 end

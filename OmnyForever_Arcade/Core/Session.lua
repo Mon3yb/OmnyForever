@@ -44,6 +44,7 @@ Session.GRACE = 60 -- silence beyond the game's PICK_TIME before the Duel is cal
 Session.MAX_MISSED = 3 -- timer Picks in a row that count as giving up
 Session.SPAM_WINDOW = 60 -- a new Challenge from the same player this soon after one that was declined, withdrawn or unanswered is declined ("wait")
 Session.START_REPEAT = 3 -- in real time: Round 0's Pick goes out again after so many seconds without theirs
+Session.START_WAIT = 35 -- in real time: seconds without a word from the opponent before the start is called off
 Session.REMATCH_WINDOW = 300 -- seconds after a Duel a Challenge from the same opponent to the same game counts as a rematch
 
 -- Whether two names are the same player (the game ignores case: a typed
@@ -108,6 +109,7 @@ function Session:Challenge(target, game)
   if not self.rematching then self.duel, self.result, self.endReason, self.last, self.log, self.race = nil, nil, nil, nil, {}, nil end
   self.phase, self.opponent, self.game, self.id = "challenging", target, game, token(self.random)
   self.deadline = self.now() + Session.WAIT_TIME
+  self.asked = self:Game().live and self.id or nil
   self:_sendOpponent("CHAL", self.id, self.game)
   self:_changed()
   return true
@@ -157,7 +159,7 @@ function Session:_begin()
   self.phase, self.round = "class", 0
   self.duel, self.result, self.endReason, self.last, self.log = nil, nil, nil, nil, {}
   self.mine, self.theirs, self.pending = {}, {}, {}
-  self.missed, self.theirMissed, self.draft, self.race = 0, 0, nil, nil
+  self.missed, self.theirMissed, self.draft, self.race, self.asked = 0, 0, nil, nil, nil
   self.deadline, self.heard = now + self:Game().PICK_TIME, now
   self.notify("started", { opponent = self.opponent, seat = self.seat, game = self.game })
   local choose = self:Game().StartChoice
@@ -375,30 +377,35 @@ function Session:RaceBoard(st)
   return self.race:Board(st)
 end
 
--- "I'm done": my count stays as it is; the other wins by passing it.
+-- "Stop here": my count stays as it is; the other wins by passing it.
 function Session:RaceDone() return self.phase == "race" and self.race:Done() end
 
--- Round 0's Pick once more: a lost message must not cost the whole race.
+-- Round 0's Pick once more: a lost message must not cost the whole race. As long as nothing
+-- came from the challenger it may be the acceptance that was lost.
 function Session:_repeatStart()
   local mine = self.mine
   self.startSaid = self.now()
+  if self.seat == 2 and not self.theirs.lock then self:_sendOpponent("ACC", self.id) end
   self:_sendOpponent("LOCK", self.id, 0, mine.lock, "-")
   if mine.shown then self:_sendOpponent("SHOW", self.id, 0, mine.choice, mine.salt, "0") end
 end
 
 function Session:_tickRace()
   if self.phase == "race" then return self.race:Tick() end
-  if self.phase == "class" and self:Game().live and self.mine.lock
-    and self.now() - math.max(self.startSaid or 0, self.deadline - self:Game().PICK_TIME) >= Session.START_REPEAT then
-    self:_repeatStart()
-  end
+  if self.phase ~= "class" or not self:Game().live then return end
+  local now = self.now()
+  if now - self.heard > Session.START_WAIT then return self:CallOff("noresponse") end
+  if now - math.max(self.startSaid or 0, self.deadline - self:Game().PICK_TIME) >= Session.START_REPEAT then self:_repeatStart() end
 end
 
 -- A message of a game in real time (or one of Round 0 that comes when I am racing already).
 function Session:_receiveRace(from, msgType, f)
   local id, past = f[1], self.past
   if self:InDuel() and sameName(from, self.opponent) and id == self.id then
-    if self.phase ~= "race" then return end -- they started, I have not: _repeatStart gets me there
+    if self.phase ~= "race" then -- they started, I have not: _repeatStart gets me there
+      self.heard = self.now()
+      return
+    end
     if msgType == "LOCK" or msgType == "SHOW" then
       -- They still wait for mine. (Heard racing already: an old message.)
       if not self.race.met and self.now() - (self.startSaid or 0) >= Session.START_REPEAT then self:_repeatStart() end
@@ -444,6 +451,11 @@ function Session:Receive(from, text)
   end
   if RACE[msg.type] or (self.phase == "race" and (msg.type == "LOCK" or msg.type == "SHOW")) then
     return self:_receiveRace(from, msg.type, msg.fields)
+  end
+  -- My Challenge to a race ended (withdrawn, no answer in time) before the acceptance came.
+  if (msg.type == "ACC" or msg.type == "LOCK") and self.asked and msg.fields[1] == self.asked and self.phase ~= "challenging" then
+    self.send(from, Protocol.Encode("BYE", self.asked, "late"))
+    return
   end
   local handler = handlers[msg.type]
   if handler then handler(self, from, msg.fields) end

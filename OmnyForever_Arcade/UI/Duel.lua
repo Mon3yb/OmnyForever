@@ -1,4 +1,4 @@
--- Arcade: the Duel window (640x468, movable, scaled by its grip: UI/Resize.lua;
+-- Arcade: the Duel window (640x474, movable, scaled by its grip: UI/Resize.lua;
 -- position per account in OmnyArcadeDB.duelWindow). Top to bottom: title bar (Round, Surrender, X), the
 -- opponent's panel (red stripe: health, resource, chips, their six cards for
 -- reference with the last one played framed), the stage (my Pick left, theirs
@@ -17,7 +17,7 @@ local Rules, Card, Narrate = ns.Rules, ns.Card, ns.Narrate
 local Duel = {}
 ns.Duel = Duel
 
-local W, H, TITLE_H = 640, 468, 24
+local W, H, TITLE_H = 640, 474, 24 -- below the hand is room for the grip
 local PAD = 10
 local PANEL_W, OPP_H, MY_H = 620, 58, 88
 local STAGE_Y, STAGE_W, STAGE_H = -96, 400, 146
@@ -238,6 +238,7 @@ end
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeDuelWindow", UIParent)
   frame:SetFrameStrata("HIGH")
+  frame:SetToplevel(true)
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
@@ -286,7 +287,7 @@ local function fillInfo(info, player, name, seat, s)
   local chips = {}
   if player then
     info.hp:Show(); info.res:Show()
-    info.hp:SetValue(player.hp, Rules.MAX_HP, player.hp .. " / " .. Rules.MAX_HP)
+    info.hp:SetValue(player.hp, Rules.MAX_HP, math.max(0, player.hp) .. " / " .. Rules.MAX_HP)
     info.hp:SetColor(player.hp <= 5 and C.low or C.hp)
     info.res:SetColor(Style.RESOURCE[classInfo.resource] or C.accent)
     info.res:SetValue(player.res, classInfo.max, player.res .. " " .. classInfo.resource)
@@ -631,6 +632,7 @@ function Duel.Show()
   if not frame then build() end
   if not frame:IsShown() then logCount = nil end
   frame:Show()
+  frame:Raise() -- over the Hub it was opened from
   Duel.Refresh()
 end
 

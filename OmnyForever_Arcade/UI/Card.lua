@@ -19,12 +19,15 @@ local function costText(class, card)
   return card.cost .. " " .. Rules.Class(class).resource
 end
 
+-- Reasons too long for the footer.
+local WHY = { ["Needs a Combo Point"] = "No Combo Point" }
+
 -- What a card beats, for its footer: text and the colour of the beaten type.
 local function beatsText(card)
   if card.type == "ATTACK" then return "beats Control", Style.TYPE.CONTROL end
   if card.type == "CONTROL" then return "beats Block", Style.TYPE.BLOCK end
   if card.type == "BLOCK" then
-    return card.total and "beats Attack, Control" or "beats Attack", Style.TYPE.ATTACK
+    return card.total and "beats Atk, Control" or "beats Attack", Style.TYPE.ATTACK
   end
   return "weak to Attack", Style.TYPE.ATTACK
 end
@@ -121,7 +124,7 @@ function Card.Fill(f, class, cardId, opts)
   local edge = state == "picked" and C.accent or state == "playable" and C.track or C.line
   local alpha = (state == "disabled" or state == "dim") and 0.4 or 1
   if state == "disabled" and opts.why then
-    f.footer:SetText(opts.why)
+    f.footer:SetText(WHY[opts.why] or opts.why)
     paint(f.footer, C.low)
   elseif opts.versus and state == "playable" then
     local beats = Rules.Beats(card, opts.versus)

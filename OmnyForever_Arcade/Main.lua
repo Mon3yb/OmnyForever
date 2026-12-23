@@ -39,18 +39,18 @@ function App.Sound(what)
 end
 
 -- The game chosen in the tab (OmnyArcadeDB.game): what Challenge and Practice
--- start. Solitaire is none for two, so OmnyArcadeDB.duelGame keeps the last one that is.
+-- start; Solitaire until one is. It is none for two, so OmnyArcadeDB.duelGame keeps the last one that is.
 App.SOLITAIRE = "solitaire"
 
 function App.GameChosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.game
-  return (key == App.SOLITAIRE or Games.Get(key)) and key or Games.ORDER[1]
+  return key ~= "race" and Games.Get(key) and key or App.SOLITAIRE -- the race is a part of Solitaire
 end
 
 function App.DuelGame()
   local key = App.GameChosen()
   if Games.Get(key) then return key end
-  key = OmnyArcadeDB.duelGame
+  key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.duelGame
   return Games.Get(key) and key or Games.ORDER[1]
 end
 

@@ -1,6 +1,6 @@
 -- Arcade: the Scores view of the Module Tab: the totals of all Duels, then a
 -- table: per game, class or opponent, the last Duels, or Solitaire per variant
--- with the dailies solved.
+-- with the dailies solved (there without the totals: nobody was beaten).
 local _, ns = ...
 
 local Style, Games, Rules, List = ns.Style, ns.Games, ns.Rules, ns.List
@@ -18,7 +18,7 @@ local WINS = { "", "Won", "Lost", "Draw", "Win rate" }
 local HEADS = {
   Games = { "Game", unpack(WINS, 2) }, Classes = { "Your class", unpack(WINS, 2) }, Opponents = { "Opponent", unpack(WINS, 2) },
   Recent = { "Opponent", "Result", "Game", "How it went" },
-  Solitaire = { "Deal", "Won", "Played", "Fewest moves", "Best time" },
+  Solitaire = { "Deal", "Won", "Played", "Moves", "Time" },
 }
 local WIDE = { Recent = 4 } -- the last column goes on to the edge
 local RESULT = { win = { "Win", C.hp }, loss = { "Loss", C.low }, draw = { "Draw", C.dim } }
@@ -69,7 +69,7 @@ function FILL.Solitaire()
   local today = ns.Play.Today()
   for number = today, math.max(1, today - DAILIES + 1), -1 do
     local r = ns.Book.Daily(number)
-    if r then items[#items + 1] = { "Daily #" .. number, "solved", "", tostring(r.moves), clock(r.secs) } end
+    if r then items[#items + 1] = { "Daily #" .. number, "", "", r.moves .. " (par " .. select(2, ns.Deals.Daily(number)) .. ")", clock(r.secs) } end
   end
 end
 
@@ -140,6 +140,8 @@ function Scores.Refresh()
   totals:SetText(t.w .. " won   " .. t.l .. " lost" .. (t.d > 0 and "   " .. t.d .. " drawn" or ""))
   local streak = stats and stats:Streak()
   rate:SetText(t.games > 0 and percent(t) .. "% won" .. (streak and "  ·  streak " .. streak or "") or "All games for two, against real players.")
+  totals:SetShown(shown ~= "Solitaire")
+  rate:SetShown(shown ~= "Solitaire")
   for name, b in pairs(buttons) do b:SetActive(name == shown) end
   for i = #items, 1, -1 do items[i] = nil end
   local none = nothing(stats)

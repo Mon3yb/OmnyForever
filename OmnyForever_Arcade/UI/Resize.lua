@@ -3,18 +3,20 @@
 --   Resize.Scale(frame, opts)  the whole window grows (SetScale, 70 to 200 %)
 --   Resize.Free(frame, opts)   the window gets a new width and height and lays
 --                              itself out anew in opts.onResize
--- Drag: the size, the top left corner stays. Right-click: the default size.
+-- Drag: the size, the top left corner stays; it moves up and left only where the screen
+-- ends, and goes on doing so while the cursor is held at the edge. Right-click: the default size.
 --
 -- At file load   Resize.Window(key, { label, width, height, y })
+--   (for Resize.Free also min and max, as below)
 --   makes the window known to Edit layout, shown or not. key is its field in
 --   OmnyArcadeDB, label its name there, width and height the default size (or
 --   size = function(screenW, screenH) return width, height end), y how far
 --   from the screen's centre it stands at first.
 -- When built     local sizer = Resize.Scale(frame, { key, handle })
---                local sizer = Resize.Free(frame, { key, handle, min, max, onResize })
+--                local sizer = Resize.Free(frame, { key, handle, onResize })
 --   handle       the title bar: dragging it moves the window (optional)
---   min, max     { width, height } or a function returning both (optional; the
---                screen is always a limit, and goes before min)
+--   min, max     { width, height } or a function returning both (optional, in
+--                Resize.Window; the screen is always a limit, and goes before min)
 --   onResize(width, height, done)  after every change of size, done is false
 --                while the grip is held; also once before Free returns, so
 --                call Free at the end of building
@@ -38,6 +40,7 @@ ns.Resize = Resize
 
 local GRIP = 14
 local START = 2 -- the cursor's way before a press on the grip becomes a drag
+local EDGE, PUSH = 2, 600 -- so near is the cursor at the screen's edge; units a second the drag goes on there
 
 -- Arithmetic (all in UIParent units; left and top from the screen's bottom left) --------------
 
@@ -64,6 +67,11 @@ function Resize.ClampSize(w, h, minW, minH, maxW, maxH, roomW, roomH)
   return math.max(1, math.floor(w + 0.001)), math.max(1, math.floor(h + 0.001))
 end
 
+-- The top left corner left, top, moved up and left just enough that a w x h window fits.
+function Resize.Corner(left, top, w, h, screenW, screenH)
+  return math.max(0, math.min(left, screenW - w)), math.min(screenH, math.max(top, h))
+end
+
 -- Where an anchor point sits on a box, as shares of its size from the bottom left.
 local function shares(point)
   return point:find("LEFT") and 0 or point:find("RIGHT") and 1 or 0.5,
@@ -84,6 +92,9 @@ end
 
 -- What is saved ----------------------------------------------------------------------------------
 
+local POINTS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+  BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+
 local windows = {} -- by key: what Resize.Window got, and the frame's part once built
 
 local function screen()
@@ -102,7 +113,7 @@ local function db() return type(OmnyArcadeDB) == "table" and OmnyArcadeDB or nil
 
 local function savedPosition(w)
   local p = db() and db()[w.key]
-  if type(p) == "table" and type(p.point) == "string" then return p end
+  if type(p) == "table" and POINTS[p.point] and (p.relPoint == nil or POINTS[p.relPoint]) then return p end
 end
 
 local function defaultPosition(w) return { point = "CENTER", relPoint = "CENTER", x = 0, y = w.y } end
@@ -144,7 +155,7 @@ local function wanted(w)
   local width, height = w.width, w.height
   if w.size then width, height = w.size(sw, sh) end
   local free = w.free
-  if free == nil then free = saved.width ~= nil end -- not built yet: what was saved tells
+  if free == nil then free = w.min ~= nil or saved.width ~= nil end -- not built yet
   if not free then return width, height, Resize.ClampScale(sane(saved.scale) or 1, width, height, sw, sh) end
   width, height = clampSize(w, sane(saved.width) or width, sane(saved.height) or height, sw, sh)
   return width, height, 1
@@ -208,18 +219,32 @@ local function finish(w)
   w.drag, w.sizing = nil, nil
   if not sized then return end
   saveSize(w, w.free and { width = w.w, height = w.h } or w.scale ~= 1 and { scale = w.scale } or nil)
-  if db() then db()[w.key] = cornerAt(d.left, d.top) end
+  if db() then db()[w.key] = cornerAt(d.nowLeft, d.nowTop) end
   if w.onResize then w.onResize(w.w, w.h, true) end
 end
 
 local function press(w)
   local x, y = cursor()
   local left, top = corner(w)
-  -- dx, dy: from the cursor to the window's lower right corner, kept while dragging.
-  w.drag = { x = x, y = y, left = left, top = top, dx = left + w.w * w.scale - x, dy = top - w.h * w.scale - y }
+  -- left, top: the corner the size is measured from, nowLeft, nowTop: where it is now. dx, dy:
+  -- from the cursor to the window's lower right corner, kept while dragging. pushX, pushY: the
+  -- way past the screen's edge, where the cursor itself cannot go.
+  w.drag = { x = x, y = y, left = left, top = top, nowLeft = left, nowTop = top,
+    dx = left + w.w * w.scale - x, dy = top - w.h * w.scale - y, pushX = 0, pushY = 0 }
 end
 
-local function drag(w)
+-- The drag past the screen's edge. Back from there it goes on from the size it has now.
+local function push(w, d, x, y, screenW, dt)
+  local atX, atY = x >= screenW - EDGE, y <= EDGE
+  if (d.pushX > 0 and not atX) or (d.pushY > 0 and not atY) then
+    d.left, d.top, d.pushX, d.pushY = d.nowLeft, d.nowTop, 0, 0
+    d.dx, d.dy = d.left + w.w * w.scale - x, d.top - w.h * w.scale - y
+  end
+  if atX then d.pushX = d.pushX + PUSH * dt end
+  if atY then d.pushY = d.pushY + PUSH * dt end
+end
+
+local function drag(w, dt)
   local d = w.drag
   if not d then return end
   if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return finish(w) end
@@ -228,19 +253,20 @@ local function drag(w)
     if math.abs(x - d.x) < START and math.abs(y - d.y) < START then return end
     w.sizing = true
   end
-  x, y = x + d.dx, y + d.dy
-  local sw = screen()
-  local roomW, roomH = sw - d.left, d.top
+  local sw, sh = screen()
+  push(w, d, x, y, sw, dt or 0)
+  x, y = x + d.dx + d.pushX, y + d.dy - d.pushY
   if w.free then
-    local width, height = clampSize(w, x - d.left, d.top - y, roomW, roomH)
+    local width, height = clampSize(w, x - d.left, d.top - y, sw, sh)
     if width == w.w and height == w.h then return end
     setSize(w, width, height, 1, false)
   else
-    local scale = Resize.ClampScale(Resize.ScaleAt(x, y, d.left, d.top, w.w, w.h), w.w, w.h, roomW, roomH)
+    local scale = Resize.ClampScale(Resize.ScaleAt(x, y, d.left, d.top, w.w, w.h), w.w, w.h, sw, sh)
     if scale == w.scale then return end
     setSize(w, w.w, w.h, scale, false)
   end
-  place(w, cornerAt(d.left, d.top))
+  d.nowLeft, d.nowTop = Resize.Corner(d.left, d.top, w.w * w.scale, w.h * w.scale, sw, sh)
+  place(w, cornerAt(d.nowLeft, d.nowTop))
 end
 
 local function newGrip(w)
@@ -262,7 +288,7 @@ local function newGrip(w)
     if button == "RightButton" then reset(w) elseif button == "LeftButton" then press(w) end
   end)
   grip:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then finish(w) end end)
-  grip:SetScript("OnUpdate", function() drag(w) end)
+  grip:SetScript("OnUpdate", function(_, dt) drag(w, dt) end)
   grip:SetScript("OnEnter", function(self)
     if not GameTooltip or w.drag then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
@@ -282,7 +308,7 @@ end
 -- The windows -------------------------------------------------------------------------------------------
 
 function Resize.Window(key, def)
-  local w = { key = key, width = def.width, height = def.height, size = def.size, y = def.y or 0 }
+  local w = { key = key, width = def.width, height = def.height, size = def.size, y = def.y or 0, min = def.min, max = def.max }
   windows[key] = w
   OmnyForever.RegisterAnchor("Arcade." .. key, {
     module = "Arcade", label = def.label, accent = C.accent,
@@ -310,7 +336,7 @@ function sizer:Size() return self.window.w, self.window.h end
 
 local function attach(frame, opts, free)
   local w = assert(windows[opts.key], "Resize.Window first: " .. tostring(opts.key))
-  w.frame, w.free, w.min, w.max, w.onResize = frame, free, opts.min, opts.max, opts.onResize
+  w.frame, w.free, w.onResize = frame, free, opts.onResize
   frame:SetClampedToScreen(true)
   if opts.handle then
     Style.Movable(frame, opts.handle, function(point, relPoint, x, y)

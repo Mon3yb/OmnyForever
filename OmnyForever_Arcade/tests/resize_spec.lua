@@ -210,11 +210,43 @@ H.test("dragging stops at 70 % and at the edges of the screen; a button let go e
   pull(sizer.grip, -900, 900)
   near({ shown(frame) }, { 470, 768, 462, 417.2 })
   pull(sizer.grip, 2500, -2500)
-  near({ shown(frame) }, { 470, 768, 660 * 768 / 596, 768 })
+  local full = { 470, 900, 660 * 900 / 596, 900 } -- as high as the screen: the corner has moved up
+  near({ shown(frame) }, full)
   env.held = false
   pull(sizer.grip, -900, 900)
-  near({ shown(frame) }, { 470, 768, 660 * 768 / 596, 768 })
-  H.ok(OmnyArcadeDB.sizes.gameWindow.scale > 1.2, "saved")
+  near({ shown(frame) }, full)
+  near(dummy(), full)
+  H.ok(OmnyArcadeDB.sizes.gameWindow.scale > 1.5, "saved")
+end)
+
+H.test("arithmetic: the corner moves up and left only as far as the size needs", function()
+  local Resize = client()
+  H.eq({ Resize.Corner(100, 800, 600, 400, 1600, 900) }, { 100, 800 })
+  H.eq({ Resize.Corner(1200, 300, 600, 400, 1600, 900) }, { 1000, 400 })
+  H.eq({ Resize.Corner(1200, 300, 1700, 1000, 1600, 900) }, { 0, 900 }, "too large: left and top edge")
+end)
+
+H.test("the grip held at the screen's edge: the window grows on, up and left, until the screen is full", function()
+  local frame, build = gameWindow(client({ sizes = { gameWindow = { scale = 1.18 } } }, 1365, 768))
+  local sizer = build()
+  local left, top, w, h = shown(frame)
+  grab(frame, sizer)
+  local function to(x, y) pull(sizer.grip, x - env.x, y - env.y) end -- the cursor cannot leave the screen
+  to(env.x, 0)
+  local before = frame.scale
+  for _ = 1, 100 do
+    pull(sizer.grip, 0, 0)
+    local l, t, ww, hh = shown(frame)
+    H.ok(l >= 0 and l <= left and t >= top and t <= 768.01 and t - hh >= -0.01 and l + ww <= 1365.01, "always on the screen")
+  end
+  near({ frame.scale }, { 768 / 596 })
+  H.ok(before < 1.25 and select(4, shown(frame)) > h, "it had stopped there")
+  local l, _, ww = shown(frame)
+  to(env.x - 100, 100) -- back from the edge: smaller at once
+  pull(sizer.grip, -100, 100)
+  H.ok(frame.scale < 1.2, "no way back to go first")
+  letGo(sizer)
+  near({ shown(frame) }, dummy())
 end)
 
 H.test("closing the window while its grip is held ends the drag", function()
@@ -278,7 +310,7 @@ end)
 
 -- A window that lays itself out anew, as Solitaire's will.
 local function freeWindow(Resize, opts)
-  Resize.Window("solitaireWindow", { label = "Solitaire", y = 0,
+  Resize.Window("solitaireWindow", { label = "Solitaire", y = 0, min = opts.min, max = opts.max,
     size = function(_, sh) return 880, math.min(690, sh * 0.85) end })
   local frame, calls = newFrame(env.ui), {}
   opts.key, opts.onResize = "solitaireWindow", function(w, h, done) calls[#calls + 1] = { w, h, done } end
@@ -332,6 +364,40 @@ H.test("Free: right-click goes back to the default; Refresh after min has grown"
   H.eq(calls[4], { 880, 690, true })
   H.eq(OmnyArcadeDB.sizes.solitaireWindow, nil)
   near({ shown(frame) }, dummy())
+end)
+
+H.test("Free: at the lower right edge of the screen it still gets as large as the screen", function()
+  local db = { solitaireWindow = { point = "BOTTOMRIGHT", x = 0, y = 0 }, sizes = { solitaireWindow = { width = 600, height = 450 } } }
+  local frame, _, build = freeWindow(client(db), { min = { 520, 440 } })
+  local sizer = build()
+  grab(frame, sizer)
+  pull(sizer.grip, 5, -5)
+  for _ = 1, 25 do pull(sizer.grip, 0, 0) end
+  local left, top, w, h = shown(frame)
+  H.ok(w > 850 and w < 950 and h > 700 and h < 800, "grows with the time: " .. w .. "x" .. h)
+  near({ left + w, top - h }, { 1600, 0 })
+  for _ = 1, 100 do pull(sizer.grip, 0, 0) end
+  near({ shown(frame) }, { 0, 900, 1600, 900 })
+  pull(sizer.grip, -300, 200)
+  pull(sizer.grip, -10, 10)
+  near({ shown(frame) }, { 0, 900, 1590, 890 }, "back from the edge the corner stays where it is now")
+  letGo(sizer)
+  near(dummy(), { 0, 900, 1590, 890 })
+end)
+
+H.test("Free: Edit layout knows the smallest size and the free one before the window was ever open", function()
+  freeWindow(client(nil, 800, 600), { min = { 520, 440 } })
+  near({ dummy()[3], dummy()[4] }, { 800, 510 })
+  freeWindow(client({ sizes = { solitaireWindow = { width = 520, height = 440 } } }), { min = function() return 600, 440 end })
+  near({ dummy()[3], dummy()[4] }, { 600, 440 })
+end)
+
+H.test("a saved position with an anchor that is none counts as nothing saved", function()
+  for _, p in ipairs({ { point = "CENTER", relPoint = 3 }, { point = "MIDDLE" }, { point = "CENTER", relPoint = "center" }, { relPoint = "CENTER" } }) do
+    local frame, build = gameWindow(client({ gameWindow = p }))
+    build()
+    near({ shown(frame) }, { 470, 768, 660, 596 })
+  end
 end)
 
 _G.UIParent, _G.OmnyArcadeDB, _G.CreateFrame, _G.GetCursorPosition, _G.IsMouseButtonDown, _G.OmnyForever = nil, nil, nil, nil, nil, nil

@@ -13,7 +13,8 @@
 --   LOCK|<id>|<round>|<hash>|<checksum>   a hidden Pick is made (round 0 = the class, or a random number)
 --   SHOW|<id>|<round>|<choice>|<salt>|<auto>   the Pick revealed (auto 1 = picked by the timer)
 --   GG|<id>|<reason>              the sender gives up (surrender, afk, closed): the receiver wins
---   BYE|<id>|<reason>             the Duel is called off without a result (desync, cheat)
+--   BYE|<id>|<reason>             the Duel is called off without a result (desync, cheat, left, noresponse; in a race
+--                                 also unconfirmed, late)
 -- Solitaire Race, after Round 0 (see Race.lua):
 --   RUN|<id>|<deal>|<home>|<down> the best count so far (at most one a second), or a sign of life; deal = a hash of the deal
 --   FIN|<id>|<how>|<home>|<down>|<time>|<parts>   the sender has ended (s solved, t time up, d done, b beaten, g gave

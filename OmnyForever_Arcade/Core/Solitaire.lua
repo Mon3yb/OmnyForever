@@ -15,7 +15,7 @@ ns.Solitaire = Solitaire
 Solitaire.SUITS = { "Elements", "Warlords", "Beasts", "Portals" }
 Solitaire.RANKS = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" }
 Solitaire.RULES = {
-  "Klondike: build columns downwards, red on black and black on red (Darkmoon cards: warm on cold). Only a King goes into an empty column.",
+  "Build columns downwards, red on black and black on red (Darkmoon cards: warm on cold). Only a King goes into an empty column.",
   "Bring every suit home from Ace to King. Draw one card at a time, or three: then only the last one can be played.",
   "Click a card to send it where it fits, or drag it.",
   "Hearthstone, once per game: shuffles all face-down cards and the stock.",
@@ -216,7 +216,26 @@ function Solitaire.Save(st)
     .. (st.draw == 3 and ";3" or "")
 end
 
--- The game in text, nil when it is not a whole one.
+-- Whether the cards lie as they can in a game: the homes in order, the stock face down, the
+-- waste face up, and in a column nothing face down on an open card or at the end.
+local function possible(st)
+  for _, card in ipairs(st.stock) do if card.up then return false end end
+  for _, card in ipairs(st.waste) do if not card.up then return false end end
+  for s = 1, 4 do
+    for i, card in ipairs(st.found[s]) do
+      if card.s ~= s or card.r ~= i or not card.up then return false end
+    end
+  end
+  for c = 1, 7 do
+    local pile = st.tab[c]
+    for i, card in ipairs(pile) do
+      if not card.up and (i == #pile or pile[i - 1] and pile[i - 1].up) then return false end
+    end
+  end
+  return st.hearth <= 1
+end
+
+-- The game in text, nil when it is not a whole one or no game can look like that.
 function Solitaire.Load(text)
   if type(text) ~= "string" then return nil end
   local moves, hearth, seed, rest, draw = text:match("^(%d+);(%d+);(%d+);([%a%-/]*)(;?3?)$")
@@ -234,7 +253,7 @@ function Solitaire.Load(text)
       pile[#pile + 1] = { s = math.floor((at - 1) / 13) + 1, r = (at - 1) % 13 + 1, up = down == "" }
     end
   end
-  return n == 52 and st or nil
+  return n == 52 and possible(st) and st or nil
 end
 
 -- The hint ---------------------------------------------------------------------------
@@ -361,6 +380,9 @@ local function others(v, back, visit)
   end
 end
 
+-- Set while a hint is worked out in steps (HintSteps): called before every position a search looks at.
+local pause
+
 -- The first move of the shortest way to progress ({} when it is there already), nil
 -- when there is none.
 local function search(v, talon, back, limit)
@@ -369,6 +391,7 @@ local function search(v, talon, back, limit)
   local queue, first, seen, at = { v }, { false }, { [key(v)] = true }, 1
   local answer
   while queue[at] and not answer and #queue < (limit or LOOK) do
+    if pause then pause() end
     local start = first[at]
     others(queue[at], back, function(new, from, n, to)
       local k = key(new)
@@ -432,4 +455,21 @@ function Solitaire.Hint(st)
   end
   if playable(v, talon) then return { draw = true } end
   return search(v, talon, false, LOOK_LAST) or search(v, talon, true, LOOK_LAST)
+end
+
+-- The same hint in small steps, for the Training Dummy: the last searches look at thousands of
+-- positions, too many for one frame. :Step() looks at one more, true while there is more to
+-- do; then .done is true and .hint is what Solitaire.Hint(st) gives. st must not change meanwhile.
+function Solitaire.HintSteps(st)
+  local run, steps = coroutine.create(Solitaire.Hint), { done = false }
+  function steps.Step(self)
+    if self.done then return false end
+    pause = coroutine.yield
+    local ok, hint = coroutine.resume(run, st)
+    pause = nil
+    if not ok then error(hint, 0) end
+    if coroutine.status(run) == "dead" then self.done, self.hint = true, hint end
+    return not self.done
+  end
+  return steps
 end

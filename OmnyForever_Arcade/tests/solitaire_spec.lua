@@ -253,3 +253,20 @@ H.test("following the hints never comes back to the same position and wins many 
   end
   H.ok(won >= 12, "won " .. won .. " of 40")
 end)
+
+H.test("a save no game can look like is not loaded", function()
+  local S = ns.Solitaire
+  local function broken(change)
+    local st = S.Deal(7)
+    S.Draw(st)
+    change(st)
+    return S.Load(S.Save(st)) == nil
+  end
+  H.ok(not broken(function() end), "a real one is")
+  H.ok(broken(function(st) st.tab[2][2].up = false end), "a card face down at the end of a column")
+  H.ok(broken(function(st) st.tab[3][1].up = true end), "a card face down on an open one")
+  H.ok(broken(function(st) st.stock[1].up = true end), "an open card in the stock")
+  H.ok(broken(function(st) st.waste[1].up = false end), "a card face down in the waste")
+  H.ok(broken(function(st) st.found[1][1] = table.remove(st.waste) end), "a home that does not begin with its Ace")
+  H.ok(broken(function(st) st.hearth = 9 end), "nine Hearthstones")
+end)
