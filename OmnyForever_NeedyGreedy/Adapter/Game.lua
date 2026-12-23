@@ -38,17 +38,21 @@ function Game.DateText(t)
   if ok and type(v) == "string" then return v end
 end
 
--- The text fn(...) returns, nil when fn is missing or errors, or the text is secret or empty.
-local function text(fn, ...)
-  local ok, v = pcall(fn, ...)
-  if ok and not ns.LootHistory.IsSecret(v) and type(v) == "string" and v ~= "" then return v end
+-- Between a first name and its surname, as the game writes both together.
+local function separator()
+  local c = type(Constants) == "table" and Constants.CharacterNameSeparatorConsts
+  return type(c) == "table" and c.CHARACTERNAME_SURNAME_SEPARATOR or " "
 end
 
--- The player's character as "Name-Realm" (the realm without spaces, as the
--- game writes it in names); nil when the client gives no name.
+-- The player's character: first name and surname, as the loot history names
+-- its players (WoW Forever has no realms and gives the surname as UnitName's
+-- second result); nil when the client gives no name or hides the surname
+-- (half a name would be another character).
 function Game.Character()
-  local name, realm = text(UnitName, "player"), text(GetRealmName)
-  if name and realm then return name .. "-" .. realm:gsub("%s", "") end
+  local ok, name, surname = pcall(UnitName, "player")
+  if not ok or ns.LootHistory.IsSecret(name) or ns.LootHistory.IsSecret(surname) then return nil end
+  if type(name) ~= "string" or name == "" then return nil end
+  if type(surname) == "string" and surname ~= "" then return name .. separator() .. surname end
   return name
 end
 

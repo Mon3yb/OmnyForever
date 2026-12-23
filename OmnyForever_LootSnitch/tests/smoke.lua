@@ -122,10 +122,11 @@ local sounds = {}
 _G.PlaySound = function(id) sounds[#sounds + 1] = id end
 
 local inGroup, method, partyID, threshold = false, 3, nil, 2
-local names = { player = "Omny" }
+-- Forever: UnitName gives the first name and the surname.
+local names, surnames = { player = "Omny" }, { player = "Bonk" }
 _G.IsInGroup = function() return inGroup end
 _G.IsInRaid = function() return false end
-_G.UnitName = function(unit) return names[unit] end
+_G.UnitName = function(unit) return names[unit], surnames[unit] end
 _G.C_PartyInfo = { GetLootMethod = function() return method, partyID, nil end }
 _G.GetLootThreshold = function() return threshold end
 
@@ -225,15 +226,18 @@ chat, sounds = {}, {}
 fireEvent("PARTY_LOOT_METHOD_CHANGED")
 table.remove(timers, 1)() -- the 0.3 s pass: the name is secret, a retry waits
 check(#chat == 0 and #timers == 1, "a secret looter name: read again in a second")
-names.party1 = "Bonk"
+names.party1, surnames.party1 = "Un", SECRET
+table.remove(timers, 1)()
+check(#chat == 0 and #timers == 1, "a secret surname, too: half a name is none")
+surnames.party1 = "Ravell"
 runTimers()
-check(chatHas("Master looter: |cffffff00Bonk|r") and sounds[1] == 8959, "then the change with the looter's name")
+check(chatHas("Master looter: |cffffff00Un Ravell|r") and sounds[1] == 8959, "then the change with the looter's full name")
 
 -- Not loaded yet, the client calls the unit "Unknown"; roster events meanwhile.
 method, partyID = 4, nil
 event("PARTY_LOOT_METHOD_CHANGED")
 _G.UNKNOWNOBJECT = "Unbekannt"
-names.party1 = UNKNOWNOBJECT
+names.party1, surnames.party1 = UNKNOWNOBJECT, nil
 method, partyID = 2, 1
 chat, sounds = {}, {}
 for _ = 1, 8 do
@@ -241,9 +245,9 @@ for _ = 1, 8 do
   table.remove(timers)() -- the 0.3 s pass, the retry of a second does not
 end
 check(#chat == 0 and #timers == 1, "a looter whose name is not loaded yet: one retry waits, however many events come")
-names.party1 = "Bonk"
+names.party1, surnames.party1 = "Un", "Ravell"
 runTimers()
-check(#sounds == 1 and chatHas("Master looter: |cffffff00Bonk|r") and not chatHas("Unbekannt"),
+check(#sounds == 1 and chatHas("Master looter: |cffffff00Un Ravell|r") and not chatHas("Unbekannt"),
   "then one Popup with the looter's name")
 
 method = SECRET
@@ -312,6 +316,11 @@ SlashCmdList.OMNYLOOTSNITCH("test")
 check(popupTitle() == "Group loot rules", "/snitch test")
 SlashCmdList.OMNYLOOTSNITCH("testwarn")
 check(popupTitle() == "|cffff3333Loot rules changed!|r", "/snitch testwarn")
+local previewed = false
+for _, w in ipairs(widgets) do
+  if w.kind == "FontString" and w.text and w.text:find("Omny Bonk", 1, true) and w:IsVisible() then previewed = true end
+end
+check(previewed, "its master looter is the player, by the full name")
 local titleBar
 for _, w in ipairs(widgets) do if w.parent == popup() and w.scripts.OnDragStop then titleBar = w end end
 check(popup().scripts.OnDragStart == nil and titleBar ~= nil, "dragged by its title bar only")

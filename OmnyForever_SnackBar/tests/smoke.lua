@@ -691,9 +691,10 @@ check(chatHas("No item found for 'Nothing Like This'") and box.text == "Nothing 
 -- The item IDs on the Bar, in order.
 local function barItems()
   local list = {}
-  for i = 1, 12 do
-    local b = barButton(i)
-    if b and b:IsShown() then list[#list + 1] = b.itemID end
+  local i = 1
+  while barButton(i) do
+    if barButton(i):IsShown() then list[#list + 1] = barButton(i).itemID end
+    i = i + 1
   end
   return list
 end
@@ -1365,6 +1366,167 @@ do
   click(buttons("Delete")[1])
   click(buttons("Delete")[#buttons("Delete")])
   click(buttons("In your bags")[1])
+end
+
+-- Bag Mode: the switch Everything in my bags, for the whole Bar.
+do
+  local App = snackNs.App
+  local WRIT, SCROLL, JUJU, STONE2 = 264019, 10305, 12451, 2862
+  ITEMS[WRIT] = { name = "Craftsman's Writ: Goblin Jumper Cables XL", class = 0, sub = 8, quality = 1 } -- no use
+  ITEMS[SCROLL] = { name = "Scroll of Protection IV", spell = 12175, spellName = "Armor", class = 0, sub = 4, quality = 1 }
+  ITEMS[JUJU] = { name = "Juju Power", spell = 16323, spellName = "Juju Power", class = 12, quality = 1 }
+  ITEMS[STONE2] = { name = "Rough Sharpening Stone", spell = 2828, spellName = "Sharpen Blade", class = 0, sub = 8, quality = 1 }
+  ITEMS[FLASK].sub, ITEMS[POTION].sub = 3, 1
+  for _, id in ipairs({ WRIT, SCROLL, JUJU, STONE2, FLASK, POTION }) do loaded[id] = true end
+  local slotsBefore = slots
+  slots = { HEARTH, STONE2, WRIT, SCROLL, POTION, FOOD, JUJU, FLASK }
+  bags[WRIT], bags[SCROLL], bags[JUJU], bags[STONE2], bags[FLASK], bags[POTION], bags[FOOD] = 1, 1, 2, 5, 2, 4, 6
+  SlashCmdList.SNACKBAR("use auto")
+  fireEvent("BAG_UPDATE_DELAYED")
+  if not OmnyForeverHub:IsShown() then SlashCmdList.SNACKBAR("") end
+  subTab("Setups")
+  local wasOnBar = barItems()
+  local onBar = App.Setups()[App.active].name
+  local function setupsText() -- everything kept about the character's Setups
+    local parts = {}
+    for _, s in ipairs(App.Setups()) do
+      parts[#parts + 1] = s.name .. ":" .. table.concat(s.snacks, ",") .. ":" .. tostring(snackNs.Conditions.Summary(s.conditions))
+    end
+    return table.concat(parts, "|")
+  end
+  local kept = setupsText()
+  -- The item's icon in the card.
+  local function cardIcon(id)
+    for _, w in ipairs(widgets) do
+      if w.kind == "Button" and w:IsVisible() and rawget(w, "bagItem") and w.itemID == id then return w end
+    end
+  end
+  local function loot(id, n) bags[id] = n; slots[#slots + 1] = id; fireEvent("BAG_UPDATE_DELAYED") end
+  local function useUp(id)
+    for i, v in ipairs(slots) do if v == id then table.remove(slots, i) end end
+    use(id)
+  end
+
+  click(buttons("Everything in my bags")[1])
+  local all = { FLASK, JUJU, FOOD, POTION, SCROLL, STONE2 }
+  check(same(barItems(), all), "one switch: every consumable in the bags is on the Bar, by kind (the writ and the Hearthstone are not)")
+  check(SnackBarDB.settings.bags == true and setupsText() == kept, "it is a setting of the SnackBar, the Setups are as they were")
+  check(visibleText("IN YOUR BAGS NOW") and visibleText("For weapons") and visibleText("6 on the Bar")
+    and visibleStart("Click an item to cross it out"), "the tab turns to In my bags: what is in the bags by kind, and that you can click")
+  check(snackNs.Tab.BarState() == "On the Bar: |cff2ec4b6everything in my bags|r", "the Hub's status says so")
+
+  -- Setups rest: neither pinning nor a change of place changes the Bar.
+  subTab("Setups")
+  check(visibleStart("|cff2ec4b6Your Setups rest:|r") and visibleStart("|cff2ec4b6Resting|r - ") and visibleCount("ON BAR") == 0
+    and #buttons("Everything in my bags") == 1, "the Setups sub-tab says they rest; the switch is there too")
+  chat = {}
+  SlashCmdList.SNACKBAR("use " .. setupOf(1).name)
+  check(same(barItems(), all) and chatHas("is pinned. Your Setups rest while Everything in my bags is on."), "a pinned Setup does not show meanwhile")
+  where.type = "raid"
+  fireEvent("ZONE_CHANGED_NEW_AREA")
+  check(same(barItems(), all), "nor one whose Conditions hold")
+  where.type = "none"
+  fireEvent("ZONE_CHANGED_NEW_AREA")
+  SlashCmdList.SNACKBAR("use auto")
+  subTab("In my bags")
+  local stone = barButton(6)
+  check(stone:GetAttribute("type") == "item" or stone.plan ~= nil, "a weapon Snack's button is set up too")
+
+  loot(BREAD, 5)
+  check(same(barItems(), { FLASK, JUJU, BREAD, FOOD, POTION, SCROLL, STONE2 }), "what is looted appears at its place")
+  useUp(SCROLL)
+  check(same(barItems(), { FLASK, JUJU, BREAD, FOOD, POTION, STONE2 }), "what is used up goes, instead of staying with 0")
+
+  -- Combat: the secure buttons wait for its end.
+  loot(SCROLL, 1)
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  useUp(SCROLL)
+  loot(13452, 1)
+  check(same(barItems(), { FLASK, JUJU, BREAD, FOOD, POTION, SCROLL, STONE2 }) and barButton(6).count.text == "0"
+    and barButton(6).icon.desaturated, "in combat the Bar stays: the scroll used up shows 0")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, POTION, STONE2 }),
+    "after combat it is gone and the looted elixir is there")
+
+  -- /snack add still goes into a Setup, and says why the Bar does not change.
+  OmnyForeverHub:Hide()
+  chat = {}
+  SlashCmdList.SNACKBAR("add 15869")
+  check(chatHas("is in the Setup '" .. onBar .. "'. Your Setups rest") and #barItems() == 7, "/snack add says that the Setups rest")
+  App.Remove(15869, App.active)
+  SlashCmdList.SNACKBAR("")
+
+  -- Crossing out: the potion stays in the card, off the Bar, for good.
+  check(not cardIcon(POTION).cross:IsShown(), "nothing is crossed out at first")
+  click(cardIcon(POTION))
+  check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, STONE2 }), "a click on an item in the card takes it off the Bar")
+  check(cardIcon(POTION).cross:IsShown() and cardIcon(POTION).bagItem.icon.desaturated and visibleText("6 on the Bar, 1 crossed out"),
+    "it stays in the card, dimmed with a cross, and is counted apart")
+  check(table.concat(tooltip, " "):find("Click to bring it back", 1, true), "its tooltip says how to bring it back")
+  check(not minimapTooltip():find("Major Mana Potion", 1, true) and snackNs.Tab.BarState():find("(1 crossed out)", 1, true),
+    "neither the Minimap Button tooltip nor the status count it")
+  local potions = bags[POTION]
+  for i, v in ipairs(slots) do if v == POTION then table.remove(slots, i) end end
+  bags[POTION] = 0
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(not cardIcon(POTION) and visibleText("6 on the Bar"), "used up it leaves the card")
+  chat = {}
+  SlashCmdList.SNACKBAR("debug")
+  check(chatHas("crossed out by you = Major Mana Potion (item 13444, not in the bags)"), "/snack debug lists it")
+  loot(POTION, potions)
+  check(cardIcon(POTION).cross:IsShown() and same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, STONE2 }), "looted again it is still crossed out")
+  inCombat = true
+  click(cardIcon(POTION))
+  check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, STONE2 }) and not cardIcon(POTION).cross:IsShown(),
+    "brought back in combat: the Bar waits for its end")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, POTION, STONE2 }), "then the potion is back at its place")
+
+  -- Hide used: a flask whose Buff runs is left off, also here.
+  App.SetSetting("hideUsed", true)
+  buffs = {}
+  addBuff(17626, "Flask of the Titans", 7200)
+  check(not barButton(1):IsShown() or barButton(1).itemID ~= FLASK, "Hide used leaves off the flask whose Buff runs")
+  App.SetSetting("hideUsed", false)
+
+  -- More than 12: a second row, none left out.
+  for i = 1, 14 do
+    ITEMS[270000 + i] = { name = "Ration " .. i, sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+    loaded[270000 + i] = true
+    bags[270000 + i] = 1
+    slots[#slots + 1] = 270000 + i
+  end
+  local getSlots = C_Container.GetContainerNumSlots
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and #slots or 0 end
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(#barItems() == 21 and barButton(13).point[5] < barButton(12).point[5] and barButton(13).point[4] == barButton(1).point[4],
+    "21 consumables: all on the Bar, from the 13th on in a second row")
+  check(minimapTooltip():find("and 9 more on the Bar", 1, true), "the Minimap Button tooltip lists 12 and says how many more")
+  chat = {}
+  SlashCmdList.SNACKBAR("debug")
+  check(chatHas("in the bags: 21 Snacks for the Bar") and chatHas("Craftsman's Writ: Goblin Jumper Cables XL (item 264019, subclass 8, no use)"),
+    "/snack debug names the consumables left out")
+
+  -- A reload keeps the switch and what is crossed out; the first 0.2.0 kept the switch in a Setup.
+  click(cardIcon(BREAD))
+  login()
+  check(#barItems() == 20 and snackNs.App.IsCrossedOut(BREAD), "after a reload everything but the crossed out bread is on the Bar")
+  SnackBarDB.settings.bags = nil
+  setupOf(1).bags = true
+  login()
+  App = snackNs.App
+  check(App.BagMode() and setupOf(1).bags == nil and #barItems() == 20, "a Setup that had the switch on switches it on for the Bar")
+  C_Container.GetContainerNumSlots = getSlots
+  slots = slotsBefore
+  fireEvent("BAG_UPDATE_DELAYED")
+  SlashCmdList.SNACKBAR("")
+  check(visibleText("IN YOUR BAGS NOW"), "the tab opens on In my bags while it is on")
+  click(buttons("Everything in my bags")[1])
+  check(same(barItems(), wasOnBar) and setupsText() == kept and App.Setups()[App.active].name == onBar and visibleCount("ON BAR") == 1,
+    "switched off: the Setups choose the Bar again, as they were")
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
