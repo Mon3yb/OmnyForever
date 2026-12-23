@@ -477,6 +477,29 @@ sulfuras.rollInfos[4].isWinner = true
 update(700, 1)
 check(boardHas(STAR) and rolledRows()[1].roll:find("|cffffffff91|r |T", 1, true) == 1 and not boardHas("40 s"),
   "the Winner: starred on the card instead of the time left")
+-- Every text on the Board holding `text`: how many, and the first one's y.
+local function boardCount(text)
+  local n, y = 0, nil
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and type(w.text) == "string" and w.text:find(text, 1, true) and w:IsVisible()
+      and isInside(w, NeedyGreedyBoard) then
+      n = n + 1
+      y = y or select(3, w:GetPoint(1))
+    end
+  end
+  return n, y
+end
+check(boardCount("Omny|r") == 1 and boardCount(STAR) == 1, "the Winner's name and star stand on the card once, in the Picks")
+sulfuras.rollInfos[4].roll = nil
+update(700, 1)
+local _, omnyY = boardCount("Omny|r")
+local _, bonkY = boardCount("Bonk|r")
+check(omnyY > bonkY and boardCount(STAR) == 1, "a Winner without a Roll stands above the players who rolled, starred")
+sulfuras.rollInfos[4] = nil
+update(700, 1)
+check(boardCount(STAR .. ":0|t |cfff48cbaOmny|r") == 1, "a Winner missing among the players is named top right")
+sulfuras.rollInfos[4] = roller("Omny", "PALADIN", S.NeedOffSpec, 91, true)
+update(700, 1)
 at(2029)
 check(boardShown(), "the Board stays open after the last Winner")
 at(2030)

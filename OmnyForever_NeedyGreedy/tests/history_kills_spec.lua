@@ -102,6 +102,17 @@ H.test("a stored Drop reads back as a Drop for the cards: players grouped by Pic
   })
 end)
 
+H.test("a Drop stored before the Winner came first reads back with the Winner first in their Pick", function()
+  local d = stored("672:1:18563", { winner = { name = "Zed", class = "MAGE" }, players = {
+    { name = "Ann", class = "MAGE", pick = "Need", roll = 92 },
+    { name = "Zed", class = "MAGE", pick = "Need", roll = 92, isWinner = true },
+    { name = "Dee", class = "PRIEST", pick = "Need", roll = 12 } } })
+  local names = {}
+  for i, p in ipairs(History.AsDrop(d).groups[1].players) do names[i] = p.name end
+  H.eq(names, { "Zed", "Ann", "Dee" })
+  H.eq(d.players[1].name, "Ann") -- what is stored stays as it is
+end)
+
 H.test("a player stored as Waiting (stored before No Roll existed) reads back as No Roll: a stored Drop is finished", function()
   local d = stored("672:1:18563", { winner = { name = "Bonk", class = "WARRIOR" }, players = {
     { name = "Bonk", class = "WARRIOR", pick = "Need", roll = 87, isWinner = true },
