@@ -7,7 +7,7 @@ local Daily = {}
 ns.Daily = Daily
 
 local DAY = 86400
-local FIRST = 20811 * DAY -- 2026-12-24 00:00 UTC is where number 1 starts; before it, 1 as well
+local FIRST = 20810 * DAY -- 2026-12-23 00:00 UTC is where number 1 starts; before it, 1 as well
 
 Daily.RULES = {
   "One deal a day, the same for everyone, and it can be solved. A new one comes at midnight UTC.",
@@ -21,9 +21,9 @@ function Daily.Number(serverTime)
   return math.max(1, math.floor((serverTime - FIRST) / DAY) + 1)
 end
 
--- Seconds until the next number.
+-- Seconds until the next midnight UTC, so never more than a day.
 function Daily.Left(serverTime)
-  return FIRST + Daily.Number(serverTime) * DAY - math.floor(serverTime)
+  return DAY - math.floor(serverTime) % DAY
 end
 
 local function clock(secs)

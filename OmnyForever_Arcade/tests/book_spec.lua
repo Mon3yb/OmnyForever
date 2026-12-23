@@ -120,14 +120,14 @@ end)
 
 H.test("60 daily results are kept, across the new year", function()
   fresh()
-  local day = 1798070400 -- 2026-12-24, number 1
+  local day = 1797984000 -- 2026-12-23, number 1
   for i = 0, 69 do Book.DailySolved(Daily.Number(day + i * 86400), 100 + i, 60) end -- into March 2027
   local n = 0
   for _ in pairs(OmnyArcadeDB.solitaire.daily) do n = n + 1 end
   H.eq(n, 60)
   H.ok(Book.Daily(10) == nil and Book.Daily(11).moves == 110 and Book.Daily(70).moves == 169)
   local newYear = Daily.Number(1798761600)
-  H.eq(newYear, 9)
+  H.eq(newYear, 10)
   fresh()
   Book.DailySolved(newYear - 1, 150, 60)
   Book.DailySolved(newYear, 151, 60)

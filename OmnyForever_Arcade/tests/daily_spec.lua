@@ -7,18 +7,18 @@ local Deals, Daily = ns.Deals, ns.Daily
 
 print("Daily and Deals")
 
-local START = 1798070400 -- 2026-12-24 00:00:00 UTC
+local START = 1797984000 -- 2026-12-23 00:00:00 UTC
 
 H.test("the number goes up at midnight UTC, across the end of a month and a year", function()
   H.eq({ Daily.Number(START), Daily.Number(START + 86399), Daily.Number(START + 86400) }, { 1, 1, 2 })
   H.eq({ Daily.Number(START - 1), Daily.Number(START - 86400 * 30), Daily.Number(0) }, { 1, 1, 1 })
   local jan1 = os.time({ year = 2027, month = 1, day = 1, hour = 12 }) -- noon here is the 1st in UTC nearly everywhere
-  H.eq({ Daily.Number(1798761600 - 1), Daily.Number(1798761600), Daily.Number(jan1) }, { 8, 9, 9 })
+  H.eq({ Daily.Number(1798761600 - 1), Daily.Number(1798761600), Daily.Number(jan1) }, { 9, 10, 10 })
 end)
 
 H.test("Left counts down to the next number", function()
   H.eq({ Daily.Left(START), Daily.Left(START + 86399), Daily.Left(START + 86400) }, { 86400, 1, 86400 })
-  H.eq({ Daily.Left(START - 60), Daily.Number(START - 60 + Daily.Left(START - 60)) }, { 86460, 2 })
+  H.eq({ Daily.Left(START - 60), Daily.Left(START + 7 * 3600 + 42 * 60) }, { 60, 16 * 3600 + 18 * 60 }) -- never more than a day
 end)
 
 H.test("the line to share", function()

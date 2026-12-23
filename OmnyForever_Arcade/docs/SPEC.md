@@ -91,7 +91,7 @@ One grip at the lower right of every window; dragging it keeps the top left corn
 
 ## Daily (0.4.0, `Core/Daily.lua`)
 
-- **The day is the UTC day of the server's time** (`GetServerTime`, else `time()`), never the local date, so every time zone plays the same deal. Number 1 starts 2026-12-24 00:00 UTC (earlier times count as 1 too). A new deal comes at midnight UTC.
+- **The day is the UTC day of the server's time** (`GetServerTime`, else `time()`), never the local date, so every time zone plays the same deal. Number 1 starts 2026-12-23 00:00 UTC (earlier times count as 1 too). A new deal comes at midnight UTC.
 - Rules: Klondike, drawing one card, no Hint, no Hearthstone, no safe-home by itself. Undo and Restart are free; moves and clock run on. **The first solution is the result** (moves first, then time); playing it again is practice and changes nothing.
 - The deal is a shipped solvable one (`Deals.Daily(number)`, entries 1 to 1000, after number 1000 the list starts again); **par** is the length of its solution.
 - **Own save with its number**: opening the daily drops an unfinished one of another day, so today's always opens, and another open game no longer blocks it (each kind has its own save).

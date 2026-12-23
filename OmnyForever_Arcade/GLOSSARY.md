@@ -62,7 +62,7 @@ A card that can go home without ever being needed on the table. With the option 
 A deal that can be won. The shipped deals were solved by a program and replayed through the game's own rules before they went in. Spider deals are not all solvable.
 
 **Daily**:
-The deal of the day, the same for everyone: Klondike, drawing one card, no Hint and no Hearthstone. A new one at midnight UTC by the server's clock; numbered from 1 (2026-12-24). The first solution counts; playing it again is practice.
+The deal of the day, the same for everyone: Klondike, drawing one card, no Hint and no Hearthstone. A new one at midnight UTC by the server's clock; numbered from 1 (2026-12-23). The first solution counts; playing it again is practice.
 _Avoid_: Deal of the day (in code and docs), challenge
 
 **Par**:
