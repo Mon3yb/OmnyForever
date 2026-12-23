@@ -8,6 +8,8 @@ Play something **against another player who has Omny Forever**: v1 has one game,
 
 0.2.0 (2026-12-23) makes Arcade a play area with several games: three **Physics Games** and Solitaire, all experimental (see "Physics games" and "Darkmoon Solitaire"). They were tried as HTML prototypes first; the user picked these four.
 
+0.4.0 "The Midway" (2026-12-23) rebuilds the Module Tab (posters, one big button), makes every window resizable, adds Spider, separate Solitaire saves, a daily that follows the server's clock, and **Solitaire Race**, a game for two in real time. It comes from three proposals (Astra: the look; Opus: seats, one button, the race; Fable: Spider, the saves) and a check of the old daily. One decision was made from them, and where this file differs from a proposal, this file wins.
+
 ## Hard constraints (user)
 
 - Every game works with **2 players**.
@@ -55,9 +57,58 @@ The classic on 3×3 fields, one board per Duel. The seed of Round 0 decides who 
 - **Pick time** 30 s; then the timer places a mark (centre, corners, edges) and it counts as missed.
 - **Bot**: completes a row, stops one, takes a free centre half of the time, else picks at random. It does not see forks, so it can be beaten: a perfect one would never lose.
 
-## Darkmoon Solitaire (0.2.0, `Core/Solitaire.lua`, `UI/Solitaire.lua`)
+## Darkmoon Solitaire (0.2.0, 0.4.0: `Core/Solitaire.lua`, `Spider.lua`, `Book.lua`, `Deals.lua`, `UI/Solitaire*.lua`)
 
-Klondike, one card at a time, suits Elements and Warlords (warm), Beasts and Portals (cold). One **Hearthstone** per game shuffles the face-down cards and the stock (no Undo past it). Deal of the day: the seed is the local date. The running game, the time and the results are in `OmnyArcadeDB.solitaire`; nothing is sent.
+The suits are the Darkmoon suits: Elements, Warlords, Beasts, Portals (1 to 4). The card faces are a setting: **Classic** (hearts, diamonds, spades, clubs; the default; suits 1 and 2 red), Four colours, or the Darkmoon icons. Ivory cards, a violet Darkmoon back. Solo and the daily send nothing; only the daily result goes out (see "Daily").
+
+### Variants and options
+
+- **Klondike**, drawing one card (`k1`) or three (`k3`; the last three waste cards fan out). One **Hearthstone** per game shuffles the face-down cards and the stock (no Undo past it). Hint, Undo, Finish.
+- **Spider** with one, two or four suits (`s1`, `s2`, `s4`): two decks on ten columns, a row of ten from the stock (not while a column is empty), a run King to Ace in one suit leaves by itself. Hint, Undo, Hearthstone. Not every Spider deal can be solved.
+- Options (in the window's drawer and in the tab's Settings alike, `UI/SolitaireOptions.lua`): the **variant** for the next deal, **Card faces**, **Only solvable deals** (on; Klondike), **Send safe cards home by themselves** (off), **Show moves and time** (on). Not in: Vegas or points, pass limits, FreeCell.
+- **Separate saves**: one each for Klondike, Spider and the daily (`Book` kinds `klondike`, `spider`, `daily`), so starting one never drops another. A save from before 0.4.0 becomes the Klondike save (draw 1), its results those of `k1`.
+- **Deals**: `Deals.Free` takes a shipped, solvable Klondike deal (draw 1 from the entries 1001 to 2000, draw 3 from its own list); with "Only solvable deals" off the seed is random.
+- **The shipped deals were proven**: each was solved by a program (`make_deals.js`, kept outside the AddOn) and its solution replayed through `Core/Solitaire.lua`, so every deal in `Core/Deals.lua` can be won; the daily's par is the length of that solution. The lists are only ever appended to, because a day's number and the race's number point into them and different versions must deal alike.
+- **Window** (`UI/Solitaire.lua`, `SolitaireTable.lua`, `SolitaireRail.lua`): title bar (the variant, "Daily #12" or "Race vs Bob"; moves, time, home; Rules, options, X), the table below it, the buttons under that: Undo, Hint, Hearthstone, Finish on the left, New deal on the right (Restart in the daily, I'm done in the race; it asks by a second click). The clock runs while the window is open, from the first move to the solution, through Undo and Restart; time with the window closed does not count.
+
+## Module Tab, "The Midway" (0.4.0, `UI/Tab.lua`, `Play.lua`, `Poster.lua`, `Opponents.lua`, `Scores.lua`)
+
+Three sub-tabs, **Play | Scores | Settings**. The page is the Core's (838x489 in the Hub) and works from that size upwards. The Hub's header has no Practice vs Bot button any more: the big button covers it.
+
+- **Play**: left about 64 %, a grid of three by two **posters** (two-colour sky, skyline, the game's pixel sprite, its name and a short line such as "1v1 - Artillery"). The chosen one, kept in `OmnyArcadeDB.game`, has an accent edge and a check mark; the sprite rises a little under the mouse. Right, at least 286 px, the **panel** of the chosen game.
+- **Panel of a game for two**: name, blurb, rules, then **Who plays?**: the Training Dummy first (chosen by default), then the group members with their status, then a name box; the mouse wheel scrolls. **One** big button says what a click does: "Practice", "Challenge Bob", "Accept Bob", "Cancel (28 s)", and for a Duel under way "Show the game" ("Show the race").
+- **Panel of Solitaire**: three segments, **Solo | Daily | Race** (the last one is kept in `OmnyArcadeDB.solitairePlay`). *Solo*: the variant picker, Play, or "Continue, 17 of 52 home" when that kind has a save, and the bests of the variant. *Daily*: a gold ticket with the number, its state, par, the time to the next deal and, once solved, the group's results and **Share in chat**. *Race*: the same list and button as a game for two.
+- **Scores**: today's totals, then Games | Classes | Opponents | Recent, and Solitaire's results per variant with the dailies solved.
+- **Settings**: Do not disturb, Sounds, Auto-emotes and the Solitaire options.
+- The group list shows more rows the taller the page is.
+
+## Resizing (0.4.0, `UI/Resize.lua`)
+
+One grip at the lower right of every window; dragging it keeps the top left corner, a right-click gives the default size back. Sizes are saved per account and window in `OmnyArcadeDB.sizes`; positions saved before 0.4.0 stay valid. Core's Edit layout knows the windows (`Resize.Window`) and shows and restores the right place and size at any scale.
+
+- **Solitaire window**: real reflow. Smallest 520x440 (Spider 600x440), default 880x690 but at most 85 % of the screen height, largest the screen. Card sizes depend on the size only and are whole numbers; a long column first pushes its face-down cards together, then the others.
+- **Game window and Class Duel**: the whole window scales (`SetScale`), 70 to 200 %, default 100 %. The simulation and the board's units do not change.
+
+## Daily (0.4.0, `Core/Daily.lua`)
+
+- **The day is the UTC day of the server's time** (`GetServerTime`, else `time()`), never the local date, so every time zone plays the same deal. Number 1 starts 2026-12-24 00:00 UTC (earlier times count as 1 too). A new deal comes at midnight UTC.
+- Rules: Klondike, drawing one card, no Hint, no Hearthstone, no safe-home by itself. Undo and Restart are free; moves and clock run on. **The first solution is the result** (moves first, then time); playing it again is practice and changes nothing.
+- The deal is a shipped solvable one (`Deals.Daily(number)`, entries 1 to 1000, after number 1000 the list starts again); **par** is the length of its solution.
+- **Own save with its number**: opening the daily drops an unfinished one of another day, so today's always opens, and another open game no longer blocks it (each kind has its own save).
+- Results are kept for the last 60 numbers (`daily = { [number] = { moves, secs } }`), not pruned by date arithmetic.
+- **Share in chat** (`Daily.Line`) opens the chat box with one line and does not send it: /raid in a raid, /p in a party, else /s; never guild.
+- **Compare**: a DAY message (number, moves, seconds) follows the PONG of a player who has solved today's daily; the tab shows these once you have solved it yourself.
+
+## Solitaire Race (0.4.0, `Core/Race.lua`, game key `race`)
+
+A game for two in real time behind `Games.Get("race")` with `live = true`, played in the Solitaire window with a rail under the title bar. Challenge like every game; both random numbers of Round 0 choose one deal from the race pool (`Deals.Race`), so it can be solved. 3-2-1, then real time.
+
+- **First with all 52 cards home wins.** After **10 minutes** (`Race.LIMIT`): more cards home, then fewer face down, else a draw. A count is the best so far; Undo and Start over never lower it. No Hearthstone, no Hint; Finish and safe-home are allowed.
+- **I'm done** freezes my count; the other wins by passing it; both done ends it at once. Surrender or closing the window is a loss. Of the other player you see cards home and cards face down as bars that grow towards the clock, and "done"; never cards.
+- Nobody is the host. Each client ends with one **final** (solved, time up, done, beaten, gave up) with count and time; a final never changes, so both judge alike (`Race.Judge`). A solver's moves are sent and the other client replays them; a mismatch is called off as "cheat". If both finals are known and my own was never confirmed, the result stands after 20 s.
+- **Messages** (after Round 0): `RUN` (my best count and face-down cards, with a hash of the deal; at most one a second, and a sign of life every 10 s), `FIN` (how it ended, count, time, number of parts), `MOV` (a piece of a solver's moves, 200 characters), `GOT` (a final arrived and its moves are right). A final is repeated until confirmed. 60 s of silence: called off.
+- The protocol version stays 2: an older client declines the unknown game with "version", the other games keep working.
+- **Training Dummy**: plays the same deal at human speed (a move every 1.5 to 2.5 s, overlooks a move 4 times in 10, is done after 80 moves without a better count), so a deal takes about six minutes and it solves two of three; beatable. Not recorded.
 
 ## Flow (protocol, `Core/Session.lua`, `Core/Protocol.lua`)
 
@@ -82,17 +133,20 @@ Feedback 2026-12-06: "not obvious what is happening", block spam. Rework (Fable'
 
 Original design:
 
-- **Duel window** 640×438, movable (position per account), title bar "Class Duel", Round, Surrender, X. Top to bottom: opponent panel (class icon, name, health and resource bars, combo pips, up to 3 chips: STUNNED - OPEN PICK, STUN-IMMUNE, NEXT ATTACK x2, AFK n/3, … USED; their six cards as small chips for reference, dimmed when unaffordable), **stage** (my and their slot: "?", LOCKED, OPEN, the revealed cards; the keyword TRADE / BLOCKED / INTERRUPTED / EXPOSED / GUARD BROKEN / FIZZLED / CLASH / STANDOFF and the health changes) beside the **log** (every Round, mouse wheel), my panel (bars, chips, what to do now, seconds and timer bar), my **hand** (six cards 100×116: type stripe and label, icon, cost, name, text, the reason when unplayable; tooltip with the full card). Before Round 1 four class tiles replace stage and log (Ready button). After the Duel: VICTORY / DEFEAT / DRAW / CALLED OFF, Rounds, health left, the reason, Rematch (Accept rematch, Play again in Practice) and Close.
+- **Duel window** 640×438 (scales 70 to 200 % since 0.4.0), movable (position per account), title bar "Class Duel", Round, Surrender, X. Top to bottom: opponent panel (class icon, name, health and resource bars, combo pips, up to 3 chips: STUNNED - OPEN PICK, STUN-IMMUNE, NEXT ATTACK x2, AFK n/3, … USED; their six cards as small chips for reference, dimmed when unaffordable), **stage** (my and their slot: "?", LOCKED, OPEN, the revealed cards; the keyword TRADE / BLOCKED / INTERRUPTED / EXPOSED / GUARD BROKEN / FIZZLED / CLASH / STANDOFF and the health changes) beside the **log** (every Round, mouse wheel), my panel (bars, chips, what to do now, seconds and timer bar), my **hand** (six cards 100×116: type stripe and label, icon, cost, name, text, the reason when unplayable; tooltip with the full card). Before Round 1 four class tiles replace stage and log (Ready button). After the Duel: VICTORY / DEFEAT / DRAW / CALLED OFF, Rounds, health left, the reason, Rematch (Accept rematch, Play again in Practice) and Close.
 - Card type colours: Attack red `#E5645A`, Control amber `#E8B64C`, Block steel `#9FB4C8`, Focus blue `#5AA9E6`; the type is always written too.
 - **Challenge popup** 260×96, top centre (movable): "Bob challenges you to Shove Off." (the game's name) / "wants a rematch.", Accept / Decline, countdown; a sound.
-- **Module Tab** (fills the Core's page, `OmnyForever.PAGE_W`/`PAGE_H`, 838×489 in the 840×560 Hub; since v0.1.2, before centred at 598×333; two columns of 387 px, 16 px from the edges and 32 px between them; since 0.2.0 a tile per game on top, with short names since the sixth (0.3.0); the chosen one, kept in `OmnyArcadeDB.game`, is what Challenge and Practice start, and Solitaire has its own left column; the Group list shows 13 rows, the mouse wheel over them scrolls a bigger raid; the Stats list 11 rows, the settings below it): Practice vs Bot is the Hub's header button (0.1.3); left a name box + Challenge, the group members with their status (Ready + Challenge button, In a Duel, Do not disturb, Other Omny Arcade version, No Omny Arcade; asked by PARTY/RAID PING when the tab shows, Refresh), the Challenge waiting for an answer (Cancel). Right: Stats (W/L/D, % won, streak; Games | Classes | Opponents | Recent), settings: Do not disturb, Sounds (on), Auto-emotes (off: /cheer on a win, /bow on a loss, plain emotes at the current target, real Duels only). Sounds: a Challenge, a Pick made, the reveal, a stun, win, loss.
-- **Game window** (0.2.0, `UI/GameWindow.lua`, 660×596, movable) for all three Physics Games and Tic-Tac-Toe (in code: the board games, `game.board`): title bar (turn and seconds, Rules, Surrender, X), the score, the board 640×470 (`UI/Canvas.lua`: pooled textures, drawn anew every frame), the tools with Replay and Lock in, two lines of text and the timer bar. The rules open by themselves the first time a game is played. Me green, the opponent red, seat 1 always left. A slow motion when a piece teeters on the edge.
+- **Module Tab**: see "Module Tab, The Midway" (rebuilt in 0.4.0).
+- **Game window** (0.2.0, `UI/GameWindow.lua`, 660×596 at 100 %, movable, scales 70 to 200 % since 0.4.0) for all three Physics Games and Tic-Tac-Toe (in code: the board games, `game.board`): title bar (turn and seconds, Rules, Surrender, X), the score, the board 640×470 (`UI/Canvas.lua`: pooled textures, drawn anew every frame), the tools with Replay and Lock in, two lines of text and the timer bar. The rules open by themselves the first time a game is played. Me green, the opponent red, seat 1 always left. A slow motion when a piece teeters on the edge.
 - **Sounds** of the Physics Games are sound kits of the client's own Cooldown Manager list (cow, chicken, thud, air horn; `Game.KITS`).
-- Violet accent `#B98CF5`. Slash: **`/oa`** (and `/omnyarcade`) because Polestar Arcade (installed) owns `/arcade`: `/oa`, `/oa duel [game] [name]` (or the target; games: shove, boom, hockey, tictactoe, cards), `/oa practice [game]`, `/oa solitaire`, `/oa show`, `/oa ping [name]` (yourself by default: tests the line), `/oa debug`.
+- Violet accent `#B98CF5`. Slash: **`/oa`** (and `/omnyarcade`) because Polestar Arcade (installed) owns `/arcade`: `/oa`, `/oa duel [game] [name]` (or the target; games: shove, boom, hockey, tictactoe, race, cards), `/oa practice [game]`, `/oa solitaire`, `/oa show`, `/oa ping [name]` (yourself by default: tests the line), `/oa debug`.
 
 ## Data
 
-`OmnyArcadeDB` (per account): `settings = { dnd, sounds, emotes }`, `stats = { w, l, d, byGame, byClass, byOpponent, recent (20) }` (results from before 0.2.0 count as Class Duels), `game`, `duelGame` (the chosen tile), `knows` (games whose rules were shown), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `popup`.
+`OmnyArcadeDB` (per account): `settings = { dnd, sounds, emotes }`, `stats = { w, l, d, byGame, byClass, byOpponent, recent (20) }` (results from before 0.2.0 count as Class Duels), `game` (the chosen poster), `duelGame` (the last game for two chosen), `knows` (games whose rules were shown), `solitairePlay` (the segment Solo, Daily or Race), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `popup`, and since 0.4.0 `sizes`.
+
+- `sizes[key]` is `{ scale }` for the Duel and game windows or `{ width, height }` for the Solitaire window; nil means the default. In UIParent units, like the positions.
+- `solitaire` is kept by `Core/Book.lua` (`v = 2`): `variant` (key), `options = { faces, solvable, safe, clock }`, `saves = { [kind] = { variant, game, secs, counted, number } }` (`game` is `Solitaire.Save` or `Spider.Save`, `number` the daily's), `results = { [variant] = { played, won, bestMoves, bestTime } }` and `daily = { [number] = { moves, secs } }` (the first solutions, the 60 newest; the dailies stay out of the variants' results). The old shape (one game, one line of results, a day) is taken over when it loads.
 
 ## Platform facts (seen in game 2026-12-06)
 
@@ -109,3 +163,10 @@ Original design:
 - Card texts fit on 100×116 at the client's font size.
 - 0.2.0: round icons (masks) and lines on the board, the frame rate while a turn plays, the sound kits, dragging outside the board, a whole match between two clients (no desync).
 - 0.3.0: Tic-Tac-Toe: how the marks look, the click, the wait for the other client, the short names on the six tiles.
+- 0.4.0, none of it seen in the client yet:
+  - The Module Tab: posters (sprites, sky, skyline, the textures in `Media/`), the panel at 838x489, the group list with a big raid, Edit layout at every scale.
+  - Resizing: the grip of each window, the saved size after a reload, a scaled window keeping its corner, Solitaire at its smallest (Spider 600x440), a Spider column of more than about 20 open cards.
+  - Solitaire: drag and drop, the card faces, Hint, draw 3, one save per kind after a reload, an old save taken over.
+  - The daily: the number changes at midnight UTC and not at local midnight, an unfinished game of yesterday is dropped, Share opens the chat box (raid, party, say), the group's results appear (PONG and DAY).
+  - The race between two real clients: the 3-2-1, the bars, a win by 52 home, by time, by "I'm done", surrender, a solver's moves replayed, the message rate under the throttle.
+  - That a 0.2 or 0.3 client declines the race with "version" and ignores DAY.
