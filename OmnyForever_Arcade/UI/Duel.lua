@@ -358,6 +358,7 @@ local REASON = {
 local CALLED_OFF = {
   surrender = "given up before Round 1", closed = "given up before Round 1", left = "a player left the game",
   desync = "the Duels drifted apart", cheat = "a Pick did not match its Lock", noresponse = "no answer from the opponent",
+  late = "the answer to the Challenge came too late",
 }
 Duel.RESULT, Duel.REASON, Duel.CALLED_OFF = RESULT, REASON, CALLED_OFF -- the games' window says the same
 
