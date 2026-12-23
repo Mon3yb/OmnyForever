@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel** and the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel** and the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, and **Tic-Tac-Toe**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -18,6 +18,10 @@ The card game: each player has a class and its six **Cards**; played in **Rounds
 **Physics Game**:
 Shove Off, Boomtown Brawl or Tauren Air Hockey: both make a plan, then both clients compute what comes of it, alike to the last digit, and show it.
 _Avoid_: Real-time game
+
+**Tic-Tac-Toe**:
+The game of three in a row. The players take turns; each mark is a **Round** in which the other player's **Pick** is empty and made by itself.
+_Avoid_: TTT, Noughts and Crosses
 
 **Replay**:
 The last turn of a Physics Game shown again.

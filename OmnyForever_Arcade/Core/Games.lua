@@ -4,9 +4,10 @@
 --
 -- A game: key (also on the wire), name, PICK_TIME (seconds), experimental, blurb, RULES, and
 --   Start(choice1, choice2) -> state   round 0: a class each (Class Duel), a
---                                      random number each (physics games)
+--                                      random number each (board games)
 --   ValidStart(choice)                 whether that is one
---   StartChoice(random)                physics games only: made and locked by itself
+--   board                              board games only: played in the game window (UI/GameWindow.lua)
+--   StartChoice(random)                board games only: made and locked by itself
 --   CanPlay(state, seat, choice)       true, or false and why
 --   Resolve(state, picks) -> state, last   last: what the UI shows of the Round
 --   RevealTime(last)                   seconds it takes to show
@@ -14,7 +15,9 @@
 --   Auto(state, seat)                  the Pick when the time runs out
 --   Open(state, seat)                  whether that seat picks openly this Round
 --   Concede(state, seat) -> state      seat gives up
---   NewBot(state, seat, random)        physics games: :Step(), :Done(), :Choice()
+--   Idle(state, seat)                  optional, games with alternating turns: the Pick of the seat whose
+--                                      turn it is not (locked by itself), nil for the other
+--   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
 -- Every state has round (always counting up) and, once decided, winner (1, 2 or "draw").
 local _, ns = ...
 
@@ -24,7 +27,7 @@ local Games = {}
 ns.Games = Games
 
 Games.DEFAULT = "cards"
-Games.ORDER = { "shove", "boom", "hockey", "cards" }
+Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
 
 local list = {}
 function Games.Get(key) return list[key] end
@@ -55,33 +58,40 @@ local function concede(state, seat)
 end
 local function never() return false end
 
--- game's own functions plus what all physics games share.
-local function physics(key, name, pickTime, game, blurb, rules)
+-- game's own functions plus what all board games share.
+local function onBoard(key, name, pickTime, game, blurb, rules)
   game.key, game.name, game.PICK_TIME, game.blurb, game.RULES = key, name, pickTime, blurb, rules
-  game.physics, game.experimental = true, true
+  game.board, game.experimental = true, true
   game.StartChoice, game.ValidStart = Sim.StartChoice, Sim.ValidStart
   game.RevealTime, game.Concede, game.Open = Sim.Duration, concede, never
   list[key] = game
 end
 
-physics("shove", "Shove Off", 60, ns.Shove, "Shove the enemy team into the lava. All pieces move at once.", {
+onBoard("shove", "Shove Off", 60, ns.Shove, "Shove the enemy team into the lava. All pieces move at once.", {
   "Drag each of your pieces to where it should slide. Both plans stay hidden until both are locked in, then everything moves at once.",
   "Off the edge is out. The last team standing wins the arena; two arenas win the match.",
   "From the second turn on the arena shrinks to the red line after every turn.",
   "Every third turn a kodo runs along the marked lane. You see the lane a turn ahead.",
   "One tool per turn. Both start with the same two, both hands are open, and losing a piece gives you a new one.",
 })
-physics("boom", "Boomtown Brawl", 60, ns.Boom, "Two cannons, one crumbling island, live ammunition.", {
+onBoard("boom", "Boomtown Brawl", 60, ns.Boom, "Two cannons, one crumbling island, live ammunition.", {
   "Drag from your cannon to aim: the direction is the barrel, the length is the power. Roll a little to dodge.",
   "Both shots fly at the same time and can hit each other in mid-air.",
   "Explosions push cannons around. No health or no ground under the wheels means you lose.",
   "The wind changes every turn. The dots show your last shot.",
   "Whoever is behind gets a fourth kind of ammo. After 12 turns more health wins.",
 })
-physics("hockey", "Tauren Air Hockey", 45, ns.Hockey, "Six Tauren, two goals, one very unwilling chicken.", {
+onBoard("hockey", "Tauren Air Hockey", 45, ns.Hockey, "Six Tauren, two goals, one very unwilling chicken.", {
   "Each turn both pick one of their three Tauren and flick it, hidden, at the same time.",
   "Tauren stay where they stop. Soon the rink is full of cows.",
   "When everything rests, the chicken runs a little away from the nearest Tauren. It will happily run into your goal.",
   "Nobody may park in front of a goal: Tauren in the half circle are moved out.",
   "Three goals win. After 16 turns the lead wins; if it is a tie, the next goal decides.",
+})
+onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You take turns; chance decides who starts.", {
+  "Three of your marks in a row win: across, down or diagonally.",
+  "You take turns, one mark each. Chance decides who starts; the first player is X.",
+  "Click a free field: your mark is placed at once. Changed your mind? Let go of the mouse button somewhere else.",
+  "All nine fields full and no row: a draw.",
+  "If your 30 seconds run out, the timer places a mark for you.",
 })

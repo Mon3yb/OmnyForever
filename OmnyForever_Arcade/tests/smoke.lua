@@ -133,7 +133,7 @@ local function rng(seed)
   end
 end
 local bobNs = {}
-for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "Solitaire", "Games", "Hash", "Protocol", "Session", "Practice" }) do
+for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Solitaire", "Games", "Hash", "Protocol", "Session", "Practice" }) do
   assert(loadfile("Core/" .. f .. ".lua"))("OmnyForever_Arcade", bobNs)
 end
 local mail = {} -- messages on their way: { at, fn }
@@ -290,7 +290,7 @@ tile("cards"):Click()
 check(OmnyArcadeDB.game == "cards" and shows(nil, "CLASS DUEL") and shows(nil, "Join a party or raid to see players here.") and shows(nil, "No Duels yet"),
   "/oa opens the Arcade tab: play column (no group), Stats empty")
 -- The page size: the tab fills its 838x489 page in the 1016x560 Hub. On top
--- the five games, below two columns of 387 (16 px from the edges, 32
+-- the six games, below two columns of 387 (16 px from the edges, 32
 -- between): left the chosen game and the Group (13 rows of 22, the mouse
 -- wheel over all of them), right the Stats (11 rows of 18) and the
 -- settings, the last one at least 30 px above the page bottom.
@@ -437,7 +437,7 @@ check(said("Pong from Omny Bonk"), "/oa ping whispers oneself (full name) and he
 oa("debug")
 check(said("registered = true") and said("last messages"), "/oa debug lists the prefix and the last messages")
 
--- The physics games -------------------------------------------------------------------------
+-- The board games -------------------------------------------------------------------------
 
 local function gameWindow() return OmnyArcadeGameWindow end
 -- The canvas: the frame in the window that takes the mouse and has a stage.
@@ -548,6 +548,71 @@ check(s.missed == 0 or s.missed == 1, "no plan: the Pick time runs out")
 AIM.shove(s.duel, 1)
 button(gameWindow(), "Surrender"):Click()
 button(gameWindow(), "Yes, surrender"):Click()
+button(gameWindow(), "Close"):Click()
+
+-- Tic-Tac-Toe --------------------------------------------------------------------------------------
+
+local function cellAt(i) return 320 + ((i - 1) % 3 - 1) * 134, 235 + (math.floor((i - 1) / 3) - 1) * 134 end
+local function firstFree()
+  for i = 1, 9 do if s.duel.cells[i] == 0 then return i end end
+end
+local function waitForTurn()
+  for _ = 1, 100 do
+    if s.phase == "over" or s:CanPick() then return end
+    run(0.1)
+  end
+end
+local function playTicTacToe()
+  for _ = 1, 9 do
+    waitForTurn()
+    if s.phase == "over" then return end
+    local x, y = cellAt(firstFree())
+    drag(x, y, x, y)
+    run(0.5)
+  end
+end
+bobDrives = false
+Bob:Close()
+oa("practice tictactoe")
+run(1)
+check(gameWindow():IsShown() and shows(gameWindow(), "Tic-Tac-Toe") and shows(gameWindow(), "Three of your marks in a row win"),
+  "/oa practice tictactoe opens it with its rules")
+button(gameWindow(), "Got it"):Click()
+waitForTurn()
+run(0.3)
+check(shows(gameWindow(), "Your turn: click a free field.") and not button(gameWindow(), "Lock in") and not button(gameWindow(), "Replay"),
+  "it says whose turn it is; no Lock in, no Replay")
+do
+  local x, y = cellAt(firstFree())
+  local round = s.duel.round
+  drag(x, y, 5, 5)
+  run(0.3)
+  check(s:CanPick() and s.duel.round == round, "letting go beside the grid places nothing")
+  drag(x, y, x, y)
+  check(s.mine.lock, "letting go on the field is the Pick")
+  run(1)
+  check(s.duel.round > round, "a click places the mark at once")
+end
+playTicTacToe()
+run(3)
+check(s.phase == "over" and s.endReason == nil and (shows(gameWindow(), "VICTORY") or shows(gameWindow(), "DEFEAT") or shows(gameWindow(), "DRAW")),
+  "a match against the bot runs to its end: " .. tostring(s.result))
+button(gameWindow(), "Close"):Click()
+run(ns.Session.REMATCH_WINDOW)
+bobDrives = true
+do
+  local games = App.stats:Totals().games
+  App.Challenge("Bob Stone", "tictactoe")
+  run(1)
+  local before = #sent
+  playTicTacToe()
+  run(3)
+  local turns = s.duel.round - 1
+  check(s.phase == "over" and Bob.phase == "over" and s.endReason == nil and ns.TicTacToe.Serialize(s.duel) == bobNs.TicTacToe.Serialize(Bob.duel),
+    "against Bob over whispers both clients agree: " .. tostring(s.result) .. " after " .. turns .. " turns")
+  check(#sent - before <= 2 * turns + 2 and App.stats:Totals().games == games + 1 and App.stats:Recent()[1].game == "tictactoe",
+    "two messages a turn at most, counted in the Stats")
+end
 button(gameWindow(), "Close"):Click()
 
 -- Solitaire ------------------------------------------------------------------------------------

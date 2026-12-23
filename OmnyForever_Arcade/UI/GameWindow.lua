@@ -1,4 +1,4 @@
--- Arcade: the window of the physics games (660x596, movable, position per
+-- Arcade: the window of the board games (660x596, movable, position per
 -- account in OmnyArcadeDB.gameWindow). Top to bottom: title bar (Rules,
 -- Surrender, X), the score, the board (640x470) with a card over it for the
 -- rules, the Surrender question and the result, the tools with Replay and
@@ -18,6 +18,8 @@
 --   Score(v)            my text, the middle one, theirs
 --   Event(v, e)         something happened in the turn being shown
 --   Over(v)             that turn has come to rest (optional)
+--   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
+--   Wait(v)             DIRECT games: the text while the other player is to act
 local _, ns = ...
 
 local Style, Sim = ns.Style, ns.Sim
@@ -246,8 +248,9 @@ local function build()
   canvas:SetScript("OnMouseUp", function()
     if not v.dragging then return end
     v.dragging = false
-    if board.Up then board.Up(v) end
-    if v.canPlan then v.Changed() end
+    if board.Up then board.Up(v, canvas:Mouse()) end
+    if not v.canPlan then return end
+    if board.DIRECT then lockIn() else v.Changed() end
   end)
   v.canvas = canvas
   buildCard()
@@ -289,14 +292,14 @@ function GameWindow.Texts()
   local them = Style.Short(s.opponent)
   local hint, tip = "", ""
   if v.play then
-    hint, tip = v.lines[1] or (v.replay and "Replay" or "Both are locked in. Here goes..."), v.lines[2] or ""
+    hint, tip = v.lines[1] or (v.replay and "Replay" or board.Wait and board.Wait(v) or "Both are locked in. Here goes..."), v.lines[2] or ""
   elseif s.phase == "class" then
     hint = "Getting ready..."
   elseif s.phase == "round" and s.mine.lock then
-    hint = "Locked in. Waiting for " .. them .. "..."
+    hint = board.Wait and board.Wait(v) or "Locked in. Waiting for " .. them .. "..."
   elseif v.canPlan then
     hint, tip = board.Hint(v), hoverTip or board.Tip(v) or ""
-    if s.theirs.lock then hint = hint .. "  " .. Style.Colored(them .. " has locked in.", C.amber) end
+    if s.theirs.lock and not board.DIRECT then hint = hint .. "  " .. Style.Colored(them .. " has locked in.", C.amber) end
   end
   hintText:SetText(hint)
   tipText:SetText(tip)
@@ -338,7 +341,7 @@ function GameWindow.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = S()
   local game = s:Game()
-  if not game.physics or s.phase == "idle" or (s.phase == "challenging" and not s.rematching) then
+  if not game.board or s.phase == "idle" or (s.phase == "challenging" and not s.rematching) then
     frame:Hide()
     return
   end
@@ -378,8 +381,8 @@ function GameWindow.Refresh()
   scores[2]:SetText(middle)
   scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
   refreshTools()
-  replayBtn:SetShown(v.last ~= nil and not v.play and s.phase ~= "reveal")
-  lockBtn:SetShown(s.phase == "round" and not v.play)
+  replayBtn:SetShown(not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
+  lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play)
   lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
   lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")
   refreshCard(s)

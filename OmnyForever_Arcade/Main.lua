@@ -125,9 +125,9 @@ local function sendFromPlayer(target, text)
   end
 end
 
--- The window of the game played: Class Duel has its own, the physics games share one.
+-- The window of the game played: Class Duel has its own, the board games share one.
 function App.ShowWindow()
-  if App.session:Game().physics then
+  if App.session:Game().board then
     ns.GameWindow.Show()
     ns.Duel.Hide()
   else
@@ -277,7 +277,7 @@ end
 
 local ticker = CreateFrame("Frame")
 local elapsed = 0
--- The Dummy thinks about a physics game's turn a little every frame.
+-- The Dummy thinks about a board game's turn a little every frame.
 local THINK_MS = 3
 local function think()
   local start = Game.Clock()
@@ -346,7 +346,7 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, cards), /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, cards), /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 
