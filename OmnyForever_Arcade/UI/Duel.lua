@@ -560,7 +560,7 @@ end
 function Duel.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = S()
-  if s:Game().physics then -- another game took its place
+  if s:Game().board then -- another game took its place
     frame:Hide()
     return
   end

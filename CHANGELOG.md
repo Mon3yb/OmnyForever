@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **NeedyGreedy 0.4.0**: new sub-tab **Roll effects** (also `/ng effects`): a short effect the moment one of your Rolls ends in something special. The item flies into your bag, or hits its rim and flies on to the Winner on the Board, and the candle of the logo comes up behind your action bars and pulls a face. Off at first: switch on **Show Roll effects** there. Five kinds, each with its own switch and a **Try** button: **Jackpot** (you win with Need, an epic, or with a 100), **Lucky win** (with less than 40), **So close** (you lose by 3 or less), **Tied** (you lose with the Winner's own number) and **Rolled a 1**. Choose the item flight, the candle or both (then the candle comes only for a Jackpot and a 1), the candle's size, and sound; **Move candle...** puts it elsewhere. Effects play one after the other, also in combat, and never roll or take a click. The search box of the History is a little narrower for the new sub-tab. Needs a full client restart once (new files).
+- **Arcade 0.3.0** (experimental): **Tic-Tac-Toe**, against another player or the bot (`/oa duel tictactoe [name]`, `/oa practice tictactoe`). You take turns, chance decides who starts, and a click on a free field places your mark at once. 30 seconds per mark; after that the timer places one. Both players need this version for it; the other games still work with 0.2.0. The tiles in the tab have short names now, so that all six fit. Needs a full client restart once (new files).
 
 ## v0.9.0-beta17
 

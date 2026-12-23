@@ -18,7 +18,7 @@
 --   deadline   when my Pick is due (nil while I wait for an open Pick)
 --   missed     my Picks in a row the timer made; theirMissed the same for them
 --   last       the last revealed Round: { round, picks, before, auto } and what the game's Resolve adds
---   log        Class Duel: every revealed Round in order (a physics Round's frames would pile up)
+--   log        Class Duel: every revealed Round in order (a board game's frames would pile up)
 --   result     "win", "loss", "draw" or "calledoff" once over; endReason why
 local _, ns = ...
 
@@ -140,7 +140,7 @@ end
 
 -- The start --------------------------------------------------------------------------
 
--- Round 0 (phase "class"): Class Duel's players pick a class, in a physics
+-- Round 0 (phase "class"): Class Duel's players pick a class, in a board
 -- game each client locks its half of the seed at once.
 function Session:_begin()
   local now = self.now()
@@ -211,7 +211,7 @@ function Session:CanPick()
   return true
 end
 
--- Picks choice: a card's id, or a physics game's encoded plan.
+-- Picks choice: a card's id, or a board game's encoded plan.
 function Session:Pick(choice)
   if not self:CanPick() then return false, "not now" end
   local ok, why = self:Game().CanPlay(self.duel, self.seat, choice)
@@ -226,6 +226,12 @@ Session.PickCard = Session.Pick
 -- a player who aimed but did not lock in does not lose the turn.
 function Session:SetDraft(choice) self.draft = choice end
 
+-- The Pick of a seat whose turn it is not (games with alternating turns), else nil.
+function Session:_idle(seat)
+  local idle = self:Game().Idle
+  return idle and self.duel and idle(self.duel, seat) or nil
+end
+
 function Session:_startRound()
   local now = self.now()
   self.phase, self.round = "round", self.duel.round
@@ -236,6 +242,8 @@ function Session:_startRound()
   local pending = self.pending
   self.pending = {}
   for _, m in ipairs(pending) do handlers[m.type](self, m.from, m.fields) end
+  local idle = self:_idle(self.seat)
+  if idle and self.phase == "round" and not self.mine.lock then self:_lock(idle, false) end
   self:_changed()
 end
 
@@ -258,7 +266,7 @@ function Session:_tryResolve()
   local duel, last = self:Game().Resolve(before, picks)
   last.round, last.picks, last.before, last.auto = before.round, picks, before, auto
   self.last = last
-  if not self:Game().physics then self.log[#self.log + 1] = last end
+  if not self:Game().board then self.log[#self.log + 1] = last end
   self.duel = duel
   self.phase, self.revealUntil, self.deadline = "reveal", self.now() + self:Game().RevealTime(last), nil
   self.notify("revealed", self.last)
@@ -418,7 +426,7 @@ function handlers.LOCK(self, from, f)
     return
   end
   self.theirs.lock, self.heard = f[3], self.now()
-  self.notify("theyLocked", { round = self.round })
+  if not self:_idle(otherSeat(self)) then self.notify("theyLocked", { round = self.round }) end
   local early = self.theirs.early
   if early then
     self.theirs.early = nil

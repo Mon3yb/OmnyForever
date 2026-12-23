@@ -50,6 +50,6 @@ H.test("Stats per game; results from before there were several count as Class Du
   s:Record({ result = "win", game = "shove", opponent = "Bob", rounds = 9, time = 1 })
   local by = {}
   for _, r in ipairs(s:Games()) do by[r.game] = { r.w, r.l } end
-  H.eq(by, { shove = { 1, 0 }, boom = { 0, 0 }, hockey = { 0, 0 }, cards = { 3, 1 } })
+  H.eq(by, { shove = { 1, 0 }, boom = { 0, 0 }, hockey = { 0, 0 }, tictactoe = { 0, 0 }, cards = { 3, 1 } })
   H.eq({ s:Totals().w, s:Recent()[1].game }, { 4, "shove" })
 end)

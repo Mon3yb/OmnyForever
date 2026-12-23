@@ -29,8 +29,10 @@ local LIST_ROWS = math.floor((PAGE_H - LIST_TOP - SETTINGS_H) / LIST_ROW_H) -- 1
 local SETTINGS_TOP = LIST_TOP + LIST_ROWS * LIST_ROW_H + 12
 local VIEWS = { "Games", "Classes", "Opponents", "Recent" }
 local VIEW_W = math.floor((RIGHT_W - 2 * (#VIEWS - 1)) / #VIEWS)
-local TILES = { { "shove", "INV_Misc_Head_Dwarf_01" }, { "boom", "INV_Misc_Bomb_08" }, { "hockey", "Spell_Magic_PolymorphChicken" },
-  { "solitaire", "INV_MISC_TICKET_TAROT_STACK_01" }, { "cards", "Ability_DualWield" } }
+-- key, icon, short name (six tiles leave no room for the full ones; the header below has them)
+local TILES = { { "shove", "INV_Misc_Head_Dwarf_01", "Shove Off" }, { "boom", "INV_Misc_Bomb_08", "Boomtown" },
+  { "hockey", "Spell_Magic_PolymorphChicken", "Air Hockey" }, { "tictactoe", "INV_Misc_Note_01", "Tic-Tac-Toe" },
+  { "solitaire", "INV_MISC_TICKET_TAROT_STACK_01", "Solitaire" }, { "cards", "Ability_DualWield", "Class Duel" } }
 
 local page, duelPanel, soloPanel, gameHeader, gameBlurb
 local tiles, solo = {}, {}
@@ -81,7 +83,7 @@ local function buildTiles()
     b.label:SetPoint("RIGHT", -2, 0)
     b.label:SetJustifyH("LEFT")
     b.label:SetWordWrap(false)
-    b.label:SetText(game and game.name or "Darkmoon Solitaire")
+    b.label:SetText(def[3])
     b.sub = Style.Text(b, "GameFontHighlightSmall", (not game or game.experimental) and C.amber or C.dim)
     b.sub:SetPoint("BOTTOMLEFT", 44, 9)
     b.sub:SetText((not game or game.experimental) and "Experimental" or "Card duel")
@@ -230,7 +232,7 @@ local function listItems()
       local mark = r.result == "win" and Style.Colored("W", C.hp) or r.result == "loss" and Style.Colored("L", C.low) or "D"
       local game = Games.Get(r.game or Games.DEFAULT)
       items[#items + 1] = { left = mark .. "  " .. tostring(r.opponent),
-        right = game and game.physics and game.name .. ", " .. tostring(r.rounds) .. " turns" or (r.myClass and Rules.Class(r.myClass) and Rules.Class(r.myClass).name or "?") .. " vs "
+        right = game and game.board and game.name .. ", " .. tostring(r.rounds) .. " turns" or (r.myClass and Rules.Class(r.myClass) and Rules.Class(r.myClass).name or "?") .. " vs "
           .. (r.theirClass and Rules.Class(r.theirClass) and Rules.Class(r.theirClass).name or "?") .. ", R" .. tostring(r.rounds) }
     end
   end

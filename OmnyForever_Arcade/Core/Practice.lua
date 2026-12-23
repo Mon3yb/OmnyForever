@@ -2,7 +2,7 @@
 -- same client, joined to the player's by a local line instead of whispers
 -- (Main.lua), so Practice plays the very same protocol as a real Duel. This
 -- drives the Dummy's Session: it accepts, picks a class at random and picks
--- its cards with the Bot after a short "thinking" pause. In a physics game it
+-- its cards with the Bot after a short "thinking" pause. In a board game it
 -- really thinks: its search is spread over many small steps. Pure.
 local _, ns = ...
 
@@ -16,18 +16,18 @@ ns.Practice = Practice
 Practice.BOT = "<Training Dummy>"
 -- Seconds the Dummy thinks before a Pick: THINK_MIN plus up to THINK_SPREAD.
 Practice.THINK_MIN, Practice.THINK_SPREAD = 1, 2
-Practice.THINK_MAX = 10 -- seconds a physics game's search may take at most
+Practice.THINK_MAX = 10 -- seconds a board game's search may take at most
 
 -- session = the Dummy's Session; random = function returning [0, 1).
 function Practice.New(session, random)
   return setmetatable({ session = session, random = random or math.random }, Practice)
 end
 
--- One step of the search for the Dummy's plan in a physics game; true while
+-- One step of the search for the Dummy's plan in a board game; true while
 -- there is more to do (Main.lua calls it every frame for a few milliseconds).
 function Practice:Think()
   local s = self.session
-  if s.phase ~= "round" or not s:Game().physics or not s:CanPick() then return false end
+  if s.phase ~= "round" or not s:Game().board or not s:CanPick() then return false end
   if self.duel ~= s.duel then
     self.duel, self.search = s.duel, s:Game().NewBot(s.duel, s.seat, self.random)
   end
@@ -50,7 +50,7 @@ function Practice:Tick(now)
   elseif s.phase == "round" and s:CanPick() then
     local thinking = self:Think()
     if not self.pickAt then self.pickAt = now + Practice.THINK_MIN + self.random() * Practice.THINK_SPREAD end
-    if s:Game().physics then
+    if s:Game().board then
       if now >= self.pickAt and (not thinking or now >= self.pickAt + Practice.THINK_MAX) then
         self.pickAt = nil
         if not s:Pick(self.search:Choice()) then s:Pick(s:Game().Auto(s.duel, s.seat)) end
