@@ -1357,7 +1357,12 @@ do
     end,
   }
   _G.ChatFrameUtil = { OpenChat = function(line) typed[#typed + 1] = line end }
-  login(false)
+  -- A /reload ends what ran before it: no old frame hears or ticks any more.
+  local function reload()
+    for _, w in ipairs(widgets) do w.events, w.scripts.OnUpdate = {}, nil end
+    login(false)
+  end
+  reload()
   local function shows(text) return has(visibleTexts(NeedyGreedyRolls), text) end
   local function click(label)
     for _, w in ipairs(widgets) do
@@ -1380,15 +1385,15 @@ do
     "Start and announce says the item and the rules as a raid warning")
   roll("Ann Stone rolls 87 (1-100)"); roll("Ann Stone rolls 99 (1-100)"); roll("Omny Bonk rolls 87 (1-100)")
   roll("Omny Bonk rolls 800 (1-1000)"); roll("Zed Far rolls 100 (1-100)"); roll("Ann Stone has come online.")
-  check(shows("Tied at 87") and shows("2 of 3 rolled") and shows("before the start") and shows("rolled again")
+  check(shows("2 TIED") and shows("2 of 3 rolled") and shows("before the start") and shows("rolled again")
     and shows("wrong range 1-1000") and shows("not in your group"), "rolls show as they come, with every Issue")
   fireEvent("CHAT_MSG_SYSTEM", SECRET)
   check(shows("The game hid chat lines"), "a system line the game hides gives a warning, not an error")
   row("before the start"):Click("RightButton")
   check(#ngNs.Rolls.Session():Standing("Main") == 3, "a right-click counts a roll by hand")
 
-  login(false)
-  check(NeedyGreedyRolls:IsShown() and shows("Tied at 87") and #ngNs.Rolls.Session():Standing("Main") == 3,
+  reload()
+  check(NeedyGreedyRolls:IsShown() and shows("2 TIED") and #ngNs.Rolls.Session():Standing("Main") == 3,
     "a running session is there again after a /reload")
   clock = clock + 31
   roll("Bob Rock rolls 100 (1-100)")
@@ -1396,18 +1401,27 @@ do
   click("Tie-break")
   check(said[2] and said[2]:find("Ann Stone, Omny Bonk: tied with 87", 1, true), "the Tie-break names the tied in chat")
   roll("Bob Rock rolls 100 (1-100)"); roll("Ann Stone rolls 5 (1-100)"); roll("Omny Bonk rolls 6 (1-100)")
-  click("Stop")
+  click("Stop with 3, 2, 1")
+  local ticks = 0
+  local function second()
+    clock, ticks = clock + 1, ticks + 1
+    for _, w in ipairs(widgets) do if w.kind == "Frame" and w.scripts.OnUpdate and not w.parent then w.scripts.OnUpdate(w, 1) end end
+  end
+  second(); second(); second()
+  check(said[#said - 2] == "RAID_WARNING: 3" and said[#said - 1] == "RAID_WARNING: 2" and said[#said] == "RAID_WARNING: 1"
+    and shows("WINNER - TIE-BREAK AFTER 87"), "Stop counts 3, 2, 1 in chat, then the session ends")
+  local saidBefore = #said
   blocked = true
   click("Announce winner")
-  check(#said == 2 and typed[#typed] == "/raid Omny Bonk wins " .. BINDINGS .. " with 6" and shows("Press Enter"),
+  check(#said == saidBefore and typed[#typed] == "/raid Omny Bonk wins " .. BINDINGS .. " with 6" and shows("Press Enter"),
     "when the client refuses the line it goes into the chat box")
   local typedBefore = #typed
   click("New item")
   locked = true
   click("Start and announce")
   check(shows("Not announced: Chat is closed") and #typed == typedBefore, "during a boss fight nothing is said, and the window says why")
-  click("Stop"); click("New item"); click("Only watch")
-  check(#said == 2 and #typed == typedBefore, "Only watch says nothing")
+  click("Stop with 3, 2, 1"); click("Stop now"); click("New item"); click("Only watch")
+  check(#said == saidBefore and #typed == typedBefore, "Only watch says nothing")
   ngNs.Rolls.Clear()
   check(has(ng("debug"), "Chat Rolls read = "), "/ng debug tells about the Chat Rolls")
   ng("roll demo")

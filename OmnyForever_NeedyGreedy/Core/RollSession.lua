@@ -16,6 +16,7 @@ RollSession.MAIN = 100
 RollSession.OFFS = { false, 99, 50 }
 RollSession.TIMES = { 0, 15, 30, 60 }
 RollSession.TIE_SECONDS = 15 -- a Tie-break's time, when the session has one
+RollSession.COUNT = 3 -- the last seconds, counted down (3, 2, 1)
 RollSession.EARLY = 15 -- seconds before the start whose rolls are shown as made too early
 RollSession.KEEP = 900 -- seconds a session is taken up again after a /reload
 
@@ -27,10 +28,12 @@ local function valid(list, value, default)
   return default
 end
 
--- The rules kept in db (NeedyGreedyDB.chatRolls), junk dropped: { off = 99, 50 or false, seconds }.
+-- The rules kept in db (NeedyGreedyDB.chatRolls), junk dropped: { off = 99, 50 or false, seconds,
+-- countdown (3, 2, 1 in chat too) }.
 function RollSession.Rules(stored)
   stored = type(stored) == "table" and stored or {}
-  return { off = valid(RollSession.OFFS, stored.off, 99), seconds = valid(RollSession.TIMES, stored.seconds, 30) }
+  return { off = valid(RollSession.OFFS, stored.off, 99), seconds = valid(RollSession.TIMES, stored.seconds, 30),
+    countdown = stored.countdown ~= false }
 end
 
 -- opts: { item (link or nil), off (99, 50 or false), seconds (0: until stopped), announce }.
@@ -106,6 +109,27 @@ end
 
 function Session:Close() self.open = false end
 
+-- Stops with a countdown; the second time, or with less time left, at once.
+function Session:CountDown(now)
+  if not self.open then return end
+  if self.endsAt and self.endsAt - now <= RollSession.COUNT then return self:Close() end
+  self.endsAt = now + RollSession.COUNT
+end
+
+-- The seconds left while it counts down (3, 2, 1), else nil.
+function Session:Counted(now)
+  local left = self.open and self.endsAt and math.ceil(self.endsAt - now)
+  if left and left >= 1 and left <= RollSession.COUNT then return left end
+end
+
+-- The same, but each number only once: the moment to say it.
+function Session:NextCount(now)
+  local n = self:Counted(now)
+  if not n or n == self.said then return nil end
+  self.said = n
+  return n
+end
+
 -- Ends a session whose time is up; true when it did just now.
 function Session:Tick(now)
   if self.open and self.endsAt and now >= self.endsAt then
@@ -154,7 +178,7 @@ function Session:TieBreak(now)
     self.tied[r.key] = true
     self.tiedNames[i] = { key = r.key, name = r.name, class = r.class }
   end
-  self.off, self.rolls, self.round, self.open = false, {}, self.round + 1, true
+  self.off, self.rolls, self.round, self.open, self.said = false, {}, self.round + 1, true, nil
   if self.seconds > 0 then self.seconds = RollSession.TIE_SECONDS end
   self.startedAt, self.endsAt = now, self.seconds > 0 and now + self.seconds or nil
   return true

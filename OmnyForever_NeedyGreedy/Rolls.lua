@@ -95,8 +95,10 @@ function Rolls.Start(item, announce)
   ns.RollWindow.Refresh()
 end
 
+-- Counts 3, 2, 1 and ends; a second click ends at once.
 function Rolls.Stop()
-  if session then session:Close() end
+  if session then session:CountDown(ns.Game.Now()) end
+  Rolls.Tick()
   ns.RollWindow.Refresh()
 end
 
@@ -124,9 +126,16 @@ function Rolls.Toggle(roll)
   ns.RollWindow.Refresh()
 end
 
--- Ends the session when its time is up (the window calls it, also hidden).
+-- Says the countdown and ends the session when its time is up, also with the window closed.
 function Rolls.Tick()
-  if session and session:Tick(ns.Game.Now()) then ns.RollWindow.Refresh() end
+  if not (session and session.open) then return end
+  local now = ns.Game.Now()
+  local n = session:NextCount(now)
+  if n then
+    if session.announce and not session.demo and Rolls.Rules().countdown then ns.Group.Call(tostring(n)) end
+    ns.RollWindow.Refresh()
+  end
+  if session:Tick(now) then ns.RollWindow.Refresh() end
 end
 
 -- Opens the window; with an item it is chosen, unless a session still runs.
@@ -178,6 +187,11 @@ function Rolls.Login(store)
     end,
     changed = function() ns.RollWindow.Refresh() end,
   })
+  local ticker, since = CreateFrame("Frame"), 0
+  ticker:SetScript("OnUpdate", function(_, elapsed)
+    since = since + elapsed
+    if since >= 0.05 then since = 0; Rolls.Tick() end
+  end)
   if session and session.open then ns.RollWindow.Open() end
 end
 

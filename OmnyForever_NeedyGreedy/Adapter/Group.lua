@@ -132,6 +132,16 @@ local function intoChatBox(line)
   return type(open) == "function" and (pcall(open, line))
 end
 
+-- Says a short line that is worth nothing later (the countdown): only when the
+-- game lets the AddOn speak, never into the chat box.
+function Group.Call(line)
+  local kind = channel(true)
+  local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+  if not kind or refused or Group.Locked() or type(send) ~= "function" then return end
+  last = nil
+  pcall(send, line, kind)
+end
+
 -- Says a line in the raid or party, as a raid warning when `warning` and the
 -- player may. "sent", "typed" (in the chat box: Enter sends it), or nil and why.
 function Group.Say(line, warning)
