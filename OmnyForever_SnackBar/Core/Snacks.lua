@@ -458,6 +458,11 @@ function Store:SetWant(name, id, amount)
   return true
 end
 
+-- Whether SnackBar has written its list in Auctionator: one of that name from
+-- before is the player's own, not to be replaced.
+function Store:WroteList() return self.db.wroteList == true end
+function Store:SetWroteList() self.db.wroteList = true end
+
 -- Learned Buffs ------------------------------------------------------------------------
 
 -- The Learned Buff of an item: { spells = { [spellID] = name }, duration }

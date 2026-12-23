@@ -1607,6 +1607,21 @@ do
   b = type_(FLASK, "9")
   b.scripts.OnEscapePressed(b)
   check(App.Want(FLASK) == 5 and wantBox(FLASK):GetText() == "5", "Escape leaves the Want as it was")
+  -- A list of that name the player made is not SnackBar's to replace.
+  lists.SnackBar = { "Peacebloom" }
+  chat = {}
+  SlashCmdList.SNACKBAR("shop")
+  check(lists.SnackBar[1] == "Peacebloom" and #chat == 1 and chatHas("Auctionator has a shopping list 'SnackBar' that is not from SnackBar"),
+    "a list 'SnackBar' of the player's own is left alone, and chat says so")
+  App.SetWant(FLASK, 0)
+  App.SetWant(POTION, 1)
+  chat = {}
+  SlashCmdList.SNACKBAR("shop")
+  check(lists.SnackBar[1] == "Peacebloom" and chatHas("Nothing to buy"), "nor is it emptied when nothing is missing")
+  App.SetWant(FLASK, 5)
+  App.SetWant(POTION, 0)
+  lists.SnackBar = {}
+  Tab.Refresh()
   type_(POTION, "20")
   fireEvent("BAG_UPDATE_DELAYED")
   check(wantBox(POTION):GetText() == "20" and App.Want(POTION) == 0, "a refresh does not touch a number being typed")

@@ -44,10 +44,15 @@ function Auction.Write(name, buy)
   return false, tostring(err)
 end
 
+-- Whether there is a list `name` with items in it.
+function Auction.HasItems(name)
+  local v1 = api()
+  if not v1 or not v1.GetShoppingListItems then return false end
+  local ok, items = pcall(v1.GetShoppingListItems, CALLER_ID, name) -- an error when there is no such list
+  return ok and type(items) == "table" and #items > 0
+end
+
 -- Empties the list `name` if there is one with items (nothing is missing any more).
 function Auction.Clear(name)
-  local v1 = api()
-  if not v1 or not v1.GetShoppingListItems then return end
-  local ok, items = pcall(v1.GetShoppingListItems, CALLER_ID, name) -- an error when there is no such list
-  if ok and type(items) == "table" and #items > 0 then Auction.Write(name, {}) end
+  if Auction.HasItems(name) then Auction.Write(name, {}) end
 end

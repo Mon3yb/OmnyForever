@@ -737,14 +737,20 @@ function App.WriteShoppingList(target)
     return
   end
   local line = "Nothing to buy"
+  local foreign = not App.store:WroteList() and ns.Auction.HasItems(list)
   if #plan.buy > 0 then
+    if foreign then
+      App.Print("Auctionator has a shopping list '" .. list .. "' that is not from SnackBar. Rename or delete it there, then try again.")
+      return
+    end
     local ok, err = ns.Auction.Write(list, plan.buy)
     if not ok then
       App.Print("Auctionator did not take the shopping list: " .. err)
       return
     end
+    App.store:SetWroteList()
     line = #plan.buy .. (#plan.buy == 1 and " Snack" or " Snacks") .. " on the Auctionator list '" .. list .. "'"
-  elseif plan.unnamed == 0 then
+  elseif plan.unnamed == 0 and not foreign then
     ns.Auction.Clear(list) -- no old amounts left to buy by mistake
   end
   if total.send > 0 then line = line .. ", " .. total.send .. (total.send == 1 and " item" or " items") .. " to mail" end
