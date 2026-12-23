@@ -17,9 +17,13 @@ Core\Boom.lua
 Core\Hockey.lua
 Core\TicTacToe.lua
 Core\Solitaire.lua
+Core\Spider.lua
+Core\Deals.lua
+Core\Daily.lua
 Core\Games.lua
 Core\Hash.lua
 Core\Protocol.lua
+Core\Race.lua
 Core\Session.lua
 Core\Practice.lua
 Core\Stats.lua
@@ -28,6 +32,8 @@ Core\Narrate.lua
 Adapter\Comm.lua
 Adapter\Game.lua
 UI\Style.lua
+UI\Art.lua
+UI\Resize.lua
 UI\Card.lua
 UI\Duel.lua
 UI\Canvas.lua

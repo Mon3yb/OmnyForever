@@ -14,6 +14,15 @@
 --   SHOW|<id>|<round>|<choice>|<salt>|<auto>   the Pick revealed (auto 1 = picked by the timer)
 --   GG|<id>|<reason>              the sender gives up (surrender, afk, closed): the receiver wins
 --   BYE|<id>|<reason>             the Duel is called off without a result (desync, cheat)
+-- Solitaire Race, after Round 0 (see Race.lua):
+--   RUN|<id>|<deal>|<home>|<down> the best count so far (at most one a second), or a sign of life; deal = a hash of the deal
+--   FIN|<id>|<how>|<home>|<down>|<time>|<parts>   the sender has ended (s solved, t time up, d done, b beaten, g gave
+--                                 up) after time/100 seconds; so many MOV follow; repeated until GOT
+--   MOV|<id>|<part>|<parts>|<moves>   a piece of a solver's own moves (Race.Pack)
+--   GOT|<id>|<how>|<mine>         your FIN <how> is here (and its moves are right); mine: the sender's own, "-" none yet
+-- The daily deal:
+--   DAY|<number>|<moves>|<seconds>   follows a PONG when the sender has solved that daily. A message of its own:
+--                                 0.2 and 0.3 drop a PONG with more fields, one they do not know they ignore.
 local _, ns = ...
 
 local Protocol = {}
@@ -23,7 +32,8 @@ Protocol.PREFIX = "OmnyArcade"
 Protocol.VERSION = "2" -- 2: CHAL names the game
 
 -- How many fields (after version and type) each type carries.
-local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2 }
+local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2,
+  RUN = 4, FIN = 6, MOV = 4, GOT = 3, DAY = 3 }
 Protocol.FIELDS = FIELDS
 
 -- The message text for type and its fields (strings or numbers without "|").

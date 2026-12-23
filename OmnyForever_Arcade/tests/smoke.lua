@@ -597,6 +597,21 @@ playTicTacToe()
 run(3)
 check(s.phase == "over" and s.endReason == nil and (shows(gameWindow(), "VICTORY") or shows(gameWindow(), "DEFEAT") or shows(gameWindow(), "DRAW")),
   "a match against the bot runs to its end: " .. tostring(s.result))
+for field, w in pairs({ gameWindow = gameWindow(), duelWindow = window() }) do -- the grips (UI/Resize.lua)
+  local grip
+  for _, b in ipairs(widgets) do if b.parent == w and b.kind == "Button" and b.sizeW == 14 then grip = b end end
+  w:Show()
+  cursorX, cursorY = 500, 300
+  grip.scripts.OnMouseDown(grip, "LeftButton")
+  cursorX, cursorY = 500 + w.sizeW * 0.2, 300 - w.sizeH * 0.2
+  run(0.1)
+  grip.scripts.OnMouseUp(grip, "LeftButton")
+  local scale = OmnyArcadeDB.sizes[field].scale
+  grip.scripts.OnMouseDown(grip, "RightButton")
+  check(scale == 1.2 and OmnyArcadeDB.sizes[field] == nil and OmnyArcadeDB[field].point == "TOPLEFT",
+    field .. ": its grip makes it larger, a right-click brings the default size back")
+end
+window():Hide()
 button(gameWindow(), "Close"):Click()
 run(ns.Session.REMATCH_WINDOW)
 bobDrives = true

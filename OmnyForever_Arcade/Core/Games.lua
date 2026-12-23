@@ -18,6 +18,8 @@
 --   Idle(state, seat)                  optional, games with alternating turns: the Pick of the seat whose
 --                                      turn it is not (locked by itself), nil for the other
 --   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
+-- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
+-- Serialize and Concede of these; the rest of it is NewRun(opts): my side of the running game.
 -- Every state has round (always counting up) and, once decided, winner (1, 2 or "draw").
 local _, ns = ...
 
@@ -31,6 +33,12 @@ Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
 
 local list = {}
 function Games.Get(key) return list[key] end
+
+-- Adds a game that has everything itself (Race.lua).
+function Games.Add(game)
+  list[game.key] = game
+  Games.ORDER[#Games.ORDER + 1] = game.key
+end
 
 list.cards = {
   key = "cards", name = "Class Duel", PICK_TIME = 30, REVEAL_TIME = 5,

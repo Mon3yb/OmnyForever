@@ -28,7 +28,7 @@ end
 local KEY = { win = "w", loss = "l", draw = "d" }
 
 -- Adds a finished Duel: { result = "win"/"loss"/"draw", game, opponent, myClass,
--- theirClass, rounds, time }. Any other result is ignored.
+-- theirClass, rounds, time; a Solitaire Race: home, theirHome (cards), secs }. Any other result is ignored.
 function Stats:Record(duel)
   local key = KEY[duel.result]
   if not key then return false end
@@ -47,7 +47,8 @@ function Stats:Record(duel)
     s.byOpponent[duel.opponent] = o
   end
   table.insert(s.recent, 1, { result = duel.result, game = game, opponent = duel.opponent, myClass = duel.myClass,
-    theirClass = duel.theirClass, rounds = duel.rounds, time = duel.time })
+    theirClass = duel.theirClass, rounds = duel.rounds, time = duel.time,
+    home = duel.home, theirHome = duel.theirHome, secs = duel.secs })
   while #s.recent > Stats.RECENT do table.remove(s.recent) end
   return true
 end

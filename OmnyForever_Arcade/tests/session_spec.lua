@@ -330,6 +330,27 @@ H.test("another protocol version: a Challenge is answered with version", functio
   H.eq(t.events.Ann[#t.events.Ann - 1].data.reason, "version")
 end)
 
+H.test("a Challenge delivered twice is not declined once the Duel runs", function()
+  local t = line()
+  t.Ann:Challenge("Bob")
+  local chal = t.queue[1].text
+  t.flush(); t.Bob:AcceptChallenge(); t.queue = {}
+  t.Bob:Receive("Ann", chal)
+  H.eq(#t.queue, 0)
+  t.Bob:Receive("Cid", chal) -- somebody else's is
+  H.eq(t.queue[1].text, "2|DEC|" .. t.Ann.id .. "|busy")
+end)
+
+H.test("a Duel in Rounds takes nothing from a game in real time; a race nobody knows of is called off", function()
+  local t = line()
+  t.start()
+  t.Ann:Receive("Bob", P.Encode("FIN", t.Ann.id, "g", 0, 21, 100, 0))
+  t.Ann:Receive("Bob", P.Encode("GOT", t.Ann.id, "g", "-"))
+  H.eq({ t.Ann.phase, #t.queue, t.Ann:RaceDone(), (t.Ann:RaceBoard({})) }, { "round", 0, false, false })
+  t.Ann:Receive("Cid", P.Encode("RUN", "77777777", "abcdef", 3, 20))
+  H.eq({ t.Ann.phase, #t.queue, t.queue[1].text }, { "round", 1, "2|BYE|77777777|left" })
+end)
+
 H.test("messages of another Duel or another player are ignored", function()
   local t = line()
   t.start()

@@ -1,5 +1,5 @@
--- Arcade: the Duel window (640x468, movable, position per account in
--- OmnyArcadeDB.duelWindow). Top to bottom: title bar (Round, Surrender, X), the
+-- Arcade: the Duel window (640x468, movable, scaled by its grip: UI/Resize.lua;
+-- position per account in OmnyArcadeDB.duelWindow). Top to bottom: title bar (Round, Surrender, X), the
 -- opponent's panel (red stripe: health, resource, chips, their six cards for
 -- reference with the last one played framed), the stage (my Pick left, theirs
 -- right, and in the middle what to do now with the timer, or what just
@@ -27,8 +27,7 @@ local CONFIRM_FOR = 6 -- seconds the Surrender question stays
 local ME, THEM = { 0.345, 0.761, 0.490 }, { 0.898, 0.392, 0.353 } -- my side green, theirs red
 
 local frame, roundText, surrenderBtn
-OmnyForever.RegisterWindowAnchor("Arcade", "duelWindow", "Duel", C.accent,
-  function() return OmnyArcadeDB end, function() return frame end, W, H, "CENTER", 40)
+ns.Resize.Window("duelWindow", { label = "Duel", width = W, height = H, y = 40 })
 local panels = {} -- [1] = mine, [2] = theirs
 local stage, slots, slotLabels, banner, bannerSub, seconds, timerBar, stageBtns, confirmBtns
 local logFrame, logBox, logCount
@@ -42,22 +41,6 @@ local function S() return ns.App.session end
 
 local function paint(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
 local function hex(color) return Style.Hex(color) end
-
--- Position -----------------------------------------------------------------------------
-
-local function savePosition(point, relPoint, x, y)
-  if type(OmnyArcadeDB) == "table" then OmnyArcadeDB.duelWindow = { point = point, relPoint = relPoint, x = x, y = y } end
-end
-
-local function restorePosition()
-  frame:ClearAllPoints()
-  local p = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.duelWindow
-  if type(p) == "table" and p.point then
-    frame:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
-  else
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
-  end
-end
 
 -- Building ---------------------------------------------------------------------------------
 
@@ -254,14 +237,12 @@ end
 
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeDuelWindow", UIParent)
-  frame:SetSize(W, H)
   frame:SetFrameStrata("HIGH")
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
   frame:Hide()
   local bar = Style.TitleBar(frame, "Class Duel", TITLE_H)
-  Style.Movable(frame, bar, savePosition)
   roundText = Style.Text(bar, "GameFontHighlightSmall", C.dim)
   roundText:SetPoint("CENTER")
   local close = Style.Button(bar, "X", 18, 18, function() Duel.AskClose() end)
@@ -290,7 +271,7 @@ local function build()
     elapsed = 0
     Duel.UpdateTimer()
   end)
-  restorePosition()
+  ns.Resize.Scale(frame, { key = "duelWindow", handle = bar })
 end
 
 -- Filling ------------------------------------------------------------------------------------

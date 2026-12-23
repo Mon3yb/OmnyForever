@@ -296,6 +296,14 @@ H.test("Tic-Tac-Toe: two Sessions take turns; the one waiting has no timer and m
   H.eq(TicTacToe.Serialize(Ann.duel), TicTacToe.Serialize(Bob.duel))
 end)
 
+-- Registering ----------------------------------------------------------------------------------
+
+H.test("Games.Add: a game that has everything itself is found and listed last", function()
+  local own = H.loadCore()
+  own.Games.Add({ key = "extra", name = "Extra", live = true })
+  H.eq({ own.Games.Get("extra").name, own.Games.ORDER[#own.Games.ORDER], own.Games.ORDER[1] }, { "Extra", "extra", "shove" })
+end)
+
 -- Playback -------------------------------------------------------------------------------------
 
 H.test("Playback: lead, frames (slow ones longer), events once each, tail", function()

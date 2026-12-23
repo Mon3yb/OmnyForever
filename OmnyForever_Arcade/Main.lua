@@ -18,7 +18,6 @@ OmnyForever.RegisterModule({
     if App.GameChosen() == App.SOLITAIRE then
       return { label = "Play Solitaire", onClick = function() ns.SolitaireWindow.Show() end }
     end
-    return { label = "Practice vs Bot", onClick = function() App.Practice() end }
   end,
 })
 
@@ -126,8 +125,21 @@ local function sendFromPlayer(target, text)
 end
 
 -- The window of the game played: Class Duel has its own, the board games share one.
+-- A game in real time (Solitaire Race) is played in the Solitaire window:
+--   ns.SolitaireWindow.ShowRace(session)     opens it on the race (countdown, race or result)
+--   ns.SolitaireWindow.RefreshRace(session)  something the race shows has changed
+--   ns.SolitaireWindow.RaceShown()           whether it is open on a race
+local function raceWindow(name, ...)
+  local window = ns.SolitaireWindow
+  if window and window[name] then return window[name](...) end
+end
+
 function App.ShowWindow()
-  if App.session:Game().board then
+  if App.session:Game().live then
+    ns.Duel.Hide()
+    ns.GameWindow.Refresh() -- closes itself
+    raceWindow("ShowRace", App.session)
+  elseif App.session:Game().board then
     ns.GameWindow.Show()
     ns.Duel.Hide()
   else
@@ -135,10 +147,15 @@ function App.ShowWindow()
   end
 end
 
-function App.WindowShown() return ns.Duel.IsShown() or ns.GameWindow.IsShown() end
+function App.WindowShown() return ns.Duel.IsShown() or ns.GameWindow.IsShown() or raceWindow("RaceShown") == true end
 
 local function refreshAll()
-  ns.Duel.Refresh()
+  if App.session:Game().live then
+    ns.Duel.Hide() -- a race took the place of a Class Duel
+    raceWindow("RefreshRace", App.session)
+  else
+    ns.Duel.Refresh()
+  end
   ns.GameWindow.Refresh()
   ns.Popup.Refresh()
   ns.Tab.Refresh()
@@ -150,7 +167,8 @@ local function onEnded(data)
   if practice then return end
   if App.stats then
     App.stats:Record({ result = data.result, game = data.game, opponent = data.opponent, myClass = data.myClass,
-      theirClass = data.theirClass, rounds = data.rounds, time = Game.Time() })
+      theirClass = data.theirClass, rounds = data.rounds, time = Game.Time(),
+      home = data.home, theirHome = data.theirHome, secs = data.secs })
   end
   if App.Setting("emotes") then
     if data.result == "win" then Game.Emote("CHEER") elseif data.result == "loss" then Game.Emote("BOW") end
@@ -166,6 +184,8 @@ local function notify(kind, data)
     App.Print(short(data.from) .. " withdrew the Challenge.")
   elseif kind == "theyLocked" then
     if App.session.phase == "round" and not App.session.mine.lock then App.Sound("lock") end
+  elseif kind == "theyEnded" then
+    App.Sound("lock")
   elseif kind == "started" then
     App.ShowWindow()
   elseif kind == "revealed" then
@@ -259,6 +279,9 @@ local function onMessage(channel, from, text)
   if msg.type == "PING" then
     if Session.SameName(from, App.me) and channel ~= "WHISPER" then return end -- our own group ping
     Comm.Whisper(from, Protocol.Encode("PONG", myStatus()))
+    -- My result in today's daily deal, once it is solved.
+    local number, moves, secs = raceWindow("DailyResult")
+    if number then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
   elseif msg.type == "PONG" then
     local now = Game.Now()
     App.lobby:Heard(from, msg.fields[1], msg.version, now)
@@ -267,6 +290,9 @@ local function onMessage(channel, from, text)
         tostring(msg.fields[1]), tostring(msg.version)))
       pings[from] = nil
     end
+    ns.Tab.Refresh()
+  elseif msg.type == "DAY" then
+    App.lobby:HeardDaily(from, msg.fields[1], msg.fields[2], msg.fields[3])
     ns.Tab.Refresh()
   elseif channel == "WHISPER" then
     App.session:Receive(from, text)
@@ -346,7 +372,7 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, cards), /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, race, cards), /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 
