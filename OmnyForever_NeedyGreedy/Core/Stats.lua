@@ -83,7 +83,7 @@ function Stats.Players(drops)
 end
 
 -- You: the player of Stats.Players' list named like the logged-in character
--- ("Name-Realm", as the History keeps it), matched by the name part; nil when
+-- ("Omny Bonk", as the History keeps it), matched by the name part; nil when
 -- that character has no Drops yet.
 function Stats.You(players, character)
   local name = Stats.NamePart(character)

@@ -88,7 +88,24 @@ H.test("a Drop with a Winner is finished and marks the Winner among the Picks", 
       roller("Dee", "PRIEST", S.Greed, 99),
     } }, context())
   H.eq({ d.winner, d.allPassed, d.finished }, { { name = "Bob", class = "WARRIOR" }, false, true })
-  H.eq(picks(d), { "Need: Ann 80, Bob 50*", "Greed: Dee 99" })
+  H.eq(picks(d), { "Need: Bob 50*, Ann 80", "Greed: Dee 99" })
+end)
+
+H.test("two players with the same Roll: the Winner comes first, whatever the names", function()
+  local d = Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY,
+    winner = { playerName = "Zed", playerClass = "MAGE", roll = 92, state = S.NeedMainSpec, isWinner = true },
+    rollInfos = {
+      roller("Ann", "MAGE", S.NeedMainSpec, 92), roller("Zed", "MAGE", S.NeedMainSpec, 92),
+      roller("Bob", "WARRIOR", S.NeedMainSpec, 92),
+    } }, context())
+  H.eq(picks(d), { "Need: Zed 92*, Ann 92, Bob 92" })
+end)
+
+H.test("a Winner without a Roll still comes first in their Pick", function()
+  local d = Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY,
+    winner = { playerName = "Zed", playerClass = "MAGE" },
+    rollInfos = { roller("Ann", "MAGE", S.Greed, 40), roller("Zed", "MAGE", S.Greed) } }, context())
+  H.eq(picks(d), { "Greed: Zed*, Ann 40" })
 end)
 
 H.test("a Drop everyone passed on is All Passed and finished, with no Winner", function()
@@ -134,6 +151,32 @@ H.test("a Pick state the Module does not know reads as \"?\", the player is kept
   local d = Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY, rollInfos = { roller("Ann", "MAGE", 42) } },
     context())
   H.eq(picks(d), { "?: Ann" })
+end)
+
+-- A Drop won by `winner`, with these rollInfos: whether its Picks name the Winner.
+local function named(winner, ...)
+  return Drop.WinnerNamed(Drop.Read({ lootListID = 1, itemHyperlink = THUNDERFURY, winner = winner, rollInfos = { ... } },
+    secretContext()))
+end
+local function flagged(name)
+  return { playerName = name, playerClass = "WARRIOR", state = S.NeedMainSpec, roll = 50, isWinner = true }
+end
+
+H.test("the Picks name the Winner when a player among them is marked", function()
+  H.eq(named({ playerName = "Bob" }, roller("Ann", "MAGE", S.Pass), roller("Bob", "WARRIOR", S.NeedMainSpec, 50)), true)
+  H.eq(named({ playerName = SECRET }, flagged("Bob")), true) -- only the Winner's own field is hidden
+end)
+
+H.test("the Picks do not name the Winner: missing among the players, or their name hidden there; no Winner yet", function()
+  H.eq(named({ playerName = "Bob" }, roller("Ann", "MAGE", S.Pass)), false)
+  H.eq(named({ playerName = "Bob" }), false)
+  H.eq(named({ playerName = "Bob" }, flagged(SECRET)), false)
+  H.eq(named(nil, roller("Ann", "MAGE", S.NeedMainSpec, 50)), false)
+end)
+
+H.test("a Winner whose name is hidden everywhere is named by their marked \"?\"; without one they are not", function()
+  H.eq(named({ playerName = SECRET }, flagged(SECRET)), true)
+  H.eq(named({ playerName = SECRET }, roller(SECRET, "MAGE", S.Greed, 5)), false)
 end)
 
 -- An encounter of the loot history and its drops.
