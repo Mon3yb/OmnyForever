@@ -178,6 +178,7 @@ function Card.Fill(f, card)
   f.name:SetWidth(math.max(f.nameMax - stateW, 20))
   local y = -(2 * look.inset + look.icon)
   local nRows = 0
+  f.winnerName = nil -- the text that names the Winner in the Picks (Board.WinnerSpot)
   for i, group in ipairs(d.groups) do
     local line = cardLine(f, i)
     local color = PICK_COLOR[group.pick] or C.faint
@@ -198,6 +199,7 @@ function Card.Fill(f, card)
         nRows = nRows + 1
         local row = cardRow(f, nRows)
         row.name:SetText(playerText(p))
+        if p.isWinner then f.winnerName = row.name end
         row.name:ClearAllPoints()
         row.name:SetPoint("TOPLEFT", PAD + LABEL_W, y)
         row.roll:SetText(rollText(p))

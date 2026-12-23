@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **NeedyGreedy 0.4.0**: new sub-tab **Roll effects** (also `/ng effects`): a short effect the moment one of your Rolls ends in something special. The item flies into your bag, or hits its rim and flies on to the Winner on the Board, and the candle of the logo comes up behind your action bars and pulls a face. Off at first: switch on **Show Roll effects** there. Five kinds, each with its own switch and a **Try** button: **Jackpot** (you win with Need, an epic, or with a 100), **Lucky win** (with less than 40), **So close** (you lose by 3 or less), **Tied** (you lose with the Winner's own number) and **Rolled a 1**. Choose the item flight, the candle or both (then the candle comes only for a Jackpot and a 1), the candle's size, and sound; **Move candle...** puts it elsewhere. Effects play one after the other, also in combat, and never roll or take a click. The search box of the History is a little narrower for the new sub-tab. Needs a full client restart once (new files).
+
 ## v0.9.0-beta17
 
 - **NeedyGreedy 0.3.3**: the Winner always stands first in their Pick, also when two players rolled the same number (before, the names decided and the Winner could be second). Drops already in the History show it too. The Winner's name is on a card only once: first in the list, with the star. The top right corner keeps the time left and "All Passed", and names the Winner only when the list cannot (the game left them out of it or hid their name there).
