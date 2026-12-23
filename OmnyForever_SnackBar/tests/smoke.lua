@@ -36,7 +36,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
   "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
-  "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
+  "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -2099,6 +2099,34 @@ do
     _G.PanelTemplates_SelectTab, _G.PanelTemplates_DeselectTab = nil, nil
     _G.SendMailFrame, _G.SendMailNameEditBox, _G.SendMailSubjectEditBox = nil, nil, nil
     _G.ClickSendMailItemButton, _G.GetSendMailItem, _G.SendMail = nil, nil, nil
+  end
+
+  -- The button at the auction house.
+  do
+    local function ahButton() for _, w in ipairs(widgets) do if rawget(w, "auctionButton") and w:IsVisible() then return w end end end
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    check(not ahButton(), "no auction house window, no button")
+    CreateFrame("Frame", "AuctionHouseFrame")
+    local v1 = Auctionator.API.v1
+    Auctionator.API.v1 = nil
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    check(not ahButton(), "nor without Auctionator")
+    Auctionator.API.v1 = v1
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    local ah = ahButton()
+    check(ah and ah.parent ~= AuctionHouseFrame, "a button at the auction house, on a frame of our own")
+    click(ah)
+    local n = snackNs.Shopping.Total((App.ShoppingRows({ who = MATE }))).buy
+    check(n > 0 and root.items[2].text:find("^All Setups %(") ~= nil, "its menu says how much is to buy")
+    chat, lists.SnackBar = {}, nil
+    pick(MATE, "All Setups (" .. n .. " to buy)")
+    check(#lists.SnackBar == n and #chat == 1 and chatHas("on the Auctionator list"), "a click writes the list for that character")
+    check(#buttons("All characters") == 1, "the Shopping page stays on what it showed")
+    AuctionHouseFrame:Hide()
+    _G.AuctionHouseFrame = nil
   end
 
   click(buttons("All characters")[1])

@@ -32,6 +32,7 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 14. As a player, I want to set how many of each Snack I like to carry and get what I am short of as an Auctionator shopping list (asked 2026-12-22).
 15. As a player on a bank character, I want to shop for my other characters, or for one Setup only (asked 2026-12-22).
 16. As a player at the mailbox, I want to choose which Setup's Snacks to send to a character (asked 2026-12-23).
+17. As a player at the auction house, I want to choose whose Setup to shop for without opening the Shopping page (asked 2026-12-23).
 
 ## Implementation Decisions
 
@@ -52,6 +53,7 @@ A new Omny Forever Module, **SnackBar**. I pick my **Snacks** from my bags in it
 - **Fill mail** (`Core/Mail.lua` picks the stacks, `Adapter/Mailbox.lua` puts them in): it only fills, sending is always the player's click on the game's Send button (asked 2026-12-23). Items go by the cursor (`PickupContainerItem`, `ClickSendMailItemButton`), never `UseContainerItem`: with the mail closed that would consume them. A split part goes to a free bag slot first and is attached once it is there.
 - **SnackBar tab at the mail window** (`UI/MailMenu.lua`, chosen 2026-12-23 over a button at the window's edge): next to Send Mail, from the game's `PanelTabButtonTemplate`, on a holder frame so the window's own list of tabs stays as it is. While its list is open it is the tab lit up, in place of Send Mail; the page behind stays Send Mail. A click on another tab closes it. From the Inbox it calls the game's own `MailFrameTab_OnClick`. No hook in the game's mail code: events keep the list up to date.
 - **One Setup by mail** (0.3.1, asked 2026-12-23): the Setups offered are the receiver's, as Setups and Wants are kept per character and what is to Send is what the receiver misses. A Setup button on the row of the SnackBar tab (only with more than one Setup), filling at once; nothing is remembered. The Shopping page already had the choice in its menu. It narrows the shares of All characters (`Mail.Only`) and does not share out anew, so one Setup never takes what the list promises another character. The Want is the same in every Setup: a Snack in two of them counts in both lines, and once it is in the mail it is not put in again.
+- **SnackBar button at the auction house** (`UI/AuctionMenu.lua`, 0.3.2): on a frame of its own over the game's title bar, no tab and no hook, as changing the window's display mode taints buying. Shares the menu of the Shopping page (`Shop.OpenMenu`). Only with Auctionator, which shows the new list by itself.
 - **Shopping in the review of PR #19** (2026-12-23): Shopping goes by the Setups also in Bag Mode, and what is Crossed out stays on the list (proposed, the user has not decided). Nothing is to Send to another faction or ruleset (`details.faction`, `details.realmNormalized` in Syndicator). An Auctionator list "SnackBar" with items from before SnackBar wrote one (`SnackBarDB.wroteList`) is left alone. Fill mail takes the place free at that moment and no reply (`SendMailFrame.sendMode`).
 
 ## Open questions for the in-game test

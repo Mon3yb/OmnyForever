@@ -942,6 +942,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Bar.Create()
     ns.Replace.Create()
     ns.MailMenu.Create()
+    ns.AuctionMenu.Create()
     ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then

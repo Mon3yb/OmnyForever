@@ -14,7 +14,7 @@ How many of a **Snack** the character likes to carry, typed on the Shopping page
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
 
 **Shopping List**:
-What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one (never of a list of that name the player made); it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, for another character of the account, or for all of them at once.
+What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one (never of a list of that name the player made); it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, for another character of the account, or for all of them at once; the SnackBar button at the auction house window offers the same choice.
 _Avoid_: Restock list, order
 
 **Send**:

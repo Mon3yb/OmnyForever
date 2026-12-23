@@ -212,16 +212,20 @@ local function choose(who, setup, all)
 end
 Shop.Choose = choose
 
--- The menu of the picker: your Setups, then each other character with its
--- own, then all characters.
-local function openMenu(owner)
+-- The menu of whom to shop for: your Setups, then each other character with
+-- its own, then all characters. Calls pick(who, setup, all); suffix (optional)
+-- gives the text behind an entry from its target.
+function Shop.OpenMenu(owner, pick, suffix)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
   local targets = ns.App.ShopTargets()
   MenuUtil.CreateContextMenu(owner, function(_, root)
+    local function entry(menu, text, who, setup, all)
+      menu:CreateButton(text .. (suffix and suffix({ who = who, setup = setup, all = all }) or ""), function() pick(who, setup, all) end)
+    end
     root:CreateTitle("This character")
-    root:CreateButton("All Setups", function() choose() end)
+    entry(root, "All Setups")
     if #targets.setups > 1 then
-      for _, name in ipairs(targets.setups) do root:CreateButton(name, function() choose(nil, name) end) end
+      for _, name in ipairs(targets.setups) do entry(root, name, nil, name) end
     end
     if #targets.others == 0 then return end
     root:CreateTitle("Other characters")
@@ -230,14 +234,14 @@ local function openMenu(owner)
         root:CreateButton(other.name .. " (no data)", function() ns.App.Print(ns.App.StockMissing(other.name)) end)
       else
         local menu = root:CreateButton(other.name)
-        menu:CreateButton("All Setups", function() choose(other.name) end)
+        entry(menu, "All Setups", other.name)
         if #other.setups > 1 then
-          for _, name in ipairs(other.setups) do menu:CreateButton(name, function() choose(other.name, name) end) end
+          for _, name in ipairs(other.setups) do entry(menu, name, other.name, name) end
         end
       end
     end
     root:CreateTitle("The whole account")
-    if targets.all then root:CreateButton("All characters", function() choose(nil, nil, true) end)
+    if targets.all then entry(root, "All characters", nil, nil, true)
     else
       root:CreateButton("All characters (no data)", function() ns.App.Print(ns.App.StockMissing(targets.others[1].name)) end)
     end
@@ -356,7 +360,7 @@ function Shop.Build(frame)
     ns.Tab.Refresh()
   end)
   filter:SetPoint("TOPRIGHT", 0, -9)
-  picker = Style.Button(head, "All Setups", 250, 22, openMenu)
+  picker = Style.Button(head, "All Setups", 250, 22, function(self) Shop.OpenMenu(self, choose) end)
   picker:SetPoint("RIGHT", filter, "LEFT", -6, 0)
   picker.label:SetWidth(234)
   picker.label:SetWordWrap(false)

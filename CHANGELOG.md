@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.2** (fork): a **SnackBar** button at the top right of the auction house window (needs Auctionator). Its menu lists your Setups, your other characters with theirs, and All characters, each with how many Snacks are to buy. A click puts them on the Auctionator shopping list "SnackBar", in place of the last one, as Send to Auctionator on the Shopping page does. It never searches or buys. New file.
 - **SnackBar 0.3.1** (fork): choose which Setup to mail. On the **SnackBar** tab at the mailbox, a character with more than one Setup has a **Setup** button: pick one of its Setups and the mail is filled only with what the character misses of the Snacks in it. The menu says for each Setup how many are in your bags and to send. A click on the name still takes all Setups. You can fill in a second Setup before you click Send, as long as there is room. On the Shopping page, Fill mail goes by the Setup picked there, as before.
 
 ## v0.9.0-beta20
