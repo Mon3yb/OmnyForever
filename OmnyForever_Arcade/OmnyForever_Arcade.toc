@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r
-## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; and Darkmoon Solitaire (/oa).
+## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; and Darkmoon Solitaire with Spider, a daily deal and a race (/oa).
 ## Author: Omny
-## Version: 0.3.0
+## Version: 0.4.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -17,9 +17,14 @@ Core\Boom.lua
 Core\Hockey.lua
 Core\TicTacToe.lua
 Core\Solitaire.lua
+Core\Spider.lua
+Core\Deals.lua
+Core\Daily.lua
+Core\Book.lua
 Core\Games.lua
 Core\Hash.lua
 Core\Protocol.lua
+Core\Race.lua
 Core\Session.lua
 Core\Practice.lua
 Core\Stats.lua
@@ -28,6 +33,8 @@ Core\Narrate.lua
 Adapter\Comm.lua
 Adapter\Game.lua
 UI\Style.lua
+UI\Art.lua
+UI\Resize.lua
 UI\Card.lua
 UI\Duel.lua
 UI\Canvas.lua
@@ -36,7 +43,15 @@ UI\BoardShove.lua
 UI\BoardBoom.lua
 UI\BoardHockey.lua
 UI\BoardTicTacToe.lua
+UI\SolitaireTable.lua
+UI\SolitaireOptions.lua
+UI\SolitaireRail.lua
 UI\Solitaire.lua
 UI\Popup.lua
+UI\List.lua
+UI\Poster.lua
+UI\Opponents.lua
+UI\Play.lua
+UI\Scores.lua
 UI\Tab.lua
 Main.lua

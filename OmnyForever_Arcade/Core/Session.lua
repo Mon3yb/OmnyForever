@@ -7,8 +7,12 @@
 -- Both clients run the same rules on the same Picks; each Lock carries a
 -- checksum of the Duel so far, a mismatch calls the Duel off ("desync").
 --
+-- A game in real time (Games: live) has only Round 0 in common with that: then the
+-- Session hands over to its run (Race.lua), passes messages and time on, and gets
+-- the result back. All of it is in "Real time" below.
+--
 -- Fields the UI reads (do not change them from outside):
---   phase      "idle", "challenging", "class", "round", "reveal" or "over"
+--   phase      "idle", "challenging", "class", "round", "reveal", "race" (in real time) or "over"
 --   opponent   their name; seat = mine (1 = the challenger, 2 = the challenged)
 --   game       the key of the game played (or challenged to)
 --   incoming   a Challenge to answer: { from, id, game, deadline, rematch } or nil
@@ -19,6 +23,8 @@
 --   missed     my Picks in a row the timer made; theirMissed the same for them
 --   last       the last revealed Round: { round, picks, before, auto } and what the game's Resolve adds
 --   log        Class Duel: every revealed Round in order (a board game's frames would pile up)
+--   race       in real time: the run (its fields: Race.lua), also after its end; the player's
+--              moves reach it through RaceBoard and RaceDone below
 --   result     "win", "loss", "draw" or "calledoff" once over; endReason why
 local _, ns = ...
 
@@ -28,14 +34,17 @@ local Session = {}
 Session.__index = Session
 ns.Session = Session
 
--- Incoming message handlers by type (filled further down).
+-- Incoming message handlers by type (filled further down), and the types of a game in real time.
 local handlers = {}
+local RACE = { RUN = true, FIN = true, MOV = true, GOT = true }
 
 Session.REPLY_TIME = 30 -- seconds to answer a Challenge
 Session.WAIT_TIME = 35 -- seconds the challenger waits for an answer
 Session.GRACE = 60 -- silence beyond the game's PICK_TIME before the Duel is called off
 Session.MAX_MISSED = 3 -- timer Picks in a row that count as giving up
 Session.SPAM_WINDOW = 60 -- a new Challenge from the same player this soon after one that was declined, withdrawn or unanswered is declined ("wait")
+Session.START_REPEAT = 3 -- in real time: Round 0's Pick goes out again after so many seconds without theirs
+Session.START_WAIT = 35 -- in real time: seconds without a word from the opponent before the start is called off
 Session.REMATCH_WINDOW = 300 -- seconds after a Duel a Challenge from the same opponent to the same game counts as a rematch
 
 -- Whether two names are the same player (the game ignores case: a typed
@@ -70,7 +79,9 @@ end
 function Session:IsFree() return self.phase == "idle" or self.phase == "over" end
 local function isFree(self) return self:IsFree() end
 
-function Session:InDuel() return self.phase == "class" or self.phase == "round" or self.phase == "reveal" end
+function Session:InDuel()
+  return self.phase == "class" or self.phase == "round" or self.phase == "reveal" or self.phase == "race"
+end
 
 -- The game played (its functions, see Games.lua).
 function Session:Game() return Games.Get(self.game) end
@@ -95,9 +106,10 @@ function Session:Challenge(target, game)
   -- A rematch keeps the last result on show while it waits for the answer.
   self.rematching = self.phase == "over" and sameName(target, self.opponent) and game == self.game
   if self.rematching then target = self.opponent end
-  if not self.rematching then self.duel, self.result, self.endReason, self.last, self.log = nil, nil, nil, nil, {} end
+  if not self.rematching then self.duel, self.result, self.endReason, self.last, self.log, self.race = nil, nil, nil, nil, {}, nil end
   self.phase, self.opponent, self.game, self.id = "challenging", target, game, token(self.random)
   self.deadline = self.now() + Session.WAIT_TIME
+  self.asked = self:Game().live and self.id or nil
   self:_sendOpponent("CHAL", self.id, self.game)
   self:_changed()
   return true
@@ -147,7 +159,7 @@ function Session:_begin()
   self.phase, self.round = "class", 0
   self.duel, self.result, self.endReason, self.last, self.log = nil, nil, nil, nil, {}
   self.mine, self.theirs, self.pending = {}, {}, {}
-  self.missed, self.theirMissed, self.draft = 0, 0, nil
+  self.missed, self.theirMissed, self.draft, self.race, self.asked = 0, 0, nil, nil, nil
   self.deadline, self.heard = now + self:Game().PICK_TIME, now
   self.notify("started", { opponent = self.opponent, seat = self.seat, game = self.game })
   local choose = self:Game().StartChoice
@@ -255,6 +267,7 @@ function Session:_tryResolve()
     local start = {}
     start[seat], start[other] = mine.choice, theirs.choice
     self.duel = self:Game().Start(start[1], start[2])
+    if self:Game().live then return self:_startRace() end
     self.notify("dueling", { myClass = mine.choice, theirClass = theirs.choice })
     self:_startRound()
     return
@@ -282,9 +295,15 @@ function Session:_finish(reason)
   local players = self.duel and self.duel.players -- Class Duel's
   local mineP = players and players[self.seat]
   local theirsP = players and players[otherSeat(self)]
+  local race = self.race
+  if race then
+    race.over = true
+    self.past = { id = self.id, opponent = self.opponent, race = race, calledOff = not w and (reason or "left") }
+  end
   self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self.game,
     myClass = mineP and mineP.class, theirClass = theirsP and theirsP.class,
-    rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp })
+    rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp,
+    home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time })
   self:_changed()
 end
 
@@ -292,6 +311,7 @@ end
 -- the first Round (no classes yet) it calls the Duel off instead.
 function Session:Surrender(reason)
   if not self:InDuel() then return false end
+  if self.phase == "race" then return self.race:GiveUp() end -- over once they know it, a moment later
   -- Already decided (the last Round's reveal): nothing left to give up.
   if self.duel and self.duel.winner then return false end
   reason = reason or "surrender"
@@ -305,6 +325,7 @@ end
 -- Ends the Duel without a result (reason: "desync", "cheat", "noresponse", ...).
 function Session:CallOff(reason)
   if not self:InDuel() then return false end
+  if self.phase == "race" and self.race:Settle() then return true end -- decided already
   self:_sendOpponent("BYE", self.id, reason)
   self.duel = nil
   self:_finish(reason)
@@ -325,6 +346,80 @@ end
 function Session:Rematch()
   if self.phase ~= "over" or not self.opponent then return false end
   return self:Challenge(self.opponent, self.game)
+end
+
+-- Real time ------------------------------------------------------------------------------
+
+-- Round 0 is through: both have the seed. Each starts on its own clock.
+function Session:_startRace()
+  local id, opponent, send = self.id, self.opponent, self.send
+  self.phase, self.deadline = "race", nil
+  self.race = self:Game().NewRun({
+    seed = self.duel.seed, seat = self.seat, now = self.now,
+    send = function(msgType, ...) send(opponent, Protocol.Encode(msgType, id, ...)) end,
+    changed = function() self:_changed() end,
+    theyEnded = function(theirs) self.notify("theyEnded", theirs) end,
+    finish = function(winner, reason)
+      self.duel.winner = winner
+      self:_finish(reason)
+    end,
+    callOff = function(reason) self:CallOff(reason) end,
+  })
+  self.notify("racing", self.race)
+  self:_changed()
+end
+
+-- The player's own board after every single change of it: a move, a draw, Undo, Start over.
+-- true, or false and why (Race.lua: Run:Board). The race knows by it the count, the end and
+-- the moves without what was undone.
+function Session:RaceBoard(st)
+  if self.phase ~= "race" then return false, "not now" end
+  return self.race:Board(st)
+end
+
+-- "Stop here": my count stays as it is; the other wins by passing it.
+function Session:RaceDone() return self.phase == "race" and self.race:Done() end
+
+-- Round 0's Pick once more: a lost message must not cost the whole race. As long as nothing
+-- came from the challenger it may be the acceptance that was lost.
+function Session:_repeatStart()
+  local mine = self.mine
+  self.startSaid = self.now()
+  if self.seat == 2 and not self.theirs.lock then self:_sendOpponent("ACC", self.id) end
+  self:_sendOpponent("LOCK", self.id, 0, mine.lock, "-")
+  if mine.shown then self:_sendOpponent("SHOW", self.id, 0, mine.choice, mine.salt, "0") end
+end
+
+function Session:_tickRace()
+  if self.phase == "race" then return self.race:Tick() end
+  if self.phase ~= "class" or not self:Game().live then return end
+  local now = self.now()
+  if now - self.heard > Session.START_WAIT then return self:CallOff("noresponse") end
+  if now - math.max(self.startSaid or 0, self.deadline - self:Game().PICK_TIME) >= Session.START_REPEAT then self:_repeatStart() end
+end
+
+-- A message of a game in real time (or one of Round 0 that comes when I am racing already).
+function Session:_receiveRace(from, msgType, f)
+  local id, past = f[1], self.past
+  if self:InDuel() and sameName(from, self.opponent) and id == self.id then
+    if self.phase ~= "race" then -- they started, I have not: _repeatStart gets me there
+      self.heard = self.now()
+      return
+    end
+    if msgType == "LOCK" or msgType == "SHOW" then
+      -- They still wait for mine. (Heard racing already: an old message.)
+      if not self.race.met and self.now() - (self.startSaid or 0) >= Session.START_REPEAT then self:_repeatStart() end
+      return
+    end
+    return self.race:Receive(msgType, { unpack(f, 2) })
+  end
+  if msgType ~= "RUN" and msgType ~= "FIN" then return end
+  -- It is over for me, not for them: a message of mine was lost, or I reloaded.
+  if past and past.id == id and sameName(from, past.opponent) and not past.calledOff then
+    past.race:Remind(msgType, { unpack(f, 2) })
+  else
+    self.send(from, Protocol.Encode("BYE", id, past and past.id == id and past.calledOff or "left"))
+  end
 end
 
 -- Incoming messages ---------------------------------------------------------------------
@@ -354,6 +449,14 @@ function Session:Receive(from, text)
     self.pending[#self.pending + 1] = { type = msg.type, from = from, fields = msg.fields }
     return
   end
+  if RACE[msg.type] or (self.phase == "race" and (msg.type == "LOCK" or msg.type == "SHOW")) then
+    return self:_receiveRace(from, msg.type, msg.fields)
+  end
+  -- My Challenge to a race ended (withdrawn, no answer in time) before the acceptance came.
+  if (msg.type == "ACC" or msg.type == "LOCK") and self.asked and msg.fields[1] == self.asked and self.phase ~= "challenging" then
+    self.send(from, Protocol.Encode("BYE", self.asked, "late"))
+    return
+  end
   local handler = handlers[msg.type]
   if handler then handler(self, from, msg.fields) end
 end
@@ -364,6 +467,7 @@ function handlers.CHAL(self, from, f)
     self.send(from, Protocol.Encode("DEC", id, "version"))
     return
   end
+  if self:InDuel() and id == self.id and sameName(from, self.opponent) then return end -- delivered twice
   -- We challenged each other at the same moment: the smaller id wins on both sides.
   if self.phase == "challenging" and sameName(from, self.opponent) then
     if id < self.id then
@@ -497,6 +601,7 @@ function Session:Tick()
     self:_changed()
     return
   end
+  self:_tickRace()
   if self.phase == "reveal" and now >= self.revealUntil then
     if self.duel.winner then self:_finish(nil) else self:_startRound() end
     return
@@ -523,4 +628,5 @@ end
 -- declined, busy, dnd, combat, instance, timeout, wait, version, noanswer}),
 -- "started" (the class pick began: { opponent, seat, game }), "dueling" ({ myClass, theirClass }),
 -- "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
--- opponent, myClass, theirClass, rounds, myHp, theirHp }).
+-- opponent, myClass, theirClass, rounds, myHp, theirHp; in real time also home, theirHome, secs }). In real
+-- time also "racing" (the run: the countdown began) and "theyEnded" (their { home, down, ended, time }).

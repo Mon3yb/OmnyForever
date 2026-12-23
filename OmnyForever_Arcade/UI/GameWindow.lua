@@ -1,5 +1,5 @@
--- Arcade: the window of the board games (660x596, movable, position per
--- account in OmnyArcadeDB.gameWindow). Top to bottom: title bar (Rules,
+-- Arcade: the window of the board games (660x596, movable, scaled by its grip:
+-- UI/Resize.lua; position per account in OmnyArcadeDB.gameWindow). Top to bottom: title bar (Rules,
 -- Surrender, X), the score, the board (640x470) with a card over it for the
 -- rules, the Surrender question and the result, the tools with Replay and
 -- Lock in, two lines of text (what to do now, or what just happened) and the
@@ -43,8 +43,7 @@ local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
 local card -- over the board: rules, question, result
 local v = { names = {} }
 local confirmUntil, showRules, hoverTip
-OmnyForever.RegisterWindowAnchor("Arcade", "gameWindow", "Games", C.accent,
-  function() return OmnyArcadeDB end, function() return frame end, W, H, "CENTER", 20)
+ns.Resize.Window("gameWindow", { label = "Games", width = W, height = H, y = 20 })
 
 local function S() return ns.App.session end
 local function paint(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
@@ -184,10 +183,6 @@ end
 
 -- Building --------------------------------------------------------------------------------
 
-local function savePosition(point, relPoint, x, y)
-  if type(OmnyArcadeDB) == "table" then OmnyArcadeDB.gameWindow = { point = point, relPoint = relPoint, x = x, y = y } end
-end
-
 local function newToolButton(i)
   local b = Style.Button(frame, "", 100, 28, function(self) if self.click then self.click() end end)
   b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -209,15 +204,14 @@ end
 
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeGameWindow", UIParent)
-  frame:SetSize(W, H)
   frame:SetFrameStrata("HIGH")
+  frame:SetToplevel(true)
   frame:EnableMouse(true)
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
   frame:Hide()
   local bar
   bar, titleText = Style.TitleBar(frame, "", TITLE_H)
-  Style.Movable(frame, bar, savePosition)
   turnText = Style.Text(bar, "GameFontHighlightSmall", C.dim)
   turnText:SetPoint("CENTER")
   local close = Style.Button(bar, "X", 18, 18, function() GameWindow.AskClose() end)
@@ -268,7 +262,7 @@ local function build()
   tipText = Style.Text(frame, "GameFontHighlightSmall", C.dim)
   tipText:SetPoint("TOPLEFT", PAD + 2, TOOLS_Y - 54)
   for _, fs in ipairs({ hintText, tipText }) do
-    fs:SetWidth(BOARD_W - 4)
+    fs:SetWidth(BOARD_W - 20) -- clear of the grip
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
   end
@@ -276,12 +270,7 @@ local function build()
   timerBar:SetPoint("BOTTOMLEFT", 1, 1)
 
   frame:SetScript("OnUpdate", function(_, dt) GameWindow.Tick(dt) end)
-  local p = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.gameWindow
-  if type(p) == "table" and p.point then
-    frame:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
-  else
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-  end
+  ns.Resize.Scale(frame, { key = "gameWindow", handle = bar })
 end
 
 -- Refresh -----------------------------------------------------------------------------------
@@ -467,6 +456,7 @@ end
 function GameWindow.Show()
   if not frame then build() end
   frame:Show()
+  frame:Raise() -- over the Hub it was opened from
   GameWindow.Refresh()
 end
 

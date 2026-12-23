@@ -16,7 +16,7 @@ A suite of small AddOns for **WoW Forever** (Interface 16001). One Core, several
 | **DingDong** | Reminders you put together yourself, such as "every day, in Stormwind City, until the auction house is scanned". Choose how often (every day, weekdays, a cooldown, every visit, once), under which Conditions (place, instance, group, character, time of day), what ticks it off (a click, an Auctionator scan, the auction house, a mailbox, the bank) and how it shows: a Note, a Toast, a Banner or a line on the To do here list. | `/ding` (`/dingdong`), `/ding settings`, `/ding list`, `/ding place`, `/ding debug` |
 | **LockedOut** | Counts the new instances you entered this hour against the Limit of 5, so you know before the game refuses you at the portal. | `/lo` |
 | **UwUnravelator** | Unravels a Crafted Item into its Reagents and shows what they cost at the auction house. Needs AtlasLootClassic and Auctionator. | `/uwu` |
-| **Arcade** *(experimental)* | Games against another player who has Arcade, or a bot: Shove Off (shove the other team into the lava), Boomtown Brawl (two cannons, one crumbling island), Tauren Air Hockey (the puck is a chicken), Tic-Tac-Toe and Class Duel (cards). On your own: Darkmoon Solitaire. | `/oa`, `/oa duel [game] [name]`, `/oa practice [game]`, `/oa solitaire` |
+| **Arcade** *(experimental)* | Games against another player who has Arcade, or a bot: Shove Off (shove the other team into the lava), Boomtown Brawl (two cannons, one crumbling island), Tauren Air Hockey (the puck is a chicken), Tic-Tac-Toe, Class Duel (cards) and a Solitaire Race. On your own: Darkmoon Solitaire (Klondike, Spider, a daily deal). | `/oa`, `/oa duel [game] [name]`, `/oa practice [game]`, `/oa solitaire` |
 
 ## Layout preview
 

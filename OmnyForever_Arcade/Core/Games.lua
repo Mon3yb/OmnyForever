@@ -2,7 +2,7 @@
 -- Session can play any of them: hidden Picks each Round, resolved by both
 -- clients alike. Pure.
 --
--- A game: key (also on the wire), name, PICK_TIME (seconds), experimental, blurb, RULES, and
+-- A game: key (also on the wire), name, PICK_TIME (seconds), experimental, genre, blurb, RULES, and
 --   Start(choice1, choice2) -> state   round 0: a class each (Class Duel), a
 --                                      random number each (board games)
 --   ValidStart(choice)                 whether that is one
@@ -18,6 +18,8 @@
 --   Idle(state, seat)                  optional, games with alternating turns: the Pick of the seat whose
 --                                      turn it is not (locked by itself), nil for the other
 --   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
+-- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
+-- Serialize and Concede of these; the rest of it is NewRun(opts): my side of the running game.
 -- Every state has round (always counting up) and, once decided, winner (1, 2 or "draw").
 local _, ns = ...
 
@@ -32,8 +34,14 @@ Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
 local list = {}
 function Games.Get(key) return list[key] end
 
+-- Adds a game that has everything itself (Race.lua).
+function Games.Add(game)
+  list[game.key] = game
+  Games.ORDER[#Games.ORDER + 1] = game.key
+end
+
 list.cards = {
-  key = "cards", name = "Class Duel", PICK_TIME = 30, REVEAL_TIME = 5,
+  key = "cards", name = "Class Duel", genre = "Tactics", PICK_TIME = 30, REVEAL_TIME = 5,
   blurb = "Pick a class, then a card each Round. What beats what is printed on the cards.",
   Start = Rules.NewDuel,
   ValidStart = Rules.IsClass,
@@ -58,10 +66,13 @@ local function concede(state, seat)
 end
 local function never() return false end
 
+-- What kind of game a board game is, for its poster in the tab.
+local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic" }
+
 -- game's own functions plus what all board games share.
 local function onBoard(key, name, pickTime, game, blurb, rules)
   game.key, game.name, game.PICK_TIME, game.blurb, game.RULES = key, name, pickTime, blurb, rules
-  game.board, game.experimental = true, true
+  game.board, game.experimental, game.genre = true, true, GENRE[key]
   game.StartChoice, game.ValidStart = Sim.StartChoice, Sim.ValidStart
   game.RevealTime, game.Concede, game.Open = Sim.Duration, concede, never
   list[key] = game

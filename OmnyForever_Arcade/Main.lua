@@ -13,13 +13,7 @@ App.Print = OmnyForever.Printer("Arcade", "b98cf5")
 
 OmnyForever.RegisterModule({
   key = "Arcade", name = "Arcade", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
-  status = "Games for two and Solitaire   /oa",
-  action = function()
-    if App.GameChosen() == App.SOLITAIRE then
-      return { label = "Play Solitaire", onClick = function() ns.SolitaireWindow.Show() end }
-    end
-    return { label = "Practice vs Bot", onClick = function() App.Practice() end }
-  end,
+  status = function() return App.Status() end,
 })
 
 App.lobby = ns.Lobby.New()
@@ -45,18 +39,18 @@ function App.Sound(what)
 end
 
 -- The game chosen in the tab (OmnyArcadeDB.game): what Challenge and Practice
--- start. Solitaire is none for two, so OmnyArcadeDB.duelGame keeps the last one that is.
+-- start; Solitaire until one is. It is none for two, so OmnyArcadeDB.duelGame keeps the last one that is.
 App.SOLITAIRE = "solitaire"
 
 function App.GameChosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.game
-  return (key == App.SOLITAIRE or Games.Get(key)) and key or Games.ORDER[1]
+  return key ~= "race" and Games.Get(key) and key or App.SOLITAIRE -- the race is a part of Solitaire
 end
 
 function App.DuelGame()
   local key = App.GameChosen()
   if Games.Get(key) then return key end
-  key = OmnyArcadeDB.duelGame
+  key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.duelGame
   return Games.Get(key) and key or Games.ORDER[1]
 end
 
@@ -126,8 +120,21 @@ local function sendFromPlayer(target, text)
 end
 
 -- The window of the game played: Class Duel has its own, the board games share one.
+-- A game in real time (Solitaire Race) is played in the Solitaire window:
+--   ns.SolitaireWindow.ShowRace(session)     opens it on the race (countdown, race or result)
+--   ns.SolitaireWindow.RefreshRace(session)  something the race shows has changed
+--   ns.SolitaireWindow.RaceShown()           whether it is open on a race
+local function raceWindow(name, ...)
+  local window = ns.SolitaireWindow
+  if window and window[name] then return window[name](...) end
+end
+
 function App.ShowWindow()
-  if App.session:Game().board then
+  if App.session:Game().live then
+    ns.Duel.Hide()
+    ns.GameWindow.Refresh() -- closes itself
+    raceWindow("ShowRace", App.session)
+  elseif App.session:Game().board then
     ns.GameWindow.Show()
     ns.Duel.Hide()
   else
@@ -135,10 +142,15 @@ function App.ShowWindow()
   end
 end
 
-function App.WindowShown() return ns.Duel.IsShown() or ns.GameWindow.IsShown() end
+function App.WindowShown() return ns.Duel.IsShown() or ns.GameWindow.IsShown() or raceWindow("RaceShown") == true end
 
 local function refreshAll()
-  ns.Duel.Refresh()
+  if App.session:Game().live then
+    ns.Duel.Hide() -- a race took the place of a Class Duel
+    raceWindow("RefreshRace", App.session)
+  else
+    ns.Duel.Refresh()
+  end
   ns.GameWindow.Refresh()
   ns.Popup.Refresh()
   ns.Tab.Refresh()
@@ -150,7 +162,8 @@ local function onEnded(data)
   if practice then return end
   if App.stats then
     App.stats:Record({ result = data.result, game = data.game, opponent = data.opponent, myClass = data.myClass,
-      theirClass = data.theirClass, rounds = data.rounds, time = Game.Time() })
+      theirClass = data.theirClass, rounds = data.rounds, time = Game.Time(),
+      home = data.home, theirHome = data.theirHome, secs = data.secs })
   end
   if App.Setting("emotes") then
     if data.result == "win" then Game.Emote("CHEER") elseif data.result == "loss" then Game.Emote("BOW") end
@@ -166,6 +179,8 @@ local function notify(kind, data)
     App.Print(short(data.from) .. " withdrew the Challenge.")
   elseif kind == "theyLocked" then
     if App.session.phase == "round" and not App.session.mine.lock then App.Sound("lock") end
+  elseif kind == "theyEnded" then
+    App.Sound("lock")
   elseif kind == "started" then
     App.ShowWindow()
   elseif kind == "revealed" then
@@ -234,13 +249,92 @@ end
 -- After the Duel window closed: a waiting Challenge shows in the popup.
 function App.AfterClose() refreshAll() end
 
--- Lobby: asks the party or raid who has Omny Arcade (at most every 3 s).
+-- Lobby: asks the party or raid who has Omny Arcade (at most every 3 s). quietly:
+-- who has not answered so far does not show as being asked again.
 local lastAsk = -100
-function App.AskGroup()
+function App.AskGroup(quietly)
   local now = Game.Now()
   if now - lastAsk < 3 then return end
   lastAsk = now
-  if Comm.Group(Protocol.Encode("PING")) then App.lobby:Asked(now) end
+  if Comm.Group(Protocol.Encode("PING")) and not quietly then App.lobby:Asked(now) end
+end
+
+-- The other members of the group ({ name, class }), read again every few seconds and
+-- when the group changes (App.GroupChanged).
+local MEMBERS_FOR = 5
+local members, membersAt = {}, nil
+function App.Members()
+  local now = Game.Now()
+  if not membersAt or now - membersAt >= MEMBERS_FOR then members, membersAt = Game.GroupMembers(), now end
+  return members
+end
+
+local function memberNamed(name)
+  for _, member in ipairs(App.Members()) do
+    if Session.SameName(member.name, name) then return member end
+  end
+end
+
+-- Who plays? The opponent chosen in the tab: a name and, when in the group, the
+-- member; nil: the Training Dummy. A member who has left the group is no longer
+-- chosen (LEFT_FOR seconds later: names can be unreadable for a moment).
+local LEFT_FOR = 5
+local chosen -- { name, grouped, goneAt } or nil
+function App.Opponent()
+  if not chosen then return nil end
+  local member = memberNamed(chosen.name)
+  if member then
+    chosen.name, chosen.grouped, chosen.goneAt = member.name, true, nil
+  elseif chosen.grouped then
+    chosen.goneAt = chosen.goneAt or Game.Now()
+    if Game.Now() - chosen.goneAt >= LEFT_FOR then
+      chosen = nil
+      return nil
+    end
+  end
+  return chosen.name, member
+end
+
+-- Chooses name (as typed; nil: the Training Dummy). false when it is no possible opponent.
+function App.ChooseOpponent(name)
+  if name ~= nil then
+    name = properName(name)
+    if name == "" then return false end
+    if Session.SameName(name, App.me) then
+      App.Print("You cannot challenge yourself (try /oa ping to test the line).")
+      return false
+    end
+  end
+  chosen = name and { name = name } or nil
+  if name then App.AskGroup(true) end
+  ns.Tab.Refresh()
+  return true
+end
+
+function App.GroupChanged()
+  membersAt = nil
+  ns.Tab.Refresh()
+end
+
+-- The opponent of the Duel or Challenge as the tab writes the name.
+function App.OpponentName()
+  local name = App.session.opponent
+  return name == Practice.BOT and "the Training Dummy" or short(name)
+end
+
+-- The Hub's line about the Module: what goes on, else who is ready.
+function App.Status()
+  local s = App.session
+  if not s then return nil end
+  if s.incoming then return short(s.incoming.from) .. " challenges you to " .. Games.Get(s.incoming.game).name end
+  if s:InDuel() then return s:Game().name .. " with " .. App.OpponentName() end
+  if s.phase == "challenging" then return "Challenge to " .. s:Game().name .. " sent to " .. App.OpponentName() end
+  local ready, now = 0, Game.Now()
+  for _, member in ipairs(App.Members()) do
+    if App.lobby:Status(member.name, now) == "ready" then ready = ready + 1 end
+  end
+  if ready > 0 then return ready .. (ready == 1 and " player" or " players") .. " ready in your group" end
+  return "Games for two and Solitaire   /oa"
 end
 
 local function myStatus()
@@ -259,6 +353,9 @@ local function onMessage(channel, from, text)
   if msg.type == "PING" then
     if Session.SameName(from, App.me) and channel ~= "WHISPER" then return end -- our own group ping
     Comm.Whisper(from, Protocol.Encode("PONG", myStatus()))
+    -- My result in today's daily deal, once it is solved.
+    local number, moves, secs = raceWindow("DailyResult")
+    if number then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
   elseif msg.type == "PONG" then
     local now = Game.Now()
     App.lobby:Heard(from, msg.fields[1], msg.version, now)
@@ -267,6 +364,9 @@ local function onMessage(channel, from, text)
         tostring(msg.fields[1]), tostring(msg.version)))
       pings[from] = nil
     end
+    ns.Tab.Refresh()
+  elseif msg.type == "DAY" then
+    App.lobby:HeardDaily(from, msg.fields[1], msg.fields[2], msg.fields[3])
     ns.Tab.Refresh()
   elseif channel == "WHISPER" then
     App.session:Receive(from, text)
@@ -319,7 +419,7 @@ events:SetScript("OnEvent", function(_, event)
     s:CancelChallenge()
     s:DeclineChallenge("declined")
   elseif event == "GROUP_ROSTER_UPDATE" then
-    ns.Tab.Refresh()
+    App.GroupChanged()
   end
 end)
 
@@ -346,7 +446,7 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, cards), /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, race, cards), /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 

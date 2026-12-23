@@ -6,7 +6,7 @@
 - [BetaCarrot](./OmnyForever_BetaCarrot/GLOSSARY.md): equips the right gear for the Situation the player is in
 - [UwUnravelator](./OmnyForever_UwUnravelator/GLOSSARY.md): unravels a Crafted Item into its Reagents and their auction house prices
 - [NeedyGreedy](./OmnyForever_NeedyGreedy/GLOSSARY.md): shows who picked what for each Drop the group rolls on
-- [Arcade](./OmnyForever_Arcade/GLOSSARY.md): games against other players who have Omny Forever (Class Duel, Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe) and Darkmoon Solitaire
+- [Arcade](./OmnyForever_Arcade/GLOSSARY.md): games against other players who have Omny Forever (Class Duel, Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Solitaire Race) and Darkmoon Solitaire
 - [LootBoss](./OmnyForever_LootBoss/GLOSSARY.md): reminds the player to loot a killed boss, above all for the daily Real (the Reminder: Hint, then Alert, where a Boss May Pay one): the Bosses, their Real Status and Paid Today (collects the Log of v0.1 only while Collecting)
 - [DustBuster](./OmnyForever_DustBuster/GLOSSARY.md): tells for each Disenchantable Item whether disenchanting, the vendor or the auction house earns most (the Verdict), and keeps the Gain of every Disenchant
 - [LockedOut](./OmnyForever_LockedOut/GLOSSARY.md): counts a character's Entries against the hourly Limit of 5 new instances
