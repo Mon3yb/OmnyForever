@@ -35,13 +35,14 @@ The user's preference (Dec 2026): name branches by what they are for, not by ses
   rebasing (TOC `## Version`, CHANGELOG, Module GLOSSARY/SPEC if they name it).
 
 ## Sending a change upstream
+Upstream takes PRs into **`dev`**; `dev` goes to `master` only as a release.
 Sessions can't open PRs on Omnyseus/OmnyForever (the token only reaches the fork). Instead:
-1. Make a branch in the fork from **upstream `master`** (not fork `master`) with only that change,
+1. Make a branch in the fork from **upstream `dev`** (not upstream or fork `master`) with only that change,
    named `omny/<module>-<topic>`. Follow upstream's conventions (CLAUDE.md, GLOSSARY, SPEC, tests,
    CHANGELOG under "Unreleased") and leave fork-only commits out.
 2. Run the tests (`luajit tests/run.lua` and `tests/smoke.lua` in each touched folder, `tests/tocs.lua`).
 3. Write the PR description to the project files, e.g. `/mnt/project-files/omny-upstream/<topic>-pr.md`.
 4. Give the user the compare link to open the PR themselves:
-   `https://github.com/Omnyseus/OmnyForever/compare/master...Mon3yb:OmnyForever:<branch>`
-5. Once upstream merges it, rebase fork `master` so the fork's copy of the change drops out, and
-   list the `omny/` branch as safe to delete.
+   `https://github.com/Omnyseus/OmnyForever/compare/dev...Mon3yb:OmnyForever:<branch>`
+5. Once upstream merges it into `dev`, list the `omny/` branch as safe to delete. Once a release brings
+   it to upstream `master`, rebase fork `master` so the fork's copy of the change drops out.
