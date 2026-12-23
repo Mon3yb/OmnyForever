@@ -1,11 +1,13 @@
 -- NeedyGreedy: the window of the Roll Session. Before the start: the item
 -- (picked from the loot list, Core/LootList.lua, or dropped here), the
 -- off-spec range and the time. A short list has large rows, a long one small
--- rows, and scrolls when it fills the Board look's maximum height. Then the rolls as they
+-- rows. The same for the rolls: up to MANY all stand in large rows; with more
+-- only the best do, and the others stand small in two columns, so that a raid
+-- of 40 fits. What fills the screen (MAX_SCREEN of it) scrolls, with a bar. Then the rolls as they
 -- come: who is in front in large on top, Main and Off highest first, each
 -- with a bar in class colour as long as the roll is high, and below every
 -- roll that does not count and why. The last seconds count down 3, 2, 1. Right-click on a roll decides
--- it by hand. Takes the Board look's scale, strata and maximum height; its
+-- it by hand. Takes the Board look's scale and strata; its
 -- place is kept in NeedyGreedyDB.rollWindow. Closing it does not end a session.
 local _, ns = ...
 
@@ -24,11 +26,13 @@ local NO_ITEM = "Interface\\Icons\\INV_Misc_QuestionMark"
 local SHOWN_MISSING = 40
 
 local win, setup, live, primary, secondary, noteText
-local rows, issueRows, heads = {}, {}, {}
+local MANY, TOP, SMALL_ROW, MAX_SCREEN, BAR_W = 10, 3, 15, 0.85, 11
+local rows, smallRows, issueRows, heads = {}, {}, {}, {}
 local chosen -- the loot list entry (its id) chosen for the next session; false: none, nil: the next one
 local first = 0 -- the loot rows scrolled past
 local FEW, BIG_H, SMALL_H, LIST_Y, RULES_H = 5, 32, 23, 76, 80
 local offset, maxOffset = 0, 0
+local listShown, listHeight, issuesAt = 0, 0, nil -- the rolls: height on screen, of all, where those that do not count start
 
 local function color(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 
@@ -277,6 +281,27 @@ local function rowFrame(i)
   return row
 end
 
+-- A roll in one of the two columns: rank, name, number, on a faint bar.
+local function smallFrame(i)
+  if smallRows[i] then return smallRows[i] end
+  local row = baseRow(SMALL_ROW)
+  row.bar = Style.Rect(row, { 1, 1, 1, 1 }, "BORDER")
+  row.bar:SetPoint("TOPLEFT", 0, -1); row.bar:SetPoint("BOTTOMLEFT")
+  Style.Highlight(row, 0.1)
+  row.rank = Style.Text(row, "GameFontDisableSmall", C.faint)
+  row.rank:SetPoint("RIGHT", row, "LEFT", 17, 0)
+  row.name = Style.Text(row, "GameFontHighlightSmall", C.text)
+  row.name:SetPoint("LEFT", 22, 0)
+  row.name:SetJustifyH("LEFT")
+  row.name:SetWordWrap(false)
+  row.number = Style.Text(row, "GameFontHighlightSmall", C.text)
+  row.number:SetPoint("RIGHT", -4, 0)
+  row.reason = Style.Text(row, "GameFontNormalSmall", WARN)
+  row.reason:SetPoint("RIGHT", -27, 0)
+  smallRows[i] = row
+  return row
+end
+
 local function issueFrame(i)
   if issueRows[i] then return issueRows[i] end
   local row = baseRow(ISSUE_H)
@@ -312,6 +337,7 @@ end
 local function seek(to)
   offset = math.max(0, math.min(to, maxOffset))
   live.scroll:SetVerticalScroll(offset)
+  live.scrollBar:SetView(offset, math.max(1, listShown), listHeight, math.max(1, listShown))
 end
 
 local function createLive()
@@ -367,8 +393,6 @@ local function createLive()
   status:SetSize(IN, 18)
   status.left = Style.Text(status, "GameFontHighlightSmall", C.dim)
   status.left:SetPoint("LEFT", 0, 0)
-  status.right = Style.Text(status, "GameFontHighlightSmall", WARN)
-  status.right:SetPoint("RIGHT", 0, 0)
   status:EnableMouse(true)
   tooltip(status, function()
     local s = ns.Rolls.Session()
@@ -380,6 +404,23 @@ local function createLive()
     end
   end)
   live.status = status
+  -- "! 4 do not count": hover lists them, a click goes there, a second one back up.
+  local jump = CreateFrame("Button", nil, status)
+  jump:SetPoint("TOPRIGHT")
+  jump:SetSize(120, 18)
+  status.right = Style.Text(jump, "GameFontHighlightSmall", WARN)
+  status.right:SetPoint("RIGHT", 0, 0)
+  Style.Highlight(jump, 0.1)
+  jump:SetScript("OnClick", function() seek(offset == 0 and issuesAt or 0) end)
+  tooltip(jump, function()
+    local s = ns.Rolls.Session()
+    GameTooltip:AddLine("These do not count", 1, 1, 1)
+    for _, r in ipairs(s and s:Issues() or {}) do
+      GameTooltip:AddLine(Style.PlayerName(r.name, r.class) .. "  " .. r.roll .. "  " .. Style.Colored(ns.RollSession.IssueText(r), WARN),
+        0.8, 0.8, 0.8)
+    end
+  end)
+  status.jump = jump
   live.empty = Style.Text(live, "GameFontHighlightSmall", C.faint)
   live.empty:SetPoint("TOPLEFT", PAD, -LIST_TOP - 10)
 
@@ -389,6 +430,8 @@ local function createLive()
   live.scroll:SetScript("OnMouseWheel", function(_, delta) seek(offset - delta * 2 * ROW_H) end)
   live.content = CreateFrame("Frame", nil, live.scroll)
   live.content:SetSize(IN, 10)
+  live.scrollBar = Style.ListBar(live, function(n) seek(n) end)
+  live.scrollBar:SetPoint("TOPLEFT", live.scroll, "TOPRIGHT", 4, 0)
   live.scroll:SetScrollChild(live.content)
 end
 
@@ -438,18 +481,21 @@ local function showHero(s, best, issues)
   hero.fill:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], strong and 0.22 or #best > 0 and 0.12 or 0.05)
   local turnout = s:Turnout(ns.Rolls.Roster())
   live.status.left:SetText(turnout.rolled .. " of " .. turnout.total .. " rolled")
+  live.status.jump:SetShown(#issues > 0)
   live.status.right:SetText(#issues > 0 and ("! " .. #issues .. (#issues == 1 and " does" or " do") .. " not count") or "")
 end
 
--- The list: a heading and its rows per kind; returns its height.
-local function showList(s, best, issues)
-  local y, rowCount, headCount = 0, 0, 0
+-- The list `width` wide: a heading and its rows per kind, all large, or
+-- (`dense`) the best large and the others small in two columns; returns its height.
+local function layList(s, best, issues, width, dense)
+  local y, rowCount, smallCount, headCount = 0, 0, 0, 0
   local front, tries = {}, {}
   for _, r in ipairs(best) do front[r] = true end
   for _, r in ipairs(s.rolls) do tries[r.key] = (tries[r.key] or 0) + 1 end
   local function heading(left, right, warn)
     headCount = headCount + 1
     local head = headFrame(headCount)
+    head:SetSize(width, HEAD_H)
     head:ClearAllPoints()
     head:SetPoint("TOPLEFT", 0, -y)
     head.left:SetText(left)
@@ -458,53 +504,94 @@ local function showList(s, best, issues)
     head:Show()
     y = y + HEAD_H
   end
-  local function place(row, r, height)
+  local function place(row, r, x, top, w, h)
     row.roll = r
+    row:SetSize(w, h)
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -y)
-    row.name:SetText(Style.PlayerName(r.name, r.class))
+    row:SetPoint("TOPLEFT", x, -top)
     row.number:SetText(tostring(r.roll))
     row:Show()
-    y = y + height
   end
-  local function standing(title, max, kind)
+  local function standing(title, max, kind, leads)
     local list = s:Standing(kind)
     if #list == 0 then return end
     heading(title .. "  " .. #list, "/roll " .. max)
+    local large = not dense and #list or leads and math.min(#list, math.max(TOP, #best)) or 0
     local rank
+    local top, half, columnW = y + large * ROW_H, math.ceil((#list - large) / 2), math.floor((width - 6) / 2)
     for i, r in ipairs(list) do
       if i == 1 or r.roll ~= list[i - 1].roll then rank = i end
-      rowCount = rowCount + 1
-      local row = rowFrame(rowCount)
       local red, green, blue = classRGB(r.class)
-      row.bar:SetVertexColor(red, green, blue, front[r] and 0.42 or 0.22)
-      row.bar:SetWidth(math.max(1, (IN - 40) * math.min(1, r.roll / max)))
-      row.edge:SetShown(front[r] == true)
+      local row
+      if i <= large then
+        rowCount = rowCount + 1
+        row = rowFrame(rowCount)
+        place(row, r, 0, y + (i - 1) * ROW_H, width, ROW_H)
+        row.bar:SetVertexColor(red, green, blue, front[r] and 0.42 or 0.22)
+        row.bar:SetWidth(math.max(1, (width - 40) * math.min(1, r.roll / max)))
+        row.edge:SetShown(front[r] == true)
+        -- On the bar the name is white: class colour on class colour is hard to read.
+        row.name:SetText(r.name)
+        color(row.number, front[r] and C.accent or C.text)
+        row.reason:SetText(tries[r.key] > 1 and ("rolled " .. tries[r.key] .. "x") or "")
+      else
+        smallCount = smallCount + 1
+        row = smallFrame(smallCount)
+        local n = i - large - 1 -- down the left column, then down the right one
+        place(row, r, n < half and 0 or columnW + 6, top + (n % half) * SMALL_ROW, columnW, SMALL_ROW)
+        row.bar:SetVertexColor(red, green, blue, 0.13)
+        row.bar:SetWidth(math.max(1, columnW * math.min(1, r.roll / max)))
+        row.name:SetText(Style.PlayerName(r.name, r.class))
+        row.name:SetWidth(columnW - 22 - (tries[r.key] > 1 and 36 or 28))
+        row.reason:SetText(tries[r.key] > 1 and "!" or "")
+      end
       row.rank:SetText(tostring(rank))
-      -- On the bar the name is white: class colour on class colour is hard to read.
-      place(row, r, ROW_H)
-      row.name:SetText(r.name)
-      color(row.number, front[r] and C.accent or C.text)
-      row.reason:SetText(tries[r.key] > 1 and ("rolled " .. tries[r.key] .. "x") or "")
     end
-    y = y + 4
+    y = top + half * SMALL_ROW + 4
   end
-  standing(s.off and "MAIN SPEC" or "ROLLS", ns.RollSession.MAIN, "Main")
-  if s.off then standing("OFF SPEC", s.off, "Off") end
+  local main = #s:Standing("Main") > 0
+  standing(s.off and "MAIN SPEC" or "ROLLS", ns.RollSession.MAIN, "Main", true)
+  if s.off then standing("OFF SPEC", s.off, "Off", not main) end
+  issuesAt = #issues > 0 and y or nil
   if #issues > 0 then
     heading("DO NOT COUNT  " .. #issues, "right-click to count", true)
+    local h = dense and SMALL_ROW or ISSUE_H
     for i, r in ipairs(issues) do
       local row = issueFrame(i)
+      place(row, r, 0, y, width, h)
+      row.name:SetText(Style.PlayerName(r.name, r.class))
       row.reason:SetText(ns.RollSession.IssueText(r))
-      place(row, r, ISSUE_H)
+      y = y + h
     end
   end
   for i = rowCount + 1, #rows do rows[i]:Hide() end
+  for i = smallCount + 1, #smallRows do smallRows[i]:Hide() end
   for i = #issues + 1, #issueRows do issueRows[i]:Hide() end
   for i = headCount + 1, #heads do heads[i]:Hide() end
   live.empty:SetShown(#s.rolls == 0)
   live.empty:SetText(#s.rolls == 0 and (s:RulesText() .. (s.open and ": rolls show up here." or ": nobody rolled.")) or "")
   return math.max(y, EMPTY_H)
+end
+
+-- The rolls in at most `room` of height; returns the height they take.
+local function showList(s, best, issues, room)
+  local dense = #s.rolls - #issues > MANY
+  local height = layList(s, best, issues, IN, dense)
+  if height > room and not dense then
+    dense = true
+    height = layList(s, best, issues, IN, dense)
+  end
+  local width = IN
+  if height > room then
+    width = IN - BAR_W
+    height = layList(s, best, issues, width, dense)
+  end
+  listShown, listHeight = math.min(height, room), height
+  live.content:SetSize(width, height)
+  live.scroll:SetSize(width, listShown)
+  maxOffset = height - listShown
+  seek(offset)
+  return listShown
 end
 
 -- Window ---------------------------------------------------------------------------------------
@@ -601,12 +688,7 @@ local function refreshLive(s, maxBody, footer)
   local best, issues = s:Leaders(), s:Issues()
   showClock(s, ns.Game.Now())
   showHero(s, best, issues)
-  local height = showList(s, best, issues)
-  local shown = math.min(height, math.max(5 * ROW_H, maxBody - LIST_TOP - footer))
-  live.content:SetHeight(height)
-  live.scroll:SetSize(IN, shown)
-  maxOffset = math.max(0, height - shown)
-  seek(offset)
+  local shown = showList(s, best, issues, math.max(5 * ROW_H, maxBody - LIST_TOP - footer))
   local _, left = ns.Rolls.LootRows()
   local new = { left > 0 and "Next item (" .. left .. ")" or "New item", function() first = 0; ns.Rolls.Clear() end }
   if s.open then buttons({ s:Counted(ns.Game.Now()) and "Stop now" or "Stop with 3, 2, 1", ns.Rolls.Stop })
@@ -632,7 +714,7 @@ function RollWindow.Refresh()
   setup:SetShown(s == nil)
   live:SetShown(s ~= nil)
   local screen = UIParent:GetHeight()
-  local maxBody = (type(screen) == "number" and screen > 0 and screen or 768) * look.maxHeight / look.scale - 30
+  local maxBody = (type(screen) == "number" and screen > 0 and screen or 768) * MAX_SCREEN / look.scale - 30
   local height = s and refreshLive(s, maxBody, footer) or refreshSetup(maxBody, footer)
   win:SetHeight(30 + height + footer)
 end

@@ -163,21 +163,27 @@ function Rolls.Open(item)
 end
 
 function Rolls.Command(rest)
-  if rest:lower() == "demo" then return Rolls.Demo() end
+  local size = rest:lower():match("^demo%s*(%d*)$")
+  if size then return Rolls.Demo(tonumber(size)) end
   Rolls.EndDemo()
   Rolls.Open(ns.ChatRoll.Links(rest)[1])
 end
 
 -- The demo: a made-up raid with Onyxia's loot; a started session gets rolls
 -- with every kind of Issue at once. Nothing is said, nothing is kept. Closing
--- the window ends it, any other /ng roll too.
+-- the window ends it, any other /ng roll too. With a size (/ng roll demo 40)
+-- a raid of that many, who all roll.
 local DEMO_LOOT = "18423:4:Head of Onyxia,17068:4:Deathbringer,17075:4:Vis'kag the Bloodletter,18813:4:Ring of Binding,"
   .. "17064:4:Shard of the Scale,18205:4:Eskhandar's Collar,17067:4:Ancient Cornerstone Grimoire,18705:4:Mature Black Dragon Sinew,"
   .. "16921:4:Halo of Transcendence,16914:4:Netherwind Crown,16908:4:Bloodfang Hood,16939:4:Dragonstalker's Helm,"
   .. "16963:4:Helm of Wrath,17966:3:Onyxia Hide Backpack"
 local DEMO_NOTE = "Demo: nothing is said in chat. Close the window to end it."
 
-function Rolls.Demo()
+local FIRST = { "Ann", "Bob", "Cid", "Dee", "Eli", "Fin", "Gus", "Hal" }
+local LAST = { "Stone", "Rock", "Quickfoot", "Moor", "Ravenwood" }
+local CLASSES = { "WARRIOR", "MAGE", "ROGUE", "PRIEST", "HUNTER", "DRUID", "PALADIN", "WARLOCK" }
+
+function Rolls.Demo(size)
   if session and session.open and not session.demo then return Rolls.Open() end
   local G, slots = {}, {}
   for name, class in ("Omny Bonk=PALADIN,Mira Vale=ROGUE,Borin Flint=WARRIOR,Kael Dusk=MAGE,Tor Stone=WARRIOR,Thorn Ash=DRUID,"
@@ -188,7 +194,13 @@ function Rolls.Demo()
     slots[#slots + 1] = { from = "demo", quality = tonumber(q),
       link = (q == "4" and "|cffa335ee" or "|cff0070dd") .. "|Hitem:" .. id .. "::::::::60:::::|h[" .. name .. "]|h|r" }
   end
-  demo = { roster = G, loot = ns.LootList.Open({}) }
+  if size then
+    G = {}
+    for i = 0, math.max(1, math.min(size, #FIRST * #LAST)) - 1 do
+      G[i + 1] = { name = FIRST[i % #FIRST + 1] .. " " .. LAST[math.floor(i / #FIRST) + 1], class = CLASSES[(i * 3) % #CLASSES + 1] }
+    end
+  end
+  demo = { size = size, roster = G, loot = ns.LootList.Open({}) }
   demo.loot:Read(slots, ns.Game.Time() or 0)
   demo.loot:Done(8, { name = "Hal Brook", class = "HUNTER", roll = 71 })
   session, note = nil, DEMO_NOTE
@@ -202,6 +214,14 @@ end
 
 function Rolls.DemoRolls(now)
   session.demo, session.announce, note = demo.roster, true, DEMO_NOTE
+  if demo.size then
+    for i, m in ipairs(demo.roster) do
+      local off = i % 4 == 0
+      take({ name = m.name, roll = (i * 37) % (off and 99 or 100) + 1, low = 1, high = off and 99 or 100 }, now)
+      if i % 9 == 0 then take({ name = m.name, roll = (i * 53) % 100 + 1, low = 1, high = 100 }, now) end
+    end
+    return changed()
+  end
   for name, roll, high, early in ("Vex Shade,91,100,e;Borin Flint,87,100;Omny Bonk,96,100;Mira Frost,88,99;Nia Snow,113,150;"
     .. "Mira Vale,96,100;Borin Flint,100,100;Thorn Ash,99,99;Rook Hill,84,100;Kael Dusk,58,100;Mira,75,100;Sera Dawn,72,99;"
     .. "Mira Vale,98,99;Tor Stone,21,100;Fen Oak,44,99"):gmatch("([^,;]+),(%d+),(%d+),?(e?)") do

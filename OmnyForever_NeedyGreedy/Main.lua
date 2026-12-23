@@ -278,6 +278,6 @@ SlashCmdList.NEEDYGREEDY = function(msg)
     ns.Tab.Refresh()
   elseif cmd == "debug" then debugDump()
   else App.Print("/ng - open the NeedyGreedy tab, /ng look - the Board's look, /ng effects - the Roll effects, "
-    .. "/ng roll [item link] - a Roll session for /roll in chat, /ng roll demo - a made-up one, "
+    .. "/ng roll [item link] - a Roll session for /roll in chat, /ng roll demo [number of players] - a made-up one, "
     .. "/ng debug - loot history checks") end
 end

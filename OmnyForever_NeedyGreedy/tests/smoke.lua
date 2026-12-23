@@ -1462,6 +1462,17 @@ do
   saidBefore = #said
   click("Start and announce")
   check(shows("name fits several") and #said == saidBefore, "a session started there gets made-up rolls and says nothing")
+  ng("roll demo 40")
+  click("Only watch")
+  local all, large = 0, 0
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and rawget(w, "roll") and w:IsVisible() and isInside(w, NeedyGreedyRolls) then
+      all = all + 1
+      if rawget(w, "edge") then large = large + 1 end
+    end
+  end
+  check(shows("40 of 40 rolled") and all == 44 and large == 3 and shows("Hal Ravenwood"),
+    "40 players: every roll has its row, only the best three a large one")
   ng("roll")
   check(not shows("Head of Onyxia") and shows("Item 1"), "/ng roll ends the demo and shows the real list")
   _G.UnitName, _G.UnitClass = oldName, oldClass
