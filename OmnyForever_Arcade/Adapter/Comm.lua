@@ -12,7 +12,7 @@ ns.Comm = Comm
 
 local RETRY = { [3] = true, [8] = true, [9] = true }
 local MAX_TRIES, RETRY_AFTER = 5, 1
-local LOG_SIZE = 12
+local LOG_SIZE = 30
 
 -- For /oa debug: whether the prefix registered, and the last messages.
 Comm.registered = nil

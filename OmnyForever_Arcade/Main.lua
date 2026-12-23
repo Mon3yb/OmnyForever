@@ -431,6 +431,10 @@ local function debugLines(print)
   print(string.format("  me = %s, phase = %s, opponent = %s, seat = %s, round = %s", tostring(App.me), s.phase,
     tostring(s.opponent), tostring(s.seat), tostring(s.round)))
   print(string.format("  game = %s, chosen = %s, result = %s, reason = %s", tostring(s.game), App.GameChosen(), tostring(s.result), tostring(s.endReason)))
+  local mine, theirs = s.mine or {}, s.theirs or {}
+  print(string.format("  my Pick: locked %s, shown %s; theirs: locked %s, shown %s; last heard %s s ago", tostring(mine.lock ~= nil),
+    tostring(mine.shown == true), tostring(theirs.lock ~= nil), tostring(theirs.choice ~= nil),
+    s.heard and string.format("%.0f", Game.Now() - s.heard) or "-"))
   print(string.format("  busy reason = %s, in group = %s", tostring((busyReason())), tostring(Game.InGroup())))
   local sounds = {}
   for what, key in pairs(Game.SOUNDS) do

@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **Arcade 0.4.1** (experimental): **Fix**: a match could hang at "Getting ready..." with an empty board, or in the middle of a turn, when a single message between the two players got lost. Now both sides say again what the other one is missing, as the Solitaire Race already did. When the start gets no answer, the window says so and the match is called off after 35 seconds instead of almost two minutes. Works with 0.2.0 to 0.4.0 on the other side, but only the player with this version repeats, so both should update. `/oa debug` shows what the match waits for, and the last 30 messages instead of 12.
+
 ## v0.9.0-beta18
 
 - **Arcade 0.4.0** (experimental): a new look, resizable windows and a lot more Solitaire. Needs a full client restart once (new files). Both players need this version for the Race; the other games still work with 0.2.0 and 0.3.0.
