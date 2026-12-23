@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **NeedyGreedy 0.3.3**: the Winner always stands first in their Pick, also when two players rolled the same number (before, the names decided and the Winner could be second). Drops already in the History show it too. The Winner's name is on a card only once: first in the list, with the star. The top right corner keeps the time left and "All Passed", and names the Winner only when the list cannot (the game left them out of it or hid their name there).
 - **NeedyGreedy 0.3.4**: your character is known by the full name. The **You** card of the Stats looked for "Omny" instead of "Omny Bonk" and said "No Drops yet"; now it shows your Drops. The header of each boss kill in the History names the character in full, too. Drops stored before are corrected at your next login: the full name is taken from the players of the same boss kill. A kill where that is not clear keeps the first name. Your own characters are pinned in the Stats by their full names.
 - **LootSnitch 0.3.2**: the master looter is named in full ("Un Ravell", not "Un") in the popups, in chat, in the tab and in the Minimap Button tooltip.
 - **Core 0.4.3**: `/omny debug` names your character in full.

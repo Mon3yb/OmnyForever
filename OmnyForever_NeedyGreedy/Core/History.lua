@@ -186,9 +186,9 @@ end
 
 -- A stored Drop read back as a Drop the cards show (ns.Drop.Read's itemLink,
 -- itemID, groups, winner, allPassed, finished): the players grouped by Pick
--- again in ns.Drop.PICKS order (in the stored order within a group; one stored
--- as Waiting, before No Roll existed, reads as No Roll). What the
--- game hid (left out when stored) reads as "?".
+-- and sorted again by ns.Drop.Groups (Drops stored before 0.3.3 do not have the
+-- Winner first; one stored as Waiting, before No Roll existed, reads as No
+-- Roll). What the game hid (left out when stored) reads as "?".
 function History.AsDrop(d)
   local SECRET = ns.Drop.SECRET
   local byPick = {}
@@ -197,12 +197,8 @@ function History.AsDrop(d)
     byPick[pick] = byPick[pick] or {}
     table.insert(byPick[pick], { name = p.name or SECRET, class = p.class, roll = p.roll, isWinner = p.isWinner == true })
   end
-  local groups = {}
-  for _, pick in ipairs(ns.Drop.PICKS) do
-    if byPick[pick] then groups[#groups + 1] = { pick = pick, players = byPick[pick] } end
-  end
   return {
-    itemLink = d.itemLink or SECRET, itemID = d.itemID, groups = groups, finished = true,
+    itemLink = d.itemLink or SECRET, itemID = d.itemID, groups = ns.Drop.Groups(byPick), finished = true,
     winner = d.winner and { name = d.winner.name or SECRET, class = d.winner.class }, allPassed = d.allPassed == true,
   }
 end
