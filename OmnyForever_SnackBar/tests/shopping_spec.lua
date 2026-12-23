@@ -1,0 +1,87 @@
+-- The Want of a Snack and what to put on the Shopping List.
+local H = require("harness")
+local ns = H.loadCore()
+local Shopping, Snacks = ns.Shopping, ns.Snacks
+
+print("Shopping")
+
+local function row(t)
+  t.want, t.bags, t.bank = t.want or 0, t.bags or 0, t.bank or 0
+  return Shopping.Work(t)
+end
+
+H.test("only what is missing up to the Want is bought, in order", function()
+  local plan = Shopping.Plan({ row({ itemID = 1, name = "Flask", want = 5, bags = 1 }),
+    row({ itemID = 2, name = "Potion", want = 20, bags = 1, bank = 2 }), row({ itemID = 3, name = "Squid", want = 10, bags = 12 }),
+    row({ itemID = 4, name = "Bread" }) })
+  H.eq(plan.buy, { { itemID = 1, name = "Flask", amount = 4 }, { itemID = 2, name = "Potion", amount = 17 } })
+  H.eq({ plan.unnamed, plan.notSold }, { 0, 0 })
+end)
+
+H.test("soulbound items and items without a name stay off the list", function()
+  local plan = Shopping.Plan({ row({ itemID = 1, name = "Bound", bindType = 1, want = 5, spare = 9 }), row({ itemID = 2, want = 5 }),
+    row({ itemID = 3, name = "On equip", bindType = 2, want = 5 }) })
+  H.eq({ plan.notSold, plan.unnamed, #plan.buy, plan.buy[1].itemID }, { 1, 1, 1, 3 })
+end)
+
+H.test("what is spare here is mailed first, the rest is bought", function()
+  local some = row({ itemID = 1, name = "Potion", want = 30, bags = 4, bank = 6, spare = 8, price = 100 })
+  H.eq({ some.missing, some.send, some.buy, some.cost }, { 20, 8, 12, 1200 })
+  local all = row({ itemID = 2, name = "Flask", want = 5, spare = 38, price = 100 })
+  H.eq({ all.send, all.buy, tostring(all.cost) }, { 5, 0, "nil" })
+  H.eq(Shopping.Plan({ some, all }).buy, { { itemID = 1, name = "Potion", amount = 12 } })
+  H.eq(Shopping.Total({ some, all }), { wanted = 2, buy = 1, items = 12, send = 13, cost = 1200, unpriced = 0 })
+end)
+
+H.test("for all characters what is spare is shared out once", function()
+  local potion = Shopping.WorkAll({ itemID = 1, name = "Potion", price = 100, parts = {
+    { name = "Me", want = 10, owned = 22, me = true }, { name = "A", want = 20, owned = 13 },
+    { name = "B", want = 20, owned = 50 }, { name = "C", want = 20, owned = 0 } } })
+  H.eq({ potion.want, potion.missing, potion.send, potion.buy, potion.cost }, { 70, 27, 12, 15, 1500 })
+  H.eq({ potion.parts[1].spare, potion.parts[2].send, potion.parts[3].send, potion.parts[4].send }, { 12, 7, 0, 5 })
+  local short = Shopping.WorkAll({ itemID = 2, name = "Flask", parts = {
+    { name = "Me", want = 5, owned = 1, me = true }, { name = "C", want = 2, owned = 0 } } })
+  H.eq({ short.missing, short.send, short.buy }, { 6, 0, 6 })
+  local bound = Shopping.WorkAll({ itemID = 3, name = "Bound", bindType = 1, parts = {
+    { name = "Me", want = 0, owned = 9, me = true }, { name = "C", want = 2, owned = 0 } } })
+  H.eq({ bound.missing, bound.send, bound.buy, bound.parts[2].send }, { 2, 0, 0, 0 })
+  H.eq(Shopping.Plan({ potion, short, bound }).buy, { { itemID = 1, name = "Potion", amount = 15 }, { itemID = 2, name = "Flask", amount = 6 } })
+end)
+
+H.test("nothing is to send to a character mail does not reach", function()
+  local potion = Shopping.WorkAll({ itemID = 1, name = "Potion", parts = {
+    { name = "Me", want = 0, owned = 8, me = true }, { name = "A", want = 10, owned = 0, far = true },
+    { name = "B", want = 5, owned = 0 } } })
+  H.eq({ potion.missing, potion.send, potion.buy, potion.parts[2].send, potion.parts[3].send }, { 15, 5, 10, 0, 5 })
+end)
+
+H.test("the total counts what can be bought and what has no price", function()
+  H.eq(Shopping.Total({ row({ want = 5, bags = 3, price = 150 }), row({ want = 5, bags = 4 }), row({ want = 5, bags = 5 }), row({}),
+    row({ want = 3, bindType = 1 }) }), { wanted = 4, buy = 2, items = 3, send = 0, cost = 300, unpriced = 1 })
+  H.eq({ Shopping.Money(23050), Shopping.Money(20000), Shopping.Money(4599), Shopping.Money(80), Shopping.Money(6 * 193796) },
+    { "2g 30s 50c", "2g", "45s 99c", "80c", "116g 27s 76c" })
+end)
+
+H.test("the other characters are those with a Snack in a Setup", function()
+  local store = Snacks.Open({})
+  store:Add("Omny", 1)
+  store:Add("Zed", 1)
+  store:Add("Bonk", 1)
+  store:SetWant("Empty", 1, 5)
+  H.eq(store:OtherCharacters("Omny"), { "Bonk", "Zed" })
+end)
+
+H.test("the Want is kept per character, whole and within its range", function()
+  local db = {}
+  local store = Snacks.Open(db)
+  H.eq(store:Want("Omny", 7), 0)
+  H.eq(store:SetWant("Omny", 7, "20"), true)
+  store:SetWant("Omny", 8, 5000)
+  store:SetWant("Omny", 9, 3.7)
+  H.eq({ store:Want("Omny", 7), store:Want("Omny", 8), store:Want("Omny", 9), store:Want("Bonk", 7) }, { 20, 999, 3, 0 })
+  store:SetWant("Omny", 7, 0)
+  H.eq(db.characters.Omny.want[7], nil)
+  H.eq({ store:SetWant(nil, 7, 1), store:SetWant("Omny", 7, "x") }, { false, false })
+  db.characters.Omny.want = "broken"
+  H.eq(store:Want("Omny", 8), 0)
+end)

@@ -9,6 +9,22 @@ A consumable (potion, elixir, flask, food, scroll …) the player picked to be s
 A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
+**Want**:
+How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
+_Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
+
+**Shopping List**:
+What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one (never of a list of that name the player made); it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, for another character of the account, or for all of them at once.
+_Avoid_: Restock list, order
+
+**Send**:
+Shopping for another character: how many of a missing **Snack** the character you play can mail to it, that is what it owns (bags and bank) beyond its own **Want**; none to a character of another faction or ruleset, as mail does not go there. Only the rest is bought. For all characters at once it is shared out in the order of their names, each item once. What the other character owns (bags, bank, mail) is as Syndicator last recorded it; without Syndicator only your own Snacks can be shopped for.
+_Avoid_: Transfer, spare, here
+
+**Fill mail**:
+Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character.
+_Avoid_: Auto mail, send mail
+
 **Common Snacks**:
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
