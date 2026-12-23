@@ -1,4 +1,4 @@
--- A Bag Setup: which items in the bags are Snacks, and their order on the Bar.
+-- Bag Mode: which items in the bags are Snacks, and their order on the Bar.
 -- Classes and subclasses as in Forever's client data (build 1.60.1.71427).
 local H = require("harness")
 local ns = H.loadCore()

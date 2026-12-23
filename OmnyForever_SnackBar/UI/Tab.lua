@@ -1,4 +1,7 @@
--- SnackBar: its Module Tab in the Omny Forever Hub. Two sub-tabs:
+-- SnackBar: its Module Tab in the Omny Forever Hub. Three sub-tabs and, at the
+-- right end of their row, the switch Everything in my bags (Bag Mode): it is
+-- for the whole Bar, whichever sub-tab shows. While it is on the Setups rest,
+-- which the Setups sub-tab says; they can still be edited.
 --
 -- Setups (the workspace)
 --   Left: how the Bar picks its Setup (Automatic by the Conditions, or one
@@ -7,13 +10,16 @@
 --   edits; the ON BAR / PINNED tag is the Setup the Bar shows now. New,
 --   Presets, Up / Down (priority) below the list; a double click renames.
 --   Right: the Setup being edited. Its name with Pin, Rename, Delete and
---   whether and when it shows; below, Snacks (the switch Everything in my
---   bags: on, a card with what the bags hold now, by kind; off, its Snacks in
---   their order on the Bar with count and Buff, move, Forget, remove; beside
---   them the picker: the consumables in the bags or the Common ones, a box for
---   any item by ID or name, an item dragged onto the page) and Conditions (the Building
+--   whether and when it shows; below, Snacks (its Snacks in their order on the
+--   Bar with count and Buff, move, Forget, remove; beside them the picker:
+--   the consumables in the bags or the Common ones, a box for any item by ID
+--   or name, an item dragged onto the page) and Conditions (the Building
 --   Blocks, each Ignore / Is / Is not with its values). On a wide page both
 --   show side by side, else as two sub-tabs.
+-- In my bags
+--   A card with the consumables in the bags now, by kind: what the Bar shows in
+--   Bag Mode. A click crosses an item out (off the Bar for good, still in the
+--   card), another brings it back.
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
 --   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
@@ -43,7 +49,8 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local page
 local W, H = MIN_W, MIN_H -- the page as last laid out
-local view = "setups" -- the sub-tab shown: "setups" or "bar"
+local view -- the sub-tab shown: "setups", "bags" or "bar" (first: "bags" in Bag Mode, else "setups")
+local modeSwitch
 local views, viewButtons = {}, {}
 local selected -- the index of the Setup the tab edits (nil: the one on the Bar)
 
@@ -454,6 +461,7 @@ end
 
 local function showSetups()
   local list, edit, active, pinned = setups(), Tab.Selected(), ns.App.active, ns.App.Pinned()
+  local resting = ns.App.BagMode()
   for i, row in ipairs(setupRows) do
     local s = list[i]
     row:SetShown(s ~= nil)
@@ -466,13 +474,17 @@ local function showSetups()
       row.rule:SetText(ruleOf(s))
       row.sel:SetShown(editing)
       row.bar:SetShown(editing)
-      row.tag:SetShown(i == active)
+      row.tag:SetShown(i == active and not resting)
+      row:SetAlpha(resting and 0.6 or 1)
       row.tag.text:SetText(pinned == s.name and "PINNED" or "ON BAR")
     end
   end
   setChosen(modeAuto, not pinned)
   setChosen(modePin, pinned ~= nil)
-  if pinned then
+  if resting then
+    modeText:SetText("|cff2ec4b6Your Setups rest:|r Everything in my bags is on. Switch it off (top right) and they"
+      .. " choose the Bar again.")
+  elseif pinned then
     modeText:SetText("|cff2ec4b6" .. pinned .. "|r is pinned: it stays on the Bar whatever the Conditions say."
       .. " Choose Automatic to let them decide again.")
   else
@@ -494,9 +506,6 @@ local pane = "items" -- on a narrow page: "items" (Snacks) or "rules" (Condition
 local wide = false -- both panes side by side
 local paneButtons, paneRule = {}, nil
 local itemsPane, rulesPane
-local pickPane, bagPane -- in itemsPane, below its switch: the picked Snacks, or a Bag Setup's card
-local bagSwitch, bagNote
-local SWITCH_H = 26 -- the room of the switch on top of itemsPane
 
 local function createDetail()
   detail = CreateFrame("Frame", nil, views.setups)
@@ -570,22 +579,6 @@ local function createDetail()
   paneRule:SetHeight(1)
 
   itemsPane = CreateFrame("Frame", nil, detail)
-  pickPane = CreateFrame("Frame", nil, itemsPane)
-  bagPane = CreateFrame("Frame", nil, itemsPane)
-  for _, p in ipairs({ pickPane, bagPane }) do
-    p:SetPoint("TOPLEFT", 0, -SWITCH_H)
-    p:SetPoint("BOTTOMRIGHT")
-  end
-  bagSwitch = Style.Switch(itemsPane, "Everything in my bags", function(on) ns.App.SetBagSetup(Tab.Selected(), on) end)
-  bagSwitch:SetPoint("TOPLEFT", 0, 0)
-  tooltip(bagSwitch, "Everything in my bags", "The Bar shows every consumable you carry: what you loot appears, what is"
-    .. " used up goes (in combat once it ends). The Snacks you picked for this Setup are kept for when you switch"
-    .. " it off.")
-  bagNote = Style.Text(itemsPane, "GameFontDisableSmall", C.faint)
-  bagNote:SetPoint("TOPLEFT", 196, -3)
-  bagNote:SetJustifyH("LEFT")
-  bagNote:SetWordWrap(false)
-  bagNote:SetText("Shows every consumable you carry. Nothing to pick.")
   rulesPane = CreateFrame("Frame", nil, detail)
 end
 
@@ -595,7 +588,8 @@ local function showSetup()
   setupName:SetText(s.name)
   local pinned = ns.App.Pinned()
   local state
-  if i == ns.App.active then state = "|cff2ec4b6On the Bar now|r" .. (pinned == s.name and " (pinned)" or "")
+  if ns.App.BagMode() then state = "|cff2ec4b6Resting|r"
+  elseif i == ns.App.active then state = "|cff2ec4b6On the Bar now|r" .. (pinned == s.name and " (pinned)" or "")
   else state = "Not on the Bar" end
   local rule
   if s.default then rule = "shows when no other Setup does"
@@ -629,7 +623,7 @@ local listCount, emptyText
 local ROW_BUTTONS = 124 -- what the buttons of a Snack row take on its right
 
 local function createRow(i)
-  local row = CreateFrame("Frame", nil, pickPane)
+  local row = CreateFrame("Frame", nil, itemsPane)
   row.zebra = Style.Fill(row, { 1, 1, 1, 0.025 })
   row.zebra:SetShown(i % 2 == 1)
   row.icon = Style.Icon(row, 20)
@@ -666,14 +660,14 @@ local function createRow(i)
 end
 
 local function createList()
-  heading(pickPane, "ITEMS", 0, 0)
-  listCount = Style.Text(pickPane, "GameFontDisableSmall", C.faint)
+  heading(itemsPane, "ITEMS", 0, 0)
+  listCount = Style.Text(itemsPane, "GameFontDisableSmall", C.faint)
   listCount:SetPoint("TOPLEFT", 76, 0)
   for i = 1, ns.Snacks.MAX do createRow(i) end
-  emptyText = paragraph(pickPane, "GameFontHighlightSmall", C.dim)
+  emptyText = paragraph(itemsPane, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", 4, -24)
-  emptyText:SetText("No Snacks yet. Switch on Everything in my bags above, or add the consumables you want on the Bar"
-    .. " from the picker on the right: from your bags, from the Common ones (no need to own them), or by item ID or name. SnackBar shows how many you carry"
+  emptyText:SetText("No Snacks yet. Add the consumables you want on the Bar from the picker on the right: from your"
+    .. " bags, from the Common ones (no need to own them), or by item ID or name. SnackBar shows how many you carry"
     .. " and how long their buffs last.")
 end
 
@@ -768,7 +762,7 @@ local function setSource(key)
 end
 
 local function createAdd()
-  addArea = CreateFrame("Frame", nil, pickPane)
+  addArea = CreateFrame("Frame", nil, itemsPane)
   heading(addArea, "ADD A SNACK", 0, 0)
   local bags = Style.Button(addArea, "In your bags", 84, 20, function() setSource("bags") end)
   bags:SetPoint("TOPLEFT", 0, -18)
@@ -828,28 +822,35 @@ local function createAdd()
   addArea.other = other
 end
 
--- A Bag Setup: what is in the bags now ------------------------------------------------------
+-- In my bags ------------------------------------------------------------------------------
 
-local BAG_ICONS_X, BAG_TOP, BAG_FOOT = 96, 32, 26 -- the icons beside their kind; the card's heading and last line
+local ICONS_X, ICONS_Y = 100, 54 -- the icons in the card: beside their kind, below its heading and hint
+local bagCard, bagIntro, bagCount, bagHint, bagEmpty, bagScroll
 local bagIcons, bagLabels = {}, {}
-local bagCount, bagEmpty, bagKept, bagScroll
 local bagCols, bagLines, bagOffset = 12, 8, 0
 
-local function createBagPane()
-  Style.Fill(bagPane, C.bg)
-  Style.Border(bagPane, C.line)
-  heading(bagPane, "IN YOUR BAGS NOW", 12, 10)
-  bagCount = Style.Text(bagPane, "GameFontDisableSmall", C.faint)
-  bagCount:SetPoint("TOPRIGHT", -12, -10)
-  bagEmpty = paragraph(bagPane, "GameFontHighlightSmall", C.dim)
-  bagEmpty:SetPoint("TOPLEFT", 12, -BAG_TOP)
-  bagEmpty:SetText("No consumables in your bags. The Bar shows them as soon as you carry some.")
-  bagKept = Style.Text(bagPane, "GameFontDisableSmall", C.faint)
-  bagKept:SetPoint("BOTTOMLEFT", 12, 9)
-  bagScroll = Style.ScrollBar(bagPane, 3, 100)
-  bagScroll:SetPoint("TOPRIGHT", -6, -BAG_TOP)
-  bagPane:EnableMouseWheel(true)
-  bagPane:SetScript("OnMouseWheel", function(_, delta)
+local function createBagView()
+  local v = views.bags
+  bagIntro = Style.Text(v, "GameFontHighlightSmall", C.dim)
+  bagIntro:SetPoint("TOPLEFT", PAD, -10)
+  bagCard = CreateFrame("Frame", nil, v)
+  bagCard:SetPoint("TOPLEFT", PAD, -32)
+  bagCard:SetPoint("BOTTOMRIGHT", -PAD, 12)
+  Style.Fill(bagCard, C.bg)
+  Style.Border(bagCard, C.line)
+  heading(bagCard, "IN YOUR BAGS NOW", 12, 10)
+  bagCount = Style.Text(bagCard, "GameFontHighlightSmall", C.dim)
+  bagCount:SetPoint("TOPRIGHT", -12, -9)
+  bagHint = Style.Text(bagCard, "GameFontHighlightSmall", C.dim)
+  bagHint:SetPoint("TOPLEFT", 12, -28)
+  bagHint:SetText("Click an item to cross it out: it stays off the Bar, also when you loot it again. Click it again to bring it back.")
+  bagEmpty = paragraph(bagCard, "GameFontHighlightSmall", C.dim)
+  bagEmpty:SetPoint("TOPLEFT", 12, -28)
+  bagEmpty:SetText("No consumables in your bags. They show here as soon as you carry some.")
+  bagScroll = Style.ScrollBar(bagCard, 3, 100)
+  bagScroll:SetPoint("TOPRIGHT", -6, -ICONS_Y)
+  bagCard:EnableMouseWheel(true)
+  bagCard:SetScript("OnMouseWheel", function(_, delta)
     bagOffset = bagOffset - delta
     Tab.Refresh()
   end)
@@ -859,27 +860,41 @@ end
 local function bagIcon(i)
   local b = bagIcons[i]
   if b then return b end
-  b = CreateFrame("Frame", nil, bagPane)
+  b = CreateFrame("Button", nil, bagCard)
   b:SetSize(CELL, CELL)
-  b.holder = Style.Icon(b, CELL)
-  b.holder:SetAllPoints()
-  b.count = Style.Text(b.holder, "NumberFontNormalSmall", C.text, "OVERLAY")
+  b.bagItem = Style.Icon(b, CELL)
+  b.bagItem:SetAllPoints()
+  b.count = Style.Text(b.bagItem, "NumberFontNormalSmall", C.text, "OVERLAY")
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-  b:EnableMouse(true)
-  b:SetScript("OnEnter", function(self) itemTooltip(self, "ANCHOR_BOTTOMRIGHT", self.itemID, ns.App.Line(self.itemID)) end)
+  b.cross = b.bagItem:CreateTexture(nil, "OVERLAY")
+  b.cross:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
+  b.cross:SetSize(CELL - 6, CELL - 6)
+  b.cross:SetPoint("CENTER")
+  Style.Highlight(b, 0.3)
+  local function enter(self)
+    itemTooltip(self, "ANCHOR_BOTTOMRIGHT", self.itemID, ns.App.IsCrossedOut(self.itemID)
+      and "Crossed out: not on the Bar. Click to bring it back." or (ns.App.Line(self.itemID) .. ". Click to cross it out."))
+  end
+  b:SetScript("OnClick", function(self)
+    ns.App.ToggleCrossedOut(self.itemID)
+    enter(self)
+  end)
+  b:SetScript("OnEnter", enter)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   bagIcons[i] = b
   return b
 end
 
-local function showBagPane()
-  local list, kinds = ns.App.BagSnacks()
+local function showBagView()
+  local bags, on = ns.App.BagSnacks(), ns.App.BagMode()
+  bagIntro:SetText(on and "The Bar shows every consumable you carry. Your Setups rest until you switch this off (top right)."
+    or "|cffff9d38Switched off:|r the Bar shows your Setups. Switch on Everything in my bags (top right) to show all this instead.")
   -- One line per kind, more when its icons don't fit in one.
   local lines = {}
-  for _, id in ipairs(list) do
-    local line = lines[#lines]
-    if not line or line.kind ~= kinds[id] or #line.ids >= bagCols then
-      line = { kind = kinds[id], ids = {}, first = not line or line.kind ~= kinds[id] }
+  for _, id in ipairs(bags.all) do
+    local line, kind = lines[#lines], bags.kinds[id]
+    if not line or line.kind ~= kind or #line.ids >= bagCols then
+      line = { kind = kind, ids = {}, first = not line or line.kind ~= kind }
       lines[#lines + 1] = line
     end
     line.ids[#line.ids + 1] = id
@@ -890,8 +905,8 @@ local function showBagPane()
     local line = n <= bagLines and lines[bagOffset + n] or nil
     local label = bagLabels[n]
     if line and not label then
-      label = Style.Text(bagPane, "GameFontHighlightSmall", C.dim)
-      label:SetPoint("TOPLEFT", 12, -(BAG_TOP + (n - 1) * step + 8))
+      label = Style.Text(bagCard, "GameFontHighlightSmall", C.dim)
+      label:SetPoint("TOPLEFT", 12, -(ICONS_Y + (n - 1) * step + 8))
       bagLabels[n] = label
     end
     if label then
@@ -901,34 +916,30 @@ local function showBagPane()
     end
     for k, id in ipairs(line and line.ids or {}) do
       used = used + 1
-      local b, cell = bagIcon(used), ns.App.Cell(id)
+      local b, cell, crossed = bagIcon(used), ns.App.Cell(id), ns.App.IsCrossedOut(id)
       b.itemID = id
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", BAG_ICONS_X + (k - 1) * step, -(BAG_TOP + (n - 1) * step))
-      b.holder.icon:SetTexture(cell.icon or QUESTION_MARK)
-      b.count:SetText(cell.countText)
+      b:SetPoint("TOPLEFT", ICONS_X + (k - 1) * step, -(ICONS_Y + (n - 1) * step))
+      b.bagItem.icon:SetTexture(cell.icon or QUESTION_MARK)
+      b.bagItem.icon:SetDesaturated(crossed)
+      b.bagItem.icon:SetAlpha(crossed and 0.35 or 1)
+      b.cross:SetShown(crossed)
+      b.count:SetText(crossed and "" or cell.countText)
       b:Show()
     end
   end
   for i = used + 1, #bagIcons do bagIcons[i]:Hide() end
   bagScroll:SetView(bagOffset, bagLines, #lines, bagLines * step - CELL_GAP)
-  bagEmpty:SetShown(#list == 0)
-  bagCount:SetText(#list == 1 and "1 Snack, in this order on the Bar" or (#list .. " Snacks, in this order on the Bar"))
-  local picked = ns.App.PickedCount(Tab.Selected())
-  bagKept:SetText(picked == 0 and "Switch it off to pick your own Snacks and their order."
-    or ("Your " .. picked .. (picked == 1 and " picked Snack is" or " picked Snacks are") .. " kept: switch it off to have them back."))
+  bagEmpty:SetShown(#bags.all == 0)
+  bagHint:SetShown(#bags.all > 0)
+  local crossedOut = #bags.all - #bags.shown
+  bagCount:SetText(#bags.shown .. (on and " on the Bar" or " for the Bar") .. (crossedOut > 0 and (", " .. crossedOut .. " crossed out") or ""))
 end
 
--- The Snacks of the Setup being edited: picked, or everything in the bags.
--- picker = the icons to pick from too (not on every second's update).
-local function showItems(picker)
-  local bags = ns.App.IsBagSetup(Tab.Selected())
-  bagSwitch:SetOn(bags)
-  pickPane:SetShown(not bags)
-  bagPane:SetShown(bags)
-  if bags then return showBagPane() end
-  showList()
-  if picker then showBags() end
+local function layoutBags()
+  local step, w, h = CELL + CELL_GAP, W - 2 * PAD, H - HEAD_H - 32 - 12
+  bagCols = math.max(1, math.floor((w - ICONS_X - 14 + CELL_GAP) / step))
+  bagLines = math.max(1, math.floor((h - ICONS_Y - 10 + CELL_GAP) / step))
 end
 
 -- Conditions --------------------------------------------------------------------------------
@@ -1217,8 +1228,7 @@ local function layoutSetups()
   -- The Snacks and, beside them, the picker.
   local listW = clamp(math.floor(itemsW * 0.6), 328, 480)
   local addW = itemsW - listW - 14
-  local inner = ch - SWITCH_H
-  local snackH = clamp(math.floor((inner - 20) / ns.Snacks.MAX), 25, 32)
+  local snackH = clamp(math.floor((ch - 20) / ns.Snacks.MAX), 26, 32)
   for i, row in ipairs(rows) do
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 0, -(20 + (i - 1) * snackH))
@@ -1229,18 +1239,14 @@ local function layoutSetups()
   emptyText:SetWidth(listW - 8)
   addArea:ClearAllPoints()
   addArea:SetPoint("TOPLEFT", listW + 14, 0)
-  addArea:SetSize(addW, inner)
+  addArea:SetSize(addW, ch)
   local step = CELL + CELL_GAP
   gridCols = math.max(1, math.floor((addW - 8 + CELL_GAP) / step))
-  gridRows = math.max(1, math.floor((inner - 44 - 76 + CELL_GAP) / step))
+  gridRows = math.max(1, math.floor((ch - 44 - 76 + CELL_GAP) / step))
   grid:SetSize(gridCols * step, gridRows * step)
   bagsEmpty:SetWidth(addW)
   input:SetWidth(addW - 56)
   addArea.other:SetWidth(addW)
-  bagNote:SetWidth(itemsW - 200)
-  bagCols = math.max(1, math.floor((itemsW - BAG_ICONS_X - 14 + CELL_GAP) / step))
-  bagLines = math.max(1, math.floor((inner - BAG_TOP - BAG_FOOT + CELL_GAP) / step))
-  bagEmpty:SetWidth(itemsW - 24)
 end
 
 -- Lays the tab out for a page of w x h (at least 838 x 489) and shows it anew.
@@ -1249,6 +1255,7 @@ local function layout(w, h)
   W = math.max(MIN_W, tonumber(w) or 0)
   H = math.max(MIN_H, tonumber(h) or 0)
   layoutBar()
+  layoutBags()
   layoutSetups()
   Tab.Refresh()
 end
@@ -1308,14 +1315,20 @@ function Tab.AskDelete(i)
   confirm:Show()
 end
 
--- Shows sub-tab `key` ("setups" or "bar"), also before the tab was built.
+-- Shows sub-tab `key` ("setups", "bags" or "bar"), also before the tab was built.
 function Tab.Show(key)
-  view = key == "bar" and "bar" or "setups"
+  view = (key == "bar" or key == "bags") and key or "setups"
   Tab.Refresh()
 end
 
--- "On the Bar: <Setup> (pinned | automatic)": the Hub's status (not repeated on the page).
+-- "On the Bar: <Setup> (pinned | automatic)", in Bag Mode what is crossed
+-- out: the Hub's status (not repeated on the page).
 function Tab.BarState()
+  if ns.App.BagMode() then
+    local bags = ns.App.BagSnacks()
+    local crossedOut = #bags.all - #bags.shown
+    return "On the Bar: |cff2ec4b6everything in my bags|r" .. (crossedOut > 0 and (" (" .. crossedOut .. " crossed out)") or "")
+  end
   local s = setups()[ns.App.active]
   return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r"
     .. (ns.App.Pinned() and " (pinned)" or " (automatic)")
@@ -1328,6 +1341,12 @@ function Tab.Refresh()
   for key, frame in pairs(views) do frame:SetShown(key == view) end
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
+  modeSwitch:SetOn(ns.App.BagMode())
+  if view == "bags" then
+    picker.CloseZonePicker()
+    showBagView()
+    return
+  end
   if view == "bar" then
     picker.CloseZonePicker()
     local settings = ns.App.Settings()
@@ -1336,7 +1355,8 @@ function Tab.Refresh()
   end
   showSetups()
   showSetup()
-  showItems(true)
+  showList()
+  showBags()
   showConditions()
   picker.RefreshZonePicker()
 end
@@ -1346,9 +1366,10 @@ function Tab.Build(p)
   page = p
   Style.Fill(page, C.panel)
 
-  -- The sub-tab row: Setups | Bar appearance, and what the Bar shows now.
+  -- The sub-tab row: Setups | In my bags | Bar appearance, and the switch for the whole Bar.
+  view = view or (ns.App.BagMode() and "bags" or "setups")
   local x = PAD
-  for _, v in ipairs({ { "setups", "Setups", 80 }, { "bar", "Bar appearance", 116 } }) do
+  for _, v in ipairs({ { "setups", "Setups", 80 }, { "bags", "In my bags", 96 }, { "bar", "Bar appearance", 116 } }) do
     local b = Style.ViewButton(page, v[2], v[3], 22)
     b:SetPoint("TOPLEFT", x, -6)
     b:SetScript("OnClick", function() Tab.Show(v[1]) end)
@@ -1359,6 +1380,16 @@ function Tab.Build(p)
     frame:SetPoint("BOTTOMRIGHT")
     views[v[1]] = frame
   end
+  modeSwitch = Style.Switch(page, "Everything in my bags", function(on)
+    ns.App.SetSetting("bags", on)
+    -- On: what the Bar shows now. Off: the Setups, which decide again.
+    if on then Tab.Show("bags") elseif view == "bags" then Tab.Show("setups") end
+  end)
+  modeSwitch:SetPoint("TOPRIGHT", -(PAD + 142), -9)
+  modeSwitch:SetHitRectInsets(0, -148, -3, -3) -- its label too, not beyond the page
+  tooltip(modeSwitch, "Everything in my bags", "The Bar shows every consumable you carry, whichever Setup would show: what"
+    .. " you loot appears, what is used up goes (in combat once it ends). Your Setups, their Conditions and Snacks are"
+    .. " kept and choose the Bar again when you switch this off.")
   local rule = Style.Rect(page, C.line, "BORDER")
   rule:SetPoint("TOPLEFT", 0, -(HEAD_H - 1))
   rule:SetPoint("TOPRIGHT", 0, -(HEAD_H - 1))
@@ -1369,7 +1400,7 @@ function Tab.Build(p)
   createDetail()
   createList()
   createAdd()
-  createBagPane()
+  createBagView()
   createConditions()
 
   -- An item dragged from the bags and let go over the Setups sub-tab is added.
@@ -1388,7 +1419,7 @@ function Tab.Build(p)
     waited = waited + elapsed
     if waited < 1 then return end
     waited = 0
-    if itemsPane:IsVisible() then showItems() end
+    if itemsPane:IsVisible() then showList() elseif view == "bags" then showBagView() end
   end)
 
   -- The Hub says how big the page is: after the build and whenever it is resized.
@@ -1396,13 +1427,19 @@ function Tab.Build(p)
   layout(MIN_W, MIN_H)
 end
 
--- The Minimap Button tooltip section: each Snack with its count and Buff (at
--- most TIP_LINES; a Bag Setup can have more, the last line says how many).
+-- The Minimap Button tooltip section: each Snack on the Bar with its count and
+-- Buff (at most TIP_LINES; in Bag Mode there can be more, the last line says how many).
 local TIP_LINES = 12
 function Tab.Tooltip(tip)
   local list = ns.App.List()
   local all = ns.App.Setups()
-  if #all > 1 then
+  if ns.App.BagMode() then
+    tip:AddLine("Everything in my bags", C.dim[1], C.dim[2], C.dim[3])
+    if #list == 0 then
+      tip:AddLine("Nothing for the Bar in your bags", C.dim[1], C.dim[2], C.dim[3])
+      return
+    end
+  elseif #all > 1 then
     local s = all[ns.App.active]
     tip:AddLine("Setup: " .. (s and s.name or "?") .. (ns.App.Pinned() and " (pinned)" or ""), C.dim[1], C.dim[2], C.dim[3])
   end

@@ -9,7 +9,7 @@
 --   horizontal: [ta][tb][tc]   vertical: [ta  ][A]
 --               [A ][B ][C ]             [tb  ][B]
 -- (vertical: the Timer Bar sits on the outer side, left of the icons).
--- After PER_LINE Snacks (only a Bag Setup has more) they go on in the next
+-- After PER_LINE Snacks (only Bag Mode has more) they go on in the next
 -- row below, or the next column to the right, each with its own Timer Bar.
 local _, ns = ...
 
@@ -17,7 +17,7 @@ local Layout = {}
 ns.Layout = Layout
 
 Layout.PAD = 4 -- around the icons, inside the Bar's background
-Layout.PER_LINE = 12 -- Snacks in a row (horizontal) or column (vertical); a Setup picked by hand fits in one
+Layout.PER_LINE = 12 -- Snacks in a row (horizontal) or column (vertical); a Setup fits in one
 
 -- The Timer Bar's thickness for icon size s: its height (horizontal) or its
 -- width (vertical: room for "1h59").

@@ -8,7 +8,7 @@ local Snacks = {}
 ns.Snacks = Snacks
 
 Snacks.VERSION = 1
-Snacks.MAX = 12 -- Snacks picked by hand per Setup (a Bag Setup shows every consumable in the bags)
+Snacks.MAX = 12 -- Snacks picked per Setup (Bag Mode has no limit)
 
 -- The Layouts: "one" = One Bar (count and time on each icon), "stacked" =
 -- Stacked (the Count Bar with the Timer Bar on top of it).
@@ -29,6 +29,7 @@ Snacks.DEFAULTS = {
   showOverlap = true, -- a scroll that a class Buff on you (or in the group) replaces is marked
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
+  bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
@@ -66,12 +67,27 @@ end
 local Store = {}
 Store.__index = Store
 
+-- The first 0.2.0 kept Everything in my bags per Setup (never released, but
+-- tried in game): a Setup that had it on switches the setting on.
+local function liftBags(db)
+  for _, c in pairs(db.characters) do
+    for _, s in ipairs(type(c) == "table" and type(c.setups) == "table" and c.setups or {}) do
+      if type(s) == "table" and s.bags ~= nil then
+        if s.bags == true then db.settings.bags = true end
+        s.bags = nil
+      end
+    end
+  end
+end
+
 -- Opens the store on db (SnackBarDB, a table), repairing what is broken.
 function Snacks.Open(db)
   db.version = Snacks.VERSION
   if type(db.settings) ~= "table" then db.settings = {} end
   if type(db.characters) ~= "table" then db.characters = {} end
   if type(db.buffs) ~= "table" then db.buffs = {} end
+  if type(db.crossedOut) ~= "table" then db.crossedOut = {} end
+  liftBags(db)
   return setmetatable({ db = db }, Store)
 end
 
@@ -103,6 +119,32 @@ function Store:Step(key, dir)
   return self:Set(key, valid(key, self.db.settings[key]) + dir * range[3])
 end
 
+-- Bag Mode ------------------------------------------------------------------------------
+
+-- Whether the Bar shows every consumable in the bags (the setting `bags`).
+function Store:BagMode() return self.db.settings.bags == true end
+
+-- The items the player keeps off the Bar in Bag Mode, for the account:
+-- crossedOut = { [itemID] = true }. They stay so whether owned or not.
+function Store:IsCrossedOut(id) return self.db.crossedOut[id] == true end
+
+-- Crosses the item out, or brings it back; returns whether it is crossed out now.
+function Store:ToggleCrossedOut(id)
+  local on = not self:IsCrossedOut(id)
+  self.db.crossedOut[id] = on or nil
+  return on
+end
+
+-- The item IDs crossed out, sorted.
+function Store:CrossedOut()
+  local list = {}
+  for id, on in pairs(self.db.crossedOut) do
+    if type(id) == "number" and id > 0 and on == true then list[#list + 1] = id end
+  end
+  table.sort(list)
+  return list
+end
+
 -- Setups --------------------------------------------------------------------------------
 --
 -- Each character has Setups: { name, snacks (item IDs in their order on the
@@ -111,8 +153,7 @@ end
 -- ("Default", default = true): it has no Conditions and shows when no other
 -- Setup is active. A Setup can be pinned (`pinned` = its name): it then
 -- shows whatever holds. A list from before Setups (`snacks` of the
--- character) becomes the Default Setup's. A Bag Setup (bags = true) shows every
--- consumable in the bags (Core/Bags.lua); its snacks are kept meanwhile.
+-- character) becomes the Default Setup's.
 
 Snacks.MAX_SETUPS = 8
 Snacks.NAME_MAX = 24
@@ -146,7 +187,6 @@ local function character(self, name, create)
       names[s.name:lower()] = true
       s.snacks = cleanList(s.snacks)
       if type(s.conditions) ~= "table" then s.conditions = {} end
-      s.bags = s.bags == true or nil
       s.layout, s.orientation = nil, nil -- older builds kept a Layout per Setup
       if s.default then
         s.conditions = {}
@@ -178,8 +218,7 @@ function Store:Setups(name)
       for j, v in ipairs(type(cond.values) == "table" and cond.values or {}) do values[j] = v end
       conditions[block] = { negated = cond.negated == true, values = values }
     end
-    list[i] = { name = s.name, default = s.default == true, bags = s.bags == true, snacks = cleanList(s.snacks),
-      conditions = conditions }
+    list[i] = { name = s.name, default = s.default == true, snacks = cleanList(s.snacks), conditions = conditions }
   end
   return list
 end
@@ -197,29 +236,12 @@ function Store:DefaultIndex(name)
   return c and #c.setups or 1
 end
 
--- The Snacks picked for Setup i (default: the Default Setup) in their order on
--- the Bar; a Bag Setup's too, which does not show them.
+-- The item IDs of Setup i (default: the Default Setup) in their order on the Bar.
 function Store:List(name, i)
   local c = character(self, name, false)
   if not c then return {} end
   local s = c.setups[i or #c.setups]
   return s and cleanList(s.snacks) or {}
-end
-
--- Whether Setup i is a Bag Setup.
-function Store:IsBags(name, i)
-  local c = character(self, name, false)
-  local s = c and c.setups[i or #c.setups]
-  return s ~= nil and s.bags == true
-end
-
--- Makes Setup i a Bag Setup (on) or one of picked Snacks again; the picked
--- ones stay as they are. False when there is no such Setup.
-function Store:SetBags(name, i, on)
-  local s = setup(self, name, i)
-  if not s then return false end
-  s.bags = on == true or nil
-  return true
 end
 
 -- Adds item ID to the end of Setup i. Returns true, or false and why not
@@ -269,7 +291,7 @@ local function nameTaken(c, text, except)
 end
 
 -- A new Setup on top of the priority, named "Setup 2" (the next free
--- number), with the Snacks of Setup `from` (a Bag Setup from a Bag Setup) and no
+-- number), with the Snacks of Setup `from` and no
 -- Conditions (so it is not active until it gets one). Returns its index (1),
 -- or nil when there are MAX_SETUPS already.
 function Store:NewSetup(name, from)
@@ -280,7 +302,7 @@ function Store:NewSetup(name, from)
   while nameTaken(c, "Setup " .. n) do n = n + 1 end
   local snacks = {}
   for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
-  table.insert(c.setups, 1, { name = "Setup " .. n, bags = source.bags, snacks = snacks, conditions = {} })
+  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {} })
   return 1
 end
 

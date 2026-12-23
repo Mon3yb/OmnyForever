@@ -5,7 +5,7 @@ A **Module** of Omny Forever that shows the consumables the player picked on one
 ## Language
 
 **Snack**:
-A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12 per **Setup**, in the order the player sets; or, in a **Bag Setup**, every consumable in the bags.
+A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12 per **Setup**, in the order the player sets; or, in **Bag Mode**, every consumable in the bags.
 A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
@@ -19,9 +19,13 @@ _Avoid_: Profile, loadout, preset, page
 **Default Setup**:
 The last **Setup** of a character ("Default"): it has no **Conditions**, cannot be deleted and shows when no other Setup does. The Snacks of SnackBar 0.1 before Setups are its Snacks.
 
-**Bag Setup**:
-A **Setup** with "Everything in my bags" on: its **Snacks** are every consumable in the bags right now, with nothing to pick and no limit. What is looted appears, what is used up goes (it never stays with 0; in combat it does until combat ends). Fixed order by kind: flasks, elixirs, food and drink, potions, scrolls, for weapons, bandages, explosives, other; within a kind by item ID, so icons don't jump (`Core/Bags.lua`). The item class Consumable is not enough: enchants, armor kits, scopes, writs, care packages and tools that stay are left out, **Weapon Snacks**, Juju and runes the client files elsewhere are in. The Snacks picked for the Setup are kept and back when it is switched off. Switched per Setup, so **Conditions** and **Pinned** work as ever. More than 12 go on in a second row (or column).
-_Avoid_: Automatic (that is the Conditions choosing the Setup), auto mode
+**Bag Mode**:
+The setting "Everything in my bags" (off by default, for the account like the other settings; the switch at the top right of the tab): the **Snacks** on the **Bar** are every consumable in the bags right now but the **Crossed out** ones, with nothing to pick and no limit. Meanwhile the **Setups** rest: whatever their **Conditions** say and whichever is **Pinned**, they don't show; they are kept, can be edited, and choose the Bar again when it is off. What is looted appears, what is used up goes (it never stays with 0; in combat it does until combat ends). Fixed order by kind: flasks, elixirs, food and drink, potions, scrolls, for weapons, bandages, explosives, other; within a kind by item ID, so icons don't jump (`Core/Bags.lua`). The item class Consumable is not enough: enchants, armor kits, scopes, writs, care packages and tools that stay are left out, **Weapon Snacks**, Juju and runes the client files elsewhere are in. More than 12 go on in a second row (or column).
+_Avoid_: Automatic (that is the Conditions choosing the Setup), auto mode, Bag Setup
+
+**Crossed out**:
+A consumable the player keeps off the **Bar** in **Bag Mode**, by a click on it in the sub-tab In my bags; another click brings it back. Per item for the account, for good: also when it is used up and looted again. It stays in that card, dimmed with a cross, and counts nowhere as on the Bar. It does not concern the Snacks of a **Setup**.
+_Avoid_: Hidden, excluded, blacklist
 
 **Condition**:
 One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its values and whether it is negated (Ignore / Is / Is not). All Conditions of a Setup must hold (AND); one with several values holds when one of them matches (OR). A Condition that needs values but has none never holds, and a Setup without Conditions never shows (but the Default).

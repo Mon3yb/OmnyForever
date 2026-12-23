@@ -1,4 +1,4 @@
--- SnackBar: a Bag Setup's Snacks (pure): every consumable in the bags, in a
+-- SnackBar: the Snacks of Bag Mode (pure): every consumable in the bags, in a
 -- fixed order by kind, so the icons keep their places as things are looted.
 -- The class Consumable alone does not say it: it also holds enchants, armor
 -- kits, scopes, writs and care packages, while oils, Juju and Dark Runes are
