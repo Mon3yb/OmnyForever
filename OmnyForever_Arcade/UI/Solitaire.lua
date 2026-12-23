@@ -35,6 +35,7 @@ local CONFIRM_FOR = 6 -- seconds the question in a race stays
 local TOO_LATE = "Midnight UTC: a new daily is out."
 local SAY_FOR, HINT_FOR = 4, 3
 local STEP = 0.07 -- seconds between two cards of Finish
+local DRAWER_W = 272 -- the options at the right edge
 local DRAG_FROM = 6 -- the cursor's way before a click becomes a drag
 
 local frame, sizer, winW, winH, titleText, statusText, rail, tbl, veil, card, drawer, nextButtons, toast, note
@@ -46,6 +47,7 @@ local finishing, walk = false, 0
 local sure, confirmUntil, asked, showRules -- a button waiting for its second click; the race's question; New's; the rules
 local sayUntil, hintUntil, hoverX, hoverY
 local today -- the daily's number, looked up again and again
+local covers -- the options lie over the table: the window is too narrow for both
 local place -- lays the window out, further down
 
 ns.Resize.Window("solitaireWindow", { label = "Solitaire", y = 20,
@@ -308,10 +310,16 @@ local function ask(button, question, needed, go)
   go()
 end
 
+-- The options open or shut.
+local function showDrawer(on)
+  drawer:SetShown(on and cur ~= nil)
+  place(true)
+end
+
 -- The mouse ---------------------------------------------------------------------------------
 
 local function press()
-  if drawer:IsShown() then return drawer:Hide() end
+  if covers then return showDrawer(false) end
   if finishing or veil:IsShown() or not playable() then return end
   tbl:Lower()
   local x, y = tbl:Mouse()
@@ -370,7 +378,7 @@ local function hover()
   local x, y = tbl:Mouse()
   if x == hoverX and y == hoverY then return end
   hoverX, hoverY = x, y
-  if veil:IsShown() or drawer:IsShown() or finishing or not playable() or not tbl.frame:IsMouseOver() then
+  if veil:IsShown() or covers or finishing or not playable() or not tbl.frame:IsMouseOver() then
     return tbl:Unmark("hover")
   end
   local where, n = tbl:At(x, y)
@@ -391,8 +399,8 @@ local function usable(b, on)
   b.label:SetTextColor(color[1], color[2], color[3])
 end
 
-local function openDrawer()
-  if drawer:IsShown() or not cur then return drawer:Hide() end
+-- The options for the game on show, h high.
+local function fillDrawer(h)
   local solo = cur.kind == "klondike" or cur.kind == "spider"
   for i, b in ipairs(nextButtons) do
     b:SetShown(solo)
@@ -400,25 +408,31 @@ local function openDrawer()
   end
   drawer.heading:SetShown(solo)
   drawer.options:ClearAllPoints()
-  drawer.options:SetPoint("TOPLEFT", 14, solo and -166 or -14)
-  drawer:SetSize(272, (solo and 166 or 14) + ns.SolitaireOptions.HEIGHT + 8)
+  drawer.options:SetPoint("TOPLEFT", 14, solo and -200 or -48)
+  drawer:SetSize(DRAWER_W, h)
   drawer.options:Refresh()
-  drawer:Show()
 end
 
 local function buildDrawer()
-  drawer = CreateFrame("Frame", nil, tbl.frame)
-  drawer:SetPoint("TOPRIGHT", 0, 0)
+  drawer = CreateFrame("Frame", nil, frame)
   drawer:EnableMouse(true)
   Style.Fill(drawer, { C.panel[1], C.panel[2], C.panel[3], 1 })
-  Style.Border(drawer, C.accent, "OVERLAY")
+  local edge = Style.Rect(drawer, C.line, "ARTWORK")
+  edge:SetPoint("TOPLEFT")
+  edge:SetPoint("BOTTOMLEFT")
+  edge:SetWidth(1)
+  local title = Style.Text(drawer, "GameFontNormal", C.text)
+  title:SetPoint("TOPLEFT", 14, -14)
+  title:SetText("Options")
+  local close = Style.Button(drawer, "Close", 50, 20, function() showDrawer(false) end)
+  close:SetPoint("TOPRIGHT", -14, -10)
   drawer.heading = Style.Heading(drawer, "Next deal")
-  drawer.heading:SetPoint("TOPLEFT", 14, -14)
+  drawer.heading:SetPoint("TOPLEFT", 14, -48)
   nextButtons = {}
   for i, variant in ipairs(Book.VARIANTS) do
     local b = CreateFrame("Button", nil, drawer)
     b:SetSize(244, 22)
-    b:SetPoint("TOPLEFT", 14, -32 - (i - 1) * 24)
+    b:SetPoint("TOPLEFT", 14, -66 - (i - 1) * 24)
     b.mark = Style.Fill(b, { C.accent[1], C.accent[2], C.accent[3], 0.28 })
     Style.Highlight(b)
     b.label = Style.Text(b, "GameFontHighlightSmall", C.text)
@@ -432,7 +446,7 @@ local function buildDrawer()
     end)
     nextButtons[i] = b
   end
-  drawer.options = ns.SolitaireOptions.Build(drawer, 244)
+  drawer.options = ns.SolitaireOptions.Build(drawer, DRAWER_W - 28)
   drawer:Hide()
 end
 
@@ -467,7 +481,10 @@ local function buildBar()
   bar, titleText = Style.TitleBar(frame, "", TITLE_H)
   local close = Style.Button(bar, "X", 22, 22, function() Window.AskClose() end)
   close:SetPoint("RIGHT", -4, 0)
-  local gear = Style.Button(bar, "", 22, 22, openDrawer)
+  local gear = Style.Button(bar, "", 22, 22, function()
+    if GameTooltip then GameTooltip:Hide() end
+    showDrawer(not drawer:IsShown())
+  end)
   gear:SetPoint("RIGHT", close, "LEFT", -4, 0)
   gear.icon = gear:CreateTexture(nil, "ARTWORK")
   gear.icon:SetSize(14, 14)
@@ -475,7 +492,7 @@ local function buildBar()
   Art.Set(gear.icon, "Gear")
   gear.icon:SetVertexColor(C.text[1], C.text[2], C.text[3], 1)
   gear:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
+    if not GameTooltip or drawer:IsShown() then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine("Options", C.text[1], C.text[2], C.text[3])
     GameTooltip:Show()
@@ -564,7 +581,7 @@ local function build()
   frame:SetScript("OnShow", function() Window.Refresh() end)
   frame:SetScript("OnHide", function()
     calm()
-    drawer:Hide()
+    if drawer:IsShown() then showDrawer(false) end
   end)
   sizer = ns.Resize.Free(frame, { key = "solitaireWindow", handle = bar,
     onResize = function(w, h, done)
@@ -573,7 +590,8 @@ local function build()
     end })
 end
 
--- Lays the window out: the table takes what title bar, rail and buttons leave.
+-- Lays the window out: the table takes what title bar, rail, buttons and the open options
+-- leave. Where that would be too narrow for the cards, the options cover it instead.
 function place(done)
   local racing = cur ~= nil and cur.kind == "race"
   local top = TITLE_H + (racing and Rail.HEIGHT or 0)
@@ -583,7 +601,16 @@ function place(done)
   tbl.frame:SetPoint("TOPLEFT", 1, -top)
   grab, tbl.held, hoverX = nil, nil, nil
   clearMarks()
-  tbl:Resize(winW - 2, winH - top - FOOT_H, done)
+  local w, h = winW - 2, winH - top - FOOT_H
+  covers = false
+  if drawer:IsShown() then
+    covers = w - DRAWER_W < (cur.kind == "spider" and MIN_W_SPIDER or MIN_W) - 2
+    if not covers then w = w - DRAWER_W end
+    drawer:ClearAllPoints()
+    drawer:SetPoint("TOPRIGHT", -1, -top)
+    fillDrawer(h)
+  end
+  tbl:Resize(w, h, done)
   Window.Buttons()
 end
 

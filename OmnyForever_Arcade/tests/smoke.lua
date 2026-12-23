@@ -1050,8 +1050,19 @@ do
   Book.SetOption("clock", true)
   do
     local text = Book.Slot("klondike").game
+    check(T.g.w == 880 - 2 - 272, "the table makes room for them: no card lies below")
     solBoard.scripts.OnMouseDown(solBoard, "LeftButton")
-    check(not shows(solitaire, "CARD FACES") and Book.Slot("klondike").game == text, "a click on the table puts them away and moves no card")
+    solBoard.scripts.OnMouseUp(solBoard, "LeftButton")
+    check(shows(solitaire, "CARD FACES"), "and the game goes on beside them")
+    Book.Slot("klondike").game = text
+    size(520, 440)
+    check(T.g.w == 518 and shows(solitaire, "CARD FACES"), "in a small window they cover it")
+    text = Book.Slot("klondike").game
+    solBoard.scripts.OnMouseDown(solBoard, "LeftButton")
+    solBoard.scripts.OnMouseUp(solBoard, "LeftButton")
+    check(not shows(solitaire, "CARD FACES") and Book.Slot("klondike").game == text, "there a click on the table puts them away and moves no card")
+    size(880, 690)
+    check(T.g.w == 878, "put away, the table has all the room again")
   end
 
   -- Every kind keeps its own game.
