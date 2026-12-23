@@ -16,6 +16,10 @@ end
 function Game.Now() return call(GetTime) or 0 end
 function Game.Time() return call(time) or 0 end
 function Game.Random() return math.random() end
+function Game.Day() return call(date, "%Y%m%d") or "20260101" end -- the seed of Solitaire's deal of the day
+
+-- Milliseconds with fractions, nil when this client has no such clock.
+function Game.Clock() return (call(debugprofilestop)) end
 
 -- WoW Forever characters carry a surname: UnitName hands it back as its
 -- second value (retail: the realm), and whispers need "First Surname"
@@ -100,14 +104,31 @@ function Game.ClassIconCoords(class)
   if c then return c[1], c[2], c[3], c[4] end
 end
 
--- Sounds by SOUNDKIT key; a key this client lacks stays silent (see /oa debug).
--- Sounds by SOUNDKIT key, the first key this client has (IG_QUEST_FAILED is missing on Forever).
+-- Sounds by SOUNDKIT key, the first key this client has (IG_QUEST_FAILED is
+-- missing on Forever; one without any key stays silent, see /oa debug).
 Game.SOUNDS = {
   challenge = { "READY_CHECK" }, reveal = { "IG_ABILITY_PAGE_TURN" }, stun = { "RAID_WARNING" },
   win = { "IG_QUEST_LIST_COMPLETE" }, pick = { "IG_MAINMENU_OPTION_CHECKBOX_ON" },
   lock = { "IG_MAINMENU_OPTION_CHECKBOX_OFF", "IG_MAINMENU_OPTION_CHECKBOX_ON" },
   loss = { "IG_QUEST_FAILED", "IG_QUEST_LOG_ABANDON_QUEST", "IG_PLAYER_INVITE_DECLINE", "IG_SPELLBOOK_CLOSE" },
 }
+
+-- Sounds of the games by sound kit id: Forever's own from the list its
+-- Cooldown Manager offers (CooldownViewerSoundAlertData.lua). An id a client
+-- lacks stays silent.
+Game.KITS = {
+  bonk = 316531, -- Low Thud
+  boom = 316768, -- Drum Splash
+  clang = 316453, -- Strange Clang
+  fall = 316731, -- Whoosh
+  splash = 353426, -- Water Drop
+  pop = 316434, -- Pop Click
+  cow = 316407, chicken = 316406,
+  goal = 316436, -- Air Horn
+  card = 316434, no = 353425, -- Pop Click, Paper Cup
+}
+local KIT_PAUSE = 0.12 -- seconds before the same one plays again
+local playedAt = {}
 
 -- The SOUNDKIT key used for what, nil when the client has none of them.
 function Game.SoundKey(what)
@@ -118,6 +139,14 @@ function Game.SoundKey(what)
 end
 
 function Game.Sound(what)
+  if Game.KITS[what] then
+    local now = Game.Now()
+    if now - (playedAt[what] or -1) >= KIT_PAUSE then
+      playedAt[what] = now
+      call(PlaySound, Game.KITS[what])
+    end
+    return
+  end
   local key = Game.SoundKey(what)
   if key then call(PlaySound, SOUNDKIT[key]) end
 end

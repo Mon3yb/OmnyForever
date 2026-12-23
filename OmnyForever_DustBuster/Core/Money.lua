@@ -17,6 +17,13 @@ function Money.Text(copper)
   return table.concat(parts, " ")
 end
 
+-- Copper for the tooltip's values: from one gold on in whole silver
+-- ("7g 17s"), below exact ("99s 50c").
+function Money.Short(copper)
+  if copper >= 10000 then copper = math.floor(copper / 100 + 0.5) * 100 end
+  return Money.Text(copper)
+end
+
 -- Copper with its sign: "+10s 60c", "-2s 50c", "0c".
 function Money.Signed(copper)
   local rounded = math.floor((copper or 0) + 0.5)

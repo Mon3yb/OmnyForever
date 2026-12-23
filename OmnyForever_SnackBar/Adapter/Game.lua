@@ -65,6 +65,12 @@ function Game.Now()
   return ok and plain(now, "number") or 0
 end
 
+-- The server's clock (seconds since 1970), or nil.
+function Game.ServerTime()
+  local ok, now = call({ "GetServerTime", "time" })
+  return ok and plain(now, "number") or nil
+end
+
 -- The player's character: first name and surname (WoW Forever has no
 -- realms); nil when the client gives no name.
 function Game.Character()
@@ -126,6 +132,13 @@ function Game.Count(itemID, uses)
   return ok and plain(n, "number") or 0
 end
 
+-- How many of the item the character owns: in the bags and in the bank (as the
+-- client last saw it). Items, not charges.
+function Game.Owned(itemID)
+  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, true, false)
+  return ok and plain(n, "number") or 0
+end
+
 -- The item's cooldown as the bags show it (the global cooldown after any
 -- use, the shared potion cooldown, a food's own): start (GetTime seconds),
 -- duration; nil when none runs or the client can't say. Not secret in combat.
@@ -138,13 +151,14 @@ function Game.Cooldown(itemID)
 end
 
 -- The item as SnackBar needs it: { itemID, name, icon, quality, spellID,
--- spellName, food } (name nil while the client has not loaded the item; it is then
+-- spellName, food, bindType } (name nil while the client has not loaded the item; it is then
 -- asked to, and GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT follow).
 function Game.Item(itemID)
   local item = { itemID = itemID, food = Game.IsFood(itemID) }
   local r = { call({ "C_Item.GetItemInfo", "GetItemInfo" }, itemID) }
   if r[1] then
     item.name, item.quality, item.icon = plain(r[2], "string"), plain(r[4], "number"), r[11]
+    item.bindType = plain(r[15], "number")
   end
   if not item.icon then
     local ok, icon = call({ "C_Item.GetItemIconByID", "GetItemIcon" }, itemID)
@@ -163,12 +177,6 @@ function Game.ItemByName(name)
   return link and tonumber(link:match("item:(%d+)"))
 end
 
--- Whether the item is a consumable (potion, elixir, flask, food, scroll …).
-function Game.IsConsumable(itemID)
-  local ok, _, _, _, _, _, classID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)
-  return ok and plain(classID, "number") == CONSUMABLE
-end
-
 -- Whether the item is Food & Drink (the only consumables that are eaten for
 -- their Buff): true, false, or nil when the client can't say.
 function Game.IsFood(itemID)
@@ -178,10 +186,9 @@ function Game.IsFood(itemID)
   return classID == CONSUMABLE and subclassID == FOOD_AND_DRINK
 end
 
--- The consumables in the bags: their item IDs, each once, in bag order.
--- also(itemID) truthy takes an item of another class too (a weapon Snack:
--- the client may file oils and stones as Item Enhancement or Trade Goods).
-function Game.BagConsumables(also)
+-- What is in the bags, each item once, in bag order: { { itemID, classID,
+-- subclassID, consumable = whether its class is Consumable (potion, food, scroll …) } }.
+function Game.BagItems()
   local found, seen = {}, {}
   for _, bag in ipairs(BAGS) do
     local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
@@ -191,7 +198,9 @@ function Game.BagConsumables(also)
       id = okID and plain(id, "number")
       if id and not seen[id] then
         seen[id] = true
-        if Game.IsConsumable(id) or (also and also(id)) then found[#found + 1] = id end
+        local okInfo, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, id)
+        classID, subclassID = okInfo and plain(classID, "number") or nil, okInfo and plain(subclassID, "number") or nil
+        found[#found + 1] = { itemID = id, classID = classID, subclassID = subclassID, consumable = classID == CONSUMABLE }
       end
     end
   end

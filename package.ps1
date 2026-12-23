@@ -39,10 +39,11 @@ foreach ($extra in "LICENSE", "CHANGELOG.md") {
   if (Test-Path $path) { Copy-Item $path (Join-Path $stage "OmnyForever") }
 }
 
-# The check: only .lua and .toc (plus the two extras and the icon in the Core), every
+# The check: only .lua and .toc (plus the two extras, the icon in the Core and Arcade's shapes), every
 # folder at the top has its TOC, and every file a TOC lists is there.
 $problems = @()
 $allowed = @("OmnyForever\LICENSE", "OmnyForever\CHANGELOG.md", "OmnyForever\Media\Icon.tga")
+$allowed += "Circle", "Ring", "RingThin", "RingDash", "Arrow" | ForEach-Object { "OmnyForever_Arcade\Media\$_.tga" }
 foreach ($file in Get-ChildItem -Recurse -File $stage) {
   $rel = $file.FullName.Substring($stage.Length + 1)
   if ($file.Extension -ne ".lua" -and $file.Extension -ne ".toc" -and $allowed -notcontains $rel) {

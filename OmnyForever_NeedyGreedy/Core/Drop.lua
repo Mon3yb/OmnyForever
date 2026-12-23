@@ -46,12 +46,25 @@ local function pickOf(state, ctx)
   return Drop.SECRET
 end
 
--- Highest Roll first, players without a Roll (or with a secret one) last,
--- then by name.
+-- The Winner first (also on a tied Roll or without one), then the highest
+-- Roll, players without a Roll (or with a secret one) last, then by name.
 local function rollValue(p) return type(p.roll) == "number" and p.roll or 0 end
 local function before(a, b)
+  if a.isWinner ~= b.isWinner then return a.isWinner end
   if rollValue(a) ~= rollValue(b) then return rollValue(a) > rollValue(b) end
   return a.name < b.name
+end
+
+-- { [pick] = players } -> a Drop's groups (Drop.Read), each sorted.
+function Drop.Groups(byPick)
+  local groups = {}
+  for _, pick in ipairs(Drop.PICKS) do
+    if byPick[pick] then
+      table.sort(byPick[pick], before)
+      groups[#groups + 1] = { pick = pick, players = byPick[pick] }
+    end
+  end
+  return groups
 end
 
 -- The itemID in an item link, nil for anything else (e.g. "?").
@@ -62,7 +75,8 @@ end
 -- A game drop -> Drop:
 --   itemLink   the item's link ("?" when secret), itemID (nil when unknown)
 --   groups     { { pick, players = { { name, class?, roll?, isWinner } } } }: only
---              the Picks someone made, in Drop.PICKS order, highest Roll first;
+--              the Picks someone made, in Drop.PICKS order, the Winner first, then
+--              the highest Roll;
 --              Waiting becomes No Roll once the Drop is finished
 --   winner     { name, class? } or nil; allPassed; finished (Winner or All Passed)
 -- Secret names and Rolls read as "?", a secret class as nil.
@@ -89,18 +103,24 @@ function Drop.Read(gameDrop, ctx)
       })
     end
   end
-  local groups = {}
-  for _, pick in ipairs(Drop.PICKS) do
-    if byPick[pick] then
-      table.sort(byPick[pick], before)
-      groups[#groups + 1] = { pick = pick, players = byPick[pick] }
-    end
-  end
   local itemLink = shown(gameDrop.itemHyperlink, "string", ctx) or Drop.SECRET
   return {
     itemLink = itemLink, itemID = Drop.ItemID(itemLink),
-    groups = groups, winner = winner, allPassed = allPassed, finished = finished,
+    groups = Drop.Groups(byPick), winner = winner, allPassed = allPassed, finished = finished,
   }
+end
+
+-- Whether Drop d's Picks name its Winner: a player among them is marked and
+-- shows a name (or the game hides the Winner's name anyway). Else only
+-- d.winner names them: a Winner missing among the players or hidden there.
+function Drop.WinnerNamed(d)
+  if not d.winner then return false end
+  for _, group in ipairs(d.groups) do
+    for _, p in ipairs(group.players) do
+      if p.isWinner and (p.name ~= Drop.SECRET or d.winner.name == Drop.SECRET) then return true end
+    end
+  end
+  return false
 end
 
 local function keyPart(v, ctx)

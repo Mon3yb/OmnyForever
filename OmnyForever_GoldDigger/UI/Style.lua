@@ -13,6 +13,7 @@ local Style = OmnyForever.NewStyle({
   disenchanted = { 0.769, 0.588, 0.957 }, -- an item disenchanted (Used up), in Enchanting's purple (#C496F4)
   onAccent = { 0.067, 0.086, 0.039 }, -- dark text on an accent-filled button (#11160A)
   away = { 1, 0.596, 0.2 }, -- a Session whose character is flagged Away (#FF9833)
+  full = { 0.949, 0.373, 0.361 }, -- no Free Slot left, in LockedOut's red (#F25F5C)
   evenRow = { 0.078, 0.094, 0.125, 0.97 }, -- a list's even rows, a little lighter than bg (#141820)
   openRow = { 0.110, 0.137, 0.086, 0.97 }, -- the opened row, the chosen cell, tinted to the accent (#1C2316)
 })
@@ -26,6 +27,14 @@ function Style.Font(preferred, fallback)
   return _G[preferred] and preferred or fallback
 end
 
+-- Colours a button's label: dark on an accent (or Away) fill, else `color`
+-- (nil: the text colour). The font's black shadow would smear dark text.
+function Style.LabelOn(label, filled, color)
+  local c = filled and C.onAccent or color or C.text
+  label:SetTextColor(c[1], c[2], c[3])
+  label:SetShadowOffset(filled and 0 or 1, filled and 0 or -1)
+end
+
 -- A button filled with the accent, its label dark: the one thing to click
 -- (the tab's Start Session). Otherwise as Style.Button.
 function Style.PrimaryButton(parent, label, width, height, onClick)
@@ -33,7 +42,7 @@ function Style.PrimaryButton(parent, label, width, height, onClick)
   Style.Fill(b, C.accent, "ARTWORK") -- over the button's own fill and border
   local wash = Style.Rect(b, { 1, 1, 1, 0.18 }, "HIGHLIGHT") -- the accent wash would not show on accent
   wash:SetAllPoints()
-  b.label:SetTextColor(C.onAccent[1], C.onAccent[2], C.onAccent[3])
+  Style.LabelOn(b.label, true)
   return b
 end
 

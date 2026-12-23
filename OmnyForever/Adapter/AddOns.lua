@@ -13,8 +13,22 @@ local function api(name)
   return (C_AddOns and C_AddOns[name]) or _G[name]
 end
 
+-- The character as the enable state is asked for: the first name alone, the
+-- form WoW Forever is known to answer (checked in game 2026-12-05). Not for
+-- showing it: that is fullName.
 local function character()
-  return UnitName("player")
+  return (UnitName("player"))
+end
+
+-- The character as the player knows it: first name and surname (WoW Forever
+-- gives the surname as UnitName's second result).
+local function fullName()
+  local ok, name, surname = pcall(UnitName, "player")
+  local secret = type(issecretvalue) == "function" and issecretvalue or function() return false end
+  if not ok or secret(name) or secret(surname) or type(name) ~= "string" then return "?" end
+  if type(surname) ~= "string" or surname == "" then return name end
+  local c = type(Constants) == "table" and Constants.CharacterNameSeparatorConsts
+  return name .. (type(c) == "table" and c.CHARACTERNAME_SURNAME_SEPARATOR or " ") .. surname
 end
 
 -- C_AddOns.GetAddOnEnableState takes (name, character) on newer clients and
@@ -117,6 +131,7 @@ local function addOnRow(name)
   local char = character()
   local get = C_AddOns and C_AddOns.GetAddOnEnableState
   local state = "C_AddOns(name, char) " .. answers(get, name, char)
+    .. " | C_AddOns(name, full name) " .. answers(get, name, fullName())
     .. " | C_AddOns(char, name) " .. answers(get, char, name)
     .. " | C_AddOns(name) " .. answers(get, name)
     .. " | global(char, name) " .. answers(GetAddOnEnableState, char, name)
@@ -135,7 +150,7 @@ function AddOns.DebugRows(names)
   local rows = { { "C_AddOns", C_AddOns and "present" or "|cffff4040missing|r" } }
   for _, name in ipairs(API) do rows[#rows + 1] = { name, foundIn(name) } end
   rows[#rows + 1] = { "Reload", ReloadUI and "ReloadUI (first thing in a click)" or "|cffff4040missing|r" }
-  rows[#rows + 1] = { "Character", tostring(character()) }
+  rows[#rows + 1] = { "Character", string.format("%s (enable state asked for \"%s\")", fullName(), tostring(character())) }
   if C_AddOns and C_AddOns.GetAddOnEnableState then
     enableState(CORE)
     rows[#rows + 1] = { "C_AddOns.GetAddOnEnableState order", nameFirst and "(name, character)" or "(character, name)" }

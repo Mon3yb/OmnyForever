@@ -5,9 +5,25 @@ A **Module** of Omny Forever that shows the consumables the player picked on one
 ## Language
 
 **Snack**:
-A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12, in the order the player sets.
+A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12 per **Setup**, in the order the player sets; or, in **Bag Mode**, every consumable in the bags.
 A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
+
+**Want**:
+How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
+_Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
+
+**Shopping List**:
+What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one (never of a list of that name the player made); it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, for another character of the account, or for all of them at once.
+_Avoid_: Restock list, order
+
+**Send**:
+Shopping for another character: how many of a missing **Snack** the character you play can mail to it, that is what it owns (bags and bank) beyond its own **Want**; none to a character of another faction or ruleset, as mail does not go there. Only the rest is bought. For all characters at once it is shared out in the order of their names, each item once. What the other character owns (bags, bank, mail) is as Syndicator last recorded it; without Syndicator only your own Snacks can be shopped for.
+_Avoid_: Transfer, spare, here
+
+**Fill mail**:
+Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character.
+_Avoid_: Auto mail, send mail
 
 **Common Snacks**:
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
@@ -18,6 +34,14 @@ _Avoid_: Profile, loadout, preset, page
 
 **Default Setup**:
 The last **Setup** of a character ("Default"): it has no **Conditions**, cannot be deleted and shows when no other Setup does. The Snacks of SnackBar 0.1 before Setups are its Snacks.
+
+**Bag Mode**:
+The setting "Everything in my bags" (off by default, for the account like the other settings; the switch at the top right of the tab): the **Snacks** on the **Bar** are every consumable in the bags right now but the **Crossed out** ones, with nothing to pick and no limit. Meanwhile the **Setups** rest: whatever their **Conditions** say and whichever is **Pinned**, they don't show; they are kept, can be edited, and choose the Bar again when it is off. What is looted appears, what is used up goes (it never stays with 0; in combat it does until combat ends). Fixed order by kind: flasks, elixirs, food and drink, potions, scrolls, for weapons, bandages, explosives, other; within a kind by item ID, so icons don't jump (`Core/Bags.lua`). The item class Consumable is not enough: enchants, armor kits, scopes, writs, care packages and tools that stay are left out, **Weapon Snacks**, Juju and runes the client files elsewhere are in. More than 12 go on in a second row (or column).
+_Avoid_: Automatic (that is the Conditions choosing the Setup), auto mode, Bag Setup
+
+**Crossed out**:
+A consumable the player keeps off the **Bar** in **Bag Mode**, by a click on it in the sub-tab In my bags; another click brings it back. Per item for the account, for good: also when it is used up and looted again. It stays in that card, dimmed with a cross, and counts nowhere as on the Bar. It does not concern the Snacks of a **Setup**.
+_Avoid_: Hidden, excluded, blacklist
 
 **Condition**:
 One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its values and whether it is negated (Ignore / Is / Is not). All Conditions of a Setup must hold (AND); one with several values holds when one of them matches (OR). A Condition that needs values but has none never holds, and a Setup without Conditions never shows (but the Default).

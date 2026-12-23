@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r
-## Notes: Experimental. Class Duel: a 1v1 card duel against other players with Omny Arcade, or Practice vs Bot (/oa).
+## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Class Duel; and Darkmoon Solitaire (/oa).
 ## Author: Omny
-## Version: 0.1.3
+## Version: 0.2.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -11,6 +11,12 @@
 
 Core\Rules.lua
 Core\Bot.lua
+Core\Sim.lua
+Core\Shove.lua
+Core\Boom.lua
+Core\Hockey.lua
+Core\Solitaire.lua
+Core\Games.lua
 Core\Hash.lua
 Core\Protocol.lua
 Core\Session.lua
@@ -23,6 +29,12 @@ Adapter\Game.lua
 UI\Style.lua
 UI\Card.lua
 UI\Duel.lua
+UI\Canvas.lua
+UI\GameWindow.lua
+UI\BoardShove.lua
+UI\BoardBoom.lua
+UI\BoardHockey.lua
+UI\Solitaire.lua
 UI\Popup.lua
 UI\Tab.lua
 Main.lua

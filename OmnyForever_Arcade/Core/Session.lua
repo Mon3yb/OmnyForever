@@ -1,27 +1,28 @@
--- Arcade: one player's side of a Class Duel against one opponent: the
--- Challenge, the class pick, the Rounds with their hidden Picks (Lock, then
+-- Arcade: one player's side of a Duel (any game of Games.lua) against one
+-- opponent: the Challenge, the start (Class Duel: the class pick), the Rounds with their hidden Picks (Lock, then
 -- Show: commit-reveal), the Pick timer, giving up and calling off. Pure: the
 -- client is injected (send, now, random, busyReason, notify), so two Sessions
 -- joined by a fake whisper line can play a whole Duel in a test.
 --
--- Both clients run the same Rules on the same Picks; each Lock carries a
+-- Both clients run the same rules on the same Picks; each Lock carries a
 -- checksum of the Duel so far, a mismatch calls the Duel off ("desync").
 --
 -- Fields the UI reads (do not change them from outside):
 --   phase      "idle", "challenging", "class", "round", "reveal" or "over"
 --   opponent   their name; seat = mine (1 = the challenger, 2 = the challenged)
---   incoming   a Challenge to answer: { from, id, deadline, rematch } or nil
+--   game       the key of the game played (or challenged to)
+--   incoming   a Challenge to answer: { from, id, game, deadline, rematch } or nil
 --   myClass    the class picked (or about to be) for the next Duel
---   duel       the Rules Duel (from the first Round on)
+--   duel       the game's state (from the first Round on)
 --   mine/theirs  this Round's Picks: { lock, choice, auto, shown } (theirs.choice only once shown)
 --   deadline   when my Pick is due (nil while I wait for an open Pick)
 --   missed     my Picks in a row the timer made; theirMissed the same for them
---   last       the last revealed Round: { round, picks, events, before, auto, keyword }
---   log        every revealed Round's { round, picks, events, auto } in order
+--   last       the last revealed Round: { round, picks, before, auto } and what the game's Resolve adds
+--   log        Class Duel: every revealed Round in order (a physics Round's frames would pile up)
 --   result     "win", "loss", "draw" or "calledoff" once over; endReason why
 local _, ns = ...
 
-local Rules, Hash, Protocol = ns.Rules, ns.Hash, ns.Protocol
+local Rules, Hash, Protocol, Games = ns.Rules, ns.Hash, ns.Protocol, ns.Games
 
 local Session = {}
 Session.__index = Session
@@ -30,14 +31,12 @@ ns.Session = Session
 -- Incoming message handlers by type (filled further down).
 local handlers = {}
 
-Session.PICK_TIME = 30 -- seconds for a Pick (and for the class)
 Session.REPLY_TIME = 30 -- seconds to answer a Challenge
 Session.WAIT_TIME = 35 -- seconds the challenger waits for an answer
-Session.GRACE = 60 -- silence beyond PICK_TIME before the Duel is called off
-Session.REVEAL_TIME = 5 -- seconds a revealed Round stays before the next one
+Session.GRACE = 60 -- silence beyond the game's PICK_TIME before the Duel is called off
 Session.MAX_MISSED = 3 -- timer Picks in a row that count as giving up
 Session.SPAM_WINDOW = 60 -- a new Challenge from the same player this soon after one that was declined, withdrawn or unanswered is declined ("wait")
-Session.REMATCH_WINDOW = 300 -- seconds after a Duel a Challenge from the same opponent counts as a rematch
+Session.REMATCH_WINDOW = 300 -- seconds after a Duel a Challenge from the same opponent to the same game counts as a rematch
 
 -- Whether two names are the same player (the game ignores case: a typed
 -- "un ravell" whispers "Un Ravell").
@@ -61,7 +60,7 @@ function Session.New(opts)
   s.busyReason = opts.busyReason or function() return nil end
   s.notify = opts.notify or function() end
   s.myClass = Rules.IsClass(opts.defaultClass) and opts.defaultClass or Rules.CLASS_ORDER[1]
-  s.phase = "idle"
+  s.phase, s.game = "idle", Games.DEFAULT
   s.lastChallenge = {}
   s.log = {}
   return s
@@ -73,27 +72,33 @@ local function isFree(self) return self:IsFree() end
 
 function Session:InDuel() return self.phase == "class" or self.phase == "round" or self.phase == "reveal" end
 
+-- The game played (its functions, see Games.lua).
+function Session:Game() return Games.Get(self.game) end
+
 function Session:_sendOpponent(msgType, ...) self.send(self.opponent, Protocol.Encode(msgType, ...)) end
 
 function Session:_changed() self.notify("changed") end
 
 -- Challenge -----------------------------------------------------------------------
 
--- Challenges target (a rematch when it is the last opponent). A Challenge
--- from target waiting for an answer is accepted instead. true, or false and why.
-function Session:Challenge(target)
+-- Challenges target to game (a rematch when it is the last opponent and
+-- game). A Challenge from target waiting for an answer is accepted instead.
+-- true, or false and why.
+function Session:Challenge(target, game)
+  game = game or Games.DEFAULT
+  if not Games.Get(game) then return false, "no such game" end
   if not isFree(self) then return false, "busy" end
   if type(target) ~= "string" or target == "" then return false, "no target" end
   if sameName(target, self.me) then return false, "self" end
   if self.incoming and sameName(self.incoming.from, target) then return self:AcceptChallenge() end
   if self.incoming then self:DeclineChallenge("busy") end
   -- A rematch keeps the last result on show while it waits for the answer.
-  self.rematching = self.phase == "over" and sameName(target, self.opponent)
+  self.rematching = self.phase == "over" and sameName(target, self.opponent) and game == self.game
   if self.rematching then target = self.opponent end
   if not self.rematching then self.duel, self.result, self.endReason, self.last, self.log = nil, nil, nil, nil, {} end
-  self.phase, self.opponent, self.id = "challenging", target, token(self.random)
+  self.phase, self.opponent, self.game, self.id = "challenging", target, game, token(self.random)
   self.deadline = self.now() + Session.WAIT_TIME
-  self:_sendOpponent("CHAL", self.id)
+  self:_sendOpponent("CHAL", self.id, self.game)
   self:_changed()
   return true
 end
@@ -116,9 +121,9 @@ function Session:AcceptChallenge()
   local inv = self.incoming
   if not inv or not isFree(self) then return false, "no challenge" end
   self.incoming = nil
-  self.opponent, self.id, self.seat = inv.from, inv.id, 2
+  self.opponent, self.game, self.id, self.seat = inv.from, inv.game, inv.id, 2
   self:_sendOpponent("ACC", self.id)
-  self:_startClassPick()
+  self:_begin()
   return true
 end
 
@@ -133,16 +138,20 @@ function Session:DeclineChallenge(reason)
   self:_changed()
 end
 
--- Class pick ------------------------------------------------------------------------
+-- The start --------------------------------------------------------------------------
 
-function Session:_startClassPick()
+-- Round 0 (phase "class"): Class Duel's players pick a class, in a physics
+-- game each client locks its half of the seed at once.
+function Session:_begin()
   local now = self.now()
   self.phase, self.round = "class", 0
   self.duel, self.result, self.endReason, self.last, self.log = nil, nil, nil, nil, {}
   self.mine, self.theirs, self.pending = {}, {}, {}
-  self.missed, self.theirMissed = 0, 0
-  self.deadline, self.heard = now + Session.PICK_TIME, now
-  self.notify("started", { opponent = self.opponent, seat = self.seat })
+  self.missed, self.theirMissed, self.draft = 0, 0, nil
+  self.deadline, self.heard = now + self:Game().PICK_TIME, now
+  self.notify("started", { opponent = self.opponent, seat = self.seat, game = self.game })
+  local choose = self:Game().StartChoice
+  if choose then self:_lock(choose(self.random), false) end
   self:_changed()
 end
 
@@ -154,7 +163,7 @@ function Session:SelectClass(classKey)
 end
 
 function Session:LockClass()
-  if self.phase ~= "class" or self.mine.lock then return false end
+  if self.phase ~= "class" or self.mine.lock or not Rules.IsClass(self.myClass) then return false end
   self:_lock(self.myClass, false)
   return true
 end
@@ -163,11 +172,11 @@ end
 
 local function otherSeat(self) return 3 - self.seat end
 
-function Session:IAmOpen() return self.duel ~= nil and self.duel.players[self.seat].openPick end
-function Session:TheyAreOpen() return self.duel ~= nil and self.duel.players[otherSeat(self)].openPick end
+function Session:IAmOpen() return self.duel ~= nil and self:Game().Open(self.duel, self.seat) end
+function Session:TheyAreOpen() return self.duel ~= nil and self:Game().Open(self.duel, otherSeat(self)) end
 
 function Session:_checksum()
-  return self.duel and Hash.Of(Rules.Serialize(self.duel)) or "-"
+  return self.duel and Hash.Of(self:Game().Serialize(self.duel)) or "-"
 end
 
 -- Whether my Pick may be shown now: both Locks are in, or the Round is an
@@ -194,7 +203,7 @@ function Session:_show()
   self:_tryResolve()
 end
 
--- Whether I may pick a card now (my Pick is not made, and an open Pick of
+-- Whether I may pick now (my Pick is not made, and an open Pick of
 -- theirs is shown already).
 function Session:CanPick()
   if self.phase ~= "round" or self.mine.lock then return false end
@@ -202,22 +211,28 @@ function Session:CanPick()
   return true
 end
 
-function Session:PickCard(cardId)
+-- Picks choice: a card's id, or a physics game's encoded plan.
+function Session:Pick(choice)
   if not self:CanPick() then return false, "not now" end
-  local ok, why = Rules.CanPlay(self.duel, self.seat, cardId)
+  local ok, why = self:Game().CanPlay(self.duel, self.seat, choice)
   if not ok then return false, why end
   self.missed = 0
-  self:_lock(cardId, false)
+  self:_lock(choice, false)
   return true
 end
+Session.PickCard = Session.Pick
+
+-- The plan as it stands (nil: none): picked when the time runs out, so
+-- a player who aimed but did not lock in does not lose the turn.
+function Session:SetDraft(choice) self.draft = choice end
 
 function Session:_startRound()
   local now = self.now()
   self.phase, self.round = "round", self.duel.round
-  self.mine, self.theirs = {}, {}
+  self.mine, self.theirs, self.draft = {}, {}, nil
   self.heard = now
   -- Answering an open Pick: the timer starts once it is shown.
-  if self:TheyAreOpen() and not self:IAmOpen() then self.deadline = nil else self.deadline = now + Session.PICK_TIME end
+  if self:TheyAreOpen() and not self:IAmOpen() then self.deadline = nil else self.deadline = now + self:Game().PICK_TIME end
   local pending = self.pending
   self.pending = {}
   for _, m in ipairs(pending) do handlers[m.type](self, m.from, m.fields) end
@@ -229,9 +244,9 @@ function Session:_tryResolve()
   if not mine.shown or theirs.choice == nil then return end
   local seat, other = self.seat, otherSeat(self)
   if self.round == 0 then
-    local classes = {}
-    classes[seat], classes[other] = mine.choice, theirs.choice
-    self.duel = Rules.NewDuel(classes[1], classes[2])
+    local start = {}
+    start[seat], start[other] = mine.choice, theirs.choice
+    self.duel = self:Game().Start(start[1], start[2])
     self.notify("dueling", { myClass = mine.choice, theirClass = theirs.choice })
     self:_startRound()
     return
@@ -240,13 +255,12 @@ function Session:_tryResolve()
   picks[seat], picks[other] = mine.choice, theirs.choice
   auto[seat], auto[other] = mine.auto and true or false, theirs.auto and true or false
   local before = self.duel
-  local duel, events = Rules.Resolve(before, picks)
-  local cards = { Rules.Card(before.players[1].class, picks[1]), Rules.Card(before.players[2].class, picks[2]) }
-  self.last = { round = before.round, picks = picks, events = events, before = before, auto = auto,
-    keyword = Rules.Keyword(cards[1], cards[2]) }
-  self.log[#self.log + 1] = self.last
+  local duel, last = self:Game().Resolve(before, picks)
+  last.round, last.picks, last.before, last.auto = before.round, picks, before, auto
+  self.last = last
+  if not self:Game().physics then self.log[#self.log + 1] = last end
   self.duel = duel
-  self.phase, self.revealUntil, self.deadline = "reveal", self.now() + Session.REVEAL_TIME, nil
+  self.phase, self.revealUntil, self.deadline = "reveal", self.now() + self:Game().RevealTime(last), nil
   self.notify("revealed", self.last)
   self:_changed()
 end
@@ -257,9 +271,10 @@ function Session:_finish(reason)
   local w = self.duel and self.duel.winner
   self.result = (w == "draw" and "draw") or (w == self.seat and "win") or (w and "loss") or "calledoff"
   self.phase, self.endReason, self.deadline, self.endedAt = "over", reason, nil, self.now()
-  local mineP = self.duel and self.duel.players[self.seat]
-  local theirsP = self.duel and self.duel.players[otherSeat(self)]
-  self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent,
+  local players = self.duel and self.duel.players -- Class Duel's
+  local mineP = players and players[self.seat]
+  local theirsP = players and players[otherSeat(self)]
+  self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self.game,
     myClass = mineP and mineP.class, theirClass = theirsP and theirsP.class,
     rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp })
   self:_changed()
@@ -274,7 +289,7 @@ function Session:Surrender(reason)
   reason = reason or "surrender"
   if not self.duel then return self:CallOff(reason) end
   self:_sendOpponent("GG", self.id, reason)
-  if not self.duel.winner then self.duel = Rules.Concede(self.duel, self.seat) end
+  if not self.duel.winner then self.duel = self:Game().Concede(self.duel, self.seat) end
   self:_finish(reason)
   return true
 end
@@ -301,7 +316,7 @@ end
 -- Rematch: a new Challenge to the last opponent (or accepting theirs).
 function Session:Rematch()
   if self.phase ~= "over" or not self.opponent then return false end
-  return self:Challenge(self.opponent)
+  return self:Challenge(self.opponent, self.game)
 end
 
 -- Incoming messages ---------------------------------------------------------------------
@@ -336,12 +351,16 @@ function Session:Receive(from, text)
 end
 
 function handlers.CHAL(self, from, f)
-  local id = f[1]
+  local id, game = f[1], f[2]
+  if not Games.Get(game) then -- a newer client's
+    self.send(from, Protocol.Encode("DEC", id, "version"))
+    return
+  end
   -- We challenged each other at the same moment: the smaller id wins on both sides.
   if self.phase == "challenging" and sameName(from, self.opponent) then
     if id < self.id then
       self:_challengeEnded()
-      self.incoming = { from = from, id = id, deadline = self.now() + Session.REPLY_TIME }
+      self.incoming = { from = from, id = id, game = game, deadline = self.now() + Session.REPLY_TIME }
       self:AcceptChallenge()
     end
     return
@@ -350,9 +369,9 @@ function handlers.CHAL(self, from, f)
     self.send(from, Protocol.Encode("DEC", id, "busy"))
     return
   end
-  -- A rematch (the last opponent, soon after the Duel) is not declined for
+  -- A rematch (the last opponent and game, soon after the Duel) is not declined for
   -- Do not disturb, combat or an instance; asking too often is.
-  local rematch = sameName(from, self.opponent) and self.result ~= nil and self.endedAt ~= nil
+  local rematch = sameName(from, self.opponent) and game == self.game and self.result ~= nil and self.endedAt ~= nil
     and self.now() - self.endedAt < Session.REMATCH_WINDOW
   local reason = not rematch and self.busyReason()
   if reason then
@@ -364,7 +383,7 @@ function handlers.CHAL(self, from, f)
     self.send(from, Protocol.Encode("DEC", id, "wait"))
     return
   end
-  self.incoming = { from = from, id = id, deadline = self.now() + Session.REPLY_TIME, rematch = rematch }
+  self.incoming = { from = from, id = id, game = game, deadline = self.now() + Session.REPLY_TIME, rematch = rematch }
   self.notify("challenged", self.incoming)
   self:_changed()
 end
@@ -372,7 +391,7 @@ end
 function handlers.ACC(self, from, f)
   if self.phase ~= "challenging" or not ours(self, from, f[1]) then return end
   self.seat, self.opponent = 1, from -- their name as the game writes it
-  self:_startClassPick()
+  self:_begin()
 end
 
 function handlers.DEC(self, from, f)
@@ -420,8 +439,8 @@ function handlers.SHOW(self, from, f)
   local choice, salt = f[3], f[4]
   local valid = self.theirs.lock ~= nil and Hash.Commit(choice, salt) == self.theirs.lock
   if valid then
-    if self.round == 0 then valid = Rules.IsClass(choice)
-    else valid = Rules.CanPlay(self.duel, otherSeat(self), choice) == true end
+    if self.round == 0 then valid = self:Game().ValidStart(choice)
+    else valid = self:Game().CanPlay(self.duel, otherSeat(self), choice) == true end
   end
   if not valid then
     self:CallOff("cheat")
@@ -430,7 +449,7 @@ function handlers.SHOW(self, from, f)
   self.theirs.choice, self.theirs.auto, self.heard = choice, f[5] == "1", self.now()
   if self.round > 0 then self.theirMissed = self.theirs.auto and (self.theirMissed or 0) + 1 or 0 end
   if self.phase == "round" and self:TheyAreOpen() and not self:IAmOpen() and not self.mine.lock then
-    self.deadline = self.now() + Session.PICK_TIME
+    self.deadline = self.now() + self:Game().PICK_TIME
     self.notify("openPick", { card = choice })
   end
   if self:_mayShow() then self:_show() else self:_tryResolve() end
@@ -444,7 +463,7 @@ function handlers.GG(self, from, f)
     self:_finish(f[2])
     return
   end
-  if not self.duel.winner then self.duel = Rules.Concede(self.duel, otherSeat(self)) end
+  if not self.duel.winner then self.duel = self:Game().Concede(self.duel, otherSeat(self)) end
   self:_finish(f[2])
 end
 
@@ -477,15 +496,16 @@ function Session:Tick()
   if self.phase == "class" and not self.mine.lock and now >= self.deadline then
     self:_lock(self.myClass, true)
   elseif self.phase == "round" and not self.mine.lock and self.deadline and now >= self.deadline then
+    if self.draft and self:Pick(self.draft) then return end
     self.missed = (self.missed or 0) + 1
     if self.missed >= Session.MAX_MISSED then
       self:Surrender("afk")
       return
     end
-    self:_lock(Rules.AutoCard(self.duel.players[self.seat].class), true)
+    self:_lock(self:Game().Auto(self.duel, self.seat), true)
   end
   if (self.phase == "class" or self.phase == "round") and self.theirs.choice == nil
-    and now - self.heard > Session.PICK_TIME + Session.GRACE then
+    and now - self.heard > self:Game().PICK_TIME + Session.GRACE then
     self:CallOff("noresponse")
   end
 end
@@ -493,6 +513,6 @@ end
 -- notify(kind, data) kinds: "changed" (anything the UI shows), "challenged"
 -- (incoming), "challengeGone" ({ from, reason }), "declined" ({ from, reason:
 -- declined, busy, dnd, combat, instance, timeout, wait, version, noanswer}),
--- "started" (the class pick began), "dueling" ({ myClass, theirClass }),
+-- "started" (the class pick began: { opponent, seat, game }), "dueling" ({ myClass, theirClass }),
 -- "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
 -- opponent, myClass, theirClass, rounds, myHp, theirHp }).

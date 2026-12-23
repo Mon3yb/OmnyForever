@@ -163,6 +163,20 @@ frame:SetScript("OnEvent", function(_, event, ...)
   end
 end)
 
+-- LockedOut's public face for other Modules (GoldDigger's Dungeon Reset).
+-- Changes nothing and never errors.
+OmnyForever_LockedOut = {
+  -- FreeSlots(): the Free Slots of the player's character now, and the
+  -- Limit; nil while the character or the time cannot be read.
+  FreeSlots = function()
+    local ok, free = pcall(function()
+      local store, character, now = state()
+      return store and store:FreeSlots(character, now)
+    end)
+    if ok and free then return free, Entries.LIMIT end
+  end,
+}
+
 -- /lo debug -------------------------------------------------------------------------
 
 -- 'text' (EVENT, 21:32, count 5), or "none seen".
