@@ -1,6 +1,6 @@
 # NeedyGreedy
 
-A **Module** of Omny Forever that shows, without being asked, who picked what for each item the group rolls on. It only shows; the player still picks in the game's own roll popups.
+A **Module** of Omny Forever that shows, without being asked, who picked what for each item the group rolls on. It only shows; the player still picks in the game's own roll popups. For loot rolled for with `/roll` in chat it keeps a **Roll Session**, opened by hand.
 
 ## Language
 
@@ -27,6 +27,28 @@ _Avoid_: No winner, unclaimed
 **Boss Kill**:
 All **Drops** of one kill of one boss, seen by one character.
 _Avoid_: Encounter, run, fight
+
+## Rolls in chat
+
+**Chat Roll**:
+One result of `/roll` as the game writes it into chat: who, the number and its range. Not a **Roll**, which belongs to a **Drop**.
+_Avoid_: Manual roll, random roll
+
+**Roll Session**:
+The **Chat Rolls** for one item (or for none named) from its start until it is stopped or its time is up. One at a time; opened by hand (`/ng roll`), each player sees their own.
+_Avoid_: Auction, round, poll
+
+**Main**, **Off**:
+The two ranges of a **Roll Session**: 1-100 is Main spec, 1-99 (or 1-50, or none) Off spec. Any Main beats any Off.
+_Avoid_: MS/OS, Need/Greed (those are **Picks**)
+
+**Issue**:
+Why a **Chat Roll** does not count: rolled again, rolled main and off, wrong range, before the start, too late, not in your group, a first name that fits several, not in the **Tie-break**, or decided by hand. A player's first valid Chat Roll counts.
+_Avoid_: Error, invalid roll
+
+**Tie-break**:
+The next round of a **Roll Session** whose best number several players share: only they may roll, 1-100.
+_Avoid_: Reroll, roll-off
 
 ## Stats
 

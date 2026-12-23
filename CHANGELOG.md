@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **NeedyGreedy 0.5.0**: **Roll sessions** for loot that is rolled for in chat with `/roll`. Open one with `/ng roll`, `/ng roll [item link]` or the **Roll session...** button in the tab, and pick the item: drop it there, or click one from the open loot window or from the links in the group's chat. **Start and announce** tells the raid (as a raid warning when you may), **Only watch** keeps it to yourself. Everyone who rolls shows up at once: `/roll 100` as main spec, `/roll 99` (or 50, or none) as off spec, highest first, and any main beats any off. Below, in red, stands every roll that does not count and why: rolled again, rolled main and off, wrong range, before the start, too late, not in your group, not in the tie-break. The first valid roll of a player counts; right-click a roll to decide otherwise. It ends after 30 seconds (or 15, 60, or when you stop it). A tie gets a **Tie-break** only the tied players can roll in; **Announce winner** names the winner in chat. Hover the box on top to see who has not rolled. A running session is still there after a `/reload`. During a boss fight the game hides chat from AddOns, so rolls made then can't be read; the window says so. `/ng roll demo` shows a made-up session. New files: restart the client if a `/reload` does not bring it.
+
 ## v0.9.0-beta18
 
 - **Arcade 0.4.0** (experimental): a new look, resizable windows and a lot more Solitaire. Needs a full client restart once (new files). Both players need this version for the Race; the other games still work with 0.2.0 and 0.3.0.

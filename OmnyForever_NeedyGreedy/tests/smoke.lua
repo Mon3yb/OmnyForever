@@ -41,7 +41,8 @@ _G.C_Timer = { After = function() end }
 
 -- Events this client knows; registering any other one errors, as in WoW.
 local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, PLAYER_LOGIN = true, PLAYER_ENTERING_WORLD = true, ADDON_LOADED = true, LOOT_HISTORY_UPDATE_DROP = true,
-  START_LOOT_ROLL = true, CANCEL_LOOT_ROLL = true, CANCEL_ALL_LOOT_ROLLS = true, LOOT_HISTORY_FULL_UPDATE = true }
+  START_LOOT_ROLL = true, CANCEL_LOOT_ROLL = true, CANCEL_ALL_LOOT_ROLLS = true, LOOT_HISTORY_FULL_UPDATE = true,
+  CHAT_MSG_SYSTEM = true, CHAT_MSG_RAID = true, GROUP_ROSTER_UPDATE = true, ADDON_ACTION_BLOCKED = true }
 
 -- Frames, textures and font strings: every widget remembers its parent, shown
 -- state, text and scripts; unknown methods (layout, colours) do nothing.
@@ -1331,6 +1332,87 @@ do
   check(chosen("History") and not tabHas("You lose by 3 or less."), "the History again")
   check(anchorOf(ngNs.Effects.ANCHOR) and anchorOf(ngNs.Effects.ANCHOR).label == "Roll effect candle",
     "the candle's place is an anchor of the layout editor")
+end
+
+-- Roll Sessions (/roll in chat) --------------------------------------------------------------
+
+do
+  local said, typed, blocked, locked = {}, {}, false, false
+  local raid = { { "Omny", "Bonk", "PALADIN" }, { "Ann", "Stone", "MAGE" }, { "Bob", "Rock", "WARRIOR" } }
+  local oldName, oldClass = UnitName, UnitClass
+  _G.RANDOM_ROLL_RESULT = "%s rolls %d (%d-%d)"
+  _G.IsInRaid, _G.IsInGroup = function() return true end, function() return true end
+  _G.UnitIsGroupLeader = function() return true end
+  _G.GetNumGroupMembers = function() return #raid end
+  _G.UnitName = function(unit)
+    local m = raid[tonumber(unit:match("^raid(%d+)$")) or 1]
+    return m[1], m[2]
+  end
+  _G.UnitClass = function(unit) return "", raid[tonumber(unit:match("^raid(%d+)$")) or 1][3] end
+  _G.C_ChatInfo = {
+    InChatMessagingLockdown = function() return locked end,
+    SendChatMessage = function(line, kind)
+      if blocked then fireEvent("ADDON_ACTION_BLOCKED", "OmnyForever_NeedyGreedy", "SendChatMessage()") return end
+      said[#said + 1] = kind .. ": " .. line
+    end,
+  }
+  _G.ChatFrameUtil = { OpenChat = function(line) typed[#typed + 1] = line end }
+  login(false)
+  local function shows(text) return has(visibleTexts(NeedyGreedyRolls), text) end
+  local function click(label)
+    for _, w in ipairs(widgets) do
+      if w.kind == "Button" and w.label and w.label.text == label and w:IsVisible() and isInside(w, NeedyGreedyRolls) then w:Click() return end
+    end
+    error("no button " .. label, 2)
+  end
+  local function roll(line) fireEvent("CHAT_MSG_SYSTEM", line) end
+  local function row(text)
+    for _, w in ipairs(widgets) do
+      if w.kind == "Button" and rawget(w, "roll") and w:IsVisible() and w.reason.text == text then return w end
+    end
+  end
+
+  ng("roll " .. BINDINGS)
+  check(NeedyGreedyRolls:IsShown() and shows("Bindings of the Windseeker") and shows("Only watch"), "/ng roll [link] opens the Roll session window on the item")
+  roll("Bob Rock rolls 50 (1-100)") -- just before the start
+  click("Start and announce")
+  check(#said == 1 and said[1] == "RAID_WARNING: Roll for " .. BINDINGS .. ": /roll 100 main, /roll 99 off - 30 s",
+    "Start and announce says the item and the rules as a raid warning")
+  roll("Ann Stone rolls 87 (1-100)"); roll("Ann Stone rolls 99 (1-100)"); roll("Omny Bonk rolls 87 (1-100)")
+  roll("Omny Bonk rolls 800 (1-1000)"); roll("Zed Far rolls 100 (1-100)"); roll("Ann Stone has come online.")
+  check(shows("Tied at 87") and shows("2 of 3 rolled") and shows("before the start") and shows("rolled again")
+    and shows("wrong range 1-1000") and shows("not in your group"), "rolls show as they come, with every Issue")
+  fireEvent("CHAT_MSG_SYSTEM", SECRET)
+  check(shows("The game hid chat lines"), "a system line the game hides gives a warning, not an error")
+  row("before the start"):Click("RightButton")
+  check(#ngNs.Rolls.Session():Standing("Main") == 3, "a right-click counts a roll by hand")
+
+  login(false)
+  check(NeedyGreedyRolls:IsShown() and shows("Tied at 87") and #ngNs.Rolls.Session():Standing("Main") == 3,
+    "a running session is there again after a /reload")
+  clock = clock + 31
+  roll("Bob Rock rolls 100 (1-100)")
+  check(shows("too late") and shows("Tie-break"), "after its time a roll is too late; the tie offers a Tie-break")
+  click("Tie-break")
+  check(said[2] and said[2]:find("Ann Stone, Omny Bonk: tied with 87", 1, true), "the Tie-break names the tied in chat")
+  roll("Bob Rock rolls 100 (1-100)"); roll("Ann Stone rolls 5 (1-100)"); roll("Omny Bonk rolls 6 (1-100)")
+  click("Stop")
+  blocked = true
+  click("Announce winner")
+  check(#said == 2 and typed[#typed] == "/raid Omny Bonk wins " .. BINDINGS .. " with 6" and shows("Press Enter"),
+    "when the client refuses the line it goes into the chat box")
+  local typedBefore = #typed
+  click("New item")
+  locked = true
+  click("Start and announce")
+  check(shows("Not announced: Chat is closed") and #typed == typedBefore, "during a boss fight nothing is said, and the window says why")
+  click("Stop"); click("New item"); click("Only watch")
+  check(#said == 2 and #typed == typedBefore, "Only watch says nothing")
+  ngNs.Rolls.Clear()
+  check(has(ng("debug"), "Chat Rolls read = "), "/ng debug tells about the Chat Rolls")
+  ng("roll demo")
+  check(shows("Deathbringer") and shows("name fits several"), "/ng roll demo shows a made-up session")
+  _G.UnitName, _G.UnitClass = oldName, oldClass
 end
 
 io.write("\nsmoke passed\n")
