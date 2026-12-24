@@ -29,6 +29,8 @@ Core\Race.lua
 Core\Session.lua
 Core\Practice.lua
 Core\Tables.lua
+Core\Duels.lua
+Core\Watch.lua
 Core\GroupRace.lua
 Core\Demon.lua
 Core\Middle.lua

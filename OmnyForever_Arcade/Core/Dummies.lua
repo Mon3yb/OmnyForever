@@ -76,7 +76,7 @@ end
 
 function Dummies.Tick(c, m)
   local now = c.now()
-  if m.over or now < m.startAt then return end
+  if m.over or now < m.startAt or c:Game().duel then return end -- a match against one is Practice (Duels.lua)
   local min, spread = Dummies.MOVE_MIN, Dummies.MOVE_SPREAD
   if m.key == "group" then min, spread = Practice.MOVE_MIN, Practice.MOVE_SPREAD end
   for seat, h in pairs(m.hands) do

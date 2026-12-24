@@ -65,13 +65,14 @@ end
 
 -- opts: me (own name), send(target, text) (a whisper), now() (seconds),
 -- random() ([0, 1)), busyReason() (nil, or why to decline every Challenge:
--- "dnd", "combat", "instance"), notify(kind, data) (see the end of the file),
--- defaultClass (preselected class key).
+-- "dnd", "combat", "instance"), expects(from, id) (whether a match of that id is about to begin here:
+-- Join), notify(kind, data) (see the end of the file), defaultClass (preselected class key).
 function Session.New(opts)
   local s = setmetatable({}, Session)
   s.me, s.send, s.now = opts.me, opts.send, opts.now
   s.random = opts.random or math.random
   s.busyReason = opts.busyReason or function() return nil end
+  s.expects = opts.expects or function() return false end
   s.notify = opts.notify or function() end
   s.myClass = Rules.IsClass(opts.defaultClass) and opts.defaultClass or Rules.CLASS_ORDER[1]
   s.phase, s.game = "idle", Games.DEFAULT
@@ -140,6 +141,17 @@ function Session:AcceptChallenge()
   self.incoming = nil
   self.opponent, self.game, self.id, self.seat = inv.from, inv.game, inv.id, 2
   self:_sendOpponent("ACC", self.id)
+  self:_begin()
+  return true
+end
+
+-- Begins a match both sides know of without a Challenge: a pair of a game night (Duels.lua). Both
+-- take the same id; seat: mine. false while another one is running.
+function Session:Join(opponent, game, id, seat)
+  if self:InDuel() or not Games.Get(game) then return false end
+  self:CancelChallenge()
+  self:DeclineChallenge("busy")
+  self.opponent, self.game, self.id, self.seat = opponent, game, id, seat
   self:_begin()
   return true
 end
@@ -393,6 +405,7 @@ function Session:_answerPast(from, id, round)
   if id == self.asked then return false end
   local said, now = self.said, self.now()
   if not said or said.id ~= id or not sameName(from, said.to) then
+    if self.expects(from, id) then return true end -- they are ahead of me; they say it again
     self.send(from, Protocol.Encode("BYE", id, "left")) -- I reloaded, or know nothing of it
     return true
   end

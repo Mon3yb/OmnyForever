@@ -484,3 +484,21 @@ H.test("Practice: the Training Dummy plays a whole Duel over the same protocol",
   H.ok(R.Serialize(t.Ann.duel) == R.Serialize(t.Bob.duel))
   H.eq(t.Ann.missed, 0)
 end)
+
+H.test("a match both know of (game night): no Challenge, whoever comes later is waited for", function()
+  local t = line()
+  t.busy.Bob = "dnd"
+  H.ok(t.Ann:Join("Bob", "tictactoe", "n1.1.1", 1))
+  t.flush()
+  H.eq({ t.Ann.phase, t.Bob.phase }, { "over", "idle" }) -- Bob's client knows nothing of it: called off
+  t.Bob.expects = function(from, id) return from == "Ann" and id == "n1.2.1" end
+  H.ok(t.Ann:Join("Bob", "tictactoe", "n1.2.1", 1))
+  t.flush()
+  for _ = 1, 8 do t.tick(1) end
+  H.eq(t.Ann.phase, "class")
+  H.ok(t.Bob:Join("Ann", "tictactoe", "n1.2.1", 2))
+  H.eq(t.Bob:Join("Ann", "boom", "n1.3.1", 2), false)
+  t.flush()
+  for _ = 1, 4 do t.tick(1) end
+  H.eq({ t.Ann.phase, t.Bob.phase, t.Ann.seat, t.Bob.seat }, { "round", "round", 1, 2 })
+end)

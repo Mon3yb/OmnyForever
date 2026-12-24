@@ -337,6 +337,7 @@ end
 
 -- The keeper is silent: all tell each other the newest middle, then the first seat left takes over.
 local function inherit(c, m, quiet)
+  if not m.me then return end -- I only watch
   local now, first, behind = c.now(), nil, false
   for i, name in ipairs(m.names) do
     local near = i ~= m.me and not Tables.IsDummy(name) and c:Silent(m, i) < 4
