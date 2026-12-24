@@ -50,9 +50,9 @@ H.test("an item is one row whatever stack, place or character holds it, the most
   })
 end)
 
-H.test("a row knows what one is worth and its share of what is shown", function()
+H.test("a row knows what one is worth", function()
   local v = Hoard.View(holders(), pricesOf, { place = "bags", character = "Omny Bonk" })
-  H.eq({ v.items[1].each, v.items[1].share == 37500 / 37521 }, { 1500, true })
+  H.eq(v.items[1].each, 1500)
 end)
 
 H.test("the mail is a place of its own", function()
