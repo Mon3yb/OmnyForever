@@ -24,7 +24,7 @@ local WORTHLESS, WAITING = "worthless", "waiting"
 --                       seen), mail, total }, the richest first, whatever
 --                       `only` says
 --   items               { id, link, bags, bank, mail (how many lie there), count,
---                       each, value, source, share (of `shown`) }, the most
+--                       each, value, source }, the most
 --                       valuable first; one row per item, name and price source
 --   shown               the worth of `items` together
 --   worthless, waiting  how many items have no price at all, and how many
@@ -87,7 +87,7 @@ function Hoard.View(holders, pricesOf, only)
   view.total = view.bags + view.bank + view.mail
 
   for _, row in ipairs(view.items) do
-    row.each, row.share = row.value / row.count, row.value / view.shown
+    row.each = row.value / row.count
   end
   table.sort(view.items, function(a, b)
     if a.value ~= b.value then return a.value > b.value end

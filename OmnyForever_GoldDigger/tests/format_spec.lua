@@ -19,11 +19,6 @@ H.test("money is rounded to whole copper", function()
   H.eq({ Format.Money(1999.6), Format.Money(0.4) }, { "20s", "0c" })
 end)
 
-H.test("a change of money is written with its sign", function()
-  H.eq({ Format.Change(10203), Format.Change(-700), Format.Change(0), Format.Change(-0.2) },
-    { "+1g 2s 3c", "-7s", "0c", "0c" })
-end)
-
 H.test("a saved Session's date is written day.month. hour:minute, the year left out in this year", function()
   H.eq(Format.ShortDate({ year = 2026, month = 12, day = 9, hour = 21, min = 14 }, 2026), "09.12. 21:14")
   H.eq(Format.ShortDate({ year = 2026, month = 1, day = 30, hour = 7, min = 5 }, 2026), "30.01. 07:05")

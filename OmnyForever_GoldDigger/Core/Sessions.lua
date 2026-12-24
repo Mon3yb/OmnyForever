@@ -75,6 +75,7 @@ local function mendPlaces(s)
   if type(s.away) ~= "number" then s.away = 0 end
   if type(s.idleFrom) ~= "number" then s.idleFrom = nil end
   if type(s.pausedAt) ~= "number" then s.pausedAt = nil end
+  if type(s.heldAt) ~= "number" then s.heldAt = nil end
   if type(s.mark) ~= "table" or type(s.mark.at) ~= "number" then s.mark = nil end
   local sources = {}
   for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
@@ -145,6 +146,12 @@ end
 function Sessions:AddItem(character, item, prices, now)
   local s = self:Current(character)
   return s ~= nil and Session.AddItem(s, item, prices, now)
+end
+
+-- Whether a dungeon visit held the character's Session (Session.Hold).
+function Sessions:Hold(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Hold(s, now)
 end
 
 -- Whether one of item `id` of the character's Session was Used up (Session.Consume): 1 or 0.
@@ -238,12 +245,13 @@ end
 
 -- After a logout: every character's Auto-start Session still running is
 -- stopped and saved, ending at its last loot (Session.IdleSince), instead
--- of waiting paused (dropped when too short, Sessions:StopAuto). Returns
+-- of waiting paused (dropped when too short, Sessions:StopAuto), but that of
+-- the character `except` (optional: it is back in its dungeon). Returns
 -- the Sessions saved and those dropped.
-function Sessions:SaveAuto()
+function Sessions:SaveAuto(except)
   local done = {}
   for character, s in pairs(self.db.current) do
-    if s.auto and s.state == "running" then done[#done + 1] = { character = character, session = s } end
+    if s.auto and s.state == "running" and character ~= except then done[#done + 1] = { character = character, session = s } end
   end
   table.sort(done, function(a, b) return tostring(a.character) < tostring(b.character) end)
   local saved, dropped = {}, {}
@@ -255,15 +263,15 @@ function Sessions:SaveAuto()
 end
 
 -- Stops the character's Auto-start Session at its last loot
--- (Session.StopAtLastHaul) and saves it, or drops it when it ran less than
--- Session.AUTO_MIN_TIME up to then. Returns the Session (nil when it has
+-- (Session.StopAtLastHaul) and saves it, or drops it when nothing was looted
+-- or it ran less than Session.AUTO_MIN_TIME up to then. Returns the Session (nil when it has
 -- none) and whether it was saved.
 function Sessions:StopAuto(character)
   local s = self:Current(character)
   if not s then return nil end
   Session.StopAtLastHaul(s)
   self.db.current[character] = nil
-  if Session.RunningTime(s) < Session.AUTO_MIN_TIME then return s, false end
+  if not Session.HasLoot(s) or Session.RunningTime(s) < Session.AUTO_MIN_TIME then return s, false end
   self.db.saved[#self.db.saved + 1] = s
   return s, true
 end
@@ -300,6 +308,13 @@ function Sessions:Saved()
   return self.db.saved
 end
 
+-- Every Session of the account, running, paused or saved, as a new list.
+function Sessions:All()
+  local list = {}
+  each(self, function(s) list[#list + 1] = s end)
+  return list
+end
+
 -- The stopped Sessions, newest first (the one stopped last on top), as a new list.
 function Sessions:Newest()
   local list, saved = {}, self.db.saved
@@ -319,25 +334,14 @@ function Sessions:Delete(session)
   return false
 end
 
--- The best saved Session of the account: the one with the highest Rate (of
--- equal Rates the newer), and that Rate in copper per hour. Nothing when
--- none is saved or none has a Rate above 0 (no running time or no Haul):
--- such a Session is nothing to beat. The tab's "Best Rate so far".
-function Sessions:Best()
-  local best, bestRate
-  for _, s in ipairs(self.db.saved) do -- oldest first: ">=" lets the newer win a tie
-    local rate = Session.Rate(s, s.stoppedAt or 0) -- a stopped Session's running time no longer grows
-    if rate > 0 and (not bestRate or rate >= bestRate) then best, bestRate = s, rate end
-  end
-  return best, bestRate
-end
-
--- How the saved Sessions are sorted: by "date" (when they started), "haul"
--- or "rate", and whether that order is reversed. Kept in GoldDiggerDB.sort.
+-- How the saved Sessions are sorted: by "date" (when they started), "haul",
+-- "rate", "time" or "farm", and whether that order is reversed. Kept in GoldDiggerDB.sort.
 local SORT_KEYS = {
   date = function(s) return s.startedAt or s.stoppedAt or 0 end,
   haul = function(s) return Session.Haul(s) end,
   rate = function(s) return Session.Rate(s, s.stoppedAt or 0) end, -- a stopped Session's running time no longer grows
+  time = function(s) return Session.RunningTime(s, s.stoppedAt or 0) end,
+  farm = function(s, nameOf) return nameOf and nameOf(s) or "" end,
 }
 
 -- The order of the saved Sessions: what they are sorted by and whether it is
@@ -350,14 +354,18 @@ end
 
 -- The saved Sessions in the order of Sort, as a new list: the highest first
 -- (the latest date, the biggest Haul or Rate); of equal ones the one saved
--- later. Reversed, the whole list turned round.
-function Sessions:Sorted()
+-- later. Reversed, the whole list turned round. By farm it goes from A to
+-- Z; `nameOf(s)` names a Session's Farm (Core/Farm.lua).
+function Sessions:Sorted(nameOf)
   local by, reversed = self:Sort()
   local key = SORT_KEYS[by]
   local rows = {}
-  for i, s in ipairs(self.db.saved) do rows[i] = { s = s, key = key(s), i = i } end
+  for i, s in ipairs(self.db.saved) do rows[i] = { s = s, key = key(s, nameOf), i = i } end
   table.sort(rows, function(a, b)
-    if a.key ~= b.key then return a.key > b.key end
+    if a.key ~= b.key then
+      if by == "farm" then return a.key < b.key end
+      return a.key > b.key
+    end
     return a.i > b.i
   end)
   local list = {}
@@ -365,7 +373,7 @@ function Sessions:Sorted()
   return list
 end
 
--- A click on the header `by` ("date", "haul" or "rate"): sorts by it, the
+-- A click on the header `by` (one of SORT_KEYS): sorts by it, the
 -- highest first; when already sorted by it, the order is reversed.
 function Sessions:SortBy(by)
   if not SORT_KEYS[by] then return end

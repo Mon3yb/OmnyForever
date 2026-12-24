@@ -422,7 +422,7 @@ local function buildButtons()
   button("undo", "Undo", 54, undo)
   button("hint", "Hint", 50, hint)
   button("hearth", "Hearthstone", 92, hearthstone)
-  button("again", "Start over", 80, restart)
+  button("again", "Start over", 84, function(self) ask(self, "Start again?", underWay(cur), restart) end)
   button("finish", "Finish", 66, function() finishing = playable() and Solitaire.Open(cur.st) end, true)
   button("new", "New deal", 112, function(self) -- of the same kind, as set the last time
     ask(self, "Drop this game?", underWay(cur), function() deal(cur.variant) end)

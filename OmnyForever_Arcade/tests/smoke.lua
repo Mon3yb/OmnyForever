@@ -1455,6 +1455,11 @@ do
   check(T.st.moves == 25 and s.race.mine.down < 21, "moves count for me")
   local down = s.race.mine.down
   button(solitaire, "Start over"):Click()
+  check(T.st.moves == 25 and button(solitaire, "Start again?"), "Start over asks first")
+  run(4)
+  check(button(solitaire, "Start over") and T.st.moves == 25, "and forgets it without a second click")
+  button(solitaire, "Start over"):Click()
+  button(solitaire, "Start again?"):Click()
   check(#T.st.waste == 0 and T.st.moves == 26 and s.race.mine.down == down, "Start over keeps my best count")
   button(solitaire, "Undo"):Click()
   check(T.st.moves == 27, "Undo works")
@@ -1653,6 +1658,7 @@ do
   local m = t:Match()
   check(m.known[m.me].down < 21 and BobTables:Match().known[m.me].down == m.known[m.me].down, "my count reaches Bob")
   button(solitaire, "Start over"):Click()
+  button(solitaire, "Start again?"):Click()
   check(#W.Table().st.waste == 0 and W.Table().st.draw == 3, "Start over: the same deal")
   local done = { found = { {}, {}, {}, {} }, tab = { {}, {}, {}, {}, {}, {}, {} }, stock = {}, waste = {} }
   for suit = 1, 4 do for r = 1, 13 do done.found[suit][r] = { s = suit, r = r, up = true } end end

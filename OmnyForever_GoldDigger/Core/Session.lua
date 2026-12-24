@@ -27,7 +27,8 @@ end
 
 -- A running Session started at `now` by info.character in info.zone, at
 -- info.place ({ mapID, zone, subzone }; nil: not known yet, Session.Move
--- gives it); info.auto: started by itself (Auto-start) at the first loot.
+-- gives it); info.auto: started by itself (Auto-start), at the first
+-- loot or on entering a dungeon.
 function Session.Start(now, info)
   local place = copyPlace(info and info.place)
   return {
@@ -208,17 +209,20 @@ end
 -- Since when the Session has had no Haul event while running: its last
 -- Haul event (recentAt) or, when it ran again after that, its last start or
 -- resume by hand (idleFrom; coming back from Away does not count: Away is
--- idle too). A Session stored before idleFrom: its last resume.
+-- idle too), or as long as a dungeon visit held it (heldAt, Session.Hold).
+-- A Session stored before idleFrom: its last resume.
 function Session.IdleSince(s)
   local from = type(s.idleFrom) == "number" and s.idleFrom or s.resumedAt
   local since = type(from) == "number" and from or s.startedAt or 0
   if type(s.recentAt) == "number" and s.recentAt > since then since = s.recentAt end
+  if type(s.heldAt) == "number" and s.heldAt > since then since = s.heldAt end
   return since
 end
 
 -- Auto-stop: when a running Session that Auto-start began has had no Haul
--- event for `idle` seconds at `now`, the time to stop it at (its last loot,
--- so the idle tail does not count); nil otherwise.
+-- event for `idle` seconds at `now`, the time to stop it at (its last loot
+-- or the end of the dungeon visit that held it, so the idle tail does not
+-- count); nil otherwise.
 function Session.AutoStopAt(s, now, idle)
   if not s.auto or s.state ~= "running" or type(idle) ~= "number" or idle <= 0 or type(now) ~= "number" then
     return nil
@@ -294,7 +298,7 @@ end
 function Session.Stop(s, now)
   if s.state == "stopped" then return false end
   halt(s, now, "stopped")
-  s.stoppedAt, s.recent, s.recentAt, s.mark, s.pausedAt = now, nil, nil, nil, nil
+  s.stoppedAt, s.recent, s.recentAt, s.mark, s.pausedAt, s.heldAt = now, nil, nil, nil, nil, nil
   return true
 end
 
@@ -303,7 +307,14 @@ end
 -- opened in town, one corpse looted on the way.
 Session.AUTO_MIN_TIME = 60
 
--- Stops an Auto-start Session at its last loot (Auto-stop, a logout): its
+-- Whether anything was looted: an Auto-start Session without loot (a
+-- dungeon only looked into) is dropped, too.
+function Session.HasLoot(s)
+  return s.money > 0 or #s.items > 0
+end
+
+-- Stops an Auto-start Session at its last loot, or at the last Session.Hold
+-- when that came later (Auto-stop, a logout): its
 -- running time, Away time and time per Place as they stood then (`mark`);
 -- without a mark (no loot yet, or stored before it) at Session.IdleSince.
 function Session.StopAtLastHaul(s)
@@ -351,7 +362,7 @@ local function remember(s, event, now)
   end
 end
 
--- An Auto-start Session notes at every Haul event where its clocks stood
+-- An Auto-start Session notes at every Haul event and every Hold where its clocks stood
 -- (`mark`: { at, banked, away, places }), so that stopping it at its last
 -- loot (Session.StopAtLastHaul) also takes the idle tail out of the time
 -- already settled since (moves, Away and back).
@@ -359,6 +370,16 @@ local function mark(s, now)
   if not s.auto or type(now) ~= "number" then return end
   s.mark = { at = now, banked = Session.RunningTime(s, now), away = Session.AwayTime(s, now),
     places = Session.Places(s, now) }
+end
+
+-- A dungeon visit holds the running Auto-start Session at `now`: it is not
+-- idle, loot or not, and stopped by itself later it ends here at the
+-- earliest. Whether it was held.
+function Session.Hold(s, now)
+  if not s.auto or s.state ~= "running" or type(now) ~= "number" then return false end
+  s.heldAt = now
+  mark(s, now)
+  return true
 end
 
 -- Looted money (copper) counts while the Session runs; `now` (seconds since
