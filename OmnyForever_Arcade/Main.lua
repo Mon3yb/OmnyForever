@@ -353,8 +353,8 @@ end
 
 -- Tables (Core/Tables.lua): games for two to five in the group ----------------------------------
 
--- The window a table's game is played in: Racing Demon has its own, the race is played in Solitaire's.
-local function tableWindow(key) return key == "demon" and ns.DemonWindow or ns.SolitaireWindow end
+-- The window a table's game is played in: the race is played in Solitaire's.
+local function tableWindow(key) return key == "murlocs" and ns.MurlocWindow or key == "demon" and ns.DemonWindow or ns.SolitaireWindow end
 
 function App.ShowTable()
   local m = App.tables:Match()

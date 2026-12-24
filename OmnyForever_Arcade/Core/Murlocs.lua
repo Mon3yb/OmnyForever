@@ -384,11 +384,14 @@ function Murlocs.Tick(c, m)
   talk(c, m, now)
 end
 
--- Seconds left for the turn, or until the next hand.
-function Murlocs.Left(c, m)
-  if m.st.over then return Murlocs.PAUSE - (c.now() - (m.overKey == m.st.no and m.pauseAt or c.now())) end
-  return Murlocs.TURN - (m.turnKey and c.now() - m.turnAt or 0)
+-- Seconds left for what is awaited, and how many there were: the call, the turn, the next hand.
+function Murlocs.Clock(c, m)
+  local now, st = c.now(), m.st
+  if st.over then return Murlocs.PAUSE - (m.overKey == st.no and now - m.pauseAt or 0), Murlocs.PAUSE end
+  if st.owes > 0 then return Murlocs.CALL - (m.owedAt and now - m.owedAt or 0), Murlocs.CALL end
+  return Murlocs.TURN - (m.turnKey and now - m.turnAt or 0), Murlocs.TURN
 end
+function Murlocs.Left(c, m) return (Murlocs.Clock(c, m)) end
 
 -- The end -------------------------------------------------------------------------------------------------
 
