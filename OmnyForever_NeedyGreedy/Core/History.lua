@@ -203,6 +203,30 @@ function History.AsDrop(d)
   }
 end
 
+-- Drops stored twice --------------------------------------------------------------------
+
+-- Up to 0.5.0 a Drop the game reported twice (ns.Drop.ReadEncounter) was
+-- stored twice, the second time as a further copy ("#2") with the same Rolls.
+-- Takes those out and returns how many. What the loot history still reports
+-- stays known (seen), so nothing comes back.
+function Store:DropDoubles()
+  local kept, copies, count = {}, {}, 0
+  for _, d in ipairs(self.db.history) do
+    local key = tostring(d.key):gsub("#%d+$", "")
+    local id = key .. "@" .. tostring(d.encounterStart) .. "|" .. tostring(d.character)
+    local same, double = copies[id] or {}, false
+    copies[id] = same
+    if key ~= d.key then
+      for _, other in ipairs(same) do double = double or ns.Drop.Same(History.AsDrop(other), History.AsDrop(d)) end
+    end
+    if double then count = count + 1 else
+      same[#same + 1], kept[#kept + 1] = d, d
+    end
+  end
+  if count > 0 then self.db.history = kept end
+  return count
+end
+
 -- Characters stored under the first name alone ------------------------------------------
 
 -- The one player of the Drops with that first name ("Omny" -> "Omny Bonk");

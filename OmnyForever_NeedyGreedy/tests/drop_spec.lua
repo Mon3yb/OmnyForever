@@ -198,10 +198,36 @@ H.test("each Drop of an encounter gets a key of encounter, loot list entry and i
   H.eq(keys(drops), { "672:1:19019", "672:2:18563" })
 end)
 
+-- BINDINGS under loot list entry 3, Ann's Greed `roll` winning it over Bob's 5.
+local function wonBy(roll)
+  return gameDrop(3, BINDINGS, { winner = roller("Ann", "MAGE", S.Greed, roll),
+    rollInfos = { roller("Ann", "MAGE", S.Greed, roll), roller("Bob", "WARRIOR", S.Greed, 5) } })
+end
+
 H.test("two copies of one item under one loot list entry stay two Drops with their own keys", function()
   local drops = Drop.ReadEncounter({ encounterID = 672 },
-    { gameDrop(3, BINDINGS), gameDrop(3, THUNDERFURY), gameDrop(3, BINDINGS) }, context())
+    { wonBy(93), gameDrop(3, THUNDERFURY), wonBy(40) }, context())
   H.eq(keys(drops), { "672:3:18563", "672:3:19019", "672:3:18563#2" })
+end)
+
+H.test("a Drop the game reports twice (same entry, item and Rolls) is one Drop", function()
+  local drops = Drop.ReadEncounter({ encounterID = 0 },
+    { wonBy(93), gameDrop(3, THUNDERFURY), wonBy(93), wonBy(40), wonBy(40) }, context())
+  H.eq(keys(drops), { "0:3:18563", "0:3:19019", "0:3:18563#2" })
+end)
+
+H.test("a running Drop the game reports twice is one Drop, as long as its Picks are the same", function()
+  local function running(state) return gameDrop(3, BINDINGS, { rollInfos = { roller("Ann", "MAGE", state) } }) end
+  H.eq(keys(Drop.ReadEncounter({ encounterID = 0 }, { running(S.NoRoll), running(S.NoRoll) }, context())), { "0:3:18563" })
+  H.eq(keys(Drop.ReadEncounter({ encounterID = 0 }, { running(S.Greed), running(S.NoRoll) }, context())),
+    { "0:3:18563", "0:3:18563#2" })
+end)
+
+H.test("the same item with the same Rolls under another loot list entry, or a hidden one, is a Drop of its own", function()
+  H.eq(#Drop.ReadEncounter({ encounterID = 0 }, { gameDrop(3, BINDINGS), gameDrop(4, BINDINGS) }, context()), 2)
+  H.eq(#Drop.ReadEncounter({ encounterID = 0 }, { gameDrop(SECRET, BINDINGS), gameDrop(SECRET, BINDINGS) },
+    secretContext()), 2)
+  H.eq(#Drop.ReadEncounter({ encounterID = 0 }, { gameDrop(3, SECRET), gameDrop(3, SECRET) }, secretContext()), 2)
 end)
 
 H.test("WoW Forever's lootListKey counts as the loot list entry", function()
