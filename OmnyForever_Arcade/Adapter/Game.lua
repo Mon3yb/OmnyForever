@@ -53,6 +53,20 @@ function Game.InCombat()
   return call(InCombatLockdown) == true or call(UnitAffectingCombat, "player") == true
 end
 
+-- Marked as away (/afk).
+function Game.Away() return call(UnitIsAFK, "player") == true end
+
+-- fn(what, id) when somebody clicks a link of ours in the chat; false when this client knows none
+-- (Blizzard's SetItemRef hands links of the type "addon" on through the EventRegistry).
+function Game.OnLink(fn)
+  if type(EventRegistry) ~= "table" or type(EventRegistry.RegisterCallback) ~= "function" then return false end
+  return (pcall(EventRegistry.RegisterCallback, EventRegistry, "SetItemRef", function(_, link)
+    local what, id = tostring(link):match("^addon:OmnyArcade:(%l+):(%d+)")
+    if what then fn(what, id) end
+  end, Game))
+end
+function Game.Link(what, id, text) return "|Haddon:OmnyArcade:" .. what .. ":" .. id .. "|h" .. text .. "|h" end
+
 -- In a dungeon, raid, battleground or arena.
 function Game.InInstance()
   local inside, kind = call(IsInInstance)

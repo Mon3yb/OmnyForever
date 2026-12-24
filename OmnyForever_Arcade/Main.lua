@@ -21,7 +21,7 @@ App.lobby = ns.Lobby.New()
 
 -- Settings (OmnyArcadeDB.settings, per account) -------------------------------------------------
 
-local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true }
+local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true, strip = true }
 
 function App.Setting(key)
   local s = type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.settings) == "table" and OmnyArcadeDB.settings
@@ -39,46 +39,23 @@ function App.Sound(what)
   if App.Setting("sounds") then Game.Sound(what) end
 end
 
--- The game chosen in the tab (OmnyArcadeDB.game): what Challenge and Practice
--- start; Solitaire until one is. It is none for two, so OmnyArcadeDB.duelGame keeps the last one that is.
-App.SOLITAIRE = "solitaire"
-
+-- The game for two chosen under Challenge (OmnyArcadeDB.game): what /oa duel and /oa practice start without one.
 function App.GameChosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.game
-  return key ~= "race" and Games.Get(key) and key or App.SOLITAIRE -- the race is a part of Solitaire
-end
-
-function App.DuelGame()
-  local key = App.GameChosen()
-  if Games.Get(key) then return key end
-  key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.duelGame
   return Games.Get(key) and key or Games.ORDER[1]
 end
 
 function App.ChooseGame(key)
   if type(OmnyArcadeDB) ~= "table" then return end
   OmnyArcadeDB.game = key
-  ns.Play.SetUp(nil)
-  if Games.Get(key) then OmnyArcadeDB.duelGame = key end
   ns.Tab.Refresh()
-  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
-end
-
--- The game a table is opened for: the one chosen last (OmnyArcadeDB.tableGame).
-function App.TableGame()
-  local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.tableGame
-  return Tables.GAMES[key] and key or Tables.ORDER[1]
-end
-
-function App.ChooseTableGame(key)
-  if type(OmnyArcadeDB) == "table" and Tables.GAMES[key] then OmnyArcadeDB.tableGame = key end
 end
 
 -- Texts -------------------------------------------------------------------------------------
 
 local short = ns.Style.Short
 local FINISH_FIRST = "Finish or close the current Duel first."
-local ROUND_FIRST = "Finish the round at the table first."
+local ROUND_FIRST = "Finish the round of the game night first."
 
 local DECLINED = {
   declined = "%s declined.", busy = "%s is busy right now.", dnd = "%s does not want to be disturbed.",
@@ -107,6 +84,12 @@ local function busyReason()
   if App.Setting("dnd") then return "dnd" end
   if Game.InCombat() then return "combat" end
   if Game.InInstance() then return "instance" end
+end
+
+-- Whether the Session plays a match of the game night (Core/Duels.lua gives those their ids).
+function App.InNightMatch()
+  local s = App.session
+  return s ~= nil and type(s.id) == "string" and s.id:sub(1, 1) == "n" and s.phase ~= "idle"
 end
 
 -- Whether a Duel may begin; says why not.
@@ -173,6 +156,7 @@ end
 function App.WindowShown() return ns.Duel.IsShown() or ns.GameWindow.IsShown() or raceWindow("RaceShown") == true end
 
 local function refreshAll()
+  if not App.session or not App.tables then return end
   if App.session:Game().live then
     ns.Duel.Hide() -- a race took the place of a Class Duel
     raceWindow("RefreshRace", App.session)
@@ -181,7 +165,15 @@ local function refreshAll()
   end
   ns.GameWindow.Refresh()
   ns.Popup.Refresh()
+  ns.Strip.Refresh()
   ns.Tab.Refresh()
+end
+
+-- Opens a game's window; in combat only once that is over.
+local waiting -- what to open then
+local function openGame(show)
+  waiting = Game.InCombat() and show or nil
+  if not waiting then show() end
 end
 
 local function onEnded(data)
@@ -210,12 +202,21 @@ local function notify(kind, data)
   elseif kind == "theyEnded" then
     App.Sound("lock")
   elseif kind == "started" then
-    if App.tables:Table() then
-      App.tables:Leave()
-      App.Print("You left the table.")
+    App.watch = nil
+    openGame(App.ShowWindow)
+  elseif kind == "dueling" then
+    if App.InNightMatch() then
+      local s = App.session
+      local mine, theirs = data.myClass, data.theirClass
+      if s.seat == 2 then mine, theirs = theirs, mine end
+      ns.Duels.Turn(App.tables, 0, mine, theirs)
     end
-    App.ShowWindow()
   elseif kind == "revealed" then
+    if App.InNightMatch() then
+      local s, last = App.session, data
+      local pick = last.picks[s.seat]
+      ns.Duels.Turn(App.tables, last.round, last.picks[1], last.picks[2], s.duel, not last.auto[s.seat] and pick ~= "-")
+    end
     App.Sound("reveal")
     -- Someone was stunned (a stun also makes them immune; Vanish does not).
     local after = App.session.duel
@@ -224,6 +225,7 @@ local function notify(kind, data)
     end
   elseif kind == "ended" then
     onEnded(data)
+    if App.InNightMatch() then ns.Duels.Ended(App.tables, data.result) end
   end
   refreshAll()
 end
@@ -232,13 +234,21 @@ local function newPlayerSession()
   App.me = Game.Me()
   App.session = Session.New({
     me = App.me, send = sendFromPlayer, now = Game.Now, random = Game.Random,
-    busyReason = busyReason, notify = notify,
+    busyReason = busyReason, notify = notify, expects = function(...) return App.ExpectsMatch(...) end,
     defaultClass = Rules.IsClass(Game.Class()) and Game.Class() or "WARRIOR",
   })
 end
 
+local function newDummy()
+  bot = Session.New({
+    me = Practice.BOT, now = Game.Now, random = Game.Random,
+    send = function(_, text) later(App.session, Practice.BOT, text) end,
+  })
+  dummy = Practice.New(bot, Game.Random)
+end
+
 -- Practice vs Bot: a fresh Training Dummy, challenged at once to game (a text of
--- Setup.lua; the one chosen in the tab by default).
+-- Setup.lua; the one chosen under Challenge by default).
 function App.Practice(game)
   local s = App.session
   if not mayDuel() then return end
@@ -246,19 +256,15 @@ function App.Practice(game)
     App.Print(FINISH_FIRST)
     return
   end
-  bot = Session.New({
-    me = Practice.BOT, now = Game.Now, random = Game.Random,
-    send = function(_, text) later(App.session, Practice.BOT, text) end,
-  })
-  dummy = Practice.New(bot, Game.Random)
-  s:Challenge(Practice.BOT, game or Setup.Next(App.DuelGame()))
+  newDummy()
+  s:Challenge(Practice.BOT, game or Setup.Next(App.GameChosen()))
 end
 
--- Challenges a player by name to game (the one chosen in the tab by default). true when sent.
+-- Challenges a player by name to game (the one chosen under Challenge by default). true when sent.
 function App.Challenge(name, game)
   name = properName(name)
   if name == "" or not mayDuel() then return false end
-  local ok, why = App.session:Challenge(name, game or Setup.Next(App.DuelGame()))
+  local ok, why = App.session:Challenge(name, game or Setup.Next(App.GameChosen()))
   if ok then
     if App.session.phase == "challenging" then App.Print("Challenge to " .. App.GameWords(App.session.game) .. " sent to " .. short(name) .. ".") end
   elseif why == "busy" then
@@ -310,8 +316,8 @@ local function memberNamed(name)
   end
 end
 
--- Who plays? The opponent chosen in the tab: a name and, when in the group, the
--- member; nil: the Training Dummy. A member who has left the group is no longer
+-- Who plays? The opponent chosen under Challenge: a name and, when in the group, the
+-- member; nil: nobody yet. A member who has left the group is no longer
 -- chosen (LEFT_FOR seconds later: names can be unreadable for a moment).
 local LEFT_FOR = 5
 local chosen -- { name, grouped, goneAt } or nil
@@ -330,7 +336,7 @@ function App.Opponent()
   return chosen.name, member
 end
 
--- Chooses name (as typed; nil: the Training Dummy). false when it is no possible opponent.
+-- Chooses name (as typed; nil: nobody). false when it is no possible opponent.
 function App.ChooseOpponent(name)
   if name ~= nil then
     name = properName(name)
@@ -351,26 +357,60 @@ function App.GroupChanged()
   ns.Tab.Refresh()
 end
 
--- Tables (Core/Tables.lua): games for two to five in the group ----------------------------------
+-- The game night (Core/Tables.lua): two to five of the group ---------------------------------------
 
--- The window a table's game is played in: Racing Demon has its own, the race is played in Solitaire's.
-local function tableWindow(key) return key == "demon" and ns.DemonWindow or ns.SolitaireWindow end
+-- The window a game for everybody is played in: the race is played in Solitaire's.
+local function tableWindow(key) return key == "murlocs" and ns.MurlocWindow or key == "demon" and ns.DemonWindow or ns.SolitaireWindow end
+
+local function hideWindows(but)
+  for _, window in ipairs({ ns.SolitaireWindow, ns.DemonWindow, ns.MurlocWindow or ns.DemonWindow }) do
+    if window ~= but then window.Hide() end
+  end
+end
 
 function App.ShowTable()
   local m = App.tables:Match()
-  if not m then return end
+  if not m or not m.me then return end
+  if m.pairs then return App.ShowWindow() end
+  hideWindows(tableWindow(m.key))
+  if App.session.phase == "over" then App.session:Close() end
+  App.watch = nil
   ns.Duel.Hide()
+  ns.GameWindow.Refresh() -- closes itself
   tableWindow(m.key).ShowTable(App.tables)
+end
+
+-- The window of what I play now.
+function App.ShowGame()
+  if App.session:InDuel() then App.ShowWindow() else App.ShowTable() end
+end
+
+-- Whether the window of what I play is open.
+function App.PlayingShown()
+  local m = App.tables:Match()
+  return App.WindowShown() or (m ~= nil and m.me ~= nil and not m.pairs and tableWindow(m.key).TableShown()) or false
+end
+
+function App.OpenNight()
+  OmnyForever.OpenHub("Arcade")
+  ns.Tab.Show("night")
 end
 
 local function refreshTables()
   local m = App.tables:Match()
-  if m then tableWindow(m.key).RefreshTable(App.tables) end
+  if m and m.me and not m.pairs then tableWindow(m.key).RefreshTable(App.tables) end
+  if App.InNightMatch() or App.watch then
+    ns.GameWindow.Refresh()
+    ns.Duel.Refresh()
+  end
+  ns.Strip.Refresh()
   ns.Tab.Refresh()
 end
 
--- A round is over: its sound, and a line in the Stats when somebody else took part.
+-- A round is over: its sound, and a line in the Stats when somebody else took part. The matches of a
+-- round in pairs have had both already (onEnded).
 local function onRoundOver(m)
+  if m.pairs or not m.me then return end
   local others, first, place, count, names = false, nil, nil, 0, {}
   for i, name in ipairs(m.names) do if i ~= m.me and not Tables.IsDummy(name) then others = true end end
   for i, x in ipairs(App.tables:Standings()) do
@@ -386,55 +426,152 @@ local function onRoundOver(m)
   end
 end
 
+-- My match of a round in pairs begins.
+local function onDuel(d)
+  hideWindows()
+  local s, ok = App.session, nil
+  if d.dummy then
+    if not s:InDuel() then
+      newDummy()
+      bot:Join(App.me, d.game, d.id, 3 - d.side)
+      ok = s:Join(Practice.BOT, d.game, d.id, d.side)
+    end
+  else ok = s:Join(d.opponent, d.game, d.id, d.side) end
+  if not ok then ns.Duels.Ended(App.tables, "off") end -- a Challenge of mine goes on
+end
+
+-- Whether a match of the night I am in is about to begin here: the other client was faster.
+function App.ExpectsMatch(_, id)
+  local T = App.tables and App.tables:Table()
+  local round = T and type(id) == "string" and tonumber(id:match("^n" .. T.id .. "%.(%d+)%.%d+$"))
+  return round ~= nil and round >= T.round
+end
+
 local function onTables(kind, data)
   if not App.tables then return end
+  local T = App.tables:Table()
   if kind == "opened" then
-    if not App.Setting("dnd") and not App.tables:Playing() then
-      App.Print(short(data.host) .. " opened a table: " .. App.GameWords(data.game) .. ". Sit down with /oa join or in the Arcade tab.")
+    if not App.Setting("dnd") and not T and not App.tables:Playing() then
+      App.Print(short(data.host) .. " has started a game night. "
+        .. (App.links and Game.Link("join", data.id, "|cffb98cf5[Join]|r") or "Join in the Arcade tab or with /oa join."))
     end
+  elseif kind == "call" then App.Sound("reveal")
   elseif kind == "begin" then
-    App.ShowTable()
-  elseif kind == "over" then
-    onRoundOver(data)
-  elseif kind == "late" then
-    App.Sound("no")
+    local watched = App.watch ~= nil
+    App.watch = nil
+    ns.GameWindow.Refresh() -- closes itself
+    if watched and data.pairs and not data.pair then App.WatchPair(1) end
+    if data.me and not data.pairs then
+      App.session:CancelChallenge()
+      if App.session:InDuel() then App.tables:Quit() -- a Challenge of mine goes on
+      else openGame(App.ShowTable) end
+    end
+  elseif kind == "over" then onRoundOver(data)
+  elseif kind == "duel" then onDuel(data)
+  elseif kind == "giveup" then
+    if App.InNightMatch() and App.session:InDuel() then App.session:Surrender("left") else ns.Duels.Ended(App.tables, "off") end
+  elseif kind == "alone" then
+    if App.InNightMatch() then App.session:CallOff("noresponse") end
+  elseif kind == "late" then App.Sound("no")
   elseif kind == "note" then
     local m = App.tables:Match()
-    if not (m and (m.quit or tableWindow(m.key).TableShown())) then App.Print(data.text) end
+    if not (m and m.me and not m.pairs and (m.quit or tableWindow(m.key).TableShown())) then App.Print(data.text) end
+  end
+  -- The host's choice for afterwards.
+  if App.nextGame and not (T and T.mine) then App.nextGame = nil end
+  if App.nextGame and T.state ~= "run" then
+    local key = App.nextGame
+    App.nextGame = nil
+    App.tables:Pick(Setup.Next(key))
   end
   refreshTables()
 end
 
--- Whether I may sit at a table now; says why not.
-local function maySit()
-  if App.session:IsFree() then return true end
-  App.Print(FINISH_FIRST)
+local NO_SEAT = { gone = "That game night is over.", busy = "You are in a game night already.", full = "All five seats are taken." }
+
+function App.StartNight()
+  if App.tables:Open() then return true end
+  App.Print(App.tables:Playing() and ROUND_FIRST or NO_SEAT.busy)
   return false
 end
 
--- Opens a table for game (a text of Setup.lua, "group" or "demon" with its options).
-function App.OpenTable(game)
-  if not maySit() then return false end
-  if App.tables:Open(game) then return true end
-  App.Print("You already sit at a table.")
-  return false
-end
-
-local NO_SEAT = { gone = "That table is gone.", busy = "You already sit at a table.", full = "That table is full." }
-
--- Sits down at a table, or says at mine that I play the next round.
-function App.SitDown(id)
-  if not maySit() then return false end
+-- Joins the night of an id. One of my own with nobody else in it gives way.
+function App.JoinNight(id)
+  local T = App.tables:Table()
+  if T and T.mine and T.id ~= id and not App.tables:Playing() then
+    local alone = true
+    for _, seat in ipairs(T.seats) do if not Tables.IsDummy(seat.name) and not Session.SameName(seat.name, App.me) then alone = false end end
+    if alone then App.tables:Leave() end
+  end
   local ok, why = App.tables:Sit(id)
   if not ok then App.Print(NO_SEAT[why] or NO_SEAT.gone) end
   return ok
 end
 
+function App.LeaveNight()
+  if App.tables:Playing() then return App.Print(ROUND_FIRST) end
+  App.tables:Leave()
+end
+
+-- The host picks the next game: now, or (while a round runs) for afterwards; the same once more takes that back.
+function App.PickGame(key)
+  local T = App.tables:Table()
+  if not T or not T.mine then return end
+  if T.state == "run" then App.nextGame = App.nextGame ~= key and key or nil
+  else App.tables:Pick(Setup.Next(key)) end
+  ns.Tab.Refresh()
+end
+
+-- Looking on at a pair of the running round (Core/Watch.lua).
+function App.CanWatch(pair)
+  local m = App.tables:Match()
+  return m ~= nil and m.pairs ~= nil and not m.over and pair ~= m.pair and m.res[pair] ~= nil and Games.Get(m.game).board == true
+end
+
+function App.WatchPair(pair)
+  if not App.CanWatch(pair) or not ns.Duels.Watch(App.tables, pair) then return end
+  if App.session:InDuel() then return App.Print(FINISH_FIRST) end
+  local m = App.tables:Match()
+  local p = ns.Duels.List(m)[pair]
+  local names = {}
+  for side = 1, 2 do names[side] = short((m.names[p[side]]:gsub("[<>]", ""))) end
+  App.session:Close()
+  hideWindows()
+  ns.Duel.Hide()
+  App.watch = ns.Watch.New({ id = "w" .. m.id .. "." .. pair, game = m.game, names = names, film = m.film[pair], now = Game.Now })
+  App.watch.pair, App.watch.match = pair, m
+  ns.GameWindow.Show()
+end
+
+function App.StopWatching()
+  if App.watch then ns.Duels.Watch(App.tables, nil) end
+  App.watch = nil
+end
+
+local function tickWatch()
+  local w = App.watch
+  if not w then return end
+  local moved = w:Tick()
+  if w.match.res[w.pair] ~= "-" and w:Ended(w.match.res[w.pair], w.match.info[w.pair][1]) then moved = true end
+  if moved then ns.GameWindow.Refresh() end
+end
+
 local function newTables()
-  App.tables = Tables.New({ me = App.me, now = Game.Now, random = Game.Random, say = Comm.Say, room = Comm.Room, notify = onTables })
+  App.tables = Tables.New({ me = App.me, now = Game.Now, random = Game.Random, say = Comm.Say, room = Comm.Room, notify = onTables,
+    status = function()
+      if App.session:InDuel() and not App.InNightMatch() then return "d" end
+      return Game.InCombat() and "c" or Game.Away() and "a" or nil
+    end,
+    member = function(name)
+      if not Game.InGroup() then return nil end
+      return memberNamed(name) ~= nil
+    end })
   local saved = OmnyArcadeDB.table
   OmnyArcadeDB.table = nil
-  if saved and App.tables:Restore(saved, Game.ServerTime()) and App.tables:Playing() then Game.After(1, App.ShowTable) end
+  if saved and App.tables:Restore(saved, Game.ServerTime()) and App.tables:Playing() then Game.After(1, function() openGame(App.ShowTable) end) end
+  App.links = Game.OnLink(function(what, id)
+    if what == "join" and App.JoinNight(id) then App.OpenNight() end
+  end)
 end
 
 -- In no group for some seconds (names and the group can be unreadable for a moment): the tables of others are gone.
@@ -450,6 +587,8 @@ local function tickTables()
     end
   end
   App.tables:Tick()
+  tickWatch()
+  ns.Strip.Refresh()
   Comm.Pump()
 end
 
@@ -463,19 +602,22 @@ end
 function App.Status()
   local s, t = App.session, App.tables
   if not s or not t then return nil end
-  if t:Playing() then return t:Game().name .. " with " .. #t:Match().names .. " players" end
   if s.incoming then return short(s.incoming.from) .. " challenges you to " .. Games.Get(s.incoming.game).name end
   if s:InDuel() then return s:Game().name .. " with " .. App.OpponentName() end
   if s.phase == "challenging" then return "Challenge to " .. s:Game().name .. " sent to " .. App.OpponentName() end
-  local T = t:Table() or t:List()[1]
-  if T and t:Table() then return "At a table: " .. Tables.GAMES[T.key].name .. ", " .. Tables.Ready(T) .. " of " .. #T.seats .. " ready" end
-  if T and T.state == "open" then return short(T.host) .. " has a table open: " .. Tables.GAMES[T.key].name end
+  local T, theirs = t:Table(), t:List()[1]
+  local name = T and T.key and Tables.GameName(T.key)
+  if T and T.state == "run" then return "Game night: " .. name .. " is running" end
+  if T and T.state == "call" then return "Game night: " .. name .. " starts" end
+  if T and T.mine then return "Game night: " .. (name and name .. " is next" or "you pick the game") end
+  if T then return "Game night: " .. (name and name .. " is next" or short(T.host) .. " picks the game") end
+  if theirs then return short(theirs.host) .. " has a game night, " .. #theirs.seats .. " of " .. Tables.SEATS end
   local ready, now = 0, Game.Now()
   for _, member in ipairs(App.Members()) do
     if App.lobby:Status(member.name, now) == "ready" then ready = ready + 1 end
   end
   if ready > 0 then return ready .. (ready == 1 and " player" or " players") .. " ready in your group" end
-  return "Games for two and Solitaire   /oa"
+  return "Games for your group, for two and for one   /oa"
 end
 
 local function myStatus()
@@ -588,6 +730,7 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     -- Per account: settings, Stats, the Duel window's and the popup's positions.
@@ -599,7 +742,7 @@ events:SetScript("OnEvent", function(_, event)
     Comm.Init(onMessage)
   elseif event == "PLAYER_LOGOUT" then
     -- A reload or logout ends a running Duel without a result and answers
-    -- what waits for an answer. A seat at a table outlasts a reload.
+    -- what waits for an answer. A seat in a game night outlasts a reload.
     local s = App.session
     if not s then return end
     OmnyArcadeDB.table = App.tables:Export(Game.ServerTime())
@@ -608,6 +751,10 @@ events:SetScript("OnEvent", function(_, event)
     s:DeclineChallenge("declined")
   elseif event == "GROUP_ROSTER_UPDATE" then
     App.GroupChanged()
+  elseif event == "PLAYER_REGEN_ENABLED" and waiting then
+    local show = waiting
+    waiting = nil
+    if App.session:InDuel() or App.tables:Playing() then show() end
   end
 end)
 
@@ -615,28 +762,29 @@ end)
 
 local command = {}
 
-function command.table(rest)
+-- Opens my night, with a game or without; also as /oa table, as it was called before.
+function command.night(rest)
   local key = rest:lower()
   key = key == "race" and "group" or key
-  if not Tables.GAMES[key] then key = App.TableGame() end
-  if App.OpenTable(Setup.Next(key)) then
-    OmnyForever.OpenHub("Arcade")
-    ns.Play.ShowGroup()
+  if App.tables:Table() or App.StartNight() then
+    if Tables.GameOf(key) then App.PickGame(key) end
+    App.OpenNight()
   end
 end
+command.table = command.night
 
 function command.join(rest)
   for _, T in ipairs(App.tables:List()) do
-    if not T.mine and T.state == "open" and (rest == "" or T.host:lower():find(rest:lower(), 1, true)) then
-      if App.SitDown(T.id) then App.Print("You sit at the table of " .. short(T.host) .. ". " .. short(T.host) .. " starts the round.") end
+    if not T.mine and (rest == "" or T.host:lower():find(rest:lower(), 1, true)) then
+      if App.JoinNight(T.id) then App.Print("You are in the game night of " .. short(T.host) .. ". " .. short(T.host) .. " picks the games.") end
       return
     end
   end
-  App.Print("No open table in your group" .. (rest ~= "" and " by that name" or "") .. ". Open one: /oa table.")
+  App.Print("No game night in your group" .. (rest ~= "" and " by that name" or "") .. ". Start one: /oa night.")
 end
 
 function command.leave()
-  if App.tables:Table() then App.tables:Leave() else App.Print("You sit at no table.") end
+  if App.tables:Table() then App.LeaveNight() else App.Print("You are in no game night.") end
 end
 
 function command.stats(rest)
@@ -660,8 +808,9 @@ local function debugLines(print)
   print(string.format("  busy reason = %s, in group = %s", tostring((busyReason())), tostring(Game.InGroup())))
   local t = App.tables
   local T, m = t:Table(), t:Match()
-  print(string.format("  tables = %d, mine = %s (%s, %s, round %s, %d seats, %d ready), room for %.1f messages", #t:List(), T and T.id or "-",
-    T and T.game or "-", T and T.state or "-", T and T.round or "-", T and #T.seats or 0, T and Tables.Ready(T) or 0, Comm.Room()))
+  print(string.format("  game nights = %d, mine = %s (%s, %s, host %s, epoch %s, round %s, %d seats, %d ready, out %s), room for %.1f messages, links = %s", #t:List(), T and T.id or "-",
+    T and T.game or "-", T and T.state or "-", T and T.host or "-", T and T.epoch or "-", T and T.round or "-", T and #T.seats or 0, T and Tables.Ready(T) or 0, tostring(t:Out()),
+    Comm.Room(), tostring(App.links)))
   if m then
     local seats = {}
     for i, name in ipairs(m.names) do seats[i] = string.format("%s %.0f s ago", name, t:Silent(m, i)) end
@@ -682,7 +831,7 @@ local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", 
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
   .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, race, cards), "
-  .. "/oa table [race or demon] - open a table for two to five in your group, /oa join [name] - sit down at one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa night [game] - start a game night for two to five in your group (also murlocs, demon), /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 
@@ -703,7 +852,7 @@ SlashCmdList.OMNYARCADE = function(msg)
   elseif cmd == "practice" then App.Practice(Games.Get(rest:lower()) and Setup.Next(rest:lower()) or nil)
   elseif cmd == "solitaire" then ns.SolitaireWindow.Show()
   elseif cmd == "show" then
-    if App.tables:Playing() then App.ShowTable()
+    if App.tables:Playing() then App.ShowGame()
     elseif App.session.phase == "idle" or App.session.phase == "challenging" then App.Print("No Duel to show.")
     else App.ShowWindow() end
   elseif cmd == "ping" then

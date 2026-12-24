@@ -65,8 +65,12 @@ UI\List.lua
 UI\Poster.lua
 UI\Opponents.lua
 UI\SetupStep.lua
-UI\Group.lua
-UI\Play.lua
+UI\Panel.lua
+UI\Shelf.lua
+UI\Night.lua
+UI\Challenge.lua
+UI\Solo.lua
+UI\Strip.lua
 UI\ScoreTable.lua
 UI\ScoreOverview.lua
 UI\ScoreGame.lua

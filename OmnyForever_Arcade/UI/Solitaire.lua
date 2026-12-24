@@ -633,7 +633,7 @@ local function groupCard()
   local t, m = cur.tables, cur.match
   if m.over then return over:Card(Places.Result(t, Window.Hide)) end
   if confirmUntil then
-    return over:Card({ title = "GIVE UP?", color = C.low, text = "You are out of this round. Your seat at the table stays yours.",
+    return over:Card({ title = "GIVE UP?", color = C.low, text = "You are out of this round. You are in again for the next one.",
       main = "Yes, give up", onMain = function()
         confirmUntil = nil
         t:Quit()
@@ -1011,7 +1011,7 @@ function Window.RefreshTable(tables)
   if cur and cur.kind == "group" and cur.match == m and m.over and not cur.told then
     cur.told = true
     over:Quiet()
-    if tables:Table() and ns.App.session:IsFree() then raise() end
+    if tables:Table() and ns.App.session:IsFree() and not ns.Game.InCombat() then raise() end
   end
   if not Window.TableShown() or cur.match ~= m then return end
   local n = tables.note

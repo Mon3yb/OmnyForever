@@ -166,7 +166,7 @@ function GamePage.Refresh(key, everybody)
   local part = variant and "solo" or "games"
   local mine = everybody[1].scores[part][key]
   title:SetText(variant and variant.name or Stats.Name(key))
-  line:SetText(variant and "Darkmoon Solitaire, alone." or not mine and (Games.Get(key) and "Not played yet. Challenge somebody under Play." or "Not played yet. Start a table with your group under Play.")
+  line:SetText(variant and "Darkmoon Solitaire, alone." or not mine and (Games.Get(key) and "Not played yet. Challenge somebody." or "Not played yet. Start a table with your group under Play.")
     or mine.last and "Last played: " .. Ago(mine.last) .. "." or "")
   boxes:Show(boxesOf(key, mine))
   local rows = {}

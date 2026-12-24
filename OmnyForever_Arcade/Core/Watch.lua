@@ -52,3 +52,16 @@ function Watch:Tick()
   self.revealUntil = now + (self.film[duel.round] and 0 or game.RevealTime(last))
   return true
 end
+
+-- The players say it is over (res: 1 or 2 the first or second won, d drawn, x called off) after so many
+-- turns; true when that is news here: nothing is left to be shown, somebody gave up.
+function Watch:Ended(res, turns)
+  if self.phase == "over" or self.phase == "reveal" or (self.phase == "round" and self.round <= turns) or (self.phase == "class" and turns > 0) then return false end
+  self.phase, self.res = "over", res
+  return true
+end
+
+-- Who has won: 1, 2, "draw", nil when it was called off.
+function Watch:Winner()
+  return self.duel and self.duel.winner or tonumber(self.res) or self.res == "d" and "draw" or nil
+end

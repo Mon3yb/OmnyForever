@@ -89,7 +89,7 @@ end
 
 function DailyPage.Refresh(_, everybody)
   local scores = everybody[1].scores
-  today, mine = ns.Play.Today(), scores.dailies
+  today, mine = ns.Solo.Today(), scores.dailies
   if chosen and (chosen >= today or chosen <= today - ns.Book.KEEP) then chosen = nil end
   local t = scores.daily
   boxes:Show({ { t and tostring(t.solved) or "-", "Solved" }, { t and Par((t.moves - t.par) / t.solved, true) or "-", "Average to par" },

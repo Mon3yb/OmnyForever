@@ -40,7 +40,7 @@ local function gather(everybody)
       add(key, gameName(key), r and r.w, r and r.games)
     else tables[#tables + 1] = key end
   end
-  entries[#entries + 1] = { heading = "At a table" }
+  entries[#entries + 1] = { heading = "For the group" }
   for _, key in ipairs(tables) do
     local r = mine.games[key]
     add(key, gameName(key), r and r.w, r and r.games)

@@ -277,7 +277,7 @@ function Window.RefreshTable(t)
   if m.over and not told then
     told = true
     over:Quiet()
-    if t:Table() and ns.App.session:IsFree() then raise() end
+    if t:Table() and ns.App.session:IsFree() and not ns.Game.InCombat() then raise() end
   end
   local n = t.note
   if n and n ~= noteSeen and not m.over then

@@ -1,6 +1,6 @@
--- Arcade: "Who plays?" in the Module Tab: the Training Dummy, then the group's
--- members (ready ones first) with what they are up to, and a box for any other
--- name. A click chooses; the big button of the Play view says what comes of it.
+-- Arcade: "Who plays?" in the view Challenge of the Module Tab: the group's members (ready
+-- ones first) with what they are up to, and a box for any other name. A click chooses; the
+-- big button says what comes of it.
 local _, ns = ...
 
 local Style, List = ns.Style, ns.List
@@ -18,11 +18,11 @@ local STATUS = {
 }
 Opponents.STATUS = STATUS
 
-local DUMMY, OUTSIDER = {}, {} -- the rows that are no group members
+local OUTSIDER = {} -- the row of a chosen player who is no group member
 local entries, statusOf = {}, {}
 
 local function rank(entry)
-  return entry == DUMMY and -1 or entry == OUTSIDER and 0 or STATUS[statusOf[entry]][3]
+  return entry == OUTSIDER and 0 or STATUS[statusOf[entry]][3]
 end
 local function before(a, b)
   local ra, rb = rank(a), rank(b)
@@ -30,11 +30,11 @@ local function before(a, b)
   return ra > 0 and a.name < b.name
 end
 
--- Fills entries: the Dummy, a chosen player from outside the group, the group.
+-- Fills entries: a chosen player from outside the group, the group.
 local function gather(outside)
   local members, now = ns.App.Members(), ns.Game.Now()
-  local n = outside and 2 or 1
-  entries[1], entries[2] = DUMMY, outside and OUTSIDER or nil
+  local n = outside and 1 or 0
+  entries[1] = outside and OUTSIDER or nil
   for member in pairs(statusOf) do statusOf[member] = nil end
   for i, member in ipairs(members) do
     entries[n + i] = member
@@ -58,16 +58,11 @@ function Opponents.New(parent)
     List.Choice(row, n)
     row:SetScript("OnClick", function(self)
       local entry = entries[self.index]
-      if entry == DUMMY then ns.App.ChooseOpponent(nil)
-      elseif entry and entry ~= OUTSIDER then ns.App.ChooseOpponent(entry.name) end
+      if entry and entry ~= OUTSIDER then ns.App.ChooseOpponent(entry.name) end
     end)
   end, function(row, i)
     local entry = entries[i]
-    if entry == DUMMY then
-      row.left:SetText("Training Dummy")
-      row:SetRight("Always ready", C.dim)
-      row:SetChosen(chosen == nil)
-    elseif entry == OUTSIDER then
+    if entry == OUTSIDER then
       row.left:SetText(chosen)
       row:SetRight("Not in your group", C.dim)
       row:SetChosen(true)
@@ -99,7 +94,7 @@ function Opponents.New(parent)
   box:SetScript("OnTextChanged", function(self) placeholder:SetShown((self:GetText() or "") == "") end)
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   box:SetScript("OnEnterPressed", function(self)
-    if ns.App.ChooseOpponent(self:GetText()) then
+    if ns.App.ChooseOpponent(self:GetText() or "") then
       self:SetText("")
       list.first = 0
       list:Refresh(list.count)

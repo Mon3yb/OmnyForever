@@ -1,6 +1,6 @@
--- Arcade: its Module Tab in the Omny Forever Hub, with three sub-tabs: Play
--- (UI/Play.lua: the posters and the panel of the chosen game), Scores
--- (UI/Scores.lua) and Settings.
+-- Arcade: its Module Tab in the Omny Forever Hub, with five sub-tabs: Game night
+-- (UI/Night.lua: with the group), Challenge (UI/Challenge.lua: one other player), Solo (UI/Solo.lua:
+-- Solitaire and Practice), Scores (UI/Scores.lua) and Settings.
 local _, ns = ...
 
 local Style = ns.Style
@@ -16,19 +16,22 @@ local SETTINGS_W = 560 -- a settings row's switch stays near its label
 local TICK = 0.5 -- seconds between two refreshes
 local ASK_EVERY, ASK_RAID_EVERY = 30, 60 -- seconds: who is ready does not go stale while the tab is open
 
-local VIEWS = { { "play", "Play" }, { "scores", "Scores" }, { "settings", "Settings" } }
+local BUTTON_W = 104
+local VIEWS = { { "night", "Game night" }, { "challenge", "Challenge" }, { "solo", "Solo" }, { "scores", "Scores" }, { "settings", "Settings" } }
 local SWITCHES = {
-  { "dnd", "Do not disturb", "Declines every Challenge at once. You can still challenge others." },
+  { "dnd", "Do not disturb", "Declines every Challenge at once and tells you nothing of game nights. You can still challenge others." },
+  { "strip", "Small strip for the game night", "While you are in one and this window is closed: what comes next, and Sit out." },
   { "sounds", "Sounds", "Sounds of the games, and one when somebody challenges you." },
   { "emotes", "Auto-emotes", "Your character cheers after a win and bows after a loss. Not in Practice." },
   { "share", "Share my scores", "Others with Omny Arcade can see your scores and your results in the daily." },
 }
 
-local page, view = nil, "play"
+local page, view = nil, "night"
 local views, buttons, switches = {}, {}, {}
 local options, switchHead -- Solitaire's options (UI/SolitaireOptions.lua)
 local status -- the Hub's line as last seen
 local askedAt = 0
+local badge -- on the button of the game night: how many there are in mine, else who has one
 
 -- Settings ------------------------------------------------------------------------------------
 
@@ -69,16 +72,39 @@ local function buildHeader()
   rule:SetPoint("TOPRIGHT", -PAD, -38)
   rule:SetHeight(1)
   for i, def in ipairs(VIEWS) do
-    local b = Style.ViewButton(page, def[2], 80, 20)
-    b:SetPoint("TOPLEFT", PAD + (i - 1) * 84, -14)
+    local b = Style.ViewButton(page, def[2], BUTTON_W, 20)
+    b:SetPoint("TOPLEFT", PAD + (i - 1) * (BUTTON_W + 4), -14)
     b:SetScript("OnClick", function() Tab.Show(def[1]) end)
     buttons[def[1]] = b
   end
+  badge = CreateFrame("Frame", nil, buttons.night)
+  badge:SetHeight(14)
+  badge:SetPoint("LEFT", buttons.night.label, "RIGHT", 5, 0)
+  Style.Fill(badge, C.accent)
+  badge.text = Style.Text(badge, "GameFontHighlightSmall", { 0.063, 0.125, 0.173 })
+  badge.text:SetShadowOffset(0, 0)
+  badge.text:SetPoint("CENTER")
+end
+
+local function refreshBadge()
+  local t = ns.App.tables
+  local T = t and (t:Table() or t:List()[1])
+  local text = T and (t:Table() and tostring(#T.seats) or (Style.Short(T.host):match("^%S+") or ""):sub(1, 6)) or ""
+  if badge.shown == text then return end
+  badge.shown = text
+  badge:SetShown(text ~= "")
+  badge.text:SetText(text)
+  local wide = math.floor(badge.text:GetStringWidth() or 8) + 8
+  badge:SetWidth(wide)
+  buttons.night.label:SetPoint("CENTER", text ~= "" and -math.floor(wide / 2) - 2 or 0, 1)
 end
 
 local function refresh(ticking)
   if not page or not page:IsVisible() then return end
-  if view == "play" then ns.Play.Refresh(ticking)
+  refreshBadge()
+  if view == "night" then ns.Night.Refresh(ticking)
+  elseif view == "challenge" then ns.Challenge.Refresh(ticking)
+  elseif view == "solo" then ns.Solo.Refresh(ticking)
   elseif not ticking then
     if view == "scores" then ns.Scores.Refresh() else refreshSettings() end
   end
@@ -92,9 +118,9 @@ end
 -- Something the tab shows has changed.
 function Tab.Refresh() refresh(false) end
 
--- Shows sub-tab key ("play", "scores" or "settings").
+-- Shows sub-tab key ("night", "challenge", "solo", "scores" or "settings").
 function Tab.Show(key)
-  view = views[key] and key or "play"
+  view = views[key] and key or "night"
   for name, frame in pairs(views) do
     frame:SetShown(name == view)
     buttons[name]:SetActive(name == view)
@@ -104,7 +130,9 @@ end
 
 local function resize(w, h)
   w, h = math.max(PAGE_W, w) - 2 * PAD, math.max(PAGE_H, h) - TOP - PAD
-  ns.Play.Resize(w, h)
+  ns.Night.Resize(w, h)
+  ns.Challenge.Resize(w, h)
+  ns.Solo.Resize(w, h)
   ns.Scores.Resize(w, h)
   views.settings:SetSize(w, h)
   Tab.Refresh()
@@ -119,7 +147,8 @@ function Tab.Build(p)
   page = p
   p.OmnyResize = resize
   buildHeader()
-  views.play, views.scores, views.settings = ns.Play.Build(p), ns.Scores.Build(p), buildSettings()
+  views.night, views.challenge, views.solo = ns.Night.Build(p), ns.Challenge.Build(p), ns.Solo.Build(p)
+  views.scores, views.settings = ns.Scores.Build(p), buildSettings()
   for _, frame in pairs(views) do frame:SetPoint("TOPLEFT", PAD, -TOP) end
   local elapsed = 0
   p:SetScript("OnUpdate", function(_, dt)

@@ -5,7 +5,11 @@
 -- Lock in, two lines of text (what to do now, or what just happened) and the
 -- Pick timer. What is on the board is the game's own: see Boards.
 --
--- A board (ns.Boards[game key]) gets the view v: { seat (mine), state (the one
+-- It shows the player's Session, or a match of others in a game night (App.watch, Core/Watch.lua): then
+-- nothing on it can be done.
+--
+-- A board (ns.Boards[game key]) gets the view v: { seat (mine, or the first player's), me (mine, nil
+-- when I only watch: whoever a text is about has a name then), state (the one
 -- shown), plan (its own, fresh each turn), canPlan, last, play (a
 -- Sim.Playback while a turn is shown), frame, names, canvas } and has
 --   Reset(v)            a fresh v.plan
@@ -46,7 +50,7 @@ local v = { names = {} }
 local confirmUntil, showRules, hoverTip
 ns.Resize.Window("gameWindow", { label = "Games", width = W, height = H, y = 20 })
 
-local function S() return ns.App.session end
+local function S() return ns.App.watch or ns.App.session end
 local function paint(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
 
 -- For the boards ------------------------------------------------------------------------
@@ -59,9 +63,9 @@ end
 
 -- "Your gnome", "Bob's gnome".
 function v.Whose(seat, what)
-  return (seat == v.seat and "Your " or v.names[seat] .. "'s ") .. what
+  return (seat == v.me and "Your " or v.names[seat] .. "'s ") .. what
 end
-function v.Name(seat) return seat == v.seat and "You" or v.names[seat] end
+function v.Name(seat) return seat == v.me and "You" or v.names[seat] end
 
 -- A line about what happened in the turn shown.
 function v.Say(text)
@@ -113,7 +117,7 @@ local function buildCard()
   card.body = Style.Text(card, "GameFontHighlight", C.text)
   card.body:SetPoint("TOP", 0, -48)
   card.body:SetSpacing(4)
-  card.main = Style.PrimaryButton(card, "", 130, 24, function(self) self.go() end)
+  card.main = Style.PrimaryButton(card, "", 130, 24, function(self) if self.go then self.go() end end)
   card.other = Style.Button(card, "", 110, 24, function(self) self.go() end)
   card:Hide()
 end
@@ -161,6 +165,10 @@ local function refreshCard(s)
       end
       GameWindow.Refresh()
     end)
+  elseif s.phase == "over" and not v.play and s.watching then
+    local winner = s:Winner()
+    return showCard(winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
+      s.duel and (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") or "", 380, "Close", GameWindow.Leave)
   elseif s.phase == "over" and not v.play then
     local them = Style.Short(s.opponent)
     local r = ns.Duel.RESULT[s.result] or ns.Duel.RESULT.calledoff
@@ -170,6 +178,14 @@ local function refreshCard(s)
       lines[#lines + 1] = "Called off: " .. (ns.Duel.CALLED_OFF[s.endReason] or tostring(s.endReason))
     elseif s.endReason and ns.Duel.REASON[s.endReason] then
       lines[#lines + 1] = (s.result == "win" and them or "You") .. " " .. ns.Duel.REASON[s.endReason]
+    end
+    if ns.App.InNightMatch() then
+      local label, go, text = ns.Places.Next(ns.App.tables, GameWindow.Leave)
+      lines[#lines + 1] = text
+      return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340, label, go, "Game night", function()
+        GameWindow.Leave()
+        ns.App.OpenNight()
+      end)
     end
     local theirs = s.incoming and s.incoming.rematch
     return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340,
@@ -281,8 +297,12 @@ function GameWindow.Texts()
   local s = S()
   local them = Style.Short(s.opponent)
   local hint, tip = "", ""
+  if s.watching then them = s.names[1] .. " and " .. s.names[2] end
   if v.play then
     hint, tip = v.lines[1] or (v.replay and "Replay" or board.Wait and board.Wait(v) or "Both are locked in. Here goes..."), v.lines[2] or ""
+  elseif s.watching then
+    hint = s.phase == "round" and (board.Wait and board.Wait(v) or "Both are planning their turn...") or s.phase == "class" and "Waiting for " .. them .. "..." or ""
+    tip = s.phase ~= "over" and "You are watching." or ""
   elseif s.phase == "class" then
     local waited = ns.Game.Now() - s.heard
     if waited < SLOW_START then hint = "Getting ready..."
@@ -332,6 +352,14 @@ local function refreshTools()
   for i = #list + 1, #toolButtons do toolButtons[i]:Hide() end
 end
 
+local function refreshScores(s)
+  local mine, middle, theirs = "", "", ""
+  if v.state then mine, middle, theirs = board.Score(v) end
+  scores[1]:SetText((s.watching and s.names[1] or Style.Short(ns.Game.Me() or "You")) .. "   " .. mine)
+  scores[2]:SetText(middle)
+  scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
+end
+
 function GameWindow.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = S()
@@ -340,7 +368,7 @@ function GameWindow.Refresh()
     frame:Hide()
     return
   end
-  if not s:InDuel() then confirmUntil = nil end
+  if not s:InDuel() or s.watching then confirmUntil = nil end
   if board ~= ns.Boards[game.key] or v.id ~= s.id and s:InDuel() then
     -- Another match (or game) begins.
     stopShowing()
@@ -348,9 +376,10 @@ function GameWindow.Refresh()
     canvas.back:Clear()
     canvas.main:Clear()
     board, v.id, v.key, v.state, v.last, v.lines = ns.Boards[game.key], s.id, nil, nil, nil, {}
-    showRules = not (type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.knows) == "table" and OmnyArcadeDB.knows[game.key])
+    showRules = not s.watching and not (type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.knows) == "table" and OmnyArcadeDB.knows[game.key])
   end
-  v.seat, v.names[1], v.names[2] = s.seat, Style.Short(s.opponent), Style.Short(s.opponent)
+  v.seat, v.me, v.names[1], v.names[2] = s.seat, not s.watching and s.seat or nil, Style.Short(s.opponent), Style.Short(s.opponent)
+  if s.watching then v.names[1] = s.names[1] end
   if s.last and s.last ~= v.last then
     stopShowing()
     v.last = s.last
@@ -369,15 +398,11 @@ function GameWindow.Refresh()
   v.canPlan = s.phase == "round" and s:CanPick() and not v.play
 
   titleText:SetText(game.name)
-  surrenderBtn:SetShown(s:InDuel() and not (s.duel and s.duel.winner))
-  local mine, middle, theirs = "", "", ""
-  if v.state then mine, middle, theirs = board.Score(v) end
-  scores[1]:SetText((ns.Game.Me() and Style.Short(ns.Game.Me()) or "You") .. "   " .. mine)
-  scores[2]:SetText(middle)
-  scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
+  surrenderBtn:SetShown(s:InDuel() and not s.watching and not (s.duel and s.duel.winner))
+  refreshScores(s)
   refreshTools()
   replayBtn:SetShown(not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
-  lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play)
+  lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play and not s.watching)
   lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
   lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")
   refreshCard(s)
@@ -425,19 +450,14 @@ function GameWindow.Tick(dt)
   if textsIn <= 0 then
     textsIn = 0.2
     GameWindow.Texts()
-    if v.play and v.state then
-      local mine, middle, theirs = board.Score(v)
-      scores[1]:SetText((ns.Game.Me() and Style.Short(ns.Game.Me()) or "You") .. "   " .. mine)
-      scores[2]:SetText(middle)
-      scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
-    end
+    if v.play and v.state then refreshScores(s) end
   end
 end
 
 -- Leaving --------------------------------------------------------------------------------------
 
 function GameWindow.AskSurrender()
-  if not S():InDuel() then return end
+  if not S():InDuel() or ns.App.watch then return end
   if S().phase == "class" then
     S():Surrender("surrender")
     return GameWindow.Refresh()
@@ -448,11 +468,16 @@ end
 
 -- The X: asks first while a match runs, else closes.
 function GameWindow.AskClose()
-  if S():InDuel() then return GameWindow.AskSurrender() end
+  if S():InDuel() and not ns.App.watch then return GameWindow.AskSurrender() end
   GameWindow.Leave()
 end
 
 function GameWindow.Leave()
+  if ns.App.watch then
+    ns.App.StopWatching()
+    frame:Hide()
+    return ns.App.AfterClose()
+  end
   if S().phase == "challenging" then S():CancelChallenge() end
   S():Close()
   frame:Hide()
