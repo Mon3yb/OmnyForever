@@ -32,6 +32,8 @@ Core\Tables.lua
 Core\GroupRace.lua
 Core\Demon.lua
 Core\Middle.lua
+Core\MurlocCards.lua
+Core\Murlocs.lua
 Core\Dummies.lua
 Core\Stats.lua
 Core\Lobby.lua

@@ -12,7 +12,7 @@
 --                       now and then again. state o (open), r (running) or g (gone); game as in Setup.lua
 --   SIT|id|round|number   I want a seat, or to play the next round
 --   UP|id                 I leave the table
---   what the games say: GroupRace.lua, Middle.lua
+--   what the games say: GroupRace.lua, Middle.lua, Murlocs.lua
 --
 -- A fair deal: the host lays the hash of a secret number open before anybody sits down, every
 -- seat adds a number, the secret comes with the start. The deal is their sum, so nobody can
@@ -46,8 +46,8 @@ Tables.GONE = 25 -- a player without a word for so long is out of the round
 Tables.KEEP = 60 -- a reload may take so many seconds
 Tables.MAX = 255 -- bytes of a message
 
-Tables.GAMES = {} -- key -> the game (GroupRace.lua, Middle.lua)
-Tables.ORDER = { "group", "demon" }
+Tables.GAMES = {} -- key -> the game (GroupRace.lua, Middle.lua, Murlocs.lua)
+Tables.ORDER = { "murlocs", "group", "demon" }
 
 local STATE = { open = "o", run = "r", gone = "g" }
 local STATE_OF = { o = "open", r = "run", g = "gone" }
@@ -345,7 +345,7 @@ end
 -- Messages --------------------------------------------------------------------------------------
 
 local receive = {}
-Tables.TYPES = { TBL = true, SIT = true, UP = true, TRN = true, PUT = true, MID = true }
+Tables.TYPES = { TBL = true, SIT = true, UP = true, TRN = true, PUT = true, MID = true, CRZ = true }
 
 -- A message of the group (from: who, never myself; the fields of Protocol.Decode).
 function Tables:Receive(from, msgType, f)
