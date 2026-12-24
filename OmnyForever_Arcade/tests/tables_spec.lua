@@ -516,7 +516,7 @@ H.test("a round in pairs: everybody knows how each match ended, the winners get 
     H.eq({ m.pairs, cs[5].T:Playing(), cs[1].T:Playing(), cs[2].duel.id, cs[2].duel.opponent, cs[2].duel.side }, { "23.45", true, false, "n" .. m.id .. ".1", NAMES[3], 1 })
     w.run(75)
     for _, c in ipairs(cs) do
-      H.eq({ c.T:Match().over, table.concat(c.T:Match().res), c.T:Match().info[2], c.T:Table().round, c.T:Table().state }, { true, "11", { 1, 1, 0 }, 2, "open" })
+      H.eq({ c.T:Match().over, table.concat(c.T:Match().res), c.T:Match().info[2], c.T:Table().round - c.T:Table().epoch, c.T:Table().state }, { true, "11", { 1, 1, 0 }, 1, "open" })
       H.eq(c.T.s.tally, { [NAMES[2]] = 1, [NAMES[4]] = 1 })
     end
   end
