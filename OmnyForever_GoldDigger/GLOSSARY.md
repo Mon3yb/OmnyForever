@@ -36,13 +36,25 @@ _Avoid_: Pull, batch, wave
 A **Session**'s **Haul** per hour of its running time. Paused time does not count.
 _Avoid_: Gold per hour, GPH, speed
 
+**Farm**:
+What a **Session** farmed: the zone or dungeon its loot fell in, alone or in a group. Where the Session was started does not matter. A Session of several dungeons belongs to each of them with its part. When it kept no **Places** the Farm is guessed from its loot, and the player can always put it right. Its **usual Rate** is that of all its Sessions together, without **Luck**.
+_Avoid_: Spot, route, zone (when the Farm is meant)
+
+**Luck**:
+Single items worth a set amount and more (10g at first) in a **Haul**. They count in the Haul and the **Rate** of their Session, but not in a **Farm**'s usual Rate.
+_Avoid_: Jackpot, outlier
+
+**Run**:
+One time through a dungeon, counted by how often its bosses were looted during a **Session**. Only known for dungeons whose bosses GoldDigger knows.
+_Avoid_: Clear, lap (and never for a Session or a **Visit**)
+
 **Ledger**:
-The gold each character of the account held on each day, and what follows from it: the account's total and its change over today, 7 days and 30 days. It records the real gold, whatever its source. The tab shows in the same way the worth of the **Hoard** and the **Net Worth**.
+The gold each character of the account held on each day, and what follows from it: the account's total and its change over today, 7 days and 30 days. It records the real gold, whatever its source. The Dashboard shows it day by day, with the worth of the **Hoard** on top.
 _Avoid_: History, log, statistics, long-term tracking
 
 **Hoard**:
-What the account's characters hold in their bags, their banks and their mail right now, the three kept apart, each item at its **Item Value** of today (a soulbound item at its vendor price). Bank and mail count as of the character's last visit; auctions and worn equipment are not part of it. Its worth is kept per character and day, as the **Ledger** keeps the gold.
-_Avoid_: Inventory, stock, investment, assets
+What the account's characters hold in their bags, their banks and their mail right now, the three kept apart, each item at its **Item Value** of today (a soulbound item at its vendor price). Bank and mail count as of the character's last visit; auctions and worn equipment are not part of it. Its worth is kept per character and day, as the **Ledger** keeps the gold. The tab calls it **Stock**.
+_Avoid_: Inventory, investment, assets
 
 **Net Worth**:
 The **Ledger**'s total gold plus the **Hoard**.

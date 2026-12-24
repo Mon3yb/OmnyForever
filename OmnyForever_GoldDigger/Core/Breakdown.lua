@@ -38,6 +38,7 @@ local function units(s)
   for id, v in pairs(value) do unit[id] = v / count[id] end
   return unit, links
 end
+Breakdown.Units = units
 
 -- What a Source entry's loot is worth: its money and its items at their
 -- worth; second result: whether some item has no value yet. Third: its most
@@ -151,13 +152,4 @@ function Breakdown.Label(r)
   if (r.kind == "mob" or r.kind == "gather") and r.id then return "NPC " .. r.id .. (top and (" \194\183 " .. top) or "") end
   if r.kind == "object" and r.id then return "Object " .. r.id end
   return UNNAMED[r.kind] or tostring(r.kind)
-end
-
--- How many kinds of Sources `rows` has.
-function Breakdown.Kinds(rows)
-  local seen, n = {}, 0
-  for _, r in ipairs(rows) do
-    if not seen[r.kind] then seen[r.kind], n = true, n + 1 end
-  end
-  return n
 end

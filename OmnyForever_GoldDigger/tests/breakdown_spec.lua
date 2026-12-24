@@ -72,12 +72,6 @@ H.test("a Source's label: its name; an NPC without one by its ID and its most va
   H.eq(Breakdown.Label({ kind = "roll" }), "Won rolls")
 end)
 
-H.test("how many kinds of Sources the rows have (the tab shows the kind only for more than one)", function()
-  H.eq(Breakdown.Kinds(Breakdown.LootFrom(farmed())), 2)
-  H.eq(Breakdown.Kinds({ { kind = "mob" }, { kind = "mob" } }), 1)
-  H.eq(Breakdown.Kinds({}), 0)
-end)
-
 H.test("an item not valued yet leaves its Source unvalued, not worth 0", function()
   local s = Session.Start(0, { place = GLEN })
   Session.AddItem(s, { id = ORE, count = 2 }, nil, 10)

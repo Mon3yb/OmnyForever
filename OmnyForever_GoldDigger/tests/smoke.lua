@@ -5,10 +5,9 @@
 -- stop), the Session window (its loot ticker of the Loot Burst, the compact bar), the Module Tab with the saved Sessions (list,
 -- open, scroll, delete), the Ledger (two characters over several days: the
 -- tiles, the 30-day chart and its tooltips, the share bars, the logged-in
--- character, the "N more" row) and /gd debug. Catches wiring
--- errors the pure tests cannot see.
--- Run from the Module folder: luajit tests/smoke.lua
-
+-- stop), the Session window (its loot ticker of the Loot Burst, the compact bar), the Module Tab: the
+-- Dashboard (two characters over several days, the chart and its tooltips, the running and the last
+-- Sessions), the Sessions (Farms, table, loot, correcting, delete), the Stock, the Settings; and /gd debug. Catches wiring
 -- WoW API ----------------------------------------------------------------------
 
 local chat = {}
@@ -296,29 +295,45 @@ check(not windowShown(), "the Session window is hidden while no Session exists")
 -- /gd and the Module Tab.
 gd("")
 local hub = OmnyForeverHub
-check(hub and hub:IsShown() and has(visibleTexts(hub), "NO SESSION") and has(visibleTexts(hub), "Ready to farm?")
-  and not has(visibleTexts(hub), "Best Rate so far")
-  and has(visibleTexts(hub), "At first loot") and has(visibleTexts(hub), "On dungeon entry") and has(visibleTexts(hub), "Auto-stop after")
-  and has(visibleTexts(hub), "No saved Sessions yet. Stop a Session and it is listed here."),
-  "/gd opens the Hub on the GoldDigger tab: the card says there is no Session (no best Rate: none saved), the row of Auto-start")
+-- A text without colour codes and links (as the player reads it).
+local function plain(text)
+  return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"))
+end
+-- The GoldDigger tab of the open Hub and the parts of its page `key` ("dashboard", "sessions", "stock", "settings").
+local function theTab()
+  for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then return w end end
+end
+local function parts(key) return theTab().pages[key].parts end
+local function option(key) return theTab().pages.settings.options[key].control end
+local function live() return parts("dashboard").live end
+local function openPage(key) theTab().subTabs[key]:Click() end
+local function hubTexts()
+  local texts = visibleTexts(hub)
+  for i, text in ipairs(texts) do texts[i] = plain(text) end
+  return texts
+end
 local function hubButton(text)
   for _, w in ipairs(widgets) do
     if w.kind == "Button" and w.label and w.label.text == text and w:IsVisible() and isInside(w, hub) then return w end
   end
 end
-check(not hubButton("Reprice all"), "no Reprice all while no Session is saved")
--- The Session card of the open tab; the first part of a texture's or a text's colour.
-local function theCard()
-  for _, w in ipairs(widgets) do
-    if rawget(w, "card") and isInside(w, hub) then return w.card end
-  end
-end
-local ACCENT, DIM, TRACK, ON_ACCENT = 0.722, 0.541, 0.208, 0.067
+check(hub and hub:IsShown() and theTab().pages.dashboard:IsShown() and not theTab().pages.sessions:IsShown()
+  and hubButton("Dashboard") and hubButton("Sessions") and hubButton("Stock") and hubButton("Settings")
+  and has(hubTexts(), "No Session") and has(hubTexts(), "Start one and farm: it counts what you loot."),
+  "/gd opens the Hub on the Dashboard: four sub-tabs, no Session yet")
+-- The first part of a texture's or a text's colour.
+local ACCENT, DIM, FAINT, ON_ACCENT = 0.722, 0.541, 0.361, 0.067
 local function tint(w) return w.color and w.color[1] end
 local function textTint(w) return w.textColor and w.textColor[1] end
-check(tint(theCard().stripe) == TRACK and tint(theCard().dot) == DIM and textTint(theCard().state) == DIM
-  and textTint(hubButton("Start Session").label) == ON_ACCENT and not hubButton("Pause") and not hubButton("Stop"),
-  "without a Session the card's stripe and square are grey, Start Session is filled (dark label), no Pause or Stop")
+check(tint(live().dot) == FAINT and textTint(hubButton("Start Session").label) == ON_ACCENT and not hubButton("Pause") and not hubButton("Stop"),
+  "without a Session its card has a grey square and Start Session filled (dark label), no Pause or Stop")
+openPage("settings")
+hubButton("Reprice all"):Click()
+check(not theTab().confirm:IsVisible() and hubButton("Reprice all"):GetAlpha() < 1, "Reprice all does nothing while no Session is saved")
+openPage("sessions")
+check(has(hubTexts(), "No saved Sessions yet. Stop a Session and it is listed here.") and not parts("sessions").detail:IsShown(),
+  "the page Sessions says that none is saved")
+openPage("dashboard")
 check(has(gd("nonsense"), "/gd start") and has(chat, "/gd compact"), "an unknown /gd command prints the commands")
 check(has(gd("pause"), "No Session") and has(gd("stop"), "No Session") and next(GoldDiggerDB.current) == nil,
   "/gd pause and /gd stop without a Session say so")
@@ -346,14 +361,10 @@ local function ticker()
 end
 check(#ticker() == 0 and not window.rule:IsShown() and window.sizeW == 190 and window.sizeH == 108,
   "no Haul yet: the ticker's rule and lines are hidden, the window is as tall as D1 (190 x 108)")
-check(not hubButton("Start Session") and not has(visibleTexts(hub), "Ready to farm?")
-  and has(visibleTexts(hub), "SESSION RUNNING \194\183 Felwood") and theCard().rate.text == "0|cffeda55fc|r"
-  and has(visibleTexts(hub), "TIME") and has(visibleTexts(hub), "HAUL") and has(visibleTexts(hub), "ITEMS")
-  and theCard().items.text == "0" and hubButton("Pause") and hubButton("Stop")
-  and tint(theCard().stripe) == ACCENT and tint(theCard().dot) == ACCENT and textTint(theCard().state) == ACCENT,
-  "the tab's card shows the running Session instead of Start: accent stripe, state line, Rate, Time / Haul / Items, Pause, Stop")
-check(theCard().rate.template == "GameFontHighlightHuge" and window.rate.template == "GameFontHighlightLarge",
-  "the Rate is the big number: GameFontHighlightHuge on the card, GameFontHighlightLarge in the window")
+check(not hubButton("Start Session") and live().name.text == "On the way" and tint(live().dot) == ACCENT and live().time.text == "0:00"
+  and plain(live().haul.text) == "0c" and plain(live().rate.text) == "0c / h" and hubButton("Pause") and hubButton("Stop"),
+  "the Dashboard's card shows the running Session instead of Start: accent square, on the way without loot, time, Haul, Rate, Pause, Stop")
+check(window.rate.template == "GameFontHighlightLarge", "the Rate is the window's big number")
 check(has(gd("start"), "already exists") and current() == s, "/gd start with a Session says one exists")
 
 loot("Ihr erhaltet Beute: 1 Gold, 2 Silber, 3 Kupfer")
@@ -423,18 +434,25 @@ check(has(windowTexts(), "1|cffffd100g|r 22|cffc7c7cfs|r 60|cffeda55fc|r"),
 check(window.split.widths.money == 144 and window.split.widths.vendor == 29 and window.split.widths.auction == 0
   and window.split.parts.money:IsShown() and not window.split.parts.auction:IsShown() and not window.split.track:IsShown(),
   "the window's split bar (174 px) shows money and vendor-valued items by their share, no auction part")
-check(theCard().haul.text == "1|cffffd100g|r 22|cffc7c7cfs|r 60|cffeda55fc|r" and theCard().items.text == "7"
-  and theCard().time.text == "30:00" and theCard().split.widths.money == 390 and theCard().split.widths.vendor == 77
-  and theCard().split.legend.money.text == "Money 1|cffffd100g|r 2|cffc7c7cfs|r 53|cffeda55fc|r"
-  and theCard().split.legend.vendor.text == "Vendor 20|cffc7c7cfs|r 7|cffeda55fc|r"
-  and theCard().split.legend.auction.text == "Auction 0|cffeda55fc|r",
-  "the card shows Time, Haul and the item count (every looted item), the split bar (468 px) and its legend")
+check(live().name.text == "Felwood" and plain(live().haul.text) == "1g 22s" and live().time.text == "30:00"
+  and plain(live().rate.text) == "2g 45s / h" and live().note.text == "7 items looted",
+  "the Dashboard's card: once something is looted its Farm, the Haul and Rate short, how many items")
 hubButton("Pause"):Click()
-check(s.state == "paused" and has(visibleTexts(hub), "SESSION PAUSED \194\183 Felwood") and tint(theCard().stripe) == TRACK
-  and tint(theCard().dot) == DIM and textTint(theCard().state) == DIM and hubButton("Resume") and has(windowTexts(), "Resume"),
-  "the card's Pause button pauses the Session: grey stripe, dim state line, Resume (in the window too)")
+check(s.state == "paused" and live().note.text == "Paused, the clock stands" and tint(live().dot) == FAINT and hubButton("Resume")
+  and has(windowTexts(), "Resume"), "the card's Pause button pauses the Session: grey square, said below, Resume (in the window too)")
 hubButton("Resume"):Click()
-check(s.state == "running" and hubButton("Pause") and tint(theCard().stripe) == ACCENT, "the card's Resume button resumes it")
+check(s.state == "running" and hubButton("Pause") and tint(live().dot) == ACCENT, "the card's Resume button resumes it")
+openPage("sessions")
+do
+  local p = parts("sessions")
+  check(p.live:IsShown() and plain(p.live.farm.text) == "Felwood  running" and p.live.texts.date.text == "now" and p.detail:IsShown()
+    and plain(p.detail.haul.text) == "1g 22s" and hubButton("Pause") and not hubButton("Delete"),
+    "the page Sessions has the running one on top of the table and shows it at the right, with Pause and Stop")
+  check(p.detail.split.widths.money == 253 and p.detail.split.widths.vendor == 50 and plain(p.detail.parts.money.value.text) == "1g 2s"
+    and plain(p.detail.parts.vendor.value.text) == "20s" and plain(p.detail.parts.auction.value.text) == "0c",
+    "its split bar (304 px) and what each part is worth")
+end
+openPage("dashboard")
 fireEvent("CHAT_MSG_LOOT", "Bonk bekommt Beute: " .. itemLink(14047) .. "x20.")
 fireEvent("CHAT_MSG_LOOT", "Ihr bekommt den Gegenstand: " .. itemLink(14047) .. "x20.") -- a quest reward, a bought item
 fireEvent("CHAT_MSG_LOOT", "Ihr stellt her: " .. itemLink(14047) .. ".") -- crafted
@@ -590,17 +608,15 @@ check(not windowShown(), "the window hides when the Session is stopped")
 check(current("Hunty Bonk").state == "paused", "the other character's Session is untouched")
 gd("")
 hub = OmnyForeverHub
-check(has(visibleTexts(hub), "1 \194\183 total 1|cffffd100g|r 36|cffc7c7cfs|r 7|cffeda55fc|r") and hubButton("Start Session") ~= nil,
-  "the tab counts the saved Session with the total of the Hauls and offers Start again")
-check(has(visibleTexts(hub), "Best Rate so far: 2|cffffd100g|r 55|cffc7c7cfs|r 13|cffeda55fc|r / h in Felwood"),
-  "the card names the best Rate of the saved Sessions and its zone")
+check(hubButton("Start Session") and plain(live().note.text) == "Last: Felwood, 1g 36s at 2g 55s / h" and has(hubTexts(), "All 1")
+  and #parts("dashboard").last.rows == 1 and plain(parts("dashboard").last.rows[1].haul.text) == "1g 36s",
+  "the Dashboard offers Start again, names the last Session with its Rate and lists it")
 gd("start")
 check(#ticker() == 0 and GoldDiggerSessionWindow.sizeH == 108 and GoldDiggerDB.saved[1].recent == nil,
   "a new Session's window has no ticker; the saved Session keeps no Haul events")
 GoldDiggerSessionWindow.stop:Click()
 check(#GoldDiggerDB.saved == 2 and current() == nil and not windowShown(), "the window's Stop button stops and saves too")
-check(has(visibleTexts(hub), "Best Rate so far: 2|cffffd100g|r 55|cffc7c7cfs|r 13|cffeda55fc|r / h in Felwood"),
-  "a saved Session without a Rate does not change the best Rate")
+check(#parts("dashboard").last.rows == 2 and has(hubTexts(), "All 2"), "and the Dashboard lists it, too")
 
 -- Auctionator (Auctionator\Source\API1, the real signature: callerID first,
 -- errors like the original; no price before its database is there). Until
@@ -692,82 +708,62 @@ hubButton("Stop"):Click() -- the card's
 check(current() == nil and not windowShown() and hubButton("Start Session"), "the card's Stop button stops and saves the Session")
 check(#GoldDiggerDB.saved == 3 and #GoldDiggerDB.saved[3].items == 9, "the Session is saved with its items at both price sources")
 
--- A text without colour codes and links (as the player reads it).
-local function plain(text)
-  return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"))
-end
 -- What the game's tooltip was last given: its title and lines.
 local tooltip = {}
 GameTooltip.SetText = function(_, text) tooltip = { title = text, lines = {} } end
 GameTooltip.AddLine = function(_, text) tooltip.lines[#tooltip.lines + 1] = plain(text) end
 
--- The Ledger: each character's gold per day, in the tab's right column.
--- The Ledger column of the open tab, and its texts top to bottom, without colours.
-local function theLedger()
-  local panel
+-- The Ledger: each character's gold per day, on the Dashboard.
+-- What is owned: "name number (changes)" for the big figure.
+local function hero()
+  local net = parts("dashboard").hero.net
+  return net.label.text .. " " .. plain(net.number.text) .. " (" .. plain(net.sub.text) .. ")"
+end
+-- The gold per character: name and gold; the logged-in one marked.
+local function who()
+  local list = {}
+  for _, part in ipairs(parts("dashboard").who.parts) do
+    if part:IsVisible() then list[#list + 1] = (textTint(part.name) == ACCENT and "*" or "") .. part.name.text .. " " .. plain(part.gold.text) end
+  end
+  return table.concat(list, ", ")
+end
+-- The day card: its title and values.
+local function dayCard()
+  local card = parts("dashboard").day
+  local v = card.values
+  return plain(table.concat({ card.title.text, v.gold.text, v.looted.text, v.rest.text, v.stock.text, v.farmed.text }, " | "))
+end
+-- The chart's days, the oldest first, and what the mouse over one shows.
+local function chartDays()
+  local list = {}
   for _, w in ipairs(widgets) do
-    if rawget(w, "ledger") and isInside(w, hub) then panel = w.ledger end
+    if rawget(w, "entry") and w.entry.day and w.parent == theTab().pages.dashboard.chart and w:IsVisible() then list[#list + 1] = w end
   end
-  return panel
+  return list
 end
-local function ledgerTexts()
-  local texts = visibleTexts(theLedger())
-  for i, text in ipairs(texts) do texts[i] = text:gsub("|cff%x%x%x%x%x%x", ""):gsub("|r", "") end
-  return table.concat(texts, " | ")
-end
--- The chart's bars as "day:height" for those shown (day 30 is today), and a bar's colour.
-local function chartBars()
-  local shown = {}
-  for i, bar in ipairs(theLedger().bars) do
-    if bar:IsShown() then shown[#shown + 1] = i .. ":" .. bar.height end
-  end
-  return table.concat(shown, " ")
-end
-local function barTint(i) return tint(theLedger().bars[i]) end
--- The mouse over the chart's day i: the tooltip's title and lines.
 local function dayTooltip(i)
   tooltip = {}
-  local hit = theLedger().bars[i].hit
+  local hit = chartDays()[i]
   hit.scripts.OnEnter(hit)
-  return (tooltip.title or "") .. " | " .. table.concat(tooltip.lines or {}, " | ")
+  return plain(tooltip.title) .. " | " .. table.concat(tooltip.lines, " | ")
 end
--- The character rows shown: name, its colour's first part and its share bar's width.
-local function characterRows()
-  local rows = {}
-  for _, row in ipairs(theLedger().characters) do
-    if row:IsShown() then rows[#rows + 1] = row.name.text .. "/" .. textTint(row.name) .. "/" .. row.shareWidth end
-  end
-  return table.concat(rows, ", ")
-end
-local GAIN, LOSS, DOWN = 0.243, 0.353, 0.95 -- muted accent, muted red, the full loss red
-local TEXT = 0.937
-local function dateOn(day) return os.date("%Y-%m-%d", wallClock - (dayNow() - day) * 86400) end
+local function dateOn(day) return os.date("%d.%m.", wallClock - (dayNow() - day) * 86400) end
 
 local firstDay = dayNow()
 check(GoldDiggerDB.ledger.version == 1 and kept("Omny Bonk").first == 1000000
   and kept("Omny Bonk").days[firstDay] == 1000000 and kept("Hunty Bonk").days[firstDay] == 250000,
   "each character's gold was recorded for the day at its login (the Ledger is versioned)")
 gd("")
-check(ledgerTexts() == "Ledger | Net worth | Hoard | Gold | TOTAL \194\183 2 CHARACTERS | 125g | Today | 0c | 7 days | 0c | 30 days | 0c"
-  .. " | 30 days ago | today | Characters | Omny Bonk | 100g | Hunty Bonk | 25g"
-  and theLedger().total.template == "GameFontHighlightHuge",
-  "the tab shows the Ledger: the total big, the three tiles with no change yet, the chart's axis, the characters by gold")
-check(chartBars() == "" and characterRows() == "Omny Bonk/" .. ACCENT .. "/258, Hunty Bonk/" .. TEXT .. "/65",
-  "no bar for a day without change; the logged-in character is accent, the share bars follow the richest one's gold")
-local left, fits = 0, true
-for _, bar in ipairs(theLedger().bars) do
-  fits = fits and bar.left >= left and (bar.width == 6 or bar.width == 7)
-  left = bar.left + bar.width + 2
-end
-check(#theLedger().bars == 30 and fits and left - 2 == 258, "30 bars of 6 or 7 px, 2 px apart, fill the column's 258 px")
+check(hero() == "Gold 125g ()" and who() == "*Omny Bonk 100g, Hunty Bonk 25g" and not parts("dashboard").hero.gold:IsShown()
+  and has(hubTexts(), "needs Syndicator"),
+  "the Dashboard shows the account's gold big (no Net Worth without a Stock) and per character, the richest first, the logged-in one accent")
+check(#chartDays() == 1 and dayTooltip(1) == "Today | Gold 125g (0c) | Stock not noted yet | Farmed 10g 29s in 4 Sessions",
+  "the chart's only day: its gold and what was farmed")
 setGold(940000)
-check(kept("Omny Bonk").days[firstDay] == 940000 and kept("Omny Bonk").first == 1000000
-  and ledgerTexts():find("125g", 1, true) == nil and theLedger().total.text:find("119", 1, true) == 1
-  and ledgerTexts():find("Today | -6g | 7 days | -6g | 30 days | -6g", 1, true) ~= nil
-  and textTint(theLedger().changes[1]) == DOWN and characterRows() == "Omny Bonk/" .. ACCENT .. "/258, Hunty Bonk/" .. TEXT .. "/69",
-  "a change of the gold is recorded at once (the last value of the day) and shown in the tiles, a loss red")
-check(chartBars() == "30:46" and barTint(30) == DOWN and dayTooltip(30) == dateOn(firstDay) .. "  (today) | -6g",
-  "today's loss is the chart's full-height bar in the full red; its tooltip names the date and the change")
+check(kept("Omny Bonk").days[firstDay] == 940000 and kept("Omny Bonk").first == 1000000 and hero() == "Gold 119g ()"
+  and dayCard() == "Today | -6g | +1g 3s | -7g 3s | not noted yet | 10g 29s in 4 Sessions"
+  and parts("dashboard").day.values.gold.text:find("|cfff27272", 1, true) == 1,
+  "a change of the gold is recorded at once and shown on the day card, a loss red: the looted coins apart from sales and spending")
 goldOf["Omny Bonk"] = SECRET
 fireEvent("PLAYER_MONEY")
 check(kept("Omny Bonk").days[firstDay] == 940000 and has(gd("debug"), "Ledger: gold = NOT READ (secret)"),
@@ -783,38 +779,42 @@ check(dayNow() == firstDay + 2 and kept("Hunty Bonk").days[firstDay + 2] == 3000
 setGold(450000)
 gd("")
 hub = OmnyForeverHub
-check(ledgerTexts():find("Today | +20g | 7 days | +14g | 30 days | +14g", 1, true) ~= nil
-  and theLedger().total.text:find("139", 1, true) == 1
-  and characterRows() == "Omny Bonk/" .. TEXT .. "/258, Hunty Bonk/" .. ACCENT .. "/124",
-  "today counts against the last value before today, a character not logged in keeps its last gold; the mark moved")
-check(chartBars() == "28:14 30:46" and barTint(28) == LOSS and barTint(30) == ACCENT
-  and dayTooltip(29) == dateOn(firstDay + 1) .. " | No character played"
-  and dayTooltip(28) == dateOn(firstDay) .. " | -6g",
-  "the chart: today's gain in the accent, the loss two days ago muted red and smaller, nothing on the day between")
+check(hero() == "Gold 139g (+20g today, +20g since " .. dateOn(firstDay) .. ")" and who() == "Omny Bonk 94g, *Hunty Bonk 45g",
+  "today counts against the day before, a character not logged in keeps its last gold; the mark moved")
+check(#chartDays() == 3 and dayTooltip(2):find("%a%a%a " .. dateOn(firstDay + 1):gsub("%.", "%%.") .. " | Gold 119g %(0c%) | Stock not noted yet$")
+  and dayTooltip(3) == "Today | Gold 139g (+20g) | Stock not noted yet", "every day has its place in the chart, played or not")
+chartDays()[1]:Click()
+check(dayCard():find(dateOn(firstDay) .. " | -6g | +1g 3s | -7g 3s", 1, true) ~= nil, "a click on a day shows it on the day card")
+parts("dashboard").day.newer:Click()
+check(dayCard():find(dateOn(firstDay + 1) .. " | 0c | none | 0c | not noted yet | no Session", 1, true) ~= nil, "> goes a day on")
+parts("dashboard").day.newer:Click()
+parts("dashboard").day.newer:Click()
+check(dayCard():find("Today | +20g | none | +20g", 1, true) == 1, "up to today, no further")
+parts("dashboard").day.older:Click()
+check(dayCard():find(dateOn(firstDay + 1), 1, true) ~= nil, "< goes back")
 
 -- Nine days without a login, then the first character again, richer.
 goldOf["Omny Bonk"] = 1500000
 relog(9 * 86400, "Omny Bonk")
 gd("")
 hub = OmnyForeverHub
-check(ledgerTexts():find("Today | +56g | 7 days | +56g | 30 days | +70g", 1, true) ~= nil
-  and theLedger().total.text:find("195", 1, true) == 1
-  and characterRows() == "Omny Bonk/" .. ACCENT .. "/258, Hunty Bonk/" .. TEXT .. "/77",
-  "after days without a login: 7 days count against the last value before them, 30 days from the first values")
-check(chartBars() == "19:5 21:16 30:46" and barTint(19) == LOSS and barTint(21) == GAIN and barTint(30) == ACCENT
-  and dayTooltip(21) == dateOn(firstDay + 2) .. " | +20g" and dayTooltip(25) == dateOn(firstDay + 6) .. " | No character played",
-  "the chart over 30 days: gains and losses scaled to the largest, empty days without a bar, a tooltip on every day")
-GameFontHighlightHuge = nil -- a client without that font: the tab is built anew after the /reload
+check(hero() == "Gold 195g (+56g today, +56g in 7 days)" and who() == "*Omny Bonk 150g, Hunty Bonk 45g",
+  "after days without a login today and the 7 days count against the last value before them")
+local function span(i) return parts("dashboard").spans[parts("dashboard").spanList[i]] end
+check(#chartDays() == 12 and span(3).label.text == "All 12" and span(3).mark:IsShown(), "the chart shows all twelve days")
+span(1):Click()
+check(#chartDays() == 7 and span(1).mark:IsShown() and not span(3).mark:IsShown(), "or the last seven")
+theTab().OmnyResize(1200, 700)
+check(theTab().pages.dashboard.chart.sizeW == 548 + 362 and parts("dashboard").live.points[1][2] == 580 + 362, "on a larger page the chart gets the room")
+theTab().OmnyResize(600, 300)
+check(theTab().pages.dashboard.chart.sizeW == 548, "never smaller than the Core's page")
 reload()
 gd("")
 hub = OmnyForeverHub
-check(theCard().rate.template == "GameFontHighlightLarge" and theLedger().total.template == "GameFontHighlightLarge",
-  "without GameFontHighlightHuge the card's Rate and the Ledger's total fall back to GameFontHighlightLarge")
-GameFontHighlightHuge = {}
 dump = gd("debug")
 check(has(dump, "Ledger: gold = 1500000 copper, character = Omny Bonk, day = " .. (firstDay + 11))
   and has(dump, "recorded for the character = 1500000 copper, total = 195g, characters = 2")
-  and ledgerTexts():find("195g | Today | +56g", 1, true) ~= nil, "the Ledger survives a /reload; /gd debug prints the gold read")
+  and hero():find("Gold 195g (+56g today", 1, true) == 1, "the Ledger survives a /reload; /gd debug prints the gold read")
 
 -- A client that does not know the gold yet when the character enters the world says 0.
 goldOf["Cid Bonk"] = 0
@@ -824,21 +824,16 @@ goldOf["Cid Bonk"] = 70000
 runTimers()
 check(kept("Cid Bonk").first == 70000 and kept("Cid Bonk").days[firstDay + 11] == 70000,
   "the gold is read once more a moment later and recorded then")
--- More characters than the Ledger column has rows for (10): the poorest are summed in the last one.
+-- More characters than there is room for (3): the poorest are summed in the last one.
 for i = 1, 10 do
   GoldDiggerDB.ledger.characters["Alt" .. i .. " Bonk"] = { first = i * 1000, days = { [firstDay] = i * 1000 } }
 end
 gd("")
 hub = OmnyForeverHub
-check(characterRows() == "Omny Bonk/" .. TEXT .. "/258, Hunty Bonk/" .. TEXT .. "/77, Cid Bonk/" .. ACCENT .. "/12"
-  .. ", Alt10 Bonk/" .. TEXT .. "/2, Alt9 Bonk/" .. TEXT .. "/2, Alt8 Bonk/" .. TEXT .. "/2"
-  .. ", Alt7 Bonk/" .. TEXT .. "/2, Alt6 Bonk/" .. TEXT .. "/2, Alt5 Bonk/" .. TEXT .. "/2, 4 more/" .. DIM .. "/0"
-  and ledgerTexts():find("TOTAL \194\183 13 CHARACTERS", 1, true) ~= nil and ledgerTexts():find("4 more | 1g", 1, true) ~= nil,
-  "13 characters: nine rows and the four poorest summed in a dim tenth row without a share bar")
+check(who() == "Omny Bonk 150g, Hunty Bonk 45g, 11 more 12g 50s", "13 characters: the two richest, the others summed")
 for i = 1, 10 do GoldDiggerDB.ledger.characters["Alt" .. i .. " Bonk"] = nil end
 tick(1)
-check(characterRows() == "Omny Bonk/" .. TEXT .. "/258, Hunty Bonk/" .. TEXT .. "/77, Cid Bonk/" .. ACCENT .. "/12",
-  "fewer characters again: the rows left over are hidden")
+check(who() == "Omny Bonk 150g, Hunty Bonk 45g, *Cid Bonk 7g", "fewer characters again: each its own")
 
 -- The saved Sessions in the tab: newest first, of every character.
 relog(0, "Hunty Bonk")
@@ -850,244 +845,219 @@ gd("stop")
 check(#GoldDiggerDB.saved == 4 and GoldDiggerDB.saved[4].character == "Hunty Bonk", "the second character stops its Session: four are saved")
 gd("")
 hub = OmnyForeverHub
--- The visible rows of the list that have the field `field` ("date": a
--- Session's row, "haulSplit": the opened one's split bar, "count": an item's row), top to bottom, and a row's texts.
-local function listRows(field)
+local function dateOf(t) return os.date("%Y-%m-%d %H:%M", t) end
+local function shortDate(t) return os.date("%d.%m. %H:%M", t) end -- this year: no year
+-- The page Sessions: its table's rows of saved Sessions, a row's texts, what is shown at the right.
+local function tableRows()
   local rows = {}
-  for _, w in ipairs(widgets) do
-    if rawget(w, field) ~= nil and w.kind ~= "FontString" and w:IsVisible() and isInside(w, hub) then rows[#rows + 1] = w end
-  end
+  for _, row in ipairs(parts("sessions").rows) do if row:IsVisible() then rows[#rows + 1] = row end end
   return rows
 end
 local function rowText(row)
-  local texts = visibleTexts(row)
-  for i, text in ipairs(texts) do texts[i] = plain(text) end
-  return table.concat(texts, " | ")
+  local t = row.texts
+  return plain(table.concat({ row.farm.text, t.date.text, t.time.text, t.haul.text, t.rate.text }, " | "))
 end
-local function hubTexts()
-  local texts = visibleTexts(hub)
-  for i, text in ipairs(texts) do texts[i] = plain(text) end
-  return texts
-end
-local function dateOf(t) return os.date("%Y-%m-%d %H:%M", t) end
-local function shortDate(t) return os.date("%d.%m. %H:%M", t) end -- this year: no year
--- The header's sortable labels ("date", "haul", "rate") of the open tab.
-local function theHeaders()
-  for _, w in ipairs(widgets) do
-    if rawget(w, "headers") and isInside(w, hub) then return w.headers end
-  end
-end
-local function headerText(by) return theHeaders()[by].label.text end
-local function zonesOf(rows)
+local function farmsOf(rows)
   local names = {}
-  for i, row in ipairs(rows) do names[i] = row.zone.text .. "/" .. row.time.text end
+  for i, row in ipairs(rows) do names[i] = plain(row.farm.text) .. "/" .. row.texts.time.text end
   return table.concat(names, ", ")
+end
+local function detail() return parts("sessions").detail end
+local function detailLines()
+  local lines = {}
+  for _, line in ipairs(detail().lines) do
+    if line:IsVisible() then lines[#lines + 1] = plain(line.name.text .. " | " .. line.mid.text .. " | " .. line.value.text) end
+  end
+  return lines
+end
+-- The items of a grid: "id xcount value".
+local function gridText(grid)
+  local list = {}
+  for _, cell in ipairs(grid.cells) do
+    if cell:IsVisible() then list[#list + 1] = cell.item.id .. " x" .. cell.item.count .. " " .. plain(cell.value.text) end
+  end
+  return table.concat(list, ", ")
+end
+local function itemsShown() return gridText(detail().grid) end
+local function header(by) return parts("sessions").headers[by] end
+local function tiles()
+  local list = {}
+  for _, tile in ipairs(parts("sessions").tiles.list) do
+    if tile:IsVisible() then list[#list + 1] = (tile.chosen and "*" or "") .. plain(tile.name.text .. " " .. tile.sub.text) end
+  end
+  return table.concat(list, ", ")
 end
 
 -- Four saved Sessions: S1 Felwood (Omny, the first, 32:00), the empty one
 -- (Omny, Tanaris), the long one (Omny, Tanaris, started at the same second
 -- as the empty one, saved after it) and Hunty's (Tanaris, started between).
-local sessionRows = listRows("date")
-check(#sessionRows == 4 and has(hubTexts(), "4 \194\183 total 10g 29s 14c") and not has(hubTexts(), "No saved Sessions yet"),
-  "the tab lists the four saved Sessions; the heading counts them and adds up their Hauls")
-check(has(hubTexts(), "ZONE") and headerText("date") == "DATE v" and headerText("haul") == "HAUL" and has(hubTexts(), "TIME")
-  and headerText("rate") == "RATE / H" and textTint(theHeaders().date.label) == ACCENT and textTint(theHeaders().haul.label) == 0.361,
-  "a header names the columns; Date is the active order (accent, v), the others faint")
-check(zonesOf(sessionRows) == "Tanaris/0:00, Tanaris/0:00, Tanaris/10:00, Felwood/32:00"
-  and sessionRows[1].entry.session == GoldDiggerDB.saved[3] and sessionRows[2].entry.session == GoldDiggerDB.saved[2],
+_G.C_Item = { GetItemIconByID = function(id) return "icon:" .. id end }
+openPage("sessions")
+local sessionRows = tableRows()
+check(#sessionRows == 4 and not has(hubTexts(), "No saved Sessions yet") and header("date").label.text == "Date v"
+  and textTint(header("date").label) == ACCENT and textTint(header("haul").label) == DIM and header("rate").label.text == "Rate / h",
+  "the page lists the four saved Sessions under a header; Date is the active order (accent, v)")
+check(farmsOf(sessionRows) == "Tanaris/0:00, Tanaris/0:00, Tanaris/10:00, Felwood/32:00"
+  and sessionRows[1].session == GoldDiggerDB.saved[3] and sessionRows[2].session == GoldDiggerDB.saved[2],
   "sorted by date, the latest started on top (of two started in the same second the one saved later)")
-check(rowText(sessionRows[4]) == "+ | Best | Felwood | " .. shortDate(1765270800) .. " | 32:00 | 1g 36s 7c | 2g 55s 13c | x",
-  "a row is one line: mark, the Best tag, zone, date (no year in this year), time, Haul, Rate, x")
-check(rowText(sessionRows[3]) == "+ | Tanaris | " .. shortDate(huntyStart) .. " | 10:00 | 70c | 4s 20c | x"
-  and not sessionRows[3].best:IsShown() and not sessionRows[1].best:IsShown(),
-  "the character is no column; only the best Session has the Best tag")
-check(sessionRows[4].rateWidth == 96 and sessionRows[3].rateWidth == 2 and sessionRows[1].rateWidth == 0
-  and sessionRows[4].rateBar:IsShown() and not sessionRows[1].rateBar:IsShown(),
-  "the Rate's bar is as wide as its share of the best Rate (none without a Rate)")
-check(tint(sessionRows[1].fill) == 0.063 and tint(sessionRows[2].fill) == 0.078 and tint(sessionRows[3].fill) == 0.063
-  and not sessionRows[1].stripe:IsShown(), "even rows are a little lighter")
-sessionRows[3].scripts.OnEnter(sessionRows[3])
-check(tooltip.title == "Tanaris" and table.concat(tooltip.lines, " | ") == "Hunty Bonk | Started " .. dateOf(huntyStart)
-  .. " | Time 10:00 | Haul 70c | Rate 4s 20c / h", "the mouse over a row names character, start, time, Haul and Rate")
-check(#listRows("count") == 0, "no Session is open at first")
+check(rowText(sessionRows[4]) == "Felwood | " .. shortDate(1765270800) .. " | 32:00 | 1g 36s | 2g 55s"
+  and rowText(sessionRows[3]) == "Tanaris | " .. shortDate(huntyStart) .. " | 10:00 | 70c | 4s",
+  "a row: the Farm, date (no year in this year), time, Haul, Rate")
+check(sessionRows[1].chosen and sessionRows[1].stripe:IsShown() and not sessionRows[2].chosen and detail().session == GoldDiggerDB.saved[3]
+  and hubButton("Delete") and not hubButton("Pause"), "the first one is chosen and shown at the right, with what can be done with it")
+check(tiles() == "*All farms 4 Sessions, Tanaris 53g 58s / h, Felwood 2g 55s / h", "the Farms as tiles with their usual Rate, the best first")
 
 -- The headers sort; a second click turns the order round; the order is kept.
-theHeaders().haul:Click()
-sessionRows = listRows("date")
-check(zonesOf(sessionRows) == "Tanaris/0:00, Felwood/32:00, Tanaris/10:00, Tanaris/0:00" and sessionRows[1].entry.session == GoldDiggerDB.saved[3]
-  and headerText("haul") == "HAUL v" and headerText("date") == "DATE" and textTint(theHeaders().haul.label) == ACCENT
-  and textTint(theHeaders().date.label) == 0.361, "a click on Haul sorts by it, the biggest first")
-theHeaders().haul:Click()
-sessionRows = listRows("date")
-check(zonesOf(sessionRows) == "Tanaris/0:00, Tanaris/10:00, Felwood/32:00, Tanaris/0:00" and sessionRows[1].entry.session == GoldDiggerDB.saved[2]
-  and headerText("haul") == "HAUL ^", "a second click turns the order round (^)")
-theHeaders().rate:Click()
-sessionRows = listRows("date")
-check(zonesOf(sessionRows) == "Felwood/32:00, Tanaris/10:00, Tanaris/0:00, Tanaris/0:00" and sessionRows[3].entry.session == GoldDiggerDB.saved[3]
-  and headerText("rate") == "RATE / H v" and headerText("haul") == "HAUL", "a click on Rate sorts by it, the highest first")
-check(tint(sessionRows[2].fill) == 0.078, "the zebra follows the rows' order")
+header("haul"):Click()
+sessionRows = tableRows()
+check(farmsOf(sessionRows) == "Tanaris/0:00, Felwood/32:00, Tanaris/10:00, Tanaris/0:00" and sessionRows[1].session == GoldDiggerDB.saved[3]
+  and header("haul").label.text == "Haul v" and header("date").label.text == "Date" and textTint(header("haul").label) == ACCENT,
+  "a click on Haul sorts by it, the biggest first")
+header("haul"):Click()
+check(farmsOf(tableRows()) == "Tanaris/0:00, Tanaris/10:00, Felwood/32:00, Tanaris/0:00" and header("haul").label.text == "Haul ^",
+  "a second click turns the order round (^)")
+header("farm"):Click()
+check(farmsOf(tableRows()):find("^Felwood/32:00, Tanaris") and header("farm").label.text == "Farm ^", "a click on Farm sorts by its name from A on")
+header("rate"):Click()
 reload()
-gd("")
+gd("sessions")
 hub = OmnyForeverHub
-sessionRows = listRows("date")
-check(GoldDiggerDB.sort.by == "rate" and GoldDiggerDB.sort.reversed == false and headerText("rate") == "RATE / H v"
-  and zonesOf(sessionRows) == "Felwood/32:00, Tanaris/10:00, Tanaris/0:00, Tanaris/0:00",
-  "the order is kept in GoldDiggerDB.sort and is the same after a /reload")
-theHeaders().date:Click()
-sessionRows = listRows("date")
-check(headerText("date") == "DATE v" and zonesOf(sessionRows) == "Tanaris/0:00, Tanaris/0:00, Tanaris/10:00, Felwood/32:00",
-  "a click on Date sorts by date again, the latest first")
+check(GoldDiggerDB.sort.by == "rate" and GoldDiggerDB.sort.reversed == false and header("rate").label.text == "Rate / h v"
+  and farmsOf(tableRows()) == "Felwood/32:00, Tanaris/10:00, Tanaris/0:00, Tanaris/0:00",
+  "the order is kept in GoldDiggerDB.sort and is the same after a /reload; /gd sessions opens the page")
+header("date"):Click()
 
--- A click opens a Session: the split bar of its Haul and its items, the most valuable first.
--- The list is 243 px high below the header: four Session rows (26 px each
--- with the gap), the split bar (36), the views (22) and five item rows (20)
--- fit; on a page 26 px taller a sixth.
-_G.C_Item = { GetItemIconByID = function(id) return "icon:" .. id end }
-local list
-for _, w in ipairs(widgets) do if rawget(w, "list") and isInside(w, hub) then list = w.list end end
-check(list.sizeH == 243, "the list is 243 px high on the Core's page")
-for _, w in ipairs(widgets) do if rawget(w, "OmnyResize") and isInside(w, hub) then w.OmnyResize(838, 489 + 26) end end
+-- The chosen Session: what it is made of, its items, Places and Sources.
+sessionRows = tableRows()
 sessionRows[4]:Click()
--- The split bar of the open Session, as the tab shows it: its legend and widths.
-local function theSplit()
-  local rows = listRows("haulSplit")
-  if #rows ~= 1 then return nil end
-  local bar = rows[1].haulSplit
-  return plain(bar.legend.money.text) .. ", " .. plain(bar.legend.vendor.text) .. ", " .. plain(bar.legend.auction.text), bar.widths
-end
-local legend, widths = theSplit()
-check(legend == "Money 1g 3s, Vendor 33s 7c, Auction 0c" and widths.money == 335 and widths.vendor == 108 and widths.auction == 0,
-  "an opened Session shows its Haul as the split bar with its legend (444 px)")
-local itemRows = listRows("count")
-check(#itemRows == 6 and rowText(itemRows[1]) == "[Runenstoff] | x6 | Vendor | 24s"
-  and rowText(itemRows[2]) == "[Gromsblut] | x2 | Vendor | 5s" and rowText(itemRows[5]) == "[Angeschlagene Klaue] | x1 | Vendor | 7c"
-  and rowText(itemRows[6]) == "[Reliktkastenschl\195\188ssel] | x1 | Vendor | 0c",
-  "and its items: name, count, price source tag, Item Value, sorted by value")
-check(itemRows[1].name.text:find("|cffffffff", 1, true) == 1 and itemRows[1].icon.icon.texture == "icon:14047"
-  and textTint(itemRows[1].source.text) == 0.78,
-  "each item row has the item's icon, its name in the link's quality colour, a grey Vendor tag")
+local split = detail().split
+check(detail().name.text == "Felwood" and detail().sub.text == shortDate(1765270800) .. ", 32:00, Omny Bonk" and plain(detail().haul.text) == "1g 36s"
+  and plain(detail().rate.text) == "2g 55s / h" and split.widths.money == 229 and split.widths.vendor == 74 and split.widths.auction == 0,
+  "a click shows a Session at the right: Farm, date, time, character, Haul, Rate and the split bar")
+check(itemsShown() == "14047 x6 24s, 8846 x2 5s, 13463 x1 3s, 12365 x1 1s, 7074 x1 7c, 11078 x1 0c",
+  "its items as icons with count and value, the most valuable first")
+local cell = detail().grid.cells[1]
 local tooltipLink
-GameTooltip.SetHyperlink = function(_, link) tooltipLink = link end
-itemRows[1].scripts.OnEnter(itemRows[1])
-check(tooltipLink == itemLink(14047), "the mouse over an item row shows the item's tooltip")
-local views = listRows("views")[1]
-check(views and plain(views.views.items.label.text) == "Items 6"
-  and textTint(views.views.items.label) == OmnyForever.Style.COLOR.text[1]
-  and views.views.items.mark:IsShown() and not views.views.places.mark:IsShown(),
-  "below the split bar the views: Items (shown, with its count), Places and Loot from")
-views.views.places:Click()
-local placeRows = listRows("placeName")
-check(#placeRows == 2 and rowText(placeRows[1]) == "Felwood | 31:00 | 100% | 1g 35s 60c | 2g 62s 45c"
-  and rowText(placeRows[2]) == "On the way (1 place) | 1:00 |  | 47c | " and #listRows("count") == 0,
-  "Places: time, share, Haul and Rate per Place; a short one is On the way, without a Rate")
-views.views.loot:Click()
-local lootRows = listRows("lootKind")
-check(#lootRows == 2 and rowText(lootRows[1]) == "Other loot |  |  | 1g 35s 57c | 100% | Other"
-  and rowText(lootRows[2]) == "Group money |  |  | 50c | <1% | Group" and lootRows[1].kind:IsShown(),
-  "Loot from: per Source its kind (more than one kind in the list), its name, Haul and share (<1% for a sliver), the most valuable first")
-listRows("views")[1].views.items:Click()
-listRows("views")[1].views.items:Click()
-check(rowText(sessionRows[4]):sub(1, 1) == "-" and sessionRows[4].stripe:IsShown() and tint(sessionRows[4].fill) == 0.110
-  and textTint(sessionRows[4].zone) == ACCENT, "the open Session's row is marked, tinted, with the accent stripe and zone")
-sessionRows[4]:Click()
-check(#listRows("count") == 0 and rowText(sessionRows[4]):sub(1, 1) == "+" and not sessionRows[4].stripe:IsShown(),
-  "a second click closes it")
+GameTooltip.SetHyperlink = function(_, link) tooltipLink = link; tooltip = { lines = {} } end
+check(cell.slot.icon.texture == "icon:14047", "with the item's icon")
+cell.slot.scripts.OnEnter(cell.slot)
+check(tooltipLink == itemLink(14047) and tooltip.lines[1] == "24s (6 at 4s), vendor price", "the mouse over one shows the item's tooltip and how it is valued")
+detail().views.places:Click()
+check(table.concat(detailLines(), ", ") == "Felwood | 31:00 | 1g 35s, On the way, 1 place | 1:00 | 47c" and itemsShown() == "",
+  "Places: time and Haul per Place; the short ones are On the way")
+detail().views.loot:Click()
+check(table.concat(detailLines(), ", ") == "Other loot |  | 1g 35s, Group money |  | 50c", "Loot from: per Source its Haul, the most valuable first")
+detail().views.items:Click()
 sessionRows[3]:Click()
-itemRows = listRows("count")
-check(#itemRows == 1 and rowText(itemRows[1]) == "[Dunkle Rune] | x1 | ? | ?" and textTint(itemRows[1].value) == 0.361
-  and theSplit() == "Money 70c, Vendor 0c, Auction 0c",
-  "an item the client did not know is listed with a faint ? as tag and value")
+check(itemsShown() == "20520 x1 ?" and plain(detail().haul.text) == "70c", "an item the client did not know is shown with a ?")
 itemLoaded(20520, { name = "Dunkle Rune", quality = 1, sellPrice = 50 })
-check(rowText(listRows("count")[1]) == "[Dunkle Rune] | x1 | Vendor | 50c" and rowText(sessionRows[3]):find("| 1s 20c |", 1, true) ~= nil,
-  "and valued in the saved Session once the client knows it")
-
--- The Session with items at both price sources is longer than the list: the mouse wheel scrolls.
+check(itemsShown() == "20520 x1 50c" and rowText(tableRows()[3]):find("| 1s |", 1, true) ~= nil, "and valued in the saved Session once the client knows it")
 sessionRows[1]:Click()
-itemRows = listRows("count")
-check(#itemRows == 9 and #listRows("date") == 2 and rowText(itemRows[1]) == "[Lebende Essenz] | x2 | AH | 8g"
-  and textTint(itemRows[1].source.text) == 0.549, "opening another Session closes the first; its nine items are in view")
-legend = theSplit()
-check(legend == "Money 0c, Vendor 42s 7c, Auction 8g 50s 30c"
-  and rowText(itemRows[2]) == "[Runenstoff] | x3 | AH | 50s" and rowText(itemRows[3]) == "[Arkanistengurt] | x1 | Vendor | 25s"
-  and rowText(itemRows[5]) == "[Runenstoff] | x1 | Vendor | 4s" and rowText(itemRows[7]) == "[Angeschlagene Klaue] | x1 | AH | 30c"
-  and rowText(itemRows[8]) == "[Angeschlagene Klaue] | x1 | Vendor | 7c",
-  "the same item at both price sources has two rows; the split adds each to its part")
-check(has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"), "a list longer than the page says so")
+check(itemsShown() == "12803 x2 8g, 14047 x3 50s, 16802 x1 25s, 8170 x2 10s, 14047 x1 4s, 13463 x1 3s, 7074 x1 30c, 7074 x1 7c, 11078 x1 0c",
+  "the same item at both price sources is there twice")
 
--- A larger Hub page (OmnyResize): the left column takes the width, the list the height.
-local tabPage
-for _, w in ipairs(widgets) do if rawget(w, "card") and isInside(w, hub) then tabPage = w end end
-check(type(tabPage.OmnyResize) == "function", "the tab hands the Hub its OmnyResize")
-tabPage.OmnyResize(1200, 700)
-local layout = gdNs.Tab.Layout()
-local wide = listRows("date")
-check(layout.listW == 862 and layout.extra == 362 and layout.listH == 454 and layout.maxCharacters == 21
-  and list.sizeW == 862 and list.sizeH == 454 and theCard().sizeW == 862 and theCard().split.sizeW == 862 - 32
-  and not has(hubTexts(), "scroll for more") and #wide == 4 and #listRows("count") == 9,
-  "1200 x 700: the column is 862 px wide, the list 454 px high and shows all, the Ledger 21 character rows")
-check(wide[1].sizeW == 862 and wide[1].date.points[1][2] == 150 + 362 and wide[1].rate.points[1][4] == 468 + 362
-  and wide[1].zone.sizeW >= 124 + 362 - 38 and listRows("count")[1].name.sizeW == 230 + 362
-  and listRows("haulSplit")[1].haulSplit.sizeW == 862 - 26 - 30,
-  "its rows: the zone and item names get the width, the columns right of them move along")
-tabPage.OmnyResize(838, 489)
-layout = gdNs.Tab.Layout()
-check(layout.listW == 500 and layout.listH == 243 and listRows("date")[1].sizeW == 500 and list.sizeH == 243
-  and listRows("date")[1].date.points[1][2] == 150 and has(hubTexts(), "4 \194\183 total 10g 29s 64c  -  scroll for more"),
-  "back at 838 x 489 the layout is as before")
-tabPage.OmnyResize(600, 300)
-check(gdNs.Tab.Layout().listW == 500, "never smaller than the Core's page")
-tabPage.OmnyResize(838, 489 + 26)
-list.scripts.OnMouseWheel(list, -1)
-check(#listRows("date") == 3 and #listRows("count") == 9 and #listRows("haulSplit") == 0
-  and listRows("date")[3].entry.session == GoldDiggerDB.saved[1], "the mouse wheel scrolls the list down, to its last row")
-itemRows = listRows("count")
-itemRows[1].scripts.OnMouseWheel(itemRows[1], -1)
-check(#listRows("date") == 3 and #listRows("count") == 9 and #listRows("haulSplit") == 0,
-  "over a row too; at the end it scrolls no further")
-itemRows[1].scripts.OnMouseWheel(itemRows[1], 1)
-check(#listRows("haulSplit") == 1 and #listRows("views") == 1, "and back up")
+-- A tile shows one Farm alone.
+parts("sessions").tiles.list[3]:Click()
+check(tiles():find("*Felwood", 1, true) ~= nil and farmsOf(tableRows()) == "Felwood/32:00" and detail().name.text == "Felwood", "a click on a Farm shows its Sessions alone")
+parts("sessions").tiles.list[1]:Click()
+check(#tableRows() == 4, "All farms shows all again")
 
--- Scrolled down, another Session is opened: the clicked row stays in view,
--- though the long one above it closes.
-list.scripts.OnMouseWheel(list, -1)
-listRows("date")[1]:Click() -- the empty one, the long one's row is scrolled away
-sessionRows = listRows("date")
-check(#sessionRows == 4 and rowText(sessionRows[2]):sub(1, 1) == "-" and has(hubTexts(), "No items looted.")
-  and #listRows("count") == 0 and not has(hubTexts(), "scroll for more"),
-  "opening a Session while scrolled keeps it in view; one without items says so")
-sessionRows[1]:Click()
-check(#listRows("count") == 9, "the long one is open again")
+-- Change farm: a place, a name of one's own, alone or in a group; and back.
+do
+  local hunty = GoldDiggerDB.saved[4]
+  tableRows()[3]:Click()
+  hubButton("Change farm"):Click()
+  local picker = theTab().farmPicker
+  check(picker:IsVisible() and has(hubTexts(), "What did you farm?") and picker.places[1].label.text == "Tanaris" and picker.places[1].chosen
+    and picker.places[2].label.text == "Felwood" and picker.alone.chosen and not picker.back:IsVisible(),
+    "Change farm offers what it is read as and the other Farms")
+  picker.places[2]:Click()
+  picker.grouped:Click()
+  picker.cancel:Click()
+  check(not picker:IsVisible() and hunty.farm == nil, "Cancel changes nothing")
+  hubButton("Change farm"):Click()
+  picker.places[2]:Click()
+  picker.grouped:Click()
+  picker.done:Click()
+  check(hunty.farm.name == "Felwood" and hunty.farm.group == true and rowText(tableRows()[3]):find("^Felwood  group | ")
+    and tiles():find("Felwood 7s / h  group", 1, true) ~= nil, "Done keeps it: the row, the tiles and the Session follow")
+  hubButton("Change farm"):Click()
+  picker.own:SetText("My spot")
+  picker.own.GetText = function(self) return self.text end
+  picker.own.scripts.OnTextChanged(picker.own)
+  picker.alone:Click()
+  picker.done:Click()
+  check(hunty.farm.name == "My spot" and hunty.farm.group == false and rowText(tableRows()[3]):find("^My spot | "), "a name of one's own")
+  hubButton("Change farm"):Click()
+  check(picker.back:IsVisible(), "what the player chose can be taken back")
+  picker.back:Click()
+  check(hunty.farm == nil and rowText(tableRows()[3]):find("^Tanaris | "), "As recorded reads it from the loot again")
+end
+
+-- More than fit: the wheel scrolls the table; a larger page has more rows.
+do
+  local real = GoldDiggerDB.saved
+  local measure = gdNs.SessionsView.Measure()
+  for i = 1, 30 do
+    table.insert(real, 1, { state = "stopped", character = "Omny Bonk", zone = "Zone " .. i, startedAt = 1000 * i, stoppedAt = 1000 * i + 600, banked = 600,
+      money = i * 100, items = {} })
+  end
+  gdNs.App.FixFarm(real[1]) -- the saved ones changed behind its back: read anew
+  header("haul"):Click()
+  check(measure.listW == 478 and measure.detailW == 304 and #tableRows() == measure.rows, "as many rows as fit")
+  local list = parts("sessions").list
+  list.scripts.OnMouseWheel(list, -1)
+  check(gdNs.SessionsView.Measure().offset == 2, "the mouse wheel scrolls the table")
+  tableRows()[1].scripts.OnMouseWheel(tableRows()[1], -1)
+  for _ = 1, 30 do list.scripts.OnMouseWheel(list, -1) end
+  check(gdNs.SessionsView.Measure().offset == 34 - measure.rows and tableRows()[#tableRows()].session.zone == "Tanaris", "over a row too, to its last row and no further")
+  check(tiles():find("+%d+ more$"), "more Farms than fit: the last tile says how many")
+  for _, tile in ipairs(parts("sessions").tiles.list) do if tile:IsVisible() and tile.page then tile:Click() break end end
+  check(tiles():find("*All farms", 1, true) == 1 and not tiles():find("Felwood", 1, true), "and turns to the next ones")
+  theTab().OmnyResize(1200, 700)
+  local wide = gdNs.SessionsView.Measure()
+  check(wide.rows > measure.rows and wide.listW == 478 + 217 and wide.detailW == 304 + 145 and tableRows()[1].sizeW == wide.listW,
+    "1200 x 700: more rows, the table takes three fifths of the width, the loot the rest")
+  theTab().OmnyResize(838, 489)
+  for _ = 1, 30 do table.remove(real, 1) end
+  gdNs.App.FixFarm(real[1])
+  header("date"):Click()
+  check(#tableRows() == 4 and tiles() == "*All farms 4 Sessions, Tanaris 53g 61s / h, Felwood 2g 55s / h", "back to the four")
+end
+
+-- The Dashboard's last Sessions open the page on the one clicked.
+openPage("dashboard")
+local lastRows = parts("dashboard").last.rows
+check(#lastRows == 4 and lastRows[1].session == GoldDiggerDB.saved[4], "the Dashboard lists the last Sessions, the one stopped last on top")
+lastRows[1].scripts.OnEnter(lastRows[1])
+check(tooltip.title == "Tanaris" and table.concat(tooltip.lines, " | ") == "Hunty Bonk | Started " .. dateOf(huntyStart)
+  .. " | Time 10:00 | Haul 1s 20c | Rate 7s 20c / h", "the mouse over one names character, start, time, Haul and Rate")
+lastRows[4]:Click()
+check(theTab().pages.sessions:IsShown() and detail().session == GoldDiggerDB.saved[1], "a click opens it on the page Sessions")
 
 -- Delete: asks first.
-local confirm
-for _, w in ipairs(widgets) do if rawget(w, "confirm") and isInside(w, hub) then confirm = w.confirm end end
-check(not confirm:IsVisible(), "no question before a delete is asked for")
-list.scripts.OnMouseWheel(list, -1) -- the Sessions below the long one in view
-sessionRows = listRows("date")
-check(#sessionRows == 3 and sessionRows[1].entry.session == GoldDiggerDB.saved[2], "scrolled to the older Sessions")
-sessionRows[1].delete:Click()
-check(confirm:IsVisible() and has(hubTexts(), "Delete this saved Session?") and #GoldDiggerDB.saved == 4
-  and plain(confirm.note.text):find("Tanaris: Omny Bonk, .-, Time 0:00, Haul 0c") ~= nil,
-  "the x of a row asks before deleting, naming the Session")
-confirm.cancel:Click()
-check(not confirm:IsVisible() and #GoldDiggerDB.saved == 4 and #listRows("date") == 3, "Cancel deletes nothing")
-sessionRows[1].delete:Click()
-confirm.ok:Click()
-check(not confirm:IsVisible() and #GoldDiggerDB.saved == 3 and #listRows("date") == 2 and has(hubTexts(), "3 \194\183 total 10g 29s 64c")
-  and GoldDiggerDB.saved[1].zone == "Felwood" and #GoldDiggerDB.saved[2].items == 9 and GoldDiggerDB.saved[3].character == "Hunty Bonk",
-  "Delete deletes that Session and no other")
-check(#listRows("count") == 9, "the open Session stays open")
-list.scripts.OnMouseWheel(list, 1)
-listRows("date")[1].delete:Click()
-confirm.ok:Click()
-check(#GoldDiggerDB.saved == 2 and #listRows("date") == 2 and #listRows("count") == 0 and not has(hubTexts(), "scroll for more"),
-  "deleting the open Session takes its items from the list")
+do
+  local confirm = theTab().confirm
+  check(not confirm:IsVisible(), "no question before a delete is asked for")
+  tableRows()[2]:Click()
+  hubButton("Delete"):Click()
+  check(confirm:IsVisible() and has(hubTexts(), "Delete this saved Session?") and #GoldDiggerDB.saved == 4
+    and plain(confirm.note.text):find("Tanaris: Omny Bonk, .-, Time 0:00, Haul 0c") ~= nil, "Delete asks before it deletes, naming the Session")
+  confirm.cancel:Click()
+  check(not confirm:IsVisible() and #GoldDiggerDB.saved == 4 and #tableRows() == 4, "Cancel deletes nothing")
+  hubButton("Delete"):Click()
+  confirm.ok:Click()
+  check(not confirm:IsVisible() and #GoldDiggerDB.saved == 3 and #tableRows() == 3
+    and GoldDiggerDB.saved[1].zone == "Felwood" and #GoldDiggerDB.saved[2].items == 9 and GoldDiggerDB.saved[3].character == "Hunty Bonk",
+    "Delete deletes that Session and no other")
+  check(detail().session == GoldDiggerDB.saved[2] and tableRows()[1].chosen, "and the first one is shown")
+  hubButton("Delete"):Click()
+  confirm.ok:Click()
+end
 reload()
-gd("")
+gd("sessions")
 hub = OmnyForeverHub
-sessionRows = listRows("date")
-check(#sessionRows == 2 and sessionRows[1].zone.text == "Tanaris" and rowText(sessionRows[2]):find("| Best | Felwood |", 1, true) ~= nil
-  and #listRows("count") == 0, "after a /reload the list shows what is left, closed")
+check(#GoldDiggerDB.saved == 2 and farmsOf(tableRows()) == "Tanaris/10:00, Felwood/32:00", "after a /reload the page lists what is left")
 _G.C_Item = nil
 
 -- Places, Away and the Sources of the loot: a client that has the map,
@@ -1298,10 +1268,10 @@ reload()
 gd("")
 hub = OmnyForeverHub
 s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
-for _, r in ipairs(listRows("date")) do if r.entry.session == s then r:Click() end end
-listRows("views")[1].views.loot:Click()
+gdNs.SessionsView.Open(s)
+detail().views.loot:Click()
 local lootTexts = {}
-for _, r in ipairs(listRows("lootKind")) do lootTexts[#lootTexts + 1] = rowText(r) end
+for _, line in ipairs(detailLines()) do lootTexts[#lootTexts + 1] = line end
 check(has(lootTexts, "Zul'Farrak Zombie") and has(lootTexts, "Jadefire Satyr") and not has(lootTexts, "Questie Satyr")
   and questieAsks[1] == "6 OmnyForever_GoldDigger",
   "with QuestieDB an NPC without a name in the Session or the book is named by QuestieDB; a known name stays")
@@ -1316,7 +1286,7 @@ _G.UnitIsAFK = nil
 reload()
 gd("")
 hub = OmnyForeverHub
-check(has(visibleTexts(hub), "Auto-start") and not GoldDiggerDB.auto, "the card has the Auto-start switch, off")
+check(option("loot").on == false and not GoldDiggerDB.auto, "the Settings have the Auto-start switch, off")
 gd("auto")
 check(GoldDiggerDB.auto == true and has(chat, "Auto-start on: your first loot starts a Session, which stops after 10 min without loot."),
   "/gd auto turns it on")
@@ -1436,8 +1406,8 @@ enter(false)
 gd("")
 hub = OmnyForeverHub
 local zulFarrak, tanaris = GoldDiggerDB.saved[1], GoldDiggerDB.saved[2]
-check(hubButton("Reprice all") and has(hubTexts(), "2 \194\183 total 78g 95s"), "the heading has Reprice all beside the total")
-for _, w in ipairs(widgets) do if rawget(w, "confirm") and isInside(w, hub) then confirm = w.confirm end end
+openPage("settings")
+local confirm = theTab().confirm
 hubButton("Reprice all"):Click()
 check(confirm:IsVisible() and has(hubTexts(), "Reprice all saved Sessions?")
   and plain(confirm.note.text) == "2 Sessions, Haul 78g 95s. Every item is valued again at today's Auctionator and vendor prices; the old values are replaced."
@@ -1451,31 +1421,30 @@ check(not confirm:IsVisible() and zulFarrak.items[1].value == 268 and zulFarrak.
   and zulFarrak.items[2].source == "auction" and tanaris.items[1].value == 7500 and tanaris.items[2].value == 300,
   "Reprice values every item of every saved Session at today's prices; an item the client does not know keeps its value")
 check(has(chat, "Repriced 2 Sessions at today's prices: Haul 78g 95s -> 1g 30s 68c. 1 item the client does not know yet kept its old value.")
-  and has(hubTexts(), "2 \194\183 total 1g 30s 68c"), "chat and the heading tell the Haul before and after")
-local repricedRows = listRows("date")
-check(rowText(repricedRows[2]):find("Zul'Farrak | .- | 1:00:00 | 52s 68c | 52s 68c", 1) ~= nil,
-  "the row's Haul and Rate follow")
-check(rowText(repricedRows[1]):find("| Best | Tanaris |", 1, true) ~= nil, "and so does the best Session")
+  , "chat tells the Haul before and after")
+openPage("sessions")
+check(rowText(tableRows()[2]):find("^Zul'Farrak | .- | 1:00:00 | 52s | 52s$") ~= nil, "the row's Haul and Rate follow")
 ITEMS[UNKNOWN] = { name = "Fremdes Ding", quality = 1, sellPrice = 50 }
 chat = {}
 runTimers()
 check(tanaris.items[2].value == 50 and has(chat, "Repriced 2 Sessions at today's prices: Haul 1g 30s 68c -> 1g 28s 18c."),
   "2 seconds later the items the client knows by then are repriced too")
-repricedRows[2].scripts.OnEnter(repricedRows[2])
-check(tooltip.lines[#tooltip.lines] == "Repriced " .. dateOf(wallClock), "the row's tooltip says when it was repriced")
+do
+  local _, about = gdNs.SessionsView.Tooltip(zulFarrak)
+  check(about[#about] == "Repriced " .. dateOf(wallClock), "what is said about the Session has when it was repriced")
+end
 
 -- One Session alone: the Reprice of the opened one.
 AH[14047] = 2000
 HISTORY["14047"] = { { 2000, 30 }, { 1500, 40 }, { 1400, 35 } }
-repricedRows[2]:Click()
-local split = listRows("haulSplit")[1]
-check(split and split.reprice:IsVisible() and split.reprice.label.text == "Reprice", "an opened Session has its own Reprice")
+tableRows()[2]:Click()
+check(hubButton("Reprice"), "the chosen Session has its own Reprice")
 chat = {}
-split.reprice:Click()
+hubButton("Reprice"):Click()
 check(zulFarrak.items[2].value == 6000 and tanaris.items[1].value == 7500
   and has(chat, "Repriced 1 Session at today's prices: Haul 52s 68c -> 67s 68c."),
   "it reprices that Session and no other, without asking")
-check(rowText(listRows("count")[1]) == "[Runenstoff] | x3 | AH | 60s", "its item rows show the new values")
+check(itemsShown():find("^14047 x3 60s, ") ~= nil, "its items show the new values")
 reload()
 check(GoldDiggerDB.saved[1].items[2].value == 6000 and GoldDiggerDB.saved[1].repricedAt == wallClock,
   "the new values are kept across a /reload")
@@ -1484,16 +1453,12 @@ check(has(gd("reprice"), "Repriced 2 Sessions at today's prices: Haul 1g 43s 18c
   "/gd reprice reprices every saved Session too")
 _G.Auctionator = nil
 
--- The Hoard: what every character holds in bags and bank (Syndicator), its
--- sub-tab beside Farming.
+-- The Stock (the Hoard): what every character holds in bags, bank and mail (Syndicator).
 do
   gd("hoard")
   hub = OmnyForeverHub
-  local pageOf
-  for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then pageOf = w end end
-  check(pageOf.subTabs.hoard.mark:IsShown() and not pageOf.subTabs.farming.mark:IsShown() and not theCard():IsVisible()
-    and has(hubTexts(), "Hoard needs Syndicator") and has(hubTexts(), "Ledger") and not has(hubTexts(), "ITEM"),
-    "/gd hoard opens the sub-tab Hoard, the Ledger stays; without Syndicator it says what is needed")
+  check(theTab().pages.stock:IsShown() and theTab().subTabs.stock.mark:IsShown() and has(hubTexts(), "Stock needs Syndicator"),
+    "/gd hoard (or stock) opens the page Stock; without Syndicator it says what is needed")
   check(has(gd("debug"), "Hoard = Syndicator is MISSING"), "/gd debug says so too")
 
   -- Syndicator's data as it looked on Forever on 2026-12-21: bags as lists of
@@ -1516,7 +1481,7 @@ do
   }
   _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end } } }
   reload()
-  gd("hoard")
+  gd("stock")
   hub = OmnyForeverHub
   check(has(hubTexts(), "Nothing recorded yet"), "Syndicator without a character: nothing recorded yet")
   synData["Omny Bonk-PvE"] = { details = { character = "Omny Bonk" }, bank = {},
@@ -1526,57 +1491,44 @@ do
     mail = { slot(14047, 1), { itemID = 14047, itemCount = 9, itemLink = itemLink(14047), expirationTime = wallClock - 1 } } }
   callbacks.BagCacheUpdate()
   tick(1)
-  local function theHoard()
-    for _, w in ipairs(widgets) do if rawget(w, "hoardCard") and isInside(w, hub) then return w.hoardCard, w.hoardList end end
+  -- The lines at the left: name and worth, the chosen one marked; one by its number among the visible ones.
+  local function stockRows()
+    local list = {}
+    for _, row in ipairs(parts("stock").rows) do if row:IsVisible() then list[#list + 1] = row end end
+    return list
   end
-  local function matrix()
-    local lines = {}
-    for _, row in ipairs((theHoard()).matrix) do
-      if row:IsVisible() then
-        local cells = {}
-        for i, key in ipairs({ "bags", "bank", "mail", "total" }) do
-          local b = row.cells[key]
-          cells[i] = (b.chosen and "*" or "") .. plain(b.text.text)
-        end
-        lines[#lines + 1] = row.name.text .. ": " .. table.concat(cells, ", ")
-      end
-    end
-    return table.concat(lines, " | ")
+  local function stockLines()
+    local list = {}
+    for i, row in ipairs(stockRows()) do list[i] = (row.chosen and "*" or "") .. plain(row.name.text .. " " .. row.value.text) end
+    return table.concat(list, ", ")
   end
-  local function items()
-    local lines = {}
-    for i, row in ipairs(listRows("hoardItem")) do
-      lines[i] = table.concat({ plain(row.name.text), row.texts.bags.text .. "/" .. row.texts.bank.text .. "/" .. row.texts.mail.text, plain(row.texts.each.text),
-        row.source.text.text, plain(row.texts.value.text) }, " ")
-    end
-    return table.concat(lines, " | ")
-  end
+  local function items() return gridText(parts("stock").grid) end
   -- Bags: 20 x 20s, 5 soulbound x 4s, 3 x 7c; bank 40 x 20s and an item not known yet.
-  check(matrix() == "All characters: 4g 20s 91c, 8g, 20s, *12g 40s 91c | Omny Bonk: 4g 20s 21c, 8g, 0c, 12g 20s 21c | Hunty Bonk: 70c, not seen, 20s, 20s 70c"
-    and has(hubTexts(), "HOARD \194\183 2 CHARACTERS \194\183 LOADING PRICES"),
-    "once Syndicator tells of a change: bags, bank and mail apart, per character and together; a bank never opened is not seen, expired mail is gone")
+  check(stockLines() == "*Everyone 12g 40s, Bags 4g 20s, Bank 8g, Mail 20s, Omny Bonk 12g 20s, Bags 4g 20s, Bank 8g, Hunty Bonk 20s, Bags 70c, Bank not seen, Mail 20s"
+    and has(hubTexts(), "loading prices..."),
+    "once Syndicator tells of a change: bags, bank and mail apart, together and per character; a bank never opened is not seen, expired mail is gone")
   check(next(GoldDiggerDB.hoard.characters) == nil, "while an item is not known nothing is kept for the day")
-  check(items() == "[Runenstoff] 20/40/1 20s AH 12g 20s | [Runenstoff] 5// 4s Vendor 20s | [Angeschlagene Klaue] 13// 7c Vendor 91c"
-    and has(hubTexts(), "1 item without a price is not counted."),
-    "the items, the most valuable first, counted in bags, bank and mail; soulbound ones at the vendor price; the quest item has no price")
-  local total = gdNs.App.Hoard().total
-  check(plain((theHoard()).net.text) == gdNs.Format.Money(gdNs.App.Gold() + total) and gdNs.App.Gold() > 0,
-    "the net worth is the Ledger's gold plus the Hoard")
+  check(items() == "14047 x61 12g, 14047 x5 20s, 7074 x13 91c" and has(hubTexts(), "1 item without a price is not counted."),
+    "the items, the most valuable first, of bags, bank and mail together; soulbound ones at the vendor price; the quest item has no price")
   ITEMS[4242] = { name = "Neues Ding", quality = 1, sellPrice = 10000 }
   tick(1)
-  check(matrix():find("All characters: 4g 20s 91c, 10g, 20s, *14g 40s 91c", 1, true) == 1 and not has(hubTexts(), "LOADING PRICES"),
+  check(stockLines():find("*Everyone 14g 40s, Bags 4g 20s, Bank 10g, Mail 20s", 1, true) == 1 and not has(hubTexts(), "loading prices"),
     "an item the client did not know is valued at the next look")
-  -- The worth is kept per character and day, as the gold; the Ledger shows either or both.
+  -- The worth is kept per character and day, as the gold.
   local function keptHoard(name) return GoldDiggerDB.hoard.characters[name].days[dayNow()] end
   check(keptHoard("Omny Bonk") == 142021 and keptHoard("Hunty Bonk") == 2070, "a whole valuing is kept as each character's worth of today")
-  local gold = theLedger().total.text
-  theLedger().series.hoard:Click()
-  check(plain(theLedger().total.text) == "14g 40s 91c" and has(hubTexts(), "TOTAL \194\183 2 CHARACTERS")
-    and plain(theLedger().changes[1].text) == "0c" and theLedger().series.hoard.mark:IsShown() and not theLedger().series.gold.mark:IsShown(),
-    "the Ledger's Hoard: its worth, the characters, no change on the first day")
+  local gold = gdNs.App.Gold()
+  local function owned()
+    local h = parts("dashboard").hero
+    return tonumber((plain(h.net.number.text):gsub("g$", ""))), tonumber((plain(h.gold.number.text):gsub("g$", ""))), plain(h.stock.number.text)
+  end
+  openPage("dashboard")
+  local net, goldShown, stockShown = owned()
+  check(hero():find("Net Worth", 1, true) == 1 and gold > 0 and net == math.floor((gold + 144091) / 10000) and goldShown == math.floor(gold / 10000)
+    and stockShown == (net - goldShown) .. "g" and has(hubTexts(), "4 items") and dayCard():find("| 14g 40s first note |", 1, true) ~= nil,
+    "the Dashboard's Net Worth is gold plus Stock, in whole gold adding up as shown; on its first day the Stock has no change")
   wallClock = wallClock + 86400
   _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 3000 })[id] end
-  pageOf = nil
   OmnyForeverHub:Hide()
   Syndicator.API.IsReady = function() return true end
   local pending = true
@@ -1586,78 +1538,68 @@ do
   pending = false
   tick(300)
   check(keptHoard("Omny Bonk") == 202021, "with the tab closed the worth is kept by itself, the next day at its prices")
-  gd("hoard")
+  gd("")
   hub = OmnyForeverHub
   tick(1)
-  check(plain(theLedger().changes[1].text) == "+6g 10s" and chartBars() == "30:46", "the risen price is today's change and bar")
-  theLedger().series.net:Click()
-  check(plain(theLedger().total.text) == plain((theHoard()).net.text) and plain(theLedger().changes[1].text) == "+6g 10s",
-    "Net worth is gold and Hoard together, the same as on the card")
-  theLedger().series.gold:Click()
-  check(theLedger().total.text == gold and plain(theLedger().changes[1].text) == "0c", "Gold is the gold alone again")
+  check(dayCard():find("Today | 0c | none | 0c | +6g 10s | no Session", 1, true) == 1 and hero():find("(+6g 10s today)", 1, true) ~= nil,
+    "the risen price is today's change of the Stock and of the Net Worth, not of the gold")
+  parts("dashboard").hero.stock.button:Click()
+  check(theTab().pages.stock:IsShown(), "a click on the Stock's figure opens its page")
   _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end
   callbacks.BagCacheUpdate()
   tick(1)
-  -- The cells filter.
-  local card = theHoard()
-  card.matrix[2].cells.bank:Click()
-  check(items() == "[Runenstoff] /40/ 20s AH 8g | [Neues Ding] /2/ 1g Vendor 2g" and not has(hubTexts(), "without a price")
-    and matrix():find("Omny Bonk: 4g 20s 21c, *10g, 0c, 14g 20s 21c", 1, true) ~= nil and textTint(card.matrix[2].name) == ACCENT
-    and textTint(card.heads.bank) == ACCENT and plain(card.total.text) == "14g 40s 91c",
-    "a click on a character's bank shows what lies there; the totals stay the account's")
-  card.matrix[3].cells.bank:Click()
-  check(items():find("[Neues Ding]", 1, true) ~= nil, "a bank not seen cannot be chosen")
-  card.matrix[3].cells.bank.scripts.OnEnter(card.matrix[3].cells.bank)
+  -- The lines filter.
+  stockRows()[7]:Click()
+  check(items() == "14047 x40 8g, 4242 x2 2g" and not has(hubTexts(), "without a price") and stockRows()[7].chosen
+    and stockLines():find("Everyone 14g 40s", 1, true) == 1, "a click on a character's bank shows what lies there; the totals stay the account's")
+  stockRows()[10]:Click()
+  check(items():find("4242", 1, true) ~= nil, "a bank not seen cannot be chosen")
+  stockRows()[10].scripts.OnEnter(stockRows()[10])
   check(tooltip.title == "Bank not seen" and tooltip.lines[1] == "Open the bank on Hunty Bonk once and it is counted.", "its tooltip says what to do")
-  card.matrix[1].cells.bank.scripts.OnEnter(card.matrix[1].cells.bank)
-  check(tooltip.lines[1] == "Not seen yet: Hunty Bonk", "the bank of all characters names the ones missing")
-  card.matrix[3].cells.mail:Click()
-  check(items() == "[Runenstoff] //1 20s AH 20s", "its mail shows what lies in the mailbox")
-  card.matrix[3].cells.total:Click()
-  check(items() == "[Runenstoff] //1 20s AH 20s | [Angeschlagene Klaue] 10// 7c Vendor 70c", "a character's total shows all it holds")
+  stockRows()[3].scripts.OnEnter(stockRows()[3])
+  check(tooltip.lines[2] == "Not seen yet: Hunty Bonk", "the bank of everyone names the ones missing")
+  stockRows()[11]:Click()
+  check(items() == "14047 x1 20s", "its mail shows what lies in the mailbox")
+  stockRows()[8]:Click()
+  check(items() == "14047 x1 20s, 7074 x10 70c", "a character shows all it holds")
+  stockRows()[8]:Click()
+  check(stockRows()[1].chosen, "a second click on the chosen line shows everything again")
+  stockRows()[8]:Click()
   synData["Hunty Bonk-PvE"] = nil
   callbacks.CharacterDeleted()
   tick(1)
-  check(matrix():find("*14g 20s 21c", 1, true) ~= nil and #listRows("hoardItem") == 4, "the chosen character deleted: everything is shown again")
-  card.matrix[1].cells.bags:Click()
-  card.matrix[1].cells.bags:Click()
-  check(matrix():find("*14g 20s 21c", 1, true) ~= nil, "a second click on the chosen cell shows everything again")
+  check(stockLines():find("*Everyone 14g 20s", 1, true) == 1 and items():find("4242", 1, true) ~= nil, "the chosen character deleted: everything is shown again")
   -- Many characters and items: both scroll.
   for i = 1, 8 do
-    synData["Alt" .. i .. "-PvE"] = { details = { character = "Alt" .. i }, bankTabs = {}, bags = { { slot(7074, i, false, "Klaue " .. i) } } }
+    local bag = {}
+    for k = 1, 12 do bag[k] = slot(100 * i + k, 1, false, "Klaue") ; ITEMS[100 * i + k] = { name = "Klaue", quality = 0, sellPrice = 100 * i + k } end
+    synData["Alt" .. i .. "-PvE"] = { details = { character = "Alt" .. i }, bankTabs = {}, bags = { bag } }
   end
   callbacks.BagCacheUpdate()
   tick(1)
-  local first = listRows("hoardItem")
-  check(card.matrix[6]:IsVisible() and #card.matrix == 6 and card.matrix[6].name.text == "Alt5" and card.height == 206 and #first == 10,
-    "nine characters: five rows below the one of all; ten item rows fit below")
-  for _ = 1, 9 do card.scripts.OnMouseWheel(card, -1) end
-  check(card.matrix[1].name.text == "All characters" and card.matrix[6].name.text == "Alt1", "the wheel over the card scrolls to the last character")
-  local _, hoardList = theHoard()
-  for _ = 1, 5 do hoardList.scripts.OnMouseWheel(hoardList, -1) end
-  local rowsNow = listRows("hoardItem")
-  check(rowsNow[#rowsNow].name.text:find("Klaue 1]", 1, true) ~= nil and has(hubTexts(), "without a price"),
-    "the wheel over the items scrolls to the last one and the note below it")
-  pageOf = nil
-  for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then pageOf = w end end
-  pageOf.OmnyResize(1200, 700)
-  check(#listRows("hoardItem") == 12 and listRows("hoardItem")[1].name.sizeW == 122 + 362 and card.sizeW == 862
-    and card.matrix[1].cells.bags.points[1][2] == 158 + 362, "a larger page: wider names, all items")
+  local fits = #stockRows()
+  for _ = 1, 40 do parts("stock").list.scripts.OnMouseWheel(parts("stock").list, -1) end
+  check(stockRows()[1].name.text ~= "Everyone" and stockLines():find("Alt1 12s, Bags 12s, Bank not seen$") ~= nil and #stockRows() >= fits - 3,
+    "the wheel over the lines scrolls to the last character")
+  local grid = parts("stock").grid
+  check(not items():find("101 x1", 1, true), "more items than fit")
+  for _ = 1, 40 do grid.frame.scripts.OnMouseWheel(grid.frame, -1) end
+  check(items():find("101 x1 1s, 7074 x3 21c$"), "the wheel over them scrolls to the last one")
+  local before = #grid.cells
+  theTab().OmnyResize(1200, 700)
+  check(#grid.cells > before and items():find("101 x1", 1, true) ~= nil, "a larger page shows more of them")
   -- Broken data of Syndicator does not stop it.
   synData = { ["X-PvE"] = "broken", ["Y-PvE"] = { bags = { 7, { "x", { itemID = SECRET, itemCount = 1 }, { itemID = 7074 } } } } }
   callbacks.BagCacheUpdate()
   tick(1)
-  check(matrix():find("Y-PvE: 0c, not seen, 0c, 0c", 1, true) ~= nil and has(hubTexts(), "Nothing with a price here."),
+  check(stockLines() == "*Everyone 0c, Bags 0c, Bank 0c, Mail 0c, Y-PvE 0c, Bank not seen" and has(hubTexts(), "Nothing with a price here."),
     "data that looks different is left out, without an error")
   Syndicator.API.GetAllCharacters = function() error("changed") end
   callbacks.BagCacheUpdate()
   tick(1)
-  check(has(hubTexts(), "Nothing recorded yet"), "an API that errors is no Hoard")
-  pageOf.subTabs.farming:Click()
-  check(theCard():IsVisible() and not card:IsVisible(), "Farming shows the Session and the saved Sessions again")
+  check(has(hubTexts(), "Nothing recorded yet"), "an API that errors is no Stock")
   _G.Syndicator, _G.Auctionator = nil, nil
 end
-
 -- The Dungeon Reset: the switch "Auto reset instance" in both windows (alone,
 -- in a group), a dungeon left alive, the countdown and its setting, a death,
 -- what the game answers.
@@ -1820,7 +1762,8 @@ do
   -- The countdown's setting on the tab's card, /gd reset, /gd debug.
   gd("")
   hub = OmnyForeverHub
-  local set = theCard().delay
+  openPage("settings")
+  local set = option("delay")
   check(set.value.text == "8 s", "the tab's card shows the countdown")
   set.more:Click()
   check(set.value.text == "10 s" and GoldDiggerDB.autoResetDelay == 10, "+ makes it longer")
@@ -1867,17 +1810,16 @@ do
   go(OUTSIDE); pass(5)
   gd("")
   hub = OmnyForeverHub
-  local card = theCard()
-  check(card.autoDungeon.on == false and card.auto.on == false and card.idleStop.value.text == "10 min", "the card has both switches, off, and Auto-stop's minutes")
+  openPage("settings")
+  check(option("dungeon").on == false and option("loot").on == false and option("idle").value.text == "10 min",
+    "the Settings have both switches, off, and the minutes until it stops")
   chat = {}
-  card.autoDungeon:Click()
-  check(GoldDiggerDB.autoDungeon == true and not GoldDiggerDB.auto and card.autoDungeon.on and has(chat,
+  option("dungeon"):Click()
+  check(GoldDiggerDB.autoDungeon == true and not GoldDiggerDB.auto and option("dungeon").on and has(chat,
     "Auto-start on: entering a dungeon starts a Session, which stops after 10 min without loot, but never in a dungeon."), "switched on, loot stays off")
-  card.idleStop.more:Click()
-  check(GoldDiggerDB.autoIdle == 15 and card.idleStop.value.text == "15 min", "+ makes the minutes more")
-  card.idleStop.less:Click()
-  card.autoDungeon.scripts.OnEnter(card.autoDungeon)
-  card.idleStop.less.scripts.OnEnter(card.idleStop.less)
+  option("idle").more:Click()
+  check(GoldDiggerDB.autoIdle == 15 and option("idle").value.text == "15 min", "+ makes the minutes more")
+  option("idle").less:Click()
   loot(COINS)
   check(current() == nil, "loot outside starts none")
   go(MOLTEN); pass(5)
@@ -1995,19 +1937,19 @@ check(type(GoldDiggerDB) == "table" and GoldDiggerDB.current["?"] and windowShow
 setGold(5)
 gd("")
 hub = OmnyForeverHub
-check(next(GoldDiggerDB.ledger.characters) == nil and ledgerTexts():find("No gold recorded yet.", 1, true) ~= nil,
-  "without a character name no gold is recorded, and the Ledger says it is empty")
+check(next(GoldDiggerDB.ledger.characters) == nil and has(hubTexts(), "No gold recorded yet. It is noted from your next login on."),
+  "without a character name no gold is recorded, and the Dashboard says so")
 _G.date = function() error("no date") end
 _G.UnitName = function() return "Omny Bonk" end
 setGold(6)
 tick(1)
-check(next(GoldDiggerDB.ledger.characters) == nil and ledgerTexts():find("Today | - | 7 days | -", 1, true) ~= nil
-  and chartBars() == "" and dayTooltip(30) == " | ",
-  "a client without a date records nothing and shows no change, without an error")
+check(next(GoldDiggerDB.ledger.characters) == nil and has(hubTexts(), "No gold recorded yet."),
+  "a client without a date records nothing, without an error")
 
 gd("stop")
 gd("")
-check(rowText(listRows("date")[1]):find("Tanaris | no date | 0:00", 1, true) ~= nil,
+openPage("sessions")
+check(rowText(tableRows()[1]) == "Tanaris | no date | 0:00 | 0c | 0c",
   "a Session saved without a character name on a client without a date is listed all the same")
 
 -- Edit layout: the Session window as an anchor of the Core's layout editor.

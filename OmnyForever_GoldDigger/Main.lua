@@ -53,10 +53,49 @@ function App.Saved()
   return sessions and sessions:Saved() or {}
 end
 
+-- Farms (Core/Farm.lua) -------------------------------------------------------------
+
+-- A single item worth this much gold counts as luck: it stays in the Haul,
+-- the usual Rate of a Farm leaves it out (GoldDiggerDB.luck).
+function App.Luck()
+  local g = type(GoldDiggerDB) == "table" and GoldDiggerDB.luck
+  if type(g) == "number" and g >= ns.Farm.LUCK_MIN and g <= ns.Farm.LUCK_MAX then return math.floor(g) end
+  return ns.Farm.LUCK
+end
+
+-- The saved Sessions read as Farms; read anew after savedChanged().
+local book
+local function savedChanged() book = nil end
+
+function App.Book()
+  book = book or ns.Farm.Book(App.Saved(), App.Luck() * 10000)
+  return book
+end
+
+-- What the saved Session `s` farmed (Farm.Book's reading).
+function App.Reading(s)
+  return App.Book().of[s]
+end
+
+-- The tab's - and + (`direction` -1, 1).
+function App.StepLuck(direction)
+  if type(GoldDiggerDB) ~= "table" then return end
+  GoldDiggerDB.luck = ns.Farm.StepLuck(App.Luck(), direction)
+  savedChanged()
+  refresh()
+end
+
+-- The player says what the saved Session `s` farmed (Farm.Fix).
+function App.FixFarm(s, name, group)
+  ns.Farm.Fix(s, name, group)
+  savedChanged()
+  refresh()
+end
+
 -- The same in the order the tab's headers chose (Sessions:Sorted), and that
--- order: what they are sorted by ("date", "haul", "rate") and whether reversed.
+-- order: what they are sorted by ("date", "haul", "rate", "time", "farm") and whether reversed.
 function App.Sorted()
-  return sessions and sessions:Sorted() or {}
+  return sessions and sessions:Sorted(function(s) return App.Reading(s).name end) or {}
 end
 
 function App.Sort()
@@ -71,19 +110,24 @@ function App.SortBy(by)
   ns.Tab.Refresh()
 end
 
+-- The saved Sessions, the one stopped last first, and that one alone.
+function App.NewestFirst()
+  return sessions and sessions:Newest() or {}
+end
+
+function App.Newest()
+  local saved = App.Saved()
+  return saved[#saved]
+end
+
 -- The Hauls of the saved Sessions added up (copper).
 function App.TotalHaul()
   return sessions and sessions:TotalHaul() or 0
 end
 
--- The best saved Session of the account and its Rate (Sessions:Best), nothing when there is none.
-function App.Best()
-  if sessions then return sessions:Best() end
-end
-
 -- Deletes the saved Session `session` (one of App.Sorted), for good.
 function App.Delete(session)
-  if sessions and sessions:Delete(session) then refresh() end
+  if sessions and sessions:Delete(session) then savedChanged(); refresh() end
 end
 
 -- Reads whether the character is Away into the Session (defined below).
@@ -199,6 +243,7 @@ local function autoStop()
   local at = s and ns.Session.AutoStopAt(s, ns.Game.Now(), App.AutoIdle() * 60)
   if not at then return end
   local _, kept = sessions:StopAuto(character)
+  savedChanged()
   if kept then
     App.Print(string.format("Session stopped after %d min without loot and saved: %s.", App.AutoIdle(), summary(s)))
   elseif not ns.Session.HasLoot(s) then
@@ -233,6 +278,7 @@ end
 function App.Stop()
   local s = sessions and sessions:Stop(character, ns.Game.Now())
   if not s then App.Print("No Session. /gd start begins one."); return end
+  savedChanged()
   visit:Decline() -- stopped in a dungeon: no new one during this visit
   App.Print("Session stopped and saved: " .. summary(s) .. ".")
   refresh()
@@ -250,6 +296,7 @@ function App.ToggleCompact()
   if type(GoldDiggerDB) ~= "table" then return false end
   GoldDiggerDB.compact = not App.Compact()
   ns.SessionWindow.Refresh()
+  ns.Tab.Refresh()
   return GoldDiggerDB.compact
 end
 
@@ -300,6 +347,17 @@ end
 
 function App.SetAutoReset(on)
   reset:Switch(resetWorld(), on)
+  keepReset()
+  refresh()
+end
+
+-- The choice for playing alone, wherever the character is (the tab's Settings).
+function App.ResetAlone()
+  return reset.solo
+end
+
+function App.SetResetAlone(on)
+  reset:Switch({ grouped = false }, on)
   keepReset()
   refresh()
 end
@@ -432,6 +490,13 @@ local function backInDungeon()
     and ns.Game.Now() - s.leftAt <= App.AutoIdle() * 60 and resetWorld().kind == "party"
 end
 
+-- What the character's Session farms now (Farm.Live); nil without one.
+function App.LiveReading()
+  local s = App.Session()
+  if not s then return nil end
+  return ns.Farm.Live(s, ns.Game.Now(), App.Luck() * 10000, App.Book(), resetWorld().kind == "party")
+end
+
 -- Ledger ------------------------------------------------------------------------
 
 -- Set at login (open, below): the Ledger kept in GoldDiggerDB.ledger, and
@@ -463,17 +528,24 @@ local function recordGold(unsure)
   if ledger:Record(g.name, g.day, g.copper) then ns.Tab.Refresh() end
 end
 
--- What the tab's Ledger shows of `series` ("gold", "hoard" or "net": both
--- together): Ledger.Overview over the last `days` days, with the changes over
--- each of `spans` days (1 = today), and `current` (the logged-in character,
--- under the name the Ledger keeps it as; nil when the client gives none);
--- nil before login.
-function App.Ledger(series, days, spans)
-  if not ledger then return nil end
-  local kept = { gold = { ledger }, hoard = { hoardLedger }, net = { ledger, hoardLedger } }
-  local view = ns.Ledger.Overview(kept[series], today(), days, spans)
-  view.current = (ns.Game.Character())
-  return view
+-- The day a time (seconds since 1970) is on, nil when the client cannot say.
+function App.DayOf(t)
+  local at = ns.Game.DateParts(t)
+  return at and ns.Ledger.Day(at.year, at.month, at.day)
+end
+
+-- What the account owned on each day up to today (Wealth.Days), with what
+-- its saved and its running or paused Sessions farmed; none before login.
+function App.Days()
+  if not ledger then return {} end
+  local all = sessions:All()
+  return ns.Wealth.Days(ledger, hoardLedger, all, today(), App.DayOf)
+end
+
+-- The logged-in character, under the name the Ledger keeps it as (nil when
+-- the client gives none).
+function App.Character()
+  return (ns.Game.Character())
 end
 
 -- The account's gold as the Ledger keeps it (copper); 0 before login.
@@ -741,7 +813,7 @@ local function valueWaiting(id)
     lastItem.prices, lastItem.noPrice, lastItem.noAuction = prices, noPrice, noAuction
     lastItem.value, lastItem.source = ns.ItemValue.Of(prices, lastItem.count)
   end
-  if sessions:Value(id, prices) then refresh() end
+  if sessions:Value(id, prices) then savedChanged(); refresh() end
 end
 
 -- An item message arrived. Counted is the player's own loot only ("loot":
@@ -787,6 +859,8 @@ end
 
 -- Hoard -------------------------------------------------------------------------
 
+local stockItems -- kinds of items at the last look
+
 -- What the account's characters hold in bags, bank and mail, valued at
 -- today's prices (Hoard.View; `only` narrows the items to a character, a
 -- place); nil without Syndicator, which records it. A whole valuing (every
@@ -796,10 +870,16 @@ function App.Hoard(only)
   local holders = ns.Holdings.Characters()
   if not holders then return nil, false end
   local view = ns.Hoard.View(holders, function(id) return (itemPrices(id)) end, only)
+  if not only then stockItems = #view.items end
   local day = today()
   if not (hoardLedger and day) or view.loading or not ns.Holdings.Settled() then return view, false end
   for _, c in ipairs(view.characters) do hoardLedger:Record(c.character, day, math.floor(c.total + 0.5)) end
   return view, true
+end
+
+-- How many kinds of items the Stock held at the last look, nil before one.
+function App.StockItems()
+  return stockItems
 end
 
 -- The Hoard's worth is kept by itself too, the tab open or not: first
@@ -816,10 +896,12 @@ local function keepHoard(elapsed)
   hoardIn = hoardWait
 end
 
--- /gd hoard: the tab on its Hoard.
-local function openHoard()
-  ns.Tab.Show("hoard")
-  OmnyForever.OpenHub("GoldDigger")
+-- /gd stock (or /gd hoard), /gd sessions: the tab on that page.
+local function openPage(key)
+  return function()
+    ns.Tab.Show(key)
+    OmnyForever.OpenHub("GoldDigger")
+  end
 end
 
 -- Repricing ---------------------------------------------------------------------
@@ -848,12 +930,14 @@ function App.Reprice(session)
   local result = sessions:Reprice(pricesOf, ns.Game.Now(), session)
   if result.sessions == 0 then App.Print("No saved Session to reprice."); return end
   App.Print(repricedText(result))
+  savedChanged()
   refresh()
   if result.kept == 0 then return end
   ns.Game.After(REPRICE_AGAIN, function()
     local again = sessions:Reprice(pricesOf, ns.Game.Now(), session)
     if again.sessions == 0 or again.kept == result.kept then return end
     App.Print(repricedText(again))
+    savedChanged()
     refresh()
   end)
 end
@@ -873,7 +957,7 @@ local function open()
     sessions:Rename(firstName, name)
     ledger:Rename(firstName, name)
   end
-  ns.Holdings.OnChange(ns.HoardView.Stale)
+  ns.Holdings.OnChange(ns.StockView.Stale)
   openReset()
   -- Items looted before the client knew them: ask again.
   waiting = sessions:Pending()
@@ -935,6 +1019,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         -- that character's next login: saved, ending at its last loot. Only
         -- one interrupted in a dungeon the character is back in goes on.
         local saved, dropped = sessions:SaveAuto(goesOn and character or nil)
+        savedChanged()
         for _, s in ipairs(saved) do
           App.Print("Auto-start Session saved at the logout: " .. summary(s) .. ".")
         end
@@ -1177,12 +1262,18 @@ local function autoCommand(arg)
   else App.Print("/gd auto [on | off] - at the first loot, /gd auto dungeon [on | off] - on entering a dungeon, /gd auto <minutes> - stop after minutes without loot.") end
 end
 
--- /gd away [on | off]: whether Away and back are said in chat (switched without an argument).
+-- Whether Away and back are said in chat.
+function App.SetAwayChat(on)
+  if type(GoldDiggerDB) == "table" then GoldDiggerDB.awayChat = on == true end
+  ns.Tab.Refresh()
+end
+
+-- /gd away [on | off] (switched without an argument).
 local function awayCommand(arg)
   if type(GoldDiggerDB) ~= "table" then return end
   local on
   if arg == "on" then on = true elseif arg == "off" then on = false else on = not App.AwayChat() end
-  GoldDiggerDB.awayChat = on
+  App.SetAwayChat(on)
   App.Print(on and "Away chat on: going Away and coming back is said here while a Session runs."
     or "Away chat off: the Session still stands while you are Away, without a line in chat.")
 end
@@ -1211,12 +1302,12 @@ end
 local WITH_ARGUMENT = { auto = true, away = true, reset = true }
 
 local COMMANDS = { reset = resetCommand, away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
-  reprice = App.Reprice, hoard = openHoard, debug = debugDump }
+  reprice = App.Reprice, hoard = openPage("stock"), stock = openPage("stock"), sessions = openPage("sessions"), debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
   elseif COMMANDS[cmd] then COMMANDS[cmd](WITH_ARGUMENT[cmd] and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd hoard - what your bags, banks and mail are worth, /gd debug - loot event and Ledger checks") end
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd stock - what your bags, banks and mail are worth, /gd sessions - the saved Sessions, /gd debug - loot event and Ledger checks") end
 end

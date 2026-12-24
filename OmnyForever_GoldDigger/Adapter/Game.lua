@@ -571,13 +571,14 @@ function Game.ItemIcon(id)
   return QUESTION_MARK
 end
 
--- Shows the game's tooltip of the item `link` at `owner`; nothing when the
--- client cannot.
-function Game.ShowItemTooltip(owner, link)
+-- Shows the game's tooltip of the item `link` at `owner`, `lines` (optional)
+-- below it; nothing when the client cannot.
+function Game.ShowItemTooltip(owner, link, lines)
   if type(link) ~= "string" or type(GameTooltip) ~= "table" then return end
   pcall(function()
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(link)
+    for _, line in ipairs(lines or {}) do GameTooltip:AddLine(line, 0.8, 0.82, 0.85) end
     GameTooltip:Show()
   end)
 end
