@@ -30,6 +30,7 @@ local Game, Rules, Pass, LootWindow, Auction, Dust = ns.Game, ns.Rules, ns.Pass,
 local feed = ns.Feed.New()
 local recent = ns.Always.Recent.New() -- the BoP items recently Left Behind (this session)
 local yoinked = ns.Always.Recent.New() -- the items recently looted (this session), for Never Yoink's picker
+local handover = ns.Feed.Handover.New() -- whether a pushed item was bought, a reward... or came out of a box
 local arrivals = ns.Currency.Arrivals.New() -- currency told by chat and by its update: one Toast
 local closedAt -- when the last loot window closed (a currency change just after still counts as looted)
 
@@ -327,6 +328,14 @@ end
 local function chatLoot(message)
   local item = Game.LootedItem(message)
   if not item then return end
+  if item.kind == "pushed" then
+    -- Out of an opened box: a Toast. Never Yoink's picker does not offer it,
+    -- it was in no loot window.
+    local source = handover:Source(Game.Now())
+    App.lastPushed = Game.Text(item.link) .. " -> " .. (source and ("handed over (" .. source .. ")") or "shown")
+    if not source and feedOn() then toastItem(item) end
+    return
+  end
   local id = item.id or itemID(item.link)
   if id then
     yoinked:Add({ id = id, link = item.link })
@@ -639,6 +648,9 @@ local FEED_EVENTS = {
   BAG_UPDATE_DELAYED = function() ns.Tab.ItemsChanged() end, -- the picker shows the bags
   CHAT_MSG_CURRENCY = chatCurrency, CURRENCY_DISPLAY_UPDATE = currencyUpdate,
 }
+for event in pairs(ns.Feed.Handover.EVENTS) do
+  FEED_EVENTS[event] = function() handover:Event(event, Game.Now()) end
+end
 frame:SetScript("OnEvent", function(_, event, ...)
   if FEED_EVENTS[event] then
     local ok, err = pcall(FEED_EVENTS[event], ...)
@@ -694,6 +706,8 @@ local function debugLines(print)
       .. (App.feedError and (", error: " .. App.feedError) or ""))
     print("  prices = " .. settings:Prices() .. ", Verdict chip = " .. tostring(settings:Chip()) .. ", currency = "
       .. tostring(settings:ShowCurrency()))
+    print("  last received item = " .. (App.lastPushed or "none") .. ", handing over now = "
+      .. (handover:Source(Game.Now()) or "nothing"))
     local look = settings:Look()
     print(string.format("  look: scale %.2f, background %.2f, width %d, Toast time %d s, max %d, grow %s, icons %s, "
       .. "price line %s, strata %s", look.scale, look.opacity, look.width, look.life, look.maxToasts, look.grow,

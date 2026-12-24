@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **GoldDigger 0.17.0**: **Auto-start on dungeon entry**. The Session card has two switches now: **At first loot** (the Auto-start you know, unchanged) and **On dungeon entry** (new, off at first). With it on, entering a dungeon starts a Session, alone or in a group. It never stops while you are in there, and it goes on through deaths, resets and the way back in, so a whole evening in Zul'Farrak is one Session. Once you are out for the minutes of **Auto-stop after** without loot it is saved, its time ending when you left (or at your last loot after that). A dungeon you only looked into leaves nothing behind. Press Stop inside and it stays stopped until you enter again. After a disconnect inside it goes on, without the time offline. Not for raids and battlegrounds. The minutes can be set on the card now, 1 to 120. `/gd auto dungeon [on | off]`; `/gd auto`, `/gd auto on | off` and `/gd auto <minutes>` do what they did. Needs a full client restart once (new files).
+- **InstaYoink 0.8.2**: **Fix**: the Feed left out part of what comes out of an opened box (the Real boxes, for example). The game says "You receive item" of it instead of "You receive loot", as it does of bought items and quest rewards. Those stay out of the Feed: what you receive at a merchant, in a trade, from the mail or for a quest gets no Toast, everything else does.
 
 ## v0.9.0-beta19
 
