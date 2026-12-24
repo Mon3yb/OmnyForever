@@ -298,9 +298,9 @@ gd("")
 local hub = OmnyForeverHub
 check(hub and hub:IsShown() and has(visibleTexts(hub), "NO SESSION") and has(visibleTexts(hub), "Ready to farm?")
   and not has(visibleTexts(hub), "Best Rate so far")
-  and has(visibleTexts(hub), "/gd start \194\183 /gd pause \194\183 /gd resume \194\183 /gd stop")
+  and has(visibleTexts(hub), "At first loot") and has(visibleTexts(hub), "On dungeon entry") and has(visibleTexts(hub), "Auto-stop after")
   and has(visibleTexts(hub), "No saved Sessions yet. Stop a Session and it is listed here."),
-  "/gd opens the Hub on the GoldDigger tab: the card says there is no Session (no best Rate: none saved), the commands")
+  "/gd opens the Hub on the GoldDigger tab: the card says there is no Session (no best Rate: none saved), the row of Auto-start")
 local function hubButton(text)
   for _, w in ipairs(widgets) do
     if w.kind == "Button" and w.label and w.label.text == text and w:IsVisible() and isInside(w, hub) then return w end
@@ -1843,6 +1843,145 @@ do
   gd("compact")
   _G.OmnyForever_LockedOut, _G.GetInstanceInfo, _G.ResetInstances, _G.INSTANCE_RESET_SUCCESS = nil, nil, nil, nil
   _G.IsInGroup, _G.UnitIsGroupLeader, _G.UnitIsDeadOrGhost = nil, nil, nil
+end
+
+-- Auto-start on dungeon entry (off unless turned on): one Session from the
+-- first step in, over resets and deaths, until the minutes outside are over.
+do
+  local OUTSIDE, ZF, MOLTEN = { "Kalimdor", "none" }, { "Zul'Farrak", "party" }, { "Molten Core", "raid" }
+  local here, ghost, resets = OUTSIDE, false, 0
+  _G.GetInstanceInfo = function() return unpack(here) end
+  _G.UnitIsDeadOrGhost = function() return ghost end
+  _G.IsInGroup = function() return false end
+  _G.ResetInstances = function() resets = resets + 1 end
+  reload()
+  GoldDiggerDB.auto, GoldDiggerDB.autoDungeon, GoldDiggerDB.autoIdle = nil, nil, nil
+  local function pass(seconds) for _ = 1, math.floor(seconds / 5) do wallClock = wallClock + 5; tick(5) end end
+  local function go(place) here = place; fireEvent("PLAYER_ENTERING_WORLD", false, false) end
+  local COINS = "Ihr erhaltet Beute: 5 Silber"
+  local function savedCount() return #GoldDiggerDB.saved end
+  local function newest() return GoldDiggerDB.saved[#GoldDiggerDB.saved] end
+
+  go(ZF)
+  check(current() == nil, "off at first: entering a dungeon starts nothing")
+  go(OUTSIDE); pass(5)
+  gd("")
+  hub = OmnyForeverHub
+  local card = theCard()
+  check(card.autoDungeon.on == false and card.auto.on == false and card.idleStop.value.text == "10 min", "the card has both switches, off, and Auto-stop's minutes")
+  chat = {}
+  card.autoDungeon:Click()
+  check(GoldDiggerDB.autoDungeon == true and not GoldDiggerDB.auto and card.autoDungeon.on and has(chat,
+    "Auto-start on: entering a dungeon starts a Session, which stops after 10 min without loot, but never in a dungeon."), "switched on, loot stays off")
+  card.idleStop.more:Click()
+  check(GoldDiggerDB.autoIdle == 15 and card.idleStop.value.text == "15 min", "+ makes the minutes more")
+  card.idleStop.less:Click()
+  card.autoDungeon.scripts.OnEnter(card.autoDungeon)
+  card.idleStop.less.scripts.OnEnter(card.idleStop.less)
+  loot(COINS)
+  check(current() == nil, "loot outside starts none")
+  go(MOLTEN); pass(5)
+  check(current() == nil, "nor does a raid")
+  go(OUTSIDE); pass(5)
+
+  chat = {}
+  local before, start = savedCount(), wallClock
+  go(ZF)
+  local run = current()
+  check(run and run.auto and run.state == "running" and run.zone == "Zul'Farrak" and has(chat, "Session started automatically on entering Zul'Farrak.")
+    and windowShown() and GoldDiggerSessionWindow.autoReset:IsVisible(), "entering a dungeon starts one, with the switch of the Dungeon Reset at once")
+  go(ZF)
+  pass(1800)
+  check(current() == run, "half an hour without loot inside does not stop it")
+  loot(COINS)
+  GoldDiggerSessionWindow.autoReset:Click()
+  if not GoldDiggerSessionWindow.autoReset.on then GoldDiggerSessionWindow.autoReset:Click() end
+  gd("reset 5")
+  local had = resets
+  go(OUTSIDE); pass(20)
+  check(resets == had + 1 and current() == run, "left alive the dungeon is reset, the Session runs")
+  go(ZF); pass(300)
+  ghost = true
+  go(OUTSIDE); pass(1200)
+  check(current() == run, "a long ghost run does not stop it")
+  go(ZF); ghost = false; pass(60)
+  check(current() == run and savedCount() == before, "one Session over the reset and the death")
+  gd("reset off")
+  local out = wallClock
+  go(OUTSIDE); pass(595)
+  check(current() == run, "outside it waits its minutes")
+  chat = {}
+  pass(10)
+  check(current() == nil and newest() == run and run.stoppedAt == out and run.banked == out - start and run.heldAt == nil
+    and has(chat, "Session stopped after 10 min without loot and saved"), "then it is saved, its time ending at the exit")
+
+  -- The countdown of a reset longer than Auto-stop's minutes.
+  gd("auto 1"); gd("reset 60"); gd("reset on")
+  go(ZF); loot(COINS); pass(90)
+  had = resets
+  go(OUTSIDE); pass(55)
+  check(current() ~= nil and resets == had, "it waits for the countdown")
+  pass(40)
+  check(resets == had + 1 and current() == nil, "... the dungeon is reset before the Session stops")
+  gd("reset off"); gd("auto 10")
+
+  -- Without loot; stopped by hand; both switches on.
+  before = savedCount()
+  chat = {}
+  go(ZF); pass(300); go(OUTSIDE); pass(605)
+  check(current() == nil and savedCount() == before and has(chat, "dropped: nothing looted"), "a dungeon only looked into leaves no saved Session")
+  gd("auto loot on")
+  check(GoldDiggerDB.auto == true and has(chat, "your first loot or entering a dungeon starts a Session"), "/gd auto loot on")
+  go(ZF); loot(COINS); pass(60)
+  gd("stop")
+  loot(COINS); pass(10)
+  check(current() == nil, "stopped inside it stays stopped, loot or not")
+  reload(); pass(10); loot(COINS)
+  check(current() == nil, "... also after a /reload")
+  check(has(gd("debug"), "on dungeon entry = on, visit = Zul'Farrak (stopped)"), "/gd debug shows the visit")
+  gd("auto dungeon on")
+  check(current() ~= nil, "switched on again inside it starts one")
+  gd("stop")
+  go(OUTSIDE); pass(5); go(ZF)
+  check(current() ~= nil, "the next visit starts one again")
+  gd("stop")
+  go(OUTSIDE); pass(5)
+  loot(COINS)
+  run = current()
+  go(ZF); pass(1200)
+  check(run and current() == run, "a Session that loot began outside goes on inside, held")
+
+  -- By hand and paused; a disconnect inside.
+  gd("stop"); go(OUTSIDE); pass(5)
+  gd("start"); gd("pause")
+  run = current()
+  go(ZF); pass(1200)
+  check(current() == run and run.state == "paused" and not run.auto, "a paused Session by hand is left as it is")
+  gd("stop"); go(OUTSIDE); pass(5); go(ZF); loot(COINS); pass(120)
+  local ran = gdNs.Session.RunningTime(current(), wallClock)
+  chat = {}
+  relog(180)
+  run = current()
+  check(run and run.state == "running" and gdNs.Session.RunningTime(run, wallClock) == ran and has(chat, "the time offline does not count"),
+    "back from a disconnect inside, the Session goes on without the time offline")
+  pass(60)
+  before = savedCount()
+  relog(1200)
+  check(savedCount() == before + 1 and newest().banked == ran + 60 and current() and current().startedAt == wallClock,
+    "back after more than the minutes, it is saved and a new one starts")
+  gd("stop"); go(OUTSIDE); pass(5)
+
+  -- The commands, and the old behaviour with the switch off.
+  gd("auto dungeon")
+  check(GoldDiggerDB.autoDungeon == false and GoldDiggerDB.auto == true, "/gd auto dungeon switches only that one")
+  check(has(gd("auto dungoen"), "/gd auto dungeon [on | off]") and GoldDiggerDB.auto == true, "a mistyped word switches nothing")
+  go(ZF); loot(COINS); pass(90); loot(COINS)
+  run = current()
+  pass(605)
+  check(run.stoppedAt and run.banked == 90 and current() == nil, "with it off a loot Session stops inside after its minutes, as before")
+  gd("auto off"); go(OUTSIDE); pass(5)
+  gd("reset 8")
+  _G.GetInstanceInfo, _G.ResetInstances, _G.IsInGroup, _G.UnitIsDeadOrGhost = nil, nil, nil, nil
 end
 
 -- A client that gives no name, and broken saved variables.

@@ -75,6 +75,7 @@ local function mendPlaces(s)
   if type(s.away) ~= "number" then s.away = 0 end
   if type(s.idleFrom) ~= "number" then s.idleFrom = nil end
   if type(s.pausedAt) ~= "number" then s.pausedAt = nil end
+  if type(s.heldAt) ~= "number" then s.heldAt = nil end
   if type(s.mark) ~= "table" or type(s.mark.at) ~= "number" then s.mark = nil end
   local sources = {}
   for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
@@ -145,6 +146,12 @@ end
 function Sessions:AddItem(character, item, prices, now)
   local s = self:Current(character)
   return s ~= nil and Session.AddItem(s, item, prices, now)
+end
+
+-- Whether a dungeon visit held the character's Session (Session.Hold).
+function Sessions:Hold(character, now)
+  local s = self:Current(character)
+  return s ~= nil and Session.Hold(s, now)
 end
 
 -- Whether one of item `id` of the character's Session was Used up (Session.Consume): 1 or 0.
@@ -238,12 +245,13 @@ end
 
 -- After a logout: every character's Auto-start Session still running is
 -- stopped and saved, ending at its last loot (Session.IdleSince), instead
--- of waiting paused (dropped when too short, Sessions:StopAuto). Returns
+-- of waiting paused (dropped when too short, Sessions:StopAuto), but that of
+-- the character `except` (optional: it is back in its dungeon). Returns
 -- the Sessions saved and those dropped.
-function Sessions:SaveAuto()
+function Sessions:SaveAuto(except)
   local done = {}
   for character, s in pairs(self.db.current) do
-    if s.auto and s.state == "running" then done[#done + 1] = { character = character, session = s } end
+    if s.auto and s.state == "running" and character ~= except then done[#done + 1] = { character = character, session = s } end
   end
   table.sort(done, function(a, b) return tostring(a.character) < tostring(b.character) end)
   local saved, dropped = {}, {}
@@ -255,15 +263,15 @@ function Sessions:SaveAuto()
 end
 
 -- Stops the character's Auto-start Session at its last loot
--- (Session.StopAtLastHaul) and saves it, or drops it when it ran less than
--- Session.AUTO_MIN_TIME up to then. Returns the Session (nil when it has
+-- (Session.StopAtLastHaul) and saves it, or drops it when nothing was looted
+-- or it ran less than Session.AUTO_MIN_TIME up to then. Returns the Session (nil when it has
 -- none) and whether it was saved.
 function Sessions:StopAuto(character)
   local s = self:Current(character)
   if not s then return nil end
   Session.StopAtLastHaul(s)
   self.db.current[character] = nil
-  if Session.RunningTime(s) < Session.AUTO_MIN_TIME then return s, false end
+  if not Session.HasLoot(s) or Session.RunningTime(s) < Session.AUTO_MIN_TIME then return s, false end
   self.db.saved[#self.db.saved + 1] = s
   return s, true
 end

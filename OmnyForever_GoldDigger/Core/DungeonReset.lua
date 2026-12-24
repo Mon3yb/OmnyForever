@@ -42,12 +42,7 @@ end
 -- The next step of the setting from `delay`, up (1) or down (-1); `delay`
 -- itself at the end.
 function DungeonReset.Step(delay, direction)
-  local from, to = 1, #STEPS
-  if direction < 0 then from, to = to, from end
-  for i = from, to, direction do
-    if (STEPS[i] - delay) * direction > 0 then return STEPS[i] end
-  end
-  return delay
+  return ns.Steps.Next(STEPS, delay, direction)
 end
 
 -- The game's answers: its texts on Forever, used where the client gives none.
@@ -125,6 +120,13 @@ end
 -- Whether Tick has something to do.
 function Machine:Active()
   return self.strip ~= nil or self.died ~= nil
+end
+
+-- Whether the strip does something by itself in a moment (a countdown, an
+-- answer awaited, another try) or shows an outcome for a while: Auto-stop
+-- waits for it. Not for a question to the player, which has no end.
+function Machine:Timed()
+  return self.strip ~= nil and self.strip.at ~= nil
 end
 
 -- Whether the character could reset, were it alive.

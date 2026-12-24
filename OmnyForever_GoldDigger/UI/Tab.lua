@@ -81,12 +81,17 @@ local BASE_LIST_W = OmnyForever.PAGE_W - 3 * PAD - LEDGER_W
 --             values 71-81, the split bar 92-98, its legend 104-116;
 --             Pause 12-34 and Stop 40-62 at the right (x 404-484)
 --   none      state line, "Ready to farm?" 34-46, the best Rate 54-64 (up to
---             x 348), Start Session 32-58 (x 364-484), the commands 104-116
+--             x 348), Start Session 32-58 (x 364-484), Auto-start 102-120:
+--             its switches from the left, Auto-stop's minutes at the right
 local CARD_H, STRIPE_W, CARD_IN = 128, 3, 16 -- height; the stripe on the left; where the texts start
-local CARD_STATE_Y, CARD_RATE_Y, CARD_VALUES_Y, CARD_BAR_Y, CARD_BAR_H, CARD_HINT_Y = 14, 30, 58, 92, 6, 104
+local CARD_STATE_Y, CARD_RATE_Y, CARD_VALUES_Y, CARD_BAR_Y, CARD_BAR_H = 14, 30, 58, 92, 6
 local CARD_BUTTON_W, START_W = 80, 120
 local RESET_Y, RESET_H, RESET_VALUE_W = 68, 18, 34 -- the countdown's setting, at the right of both layers (between Stop / Start and the bar)
-local AUTO_LABEL_W = 62 -- room right of the Auto-start switch for its label
+-- The row of Auto-start on the card without a Session: where its switches
+-- start and the room right of each for its label; Auto-stop's minutes stand
+-- below the countdown's.
+local AUTO_Y = 102
+local AUTO_LOOT_X, AUTO_LOOT_W, AUTO_DUNGEON_X, AUTO_DUNGEON_W = 76, 70, 184, 104
 -- The saved Sessions: the rest of the left column, below the card, a rule
 -- (LIST_TOP - 32) and the heading (LIST_TOP - 22); the header at LIST_TOP,
 -- the rows below it (ROWS_TOP).
@@ -187,7 +192,7 @@ end
 -- The card on top of the left column. Running or paused: a state line, the
 -- Rate big, Time / Haul / Items, the split bar with its legend, Pause /
 -- Resume and Stop on the right. No Session: "Ready to farm?", the best Rate
--- of the saved Sessions, a filled Start Session button and the commands.
+-- of the saved Sessions, a filled Start Session button and the row of Auto-start.
 -- Both are drawn on a layer of their own (`live`, `idle`) of which one shows.
 -- While running the stripe, the square and the state line are accent;
 -- paused or without a Session the stripe is grey, the others dim.
@@ -204,6 +209,9 @@ local function refreshSession()
   if not s then
     card.state:SetText("NO SESSION")
     card.auto:SetOn(ns.App.Auto())
+    card.autoDungeon:SetOn(ns.App.AutoDungeon())
+    local minutes = ns.App.AutoIdle()
+    card.idleStop.value:SetText(minutes .. (minutes < 100 and " min" or " m"))
     local best, rate = ns.App.Best()
     card.best:SetShown(best ~= nil)
     if best then
@@ -232,32 +240,62 @@ local function cardValue(label, x)
   return value
 end
 
--- The countdown of the Dungeon Reset on the card, in both layers: "Auto
--- reset instance after", -, "8 s", +. The switch itself is in the Session window.
-local function buildDelay()
+-- A number set at the right of the card, on `parent` at `y`: `title`, -, the
+-- value, +. onStep(-1 or 1) is a click, `lines` the tooltip of both buttons.
+local function buildStepper(parent, y, title, lines, onStep)
   local set = {}
-  card.delay = set
   local function step(label, direction)
-    local b = Style.Button(card, label, RESET_H, RESET_H, function() ns.App.StepResetDelay(direction) end)
-    b:SetScript("OnEnter", function(self)
-      ns.Game.ShowTextTooltip(self, "Auto reset instance after", {
-        "How long the Session window counts down once you left a dungeon, 0 to 60 s (/gd reset <seconds>).",
-        "Switch it on or off in the Session window while you are in a dungeon." })
-    end)
+    local b = Style.Button(parent, label, RESET_H, RESET_H, function() onStep(direction) end)
+    b:SetScript("OnEnter", function(self) ns.Game.ShowTextTooltip(self, title, lines) end)
     b:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
     return b
   end
   set.more = step("+", 1)
-  set.more:SetPoint("TOPRIGHT", -CARD_IN, -RESET_Y)
+  set.more:SetPoint("TOPRIGHT", -CARD_IN, -y)
   set.less = step("-", -1)
   set.less:SetPoint("RIGHT", set.more, "LEFT", -RESET_VALUE_W, 0)
-  set.value = Style.Text(card, "GameFontHighlightSmall", C.text)
+  set.value = Style.Text(parent, "GameFontHighlightSmall", C.text)
   set.value:SetPoint("LEFT", set.less, "RIGHT", 0, 0)
   set.value:SetWidth(RESET_VALUE_W)
   set.value:SetJustifyH("CENTER")
-  local label = Style.Text(card, "GameFontHighlightSmall", C.dim)
-  label:SetPoint("RIGHT", set.less, "LEFT", -6, 0)
-  label:SetText("Auto reset instance after")
+  set.label = Style.Text(parent, "GameFontHighlightSmall", C.dim)
+  set.label:SetPoint("RIGHT", set.less, "LEFT", -6, 0)
+  set.label:SetText(title)
+  return set
+end
+
+-- One of Auto-start's switches in its row, at `x` with `labelW` px for its
+-- label; `lines()` gives its tooltip.
+local function buildAutoSwitch(parent, x, labelW, label, title, lines, onChange)
+  local switch = Style.Switch(parent, label, onChange)
+  switch:SetPoint("TOPLEFT", x, -AUTO_Y - 1)
+  switch:SetHitRectInsets(0, -labelW, -3, -3) -- the label is clickable, not the next switch's place
+  switch:SetScript("OnEnter", function(self) ns.Game.ShowTextTooltip(self, title, lines()) end)
+  switch:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
+  return switch
+end
+
+-- The row of Auto-start (off unless turned on): when a Session starts by
+-- itself, and after how many minutes without loot it stops.
+local function buildAuto(idle)
+  local label = Style.Text(idle, "GameFontHighlightSmall", C.dim)
+  label:SetPoint("LEFT", idle, "TOPLEFT", CARD_IN, -AUTO_Y - 9) -- on the switches' middle
+  label:SetText("Auto-start")
+  card.auto = buildAutoSwitch(idle, AUTO_LOOT_X, AUTO_LOOT_W, "At first loot", "Auto-start at first loot", function()
+    return { "With no Session, your first loot starts one by itself.",
+      string.format("It stops and is saved after %d minutes without loot, its time ending at the last loot.", ns.App.AutoIdle()),
+      "Sessions you start stay until you stop them." }
+  end, function(on) ns.App.SetAuto(on) end)
+  card.autoDungeon = buildAutoSwitch(idle, AUTO_DUNGEON_X, AUTO_DUNGEON_W, "On dungeon entry", "Auto-start on dungeon entry", function()
+    return { "With no Session, entering a dungeon starts one by itself, alone or in a group.",
+      "It goes on through deaths, resets and the way back in: one Session for the whole farm.",
+      string.format("It never stops in the dungeon. Outside it stops after %d minutes without loot, its time ending when you left.", ns.App.AutoIdle()),
+      "Stop it in the dungeon and it stays stopped until you enter again. Not for raids and battlegrounds." }
+  end, function(on) ns.App.SetAutoDungeon(on) end)
+  card.idleStop = buildStepper(idle, AUTO_Y, "Auto-stop after", {
+    "How long a Session that started by itself goes on without loot before it stops and is saved, 1 to 120 min (/gd auto <minutes>).",
+    "Sessions you start never stop by themselves." }, function(direction) ns.App.StepAutoIdle(direction) end)
+  page.auto, page.autoDungeon = card.auto, card.autoDungeon
 end
 
 local function buildSession()
@@ -278,7 +316,10 @@ local function buildSession()
   card.state:SetPoint("LEFT", card.dot, "RIGHT", 6, 0)
   card.state:SetJustifyH("LEFT")
   card.state:SetWordWrap(false)
-  buildDelay()
+  -- The countdown of the Dungeon Reset, in both layers. The switch itself is in the Session window.
+  card.delay = buildStepper(card, RESET_Y, "Auto reset instance after", {
+    "How long the Session window counts down once you left a dungeon, 0 to 60 s (/gd reset <seconds>).",
+    "Switch it on or off in the Session window while you are in a dungeon." }, function(direction) ns.App.StepResetDelay(direction) end)
 
   -- Running or paused.
   local live = CreateFrame("Frame", nil, card)
@@ -313,20 +354,7 @@ local function buildSession()
   card.start = Style.PrimaryButton(idle, "Start Session", START_W, 26, function() ns.App.Start() end)
   card.start:SetPoint("TOPRIGHT", -CARD_IN, -CARD_RATE_Y - 2)
   page.start = card.start
-  -- Auto-start (off unless turned on): a switch, its label right of it.
-  card.auto = Style.Switch(idle, "Auto-start", function(on) ns.App.SetAuto(on) end)
-  card.auto:SetPoint("TOPRIGHT", -CARD_IN - AUTO_LABEL_W, -CARD_HINT_Y + 1)
-  card.auto:SetHitRectInsets(0, -AUTO_LABEL_W, -3, -3) -- the label is clickable, nothing past the card
-  card.auto:SetScript("OnEnter", function(self)
-    ns.Game.ShowTextTooltip(self, "Auto-start", { "On: your first loot starts a Session by itself.",
-      string.format("It stops and is saved after %d minutes without loot (/gd auto <minutes>),", ns.App.AutoIdle()),
-      "its time ending at the last loot. Sessions you start stay until you stop them." })
-  end)
-  card.auto:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
-  page.auto = card.auto
-  local hint = Style.Text(idle, "GameFontHighlightSmall", C.faint)
-  hint:SetPoint("TOPLEFT", CARD_IN, -CARD_HINT_Y)
-  hint:SetText("/gd start \194\183 /gd pause \194\183 /gd resume \194\183 /gd stop")
+  buildAuto(idle)
 end
 
 -- The card's widths for the column's width: the state line up to the

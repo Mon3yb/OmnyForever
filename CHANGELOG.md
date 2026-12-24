@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **GoldDigger 0.17.0**: **Auto-start on dungeon entry**. The Session card has two switches now: **At first loot** (the Auto-start you know, unchanged) and **On dungeon entry** (new, off at first). With it on, entering a dungeon starts a Session, alone or in a group. It never stops while you are in there, and it goes on through deaths, resets and the way back in, so a whole evening in Zul'Farrak is one Session. Once you are out for the minutes of **Auto-stop after** without loot it is saved, its time ending when you left (or at your last loot after that). A dungeon you only looked into leaves nothing behind. Press Stop inside and it stays stopped until you enter again. After a disconnect inside it goes on, without the time offline. Not for raids and battlegrounds. The minutes can be set on the card now, 1 to 120. `/gd auto dungeon [on | off]`; `/gd auto`, `/gd auto on | off` and `/gd auto <minutes>` do what they did. Needs a full client restart once (new files).
+
 ## v0.9.0-beta19
 
 - **NeedyGreedy 0.5.1**: **Fix**: an item sometimes stood twice in the Board and the History, with the same rolls. The game now and then reports one drop of a trash mob twice. It counts once now, and doubles already in your History are taken out at the next login, so the Stats are right again, too. Two real copies of an item stay two.

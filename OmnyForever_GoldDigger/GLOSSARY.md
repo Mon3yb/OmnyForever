@@ -57,8 +57,12 @@ The time a running **Session** stands still because the game flags the character
 _Avoid_: Idle, AFK time
 
 **Auto-start**:
-An option, off unless turned on: with no **Session**, the first loot starts one by itself, and it stops and is saved after some minutes without loot, its time ending at the last loot.
+Two options, both off unless turned on: with no **Session**, the first loot, or entering a dungeon, starts one by itself. It stops and is saved after some minutes without loot (Auto-stop), its time ending at the last loot. With the option for dungeons on it never stops during a **Visit**, and ends when the character left at the earliest.
 _Avoid_: Auto session, auto-track
+
+**Visit**:
+A character's time in one dungeon for **Auto-start**: from entering it, through death and the ghost run, until the character is alive outside. A Session the player stops during a visit is followed by no other until the next one. Raids and battlegrounds are none.
+_Avoid_: Run, instance, stay
 
 **Source**:
 What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, an item won by a roll in a group (rolled on, then received without a loot window of the player's own), or other. Kept per **Place**, solo or in a group, with how many were looted. The tab calls it "Loot from" ("source" there already means the price source, AH or Vendor).
