@@ -40,7 +40,7 @@ ns.Tables = Tables
 Tables.SEATS = 5
 Tables.COUNTDOWN = 3 -- seconds from the start to the first card
 Tables.BEAT = 6 -- the host says the table again after so many seconds
-Tables.FORGET = 20 -- a table not heard of for so long is gone
+Tables.FORGET = 40 -- a table not heard of for so long is gone (its host may be reloading)
 Tables.SIT_AGAIN = 2 -- my SIT goes out again after so long without a seat
 Tables.GONE = 25 -- a player without a word for so long is out of the round
 Tables.KEEP = 60 -- a reload may take so many seconds
@@ -385,6 +385,7 @@ function receive.TBL(self, from, f)
   local seats = readSeats(f[7])
   if not key or not Tables.GAMES[key] or not round or not state or not seats then return end
   local T = { id = id, host = from, round = round, game = f[3], key = key, set = set, state = state, hash = f[5], secret = f[6], at = self.now(), seats = seats }
+  if not Tables.SeatOf(T, from) then return end -- a host always sits at the own table
   if old and old.round == round and old.hash ~= T.hash then return end -- a round's hash never changes
   s.tables[id] = T
   if not old and state == "open" then self.notify("opened", T) end

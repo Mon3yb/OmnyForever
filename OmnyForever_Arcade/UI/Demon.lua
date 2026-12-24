@@ -276,10 +276,11 @@ function Window.RefreshTable(t)
   if not frame or match ~= m then return end
   if m.over and not told then
     told = true
-    raise()
+    over:Quiet()
+    if t:Table() and ns.App.session:IsFree() then raise() end
   end
   local n = t.note
-  if n and n ~= noteSeen then
+  if n and n ~= noteSeen and not m.over then
     noteSeen = n
     over:Say(n.text, n.bad)
   end

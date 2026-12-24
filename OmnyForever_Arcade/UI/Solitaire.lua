@@ -1010,11 +1010,12 @@ function Window.RefreshTable(tables)
   local m = tables:Match()
   if cur and cur.kind == "group" and cur.match == m and m.over and not cur.told then
     cur.told = true
-    raise()
+    over:Quiet()
+    if tables:Table() and ns.App.session:IsFree() then raise() end
   end
   if not Window.TableShown() or cur.match ~= m then return end
   local n = tables.note
-  if n and n ~= cur.note then
+  if n and n ~= cur.note and not m.over then
     cur.note = n
     over:Say(n.text, n.bad)
   end

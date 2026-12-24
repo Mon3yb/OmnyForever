@@ -253,6 +253,7 @@ H.test("a deal changed after the start is refused; a table of the same number an
   local function tbl(from, state, secret, seats, game) b.T:Receive(from, "TBL", { "1234", "1", game or "group", state, hash, secret, seats }) end
   tbl("Omny Bonk", "o", "-", "Omny Bonk~1", "group;z9")
   tbl("Omny Bonk", "o", "-", "Omny Bonk")
+  tbl("Omny Bonk", "o", "-", "Un Ravell~1") -- without its host
   tbl("Omny Bonk", "o", "-", "A~1,B~1,C~1,D~1,E~1,F~1")
   H.eq(#b.T:List(), 0)
   tbl("Omny Bonk", "o", "-", "Omny Bonk~1")

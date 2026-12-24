@@ -896,6 +896,39 @@ do
 end
 button(gameWindow(), "Close"):Click()
 
+-- Other options than the usual, in every window and in the popup.
+do
+  bobDrives = false
+  Bob:Close()
+  s:Close()
+  for text, words in pairs({ ["tictactoe;w2"] = "first to 2", ["hockey;g5;t25"] = "First to 5", ["shove;w3"] = "First to 3", ["boom;h150;r20"] = "Turn 1 of 20", ["cards;h15"] = "/ 15" }) do
+    App.Practice(text)
+    run(0.5)
+    if s.phase == "class" and button(window(), "Ready") then button(window(), "Ready"):Click() end
+    run(3)
+    local root = s:Game().board and gameWindow() or window()
+    if button(root, "Got it") then button(root, "Got it"):Click() end
+    run(0.5)
+    check(s.game == text and shows(root, words), text .. " shows in the window")
+    s:Surrender()
+    run(0.3)
+    App.Rematch()
+    run(1)
+    check(s.game == text and s:InDuel(), "  and Play again keeps it")
+    s:Surrender()
+    s:Close()
+    ns.GameWindow.Refresh()
+    ns.Duel.Refresh()
+  end
+  run(ns.Session.REMATCH_WINDOW)
+  Bob:Challenge("Omny Bonk", "cards;h15;t60")
+  run(0.5)
+  check(shows(popup(), "challenges you to a Class Duel.") and shows(popup(), "15 health, 60 s per turn."), "the popup names what differs from the usual")
+  s:DeclineChallenge()
+  run(1)
+  s.lastChallenge = {}
+end
+
 -- Solitaire ------------------------------------------------------------------------------------
 
 tile("solitaire"):Click()

@@ -129,6 +129,8 @@ function DemonTable.New(parent)
     count.text:SetPoint("CENTER")
     self.counts[key] = count
   end
+  self.label = Style.Text(frame, "GameFontHighlightSmall", C.faint)
+  self.label:SetText("Your demon")
   self.marks = { hover = Kit.NewMark(self, C.accent) }
   return self
 end
@@ -164,6 +166,8 @@ function DemonTable:Resize(w, h, done)
   Kit.PutSlot(self.slots.d, g.demonX, g.top, g.cw, g.ch)
   Kit.PutSlot(self.slots.s, g.stockX, g.top, g.cw, g.ch)
   Kit.PutSlot(self.slots.w, g.wasteX, g.top, g.cw, g.ch)
+  self.label:ClearAllPoints()
+  self.label:SetPoint("TOP", self.frame, "TOPLEFT", g.demonX + floor(g.cw / 2), -(g.top + g.ch + 5))
   for c, slot in ipairs(self.slots.t) do Kit.PutSlot(slot, g.columnX[c], g.top, g.cw, g.ch) end
   for i, slot in ipairs(self.slots.m) do
     local on = i <= 4 * g.n

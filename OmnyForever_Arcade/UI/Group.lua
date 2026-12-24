@@ -213,7 +213,7 @@ function Group:Refresh()
   self.open:SetShown(any)
   refreshSeats(self, table)
   self.leave.label:SetText(table and table.mine and "Close the table" or "Leave")
-  if not table then layButtons(self)
+  if not table or T():Playing() then layButtons(self) -- a round is given up in its window, which asks
   elseif table.mine and table.state == "open" then layButtons(self, self.dummy, self.options, self.leave)
   else layButtons(self, self.leave) end
 end

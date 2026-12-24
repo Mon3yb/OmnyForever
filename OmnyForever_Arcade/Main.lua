@@ -396,7 +396,7 @@ local function onTables(kind, data)
     App.Sound("no")
   elseif kind == "note" then
     local m = App.tables:Match()
-    if not m or not tableWindow(m.key).TableShown() then App.Print(data.text) end
+    if not (m and (m.quit or tableWindow(m.key).TableShown())) then App.Print(data.text) end
   end
   refreshTables()
 end
