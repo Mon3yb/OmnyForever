@@ -21,6 +21,7 @@ local SWITCHES = {
   { "dnd", "Do not disturb", "Declines every Challenge at once. You can still challenge others." },
   { "sounds", "Sounds", "Sounds of the games, and one when somebody challenges you." },
   { "emotes", "Auto-emotes", "Your character cheers after a win and bows after a loss. Not in Practice." },
+  { "share", "Share my scores", "Others with Omny Arcade can see your scores and your results in the daily." },
 }
 
 local page, view = nil, "play"
