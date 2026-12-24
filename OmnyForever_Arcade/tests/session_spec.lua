@@ -500,7 +500,6 @@ H.test("a match both know of (game night): no Challenge, whoever comes later is 
   H.eq(t.Ann.phase, "class")
   H.ok(t.Bob:Join("Ann", "tictactoe", "n1.2.1", 2))
   H.eq(t.Bob:Join("Ann", "boom", "n1.3.1", 2), false)
-  t.flush()
-  for _ = 1, 4 do t.tick(1) end
+  t.flush() -- her Lock was kept: nothing has to be said again
   H.eq({ t.Ann.phase, t.Bob.phase, t.Ann.seat, t.Bob.seat }, { "round", "round", 1, 2 })
 end)

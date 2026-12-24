@@ -143,6 +143,16 @@ local function showCard(title, color, text, width, main, onMain, other, onOther)
   card:Show()
 end
 
+-- How a match of the game night ended, for its players and those who watched: the evening goes on.
+local function nightCard(title, color, lines, width)
+  local label, go, text = ns.Places.Next(ns.App.tables, GameWindow.Leave)
+  lines[#lines + 1] = text
+  showCard(title, color, table.concat(lines, "\n"), width, label, go, "Game night", function()
+    GameWindow.Leave()
+    ns.App.OpenNight()
+  end)
+end
+
 local function refreshCard(s)
   local game = s:Game()
   if confirmUntil then
@@ -167,8 +177,8 @@ local function refreshCard(s)
     end)
   elseif s.phase == "over" and not v.play and s.watching then
     local winner = s:Winner()
-    return showCard(winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
-      s.duel and (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") or "", 380, "Close", GameWindow.Leave)
+    return nightCard(winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
+      { s.duel and (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") or nil }, 380)
   elseif s.phase == "over" and not v.play then
     local them = Style.Short(s.opponent)
     local r = ns.Duel.RESULT[s.result] or ns.Duel.RESULT.calledoff
@@ -179,14 +189,7 @@ local function refreshCard(s)
     elseif s.endReason and ns.Duel.REASON[s.endReason] then
       lines[#lines + 1] = (s.result == "win" and them or "You") .. " " .. ns.Duel.REASON[s.endReason]
     end
-    if ns.App.InNightMatch() then
-      local label, go, text = ns.Places.Next(ns.App.tables, GameWindow.Leave)
-      lines[#lines + 1] = text
-      return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340, label, go, "Game night", function()
-        GameWindow.Leave()
-        ns.App.OpenNight()
-      end)
-    end
+    if ns.App.InNightMatch() then return nightCard(r[1], C[r[2]], lines, 340) end
     local theirs = s.incoming and s.incoming.rematch
     return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340,
       s.opponent == ns.Practice.BOT and "Play again" or theirs and "Accept rematch" or "Rematch",

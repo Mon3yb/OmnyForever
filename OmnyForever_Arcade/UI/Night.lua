@@ -486,7 +486,7 @@ local function click(key)
     look = look ~= key and key ~= T.key and key or nil
     return ns.Tab.Refresh()
   end
-  if m then seen = m.id end
+  if m and m.over then seen = m.id end
   App().PickGame(key)
 end
 

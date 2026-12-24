@@ -153,6 +153,9 @@ function Session:Join(opponent, game, id, seat)
   self:DeclineChallenge("busy")
   self.opponent, self.game, self.id, self.seat = opponent, game, id, seat
   self:_begin()
+  local ahead = self.ahead
+  self.ahead = nil
+  if ahead and ahead.id == id and self:InDuel() then handlers.LOCK(self, ahead.from, ahead.fields) end
   return true
 end
 
@@ -399,7 +402,7 @@ end
 -- A LOCK or SHOW for a Round that is over for me: they miss my Pick of it, or the word that
 -- I ended the Duel, so they get it again (their LOCK and SHOW come together: one answer).
 -- false when it is for the Round I am in, or the next one.
-function Session:_answerPast(from, id, round)
+function Session:_answerPast(from, id, round, msg)
   if id == self.id and sameName(from, self.opponent) then
     if self.phase == "challenging" or not round then return false end
     if self:InDuel() and (self.phase == "race" or round > self.round or (round == self.round and self.phase ~= "reveal")) then return false end
@@ -407,7 +410,10 @@ function Session:_answerPast(from, id, round)
   if id == self.asked then return false end
   local said, now = self.said, self.now()
   if not said or said.id ~= id or not sameName(from, said.to) then
-    if self.expects(from, id) then return true end -- they are ahead of me; they say it again
+    if self.expects(from, id) then -- they are ahead of me: their Lock is kept for Join
+      if msg.type == "LOCK" and round == 0 then self.ahead = { id = id, from = from, fields = msg.fields } end
+      return true
+    end
     self.send(from, Protocol.Encode("BYE", id, "left")) -- I reloaded, or know nothing of it
     return true
   end
@@ -499,7 +505,7 @@ function Session:Receive(from, text)
     return
   end
   local isPick = msg.type == "LOCK" or msg.type == "SHOW"
-  if isPick and self:_answerPast(from, msg.fields[1], tonumber(msg.fields[2])) then return end
+  if isPick and self:_answerPast(from, msg.fields[1], tonumber(msg.fields[2]), msg) then return end
   -- The opponent may start the next Round while this client still shows the last one (or
   -- waits for a lost message of it): keep its Lock and Show for when this one gets there.
   if isPick and self:InDuel() and self.phase ~= "race" and ours(self, from, msg.fields[1])
