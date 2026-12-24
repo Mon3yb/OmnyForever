@@ -18,6 +18,8 @@ ns.Game = Game
 Game.EVENTS = { "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
   "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "CHAT_MSG_CURRENCY",
   "CURRENCY_DISPLAY_UPDATE" }
+-- The windows that hand items over (Core/Feed.lua, Feed.Handover).
+for event in pairs(ns.Feed.Handover.EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = event end
 -- The bags the picker reads: the backpack and the four bags (not the bank).
 local BAGS = { 0, 1, 2, 3, 4 }
 -- The client's texts for full bags (UI_ERROR_MESSAGE), by their global names.
@@ -26,9 +28,10 @@ local MASTER_LOOT = "master"
 
 -- The client's texts the Feed reads chat messages with (Core/LootText.lua,
 -- Core/MoneyText.lua, after GoldDigger): the global's name and what it says
--- on an English client, used when the client does not have the global. Only
--- "loot" shows in the Feed: "pushed" (a quest reward, a bought item) and
--- "created" (crafted) are read only so they are told apart.
+-- on an English client, used when the client does not have the global.
+-- "loot" shows in the Feed, "pushed" (out of an opened box, but also a quest
+-- reward or a bought item) unless it was handed over (Feed.Handover),
+-- "created" (crafted) is read only so it is told apart.
 local ITEM_TEXTS = {
   { "loot", "LOOT_ITEM_SELF", "You receive loot: %s." },
   { "loot", "LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d." },
@@ -281,16 +284,16 @@ local function clientText(name, english)
   return english
 end
 
--- What a CHAT_MSG_LOOT message says of an item the player looted: { link,
--- id, count }; nil for anything else (another player's loot, a pushed or
--- created item, a secret message).
+-- What a CHAT_MSG_LOOT message says of an item the player looted or was
+-- pushed: { kind ("loot", "pushed"), link, id, count }; nil for anything
+-- else (another player's loot, a created item, a secret message).
 function Game.LootedItem(message)
   local m = plain(message, "string")
   if not m then return nil end
   local formats = {}
   for i, t in ipairs(ITEM_TEXTS) do formats[i] = { kind = t[1], text = clientText(t[2], t[3]) } end
   local read = ns.LootText.Read(m, formats)
-  if read and read.kind == "loot" then return read end
+  if read and (read.kind == "loot" or read.kind == "pushed") then return read end
 end
 
 -- The copper of the player's own looted money (or share) in a CHAT_MSG_MONEY

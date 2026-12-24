@@ -221,3 +221,35 @@ H.test("Max Toasts is given; a lower one pushes out the Toasts closest to their 
   feed:SetMax(3)
   H.eq(names(feed), "hint 11815, 12x1, 11x1", "a BoP hint stays, then the newest")
 end)
+
+H.test("a pushed item is handed over while a merchant, trade, mail or reward window is open and just after", function()
+  local h = Feed.Handover.New()
+  H.eq(h:Source(100), nil, "no window: out of a box")
+  for _, w in ipairs({ { "MERCHANT_SHOW", "MERCHANT_CLOSED", "merchant" }, { "TRADE_SHOW", "TRADE_CLOSED", "trade" },
+    { "MAIL_SHOW", "MAIL_CLOSED", "mail" }, { "QUEST_COMPLETE", "QUEST_FINISHED", "quest" } }) do
+    h = Feed.Handover.New()
+    h:Event(w[1], 100)
+    H.eq(h:Source(500), w[3])
+    h:Event(w[2], 500)
+    H.eq(h:Source(501.9), "closed")
+    H.eq(h:Source(502), nil)
+  end
+end)
+
+H.test("a close without its open hands nothing over, a turned-in quest does", function()
+  local h = Feed.Handover.New()
+  h:Event("QUEST_FINISHED", 100)
+  h:Event("MAIL_CLOSED", 100)
+  H.eq(h:Source(100), nil)
+  h:Event("QUEST_TURNED_IN", 100)
+  H.eq(h:Source(101), "closed")
+  H.eq(h:Source(103), nil)
+end)
+
+H.test("a Handover without a clock: only an open window counts", function()
+  local h = Feed.Handover.New()
+  h:Event("MERCHANT_SHOW")
+  H.eq(h:Source(), "merchant")
+  h:Event("MERCHANT_CLOSED")
+  H.eq(h:Source(), nil)
+end)
