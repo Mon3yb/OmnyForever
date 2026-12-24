@@ -123,6 +123,19 @@ function Drop.WinnerNamed(d)
   return false
 end
 
+-- All that Drop d shows, as one text.
+local function content(d)
+  local parts = { tostring(d.itemLink), tostring(d.allPassed), tostring(d.winner and d.winner.name) }
+  for _, group in ipairs(d.groups) do
+    parts[#parts + 1] = group.pick
+    for _, p in ipairs(group.players) do parts[#parts + 1] = p.name .. "=" .. tostring(p.roll) end
+  end
+  return table.concat(parts, "\n")
+end
+
+-- Whether Drops a and b show the same: item, Picks, Rolls and Winner.
+function Drop.Same(a, b) return content(a) == content(b) end
+
 local function keyPart(v, ctx)
   if ctx.isSecret(v) or type(v) ~= "number" then return Drop.SECRET end
   return tostring(v)
@@ -133,7 +146,11 @@ end
 --   key        "encounterID:lootListID:itemID" (secret or missing parts "?").
 --              WoW Forever can file two drops under one loot list entry, so
 --              the item is part of the key; a second copy of the same item
---              under the same entry gets "#2" (a third "#3", ...)
+--              under the same entry gets "#2" (a third "#3", ...). The game also
+--              reports one drop twice at times (seen for "Miscellaneous", the
+--              loot without a boss): the same entry, item, Picks and Rolls again
+--              is the same Drop and left out. Two copies nobody picked on yet
+--              look alike too; the second one comes in with the first Pick that differs
 --   boss       the encounter's name, nil when the game names none
 --   encounterID, encounterStart   the boss kill it came from: the encounter's
 --              ID and start time (startTime) as the game gives them, nil when hidden or missing
@@ -146,7 +163,7 @@ function Drop.ReadEncounter(encounter, drops, ctx)
   if boss == "" then boss = nil end
   local encounterID, encounterStart = plain(encounter.encounterID, "number", ctx), plain(encounter.startTime, "number", ctx)
   local encounterPart = keyPart(encounter.encounterID, ctx)
-  local list, copies = {}, {}
+  local list, copies = {}, {} -- copies: { [key without "#n"] = its Drops }
   for _, gameDrop in ipairs(plain(drops, "table", ctx) or {}) do
     if plain(gameDrop, "table", ctx) then
       local d = Drop.Read(gameDrop, ctx)
@@ -155,10 +172,19 @@ function Drop.ReadEncounter(encounter, drops, ctx)
       if not ctx.isSecret(listID) and listID == nil then listID = gameDrop.lootListKey end
       local key = encounterPart .. ":" .. keyPart(listID, ctx) .. ":"
         .. (d.itemID and tostring(d.itemID) or Drop.SECRET)
-      copies[key] = (copies[key] or 0) + 1
-      d.key = copies[key] > 1 and (key .. "#" .. copies[key]) or key
-      d.boss, d.zone, d.encounterID, d.encounterStart = boss, ctx.zone, encounterID, encounterStart
-      list[#list + 1] = d
+      local same = copies[key] or {}
+      copies[key] = same
+      local double = false
+      -- With a hidden entry or item nothing says that it is the same Drop.
+      if d.itemID and keyPart(listID, ctx) ~= Drop.SECRET then
+        for _, other in ipairs(same) do double = double or Drop.Same(other, d) end
+      end
+      if not double then
+        same[#same + 1] = d
+        d.key = #same > 1 and (key .. "#" .. #same) or key
+        d.boss, d.zone, d.encounterID, d.encounterStart = boss, ctx.zone, encounterID, encounterStart
+        list[#list + 1] = d
+      end
     end
   end
   return list

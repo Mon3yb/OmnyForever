@@ -173,6 +173,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Rolls.Login(NeedyGreedyDB)
     App.history = ns.History.Open(NeedyGreedyDB)
     App.history:NameCharacters() -- Drops of versions up to 0.3.2
+    App.history:DropDoubles() -- Drops of versions up to 0.5.0
     -- The own characters (those of the History and this one) are pinned the first time they show up.
     App.pins = ns.Pins.Open(NeedyGreedyDB)
     App.pins:AutoPin(ns.Pins.OwnCharacters(App.history:Drops(), ns.Game.Character()))
