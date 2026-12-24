@@ -184,7 +184,7 @@ local function refreshCard()
     return over:Card({ title = "YOU GAVE UP", color = C.dim, text = "The others play on. You can close the window: the result will open it again.",
       main = "Close", onMain = Window.Hide })
   elseif confirmUntil then
-    return over:Card({ title = "GIVE UP?", color = C.low, text = "You are out of this round. Your seat at the table stays yours.",
+    return over:Card({ title = "GIVE UP?", color = C.low, text = "You are out of this round. You are in again for the next one.",
       main = "Yes, give up", onMain = function()
         confirmUntil = nil
         tables:Quit()

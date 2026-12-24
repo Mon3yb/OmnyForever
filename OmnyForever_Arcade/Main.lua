@@ -574,7 +574,7 @@ local function newTables()
   end)
 end
 
--- In no group for some seconds (names and the group can be unreadable for a moment): the tables of others are gone.
+-- In no group for some seconds (names and the group can be unreadable for a moment): the game nights of others are gone.
 local ALONE_FOR = 5
 local aloneSince
 local function tickTables()

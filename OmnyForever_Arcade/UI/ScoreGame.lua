@@ -53,7 +53,7 @@ end
 local function className(key) return key and Rules.Class(key) and Rules.Class(key).name or "?" end
 local function plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
 
-local WENT = {} -- what I did in a round at a table, out of its detail
+local WENT = {} -- what I did in a round of the group, out of its detail
 function WENT.group(d) return d.secs and "solved in " .. Clock(d.secs) or d.home and d.home .. " home" or "" end
 function WENT.demon(d) return d.points and plural(d.points, "point") or "" end
 function WENT.murlocs(d) return d.points and plural(d.points, "point") or (d.left or 0) > 0 and d.left .. " left in hand" or d.turns and plural(d.turns, "turn") or "" end
@@ -72,7 +72,7 @@ local function howItWent(r)
   return className(r.myClass) .. " vs " .. className(r.theirClass) .. "  ·  Round " .. tostring(r.rounds)
 end
 
--- Who took part: the opponent, or everybody at the table by place.
+-- Who took part: the opponent, or everybody of the round by place.
 local function against(r)
   if not r.names then return Style.Short(r.opponent) end
   local parts, crowd = {}, #r.names > 3 -- all of a big table have room only with their first names
@@ -166,7 +166,7 @@ function GamePage.Refresh(key, everybody)
   local part = variant and "solo" or "games"
   local mine = everybody[1].scores[part][key]
   title:SetText(variant and variant.name or Stats.Name(key))
-  line:SetText(variant and "Darkmoon Solitaire, alone." or not mine and (Games.Get(key) and "Not played yet. Challenge somebody." or "Not played yet. Start a table with your group under Play.")
+  line:SetText(variant and "Darkmoon Solitaire, alone." or not mine and (Games.Get(key) and "Not played yet. Challenge somebody." or "Not played yet. Pick it for a game night.")
     or mine.last and "Last played: " .. Ago(mine.last) .. "." or "")
   boxes:Show(boxesOf(key, mine))
   local rows = {}

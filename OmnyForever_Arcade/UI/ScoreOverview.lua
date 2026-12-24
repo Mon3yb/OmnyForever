@@ -40,7 +40,7 @@ function Overview.Build(parent)
   empty:SetPoint("TOPLEFT", 0, -ScoreTable.BODY)
   empty:SetJustifyH("LEFT")
   empty:SetSpacing(4)
-  empty:SetText("No results yet. Challenge somebody, or play at a table with your group: every finished game shows up here."
+  empty:SetText("No results yet. Challenge somebody, or start a game night: every finished game shows up here."
     .. "\nThe scores of others: under each game on the left, and under Players.")
   return frame
 end
@@ -58,7 +58,7 @@ function Overview.Refresh(_, everybody)
   local solved, played = 0, 0
   for _, r in pairs(mine.solo) do solved, played = solved + r.won, played + r.played end
   local function won(t, where) return { Of(t.w, t.games), "Won " .. where .. (t.games > 0 and "  ·  " .. Percent(t.w, t.games) or "") } end
-  boxes:Show({ won(two, "for two"), won(tables, "at a table"), streakBox(stats:Streak()), { Of(solved, played), "Solitaire solved" },
+  boxes:Show({ won(two, "for two"), won(tables, "in the group"), streakBox(stats:Streak()), { Of(solved, played), "Solitaire solved" },
     { mine.daily and tostring(mine.daily.solved) or "-", "Dailies solved" } })
 
   local rows, class = {}, {}

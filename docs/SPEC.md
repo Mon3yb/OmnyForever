@@ -111,7 +111,7 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 
 ### Arcade (new, grilled 2026-12-06)
 
-- Games against other players who have Omny Forever; v1: the **Class Duel**, a 1v1 card duel with simultaneous hidden Picks (commit-reveal over whispers), four classes, a Pick timer, Surrender and Rematch, **Practice vs Bot**, Stats per account. 0.2.0 (2026-12-23) adds the experimental **Shove Off**, **Boomtown Brawl** and **Tauren Air Hockey** (turn-based physics games: both clients compute the same result from the two Picks) and **Darkmoon Solitaire**; 0.3.0 adds **Tic-Tac-Toe** (alternating turns). Always 2 players, never GUILD messages, no gold stakes.
+- Games against other players who have Omny Forever; v1: the **Class Duel**, a 1v1 card duel with simultaneous hidden Picks (commit-reveal over whispers), four classes, a Pick timer, Surrender and Rematch, **Practice vs Bot**, Stats per account. 0.2.0 (2026-12-23) adds the experimental **Shove Off**, **Boomtown Brawl** and **Tauren Air Hockey** (turn-based physics games: both clients compute the same result from the two Picks) and **Darkmoon Solitaire**; 0.3.0 adds **Tic-Tac-Toe** (alternating turns); 0.6.0 adds the **Game night** for two to five of the group (get together first, then pick the games), the card game **Crazy Murlocs** and scores of others. Every game works with 2 players, never GUILD messages, no gold stakes.
 - Violet accent `#B98CF5`; `/oa` (Polestar Arcade owns `/arcade`) opens the Hub on its tab; no section in the Minimap Button tooltip. Its AddOn messages stay inside the Module (the Core gets no speculative service).
 - Details: [Arcade SPEC](../OmnyForever_Arcade/docs/SPEC.md); terms: [Arcade GLOSSARY](../OmnyForever_Arcade/GLOSSARY.md).
 

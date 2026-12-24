@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Arcade 0.6.0** (experimental): **game nights**, a new card game and scores for every game. Needs a full client restart once (new files), and version 0.6.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.
+  - **Game night** (`/oa night`): get together first, then decide what to play. Start one, and your group gets one line in the chat with a **[Join]** link, no popup. Up to five join with one click and stay in for every game until they leave. The host clicks a poster, sets the options and starts; everybody else can **suggest** a game, and their name shows on its poster. Before each round there are five seconds to **sit out**; in combat, while you are away or in a Challenge you sit out by yourself. It replaces the tables of 0.5.0. Training Dummies take free seats, so it also works alone. When the host leaves, the next one takes over.
+  - **The games for two, for the whole group**: Boomtown Brawl, Air Hockey, Shove Off, Tic-Tac-Toe and Class Duel can be played in a game night. **All at once** pairs everybody up anew each round; with **Winner stays** the loser makes room for the next in line. Whoever has a break can **watch** a match (not Class Duel yet) or play a Solitaire meanwhile.
+  - **Crazy Murlocs** (new): get rid of your cards by colour, number or sign, for two to five. Sap skips a player, Fear turns the direction, murlocs make others draw, Polymorph picks the colour, and with one card left you have to call **Mrgl!**
+  - **Scores for every game**: each game has numbers of its own (fewest turns, goals, best time, most points and so on), your last results, and a comparison. You see the **scores of other players** who have Arcade 0.6.0, for each game, all in all and for the daily: your group's by themselves, anybody else's by name (**Players**, `/oa stats [name]`). The results of a daily stay hidden until you have solved it. **Share my scores** in the Settings switches yours off for others.
+  - **The tab** has five sub-tabs now: **Game night**, **Challenge** (one other player, as before, now with the Solitaire Race), **Solo** (Klondike, Spider, the Daily, and Practice against the Training Dummy), **Scores** and **Settings**.
+  - A small **strip** on the screen says what comes next in your game night while the window is closed; Settings switches it off.
+  - Tested against simulated clients only, not in the game yet.
 - **InstaYoink 0.8.2**: **Fix**: the Feed left out part of what comes out of an opened box (the Real boxes, for example). The game says "You receive item" of it instead of "You receive loot", as it does of bought items and quest rewards. Those stay out of the Feed: what you receive at a merchant, in a trade, from the mail or for a quest gets no Toast, everything else does.
 
 ## v0.9.0-beta19

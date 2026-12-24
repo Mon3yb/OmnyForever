@@ -52,7 +52,7 @@ Stats.FIELDS = {
   },
 }
 
-local NAMES = { murlocs = "Crazy Murlocs", race = "Solitaire Race, 1v1", group = "Solitaire Race, table" }
+local NAMES = { murlocs = "Crazy Murlocs", race = "Solitaire Race, 1v1", group = "Solitaire Race, group" }
 
 -- A game as the scores call it.
 function Stats.Name(key)
