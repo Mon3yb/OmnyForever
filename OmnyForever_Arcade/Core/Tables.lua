@@ -24,7 +24,7 @@
 --            secret, seats = { { name, num ("-": not ready) } }, at (last heard), saidAt } }
 --   at       the id of the table I sit at, nil: none;  want  { round, num, at, had }: my SIT on its way
 --   match    the round played or shown last:
---            { id, table, game, key, set, names, me (my seat), host0 (the host's), seed, startAt, over, overAt,
+--            { id, table, game, key, set, names, me (my seat), host0 (the host's), seed, startAt, over, overAt, quit (I gave up),
 --              hands = { [seat] = the cards of the seats this client plays: mine, and the host's dummies },
 --              heard = { [seat] = when } } and what its game adds
 --   tally    rounds won at this table by name
@@ -80,8 +80,17 @@ end
 function Tables:Table() return self.s.at and self.s.tables[self.s.at] or nil end
 function Tables:Match() return self.s.match end
 function Tables:Game() return self.s.match and Tables.GAMES[self.s.match.key] end
--- Whether a round is on for me.
-function Tables:Playing() return self.s.match ~= nil and not self.s.match.over end
+-- Whether a round is on for me (not any more once I gave it up; it goes on for the others).
+function Tables:Playing()
+  local m = self.s.match
+  return m ~= nil and not m.over and not m.quit
+end
+-- Whether I play the next round at my table: the host always does.
+function Tables:Agreed()
+  local T = self:Table()
+  local seat = T and Tables.SeatOf(T, self.me)
+  return T ~= nil and (T.mine or self.s.want ~= nil or seat ~= nil and T.seats[seat].num ~= "-") or false
+end
 function Tables.Ready(T)
   local n = 0
   for _, seat in ipairs(T.seats) do if seat.num ~= "-" then n = n + 1 end end
@@ -329,6 +338,8 @@ function Tables:Quit()
   if not self:Playing() then return end
   m.startAt = min(m.startAt, self.now())
   self:Act("quit")
+  m.quit = true
+  self.notify("changed")
 end
 
 -- Messages --------------------------------------------------------------------------------------

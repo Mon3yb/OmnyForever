@@ -16,8 +16,7 @@ end
 
 H.test("a fresh book: defaults, nothing saved", function()
   fresh()
-  H.eq({ Book.Variant(), Book.Option("faces"), Book.Option("solvable"), Book.Option("safe"), Book.Option("clock") },
-    { "k1", "classic", true, false, true })
+  H.eq({ Book.Variant(), Book.Option("faces"), Book.Option("clock") }, { "k1", "classic", true })
   H.eq(Book.Record("s4"), { played = 0, won = 0 })
   H.ok(Book.Game("klondike") == nil and Book.Game("spider") == nil and Book.Game("daily") == nil and Book.Daily(1) == nil
     and not Book.DailyOpen(1))
@@ -27,8 +26,8 @@ end)
 H.test("before the login nothing breaks and nothing is written", function()
   OmnyArcadeDB = nil
   Book.SetVariant("s2")
-  Book.SetOption("safe", true)
-  H.eq({ Book.Variant(), Book.Option("safe"), Book.Record("k1").played }, { "k1", false, 0 })
+  Book.SetOption("clock", false)
+  H.eq({ Book.Variant(), Book.Option("clock"), Book.Record("k1").played }, { "k1", true, 0 })
   H.ok(OmnyArcadeDB == nil)
 end)
 
@@ -37,9 +36,9 @@ H.test("variant and options are kept, nonsense is not", function()
   Book.SetVariant("s2")
   Book.SetVariant("freecell")
   Book.SetOption("faces", "four")
-  Book.SetOption("solvable", false)
+  Book.SetOption("clock", false)
   Book.SetOption("vegas", true)
-  H.eq({ Book.Variant(), Book.Option("faces"), Book.Option("solvable") }, { "s2", "four", false })
+  H.eq({ Book.Variant(), Book.Option("faces"), Book.Option("clock") }, { "s2", "four", false })
   H.ok(OmnyArcadeDB.solitaire.options.vegas == nil)
   OmnyArcadeDB.solitaire.options.faces, OmnyArcadeDB.solitaire.variant = "gold", 3
   H.eq({ Book.Option("faces"), Book.Variant() }, { "classic", "k1" })
@@ -140,7 +139,7 @@ H.test("what no game can have written is cleaned out once, the rest stays", func
     results = { k1 = { played = "7", won = 1, bestMoves = 0, bestTime = "x" }, s1 = 4, freecell = { played = 1 } },
     daily = { { moves = 123 }, true, { moves = "150", secs = 80 }, old = { moves = 111, secs = 4 }, [4.5] = { moves = 1, secs = 1 } },
     saves = { klondike = 5, spider = { variant = "s1", game = "junk" }, daily = { number = "6", game = daily, secs = "x", counted = 1 }, chess = {} } })
-  H.eq({ Book.Variant(), Book.Option("faces"), Book.Option("solvable"), Book.Option("safe") }, { "k1", "classic", true, true })
+  H.eq({ Book.Variant(), Book.Option("faces"), OmnyArcadeDB.solitaire.options.safe == nil }, { "k1", "classic", true })
   H.eq(Book.Record("k1"), { played = 7, won = 1 })
   H.eq(Book.Record("s1"), { played = 0, won = 0 })
   local d = OmnyArcadeDB.solitaire
@@ -149,6 +148,16 @@ H.test("what no game can have written is cleaned out once, the rest stays", func
   H.eq(Book.Daily(3), { moves = 150, secs = 80 })
   H.ok(Book.DailyOpen(6) and Book.Slot("daily").secs == 0 and Book.Slot("daily").counted == nil)
   H.eq({ Book.DailySolved(1, 111, 12), Book.DailySolved(2, 112, 12), Book.DailySolved(3, 1, 1) }, { true, true, false })
+end)
+
+H.test("before 0.5.0 two options stood in the settings: they become the last choice for a new deal", function()
+  fresh({ v = 2, options = { faces = "four", solvable = false, safe = true }, saves = { klondike = { variant = "k1", game = Solitaire.Save(played(1)) } } })
+  H.eq({ Book.Option("faces"), Book.Slot("klondike").safe }, { "four", true })
+  H.eq(ns.Setup.Chosen("klondike"), { solvable = 0, safe = 1 })
+  H.eq(Book.Slot("spider"), nil)
+  ns.Setup.Choose("klondike", "safe", 0)
+  Book.Variant()
+  H.eq(ns.Setup.Chosen("klondike"), { solvable = 0, safe = 0 })
 end)
 
 H.test("old counters as texts are numbers after the cleaning", function()

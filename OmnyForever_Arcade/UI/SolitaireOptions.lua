@@ -1,37 +1,29 @@
--- Arcade: the Solitaire options, for the drawer of the Solitaire window and the tab's
--- Settings: SolitaireOptions.Build(parent, width) makes a frame of a known height, as often
--- as needed; it lays itself out anew in SetWidth. A change shows in all of them at once.
+-- Arcade: how the cards look, for the tab's Settings: SolitaireOptions.Build(parent, width) makes
+-- a frame of a known height. What belongs to a game is set before it (UI/SetupStep.lua).
 local _, ns = ...
 
 local Style, Book = ns.Style, ns.Book
 local C = Style.COLOR
 
-local Options = { HEIGHT = 128 }
+local Options = { HEIGHT = 80 }
 ns.SolitaireOptions = Options
 
 local FACES = { { "classic", "Classic" }, { "four", "Four colours" }, { "darkmoon", "Darkmoon" } }
 local SWITCHES = {
-  { "solvable", "Only solvable deals (Klondike)" },
-  { "safe", "Move safe cards home automatically" },
   { "clock", "Show moves and time" },
 }
-local built = {}
-
-function Options.Refresh()
-  for _, f in ipairs(built) do f:Refresh() end
-end
-
-local function set(key, value)
-  Book.SetOption(key, value)
-  Options.Refresh()
-  ns.SolitaireWindow.OptionsChanged()
-end
 
 function Options.Build(parent, width)
   local f = CreateFrame("Frame", nil, parent)
   local heading = Style.Heading(f, "Card faces")
   heading:SetPoint("TOPLEFT", 0, 0)
   local faces, switches = {}, {}
+  local function set(key, value)
+    Book.SetOption(key, value)
+    f:Refresh()
+    ns.SolitaireWindow.OptionsChanged()
+    ns.DemonWindow.OptionsChanged()
+  end
   for i, def in ipairs(FACES) do
     local b = CreateFrame("Button", nil, f)
     b.fill = Style.Fill(b, C.button)
@@ -49,17 +41,11 @@ function Options.Build(parent, width)
     switches[def[1]] = sw
   end
 
-  local function layout(w)
-    local each = math.floor((w - 4 * (#FACES - 1)) / #FACES)
-    for i, b in ipairs(faces) do
-      b:SetSize(each, 24)
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", (i - 1) * (each + 4), -18)
-    end
-  end
-  function f.SetWidth(self, w)
-    self:SetSize(w, Options.HEIGHT)
-    layout(w)
+  f:SetSize(width, Options.HEIGHT)
+  local each = math.floor((width - 4 * (#FACES - 1)) / #FACES)
+  for i, b in ipairs(faces) do
+    b:SetSize(each, 24)
+    b:SetPoint("TOPLEFT", (i - 1) * (each + 4), -18)
   end
   function f.Refresh()
     for i, b in ipairs(faces) do
@@ -71,9 +57,7 @@ function Options.Build(parent, width)
     end
     for key, sw in pairs(switches) do sw:SetOn(Book.Option(key)) end
   end
-  f:SetWidth(width)
   f:SetScript("OnShow", f.Refresh)
   f:Refresh()
-  built[#built + 1] = f
   return f
 end

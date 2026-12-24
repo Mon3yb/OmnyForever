@@ -52,6 +52,12 @@ Setup.OPTIONS = {
     option("h", "health", "Health", 20, { 15, 20, 25 }, nil, function(v) return v .. " health" end),
     time(30, { 15, 30, 60 }),
   },
+  -- Klondike alone; its cards drawn are the variant (Book.lua).
+  klondike = {
+    option("s", "solvable", "Which deals", 1, { 1, 0 }, function(v) return v == 1 and "Can be solved" or "Any" end,
+      function() return "any deal, also hopeless ones" end),
+    SAFE,
+  },
   race = { draw(1), limit(600, { 300, 600, 900 }), SAFE },
   -- The games at a table (Tables.lua).
   group = {

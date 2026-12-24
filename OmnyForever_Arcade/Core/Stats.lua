@@ -21,11 +21,33 @@ function Stats.Open(db)
   -- Before 0.2.0 every Duel was a Class Duel.
   if type(s.byGame) ~= "table" then s.byGame = { [Games.DEFAULT] = { w = s.w, l = s.l, d = s.d } } end
   if type(s.recent) ~= "table" then s.recent = {} end
+  if type(s.tables) ~= "table" then s.tables = {} end
+  for game, r in pairs(s.tables) do
+    s.tables[game] = type(r) == "table" and { w = tonumber(r.w) or 0, l = tonumber(r.l) or 0, d = tonumber(r.d) or 0 } or nil
+  end
   db.stats = s
   return setmetatable({ data = s }, Stats)
 end
 
 local KEY = { win = "w", loss = "l", draw = "d" }
+
+-- Adds a round at a table (Tables.lua): "win", "loss" or "draw". It counts for its game alone,
+-- not in the totals of the games for two.
+function Stats:RecordTable(game, result)
+  local r = self.data.tables[game] or record()
+  self.data.tables[game] = r
+  r[KEY[result]] = r[KEY[result]] + 1
+end
+
+-- Every game at a table that was played: { game, w, l, d, games }.
+function Stats:Tables()
+  local list = {}
+  for _, game in ipairs(ns.Tables.ORDER) do
+    local r = self.data.tables[game]
+    if r then list[#list + 1] = { game = game, w = r.w, l = r.l, d = r.d, games = r.w + r.l + r.d } end
+  end
+  return list
+end
 
 -- Adds a finished Duel: { result = "win"/"loss"/"draw", game, opponent, myClass,
 -- theirClass, rounds, time; a Solitaire Race: home, theirHome (cards), secs }. Any other result is ignored.

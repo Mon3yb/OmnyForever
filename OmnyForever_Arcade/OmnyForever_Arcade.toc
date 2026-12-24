@@ -52,11 +52,17 @@ UI\BoardTicTacToe.lua
 UI\SolitaireTable.lua
 UI\SolitaireOptions.lua
 UI\SolitaireRail.lua
+UI\Places.lua
+UI\Overlay.lua
 UI\Solitaire.lua
+UI\DemonTable.lua
+UI\Demon.lua
 UI\Popup.lua
 UI\List.lua
 UI\Poster.lua
 UI\Opponents.lua
+UI\SetupStep.lua
+UI\Group.lua
 UI\Play.lua
 UI\Scores.lua
 UI\Tab.lua

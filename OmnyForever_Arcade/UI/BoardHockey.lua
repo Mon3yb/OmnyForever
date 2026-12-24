@@ -95,7 +95,7 @@ function Board.Score(v)
   local goal = v.play and v.scratch.goal
   if goal == 1 then a = a + 1 elseif goal == 2 then b = b + 1 end
   if v.seat == 2 then a, b = b, a end
-  return tostring(a), "First to " .. Hockey.GOALS, tostring(b)
+  return tostring(a), "First to " .. Hockey.Need(v.state), tostring(b)
 end
 
 function Board.Event(v, e)

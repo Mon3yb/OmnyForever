@@ -62,7 +62,7 @@ local function gun(v, g, seat, col, y, hp, ax, ay)
   g:Disc(x, y - 2, 12, fill, 1, 10)
   g:Ring(x, y - 2, 13, edge, 1, 11)
   g:Rect(x - 21, y + 13, 42, 6, DARK, 1, 12)
-  g:Rect(x - 20, y + 14, 40 * hp / Boom.HP, 4, edge, 1, 13)
+  g:Rect(x - 20, y + 14, 40 * hp / (v.state.health or Boom.HP), 4, edge, 1, 13)
 end
 
 function Board.Draw(v, g)
@@ -151,7 +151,7 @@ function Board.Score(v)
     if v.play and v.play.over then hp = v.last.after.guns[seat].hp end
     return hp .. " health"
   end
-  return health(v.seat), "Turn " .. v.state.round .. " of " .. Boom.ROUNDS, health(3 - v.seat)
+  return health(v.seat), "Turn " .. v.state.round .. " of " .. (v.state.rounds or Boom.ROUNDS), health(3 - v.seat)
 end
 
 function Board.Event(v, e)

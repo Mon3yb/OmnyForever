@@ -314,6 +314,10 @@ function Table.New(parent)
   return self
 end
 
+-- For the table of Racing Demon (UI/DemonTable.lua), which lays the same cards out in another way.
+-- Its self has frame, hand, cards, stamp, level, g, faces, font, strip and fontNow as here.
+Table.Kit = { Put = put, NewSlot = newSlot, NewMark = newMark, SetSuit = setSuit, SuitSize = suitSize, Pixels = pixels, BACK = BACK }
+
 -- The frame levels anew after the window was raised (its own has changed then, and the
 -- client may have moved the others closer together). Returns the table's level.
 function Table:Relevel()
@@ -347,6 +351,7 @@ local function putSlot(slot, x, y, w, h)
   slot:SetPoint("TOPLEFT", x, -y)
   slot:Show()
 end
+Table.Kit.PutSlot = putSlot
 
 function Table:_slots()
   local g, slots = self.g, self.slots
