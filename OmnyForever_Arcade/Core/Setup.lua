@@ -60,6 +60,11 @@ Setup.OPTIONS = {
   },
   race = { draw(1), limit(600, { 300, 600, 900 }), SAFE },
   -- The games at a table (Tables.lua).
+  murlocs = {
+    option("p", "points", "Points", 0, { 0, 100, 200 }, function(v) return v == 0 and "Single round" or "First to " .. v end, function(v) return "first to " .. v .. " points" end),
+    option("h", "hand", "Start hand", 7, { 5, 7 }, nil, function(v) return v .. " cards to start with" end),
+    option("s", "stack", "Stack draw cards", 0, { 0, 1 }, onOff, function() return "draw cards stack" end),
+  },
   group = {
     draw(1), limit(600, { 300, 600, 900 }),
     option("c", "call", "After the first solved it", 60, { 0, 60, 120 }, function(v) return v == 0 and "Over" or "+" .. v .. " s" end,

@@ -26,6 +26,12 @@
 -- The daily deal:
 --   DAY|<number>|<moves>|<seconds>   follows a PONG when the sender has solved that daily. A message of its own:
 --                                 0.2 and 0.3 drop a PONG with more fields, one they do not know they ignore.
+-- 0.6.0, whispers an older client ignores:
+--   VER|<version>|<rev>           follows a PONG: the sender's version, and a number that grows with every change of its scores
+--   ASK|<rev>                     I would like your scores; rev: what I have of them already (0: nothing)
+--   STA|<rev>|<part>|<parts>|<list>   the answer, in as many parts as it takes (Stats.lua)
+--   DYS|<list>                    with it: the latest dailies solved, "number~moves~seconds,..."
+-- Crazy Murlocs at a table (Murlocs.lua): CRZ
 local _, ns = ...
 
 local Protocol = {}
@@ -37,6 +43,7 @@ Protocol.VERSION = "2" -- 2: CHAL names the game
 -- How many fields (after version and type) each type carries.
 local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2,
   RUN = 4, FIN = 6, MOV = 4, GOT = 3, DAY = 3,
+  VER = 2, ASK = 1, STA = 4, DYS = 1, CRZ = 4,
   TBL = 7, SIT = 3, UP = 1, TRN = 7, PUT = 7, MID = 11 }
 Protocol.FIELDS = FIELDS
 
