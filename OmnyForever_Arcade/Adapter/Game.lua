@@ -107,6 +107,11 @@ function Game.MouseHeld()
   return call(IsMouseButtonDown, "LeftButton") == true
 end
 
+-- The version of this AddOn out of its TOC, "0" when the client does not tell.
+function Game.Version()
+  return tostring(call(C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata, "OmnyForever_Arcade", "Version") or "0")
+end
+
 -- "ffRRGGBB" of a class, nil when unknown.
 function Game.ClassColor(class)
   local c = RAID_CLASS_COLORS and class and RAID_CLASS_COLORS[class]

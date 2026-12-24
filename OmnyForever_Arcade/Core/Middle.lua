@@ -376,6 +376,12 @@ end
 
 function Middle.Points(m, cards, demon) return cards + 2 * (m.set.cards - demon) end
 
+-- For the scores (Stats.FIELDS): my points, and whether I got rid of the demon.
+function Middle.Detail(_, m)
+  local cards, demon = m.mid.cnt[m.me], m.mid.dem[m.me]
+  return { points = Middle.Points(m, cards, demon), emptied = demon == 0 and 1 or 0 }
+end
+
 function Middle.Standings(_, m)
   local mid, list = m.mid, {}
   for i, name in ipairs(m.names) do

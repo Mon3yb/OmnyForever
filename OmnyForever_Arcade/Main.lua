@@ -21,7 +21,7 @@ App.lobby = ns.Lobby.New()
 
 -- Settings (OmnyArcadeDB.settings, per account) -------------------------------------------------
 
-local DEFAULTS = { dnd = false, sounds = true, emotes = false }
+local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true }
 
 function App.Setting(key)
   local s = type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.settings) == "table" and OmnyArcadeDB.settings
@@ -190,7 +190,7 @@ local function onEnded(data)
   if practice then return end
   if App.stats then
     App.stats:Record({ result = data.result, game = data.game, opponent = data.opponent, myClass = data.myClass,
-      theirClass = data.theirClass, rounds = data.rounds, time = Game.Time(),
+      theirClass = data.theirClass, rounds = data.rounds, time = Game.Time(), detail = data.detail,
       home = data.home, theirHome = data.theirHome, secs = data.secs })
   end
   if App.Setting("emotes") then
@@ -371,15 +371,19 @@ end
 
 -- A round is over: its sound, and a line in the Stats when somebody else took part.
 local function onRoundOver(m)
-  local others, first, place, count = false, nil, nil, 0
+  local others, first, place, count, names = false, nil, nil, 0, {}
   for i, name in ipairs(m.names) do if i ~= m.me and not Tables.IsDummy(name) then others = true end end
-  for _, x in ipairs(App.tables:Standings()) do
+  for i, x in ipairs(App.tables:Standings()) do
+    names[i] = { name = x.name, place = x.place, me = x.seat == m.me or nil }
     if x.seat == m.me then place = x.place end
     if x.place == 1 then first, count = x, count + 1 end
   end
   local result = place ~= 1 and "loss" or count > 1 and "draw" or "win"
   if not m.quit then App.Sound(result == "loss" and "loss" or "win") end
-  if others and first and App.stats then App.stats:RecordTable(m.key, result) end
+  if others and first and App.stats then
+    local game = App.tables:Game()
+    App.stats:RecordTable(m.key, result, game.Detail and game.Detail(App.tables, m), { place = place, names = names })
+  end
 end
 
 local function onTables(kind, data)
@@ -481,6 +485,25 @@ local function myStatus()
   return "ready"
 end
 
+-- The scores of others (Core/Others.lua) ---------------------------------------------------------
+
+local function newOthers()
+  App.others = ns.Others.New({
+    db = OmnyArcadeDB, now = Game.Now, time = Game.ServerTime, send = Comm.Quietly,
+    today = function() return ns.Daily.Number(Game.ServerTime()) end,
+    mine = function() return ns.Others.Mine(App.stats, Game.Class()) end,
+    share = function() return App.Setting("share") end,
+  })
+end
+
+-- Asks a player by name (as typed) for the scores. The full name, nil when it is none.
+function App.LookUp(name)
+  name = properName(name)
+  if name == "" or Session.SameName(name, App.me) then return nil end
+  App.others:LookUp(name)
+  return name
+end
+
 -- /oa ping: the time a ping went to each name.
 local pings = {}
 
@@ -490,12 +513,14 @@ local function onMessage(channel, from, text)
   if msg.type == "PING" then
     if Session.SameName(from, App.me) and channel ~= "WHISPER" then return end -- our own group ping
     Comm.Whisper(from, Protocol.Encode("PONG", myStatus()))
+    App.others:SendVersion(from, Game.Version())
     -- My result in today's daily deal, once it is solved.
     local number, moves, secs = raceWindow("DailyResult")
-    if number then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
+    if number and App.Setting("share") then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
   elseif msg.type == "PONG" then
     local now = Game.Now()
     App.lobby:Heard(from, msg.fields[1], msg.version, now)
+    App.others:HeardPong(from)
     if pings[from] then
       App.Print(string.format("Pong from %s after %.2f s (status %s, version %s).", short(from), now - pings[from],
         tostring(msg.fields[1]), tostring(msg.version)))
@@ -504,6 +529,16 @@ local function onMessage(channel, from, text)
     ns.Tab.Refresh()
   elseif msg.type == "DAY" then
     App.lobby:HeardDaily(from, msg.fields[1], msg.fields[2], msg.fields[3])
+    if not Session.SameName(from, App.me) then App.others:HeardDaily(from, msg.fields[1], msg.fields[2], msg.fields[3]) end
+    ns.Tab.Refresh()
+  elseif msg.type == "VER" or msg.type == "ASK" or msg.type == "STA" or msg.type == "DYS" then
+    if channel ~= "WHISPER" or msg.version ~= Protocol.VERSION or Session.SameName(from, App.me) then return end -- /oa ping to myself
+    if msg.type == "VER" then
+      App.lobby:HeardVersion(from, msg.fields[1])
+      App.others:HeardVersion(from, msg.fields[2])
+    else
+      App.others:Receive(from, msg.type, msg.fields)
+    end
     ns.Tab.Refresh()
   elseif Tables.TYPES[msg.type] then
     if channel == "PARTY" or channel == "RAID" then App.tables:Receive(from, msg.type, msg.fields) end
@@ -557,7 +592,8 @@ events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     -- Per account: settings, Stats, the Duel window's and the popup's positions.
     if type(OmnyArcadeDB) ~= "table" then OmnyArcadeDB = {} end
-    App.stats = ns.Stats.Open(OmnyArcadeDB)
+    App.stats = ns.Stats.Open(OmnyArcadeDB, Game.Time)
+    newOthers()
     newPlayerSession()
     newTables()
     Comm.Init(onMessage)
@@ -603,6 +639,12 @@ function command.leave()
   if App.tables:Table() then App.tables:Leave() else App.Print("You sit at no table.") end
 end
 
+function command.stats(rest)
+  OmnyForever.OpenHub("Arcade")
+  ns.Tab.Show("scores")
+  if rest == "" then ns.Scores.Show("overview") else ns.Scores.LookUp(rest) end
+end
+
 -- /oa debug -----------------------------------------------------------------------------------------
 
 local function debugLines(print)
@@ -640,7 +682,7 @@ local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", 
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
   .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, race, cards), "
-  .. "/oa table [race or demon] - open a table for two to five in your group, /oa join [name] - sit down at one, /oa leave - leave it, /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa table [race or demon] - open a table for two to five in your group, /oa join [name] - sit down at one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 

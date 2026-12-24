@@ -80,8 +80,8 @@ Three sub-tabs, **Play | Scores | Settings**. The page is the Core's (838x489 in
 - **Play**: left about 64 %, a grid of three by two **posters** (two-colour sky, skyline, the game's pixel sprite, its name and a short line such as "1v1 - Artillery"). The chosen one, kept in `OmnyArcadeDB.game`, has an accent edge and a check mark; the sprite rises a little under the mouse. Right, at least 286 px, the **panel** of the chosen game.
 - **Panel of a game for two**: name, blurb, rules, then **Who plays?**: the Training Dummy first (chosen by default), then the group members with their status, then a name box; the mouse wheel scrolls. **One** big button says what a click does: "Practice", "Challenge Bob", "Accept Bob", "Cancel (28 s)", and for a Duel under way "Show the game" ("Show the race").
 - **Panel of Solitaire**: four segments, **Solo | Daily | 1v1 | Group** (the last one is kept in `OmnyArcadeDB.solitairePlay`). *Solo*: the variant picker, Play, or "Continue, 17 of 52 home" when that kind has a save, and the bests of the variant. *Daily*: a gold ticket with the number, its state, par, the time to the next deal and, once solved, the group's results and **Share in chat**. *1v1* (the race): the same list and button as a game for two.
-- **Scores**: today's totals, then Games | Classes | Opponents | Recent, and Solitaire's results per variant with the dailies solved.
-- **Settings**: Do not disturb, Sounds, Auto-emotes and how Solitaire's cards look.
+- **Scores**: see "Scores" below (rebuilt in 0.6.0).
+- **Settings**: Do not disturb, Sounds, Auto-emotes, Share my scores (0.6.0, on at first) and how Solitaire's cards look.
 - The group list shows more rows the taller the page is.
 
 ## Resizing (0.4.0, `UI/Resize.lua`)
@@ -99,7 +99,7 @@ One grip at the lower right of every window; dragging it keeps the top left corn
 - **Own save with its number**: opening the daily drops an unfinished one of another day, so today's always opens, and another open game no longer blocks it (each kind has its own save).
 - Results are kept for the last 60 numbers (`daily = { [number] = { moves, secs } }`), not pruned by date arithmetic.
 - **Share in chat** (`Daily.Line`) opens the chat box with one line and does not send it: /raid in a raid, /p in a party, else /s; never guild.
-- **Compare**: a DAY message (number, moves, seconds) follows the PONG of a player who has solved today's daily; the tab shows these once you have solved it yourself.
+- **Compare**: a DAY message (number, moves, seconds) follows the PONG of a player who has solved today's daily (since 0.6.0 only with Share my scores on); the tab shows these once you have solved it yourself.
 
 ## Solitaire Race (0.4.0, `Core/Race.lua`, game key `race`)
 
@@ -111,6 +111,29 @@ A game for two in real time behind `Games.Get("race")` with `live = true`, playe
 - **Messages** (after Round 0): `RUN` (my best count and face-down cards, with a hash of the deal; at most one a second, and a sign of life every 10 s), `FIN` (how it ended, count, time, number of parts), `MOV` (a piece of a solver's moves, 200 characters), `GOT` (a final arrived and its moves are right). A final is repeated until confirmed. 60 s of silence: called off.
 - The protocol version stays 2: an older client declines the unknown game with "version", the other games keep working.
 - **Training Dummy**: plays the same deal at human speed (a move every 1.5 to 2.5 s, overlooks a move 4 times in 10, is done after 80 moves without a better count), so a deal takes about six minutes and it solves two of three; beatable. Not recorded.
+
+## Scores (0.6.0, `Core/Stats.lua`, `Core/Others.lua`; `UI/Scores.lua`, `ScoreTable.lua`, `ScoreOverview.lua`, `ScoreGame.lua`, `ScoreDaily.lua`, `ScorePlayers.lua`)
+
+**What is recorded.** Per game: won, lost, drawn, wins in a row and the best run, last played, and the game's own numbers (`Stats.FIELDS`: a sum, the most or the least of something). A game hands them over by `Detail` (a Duel's in `Session`'s "ended", a round's by `RecordTable`); a new game needs its line in `FIELDS`, and new numbers go to the end of one, because they travel in that order.
+
+- Shove Off, Boomtown Brawl, Class Duel, Tic-Tac-Toe: fewest turns of a win; only with the usual options and not when the other one gave up. Air Hockey: goals, highest win. Solitaire Race (1v1 and table): deals solved, best time, most cards home. Racing Demon: most points, demons emptied. Crazy Murlocs: matches won, most points, Mrgl! forgotten, most cards taken at once.
+- The last 20 results over all and the last 10 of each game; a round at a table with everybody's place.
+- Results from before 0.6.0 are taken over; what was not recorded then shows as "-".
+- Practice and rounds with dummies alone never count. Games for two and rounds at a table have separate totals.
+
+**The view.** A list on the left (Overview, Players, the games, Solitaire's variants, the Daily), the page on the right. No Back button.
+
+- *Overview*: totals, all games, the opponents in games for two.
+- *A game* or a *variant*: my numbers in boxes; **Compare**, me and everybody known, the group's members first asked for; a click on a column sorts; "Heard" says how old the numbers are; my last results (Class Duel also has my classes).
+- *Daily*: the days on the left, that day's results against par, all dailies all in all. The results of others stay hidden until that daily is solved.
+- *Players*: everybody known and a box to look up anybody by name; the chosen one's numbers beside mine, the better one in green. A click on a name in any table leads here, `/oa stats [name]` too.
+
+**How scores travel.** Whispers only, to who asks; the protocol version stays 2, older clients ignore them.
+
+- `VER` follows a PONG: the AddOn's version and `rev`, the time my scores changed last ("-": not shared). While somebody looks at Scores, their client asks (`ASK`) those with a newer rev than it knows: one after another, one every 2 s at most, somebody silent again after 60 s. The answer is `STA` in parts and `DYS` (the dailies), each below 255 bytes, numbers to the base 36.
+- The answers wait in a lane of their own (`Comm.Quietly`): one goes out only when no other message waits and the line has room, so a running game does not notice them. The same player gets one every 20 s at most.
+- What comes in is checked (known games, possible numbers) and never trusted to be true. Kept are 60 players in `OmnyArcadeDB.others`, the one heard longest ago goes first.
+- **Share my scores** off: no answer, no rev, no DAY; others forget what they had with the next VER.
 
 ## Options before a game (0.5.0, `Core/Setup.lua`, `UI/SetupStep.lua`)
 
@@ -133,7 +156,7 @@ Games for two to five in a party or raid, beside the Challenge, which stays. Tri
 - **Somebody goes**: 25 s of silence and a player is out of the round; the rest play on, also without the host.
 - **A reload** keeps the seat for 60 s (`OmnyArcadeDB.table`, plain data).
 - **One thing at a time**: during a round Challenges are declined as busy and Practice is refused; a Duel that starts leaves the table. Giving up frees the player at once.
-- **Scores**: won or not first, per game, only when another player took part; not in the totals for two.
+- **Scores**: won or not first, per game, only when another player took part; not in the totals for two (0.6.0: with places and the game's numbers, see "Scores").
 - **Tests** (`tests/tables_spec.lua`): up to five clients on a channel with latency, loss and throttle, whole rounds, with a player, the host or a reload dropping out: all remaining clients end and agree; every card is accounted for. `ARCADE_RUNS=20` runs more of them.
 
 ## Flow (protocol, `Core/Session.lua`, `Core/Protocol.lua`)
@@ -170,7 +193,7 @@ Original design:
 
 ## Data
 
-`OmnyArcadeDB` (per account): `settings = { dnd, sounds, emotes }`, `stats = { w, l, d, byGame, byClass, byOpponent, recent (20) }` (results from before 0.2.0 count as Class Duels), `game` (the chosen poster), `duelGame` (the last game for two chosen), `knows` (games whose rules were shown), `solitairePlay` (the segment `solo`, `daily`, `race` or `group`), `setups` (per game the options chosen last), `tableGame` (`group` or `demon`), `table` (a seat over a reload, see "Tables"), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `popup`, and since 0.4.0 `sizes`.
+`OmnyArcadeDB` (per account): `settings = { dnd, sounds, emotes, share }`, `stats = { v, w, l, d, byGame, tables, byClass, byOpponent, recent }` (see "Scores"; results from before 0.2.0 count as Class Duels), `others` (the scores of up to 60 players), `share` (the rev of mine), `game` (the chosen poster), `duelGame` (the last game for two chosen), `knows` (games whose rules were shown), `solitairePlay` (the segment `solo`, `daily`, `race` or `group`), `setups` (per game the options chosen last), `tableGame` (`group` or `demon`), `table` (a seat over a reload, see "Tables"), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `popup`, and since 0.4.0 `sizes`.
 
 - `sizes[key]` is `{ scale }` for the Duel and game windows or `{ width, height }` for the Solitaire window; nil means the default. In UIParent units, like the positions.
 - `solitaire` is kept by `Core/Book.lua` (`v = 2`): `variant` (key), `options = { faces, clock }` (`solvable` and `safe` from before 0.5.0 move to `setups.klondike`), `saves = { [kind] = { variant, game, secs, counted, safe, number } }` (`game` is `Solitaire.Save` or `Spider.Save`, `number` the daily's), `results = { [variant] = { played, won, bestMoves, bestTime } }` and `daily = { [number] = { moves, secs } }` (the first solutions, the 60 newest; the dailies stay out of the variants' results). The old shape (one game, one line of results, a day) is taken over when it loads.
@@ -197,3 +220,4 @@ Original design:
   - The daily: the number changes at midnight UTC and not at local midnight, an unfinished game of yesterday is dropped, Share opens the chat box (raid, party, say), the group's results appear (PONG and DAY).
   - The race between two real clients: the 3-2-1, the bars, a win by 52 home, by time, by "Stop here", surrender, a solver's moves replayed, the message rate under the throttle.
   - That a 0.2 or 0.3 client declines the race with "version" and ignores DAY.
+- 0.6.0, Scores, between two real clients: VER after a PONG, the numbers of the group appearing one after another, a look-up by name outside the group, Share my scores off; that nobody's game stutters while somebody looks; saved data from 0.5 taken over.

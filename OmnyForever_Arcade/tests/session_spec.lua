@@ -90,6 +90,7 @@ H.test("a played Round goes on after the reveal; the Duel ends with a winner on 
   local ended = t.events.Ann[#t.events.Ann - 1]
   H.eq(ended.kind, "ended")
   H.eq({ ended.data.opponent, ended.data.myClass, ended.data.theirClass, ended.data.rounds }, { "Bob", "PALADIN", "MAGE", 3 })
+  H.eq({ ended.data.detail, t.events.Bob[#t.events.Bob - 1].data.detail }, { { turns = 3 }, {} }) -- for the scores
 end)
 
 H.test("an open Pick: the stunned player picks first, the other sees it, then gets the timer", function()
@@ -138,6 +139,7 @@ H.test("Surrender: the other side wins", function()
   t.start()
   t.Bob:Surrender(); t.flush()
   H.eq({ t.Ann.result, t.Bob.result, t.Ann.endReason }, { "win", "loss", "surrender" })
+  H.eq(t.events.Ann[#t.events.Ann - 1].data.detail, {}) -- a win by giving up is no quick one
 end)
 
 H.test("a Duel already decided cannot be given up any more", function()

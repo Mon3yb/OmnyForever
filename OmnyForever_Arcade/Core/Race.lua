@@ -70,6 +70,13 @@ function Race.Serialize(state) return state.seed .. ";" .. tostring(state.winner
 
 function Race.Concede(state, seat) return { round = state.round, seed = state.seed, winner = 3 - seat } end
 
+-- For the scores (Games.lua): how my side ended.
+function Race.Detail(_, _, how)
+  local mine = how.run.mine
+  local solved = mine.ended == "solved"
+  return { home = mine.home, solved = solved and 1 or 0, secs = solved and mine.time or nil }
+end
+
 -- Whether count a ({ home, down }) is better than b.
 function Race.Better(a, b)
   if a.home ~= b.home then return a.home > b.home end

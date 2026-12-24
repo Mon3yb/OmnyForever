@@ -36,6 +36,7 @@ Core\Demon.lua
 Core\Middle.lua
 Core\Dummies.lua
 Core\Stats.lua
+Core\Others.lua
 Core\Lobby.lua
 Core\Narrate.lua
 Adapter\Comm.lua
@@ -66,6 +67,11 @@ UI\Opponents.lua
 UI\SetupStep.lua
 UI\Group.lua
 UI\Play.lua
+UI\ScoreTable.lua
+UI\ScoreOverview.lua
+UI\ScoreGame.lua
+UI\ScoreDaily.lua
+UI\ScorePlayers.lua
 UI\Scores.lua
 UI\Tab.lua
 Main.lua

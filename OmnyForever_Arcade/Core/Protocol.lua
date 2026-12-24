@@ -28,9 +28,10 @@
 --                                 0.2 and 0.3 drop a PONG with more fields, one they do not know they ignore.
 -- 0.6.0, whispers an older client ignores:
 --   VER|<version>|<rev>           follows a PONG: the sender's version, and a number that grows with every change of its scores
+--                                 ("-": it does not share them)
 --   ASK|<rev>                     I would like your scores; rev: what I have of them already (0: nothing)
---   STA|<rev>|<part>|<parts>|<list>   the answer, in as many parts as it takes (Stats.lua)
---   DYS|<list>                    with it: the latest dailies solved, "number~moves~seconds,..."
+--   STA|<rev>|<part>|<parts>|<list>   the answer, in as many parts as it takes (Others.lua)
+--   DYS|<list>                    with it: dailies solved, "number~moves~seconds,...", the newest first; one message each on its own
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
 local _, ns = ...
 

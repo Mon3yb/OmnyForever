@@ -558,29 +558,105 @@ do -- Solitaire's segments
   local empty = App.stats
   App.stats = ns.Stats.Open({})
   button(OmnyForeverHub, "Scores"):Click()
-  check(not ns.Play.panel:IsVisible() and shows(OmnyForeverHub, "0 won") and shows(OmnyForeverHub, "No Duels yet"), "Scores, empty")
+  check(not ns.Play.panel:IsVisible() and shows(OmnyForeverHub, "Overview") and shows(OmnyForeverHub, "No results yet"), "Scores, empty")
   App.stats:Record({ result = "win", game = "race", opponent = "Bob Stone", rounds = 0, home = 52, theirHome = 31, secs = 252 })
   App.stats:Record({ result = "loss", game = "boom", opponent = "Bob Stone", rounds = 9 })
   App.stats:Record({ result = "draw", game = "cards", opponent = "Cid Moss", rounds = 7, myClass = "MAGE", theirClass = "ROGUE" })
   ns.Tab.Refresh()
-  check(shows(OmnyForeverHub, "1 won   1 lost   1 drawn") and shows(OmnyForeverHub, "33% won") and shows(OmnyForeverHub, "Solitaire Race")
-    and shows(OmnyForeverHub, "100%"), "Games: a line per game, the race as well")
-  button(OmnyForeverHub, "Recent"):Click()
-  check(shows(OmnyForeverHub, "you 52, they 31 home  ·  4:12") and shows(OmnyForeverHub, "9 turns") and shows(OmnyForeverHub, "Mage vs Rogue  ·  Round 7"),
-    "Recent tells how each went")
-  button(OmnyForeverHub, "Classes"):Click()
-  check(shows(OmnyForeverHub, "Mage|r"), "Classes")
-  button(OmnyForeverHub, "Opponents"):Click()
-  check(shows(OmnyForeverHub, "Bob Stone") and shows(OmnyForeverHub, "50%"), "Opponents")
+  local function navRow(name) -- a line of the list on the left, or a player of the list beside it
+    for _, w in ipairs(widgets) do
+      if w.SetChosen and w.index and w:IsVisible() and tostring(w.left.text):find(name, 1, true) then return w end
+    end
+  end
+  local function tableRow(name) -- a line of a table
+    for _, w in ipairs(widgets) do
+      if w.cells and w.index and w:IsVisible() and w.cells[1] and tostring(w.cells[1].text):find(name, 1, true) then return w end
+    end
+  end
+  check(shows(OmnyForeverHub, "1 of 3") and shows(OmnyForeverHub, "Won for two  ·  33%") and tableRow("Solitaire Race, 1v1").cells[5].text == "100%"
+    and tableRow("Boomtown Brawl").cells[3].text == "1" and not tableRow("Shove Off"), "Overview: all in all, and a line per game played, the race as well")
+  check(tableRow("Bob Stone").cells[5].text == "50%" and tableRow("Cid Moss").cells[4].text == "1", "and the opponents")
+  tableRow("Solitaire Race, 1v1"):Click()
+  check(shows(OmnyForeverHub, "you 52, they 31 home  ·  4:12"), "a click on a game leads to it: how the last ones went")
+  navRow("Boomtown Brawl"):Click()
+  check(shows(OmnyForeverHub, "9 turns") and tableRow("You").cells[2].text == "0" and shows(OmnyForeverHub, "Fewest turns"), "Boomtown Brawl: my numbers and my last results")
+  navRow("Class Duel"):Click()
+  check(shows(OmnyForeverHub, "Mage vs Rogue  ·  Round 7"), "Class Duel tells the classes")
+  button(OmnyForeverHub, "Your classes"):Click()
+  check(shows(OmnyForeverHub, "Mage|r"), "and has a line for each of mine")
+  navRow("Shove Off"):Click()
+  check(shows(OmnyForeverHub, "Not played yet. Challenge somebody") and not button(OmnyForeverHub, "Your classes"), "a game not played yet")
   Book.Played("s2"); Book.Solved("s2", 98, 252)
-  button(OmnyForeverHub, "Solitaire"):Click()
-  check(shows(OmnyForeverHub, "Spider, 2 suits") and shows(OmnyForeverHub, "98") and shows(OmnyForeverHub, "Daily #" .. number) and shows(OmnyForeverHub, "120 (par " .. par .. ")")
-    and not shows(OmnyForeverHub, "1 won   1 lost"), "Solitaire: per variant, and the dailies solved; no totals of the games for two")
+  navRow("Spider, 2 suits"):Click()
+  check(shows(OmnyForeverHub, "98") and shows(OmnyForeverHub, "4:12") and navRow("Spider, 2 suits").right.text == "1 / 1" and not shows(OmnyForeverHub, "YOUR LAST RESULTS"), "Solitaire: per variant")
+  navRow("Daily"):Click()
+  local diff = 120 - par == 0 and "par" or string.format("%+d", 120 - par)
+  check(shows(OmnyForeverHub, "DAILY #" .. number .. "  ·  PAR " .. par) and tableRow("1.").cells[3].text == "120" and tableRow("1.").cells[4].text == diff, "the Daily: today's results")
+
+  -- The scores of others: Bob's come by themselves while I look at mine.
+  local bobDb = {}
+  local bobStats = bobNs.Stats.Open({})
+  bobStats:Record({ result = "win", game = "boom", opponent = "Somebody", rounds = 7, time = 5, detail = { turns = 7 } })
+  local bobOthers = bobNs.Others.New({ db = bobDb, now = function() return clock end, time = function() return 1764964440 + clock end, today = function() return number end,
+    mine = function() return { class = "MAGE", games = { boom = bobStats:Of("boom") }, solo = {}, dailies = { [number] = { moves = 111, secs = 60 } } } end,
+    share = function() return true end,
+    send = function(_, _, text) deliver(function() fireEvent("CHAT_MSG_ADDON", "OmnyArcade", text, "WHISPER", "Bob Stone") end) end })
+  local function bobReads(from) -- what I whispered to Bob since
+    for i = from, #sent do
+      local msg = bobNs.Protocol.Decode(sent[i].text)
+      if sent[i].target == "Bob Stone" and msg.type == "ASK" then bobOthers:Receive("Omny Bonk", msg.type, msg.fields) end
+    end
+  end
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PONG|ready", "WHISPER", "Bob Stone")
+  bobOthers:SendVersion("Omny Bonk", "0.6.0")
+  local from = #sent + 1
+  run(12)
+  bobReads(from)
+  run(1)
+  check(App.lobby:Version("Bob Stone") == "0.6.0" and App.others:Get("Bob Stone").games.boom.turns == 7, "Bob's version and scores arrive")
+  check(tableRow("1.") and shows(OmnyForeverHub, "Bob Stone") and tableRow("1.").cells[3].text == "111", "Bob's daily stands before mine")
+  navRow("Boomtown Brawl"):Click()
+  check(tableRow("Bob Stone").index == 1 and tableRow("Bob Stone").cells[7].text == "7", "compared, the most wins first")
+  tableRow("Bob Stone"):Click()
+  check(navRow("Players").chosen and navRow("Bob Stone").chosen and shows(OmnyForeverHub, "your games for two against each other: 1 won, 1 lost") and tableRow("Boomtown Brawl").cells[4].text == "1 of 1  ·  100%",
+    "a click on Bob: his numbers beside mine")
+  from = #sent + 1
+  ns.ScorePlayers.box:SetText("dee  fox")
+  ns.ScorePlayers.box.scripts.OnEnterPressed(ns.ScorePlayers.box)
+  run(3)
+  check(shows(OmnyForeverHub, "Asking Dee Fox...") and navRow("Dee Fox").chosen and sent[from] and sent[from].target == "Dee Fox" and sent[from].text:find("PING", 1, true), "looking somebody up asks them")
+  run(9)
+  check(shows(OmnyForeverHub, "No answer from Dee Fox"), "and says when there is no answer")
+  oa("stats")
+  check(navRow("Overview").chosen, "/oa stats")
+  oa("stats bob stone")
+  check(navRow("Bob Stone").chosen, "/oa stats with a name")
+
+  -- My own scores go out only when they may, and never before the PONG.
+  from = #sent + 1
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PING", "PARTY", "Cid Moss")
+  check(sent[from].text:find("|PONG|", 1, true), "a PING is answered at once")
+  run(8)
+  local ver
+  for i = from, #sent do ver = ver or sent[i].target == "Cid Moss" and sent[i].text:match("|VER|[^|]+|(%d+)$") end
+  check(ver, "then the version and the number of my scores")
+  from = #sent + 1
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|ASK|0", "WHISPER", "Cid Moss")
+  check(#sent == from - 1, "an answer waits for its turn")
+  run(20)
+  check(sent[from].text:find("|STA|" .. ver .. "|1|", 1, true) and sent[#sent].text:find("|DYS|", 1, true), "ASK: my scores and my dailies")
+  App.SetSetting("share", false)
+  from = #sent + 1
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PING", "PARTY", "Cid Moss")
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|ASK|0", "WHISPER", "Cid Moss")
+  run(20)
+  for i = from, #sent do check(sent[i].target ~= "Cid Moss" or sent[i].text:find("|PONG|", 1, true) or sent[i].text:find("|VER|[^|]+|%-$"), "Share my scores off: " .. sent[i].text) end
+  App.SetSetting("share", true)
   App.stats = empty
 
   -- Settings.
   button(OmnyForeverHub, "Settings"):Click()
-  check(shows(OmnyForeverHub, "Do not disturb") and shows(OmnyForeverHub, "Declines every Challenge") and shows(OmnyForeverHub, "Auto-emotes") and shows(OmnyForeverHub, "Show moves and time") and not shows(OmnyForeverHub, "Only solvable deals")
+  check(shows(OmnyForeverHub, "Do not disturb") and shows(OmnyForeverHub, "Declines every Challenge") and shows(OmnyForeverHub, "Auto-emotes") and shows(OmnyForeverHub, "Share my scores") and shows(OmnyForeverHub, "Show moves and time") and not shows(OmnyForeverHub, "Only solvable deals")
     and not shows(OmnyForeverHub, "Solitaire Race"), "Settings: every switch with its explanation")
   button(OmnyForeverHub, "Play"):Click()
   window.Show, window.New, window.Share = realShow, realNew, realShare
@@ -597,6 +673,7 @@ do -- broken saved data: the tab opens, a PING is answered, the first real solut
   check(shows(ns.Play.panel, "0 of 7") and sent[#sent].text:find("PONG") and ns.Book.DailySolved(1, 111, 12), "broken saved data does no harm")
   OmnyArcadeDB.solitaire = nil
   tile("cards"):Click()
+  run(10) -- the version follows the PONG once the line is free
   for i = #sent, 1, -1 do sent[i] = nil end
 end
 
