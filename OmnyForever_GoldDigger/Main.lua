@@ -494,7 +494,8 @@ end
 function App.LiveReading()
   local s = App.Session()
   if not s then return nil end
-  return ns.Farm.Live(s, ns.Game.Now(), App.Luck() * 10000, App.Book(), resetWorld().kind == "party")
+  local world = resetWorld()
+  return ns.Farm.Live(s, ns.Game.Now(), App.Luck() * 10000, App.Book(), world.kind == "party", world.grouped)
 end
 
 -- Ledger ------------------------------------------------------------------------
@@ -546,11 +547,6 @@ end
 -- the client gives none).
 function App.Character()
   return (ns.Game.Character())
-end
-
--- The account's gold as the Ledger keeps it (copper); 0 before login.
-function App.Gold()
-  return ledger and ledger:Total() or 0
 end
 
 -- Events ------------------------------------------------------------------------
@@ -873,7 +869,15 @@ function App.Hoard(only)
   if not only then stockItems = #view.items end
   local day = today()
   if not (hoardLedger and day) or view.loading or not ns.Holdings.Settled() then return view, false end
-  for _, c in ipairs(view.characters) do hoardLedger:Record(c.character, day, math.floor(c.total + 0.5)) end
+  local there = {}
+  for _, c in ipairs(view.characters) do
+    there[c.character] = true
+    hoardLedger:Record(c.character, day, math.floor(c.total + 0.5))
+  end
+  -- One Syndicator no longer lists (deleted there) holds nothing any more.
+  for _, c in ipairs(#view.characters > 0 and hoardLedger:Characters() or {}) do
+    if not there[c.character] and c.gold > 0 then hoardLedger:Record(c.character, day, 0) end
+  end
   return view, true
 end
 
@@ -899,6 +903,7 @@ end
 -- /gd stock (or /gd hoard), /gd sessions: the tab on that page.
 local function openPage(key)
   return function()
+    if key == "sessions" then ns.SessionsView.Forget() end
     ns.Tab.Show(key)
     OmnyForever.OpenHub("GoldDigger")
   end

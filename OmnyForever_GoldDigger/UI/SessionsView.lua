@@ -30,6 +30,7 @@ local FARM_RIGHT = 306
 local VIEWS = { { key = "items", label = "Items" }, { key = "places", label = "Places" }, { key = "loot", label = "Loot from" } }
 local PARTS = { { key = "money", label = "Coins" }, { key = "vendor", label = "Vendor price" }, { key = "auction", label = "Auction price" } }
 local LINE_H, BUTTON_H = 17, 22
+local GRID_ROW = 50 -- the items: one row of icons with their worth
 
 local frame, tiles, head, list, bar, liveRow, emptyText, detail
 local rows, headers = {}, {}
@@ -256,6 +257,10 @@ end
 local function refreshList(book)
   local live = not farmKey and ns.App.Session() or nil
   local sessions = filtered(book)
+  if chosen == "live" and not ns.App.Session() then -- just stopped: it is the newest saved one now
+    chosen = ns.App.Newest()
+    goTo = chosen
+  end
   local found = chosen == "live" and live ~= nil
   for _, s in ipairs(sessions) do found = found or s == chosen end
   if not found then chosen = live and "live" or sessions[1] end
@@ -356,8 +361,27 @@ local function legLines(r)
       tipLines = { Style.Short(ns.Farm.PerHour(leg.haul, leg.time)) .. " / h", leg.runs > 0 and plural(leg.runs, "run") or nil } }
   end
   if r.boxes then out[#out + 1] = { name = plural(r.boxes.count, "bag") .. " opened", value = Style.Short(r.boxes.value) } end
-  if r.way >= 60 then out[#out + 1] = { name = "On the way", mid = ns.Format.Duration(r.way), faint = true } end
+  if r.way >= 60 or r.wayHaul >= 1 then
+    out[#out + 1] = { name = "On the way", mid = ns.Format.Duration(r.way), value = r.wayHaul >= 1 and Style.Short(r.wayHaul) or nil, faint = true }
+  end
   return out
+end
+
+-- At most `fits` of `entries`: what is left out is told by the last one's tooltip.
+local function shortened(entries, fits)
+  if #entries <= fits then return entries end
+  local out, rest = {}, {}
+  for i, e in ipairs(entries) do
+    if i < fits then out[i] = e else rest[#rest + 1] = e.name .. "  " .. (e.value or e.mid or "") end
+  end
+  out[#out + 1] = { name = "+" .. #rest .. " more", faint = true, tipTitle = "And", tipLines = rest }
+  return out
+end
+
+-- The worth of a Place or Source; "?" for what is not valued yet.
+local function worthText(copper, unvalued)
+  if not unvalued then return Style.Short(copper) end
+  return copper > 0 and Style.Short(copper) .. " + ?" or "?"
 end
 
 local NOT_RECORDED = { { name = "Not recorded before GoldDigger 0.14.0.", faint = true } }
@@ -367,7 +391,7 @@ local function placeLines(s)
   local b, out = ns.Breakdown.Places(s, ns.Game.Now()), {}
   for _, p in ipairs(b.rows) do
     local name = p.subzone or p.zone or "?"
-    out[#out + 1] = { name = name, mid = ns.Format.Duration(p.seconds), value = Style.Short(p.haul), tipTitle = name,
+    out[#out + 1] = { name = name, mid = ns.Format.Duration(p.seconds), value = worthText(p.haul, p.unvalued), tipTitle = name,
       tipLines = { p.zone or "", p.rate and Style.Short(p.rate) .. " / h" or "Too short for a rate" } }
   end
   if b.onTheWay then
@@ -386,7 +410,7 @@ local function lootLines(s)
   for _, r in ipairs(ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
     local label = ns.Breakdown.Label(r)
     out[#out + 1] = { name = label .. (r.kind == "gather" and Style.Tinted(C.dim, " (skinned)") or ""),
-      mid = r.looted > 0 and r.looted .. "x" or nil, value = Style.Short(r.value), tipTitle = label,
+      mid = r.looted > 0 and r.looted .. "x" or nil, value = worthText(r.value, r.unvalued), tipTitle = label,
       tipLines = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or ""), r.each and Style.Money(r.each) .. " each" or nil } }
   end
   if #out == 0 then out[1] = { name = "No loot yet.", faint = true } end
@@ -402,6 +426,7 @@ local function itemCells(s)
     local line
     if USED[e.source] then
       line = (e.source == "opened" and "Opened" or "Disenchanted") .. ": what came out of it counts instead"
+        .. (e.was and string.format(" (it was worth %s)", Style.Money(e.was)) or "")
     elseif e.value then
       line = Style.Money(e.value) .. (e.count > 1 and string.format(" (%d at %s)", e.count, Style.Money(e.value / e.count)) or "")
         .. ", " .. (SOURCES[e.source] or "?")
@@ -549,7 +574,7 @@ local function refreshDetail(s, isLive, book)
   detail.grid.frame:SetShown(#cells > 0)
   detail.none:SetShown(view == "items" and #cells == 0)
   if view == "items" then
-    local used = drawLines(legLines(r), y, bottom - y, false)
+    local used = drawLines(shortened(legLines(r), math.floor((bottom - y - GRID_ROW - 4) / LINE_H)), y, bottom - y, false)
     if used > 0 then y = y + used + 4 end
     detail.grid.frame:ClearAllPoints()
     detail.grid.frame:SetPoint("TOPLEFT", 0, -y)
@@ -618,7 +643,7 @@ local function buildDetail()
   end
   detail:EnableMouseWheel(true)
   detail:SetScript("OnMouseWheel", function(_, delta) detail.Wheel(delta) end)
-  detail.grid = ns.ItemGrid.New(detail, 34, 43, 50)
+  detail.grid = ns.ItemGrid.New(detail, 34, 43, GRID_ROW)
   detail.none = Style.Text(detail, "GameFontHighlightSmall", C.dim)
   detail.none:SetText("No items looted.")
   detail.pause = Style.Button(detail, "Pause", 100, BUTTON_H, function() ns.App.TogglePause() end)

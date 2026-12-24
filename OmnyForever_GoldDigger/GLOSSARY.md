@@ -49,7 +49,7 @@ One time through a dungeon, counted by how often its bosses were looted during a
 _Avoid_: Clear, lap (and never for a Session or a **Visit**)
 
 **Ledger**:
-The gold each character of the account held on each day, and what follows from it: the account's total and its change over today, 7 days and 30 days. It records the real gold, whatever its source. The Dashboard shows it day by day, with the worth of the **Hoard** on top.
+The gold each character of the account held on each day, and what follows from it: the account's total on each day and how it changed. It records the real gold, whatever its source. The Dashboard shows it day by day, with the worth of the **Hoard** on top.
 _Avoid_: History, log, statistics, long-term tracking
 
 **Hoard**:

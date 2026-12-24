@@ -49,14 +49,15 @@ local function hitFor(i)
   return hit
 end
 
--- The value of the line `points` ({ x, y }, x ascending) at `x`; nil outside.
+-- The value of the line `points` ({ x, y }, evenly spaced from left to right) at `x`; nil outside.
 local function lineAt(points, x)
-  if not points[1] or x < points[1].x or x > points[#points].x then return nil end
-  for i = 2, #points do
-    local a, b = points[i - 1], points[i]
-    if x <= b.x then return a.y + (b.y - a.y) * (x - a.x) / math.max(0.001, b.x - a.x) end
-  end
-  return points[#points].y
+  local n = #points
+  local first, last = points[1], points[n]
+  if not first or x < first.x or x > last.x then return nil end
+  if n == 1 then return first.y end
+  local at = (x - first.x) / (last.x - first.x) * (n - 1)
+  local i = math.min(n - 1, math.floor(at) + 1)
+  return points[i].y + (points[i + 1].y - points[i].y) * (at - (i - 1))
 end
 
 -- Fills between `upper` and `lower` (a line's points, or a fixed y).
@@ -113,17 +114,13 @@ local function names(x, last, netY, goldY)
     paint:Text(x, y - 13, "Net Worth", C.text)
     paint:Text(x, y - 1, Style.Coarse(last.net), C.text, nil, 14)
     local stockY = math.max((netY + goldY) / 2, y + 20)
-    paint:Text(x, stockY, "Stock " .. Style.Coarse(WealthChart.StockOf(last)), C.stock)
+    local _, stock = ns.Wealth.Parts(last, last.net >= 10000 and 10000 or last.net >= 100 and 100 or 1)
+    paint:Text(x, stockY, "Stock " .. Style.Coarse(stock), C.stock)
     goldY = math.max(goldY - 5, stockY + 14)
   else
     goldY = goldY - 5
   end
   paint:Text(x, goldY, "Gold " .. Style.Coarse(last.gold), C.gold)
-end
-
--- The Stock as it is shown beside whole gold: Gold + Stock = Net Worth on the screen, too.
-function WealthChart.StockOf(d)
-  return (math.floor(d.net / 10000) - math.floor(d.gold / 10000)) * 10000
 end
 
 local function draw(days, chosen, w, h)
@@ -209,11 +206,15 @@ local function draw(days, chosen, w, h)
 end
 
 -- Shows `days` (Wealth.Days, not empty) with the day `chosen` marked, `w` x
--- `h` px. Whole gold is all one sees: drawn again when that changes.
+-- `h` px. Drawn again only when one could see it: a figure changed by a
+-- whole gold, or by less while there is little of it.
 function WealthChart.Set(days, chosen, w, h)
+  local most = 0
+  for _, d in ipairs(days) do most = math.max(most, d.net or d.gold, d.farmed) end
+  local unit = math.max(1, math.min(10000, most / 500))
   local key = { w, h, tostring(chosen), days[1].day }
   for _, d in ipairs(days) do
-    key[#key + 1] = math.floor(d.gold / 10000) .. "," .. math.floor((d.net or 0) / 10000) .. "," .. math.floor(d.farmed / 10000) .. "," .. d.sessions
+    key[#key + 1] = math.floor(d.gold / unit) .. "," .. math.floor((d.net or 0) / unit) .. "," .. math.floor(d.farmed / unit) .. "," .. d.sessions
   end
   frame:SetSize(w, h)
   for i, d in ipairs(days) do if hits[i] then hits[i].entry = d end end

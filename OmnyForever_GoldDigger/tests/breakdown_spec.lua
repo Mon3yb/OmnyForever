@@ -34,8 +34,6 @@ H.test("each Place gets the Haul looted there and its Rate; short ones and those
   H.eq({ b.rows[1].subzone, b.rows[1].seconds, b.rows[1].haul, b.rows[1].rate }, { "Jadefire Glen", 1800, 1400, 2800 })
   H.eq({ b.rows[2].subzone, b.rows[2].seconds, b.rows[2].haul, b.rows[2].rate }, { "Jadefire Run", 600, 200, 1200 })
   H.eq({ b.onTheWay.seconds, b.onTheWay.places, b.onTheWay.haul }, { 60, 1, 0 })
-  H.eq(b.best.subzone, "Jadefire Glen")
-  H.eq(math.floor(b.rows[1].share * 100 + 0.5), 88) -- of the Session's Haul of 1600
 end)
 
 H.test("a Place with less than 3 minutes shows no Rate", function()
@@ -44,7 +42,7 @@ H.test("a Place with less than 3 minutes shows no Rate", function()
   Session.Credit(s, { kind = "mob", id = 1 }, false, { looted = 1, money = 100 })
   Session.Stop(s, 150)
   local b = Breakdown.Places(s, 9999)
-  H.eq({ #b.rows, b.rows[1].seconds, b.rows[1].rate, b.best, b.onTheWay }, { 1, 150, nil, nil, nil })
+  H.eq({ #b.rows, b.rows[1].seconds, b.rows[1].rate, b.onTheWay }, { 1, 150, nil, nil })
 end)
 
 H.test("Loot from: one row per Source over all Places and groups, the most valuable first, with its value each", function()

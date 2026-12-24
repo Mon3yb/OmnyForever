@@ -148,16 +148,3 @@ function Ledger:Total()
   for _, c in ipairs(self:Characters()) do total = total + c.gold end
   return total
 end
-
--- How the account's gold changed over the last `days` days as of `today`
--- (1 = today): per character its gold now against its last value before the
--- span; a character first seen inside the span counts from its first value.
-function Ledger:Change(today, days)
-  local change = 0
-  for _, c in pairs(self.characters) do
-    local _, now = latest(c)
-    local _, before = latest(c, today - days)
-    change = change + now - (before or c.first)
-  end
-  return change
-end

@@ -22,13 +22,6 @@ function Format.Money(copper)
   return table.concat(parts, " ")
 end
 
--- A change in copper as "+1g 2s" or "-7s" (rounded to whole copper, "0c" for none).
-function Format.Change(copper)
-  local c = math.floor(math.abs(copper) + 0.5)
-  if c == 0 then return "0c" end
-  return (copper < 0 and "-" or "+") .. Format.Money(c)
-end
-
 -- Copper short, as a figure to look at: "802g" from 100g on (the rest cut
 -- off), "36g 40s", "41s", "7c".
 function Format.Short(copper)

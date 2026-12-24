@@ -47,7 +47,7 @@ local function cardList()
       { key = "loot", label = "At first loot", hint = "Your first loot starts a Session.", make = onOff(App.Auto, App.SetAuto) },
       { key = "dungeon", label = "On dungeon entry", hint = "Entering a dungeon starts one. It goes on through deaths and resets.",
         make = onOff(App.AutoDungeon, App.SetAutoDungeon) },
-      { key = "idle", label = "Stop after", hint = "Without loot. Never inside a dungeon. Sessions you start yourself stay.",
+      { key = "idle", label = "Stop after", hint = "Without loot. With On dungeon entry never inside one. Sessions you start yourself stay.",
         make = stepper(function() return App.AutoIdle() .. " min" end, App.StepAutoIdle) },
     } },
     { title = "Dungeon reset", options = {

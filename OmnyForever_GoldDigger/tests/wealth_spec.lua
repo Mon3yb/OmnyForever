@@ -35,6 +35,11 @@ H.test("nothing recorded or no date: no days", function()
   H.eq(Wealth.Days(ledger({ { "A", 10, 5 } }), ledger({}), {}, nil, same), {})
 end)
 
+H.test("gold and Stock as shown add up to the Net Worth", function()
+  H.eq({ Wealth.Parts({ gold = 19999, net = 39998 }, 10000) }, { 10000, 20000 })
+  H.eq({ Wealth.Parts({ gold = 199, net = 398 }, 100) }, { 100, 200 })
+end)
+
 H.test("the chart's lines: at most four steps, the top one above everything", function()
   H.eq({ Wealth.Scale(13770000) }, { 5000000, 15000000 })
   H.eq({ Wealth.Scale(0) }, { 10000, 10000 })

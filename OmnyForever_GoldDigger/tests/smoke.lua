@@ -2,12 +2,12 @@
 -- WoW API with fake loot messages, item info and (for a part) a fake
 -- Auctionator API and drives /gd, a Session
 -- (start, looted money, looted items, pause, resume, a /reload, a logout and login, a second character,
--- stop), the Session window (its loot ticker of the Loot Burst, the compact bar), the Module Tab with the saved Sessions (list,
--- open, scroll, delete), the Ledger (two characters over several days: the
--- tiles, the 30-day chart and its tooltips, the share bars, the logged-in
 -- stop), the Session window (its loot ticker of the Loot Burst, the compact bar), the Module Tab: the
 -- Dashboard (two characters over several days, the chart and its tooltips, the running and the last
--- Sessions), the Sessions (Farms, table, loot, correcting, delete), the Stock, the Settings; and /gd debug. Catches wiring
+-- Sessions), the Sessions (Farms, table, loot, correcting, delete), the Stock, the Settings; and
+-- /gd debug. Catches wiring errors the pure tests cannot see.
+-- Run from the Module folder: luajit tests/smoke.lua
+
 -- WoW API ----------------------------------------------------------------------
 
 local chat = {}
@@ -985,6 +985,11 @@ do
   picker.own:SetText("My spot")
   picker.own.GetText = function(self) return self.text end
   picker.own.scripts.OnTextChanged(picker.own)
+  picker.own:SetText("")
+  picker.own.scripts.OnTextChanged(picker.own, true)
+  check(picker.places[1].chosen, "erased again it is what it was read as")
+  picker.own:SetText("My spot")
+  picker.own.scripts.OnTextChanged(picker.own, true)
   picker.alone:Click()
   picker.done:Click()
   check(hunty.farm.name == "My spot" and hunty.farm.group == false and rowText(tableRows()[3]):find("^My spot | "), "a name of one's own")
@@ -1034,6 +1039,23 @@ check(tooltip.title == "Tanaris" and table.concat(tooltip.lines, " | ") == "Hunt
   .. " | Time 10:00 | Haul 1s 20c | Rate 7s 20c / h", "the mouse over one names character, start, time, Haul and Rate")
 lastRows[4]:Click()
 check(theTab().pages.sessions:IsShown() and detail().session == GoldDiggerDB.saved[1], "a click opens it on the page Sessions")
+
+-- What is stopped while it is shown stays shown, whatever the order; "All" on the Dashboard shows every Farm.
+do
+  header("haul"):Click()
+  gd("start")
+  parts("sessions").live:Click()
+  loot("Ihr erhaltet Beute: 5 Kupfer")
+  hubButton("Stop"):Click()
+  local newest = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+  check(#GoldDiggerDB.saved == 5 and detail().session == newest and not tableRows()[1].chosen, "the Session just stopped stays the one shown")
+  gdNs.App.Delete(newest)
+  header("date"):Click()
+  parts("sessions").tiles.list[3]:Click()
+  openPage("dashboard")
+  parts("dashboard").last.all:Click()
+  check(#tableRows() == 4 and tiles():find("*All farms", 1, true) == 1, "All on the Dashboard opens every saved Session, not the Farm chosen last")
+end
 
 -- Delete: asks first.
 do
@@ -1517,7 +1539,7 @@ do
   -- The worth is kept per character and day, as the gold.
   local function keptHoard(name) return GoldDiggerDB.hoard.characters[name].days[dayNow()] end
   check(keptHoard("Omny Bonk") == 142021 and keptHoard("Hunty Bonk") == 2070, "a whole valuing is kept as each character's worth of today")
-  local gold = gdNs.App.Gold()
+  local gold = gdNs.App.Days()[#gdNs.App.Days()].gold
   local function owned()
     local h = parts("dashboard").hero
     return tonumber((plain(h.net.number.text):gsub("g$", ""))), tonumber((plain(h.gold.number.text):gsub("g$", ""))), plain(h.stock.number.text)
@@ -1548,6 +1570,9 @@ do
   _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end
   callbacks.BagCacheUpdate()
   tick(1)
+  parts("stock").grid.cells[1].slot.scripts.OnEnter(parts("stock").grid.cells[1].slot)
+  check(tooltip.lines[1] == "20 in bags, 40 in the bank, 1 in the mail" and tooltip.lines[2] == "12g 20s (61 at 20s), auction price",
+    "the mouse over an item says where how many lie and how they are valued")
   -- The lines filter.
   stockRows()[7]:Click()
   check(items() == "14047 x40 8g, 4242 x2 2g" and not has(hubTexts(), "without a price") and stockRows()[7].chosen
@@ -1569,6 +1594,7 @@ do
   callbacks.CharacterDeleted()
   tick(1)
   check(stockLines():find("*Everyone 14g 20s", 1, true) == 1 and items():find("4242", 1, true) ~= nil, "the chosen character deleted: everything is shown again")
+  check(keptHoard("Hunty Bonk") == 0 and keptHoard("Omny Bonk") == 142021, "and it counts no more in the Net Worth")
   -- Many characters and items: both scroll.
   for i = 1, 8 do
     local bag = {}

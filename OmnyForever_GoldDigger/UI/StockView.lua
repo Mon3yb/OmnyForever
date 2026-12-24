@@ -115,7 +115,20 @@ local function refreshList()
   bar:SetView(offset, fits, #all, h)
 end
 
+local WHERE = { { "bags", "in bags" }, { "bank", "in the bank" }, { "mail", "in the mail" } }
+local SOURCES = { auction = "auction price", vendor = "vendor price" }
+-- What the mouse over an item says below its tooltip.
+local function itemLines(item)
+  local places = {}
+  for _, p in ipairs(WHERE) do
+    if item[p[1]] > 0 then places[#places + 1] = item[p[1]] .. " " .. p[2] end
+  end
+  return { table.concat(places, ", "), Style.Money(item.value)
+    .. (item.count > 1 and " (" .. item.count .. " at " .. Style.Money(item.each) .. ")" or "") .. ", " .. SOURCES[item.source] }
+end
+
 local function refreshItems()
+  for _, item in ipairs(hoard.items) do item.lines = item.lines or itemLines(item) end
   local x = PAD + LIST_W + GAP
   local w, h = size.w - x - PAD - 8, size.h - size.top - 12 - HEAD_H - PAD - NOTE_H
   total:SetText(Style.Short(hoard.shown))

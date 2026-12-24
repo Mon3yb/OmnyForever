@@ -65,45 +65,13 @@ local function threeCharacters()
   return ledger
 end
 
-H.test("the change over today is counted against the last value before today", function()
-  -- Omny 155g - 150g, Hunty 30g - 22g, Cid unchanged.
-  H.eq(threeCharacters():Change(TODAY, 1), 130000)
-end)
-
-H.test("the change over 7 and 30 days is counted against the last value before that span", function()
-  local ledger = threeCharacters()
-  -- Omny 155g - 120g (ten days ago: no login on the day itself); Hunty and
-  -- Cid were first seen inside the span and count from their first value:
-  -- 30g - 20g and 5g - 9g.
-  H.eq(ledger:Change(TODAY, 7), 350000 + 100000 - 40000)
-  -- Omny 155g - 100g.
-  H.eq(ledger:Change(TODAY, 30), 550000 + 100000 - 40000)
-end)
-
-H.test("a character first seen today counts from its first value", function()
-  local ledger = Ledger.Open({})
-  ledger:Record("Omny Bonk", TODAY, 1000000)
-  H.eq({ ledger:Change(TODAY, 1), ledger:Change(TODAY, 30) }, { 0, 0 }, "the gold it came with is no change")
-  ledger:Record("Omny Bonk", TODAY, 1070000)
-  H.eq({ ledger:Change(TODAY, 1), ledger:Change(TODAY, 7), ledger:Total() }, { 70000, 70000, 1070000 })
-end)
-
-H.test("a value recorded exactly as many days ago as the span is long is what the change starts from", function()
-  local ledger = Ledger.Open({})
-  ledger:Record("Omny Bonk", TODAY - 8, 100)
-  ledger:Record("Omny Bonk", TODAY - 7, 400)
-  ledger:Record("Omny Bonk", TODAY - 6, 1000)
-  ledger:Record("Omny Bonk", TODAY, 1500)
-  H.eq(ledger:Change(TODAY, 7), 1100)
-end)
-
 H.test("the Ledger is still there after a reload and carries a format version", function()
   local db = {}
   local ledger = Ledger.Open(db)
   ledger:Record("Omny Bonk", TODAY - 1, 100)
   ledger:Record("Omny Bonk", TODAY, 900)
   local again = Ledger.Open(db)
-  H.eq({ again:Gold("Omny Bonk"), again:Total(), again:Change(TODAY, 1), db.ledger.version }, { 900, 900, 800, 1 })
+  H.eq({ again:Gold("Omny Bonk"), again:Total(), db.ledger.version }, { 900, 900, 1 })
 end)
 
 H.test("only a named character's whole, non-negative gold on a whole day is recorded", function()
@@ -129,7 +97,7 @@ H.test("broken saved variables are replaced, a stored value that is no gold is d
     { character = "Cid Bonk", gold = 700 },
     { character = "Omny Bonk", gold = 100 },
   })
-  H.eq(ledger:Change(TODAY, 30), 400, "a lost first value is the earliest day's")
+  H.eq(ledger.characters["Cid Bonk"].first, 300, "a lost first value is the earliest day's")
 end)
 
 H.test("a character recorded under its first name alone is carried over to its full name", function()
@@ -138,7 +106,7 @@ H.test("a character recorded under its first name alone is carried over to its f
   ledger:Record("Omny", TODAY, 70000)
   ledger:Rename("Omny", "Omny Bonk")
   H.eq(ledger:Characters(), { { character = "Omny Bonk", gold = 70000 } })
-  H.eq(ledger:Change(TODAY, 1), 20000, "its days came along")
+  H.eq(ledger.characters["Omny Bonk"].days, { [TODAY - 1] = 50000, [TODAY] = 70000 }, "its days came along")
 end)
 
 H.test("carrying over keeps what the full name already recorded", function()
@@ -148,7 +116,7 @@ H.test("carrying over keeps what the full name already recorded", function()
   ledger:Record("Omny Bonk", TODAY, 900)
   ledger:Rename("Omny", "Omny Bonk")
   H.eq(ledger:Characters(), { { character = "Omny Bonk", gold = 900 } })
-  H.eq(ledger:Change(TODAY, 1), 800, "the older day of the first name counts as its past")
+  H.eq(ledger.characters["Omny Bonk"], { first = 100, days = { [TODAY - 2] = 100, [TODAY] = 900 } }, "the older day of the first name counts as its past")
   ledger:Rename("Nobody", "Omny Bonk")
   H.eq(ledger:Total(), 900, "a name never recorded changes nothing")
 end)

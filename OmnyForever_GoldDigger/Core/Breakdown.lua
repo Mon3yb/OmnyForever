@@ -64,9 +64,7 @@ end
 
 -- The Places of `s` until `now`, the most valuable first: { rows = { {
 -- mapID, zone, subzone, seconds, haul, unvalued, rate (copper per hour; nil
--- under MIN_RATE_SECONDS), share (of the Session's Haul; nil without one) } },
--- onTheWay = { seconds, haul, places } or nil, best = the row with the
--- highest Rate or nil }.
+-- under MIN_RATE_SECONDS) } }, onTheWay = { seconds, haul, places } or nil }.
 function Breakdown.Places(s, now)
   local unit = units(s)
   local places = {}
@@ -82,29 +80,26 @@ function Breakdown.Places(s, now)
       end
     end
   end
-  local total = Session.Haul(s)
-  local rows, onTheWay, best = {}, nil, nil
+  local rows, onTheWay = {}, nil
   for _, p in ipairs(places) do
     if p.seconds < Breakdown.FOLD_SECONDS or (p.haul == 0 and not p.unvalued) then
       onTheWay = onTheWay or { seconds = 0, haul = 0, places = 0 }
       onTheWay.seconds, onTheWay.haul, onTheWay.places = onTheWay.seconds + p.seconds, onTheWay.haul + p.haul, onTheWay.places + 1
     else
       if p.seconds >= Breakdown.MIN_RATE_SECONDS then p.rate = math.floor(p.haul * 3600 / p.seconds + 0.5) end
-      if total > 0 then p.share = p.haul / total end
       rows[#rows + 1] = p
-      if p.rate and (not best or p.rate > best.rate) then best = p end
     end
   end
   table.sort(rows, function(a, b)
     if a.haul ~= b.haul then return a.haul > b.haul end
     return a.seconds > b.seconds
   end)
-  return { rows = rows, onTheWay = onTheWay, best = best }
+  return { rows = rows, onTheWay = onTheWay }
 end
 
 -- The Sources of `s` over all its Places, solo and in a group together, the
 -- most valuable first: { { kind, id, name, looted, money, value, unvalued,
--- each (value per one looted; nil when none was counted), share, group
+-- each (value per one looted; nil when none was counted), group
 -- (some of it in a group), topLink (its most valuable item's link) } }.
 -- `nameOf(kind, id)` (optional): a name the Session did not keep.
 function Breakdown.LootFrom(s, nameOf)
@@ -123,13 +118,11 @@ function Breakdown.LootFrom(s, nameOf)
     for id, n in pairs(type(e.items) == "table" and e.items or {}) do row.items[id] = (row.items[id] or 0) + n end
     row.group = row.group or e.group == true
   end
-  local total = Session.Haul(s)
   for _, row in ipairs(rows) do
     local value, unvalued, top = worth(row, unit)
     row.value, row.unvalued, row.topLink = value, unvalued, top and links[top]
     if not row.name and nameOf and row.id then row.name = nameOf(row.kind, row.id) end
     if row.looted > 0 then row.each = math.floor(value / row.looted + 0.5) end
-    if total > 0 then row.share = value / total end
     row.items = nil
   end
   table.sort(rows, function(a, b) return a.value > b.value end)

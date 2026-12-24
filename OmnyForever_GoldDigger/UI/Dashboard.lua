@@ -25,8 +25,6 @@ local chosenDay -- of the chart and the day card; nil: today
 local size = { w = OmnyForever.PAGE_W, h = OmnyForever.PAGE_H, top = 0 }
 local days = {} -- Wealth.Days as of the last Refresh
 
-local function tenThousands(copper) return math.floor(copper / 10000) * 10000 end
-
 -- What is owned ----------------------------------------------------------------------
 
 local function figure(parent, x, name, sizePx, swatch)
@@ -98,15 +96,16 @@ local function refreshHero()
   local d = days[#days]
   hero:SetShown(d ~= nil)
   if not d then return end
-  local whole = d.net and d.net >= 1000000 -- shown in whole gold: then the sum has to add up
   hero.net.label:SetText(d.net and "Net Worth" or "Gold")
   hero.net.number:SetText(Style.Short(d.net or d.gold))
   hero.net.sub:SetText(changeText(d.net and "net" or "gold"))
   for _, part in ipairs({ hero.equals, hero.gold, hero.plus }) do part:SetShown(d.net ~= nil) end
   if d.net then
-    hero.gold.number:SetText(Style.Short(whole and tenThousands(d.gold) or d.gold))
+    -- What Short cuts off is cut off for all three, so that they add up.
+    local gold, stock = ns.Wealth.Parts(d, d.net >= 1000000 and 10000 or d.net >= 100 and 100 or 1)
+    hero.gold.number:SetText(Style.Short(gold))
     hero.gold.sub:SetText(changeText("gold"))
-    hero.stock.number:SetText(Style.Short(whole and ns.WealthChart.StockOf(d) or d.stock))
+    hero.stock.number:SetText(Style.Short(stock))
     local items = ns.App.StockItems()
     local today = d.stockChange and Style.Change(d.stockChange) .. " today" or ""
     hero.stock.sub:SetText(today .. (items and ((today ~= "" and ", " or "") .. items .. (items == 1 and " item" or " items")) or ""))
@@ -314,7 +313,10 @@ local function buildLast()
   Style.Highlight(last.all, 0.12)
   last.all.label = Style.Text(last.all, "GameFontHighlightSmall", C.group)
   last.all.label:SetPoint("RIGHT", -6, 0)
-  last.all:SetScript("OnClick", function() ns.Tab.Show("sessions") end)
+  last.all:SetScript("OnClick", function()
+    ns.SessionsView.Forget() -- all of them, not the Farm chosen last
+    ns.Tab.Show("sessions")
+  end)
   last.empty = Style.Line(last, "GameFontHighlightSmall", C.dim, IN, 32, SIDE_W - 2 * IN)
   last.empty:SetText("Stop a Session and it is listed here.")
   last.rows = {}

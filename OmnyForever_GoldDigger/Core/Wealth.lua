@@ -20,8 +20,8 @@ end
 
 -- What `ledger` holds on each day from `from` to `today`: { [day] = { total,
 -- who = { [character] = copper } } }. A day a character was not played it has
--- what it had before; before its first day its first value (as in
--- Ledger:Change: a character seen for the first time is no gain).
+-- what it had before; before its first day its first value: a
+-- character seen for the first time is no gain.
 local function carried(ledger, from, today)
   local days = {}
   for day = from, today do days[day] = { total = 0, who = {} } end
@@ -84,6 +84,13 @@ function Wealth.Since(days, field, back)
     if days[i][field] ~= nil then return last[field] - days[i][field], #days - i end
   end
   return nil
+end
+
+-- The gold and the Stock of day `d` cut to whole `unit` copper so that they
+-- add up to its Net Worth cut the same way (as they are shown).
+function Wealth.Parts(d, unit)
+  local gold = math.floor(d.gold / unit) * unit
+  return gold, math.floor(d.net / unit) * unit - gold
 end
 
 -- The lines of a chart up to `most` (copper): the step between them (at

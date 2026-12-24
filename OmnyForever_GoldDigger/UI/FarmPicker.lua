@@ -12,6 +12,7 @@ ns.FarmPicker = FarmPicker
 local W, H, IN, MOST = 420, 268, 18, 9
 local popup
 local session, name, group
+local readAs -- the place the Session is read as
 
 local function choice(parent, width, onClick)
   local b = Style.Area(parent, onClick, true)
@@ -42,13 +43,13 @@ local function buildOwn(box)
   own.hint = Style.Text(own, "GameFontHighlightSmall", C.faint)
   own.hint:SetPoint("LEFT", 8, 0)
   own.hint:SetText("Or a name of your own")
-  own:SetScript("OnTextChanged", function(self)
+  own:SetScript("OnTextChanged", function(self, byHand)
     local text = self:GetText() or ""
     self.hint:SetShown(text == "")
-    if text:match("%S") then
-      name = text
-      refresh()
-    end
+    if text:match("%S") then name = text
+    elseif byHand then name = readAs -- erased again
+    else return end
+    refresh()
   end)
   own:SetScript("OnEscapePressed", function() popup:Hide() end)
   own:SetScript("OnEnterPressed", function() FarmPicker.Done() end)
@@ -112,7 +113,8 @@ end
 -- Asks what the saved Session `s` farmed.
 function FarmPicker.Open(s)
   local r = ns.App.Reading(s)
-  session, name, group = s, r.legs[1].place, r.legs[1].group
+  session, readAs, group = s, r.legs[1].place, r.legs[1].group
+  name = readAs
   popup.note:SetText(string.format("%s, %s, %s%s", ns.Game.DateText(s.startedAt or s.stoppedAt) or "no date",
     ns.Format.Duration(r.time), Style.Short(r.haul), type(s.zone) == "string" and ", started in " .. s.zone or ""))
   local places = ns.Farm.Choices(s, ns.App.Book(), MOST)
