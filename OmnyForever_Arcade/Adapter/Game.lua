@@ -142,6 +142,7 @@ Game.KITS = {
   cow = 316407, chicken = 316406,
   goal = 316436, -- Air Horn
   card = 316434, no = 353425, -- Pop Click, Paper Cup
+  mrgl = 416, -- MurlocAggro (in the sound tables of Forever 1.60.1)
 }
 local KIT_PAUSE = 0.12 -- seconds before the same one plays again
 local playedAt = {}
