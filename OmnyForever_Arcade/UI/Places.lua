@@ -1,11 +1,14 @@
--- Arcade: what a round at a table (Core/Tables.lua) shows beside the cards: the strip under the
+-- Arcade: what a round of the game night (Core/Tables.lua) shows beside the cards: the strip under the
 -- title bar with the clock and everybody's place, count and state, and the result as a card for
--- UI/Overlay.lua. For the race and for Racing Demon. Reads the tables, changes nothing.
+-- UI/Overlay.lua. For the race and for Racing Demon; Crazy Murlocs has only its result here. Reads the tables, changes nothing.
 --   local p = Places.New(parent)   Places.HEIGHT high
 --   p:Resize(w, tables), p:Refresh(tables), p:Tick(tables) (the clock alone)
 --   Places.Name(tables, seat)      a player as the strip writes it: "You", "Bob Stone", "Dummy 1"
 --   Places.COLOR                   by seat: 1 is always me, the others follow (Places.ColorOf)
+--   Places.Count(m, x)             what a player of the Standings has, in short: "31 home"
 --   Places.Result(tables, hide)    the card once the round is over
+--   Places.Next(tables, hide)      what its large button does: label, click (nil: only to be waited for),
+--                                  and a line of text
 local _, ns = ...
 
 local Style, Tables = ns.Style, ns.Tables
@@ -30,6 +33,7 @@ end
 
 -- My colour is always the same, whatever my seat; so everybody else's follow in the order of the seats.
 function Places.ColorOf(m, seat)
+  if not m.me then return Places.COLOR[seat] end
   if seat == m.me then return Places.COLOR[1] end
   return Places.COLOR[seat < m.me and seat + 1 or seat]
 end
@@ -90,6 +94,10 @@ end
 
 -- What a player has: the words, and how much of the bar.
 local function count(m, x, wide)
+  if m.key == "murlocs" then
+    if x.gone then return "gone", 0 end
+    return m.set.points > 0 and x.points .. (x.points == 1 and " point" or " points") or x.cards .. (x.cards == 1 and " card" or " cards"), 0
+  end
   if m.key == "demon" then
     local points = x.points .. (wide and (x.points == 1 and " point" or " points") or " pts")
     return x.gone and "gone" or points .. (wide and ", demon " or " · ") .. x.demon, (m.set.cards - x.demon) / m.set.cards
@@ -99,6 +107,8 @@ local function count(m, x, wide)
   if x.how then return wide and STATE[x.how] .. " · " .. home or x.how == "s" and "solved" or home, x.home / 52 end
   return home .. (wide and ", " .. x.down .. " down" or ""), x.home / 52
 end
+
+function Places.Count(m, x) return (count(m, x, false)) end
 
 function Places:Refresh(tables)
   local m = tables:Match()
@@ -146,11 +156,15 @@ local function line(tables, m, x)
   if m.key == "demon" then
     return text .. x.points .. (x.points == 1 and " point (" or " points (") .. x.cards .. " in the middle, " .. x.demon .. " left in the demon)"
   end
+  if m.key == "murlocs" then
+    if m.set.points > 0 then return text .. x.points .. (x.points == 1 and " point" or " points") end
+    return text .. (x.cards == 0 and "no cards left" or x.cards .. (x.cards == 1 and " card" or " cards") .. ", worth " .. x.left)
+  end
   if x.how == "s" then return text .. "solved it in " .. ns.SolitaireWindow.Clock(x.time) end
   return text .. x.home .. " home, " .. x.down .. " face down" .. (x.how == "g" and ", gave up" or "")
 end
 
--- The rounds won at this table, once there were several.
+-- The rounds won tonight, once there were several.
 local function tally(tables)
   local sum, parts = 0, {}
   for name, wins in pairs(tables.s.tally) do
@@ -158,19 +172,22 @@ local function tally(tables)
     parts[#parts + 1] = (name == tables.me and "You" or Style.Short((name:gsub("[<>]", "")))) .. " " .. wins
   end
   table.sort(parts)
-  return sum > 1 and "Rounds won at this table: " .. table.concat(parts, ", ") or nil
+  return sum > 1 and "Rounds won tonight: " .. table.concat(parts, ", ") or nil
 end
 
--- What the card's large button does next: its label, the click (nil: only to be waited for).
-local function next(tables, T)
-  if T.state ~= "open" then return "One moment..." end
-  if not T.mine then
-    if tables:Agreed() then return "Waiting for " .. Style.Short(T.host):match("^%S+") end
-    return "Play again", function() ns.App.SitDown(T.id) end
+function Places.Next(tables, hide)
+  local T, m = tables:Table(), tables:Match()
+  if not T or not m or T.id ~= m.table then return "Close", hide end
+  if not m.over then return "Close", hide, "The others are still playing." end
+  if T.state == "run" then return "One moment..." end
+  if T.state == "call" then return "Next one follows", nil, tables:Out() and "You sit out." or nil end
+  if T.mine and Tables.CanStart(T) then
+    local n = 0
+    for _, seat in ipairs(T.seats) do if (seat.num == "-" or seat.num:match("^%d")) and not seat.left then n = n + 1 end end
+    return "Again with " .. n, function() tables:Start() end
   end
-  local ready = Tables.Ready(T)
-  if ready < 2 then return "Waiting for them" end
-  return "Play again (" .. ready .. ")", function() tables:Start() end
+  if T.mine then return "Close", hide, "Nobody else is there for another round." end
+  return "Close", hide, tables:Out() and "You sit out until you say otherwise." or Style.Short(T.host) .. " picks what comes next."
 end
 
 function Places.Result(tables, hide)
@@ -183,19 +200,19 @@ function Places.Result(tables, hide)
     if x.seat == m.me then mine = x.place end
   end
   lines[#lines + 1] = tally(tables)
-  local card = { title = mine ~= 1 and "PLACE " .. mine .. " OF " .. #list or first > 1 and "DRAW" or "VICTORY",
-    color = mine ~= 1 and C.amber or first > 1 and C.dim or C.hp, width = 440 }
+  local title = first > 1 and "DRAW" or "VICTORY"
+  if not mine then title = first > 1 and "DRAW" or Places.Name(tables, list[1].seat):upper() .. " WINS" -- I only watched
+  elseif mine ~= 1 then title = "PLACE " .. mine .. " OF " .. #list end
+  local card = { title = title, color = mine ~= 1 and C.amber or first > 1 and C.dim or C.hp, width = 440 }
+  local text
+  card.main, card.onMain, text = Places.Next(tables, hide)
   if T and T.id == m.table then
-    card.main, card.onMain = next(tables, T)
-    card.other, card.onOther, card.close = T.mine and "Close the table" or "Leave", function()
-      tables:Leave()
+    card.other, card.onOther = T.mine and "Another game" or "Game night", function()
       hide()
-    end, true
-    if T.mine and #T.seats > 1 and Tables.Ready(T) < #T.seats then
-      lines[#lines + 1] = "The others say themselves whether they play again."
+      ns.App.OpenNight()
     end
-  else
-    card.main, card.onMain = "Close", hide
+    card.close = card.onMain ~= hide
+    lines[#lines + 1] = text
   end
   card.text = table.concat(lines, "\n")
   return card

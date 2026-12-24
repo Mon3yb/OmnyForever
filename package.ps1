@@ -46,7 +46,9 @@ $problems = @()
 $allowed = @("OmnyForever\LICENSE", "OmnyForever\CHANGELOG.md", "OmnyForever\Media\Icon.tga")
 $allowed += "Circle", "Ring", "RingThin", "RingDash", "Arrow", "Poster_shove", "Poster_boom", "Poster_hockey",
   "Poster_tictactoe", "Poster_cards", "Poster_solitaire", "Skyline", "Suit_heart", "Suit_diamond", "Suit_spade", "Suit_club",
-  "Crown", "CardBack", "Eye", "Sun", "Flag", "Gear", "Check", "Grip" |
+  "Crown", "CardBack", "Eye", "Sun", "Flag", "Gear", "Check", "Grip",
+  "Poster_murlocs", "Poster_demon", "Poster_spider", "Poster_daily", "Card_fire", "Card_frost", "Card_nature", "Card_arcane",
+  "Card_sap", "Card_fear", "Card_way", "Card_sheep", "Card_murloc" |
   ForEach-Object { "OmnyForever_Arcade\Media\$_.tga" }
 $allowed += "body", "flame", "glow", "smoke", "coin", "spark", "happy", "gasp", "sad", "flat", "squint", "shock" |
   ForEach-Object { "OmnyForever_NeedyGreedy\Media\$_.tga" }

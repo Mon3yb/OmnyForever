@@ -337,6 +337,7 @@ end
 
 -- The keeper is silent: all tell each other the newest middle, then the first seat left takes over.
 local function inherit(c, m, quiet)
+  if not m.me then return end -- I only watch
   local now, first, behind = c.now(), nil, false
   for i, name in ipairs(m.names) do
     local near = i ~= m.me and not Tables.IsDummy(name) and c:Silent(m, i) < 4
@@ -374,6 +375,12 @@ function Middle.Tick(c, m)
 end
 
 function Middle.Points(m, cards, demon) return cards + 2 * (m.set.cards - demon) end
+
+-- For the scores (Stats.FIELDS): my points, and whether I got rid of the demon.
+function Middle.Detail(_, m)
+  local cards, demon = m.mid.cnt[m.me], m.mid.dem[m.me]
+  return { points = Middle.Points(m, cards, demon), emptied = demon == 0 and 1 or 0 }
+end
 
 function Middle.Standings(_, m)
   local mid, list = m.mid, {}

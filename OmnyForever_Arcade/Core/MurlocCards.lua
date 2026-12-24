@@ -1,0 +1,286 @@
+-- Arcade: Crazy Murlocs, the cards and the rules: get rid of your cards by playing the colour, the
+-- number or the sign of the one on top. Pure, plain data: the same seed and the same moves give the
+-- same round on every client (Murlocs.lua carries the moves between them).
+--
+-- A card is its number, 1 to 104; Cards.ALL[id] = { s (colour 1 to 4, 0: a wild one), k (kind), r (number) }.
+-- A round (st) is one hand, or with points hand after hand until somebody has them:
+--   n, size (cards dealt), stack (draw cards may be answered), goal (points, 0: a single hand), human = { [seat] = true or false },
+--   no (which hand), points, forgot, hit (the most taken at once), quit, kept (see Murlocs.lua), turns, done (all is over),
+--   stock, pile, hands (lists of cards, the top one last), turn, dir (1 or -1), color, pending (cards to be taken), drawn (the card just
+--   drawn and not kept yet, 0: none), called, owes (who has one card left and has to call or take two, 0: nobody), over (this hand), winner,
+--   won (points of this hand), out (cards that left the game with their player), events (the last ones: { seat, what, n, card, color }) and said (how many there were in all)
+local _, ns = ...
+
+local Int = ns.Sim.Int
+
+local Cards = { COLORS = { "Fire", "Frost", "Nature", "Arcane" }, WORDS = { skip = "Sap", back = "Fear", two = "Murloc Pair", wild = "Polymorph", four = "Murloc Swarm" }, ALL = {} }
+ns.MurlocCards = Cards
+
+local ALL = Cards.ALL
+for s = 1, 4 do
+  for _ = 1, 2 do
+    for r = 1, 9 do ALL[#ALL + 1] = { s = s, k = "n", r = r } end
+    for _, k in ipairs({ "skip", "back", "two" }) do ALL[#ALL + 1] = { s = s, k = k } end
+  end
+end
+for _ = 1, 4 do
+  ALL[#ALL + 1] = { s = 0, k = "wild" }
+  ALL[#ALL + 1] = { s = 0, k = "four" }
+end
+
+local EVENTS = 8 -- so many are remembered
+local DRAWS = { two = 2, four = 4 }
+
+function Cards.IsWild(id) return ALL[id].s == 0 end
+function Cards.Worth(id) return ALL[id].s == 0 and 40 or ALL[id].r or 20 end
+function Cards.Name(id)
+  local card = ALL[id]
+  return card.s == 0 and Cards.WORDS[card.k] or Cards.COLORS[card.s] .. " " .. (card.r or Cards.WORDS[card.k])
+end
+
+-- What the cards a seat still holds are worth.
+function Cards.Left(st, seat)
+  local sum = 0
+  for _, id in ipairs(st.hands[seat]) do sum = sum + Cards.Worth(id) end
+  return sum
+end
+
+local function say(st, seat, what, n, card)
+  if #st.events == EVENTS then table.remove(st.events, 1) end
+  st.events[#st.events + 1] = { seat = seat, what = what, n = n or 0, card = card, color = st.color }
+  st.said = st.said + 1
+end
+
+local function shuffle(st, list)
+  for i = #list, 2, -1 do
+    local j = Int(st.rng, i) + 1
+    list[i], list[j] = list[j], list[i]
+  end
+end
+
+-- Deals the next hand; the winner of the last one begins it.
+function Cards.Deal(st)
+  st.no, st.stock, st.pile, st.hands, st.called, st.out = st.no + 1, {}, {}, {}, {}, {}
+  for id = 1, #ALL do st.stock[id] = id end
+  shuffle(st, st.stock)
+  for seat = 1, st.n do
+    st.hands[seat], st.called[seat] = {}, false
+    for i = 1, st.quit[seat] and 0 or st.size do st.hands[seat][i] = table.remove(st.stock) end
+  end
+  local at = #st.stock -- a number begins the pile
+  while not ALL[st.stock[at]].r do at = at - 1 end
+  st.pile[1] = table.remove(st.stock, at)
+  st.color, st.turn, st.dir = ALL[st.pile[1]].s, st.winner, 1
+  st.pending, st.drawn, st.owes, st.over, st.winner, st.won = 0, 0, 0, false, 0, 0
+end
+
+-- opts: seed, human (true or false by seat), size, stack, goal.
+function Cards.New(opts)
+  local n = #opts.human
+  local st = { n = n, size = opts.size, stack = opts.stack, goal = opts.goal, human = {}, rng = { s = opts.seed % 2147483646 + 1 },
+    no = 0, points = {}, forgot = {}, hit = {}, quit = {}, kept = {}, turns = 0, done = false, events = {}, said = 0 }
+  for seat = 1, n do
+    st.human[seat] = opts.human[seat]
+    st.points[seat], st.forgot[seat], st.hit[seat], st.quit[seat], st.kept[seat] = 0, 0, 0, false, false
+  end
+  for _ = 1, 5 do Int(st.rng, 2) end -- close seeds begin alike
+  st.winner = Int(st.rng, n) + 1 -- who begins
+  Cards.Deal(st)
+  return st
+end
+
+-- Whose move is awaited: whoever has to call, else whose turn it is; nil between two hands and at the end.
+function Cards.Due(st)
+  if st.over or st.done then return nil end
+  return st.owes > 0 and st.owes or st.turn
+end
+
+-- Whose turn it is after this one.
+function Cards.Next(st)
+  local seat = st.turn
+  repeat seat = (seat + st.dir - 1) % st.n + 1 until not st.quit[seat] or seat == st.turn
+  return seat
+end
+
+-- How many have not quit.
+function Cards.Players(st)
+  local n = 0
+  for seat = 1, st.n do if not st.quit[seat] then n = n + 1 end end
+  return n
+end
+
+local function fits(st, id)
+  local card, top = ALL[id], ALL[st.pile[#st.pile]]
+  if st.drawn > 0 and id ~= st.drawn then return false end
+  if st.pending > 0 and not DRAWS[card.k] then return false end
+  return card.s == 0 or card.s == st.color or (top.s > 0 and card.k == top.k and card.r == top.r)
+end
+
+-- The cards whoever's turn it is may play.
+function Cards.Playable(st)
+  local list = {}
+  if st.over or st.done then return list end
+  for _, id in ipairs(st.hands[st.turn]) do if fits(st, id) then list[#list + 1] = id end end
+  return list
+end
+
+local function take(st, seat, n)
+  local hand, got = st.hands[seat], 0
+  while got < n do
+    if #st.stock == 0 and #st.pile > 1 then -- the played cards become the stock
+      local top = table.remove(st.pile)
+      st.stock, st.pile = st.pile, { top }
+      shuffle(st, st.stock)
+      say(st, 0, "shuffle")
+    end
+    if #st.stock == 0 then break end
+    hand[#hand + 1] = table.remove(st.stock)
+    got = got + 1
+  end
+  if #hand > 1 then st.called[seat] = false end
+  return got
+end
+
+local function hit(st)
+  local got = take(st, st.turn, st.pending)
+  say(st, st.turn, "hit", got)
+  st.hit[st.turn], st.pending = math.max(st.hit[st.turn], got), 0
+end
+
+local function step(st, by)
+  for _ = 1, by do st.turn = Cards.Next(st) end
+  st.drawn, st.turns = 0, st.turns + 1
+  if st.pending > 0 and not (st.stack and #Cards.Playable(st) > 0) then -- nothing to answer with
+    hit(st)
+    st.turn, st.turns = Cards.Next(st), st.turns + 1
+  end
+end
+
+local function win(st, seat)
+  st.over, st.winner = true, seat
+  for other = 1, st.n do st.won = st.won + Cards.Left(st, other) end
+  if st.goal > 0 then st.points[seat] = st.points[seat] + st.won end
+  st.done = st.goal == 0 or st.points[seat] >= st.goal
+end
+
+-- The moves of whoever is due. Each says whether it was allowed, and changes nothing when not --------
+
+-- color: for a wild card (nil for any other); call: "Mrgl!" with the last but one.
+function Cards.Play(st, id, color, call)
+  if Cards.Due(st) ~= st.turn or st.owes > 0 or not ALL[id] then return false end
+  local seat, card, hand, at = st.turn, ALL[id], st.hands[st.turn], nil
+  for i, held in ipairs(hand) do if held == id then at = i end end
+  if not at or not fits(st, id) or (card.s == 0) ~= (Cards.COLORS[color] ~= nil) or (call and #hand ~= 2) then return false end
+  table.remove(hand, at)
+  st.pile[#st.pile + 1] = id
+  st.color = color or card.s
+  say(st, seat, "play", 0, id)
+  if #hand == 0 then
+    win(st, seat)
+    return true
+  end
+  if #hand == 1 then
+    if call then
+      st.called[seat] = true
+      say(st, seat, "call")
+    else st.owes = seat end
+  end
+  if card.k == "back" then st.dir = -st.dir end
+  st.pending = st.pending + (DRAWS[card.k] or 0)
+  local skip = card.k == "skip" or (card.k == "back" and Cards.Players(st) == 2)
+  if skip then say(st, Cards.Next(st), "skipped") end
+  step(st, skip and 2 or 1)
+  return true
+end
+
+-- Draws a card, or takes what is pending.
+function Cards.Draw(st)
+  if Cards.Due(st) ~= st.turn or st.owes > 0 or st.drawn > 0 then return false end
+  if st.pending > 0 then
+    hit(st)
+    step(st, 1)
+    return true
+  end
+  local seat = st.turn
+  local got = take(st, seat, 1)
+  say(st, seat, "draw", got)
+  local new = got > 0 and st.hands[seat][#st.hands[seat]]
+  if new and fits(st, new) then st.drawn = new else step(st, 1) end
+  return true
+end
+
+function Cards.Pass(st) -- keeps the card just drawn
+  if Cards.Due(st) ~= st.turn or st.drawn == 0 then return false end
+  step(st, 1)
+  return true
+end
+
+function Cards.Call(st)
+  if st.done or st.owes == 0 then return false end
+  st.called[st.owes] = true
+  say(st, st.owes, "call")
+  st.owes = 0
+  return true
+end
+
+function Cards.Forgot(st)
+  if st.done or st.owes == 0 then return false end
+  local seat = st.owes
+  st.owes, st.forgot[seat] = 0, st.forgot[seat] + 1
+  say(st, seat, "forgot", take(st, seat, 2))
+  return true
+end
+
+-- A player leaves the round, and the cards with them: the others play on without that seat. With one
+-- player left, or only dummies, all is over.
+function Cards.Quit(st, seat)
+  if not Cards.Due(st) or not st.human[seat] or st.quit[seat] then return false end
+  if st.owes == seat then st.owes = 0 end
+  if st.turn == seat then st.turn, st.pending, st.drawn, st.turns = Cards.Next(st), 0, 0, st.turns + 1 end
+  st.quit[seat] = true
+  for _, id in ipairs(st.hands[seat]) do st.out[#st.out + 1] = id end
+  st.hands[seat] = {}
+  say(st, seat, "quit")
+  local human, left = false, nil
+  for other = 1, st.n do
+    if not st.quit[other] then human, left = human or st.human[other], other end
+  end
+  if not human or Cards.Players(st) == 1 then
+    st.over, st.done, st.winner = true, true, human and left or 0
+  end
+  return true
+end
+
+-- What a Training Dummy does on the turn: gets rid of the colour it holds most of, keeps the wild cards,
+-- hits whoever is nearly out. "draw", "pass" or "play", card, color.
+function Cards.Think(st, random)
+  local can, count = Cards.Playable(st), { 0, 0, 0, 0 }
+  if #can == 0 then return st.drawn > 0 and "pass" or "draw" end
+  for _, id in ipairs(st.hands[st.turn]) do
+    local s = ALL[id].s
+    if s > 0 then count[s] = count[s] + 1 end
+  end
+  local color, danger, best, top = 1, #st.hands[Cards.Next(st)] <= 2, nil, nil
+  for s = 2, 4 do if count[s] > count[color] then color = s end end
+  for _, id in ipairs(can) do
+    local card = ALL[id]
+    local value = (card.s == 0 and -6 or count[card.s] * 1.5) + (danger and card.k ~= "n" and card.k ~= "wild" and 9 or 0)
+      + (card.r and card.r / 10 or 0.5) + random() * 2
+    if not top or value > top then best, top = id, value end
+  end
+  return "play", best, ALL[best].s == 0 and color or nil
+end
+
+-- A hand as it is shown: by colour, the numbers first, the wild ones last.
+local SIGN = { skip = 20, back = 21, two = 22, wild = 0, four = 1 }
+function Cards.Sorted(hand)
+  local list = {}
+  for i, id in ipairs(hand) do list[i] = id end
+  local function rank(id) return (ALL[id].s - 1) % 5 * 100 + (ALL[id].r or SIGN[ALL[id].k]) end
+  table.sort(list, function(a, b)
+    local ra, rb = rank(a), rank(b)
+    if ra ~= rb then return ra < rb end
+    return a < b
+  end)
+  return list
+end

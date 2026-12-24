@@ -1,7 +1,7 @@
 -- Arcade: who in the group has Omny Arcade. The Module Tab asks the party or
 -- raid (PING) and every client with Omny Arcade whispers back its status
--- (PONG); who has solved the day's Solitaire deal adds the result (DAY). Pure: the
--- answers and the time they came.
+-- (PONG), its version (VER, from 0.6.0 on) and, when it has solved the day's Solitaire
+-- deal, the result (DAY). Pure: the answers and the time they came.
 local _, ns = ...
 
 local Protocol = ns.Protocol
@@ -13,7 +13,7 @@ ns.Lobby = Lobby
 Lobby.ANSWER_TIME = 3 -- seconds after asking before "no answer" means no Omny Arcade
 Lobby.FORGET_AFTER = 120 -- an answer older than this no longer counts
 
-function Lobby.New() return setmetatable({ answers = {}, dailies = {}, askedAt = nil }, Lobby) end
+function Lobby.New() return setmetatable({ answers = {}, dailies = {}, versions = {}, askedAt = nil }, Lobby) end
 
 -- The group was asked at now.
 function Lobby:Asked(now) self.askedAt = now end
@@ -22,6 +22,15 @@ function Lobby:Asked(now) self.askedAt = now end
 function Lobby:Heard(name, status, version, now)
   self.answers[name:lower()] = { status = status, version = version, at = now }
 end
+
+-- name has version of the AddOn ("0.6.0").
+function Lobby:HeardVersion(name, version)
+  if #version <= 20 and version:match("^%d[%w%.%-]*$") then self.versions[name:lower()] = version end
+end
+
+-- The AddOn's version name told last, nil when there was none: older than 0.6.0, or not heard yet (it
+-- comes a moment after the PONG, later while that player's line is busy).
+function Lobby:Version(name) return self.versions[name:lower()] end
 
 -- What to show for name: "ready", "busy", "dnd", "version" (another Omny
 -- Arcade version), "asking" (asked, waiting for the answer) or "none" (no

@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For two to five at a **Table**: the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -24,32 +24,50 @@ The game of three in a row. The players take turns; each mark is a **Round** in 
 _Avoid_: TTT, Noughts and Crosses
 
 **Poster**:
-One game in the Module Tab's grid: a sky, the skyline, the game's pixel sprite, its name and a short line. Clicking it chooses the game; its panel appears on the right.
+One game in the views of the Module Tab: a sky, the skyline, the game's pixel sprite, its name and a short line. Clicking it chooses the game; its panel appears on the right.
 _Avoid_: Tile, card (a Card is a Class Duel card)
 
 **Panel**:
-The right half of the Play view: who plays and one big button for the chosen game, or for Solitaire the segments Solo, Daily, 1v1 (the **Race**) and Group (the **Tables**). Before a game with **Options** it turns into the **Setup**.
+The right side of the views Game night, Challenge and Solo: what is on, and one big button that says what a click does. Before a Challenge with **Options** it turns into the **Setup**.
 
 **Setup**:
 The step between the click on the big button and the game: every **Option** of it, the last choice preselected.
 _Avoid_: Settings (those hold for all games and at any time)
 
 **Option**:
-What can be set before a game and not during it (goals, time per turn, cards drawn). Each has a **usual** value; only what differs from it goes over the wire. The challenger or **Host** decides.
+What can be set before a game and not during it (goals, time per turn, cards drawn). Each has a **usual** value; only what differs from it goes over the wire. The challenger or the **Host** decides.
 _Avoid_: Setting, rule
 
 **Seat**:
-One of the two places in a Duel; the challenger takes seat 1, which is always shown left. Also one of the up to five places at a **Table**.
+One of the two places in a Duel; the challenger takes seat 1, which is always shown left. Also one of the up to five places of a **Game night**; it outlasts the games.
 
-**Table**:
-Where two to five players of a party or raid play, round after round. Opened by its **Host**, seen by the whole group, open until the host closes it.
-_Avoid_: Lobby (that is who has Omny Arcade), room, party
+**Game night**:
+Two to five players of a party or raid who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
+_Avoid_: Table (in UI text), lobby (that is who has Omny Arcade), room, party (that is the game's own)
+
+**Sit out**:
+To keep the **Seat** but not play the next rounds: said by the player, or by itself in combat, away, in a **Challenge** or after a round without doing anything.
+
+**Suggest**:
+What a player who is not the **Host** does with a poster: the name stands on it, the host decides.
+
+**All at once** / **Winner stays**:
+How a game for two is played in a **Game night**: every pair at the same time, or one match whose loser makes room for the next in line.
+
+**Break**:
+In a round of pairs: the player left over with an odd number.
+
+**Look on**:
+To watch a match of others in a **Game night**, turn by turn after each reveal.
+
+**Strip**:
+The small line on the screen while the Module Tab is closed: what the **Game night** does next.
 
 **Host**:
-Who opened a **Table**: sets the game, seats Training Dummies and starts. The round itself does not need the host.
+Who started the **Game night**, or got it handed over: picks the games, seats Training Dummies and starts. When the host goes, the next seat is host; a running round does not need one.
 
 **Group Race**:
-Solitaire Race at a **Table** (game key `group`): the same deal for all, places by the time of the solution, then by cards home and face down.
+Solitaire Race for everybody in a **Game night** (game key `group`): the same deal for all, places by the time of the solution, then by cards home and face down.
 
 **Last call**:
 In a **Group Race**: the time the others still have after the first solution.
@@ -64,8 +82,27 @@ In Racing Demon: the pile of 13 (or fewer) own cards to get rid of. Empty column
 **Middle**:
 In Racing Demon: the shared piles, Ace to King in a suit, four for each player. One client **keeps** it and says what lies there; when it goes silent another one takes over.
 
+**Crazy Murlocs**:
+The card game of a **Game night** (game key `murlocs`): get rid of your cards by colour, number or sign.
+_Avoid_: the name of any card game sold in shops
+
+**Hand**:
+In Crazy Murlocs: the cards a player holds; also one deal of them. A round is one hand, or with points as many as it takes.
+
+**Mrgl!**:
+The call that is due with one card left, before the last but one is played or right after it. Forgotten, it costs two cards.
+
+**Log**:
+In Crazy Murlocs: all moves of a round in their order. Every client has the same one and replays it; there is no client that keeps the round.
+
+**Mark**:
+On a move in the **Log** that another client made for a player it no longer heard. Marked moves win when that player comes back with other ones.
+
+**Away**:
+A player who let two turns go by: the own client plays on for them until "I am back". Not the same as gone (silent) or given up.
+
 **Places**:
-The strip under the title bar of a round at a Table: clock, and everybody's place and count.
+The line under the title bar of a round for everybody: clock, and everybody's place and count.
 
 **Darkmoon Solitaire**:
 Klondike and Spider with the Darkmoon suits (Elements, Warlords, Beasts, Portals). Played alone (**Solo**, the **Daily**) or against another player (**Race**).
@@ -170,5 +207,13 @@ A **Duel** against the **Training Dummy**, the bot in the own client. Never reco
 _Avoid_: Training mode, AI game
 
 **Stats**:
-The recorded results of real **Duels** (per account): totals, per class, per opponent, the last 20.
+The recorded results of real **Duels** and of the rounds of a **Game night** with other players (per account): totals, per game with its own numbers, per class, per opponent, the last results. In the UI: Scores.
 _Avoid_: History, ladder, ranking
+
+**Others' scores**:
+The **Stats**, Solitaire results and dailies another player's client told on request; kept with the time they were heard. Only from players who **share** theirs (a setting).
+_Avoid_: Leaderboard, ranking, sync
+
+**Rev**:
+The number that says how new somebody's scores are; a client asks for them only when it has an older one.
+_Avoid_: Version (that is the AddOn's)

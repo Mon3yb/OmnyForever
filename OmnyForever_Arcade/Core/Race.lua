@@ -27,7 +27,7 @@ local Games, Hash, Setup, Sim, Solitaire = ns.Games, ns.Hash, ns.Setup, ns.Sim, 
 local floor, max = math.floor, math.max
 
 local Race = {
-  key = "race", name = "Solitaire Race", PICK_TIME = 30, live = true, experimental = true,
+  key = "race", name = "Solitaire Race", genre = "Cards", PICK_TIME = 30, live = true, experimental = true,
   blurb = "The same solvable deal for both. First with all 52 cards home wins.",
 }
 ns.Race = Race
@@ -69,6 +69,13 @@ end
 function Race.Serialize(state) return state.seed .. ";" .. tostring(state.winner or 0) end
 
 function Race.Concede(state, seat) return { round = state.round, seed = state.seed, winner = 3 - seat } end
+
+-- For the scores (Games.lua): how my side ended.
+function Race.Detail(_, _, how)
+  local mine = how.run.mine
+  local solved = mine.ended == "solved"
+  return { home = mine.home, solved = solved and 1 or 0, secs = solved and mine.time or nil }
+end
 
 -- Whether count a ({ home, down }) is better than b.
 function Race.Better(a, b)

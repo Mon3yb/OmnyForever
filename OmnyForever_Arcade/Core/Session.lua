@@ -65,13 +65,14 @@ end
 
 -- opts: me (own name), send(target, text) (a whisper), now() (seconds),
 -- random() ([0, 1)), busyReason() (nil, or why to decline every Challenge:
--- "dnd", "combat", "instance"), notify(kind, data) (see the end of the file),
--- defaultClass (preselected class key).
+-- "dnd", "combat", "instance"), expects(from, id) (whether a match of that id is about to begin here:
+-- Join), notify(kind, data) (see the end of the file), defaultClass (preselected class key).
 function Session.New(opts)
   local s = setmetatable({}, Session)
   s.me, s.send, s.now = opts.me, opts.send, opts.now
   s.random = opts.random or math.random
   s.busyReason = opts.busyReason or function() return nil end
+  s.expects = opts.expects or function() return false end
   s.notify = opts.notify or function() end
   s.myClass = Rules.IsClass(opts.defaultClass) and opts.defaultClass or Rules.CLASS_ORDER[1]
   s.phase, s.game = "idle", Games.DEFAULT
@@ -144,6 +145,20 @@ function Session:AcceptChallenge()
   return true
 end
 
+-- Begins a match both sides know of without a Challenge: a pair of a game night (Duels.lua). Both
+-- take the same id; seat: mine. false while another one is running.
+function Session:Join(opponent, game, id, seat)
+  if self:InDuel() or not Games.Get(game) then return false end
+  self:CancelChallenge()
+  self:DeclineChallenge("busy")
+  self.opponent, self.game, self.id, self.seat = opponent, game, id, seat
+  self:_begin()
+  local ahead = self.ahead
+  self.ahead = nil
+  if ahead and ahead.id == id and self:InDuel() then handlers.LOCK(self, ahead.from, ahead.fields) end
+  return true
+end
+
 -- Declines the Challenge waiting for an answer (reason: "declined" by
 -- default, "timeout", "busy").
 function Session:DeclineChallenge(reason)
@@ -183,6 +198,7 @@ end
 
 function Session:LockClass()
   if self.phase ~= "class" or self.mine.lock or not Rules.IsClass(self.myClass) then return false end
+  self.notify("picked")
   self:_lock(self.myClass, false)
   return true
 end
@@ -238,6 +254,7 @@ function Session:Pick(choice)
   local ok, why = self:Game().CanPlay(self.duel, self.seat, choice)
   if not ok then return false, why end
   self.missed = 0
+  self.notify("picked")
   self:_lock(choice, false)
   return true
 end
@@ -309,10 +326,12 @@ function Session:_finish(reason)
     race.over = true
     self.past = { id = self.id, opponent = self.opponent, race = race, calledOff = not w and (reason or "left") }
   end
+  local game = self:Game()
+  local detail = self.duel and game.Detail(self.duel, self.seat, { gaveUp = reason ~= nil, usual = game.set == nil, run = race }) or nil
   self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self:Game().key,
     myClass = mineP and mineP.class, theirClass = theirsP and theirsP.class,
     rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp,
-    home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time })
+    home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time, detail = detail })
   self:_changed()
 end
 
@@ -385,7 +404,7 @@ end
 -- A LOCK or SHOW for a Round that is over for me: they miss my Pick of it, or the word that
 -- I ended the Duel, so they get it again (their LOCK and SHOW come together: one answer).
 -- false when it is for the Round I am in, or the next one.
-function Session:_answerPast(from, id, round)
+function Session:_answerPast(from, id, round, msg)
   if id == self.id and sameName(from, self.opponent) then
     if self.phase == "challenging" or not round then return false end
     if self:InDuel() and (self.phase == "race" or round > self.round or (round == self.round and self.phase ~= "reveal")) then return false end
@@ -393,6 +412,10 @@ function Session:_answerPast(from, id, round)
   if id == self.asked then return false end
   local said, now = self.said, self.now()
   if not said or said.id ~= id or not sameName(from, said.to) then
+    if self.expects(from, id) then -- they are ahead of me: their Lock is kept for Join
+      if msg.type == "LOCK" and round == 0 then self.ahead = { id = id, from = from, fields = msg.fields } end
+      return true
+    end
     self.send(from, Protocol.Encode("BYE", id, "left")) -- I reloaded, or know nothing of it
     return true
   end
@@ -484,7 +507,7 @@ function Session:Receive(from, text)
     return
   end
   local isPick = msg.type == "LOCK" or msg.type == "SHOW"
-  if isPick and self:_answerPast(from, msg.fields[1], tonumber(msg.fields[2])) then return end
+  if isPick and self:_answerPast(from, msg.fields[1], tonumber(msg.fields[2]), msg) then return end
   -- The opponent may start the next Round while this client still shows the last one (or
   -- waits for a lost message of it): keep its Lock and Show for when this one gets there.
   if isPick and self:InDuel() and self.phase ~= "race" and ours(self, from, msg.fields[1])
@@ -670,6 +693,6 @@ end
 -- (incoming), "challengeGone" ({ from, reason }), "declined" ({ from, reason:
 -- declined, busy, dnd, combat, instance, timeout, wait, version, noanswer}),
 -- "started" (the class pick began: { opponent, seat, game }), "dueling" ({ myClass, theirClass }),
--- "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
--- opponent, myClass, theirClass, rounds, myHp, theirHp; in real time also home, theirHome, secs }). In real
+-- "picked" (I have made a Pick myself, not the timer), "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
+-- opponent, myClass, theirClass, rounds, myHp, theirHp, detail (for the Stats: Games' Detail); in real time also home, theirHome, secs }). In real
 -- time also "racing" (the run: the countdown began) and "theyEnded" (their { home, down, ended, time }).

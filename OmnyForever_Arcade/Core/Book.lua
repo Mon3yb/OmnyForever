@@ -206,6 +206,13 @@ function Book.Daily(number)
   return type(r) == "table" and { moves = r.moves, secs = r.secs } or nil
 end
 
+-- All results kept: { [number] = { moves, secs } }.
+function Book.Dailies()
+  local all = {}
+  for number in pairs(tableIn(data(), "daily")) do all[number] = Book.Daily(number) end
+  return all
+end
+
 -- A daily was solved. true when it is the result: the first solution, no later one.
 function Book.DailySolved(number, moves, secs)
   local daily = tableIn(data(), "daily")

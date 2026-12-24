@@ -116,7 +116,7 @@ function Board.Event(v, e)
     c:Shake(12)
     c:Float(e.own and "OWN GOAL" or e.walked and "IT WALKED IN" or "GOAL", MIDX, 200, e.seat == v.seat and GREEN or RED)
     v.Say(e.walked and "The chicken fled into the goal all by itself."
-      or e.own and "Own goal: a point for " .. (e.seat == v.seat and "you." or v.Name(e.seat) .. ".")
-      or v.Name(e.seat) .. (e.seat == v.seat and " score." or " scores."))
+      or e.own and "Own goal: a point for " .. (e.seat == v.me and "you." or v.Name(e.seat) .. ".")
+      or v.Name(e.seat) .. (e.seat == v.me and " score." or " scores."))
   end
 end

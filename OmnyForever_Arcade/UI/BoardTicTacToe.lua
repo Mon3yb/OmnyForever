@@ -89,20 +89,20 @@ function Board.Hint(v) return "Your turn: click a free field. You are " .. TicTa
 function Board.Tip(v) return v.lines[1] or "Three in a row win." end
 function Board.Wait(v)
   local turn = v.state and v.state.turn
-  if turn == v.seat then return "Placing your " .. TicTacToe.Mark(v.state, turn) .. "..." end
+  if turn == v.me then return "Placing your " .. TicTacToe.Mark(v.state, turn) .. "..." end
   return turn and v.Name(turn) .. " is to move..." or ""
 end
 
 function Board.Score(v)
   local st = v.state
-  local middle = not st.winner and (st.turn == v.seat and "Your turn" or v.Name(st.turn) .. "'s turn") or ""
+  local middle = not st.winner and (st.turn == v.me and "Your turn" or v.Name(st.turn) .. "'s turn") or ""
   local mine, theirs = TicTacToe.Mark(st, v.seat), TicTacToe.Mark(st, 3 - v.seat)
   if not st.need then return mine, middle, theirs end
   return mine .. "  " .. st.wins[v.seat], middle ~= "" and middle .. ", first to " .. st.need or "First to " .. st.need, st.wins[3 - v.seat] .. "  " .. theirs
 end
 
 function Board.Event(v, e)
-  local mine = e.seat == v.seat
+  local mine = e.seat == v.me
   if e.k == "mark" then
     v.Say(v.Name(e.seat) .. (mine and " take " or " takes ") .. FIELDS[e.cell] .. ".")
   elseif e.k == "row" then

@@ -1,36 +1,53 @@
--- Arcade: tables in the group: games for two to five players (Solitaire Race for more than two,
--- Racing Demon). Somebody opens a table and is its host, the others sit down, the host starts
--- with everybody who is ready. After a round the table is open again and everybody still sits
--- there. Training Dummies take empty seats; the host's client plays them. Pure: the client is
--- injected, so five of them can play whole rounds in a test.
+-- Arcade: the game night: two to five of the group come together first, then they decide what to
+-- play, round after round, and the seats outlast every game. Somebody starts it and is its host: the
+-- host picks the games, everybody else may suggest one. Whoever is in plays every round without being
+-- asked again, until saying "sit out"; before each round there are some seconds for that. Training
+-- Dummies take empty seats, one client plays them. Pure: the client is injected, so five of them can
+-- play a whole evening in a test.
+--
+-- Two kinds of games: those for everybody (Tables.GAMES: GroupRace.lua, Middle.lua, Murlocs.lua), and
+-- the games for two (Games.lua), played in pairs while the others watch (Duels.lua).
 --
 -- The group channel loses messages and lets only so many through, so every message is a full
 -- state, never a change: a newer one takes the place of an older one still waiting to go out
 -- (the same key), and a lost one is made good by the next.
 --
---   TBL|id|round|game|state|hash|secret|name~number,...   the host: everything about the table,
---                       now and then again. state o (open), r (running) or g (gone); game as in Setup.lua
---   SIT|id|round|number   I want a seat, or to play the next round
---   UP|id                 I leave the table
---   what the games say: GroupRace.lua, Middle.lua
+--   NIT|id|epoch|host|round|game|who|state|hash|secret|secs|pairs|name~number~wins,...
+--        the host: everything about the night, now and then again. host: the seat; game as in Setup.lua, "-"
+--        none yet; who plays a game for two: p pairs, s winner stays, "-" as usual; state o (open), c (the
+--        next round is called, starts in secs), r (running, first card in secs), g (gone); pairs of the
+--        running round: Duels.lua. The number of a seat: digits (in), "-" (has not said so for this
+--        round yet), x (sits out), c (in combat), a (away), d (in a Challenge); wins "-": has left, but is
+--        still in the running round
+--   NIS|id|round|number|wish   every guest: my number for this round, and the game I suggest ("-")
+--   NIU|id                     I leave
+--   what the games say: GroupRace.lua, Middle.lua, Murlocs.lua, Duels.lua
 --
--- A fair deal: the host lays the hash of a secret number open before anybody sits down, every
--- seat adds a number, the secret comes with the start. The deal is their sum, so nobody can
--- choose it (Hash.lua is no cryptography: it keeps honest players honest).
+-- A fair deal: the host lays the hash of a secret number open, every seat adds a number, the
+-- secret comes with the start. The deal is their sum, so nobody can choose it (Hash.lua is no
+-- cryptography: it keeps honest players honest).
+--
+-- The host may go: then the next seat is host. That is said by the leaving one, or taken over after
+-- a silence. Every new host counts the epoch up; a higher one wins, so an old host who comes back
+-- (a reload) sees that and is a guest.
 --
 -- All that is known lies in self.s, plain data, so a reload does not throw anybody out
 -- (Export, Restore):
---   tables   { [id] = { id, host, mine, game (text), key, set, state ("open", "run", "gone"), round, hash,
---            secret, seats = { { name, num ("-": not ready) } }, at (last heard), saidAt } }
---   at       the id of the table I sit at, nil: none;  want  { round, num, at, had }: my SIT on its way
---   match    the round played or shown last:
---            { id, table, game, key, set, names, me (my seat), host0 (the host's), seed, startAt, over, overAt, quit (I gave up),
---              hands = { [seat] = the cards of the seats this client plays: mine, and the host's dummies },
+--   tables   { [id] = { id, epoch, host, mine, round, game (text, nil), key, set, who, state ("open", "call",
+--            "run", "gone"), hash, secret, callAt, startAt, pairs, seats = { { name, num, wins, left, at (last
+--            heard; the host's) } }, at (last heard), saidAt } }
+--   at       the id of the night I am in, nil: none; joinAt, had (I have had a seat); num { id, round, num }
+--            my number; said: my last NIS; wish: the game I suggest; wishes { [name] = game }
+--   out      why I sit out: "x" (I said so), "idle" (I did nothing for a whole round), nil
+--   match    the round played, watched or shown last:
+--            { id, table, round, game, key, set, names, me (my seat; nil: I only watch), host0 (whose client plays the
+--              dummies), seed, startAt, over, overAt, quit (I gave up), acted (I did something),
+--              hands = { [seat] = the cards of the seats this client plays: mine, and the dummies },
 --              heard = { [seat] = when } } and what its game adds
---   tally    rounds won at this table by name
+--   tally    rounds won tonight by name;  hist: who has met whom (Duels.lua)
 local _, ns = ...
 
-local Hash, Protocol, Setup, Session = ns.Hash, ns.Protocol, ns.Setup, ns.Session
+local Games, Hash, Protocol, Setup, Session = ns.Games, ns.Hash, ns.Protocol, ns.Setup, ns.Session
 local floor, max, min = math.floor, math.max, math.min
 
 local Tables = {}
@@ -38,30 +55,50 @@ Tables.__index = Tables
 ns.Tables = Tables
 
 Tables.SEATS = 5
+Tables.CALL = 5 -- seconds to sit out before a round
+Tables.NEXT = 9 -- the same before a match that follows by itself (winner stays)
 Tables.COUNTDOWN = 3 -- seconds from the start to the first card
-Tables.BEAT = 6 -- the host says the table again after so many seconds
-Tables.FORGET = 40 -- a table not heard of for so long is gone (its host may be reloading)
-Tables.SIT_AGAIN = 2 -- my SIT goes out again after so long without a seat
+Tables.BEAT = 6 -- the host says the night again after so many seconds
+Tables.FORGET = 90 -- a night of others not heard of for so long is gone
+Tables.TAKE_OVER, Tables.NEXT_SEAT = 25, 5 -- seconds of silence until the next seat is host, and the one after it
+Tables.SAY_AGAIN = 20 -- a guest's sign of life
+Tables.ASK = 45 -- a guest without a word for so long is not in the next round
+Tables.DROP = 120 -- and loses the seat after so long
+Tables.STRANGER = 10 -- a guest who left the group loses it after so long
 Tables.GONE = 25 -- a player without a word for so long is out of the round
 Tables.KEEP = 60 -- a reload may take so many seconds
 Tables.MAX = 255 -- bytes of a message
+local JOIN_WAIT = 12 -- seconds without a seat before I give up
+local HANG = 5 -- so long without a tick: the client itself was away
+local IDLE = 20 -- a round shorter than that says nothing about who is away
 
-Tables.GAMES = {} -- key -> the game (GroupRace.lua, Middle.lua)
-Tables.ORDER = { "group", "demon" }
+Tables.GAMES = {} -- key -> a game for everybody (GroupRace.lua, Middle.lua, Murlocs.lua)
+Tables.ORDER = { "murlocs", "group", "demon" }
+Tables.PAIRS = { "boom", "hockey", "shove", "tictactoe", "cards" } -- the games for two a night can play
 
-local STATE = { open = "o", run = "r", gone = "g" }
-local STATE_OF = { o = "open", r = "run", g = "gone" }
+local STATE = { open = "o", call = "c", run = "r", gone = "g" }
+local STATE_OF = { o = "open", c = "call", r = "run", g = "gone" }
+local OUT = { x = true, c = true, a = true, d = true } -- the numbers of a seat that sits out
 
 -- opts: me (my name), now(), random() ([0, 1)), say(key, text) (to the group; an unsent one of the
--- same key is replaced), room() (how many messages may go out at once now), notify(kind, data):
---   "changed"; "opened" (a table: somebody else's, for the first time); "note" ({ text, bad });
---   "begin" (a round), "over" (it); "take" ({ seat, card }: a card of mine lies in the middle), "late" (too late)
+-- same key is replaced), room() (how many messages may go out at once now), status() (why I cannot play now:
+-- "c", "a", "d" as above, nil), member(name) (whether somebody is in my group, nil: unknown), notify(kind, data):
+--   "changed"; "opened" (a night of somebody else, for the first time); "note" ({ text, bad });
+--   "call" (a round is called), "begin" (it), "over" (it); "take" ({ seat, card }: a card of mine lies in the
+--   middle), "late" (too late); "duel" and "giveup" (my match of a round in pairs: Duels.lua)
 function Tables.New(opts)
   return setmetatable({ me = opts.me, now = opts.now, random = opts.random, send = opts.say, room = opts.room or function() return 10 end,
-    notify = opts.notify or function() end, s = { tables = {}, tally = {} } }, Tables)
+    status = opts.status or function() end, member = opts.member or function() end,
+    notify = opts.notify or function() end, s = { tables = {}, tally = {}, wishes = {}, hist = {} } }, Tables)
 end
 
-function Tables:Say(key, msgType, ...) self.send(key, Protocol.Encode(msgType, ...)) end
+-- What every client may say; the rest is the games', and who only watches a round says none of it.
+local ANYBODY = { NIS = true, NIU = true, WNT = true }
+function Tables:Say(key, msgType, ...)
+  local m = self.s.match
+  if m and not m.me and not ANYBODY[msgType] then return end
+  self.send(key, Protocol.Encode(msgType, ...))
+end
 
 -- A line for the player, shown for a few seconds.
 function Tables:Tell(text, bad)
@@ -70,195 +107,395 @@ function Tables:Tell(text, bad)
 end
 
 local same = Session.SameName
-local function number(self) return string.format("%d", floor(self.random() * 1000000)) end
+local function number(self) return string.format("%d", floor(self.random() * 10000)) end
+local function plain(name) return (name:gsub("[<>]", "")) end
 
 function Tables.IsDummy(name) return name:sub(1, 1) == "<" end
 function Tables.SeatOf(T, name)
   for i, seat in ipairs(T and T.seats or {}) do if same(seat.name, name) then return i end end
 end
+local function seatNamed(T, name) return T.seats[Tables.SeatOf(T, name) or 0] end
+local function isIn(seat) return seat.num:match("^%d") ~= nil end
+
+-- The game behind a key: one for everybody, or a game for two played in pairs. nil: none a night can play.
+function Tables.GameOf(key)
+  if Tables.GAMES[key] then return Tables.GAMES[key] end
+  for _, k in ipairs(Tables.PAIRS) do if k == key then return ns.Duels end end
+end
+function Tables.GameName(key) return (Tables.GAMES[key] or Games.Get(key)).name end
+
+function Tables.Ready(T)
+  local n = 0
+  for _, seat in ipairs(T.seats) do if isIn(seat) then n = n + 1 end end
+  return n
+end
+-- Whether a game for two is played by all pairs at once ("p") or the winner stays ("s"). Below four
+-- there is one match at a time anyway, and the winner stays unless it was set otherwise.
+function Tables.Who(T) return T.who or (#T.seats >= 4 and "p" or "s") end
 
 function Tables:Table() return self.s.at and self.s.tables[self.s.at] or nil end
 function Tables:Match() return self.s.match end
-function Tables:Game() return self.s.match and Tables.GAMES[self.s.match.key] end
--- Whether a round is on for me (not any more once I gave it up; it goes on for the others).
+function Tables:Game() return self.s.match and Tables.GameOf(self.s.match.key) end
+-- Whether a round is on for me: not when I only watch, nor any more once I gave it up or my match is
+-- over; it goes on for the others.
 function Tables:Playing()
   local m = self.s.match
-  return m ~= nil and not m.over and not m.quit
+  if m == nil or m.over or m.quit or not m.me then return false end
+  local busy = self:Game().Busy
+  return not busy or busy(m)
 end
--- Whether I play the next round at my table: the host always does.
-function Tables:Agreed()
-  local T = self:Table()
-  local seat = T and Tables.SeatOf(T, self.me)
-  return T ~= nil and (T.mine or self.s.want ~= nil or seat ~= nil and T.seats[seat].num ~= "-") or false
-end
-function Tables.Ready(T)
-  local n = 0
-  for _, seat in ipairs(T.seats) do if seat.num ~= "-" then n = n + 1 end end
-  return n
-end
+-- Why I sit out ("x", "idle", "c", "a", "d"), nil when I play.
+function Tables:Out() return self.s.out or self.status() end
 
--- The tables of others and mine, open ones first, the oldest first.
+-- The nights of others and mine, the ones with a free seat first.
 function Tables:List()
   local list = {}
   for _, T in pairs(self.s.tables) do if T.state ~= "gone" then list[#list + 1] = T end end
   table.sort(list, function(a, b)
-    if a.state ~= b.state then return a.state == "open" end
+    local fa, fb = #a.seats < Tables.SEATS, #b.seats < Tables.SEATS
+    if fa ~= fb then return fa end
     if a.host ~= b.host then return a.host < b.host end
     return a.id < b.id
   end)
   return list
 end
 
+-- The names of those who suggest the game of key.
+function Tables:Wishes(key)
+  local T, list = self:Table(), {}
+  for _, seat in ipairs(T and T.seats or {}) do
+    if self.s.wishes[seat.name:lower()] == key and not seat.left then list[#list + 1] = seat.name end
+  end
+  return list
+end
+
 -- The host ----------------------------------------------------------------------------------
 
-local function text(T)
-  local seats = {}
-  for i, seat in ipairs(T.seats) do seats[i] = seat.name .. "~" .. seat.num end
-  return Protocol.Encode("TBL", T.id, T.round, T.game, STATE[T.state], T.hash, T.state == "run" and T.secret or "-", table.concat(seats, ","))
+local function encode(T, state, secs, seats)
+  local list = {}
+  for i, seat in ipairs(seats) do list[i] = seat.name .. "~" .. seat.num .. "~" .. (seat.left and "-" or seat.wins) end
+  local running = state == "run"
+  return Protocol.Encode("NIT", T.id, T.epoch, Tables.SeatOf(T, T.host) or 1, T.round, T.game or "-", T.who or "-", STATE[state],
+    running and "-" or T.hash, running and T.secret or "-", secs, running and T.pairs or "-", table.concat(list, ","))
 end
 
 local function sayTable(self, T)
-  T.saidAt = self.now()
-  self.send("TBL" .. T.id, text(T))
+  local now = self.now()
+  T.saidAt = now
+  local at = T.state == "call" and T.callAt or T.state == "run" and T.startAt
+  self.send("NIT" .. T.id, encode(T, T.state, at and max(0, floor(at - now + 0.5)) or 0, T.seats))
 end
 
+-- Whether one more seat for name still fits into a message, whatever is played.
+local LONGEST = "murlocs;p200;h5;s1;x99"
+local function fits(T, name)
+  local seats = {}
+  for i, seat in ipairs(T.seats) do seats[i] = { name = seat.name, num = "9999", wins = 99 } end
+  seats[#seats + 1] = { name = name, num = "9999", wins = 99 }
+  local full = { id = T.id, epoch = 99, host = T.host, seats = T.seats, round = 999, game = LONGEST, who = "p", hash = T.hash }
+  return #encode(full, "open", 0, seats) <= Tables.MAX
+end
+
+local function setTally(self, T)
+  local tally = {}
+  for _, seat in ipairs(T.seats) do if seat.wins > 0 then tally[seat.name] = seat.wins end end
+  self.s.tally = tally
+end
+
+-- My answer for the next round: my number, or why I sit out. The number stays the same all round.
+local function answer(self, T)
+  local s, out = self.s, self:Out()
+  if out then return out == "idle" and "x" or out end
+  if not s.num or s.num.id ~= T.id or s.num.round ~= T.round then s.num = { id = T.id, round = T.round, num = number(self) } end
+  return s.num.num
+end
+
+-- A round to come: a new secret, and everybody has to answer again (the clients do that by themselves).
 local function fresh(self, T)
+  T.state, T.pairs, T.callAt, T.startAt = "open", nil, nil, nil
   T.secret = string.format("%08d", floor(self.random() * 100000000))
   T.hash = Hash.Of(T.secret)
+  for i = #T.seats, 1, -1 do
+    local seat = T.seats[i]
+    if seat.left then table.remove(T.seats, i)
+    elseif same(seat.name, self.me) then seat.num = answer(self, T)
+    elseif Tables.IsDummy(seat.name) then seat.num = number(self)
+    elseif isIn(seat) then seat.num = "-" end
+  end
 end
 
--- Whether one more seat for name still fits into a message.
-local function fits(T, name) return #text(T) + #name + 8 + (T.state == "open" and 8 or 0) + 7 * #T.seats <= Tables.MAX end
-
--- The numbers of the seats this client plays; whoever else sits there has to say so again.
-local function askAgain(self, T)
-  for _, seat in ipairs(T.seats) do seat.num = (same(seat.name, self.me) or Tables.IsDummy(seat.name)) and number(self) or "-" end
-end
-
--- Opens a table for game (a text of Setup.lua). false when I sit at one.
+-- Starts a game night; a game (a text of Setup.lua) may be picked at once. false when I am in one.
 function Tables:Open(game)
   local key, set = Setup.Read(game)
-  if self:Table() or self:Playing() or not key or not Tables.GAMES[key] then return false end
-  local T = { id = string.format("%d", 1000 + floor(self.random() * 9000)), host = self.me, mine = true, game = game, key = key, set = set,
-    state = "open", round = 1, seats = { { name = self.me, num = number(self) } } }
-  while self.s.tables[T.id] do T.id = string.format("%d", 1000 + floor(self.random() * 9000)) end
+  if self:Table() or self:Playing() or (game and not (key and Tables.GameOf(key))) then return false end
+  local s, id = self.s, nil
+  repeat id = string.format("%d", 1000 + floor(self.random() * 9000)) until not s.tables[id]
+  local T = { id = id, epoch = 1, host = self.me, mine = true, game = game, key = key, set = set, state = "open", round = 1,
+    seats = { { name = self.me, num = "-", wins = 0 } }, at = self.now() }
+  s.tables[id], s.at, s.had, s.match, s.out, s.wish = T, id, true, nil, nil, nil
+  s.tally, s.hist, s.wishes, self.note = {}, {}, {}, nil
   fresh(self, T)
-  self.s.tables[T.id], self.s.at, self.s.match, self.s.tally, self.note = T, T.id, nil, {}, nil
   sayTable(self, T)
   self.notify("changed")
   return true
 end
 
--- My table, as long as nobody plays at it.
-local function mine(self)
+-- The night I host; pausing: only when no round is running.
+local function mine(self, pausing)
   local T = self:Table()
-  return T and T.mine and T.state == "open" and T or nil
+  return T and T.mine and T.state ~= "gone" and not (pausing and T.state == "run") and T or nil
 end
 
--- Another game, or other options, at my table: everybody has to agree again.
-function Tables:Change(game)
-  local T, key, set = mine(self), Setup.Read(game)
-  if not T or not key or not Tables.GAMES[key] then return false end
+-- The next game with its options (a text of Setup.lua). It is only picked, not started.
+function Tables:Pick(game)
+  local T, key, set = mine(self, true), Setup.Read(game)
+  if not T or not key or not Tables.GameOf(key) then return false end
   if game == T.game then return true end
-  T.game, T.key, T.set, T.round = game, key, set, T.round + 1
-  fresh(self, T)
-  askAgain(self, T)
+  for name, wish in pairs(self.s.wishes) do if wish == key then self.s.wishes[name] = nil end end
+  T.game, T.key, T.set, T.state, T.callAt = game, key, set, "open", nil
   sayTable(self, T)
   self.notify("changed")
   return true
+end
+
+-- Who plays a game for two: "p" (all pairs at once), "s" (winner stays).
+function Tables:SetWho(who)
+  local T = mine(self, true)
+  if not T or T.who == who then return end
+  T.who = who
+  sayTable(self, T)
+  self.notify("changed")
 end
 
 function Tables:AddDummy()
   local T = mine(self)
-  if not T or #T.seats >= Tables.SEATS then return false end
+  if not T or #T.seats >= Tables.SEATS or not fits(T, "<Dummy 1>") then return false end
   local i = 1
   while Tables.SeatOf(T, "<Dummy " .. i .. ">") do i = i + 1 end
-  T.seats[#T.seats + 1] = { name = "<Dummy " .. i .. ">", num = number(self) }
+  T.seats[#T.seats + 1] = { name = "<Dummy " .. i .. ">", num = T.state == "run" and "-" or number(self), wins = 0 }
   sayTable(self, T)
   self.notify("changed")
   return true
 end
 
-local function removeSeat(self, T, name)
-  local i = Tables.SeatOf(T, name)
-  if not i then return end
-  table.remove(T.seats, i)
+-- Whether a seat belongs to the running round: then it keeps its place until that is over.
+local function inRound(T, seat) return T.state == "run" and isIn(seat) end
+
+local function removeSeat(self, T, i)
+  if inRound(T, T.seats[i]) then T.seats[i].left = true else table.remove(T.seats, i) end
   sayTable(self, T)
   self.notify("changed")
 end
 
--- Takes a player or a dummy off my table.
+-- Takes a player or a dummy out of my night.
 function Tables:Remove(name)
   local T = mine(self)
-  if T and not same(name, self.me) then removeSeat(self, T, name) end
+  local i = Tables.SeatOf(T, name)
+  if i and not same(name, self.me) then removeSeat(self, T, i) end
 end
 
--- Starts with everybody who is ready (two at least).
-function Tables:Start()
-  local T = mine(self)
-  if not T or Tables.Ready(T) < 2 then return false end
-  for i = #T.seats, 1, -1 do if T.seats[i].num == "-" then table.remove(T.seats, i) end end
-  T.state = "run"
+-- Whether a round can be called: two who are in, or will be (they have not answered yet), not dummies alone.
+function Tables.CanStart(T)
+  local n, human = 0, false
+  for _, seat in ipairs(T.seats) do
+    if not OUT[seat.num] and not seat.left then n, human = n + 1, human or not Tables.IsDummy(seat.name) end
+  end
+  return T.key ~= nil and T.state == "open" and n >= 2 and human
+end
+
+-- Whether it can begin: the same of those who are in now.
+local function enough(T)
+  for _, seat in ipairs(T.seats) do if isIn(seat) and not Tables.IsDummy(seat.name) then return Tables.Ready(T) >= 2 end end
+  return false
+end
+
+local begin -- a round on this client; further down
+
+local function run(self, T)
+  if not enough(T) then
+    T.state, T.callAt = "open", nil
+    self:Tell("Not enough players for this round.", true)
+  else
+    if Tables.GameOf(T.key).duel then T.pairs = ns.Duels.Pairs(T, self.s.hist) end
+    T.state, T.callAt, T.startAt = "run", nil, self.now() + Tables.COUNTDOWN
+    begin(self, T)
+  end
   sayTable(self, T)
-  self:_begin(T)
+  self.notify("changed")
+end
+
+local function call(self, T, secs)
+  T.state, T.callAt = "call", self.now() + secs
+  sayTable(self, T)
+  self.notify("call", T)
+  self.notify("changed")
+end
+
+-- Calls the next round. It starts some seconds later with everybody who has not said "sit out"; at once
+-- when there is nobody else to say it.
+function Tables:Start()
+  local T = mine(self, true)
+  if not T or not Tables.CanStart(T) then return false end
+  local asked = false -- somebody who may still say so
+  for _, seat in ipairs(T.seats) do
+    if not same(seat.name, self.me) and not Tables.IsDummy(seat.name) and not OUT[seat.num] then asked = true end
+  end
+  if (not asked or Tables.CALL == 0) and enough(T) then run(self, T) else call(self, T, Tables.CALL) end
   return true
+end
+
+-- Calls it off, also a match that would have followed by itself.
+function Tables:StopCall()
+  local T = mine(self, true)
+  if not T or T.state ~= "call" then return end
+  T.state, T.callAt = "open", nil
+  sayTable(self, T)
+  self.notify("changed")
+end
+
+-- The round is over, the next one can be called. While the winner stays that happens by itself.
+local function nextRound(self, T)
+  T.round = T.round + 1
+  fresh(self, T)
+  if Tables.GameOf(T.key).duel and ns.Duels.Goes(T) then return call(self, T, Tables.NEXT) end
+  sayTable(self, T)
+end
+
+-- Another host ----------------------------------------------------------------------------------
+
+-- The other players of a night: whoever could be host.
+local function others(T, me)
+  local list = {}
+  for _, seat in ipairs(T.seats) do
+    if not seat.left and not Tables.IsDummy(seat.name) and not same(seat.name, me) then list[#list + 1] = seat.name end
+  end
+  return list
+end
+
+-- name is host from now on; leaving: and I go. Said again up to four times, until the new one is heard.
+local function handTo(self, T, name, leaving)
+  local i = Tables.SeatOf(T, self.me)
+  T.epoch, T.host, T.mine, T.at = T.epoch + 1, name, false, self.now()
+  if T.state == "call" then T.state, T.callAt = "open", nil end
+  if leaving then
+    if inRound(T, T.seats[i]) then T.seats[i].left = true else table.remove(T.seats, i) end
+  end
+  sayTable(self, T)
+  self.s.passing = { id = T.id, epoch = T.epoch, left = 4, at = self.now() }
+end
+
+-- Makes somebody else the host. false when that is nobody who could be.
+function Tables:MakeHost(name)
+  local T = mine(self)
+  local seat = T and seatNamed(T, name)
+  if not seat or seat.left or same(name, self.me) or Tables.IsDummy(name) then return false end
+  handTo(self, T, seat.name, false)
+  self.notify("changed")
+  return true
+end
+
+-- I am the host now: named by the last one, or because that one is silent (the epoch is counted up already).
+local function reign(self, T)
+  T.mine, T.host = true, self.me
+  for _, seat in ipairs(T.seats) do seat.at = self.now() end
+  local m = self.s.match
+  if T.state ~= "run" then
+    T.round = T.round + 1 -- only the old host knows the secret of this one
+    fresh(self, T)
+    sayTable(self, T)
+  elseif not m or m.id ~= T.id .. "." .. T.round or m.over then nextRound(self, T)
+  else sayTable(self, T) end
+  self.notify("changed")
+end
+
+local function takeOver(self, T)
+  local seat = seatNamed(T, T.host)
+  if seat and not inRound(T, seat) then seat.num = "-" end
+  self:Tell("No word from " .. plain(T.host) .. " any more. You pick the games now.")
+  T.epoch = T.epoch + 1
+  reign(self, T)
 end
 
 -- Everybody else -------------------------------------------------------------------------------
 
--- Sits down at a table, or says at mine that I play the next round. false and why when that is not possible.
+-- Comes to a night. false and why when that is not possible.
 function Tables:Sit(id)
   local T, s = self.s.tables[id], self.s
-  if not T or T.state ~= "open" or T.mine then return false, "gone" end
-  if s.at and s.at ~= id or self:Playing() then return false, "busy" end
-  local seat = Tables.SeatOf(T, self.me)
+  if not T or T.state == "gone" or T.mine then return false, "gone" end
+  if s.at == id then return true end
+  if s.at or self:Playing() then return false, "busy" end
+  local seat = seatNamed(T, self.me)
   if not seat and #T.seats >= Tables.SEATS then return false, "full" end
-  if s.at ~= id then s.tally = {} end
-  s.at, self.note = id, nil
-  s.want = { round = T.round, num = number(self), at = -100, had = seat ~= nil }
-  self:_sit(T)
+  s.at, s.joinAt, s.had, s.out, s.said, s.wish, s.passing = id, self.now(), seat ~= nil, nil, nil, nil, nil
+  s.wishes, s.hist, self.note = {}, {}, nil
+  setTally(self, T)
+  self:_answer(T)
   self.notify("changed")
   return true
 end
 
-function Tables:_sit(T)
-  local want = self.s.want
-  want.at = self.now()
-  self:Say("SIT", "SIT", T.id, T.round, want.num)
+-- Tells the host whether I play the next round, and what I would like.
+function Tables:_answer(T)
+  local num, wish = answer(self, T), self.s.wish or "-"
+  self.s.said = { round = T.round, num = num, wish = wish, at = self.now() }
+  self:Say("NIS", "NIS", T.id, T.round, num, wish)
 end
 
--- Leaves the table (and gives up the round); the host closes it.
+-- Sits out from the next round on, or is back.
+function Tables:SitOut(on)
+  if not self:Table() then return end
+  self.s.out = on and "x" or nil
+  self:Tick()
+  self.notify("changed")
+end
+
+-- Suggests the game of key to the host; once more takes that back.
+function Tables:Wish(key)
+  local T, s = self:Table(), self.s
+  if not T or T.mine or not Tables.GameOf(key) then return end
+  s.wish = s.wish ~= key and key or nil
+  s.wishes[self.me:lower()] = s.wish
+  self:Tick()
+  self.notify("changed")
+end
+
+-- Leaves the night (and gives up the round). A host hands it to the next seat; without one it ends.
 function Tables:Leave()
   local T, s = self:Table(), self.s
   if self:Playing() then self:Quit() end
-  s.at, s.want = nil, nil
+  s.at, s.out, s.wish, s.said = nil, nil, nil, nil
   if T and T.mine then
-    T.state, T.left = "gone", 3 -- said three times
-    sayTable(self, T)
+    local heir = others(T, self.me)[1]
+    if heir then handTo(self, T, heir, true)
+    else
+      T.state, T.left = "gone", 3 -- said three times
+      sayTable(self, T)
+    end
   elseif T then
-    self:Say("UP", "UP", T.id)
+    self:Say("NIU", "NIU", T.id)
   end
   self.notify("changed")
 end
 
--- Off the table without a word to anybody: it is gone, or I am not at it any more.
+-- Out of the night without a word to anybody: it is gone, or I am not in it any more.
 function Tables:_off(why, bad)
-  self.s.at, self.s.want = nil, nil
-  if not self:Playing() then self:Tell(why, bad) end
+  local s = self.s
+  s.at, s.out, s.wish, s.said = nil, nil, nil, nil
+  self:Tell(why, bad)
   self.notify("changed")
 end
 
--- I am in no group any more: the tables of others are out of reach, mine keeps its dummies.
+-- I am in no group any more: the nights of others are out of reach, mine keeps its dummies.
 function Tables:GroupLeft()
   local s = self.s
   for id, T in pairs(s.tables) do
     if not T.mine then
       s.tables[id] = nil
-      if s.at == id then self:_off("You left the group, and with it the table.") end
-    elseif T.state == "open" then
+      if s.at == id then self:_off("You left the group, and with it the game night.") end
+    elseif T.state ~= "gone" then
       for i = #T.seats, 1, -1 do
         local name = T.seats[i].name
-        if not Tables.IsDummy(name) and not same(name, self.me) then table.remove(T.seats, i) end
+        if not Tables.IsDummy(name) and not same(name, self.me) then removeSeat(self, T, i) end
       end
     end
   end
@@ -267,48 +504,60 @@ end
 
 -- A round ----------------------------------------------------------------------------------------
 
-function Tables:_begin(T)
-  if Hash.Of(T.secret) ~= T.hash then return self:_off("Called off: the deal was changed after you sat down.", true) end
+function begin(self, T)
   local s, now = self.s, self.now()
-  local seed, names, heard, me = tonumber(T.secret), {}, {}, nil
-  for i, seat in ipairs(T.seats) do
-    seed, names[i], heard[i] = seed + (tonumber(seat.num) or 0), seat.name, now
-    if same(seat.name, self.me) then me = i end
+  if T.hash ~= "-" and Hash.Of(T.secret) ~= T.hash then return self:_off("Called off: the deal was changed after you had agreed.", true) end
+  if s.match and not s.match.over then s.match.over, s.match.overAt = true, now end -- I have missed how it ended
+  local seed, names, heard, me, host0, human = tonumber(T.secret), {}, {}, nil, nil, nil
+  for _, seat in ipairs(T.seats) do
+    if isIn(seat) then
+      local i = #names + 1
+      seed, names[i], heard[i] = seed + tonumber(seat.num), seat.name, now
+      if same(seat.name, self.me) then me = i end
+      if same(seat.name, T.host) then host0 = i end
+      if not human and not Tables.IsDummy(seat.name) then human = i end
+    end
   end
-  local m = { id = T.id .. "." .. T.round, table = T.id, game = T.game, key = T.key, set = T.set, names = names, me = me,
-    host0 = Tables.SeatOf(T, T.host), seed = seed, startAt = now + Tables.COUNTDOWN, heard = heard, met = {}, hands = {}, over = false }
-  s.match, s.want, self.note = m, nil, nil
-  local game = Tables.GAMES[T.key]
+  host0 = host0 or human or 1 -- a host who sits out: the first player's client plays the dummies
+  local m = { id = T.id .. "." .. T.round, table = T.id, round = T.round, game = T.game, key = T.key, set = T.set, names = names, me = me,
+    host0 = host0, seed = seed, startAt = T.startAt, heard = heard, hands = {}, over = false, pairs = T.pairs, who = Tables.Who(T) }
+  s.match, s.wish, s.wishes, self.note = m, nil, {}, nil
+  local game = Tables.GameOf(T.key)
   for i, name in ipairs(names) do
-    if i == me or (T.mine and Tables.IsDummy(name)) then m.hands[i] = game.Hand(m, i) end
+    if i == me or (host0 == me and Tables.IsDummy(name)) then m.hands[i] = game.Hand(m, i) end
   end
   game.Begin(self, m)
   self.notify("begin", m)
   self.notify("changed")
 end
 
--- The round is decided for this client; the host opens the next one at once.
+-- The round is decided for this client; the host's opens the next one at once.
 function Tables:Finished()
   local s, m = self.s, self.s.match
   if m.over then return end
   m.over, m.overAt = true, self.now()
   local T = s.tables[m.table]
-  if self:Table() == T and T then
-    for _, x in ipairs(self:Standings()) do
-      if x.place == 1 and not x.gone then s.tally[x.name] = (s.tally[x.name] or 0) + 1 end
+  if T and self:Table() == T then
+    ns.Duels.Remember(s.hist, m)
+    if T.round == m.round then -- else the host has counted it already
+      for _, x in ipairs(self:Standings()) do
+        local seat = seatNamed(T, x.name)
+        if x.place == 1 and not x.gone and seat and not seat.left then seat.wins = min(99, seat.wins + 1) end
+      end
+      setTally(self, T)
+    end
+    local played = m.me and (not m.pairs or m.pair) -- who has a break has nothing to do
+    if played and not m.acted and not m.quit and self:Elapsed() > IDLE and others(T, self.me)[1] then
+      s.out = "idle"
+      self:Tell("You did nothing for a whole round, so you sit out until you are back.", true)
     end
   end
-  if T and T.mine and T.state == "run" then
-    T.round, T.state = T.round + 1, "open"
-    fresh(self, T)
-    askAgain(self, T)
-    sayTable(self, T)
-  end
   self.notify("over", m)
+  if T and T.mine and T.state == "run" and T.round == m.round then nextRound(self, T) end
   self.notify("changed")
 end
 
--- Seconds without a word from the client that plays a seat (the first host's plays the dummies).
+-- Seconds without a word from the client that plays a seat (host0's plays the dummies).
 function Tables:Silent(m, seat)
   if m.hands[seat] then return 0 end
   return self.now() - m.heard[Tables.IsDummy(m.names[seat]) and m.host0 or seat]
@@ -327,9 +576,12 @@ function Tables:Left() return max(0, self:Game().Left(self, self.s.match)) end
 -- A move of mine (action: see the game). true when it was one.
 function Tables:Act(action, ...)
   local m = self.s.match
-  if not m or m.over or self.now() < m.startAt then return false end
+  if not m or not m.me or m.over or self.now() < m.startAt then return false end
   local done = self:Game().Act(self, m, m.me, action, ...)
-  if done then self.notify("changed") end
+  if done then
+    m.acted = true
+    self.notify("changed")
+  end
   return done
 end
 
@@ -345,7 +597,7 @@ end
 -- Messages --------------------------------------------------------------------------------------
 
 local receive = {}
-Tables.TYPES = { TBL = true, SIT = true, UP = true, TRN = true, PUT = true, MID = true }
+Tables.TYPES = { NIT = true, NIS = true, NIU = true, RES = true, WAT = true, WNT = true, TRN = true, PUT = true, MID = true, CRZ = true }
 
 -- A message of the group (from: who, never myself; the fields of Protocol.Decode).
 function Tables:Receive(from, msgType, f)
@@ -353,127 +605,254 @@ function Tables:Receive(from, msgType, f)
   if receive[msgType] then return receive[msgType](self, from, f) end
   local m = self.s.match
   if not m or f[1] ~= m.id then return end
+  local game = Tables.GameOf(m.key)
   for i, name in ipairs(m.names) do
     if same(name, from) then
-      m.heard[i], m.met[i] = self.now(), true
-      return Tables.GAMES[m.key].Receive(self, m, i, msgType, f)
+      m.heard[i] = self.now()
+      return game.Receive(self, m, i, msgType, f)
     end
   end
+  if game.Asked then game.Asked(self, m, msgType, f) end -- by somebody who only watches
+end
+
+local function whole(text, limit)
+  local n = text:match("^%d+$") and #text <= 6 and tonumber(text)
+  return n and n <= limit and n or nil
 end
 
 local function readSeats(roster)
   local seats = {}
   for part in (roster .. ","):gmatch("([^,]*),") do
-    local name, num = part:match("^([^~]+)~([%d%-]+)$")
-    if not name or (num ~= "-" and not num:match("^%d%d?%d?%d?%d?%d?$")) or #seats == Tables.SEATS then return nil end
-    seats[#seats + 1] = { name = name, num = num }
+    local name, num, wins = part:match("^([^~]+)~([^~]+)~([^~]+)$")
+    if not name or #seats == Tables.SEATS or not (num:match("^%d%d?%d?%d?$") or num == "-" or OUT[num]) or not (wins == "-" or whole(wins, 99)) then return nil end
+    seats[#seats + 1] = { name = name, num = num, wins = tonumber(wins) or 0, left = wins == "-" or nil }
   end
   return seats
 end
 
-function receive.TBL(self, from, f)
-  local id, round, state, s = f[1], tonumber(f[2]), STATE_OF[f[4]], self.s
-  local old = s.tables[id]
-  if old and not same(old.host, from) then return end -- of the same number: the first one counts
-  if state == "gone" then
+-- A night out of a message, nil when it is none.
+local function read(self, f)
+  local now, state, seats = self.now(), STATE_OF[f[7]], readSeats(f[12])
+  local T = { id = f[1], epoch = whole(f[2], 999999), round = whole(f[4], 999999), state = state, hash = f[8], secret = f[9], at = now, seats = seats }
+  local host, secs = seats and seats[whole(f[3], Tables.SEATS) or 0], whole(f[10], 99)
+  if not T.id:match("^%d%d%d%d$") or not T.epoch or not T.round or not state or not host or not secs then return nil end
+  T.host = host.name
+  if f[5] ~= "-" then
+    T.game, T.key, T.set = f[5], Setup.Read(f[5])
+    if not T.key or not Tables.GameOf(T.key) then return nil end
+  end
+  T.who = (f[6] == "p" or f[6] == "s") and f[6] or nil
+  if state == "call" then
+    if not T.key then return nil end
+    T.callAt = now + secs
+  end
+  if state == "run" then
+    T.startAt = now + min(secs, Tables.COUNTDOWN)
+    if not T.key or not T.secret:match("^%d%d%d%d%d%d%d%d$") or not enough(T) then return nil end
+    if Tables.GameOf(T.key).duel then
+      if not ns.Duels.Read(f[11], Tables.Ready(T)) then return nil end
+      T.pairs = f[11]
+    end
+  elseif not T.hash:match("^%x+$") then return nil end
+  return T
+end
+
+function receive.NIT(self, from, f)
+  local T, s = read(self, f), self.s
+  if not T then return end
+  local id, old = T.id, s.tables[T.id]
+  if not old then
+    if not same(from, T.host) then return end
+  elseif T.epoch < old.epoch then -- an old host who does not know it yet
+    if old.mine and self.now() - old.saidAt > 1 then sayTable(self, old) end
+    return
+  elseif T.epoch > old.epoch then -- another host: only somebody of the night can say so
+    if not Tables.SeatOf(old, from) and self.now() - old.at < Tables.TAKE_OVER then return end
+  else
+    if not same(from, old.host) then -- two took over at the same moment: the seat further ahead is it
+      local theirs, known = Tables.SeatOf(old, from), Tables.SeatOf(old, old.host)
+      if not same(from, T.host) or not theirs or (known and known < theirs) then return end
+    elseif T.round < old.round then return
+    elseif T.round == old.round and same(T.host, old.host) and old.hash ~= "-" then
+      if T.hash == "-" then T.hash = old.hash elseif T.hash ~= old.hash then return end -- a round's hash never changes
+    end
+  end
+  if T.state == "gone" then
     s.tables[id] = nil
-    if s.at == id then self:_off(from .. " closed the table.") end
+    if s.at == id then self:_off(plain(from) .. " ended the game night.") end
     self.notify("changed")
     return
   end
-  local key, set = Setup.Read(f[3])
-  local seats = readSeats(f[7])
-  if not key or not Tables.GAMES[key] or not round or not state or not seats then return end
-  local T = { id = id, host = from, round = round, game = f[3], key = key, set = set, state = state, hash = f[5], secret = f[6], at = self.now(), seats = seats }
-  if not Tables.SeatOf(T, from) then return end -- a host always sits at the own table
-  if old and old.round == round and old.hash ~= T.hash then return end -- a round's hash never changes
+  if old and old.round == T.round then -- one clock, although every message rounds it
+    for _, k in ipairs({ "callAt", "startAt" }) do if T[k] and old[k] and math.abs(T[k] - old[k]) < 2 then T[k] = old[k] end end
+  end
+  if same(T.host, self.me) then
+    if s.at ~= id or (old and old.mine) then return end -- handed to me, but I have left
+    s.tables[id] = T
+    self:Tell("You pick the games now.")
+    return reign(self, T)
+  end
   s.tables[id] = T
-  if not old and state == "open" then self.notify("opened", T) end
-  if s.at == id then self:_myTable(T) end
+  if not old then self.notify("opened", T) end
+  if s.at == id then
+    if old and not same(old.host, T.host) then self:Tell(plain(T.host) .. " picks the games now.") end
+    self:_myTable(T, old)
+  end
   self.notify("changed")
 end
 
--- News of the table I sit at.
-function Tables:_myTable(T)
-  local s = self.s
-  local seat = Tables.SeatOf(T, self.me)
-  if T.state == "run" then
-    if not seat then return self:_off("They started without you.") end
-    if (not s.match or s.match.id ~= T.id .. "." .. T.round) and not self:Playing() then self:_begin(T) end
-    return
-  end
+-- News of the night I am in.
+function Tables:_myTable(T, old)
+  local s, m, seat = self.s, self.s.match, seatNamed(T, self.me)
   if seat then
-    if s.want then s.want.had = true end
-    return
+    if not seat.left then s.had = true end
+  elseif s.had then return self:_off("You no longer have a seat in that game night.")
+  elseif #T.seats >= Tables.SEATS then return self:_off("The game night is full.") end
+  setTally(self, T)
+  if T.state == "run" then
+    if m and m.id == T.id .. "." .. T.round then return end
+    if seat and isIn(seat) and s.num and s.num.id == T.id and s.num.round == T.round and s.num.num ~= seat.num then
+      return self:_off("Called off: your number was changed.", true)
+    end
+    return begin(self, T)
   end
-  if s.want and not s.want.had and #T.seats < Tables.SEATS then return end -- my SIT is on its way
-  self:_off(#T.seats >= Tables.SEATS and "The table is full." or "You no longer have a seat at that table.")
+  if T.state == "call" and not (old and old.state == "call" and old.round == T.round) then self.notify("call", T) end
 end
 
-function receive.SIT(self, from, f)
-  local T = self.s.tables[f[1]]
-  if not T or not T.mine or T.state ~= "open" or tonumber(f[2]) ~= T.round or not f[3]:match("^%d%d?%d?%d?%d?%d?$") then return end
-  local i = Tables.SeatOf(T, from)
-  if i then T.seats[i].num = f[3]
-  elseif #T.seats < Tables.SEATS and fits(T, from) then T.seats[#T.seats + 1] = { name = from, num = f[3] } end
-  sayTable(self, T)
-  self.notify("changed")
+function receive.NIS(self, from, f)
+  local T, s, num, wish = self.s.tables[f[1]], self.s, f[3], f[4]
+  if not T or T.state == "gone" or not (num:match("^%d%d?%d?%d?$") or OUT[num]) then return end
+  if s.at == T.id then
+    wish = wish:match("^%l+$") and Tables.GameOf(wish) and wish or nil
+    if s.wishes[from:lower()] ~= wish then
+      s.wishes[from:lower()] = wish
+      self.notify("changed")
+    end
+  end
+  if not T.mine then return end
+  local seat = seatNamed(T, from)
+  if not seat then
+    if #T.seats >= Tables.SEATS or not fits(T, from) then return end
+    seat = { name = from, num = "-", wins = 0 }
+    T.seats[#T.seats + 1] = seat
+    T.dirty = true
+  end
+  seat.at = self.now()
+  if T.state == "run" then -- the numbers of a running round do not change
+    if not isIn(seat) and seat.num ~= num and OUT[num] then seat.num, T.dirty = num, true end
+  elseif tonumber(f[2]) ~= T.round then T.dirty = true -- they do not know this round yet
+  elseif seat.num ~= num then seat.num, T.dirty = num, true end
 end
 
-function receive.UP(self, from, f)
+function receive.NIU(self, from, f)
   local T = self.s.tables[f[1]]
-  if T and T.mine and T.state == "open" then removeSeat(self, T, from) end
+  local i = T and T.mine and Tables.SeatOf(T, from)
+  if i and not T.seats[i].left then removeSeat(self, T, i) end
 end
 
 -- Time --------------------------------------------------------------------------------------------
 
--- Whether somebody may not have heard of the start yet.
-local function waiting(self, T)
-  local m = self.s.match
-  if T.state ~= "run" or not m or m.table ~= T.id or self.now() - m.startAt > 15 then return false end
-  for i, name in ipairs(m.names) do if i ~= m.me and not Tables.IsDummy(name) and not m.met[i] then return true end end
-  return false
+-- The host's part: who is still there, the call, and saying it all again.
+local function tickHost(self, T, now)
+  if T.state == "gone" then
+    if now - T.saidAt >= 1 then
+      T.left = T.left - 1
+      if T.left <= 0 then self.s.tables[T.id] = nil else sayTable(self, T) end
+    end
+    return
+  end
+  if T.state ~= "run" then
+    local own, num = seatNamed(T, self.me), answer(self, T)
+    if own.num ~= num then own.num, T.dirty = num, true end
+  end
+  for i = #T.seats, 1, -1 do
+    local seat = T.seats[i]
+    if not seat.left and not same(seat.name, self.me) and not Tables.IsDummy(seat.name) then
+      seat.at = seat.at or now
+      seat.strange = self.member(seat.name) == false and (seat.strange or now) or nil
+      if now - seat.at > Tables.DROP or (seat.strange and now - seat.strange > Tables.STRANGER) then removeSeat(self, T, i)
+      elseif now - seat.at > Tables.ASK and seat.num ~= "-" and T.state ~= "run" then seat.num, T.dirty = "-", true end
+    end
+  end
+  if T.state == "call" and now >= T.callAt then return run(self, T) end
+  local since, soon = now - T.saidAt, T.state == "call" or (T.state == "run" and now - T.startAt < 12)
+  if (T.dirty and since >= 0.5) or since >= (soon and 2 or Tables.BEAT) then
+    local news = T.dirty
+    T.dirty = nil
+    sayTable(self, T)
+    if news then self.notify("changed") end
+  end
 end
 
-function Tables:_tickTable(T, now)
-  local s = self.s
-  if T.mine then
-    if T.state == "gone" then
-      if now - T.saidAt >= 1 then
-        T.left = T.left - 1
-        if T.left <= 0 then s.tables[T.id] = nil else sayTable(self, T) end
-      end
-    elseif now - T.saidAt >= (waiting(self, T) and 2 or Tables.BEAT) then
-      sayTable(self, T)
+local function tickGuest(self, T, now)
+  local s, i = self.s, Tables.SeatOf(T, self.me)
+  local seat = T.seats[i or 0]
+  if s.at ~= T.id then
+    if now - T.at > Tables.FORGET then
+      s.tables[T.id] = nil
+      self.notify("changed")
+    elseif seat and not seat.left and now - (self.upAt or -100) > 2 then
+      self.upAt = now -- they still think I am in
+      self:Say("NIU", "NIU", T.id)
     end
-  elseif now - T.at > Tables.FORGET then
-    s.tables[T.id] = nil
-    if s.at == T.id then self:_off("No word from the host any more: the table is closed.") end
-    self.notify("changed")
-  elseif s.at ~= T.id and T.state == "open" and Tables.SeatOf(T, self.me) and now - (self.upAt or -100) > 2 then
-    self.upAt = now -- they still think I sit there
-    self:Say("UP", "UP", T.id)
+    return
   end
+  if not seat then
+    if now - (s.joinAt or 0) > JOIN_WAIT then return self:_off("No answer from " .. plain(T.host) .. ": you have no seat.") end
+  else
+    local ahead = 0
+    for n = 1, i - 1 do
+      local other = T.seats[n]
+      if not other.left and not same(other.name, T.host) and not Tables.IsDummy(other.name) then ahead = ahead + 1 end
+    end
+    if now - T.at > Tables.TAKE_OVER + Tables.NEXT_SEAT * ahead then return takeOver(self, T) end
+  end
+  local num, said = answer(self, T), s.said
+  local known = seat and (seat.num == num or T.state == "run")
+  if not said or said.round ~= T.round or said.num ~= num or said.wish ~= (s.wish or "-") or now - said.at >= (known and Tables.SAY_AGAIN or 2) then self:_answer(T) end
+end
+
+-- Nobody counts as silent for a time this client was away itself.
+local function nobodySilent(self)
+  local s, now = self.s, self.now()
+  for _, T in pairs(s.tables) do
+    T.at = now
+    for _, seat in ipairs(T.seats) do seat.at = seat.at and now end
+  end
+  local m = s.match
+  if not m then return end
+  for i in ipairs(m.heard) do m.heard[i] = now end
+  if m.midAt then m.midAt = now end
 end
 
 -- Moves everything on: call it often.
 function Tables:Tick()
   local s, now = self.s, self.now()
+  if now - (self.tickedAt or now) > HANG then nobodySilent(self) end -- a loading screen
+  self.tickedAt = now
   local ids = {}
   for id in pairs(s.tables) do ids[#ids + 1] = id end
-  for _, id in ipairs(ids) do if s.tables[id] then self:_tickTable(s.tables[id], now) end end
-  local T, want = self:Table(), s.want
-  if T and want and not T.mine and T.state == "open" then
-    if want.round ~= T.round then s.want = nil
-    else
-      local seat = Tables.SeatOf(T, self.me)
-      if (not seat or T.seats[seat].num ~= want.num) and now - want.at >= Tables.SIT_AGAIN then self:_sit(T) end
-    end
+  for _, id in ipairs(ids) do
+    local T = s.tables[id]
+    if T and T.mine then tickHost(self, T, now) elseif T then tickGuest(self, T, now) end
   end
-  if s.match then
-    ns.Dummies.Tick(self, s.match)
-    self:Game().Tick(self, s.match)
+  local pass = s.passing
+  if pass and now - pass.at >= 1 then
+    local T = s.tables[pass.id]
+    if pass.left > 0 and T and not T.mine and T.epoch == pass.epoch and T.at <= pass.at then -- the new one has said nothing yet
+      pass.left, pass.at = pass.left - 1, now
+      sayTable(self, T)
+    else s.passing = nil end
   end
+  local m = s.match
+  if not m then return end
+  if not m.over and not m.me then -- nobody is left to tell me how it ended
+    local quiet = true
+    for i, name in ipairs(m.names) do if not Tables.IsDummy(name) and self:Silent(m, i) < 2 * Tables.GONE then quiet = false end end
+    if quiet then return self:Finished() end
+  end
+  ns.Dummies.Tick(self, m)
+  self:Game().Tick(self, m)
 end
 
 -- A reload --------------------------------------------------------------------------------------------
@@ -481,20 +860,20 @@ end
 -- What to keep over a reload (nil: nothing), with the time on the server's clock.
 function Tables:Export(at)
   if not self.s.at and not self:Playing() then return nil end
-  return { v = 1, at = at, me = self.me, clock = self.now(), s = self.s }
+  return { v = 2, at = at, me = self.me, clock = self.now(), s = self.s }
 end
 
 -- Goes on with it. false when it is too old or not mine. Nobody counts as silent for the time I was away.
 function Tables:Restore(saved, at)
-  if type(saved) ~= "table" or saved.v ~= 1 or saved.me ~= self.me or type(saved.s) ~= "table" or type(saved.s.tables) ~= "table"
+  if type(saved) ~= "table" or saved.v ~= 2 or saved.me ~= self.me or type(saved.s) ~= "table" or type(saved.s.tables) ~= "table"
     or type(saved.at) ~= "number" or at - saved.at > Tables.KEEP or at < saved.at or type(saved.clock) ~= "number" or saved.clock > self.now() then return false end
   self.s = saved.s
-  self.s.tally = self.s.tally or {}
-  local now, m = self.now(), self.s.match
-  for _, T in pairs(self.s.tables) do T.at = now end
+  local s, now, m = self.s, self.now(), saved.s.match
+  s.tally, s.wishes, s.hist = s.tally or {}, s.wishes or {}, s.hist or {}
+  nobodySilent(self)
   if m then
-    for i in ipairs(m.heard) do m.heard[i] = now end
-    if m.midAt then m.midAt = now end
+    local game = Tables.GameOf(m.key)
+    if not game then s.match = nil elseif game.Restored then game.Restored(self, m) end
   end
   self.notify("changed")
   return true

@@ -1,6 +1,6 @@
 -- Arcade: what can be set before a game starts: the options of every game, their choices and
--- how they travel. Whoever challenges or opens a table decides; the others read it before they
--- accept or sit down, and nobody can change it once the game runs.
+-- how they travel. Whoever challenges or hosts the game night decides; the others read it before
+-- they accept or the round starts, and nobody can change it once the game runs.
 --
 -- On the wire a game is its key, followed by the options that differ from the usual, in the
 -- order below: "hockey" or "hockey;g5;t30". A client from before 0.5.0 knows the plain keys only
@@ -60,6 +60,11 @@ Setup.OPTIONS = {
   },
   race = { draw(1), limit(600, { 300, 600, 900 }), SAFE },
   -- The games at a table (Tables.lua).
+  murlocs = {
+    option("p", "points", "Points", 0, { 0, 100, 200 }, function(v) return v == 0 and "Single round" or "First to " .. v end, function(v) return "first to " .. v .. " points" end),
+    option("h", "hand", "Start hand", 7, { 5, 7 }, nil, function(v) return v .. " cards to start with" end),
+    option("s", "stack", "Stack draw cards", 0, { 0, 1 }, onOff, function() return "draw cards stack" end),
+  },
   group = {
     draw(1), limit(600, { 300, 600, 900 }),
     option("c", "call", "After the first solved it", 60, { 0, 60, 120 }, function(v) return v == 0 and "Over" or "+" .. v .. " s" end,

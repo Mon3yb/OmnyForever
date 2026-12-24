@@ -1,6 +1,6 @@
 -- Arcade: the Training Dummies at a table (Tables.lua), played by the host's client: in Solitaire
 -- Race like the one of the race for two (Practice.lua: by Solitaire's Hint, worked out in small steps,
--- now and then overlooking a move), in Racing Demon by a few rules of thumb. No faster than a person. Pure.
+-- now and then overlooking a move), in Racing Demon by a few rules of thumb (Crazy Murlocs: Murlocs.lua). No faster than a person. Pure.
 local _, ns = ...
 
 local Demon, Practice, Solitaire = ns.Demon, ns.Practice, ns.Solitaire
@@ -76,7 +76,7 @@ end
 
 function Dummies.Tick(c, m)
   local now = c.now()
-  if m.over or now < m.startAt then return end
+  if m.over or now < m.startAt or c:Game().duel or m.key == "murlocs" then return end -- one in a match for two is Practice (Duels.lua), in Crazy Murlocs its move waits for its turn (Murlocs.lua)
   local min, spread = Dummies.MOVE_MIN, Dummies.MOVE_SPREAD
   if m.key == "group" then min, spread = Practice.MOVE_MIN, Practice.MOVE_SPREAD end
   for seat, h in pairs(m.hands) do
