@@ -26,6 +26,7 @@ add("Poster_solitaire", 23, 19, 32, 32)
 add("Poster_demon", 23, 23, 32, 32)
 add("Poster_spider", 23, 16, 32, 32)
 add("Poster_daily", 23, 23, 32, 32)
+add("Poster_murlocs", 25, 24, 32, 32)
 add("Skyline", 80, 23, 128, 32)
 
 -- White masks for the rank strip and the large pip, in Solitaire suit order.
@@ -37,6 +38,17 @@ add("Suit_club", 26, 24, 32, 32, "LINEAR")
 add("Crown", 13, 10, 16, 16)
 add("CardBack", 40, 54, 64, 64)
 add("Eye", 21, 17, 32, 32)
+
+-- Crazy Murlocs: the signs of the four schools, what the other cards show, the way play runs.
+add("Card_fire", 11, 11, 16, 16)
+add("Card_frost", 11, 11, 16, 16)
+add("Card_nature", 11, 11, 16, 16)
+add("Card_arcane", 11, 11, 16, 16)
+add("Card_murloc", 20, 19, 32, 32)
+add("Card_sap", 16, 14, 32, 16)
+add("Card_fear", 16, 14, 32, 16)
+add("Card_sheep", 19, 14, 32, 16)
+add("Card_way", 8, 11, 16, 16)
 
 add("Sun", 11, 11, 16, 16)
 add("Flag", 11, 11, 16, 16)
@@ -61,6 +73,7 @@ Art.SKY = {
   demon = { { 0.165, 0.051, 0.094 }, { 0.761, 0.267, 0.247 }, { 0.490, 0.141, 0.204 }, { 0.239, 0.071, 0.125 } },
   spider = { { 0.082, 0.090, 0.165 }, { 0.498, 0.525, 0.722 }, { 0.278, 0.310, 0.502 }, { 0.149, 0.169, 0.290 } },
   daily = { { 0.290, 0.165, 0.102 }, { 1.000, 0.808, 0.447 }, { 0.690, 0.463, 0.227 }, { 0.361, 0.227, 0.110 } },
+  murlocs = { { 0.051, 0.231, 0.310 }, { 0.937, 0.851, 0.541 }, { 0.247, 0.561, 0.541 }, { 0.106, 0.333, 0.376 } },
 }
 
 Art.CARD = {
@@ -71,6 +84,14 @@ Art.CARD = {
   blue = { 0.129, 0.357, 0.714 },
   green = { 0.031, 0.451, 0.310 },
   crown = { 0.627, 0.412, 0.071 },
+}
+
+-- The colours of Crazy Murlocs, as MurlocCards.COLORS: sky top and bottom, Skyline, the sign's name.
+Art.SCHOOL = {
+  { { 0.353, 0.078, 0.125 }, { 0.918, 0.416, 0.204 }, { 0.549, 0.165, 0.141 }, "Card_fire" },
+  { { 0.071, 0.227, 0.447 }, { 0.345, 0.718, 0.925 }, { 0.122, 0.373, 0.612 }, "Card_frost" },
+  { { 0.102, 0.267, 0.141 }, { 0.525, 0.749, 0.235 }, { 0.184, 0.431, 0.173 }, "Card_nature" },
+  { { 0.216, 0.086, 0.388 }, { 0.761, 0.435, 0.902 }, { 0.365, 0.169, 0.576 }, "Card_arcane" },
 }
 
 Art.TABLE = {

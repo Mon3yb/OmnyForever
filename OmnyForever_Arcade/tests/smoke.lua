@@ -1714,6 +1714,160 @@ do
   check(D.TableShown() and t:Match().key == "demon" and #sent == before and shows(window, "You keep the middle"), "alone with a dummy: nothing is sent")
   t:Leave()
   window:Hide()
+
+  -- Crazy Murlocs with Bob and a dummy: the whole window.
+  local M, Cards, Murlocs = ns.MurlocWindow, ns.MurlocCards, ns.Murlocs
+  BobTables:Leave()
+  inGroup = true
+  fireEvent("GROUP_ROSTER_UPDATE")
+  oa("table murlocs")
+  button(panel, "+ Dummy"):Click()
+  run(1)
+  BobTables:Sit(BobTables:List()[1].id)
+  run(1)
+  ns.Play.button:Click()
+  run(1)
+  window = OmnyArcadeMurlocWindow
+  m = t:Match()
+  check(m.key == "murlocs" and M.TableShown() and shows(window, "Crazy Murlocs, 3 players") and shows(window, "Your cards are below."), "Crazy Murlocs: its own window, a countdown")
+  run(3)
+  T = M.Table()
+  -- Every card I hold lies in the window, in its place, in the order of the hand.
+  local function neat()
+    local g, last = T.g, nil
+    for _, id in ipairs(Cards.Sorted(m.st.hands[m.me])) do
+      local f = T.on[id]
+      if not f or not f:IsVisible() or f.x < 0 or f.x + 88 * f.s > g.w or f.y + 126 * f.s > g.h or (last and f.x <= last) then return false end
+      last = f.x
+    end
+    return g.handY > g.pileY + 126 * g.ps and not next(T.moving)
+  end
+  check(neat() and not shows(window, "Your cards are below."), "my cards lie on the table")
+  check(shows(window, "Bob Stone") and shows(window, "Dummy 1") and shows(window, "to draw"), "the others around it")
+  local fit = true
+  for others = 1, 5 do
+    for _, size in ipairs({ { 620, 480 }, { 880, 640 }, { 1300, 900 }, { 620, 1100 }, { 1900, 480 } }) do
+      local g = ns.MurlocTable.Measure(size[1] - 2, size[2] - 70, others)
+      fit = fit and #g.seats == others and g.pileY > 84 and g.pileY + 126 * g.ps < g.handY - 36 and g.stockX > 90
+      for _, place in ipairs(g.seats) do
+        fit = fit and place.x >= 0 and place.x + g.sw <= g.w and place.y >= 0 and place.y + 74 <= g.h
+        if place.y > 100 and place.y < g.midY then fit = fit and (place.x + g.sw < g.stockX - 60 or place.x > g.chipX + 44) end
+      end
+    end
+  end
+  check(fit, "one to five others fit at every size of the window")
+
+  -- My turn: which cards may be played, a click, the colours.
+  -- Puts cards into my hand (names) and on top of the pile and makes it my turn, everywhere the same.
+  local function rig(top, mine)
+    for _, st in ipairs({ m.st, BobTables:Match().st }) do
+      local used = {}
+      local function get(name)
+        for id = 1, #Cards.ALL do
+          if not used[id] and Cards.Name(id) == name then
+            used[id] = true
+            for _, list in ipairs({ st.stock, st.pile, st.hands[1], st.hands[2], st.hands[3] }) do
+              for i, held in ipairs(list) do if held == id then return id, list, i end end
+            end
+          end
+        end
+      end
+      local id, list, i = get(top)
+      list[i], st.pile[#st.pile] = st.pile[#st.pile], id
+      local hand = st.hands[m.me]
+      while #hand > #mine do table.insert(st.stock, 1, table.remove(hand)) end
+      while #hand < #mine do hand[#hand + 1] = table.remove(st.stock) end
+      for k, name in ipairs(mine) do
+        id, list, i = get(name)
+        list[i], hand[k] = hand[k], id
+      end
+      st.color, st.turn, st.pending, st.drawn, st.owes, st.dir = Cards.ALL[st.pile[#st.pile]].s, m.me, 0, 0, 0, 1
+    end
+    m.turnKey, m.missed = nil, 0
+    M.Refresh()
+    run(0.4)
+  end
+  local function card(name) for _, id in ipairs(m.st.hands[m.me]) do if Cards.Name(id) == name then return T.on[id] end end end
+  rig("Fire 6", { "Fire 2", "Nature 5", "Arcane 6", "Polymorph" })
+  check(shows(window, "Your turn: Fire or a 6.") and shows(window, "25 s") and neat(), "it says what fits")
+  check(card("Fire 2").y < card("Nature 5").y and not card("Fire 2").dim and card("Nature 5").dim and not card("Arcane 6").dim, "and shows it: raised, the others dark")
+  local moves = #m.log
+  card("Nature 5"):Click()
+  check(#m.log == moves, "a card that does not fit stays")
+  card("Fire 2"):GetScript("OnEnter")(card("Fire 2"))
+  check(T.hovered and GameTooltip:IsShown() ~= false, "hover: a tooltip")
+  card("Fire 2"):GetScript("OnLeave")(card("Fire 2"))
+  check(not T.hovered, "and gone again")
+  card("Polymorph"):Click()
+  check(T.chooser:IsShown() and shows(window, "Pick a colour.") and shows(window, "you hold 1") and #m.log == moves, "a wild card asks for the colour")
+  card("Polymorph"):Click()
+  check(not T.chooser:IsShown(), "the card again: never mind")
+  card("Polymorph"):Click()
+  T.chooser.buttons[2]:Click()
+  check(#m.log == moves + 1 and m.st.color == 2 and shows(window, "play Polymorph, now Frost.") and not T.chooser:IsShown(), "played")
+  check(next(T.moving) and T.frame:GetScript("OnUpdate"), "the card glides")
+  run(0.6)
+  check(not next(T.moving) and not T.frame:GetScript("OnUpdate"), "and then nothing runs any more")
+  check(#BobTables:Match().log >= moves + 1 and Cards.Name(BobTables:Match().st.pile[#BobTables:Match().st.pile]) == "Polymorph", "Bob sees it")
+
+  -- Drawing, the pending cards, the call.
+  rig("Fire 6", { "Nature 5", "Arcane 9", "Frost 1" })
+  check(shows(window, "Nothing fits: draw a card.") and button(window, "Draw a card"), "nothing fits")
+  T.stock:Click()
+  check(#m.st.hands[m.me] == 4, "a click on the stock draws")
+  if m.st.drawn > 0 then button(window, "Keep it"):Click() end
+  rig("Fire 6", { "Fire 2", "Nature 5" })
+  button(window, "Mrgl!"):Click()
+  check(button(window, "Called!") and m.calling, "the call before the last but one card")
+  card("Fire 2"):Click()
+  check(m.st.called[m.me] and m.st.owes == 0 and shows(window, "Mrgl!"), "goes along with it")
+  rig("Fire 6", { "Fire 2", "Nature 5" })
+  card("Fire 2"):Click()
+  check(m.st.owes == m.me and shows(window, "call Mrgl! now"), "without it: three seconds to call")
+  button(window, "Mrgl!"):Click()
+  check(m.st.called[m.me] and #m.st.hands[m.me] == 1, "in time")
+
+  -- Away: my client plays for me until I say that I am back.
+  rig("Fire 6", { "Fire 2", "Nature 5", "Arcane 9", "Frost 1", "Frost 2" })
+  m.missed = 1
+  run(26)
+  check(m.away and shows(window, "You are away. A dummy plays for you."), "away after two turns missed")
+  button(window, "I am back"):Click()
+  check(not m.away and not shows(window, "You are away"), "back again")
+
+  -- A reload in the middle, the questions, the result.
+  local log = #m.log
+  fireEvent("PLAYER_LOGOUT")
+  fireEvent("PLAYER_LOGIN")
+  t = App.tables
+  s = App.session
+  run(2)
+  m = t:Match()
+  check(M.TableShown() and #m.log >= log and shows(window, "Crazy Murlocs, 3 players") and neat(), "a reload goes on with it")
+  button(window, "Rules"):Click()
+  check(shows(window, "Same colour") or shows(window, "Get rid of your cards."), "Rules")
+  button(window, "Got it"):Click()
+  button(window, "X"):Click()
+  check(shows(window, "GIVE UP?") and t:Playing(), "X asks first")
+  button(window, "Keep playing"):Click()
+  rig("Fire 6", { "Fire 2" })
+  card("Fire 2"):Click()
+  run(1)
+  check(m.over and shows(window, "VICTORY") and shows(window, "no cards left") and shows(window, "worth"), "the last card: the result")
+
+  -- Whoever only watches sees everybody around the table and no hand.
+  m.me, m.hands, m.over, m.st = nil, {}, false, Cards.New({ seed = 5, human = { true, true, false }, size = 7, stack = true, goal = 0 })
+  m.log = {}
+  T:SetGame(t, m)
+  M.Refresh()
+  check(#T.g.seats == 3 and T.seats[3]:IsShown() and not T.seats[4]:IsShown() and not button(window, "Draw a card") and shows(window, "Omny Bonk"), "watching")
+  button(window, "X"):Click()
+  check(not window:IsShown(), "whoever watches just closes")
+  t.s.match = nil
+  t:Leave()
+  BobTables:Leave()
+  inGroup = false
+  run(6)
   UIParent.GetWidth, UIParent.GetHeight = nil, nil
 end
 tile("cards"):Click()

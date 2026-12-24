@@ -121,7 +121,7 @@ end
 
 -- The body starts below the head, a line of blurb or two.
 function Panel:_place()
-  local top = 62 + floor(self.blurb:GetStringHeight() or 12)
+  local top = 66 + floor(self.blurb:GetStringHeight() or 12)
   if (self.blurb:GetText() or "") == "" then top = 60 end
   if top == self.top and self.room == self.h - top - BODY_BOTTOM then return end
   self.top, self.room = top, self.h - top - BODY_BOTTOM

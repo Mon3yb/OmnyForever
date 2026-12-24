@@ -312,7 +312,7 @@ function Solo.Build(parent)
   end
   shelf = Shelf.New(view, { large = { head = "Alone", posters = { { key = "klondike", name = "Klondike", line = "Draw 1 or 3", art = "solitaire" },
     { key = "spider", name = "Spider", line = "1, 2 or 4 suits" }, { key = "daily", name = "Daily", line = "One deal a day" } } },
-    small = { head = "Practice against the Training Dummy", posters = small }, click = Solo.Choose })
+    small = { head = "Practice against the Training Dummy", posters = small }, click = Solo.Choose, share = 0.64 })
   shelf.frame:SetPoint("TOPLEFT")
   panel = Panel.New(view)
   buildDeals()

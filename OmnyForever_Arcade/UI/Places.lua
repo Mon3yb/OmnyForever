@@ -1,6 +1,6 @@
 -- Arcade: what a round of the game night (Core/Tables.lua) shows beside the cards: the strip under the
 -- title bar with the clock and everybody's place, count and state, and the result as a card for
--- UI/Overlay.lua. For the race and for Racing Demon. Reads the tables, changes nothing.
+-- UI/Overlay.lua. For the race and for Racing Demon; Crazy Murlocs has only its result here. Reads the tables, changes nothing.
 --   local p = Places.New(parent)   Places.HEIGHT high
 --   p:Resize(w, tables), p:Refresh(tables), p:Tick(tables) (the clock alone)
 --   Places.Name(tables, seat)      a player as the strip writes it: "You", "Bob Stone", "Dummy 1"
@@ -94,6 +94,10 @@ end
 
 -- What a player has: the words, and how much of the bar.
 local function count(m, x, wide)
+  if m.key == "murlocs" then
+    if x.gone then return "gone", 0 end
+    return m.set.points > 0 and x.points .. (x.points == 1 and " point" or " points") or x.cards .. (x.cards == 1 and " card" or " cards"), 0
+  end
   if m.key == "demon" then
     local points = x.points .. (wide and (x.points == 1 and " point" or " points") or " pts")
     return x.gone and "gone" or points .. (wide and ", demon " or " · ") .. x.demon, (m.set.cards - x.demon) / m.set.cards
@@ -152,11 +156,15 @@ local function line(tables, m, x)
   if m.key == "demon" then
     return text .. x.points .. (x.points == 1 and " point (" or " points (") .. x.cards .. " in the middle, " .. x.demon .. " left in the demon)"
   end
+  if m.key == "murlocs" then
+    if m.set.points > 0 then return text .. x.points .. (x.points == 1 and " point" or " points") end
+    return text .. (x.cards == 0 and "no cards left" or x.cards .. (x.cards == 1 and " card" or " cards") .. ", worth " .. x.left)
+  end
   if x.how == "s" then return text .. "solved it in " .. ns.SolitaireWindow.Clock(x.time) end
   return text .. x.home .. " home, " .. x.down .. " face down" .. (x.how == "g" and ", gave up" or "")
 end
 
--- The rounds won at this table, once there were several.
+-- The rounds won tonight, once there were several.
 local function tally(tables)
   local sum, parts = 0, {}
   for name, wins in pairs(tables.s.tally) do
@@ -192,8 +200,10 @@ function Places.Result(tables, hide)
     if x.seat == m.me then mine = x.place end
   end
   lines[#lines + 1] = tally(tables)
-  local card = { title = mine ~= 1 and "PLACE " .. mine .. " OF " .. #list or first > 1 and "DRAW" or "VICTORY",
-    color = mine ~= 1 and C.amber or first > 1 and C.dim or C.hp, width = 440 }
+  local title = first > 1 and "DRAW" or "VICTORY"
+  if not mine then title = first > 1 and "DRAW" or Places.Name(tables, list[1].seat):upper() .. " WINS" -- I only watched
+  elseif mine ~= 1 then title = "PLACE " .. mine .. " OF " .. #list end
+  local card = { title = title, color = mine ~= 1 and C.amber or first > 1 and C.dim or C.hp, width = 440 }
   local text
   card.main, card.onMain, text = Places.Next(tables, hide)
   if T and T.id == m.table then

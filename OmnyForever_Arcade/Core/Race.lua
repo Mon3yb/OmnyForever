@@ -27,7 +27,7 @@ local Games, Hash, Setup, Sim, Solitaire = ns.Games, ns.Hash, ns.Setup, ns.Sim, 
 local floor, max = math.floor, math.max
 
 local Race = {
-  key = "race", name = "Solitaire Race", PICK_TIME = 30, live = true, experimental = true,
+  key = "race", name = "Solitaire Race", genre = "Cards", PICK_TIME = 30, live = true, experimental = true,
   blurb = "The same solvable deal for both. First with all 52 cards home wins.",
 }
 ns.Race = Race

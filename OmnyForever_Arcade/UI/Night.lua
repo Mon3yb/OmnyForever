@@ -145,7 +145,7 @@ local function hostWord(T, name) return same(name, T.host) and Style.Colored("Ho
 
 -- Before a night: who could join. Members with Omny Arcade first.
 local function candidates()
-  local list, now = { { name = App().me, state = "You", pale = true } }, ns.Game.Now()
+  local list, now = { { name = App().me, state = "Has Omny Arcade" } }, ns.Game.Now()
   for _, member in ipairs(App().Members()) do
     local status = App().lobby:Status(member.name, now)
     if #list < Tables.SEATS and status ~= "none" and status ~= "asking" and status ~= "version" then

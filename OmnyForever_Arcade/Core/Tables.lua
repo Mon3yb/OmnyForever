@@ -72,7 +72,7 @@ local JOIN_WAIT = 12 -- seconds without a seat before I give up
 local IDLE = 20 -- a round shorter than that says nothing about who is away
 
 Tables.GAMES = {} -- key -> a game for everybody (GroupRace.lua, Middle.lua, Murlocs.lua)
-Tables.ORDER = { "group", "demon" }
+Tables.ORDER = { "murlocs", "group", "demon" }
 Tables.PAIRS = { "boom", "hockey", "shove", "tictactoe", "cards" } -- the games for two a night can play
 
 local STATE = { open = "o", call = "c", run = "r", gone = "g" }

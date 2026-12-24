@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For two to five at a **Table**: the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For two to five at a **Table**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -63,6 +63,25 @@ In Racing Demon: the pile of 13 (or fewer) own cards to get rid of. Empty column
 
 **Middle**:
 In Racing Demon: the shared piles, Ace to King in a suit, four for each player. One client **keeps** it and says what lies there; when it goes silent another one takes over.
+
+**Crazy Murlocs**:
+The card game at a **Table** (game key `murlocs`): get rid of your cards by colour, number or sign.
+_Avoid_: the name of any card game sold in shops
+
+**Hand**:
+In Crazy Murlocs: the cards a player holds; also one deal of them. A round is one hand, or with points as many as it takes.
+
+**Mrgl!**:
+The call that is due with one card left, before the last but one is played or right after it. Forgotten, it costs two cards.
+
+**Log**:
+In Crazy Murlocs: all moves of a round in their order. Every client has the same one and replays it; there is no client that keeps the round.
+
+**Mark**:
+On a move in the **Log** that another client made for a player it no longer heard. Marked moves win when that player comes back with other ones.
+
+**Away**:
+A player who let two turns go by: the own client plays on for them until "I am back". Not the same as gone (silent) or given up.
 
 **Places**:
 The strip under the title bar of a round at a Table: clock, and everybody's place and count.

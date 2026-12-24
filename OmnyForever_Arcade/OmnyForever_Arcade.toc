@@ -34,6 +34,8 @@ Core\Watch.lua
 Core\GroupRace.lua
 Core\Demon.lua
 Core\Middle.lua
+Core\MurlocCards.lua
+Core\Murlocs.lua
 Core\Dummies.lua
 Core\Stats.lua
 Core\Others.lua
@@ -63,6 +65,9 @@ UI\Demon.lua
 UI\Popup.lua
 UI\List.lua
 UI\Poster.lua
+UI\MurlocCard.lua
+UI\MurlocTable.lua
+UI\Murlocs.lua
 UI\Opponents.lua
 UI\SetupStep.lua
 UI\Panel.lua

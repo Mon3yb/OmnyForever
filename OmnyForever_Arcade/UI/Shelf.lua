@@ -1,6 +1,6 @@
 -- Arcade: the posters of the views Game night and Solo: a heading and a row of large ones, a heading
 -- and a row of small ones.
---   local shelf = Shelf.New(parent, { large = { head, posters }, small = { head, posters }, click(key) })
+--   local shelf = Shelf.New(parent, { large = { head, posters }, small = { head, posters }, click(key), share (of the height for the large ones) })
 --       a poster: { key, name, line (large ones), art, share (of the row's width, 1) }
 --   shelf:Resize(w, h), shelf.posters[key]
 local _, ns = ...
@@ -30,7 +30,7 @@ end
 function Shelf:Resize(w, h)
   self.frame:SetSize(w, h)
   local room = h - 2 * HEAD_H - GAP
-  local large = floor(room * LARGE)
+  local large = floor(room * (self.def.share or LARGE))
   local y = 0
   for n, row in ipairs({ self.def.large, self.def.small }) do
     local gap, high = n == 1 and GAP or SMALL_GAP, n == 1 and large or room - large
