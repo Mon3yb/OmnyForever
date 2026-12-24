@@ -170,5 +170,13 @@ A **Duel** against the **Training Dummy**, the bot in the own client. Never reco
 _Avoid_: Training mode, AI game
 
 **Stats**:
-The recorded results of real **Duels** (per account): totals, per class, per opponent, the last 20.
+The recorded results of real **Duels** and of rounds at a table with other players (per account): totals, per game with its own numbers, per class, per opponent, the last results. In the UI: Scores.
 _Avoid_: History, ladder, ranking
+
+**Others' scores**:
+The **Stats**, Solitaire results and dailies another player's client told on request; kept with the time they were heard. Only from players who **share** theirs (a setting).
+_Avoid_: Leaderboard, ranking, sync
+
+**Rev**:
+The number that says how new somebody's scores are; a client asks for them only when it has an older one.
+_Avoid_: Version (that is the AddOn's)
