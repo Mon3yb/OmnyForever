@@ -2,9 +2,19 @@
 -- the WoW client does: each file receives (addonName, ns).
 local H = { passed = 0, failed = 0 }
 
+-- The whole core in the order of the TOC.
+function H.loadAll()
+  local ns = {}
+  for line in io.lines("OmnyForever_Arcade.toc") do
+    local file = line:match("^Core\\(%w+%.lua)%s*$")
+    if file then assert(loadfile("Core/" .. file))("OmnyForever_Arcade", ns) end
+  end
+  return ns
+end
+
 function H.loadCore()
   local ns = {}
-  for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Solitaire", "Games", "Hash", "Protocol", "Session",
+  for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Solitaire", "Setup", "Games", "Hash", "Protocol", "Session",
     "Practice", "Stats", "Lobby", "Narrate" }) do
     local chunk = assert(loadfile("Core/" .. f .. ".lua"))
     chunk("OmnyForever_Arcade", ns)

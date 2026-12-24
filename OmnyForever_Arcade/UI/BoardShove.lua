@@ -196,7 +196,7 @@ function Board.Score(v)
   local wins = v.state.wins
   if v.play and v.play.over and v.last.after.winner then wins = v.last.after.wins end
   local function text(n) return n .. (n == 1 and " arena" or " arenas") end
-  return text(wins[v.seat]), "First to " .. Shove.WINS, text(wins[3 - v.seat])
+  return text(wins[v.seat]), "First to " .. Shove.Need(v.state), text(wins[3 - v.seat])
 end
 
 -- What happened ------------------------------------------------------------------------------------

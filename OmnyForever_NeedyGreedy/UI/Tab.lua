@@ -160,6 +160,10 @@ local function createButtons()
   -- Preview is the Hub's header button (Main.lua) and on the Board look sub-tab.
   local clear = Style.Button(page, "Clear History", 96, 20, function() confirmPopup:Show() end)
   clear:SetPoint("TOPRIGHT", -PAD, -PAD + 2)
+  local rolls = Style.Button(page, "Roll session...", 104, 20, function() ns.Rolls.Open() end)
+  rolls:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+  tooltip(rolls, "Roll session", "For loot that is rolled for in chat with /roll: shows who rolled what, and which rolls do not "
+    .. "count (also /ng roll, or /ng roll and an item link).")
 end
 
 -- Board look ---------------------------------------------------------------------------------

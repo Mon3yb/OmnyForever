@@ -341,13 +341,110 @@ H.test("a Challenge delivered twice is not declined once the Duel runs", functio
   H.eq(t.queue[1].text, "2|DEC|" .. t.Ann.id .. "|busy")
 end)
 
-H.test("in a Duel in Rounds the acceptance and the Locks go out once", function()
-  local t = line()
-  t.Ann:Challenge("Bob"); t.flush(); t.Bob:AcceptChallenge(); t.queue = {} -- the acceptance is lost
-  t.Bob:LockClass()
-  t.queue = {}
-  for _ = 1, 20 do t.clock = t.clock + 1; t.Bob:Tick() end
-  H.eq({ #t.queue, t.Bob.phase }, { 0, "class" })
+-- Lost messages -------------------------------------------------------------------------
+
+-- Ann against Bob at game, played by two Dummies' Picks; lose(m) drops a message
+-- ({ from, type, n (counting up) }). Stops when both are over or after limit seconds.
+local function lossy(game, lose, limit)
+  local t = { clock = 1000, mail = {}, sent = {}, ended = {} }
+  local rnd = H.rng(21)
+  for _, name in ipairs({ "Ann", "Bob" }) do
+    t[name] = S.New({
+      me = name, random = rnd, now = function() return t.clock end,
+      send = function(to, text)
+        local m = { from = name, to = to, text = text, type = P.Decode(text).type, n = #t.sent + 1, at = t.clock + 0.1 }
+        t.sent[m.n] = m
+        if not lose(m, t) then t.mail[#t.mail + 1] = m end
+      end,
+      notify = function(kind, data) if kind == "ended" then t.ended[name] = data end end,
+    })
+  end
+  local dummies = { Practice.New(t.Ann, H.rng(4)), Practice.New(t.Bob, H.rng(5)) }
+  function t.run(seconds, idle)
+    local stop = t.clock + seconds
+    while t.clock < stop and not (t.Ann.phase == "over" and t.Bob.phase == "over") do
+      t.clock = t.clock + 0.2
+      while t.mail[1] and t.mail[1].at <= t.clock do
+        local m = table.remove(t.mail, 1)
+        t[m.to]:Receive(m.from, m.text)
+      end
+      if not idle then dummies[1]:Tick(t.clock); dummies[2]:Tick(t.clock) end
+      t.Ann:Tick(); t.Bob:Tick()
+    end
+  end
+  function t.count(msgType, from)
+    local n = 0
+    for _, m in ipairs(t.sent) do if m.type == msgType and (not from or m.from == from) then n = n + 1 end end
+    return n
+  end
+  assert(t.Ann:Challenge("Bob", game))
+  if limit ~= 0 then t.run(limit or 3000) end
+  return t
+end
+
+for _, game in ipairs({ "hockey", "tictactoe", "cards" }) do
+  H.test(game .. ": any single message lost after the Challenge, the match is played and both agree", function()
+    local whole = lossy(game, function() return false end)
+    H.eq({ whole.Ann.phase, whole.Bob.phase }, { "over", "over" })
+    for n = 2, #whole.sent do -- 1 is the Challenge
+      local t = lossy(game, function(m) return m.n == n end)
+      local why = "message " .. n .. " " .. whole.sent[n].type .. " by " .. whole.sent[n].from
+      H.eq({ t.Ann.phase, t.Bob.phase }, { "over", "over" }, why)
+      H.ok(t.Ann.result ~= "calledoff", why .. ": " .. tostring(t.Ann.endReason))
+      local serialize = t.Ann:Game().Serialize
+      H.eq(serialize(t.Ann.duel), serialize(t.Bob.duel), why)
+    end
+  end)
+
+  H.test(game .. ": a fifth of all messages lost, both still agree", function()
+    for seed = 1, 15 do
+      local rnd = H.rng(seed * 7)
+      local t = lossy(game, function(m) return m.type ~= "CHAL" and rnd() < 0.2 end)
+      H.eq({ t.Ann.phase, t.Bob.phase }, { "over", "over" }, "seed " .. seed)
+      H.ok(t.Ann.result ~= "calledoff", "seed " .. seed .. ": " .. tostring(t.Ann.endReason))
+      local serialize = t.Ann:Game().Serialize
+      H.eq(serialize(t.Ann.duel), serialize(t.Bob.duel), "seed " .. seed)
+    end
+  end)
+end
+
+H.test("a board game whose start gets no answer is called off after START_WAIT, not after minutes", function()
+  local t = lossy("hockey", function(m) return m.from == "Bob" and m.type ~= "ACC" end, 0)
+  t.run(1); t.run(S.START_WAIT - 3)
+  H.eq(t.Ann.phase, "class")
+  t.run(5)
+  H.eq({ t.Ann.result, t.Ann.endReason }, { "calledoff", "noresponse" })
+  H.eq(t.Bob.phase, "over")
+end)
+
+H.test("while the other one thinks, a Lock is said again only now and then", function()
+  local t = lossy("hockey", function() return false end, 0)
+  t.run(1)
+  t.run(1, true)
+  H.eq({ t.Ann.phase, t.Bob.phase }, { "round", "round" })
+  t.Ann:Pick(t.Ann:Game().Auto(t.Ann.duel, 1))
+  local before = t.count("LOCK", "Ann")
+  t.run(40, true)
+  H.eq(t.count("LOCK", "Ann") - before, 4)
+end)
+
+H.test("giving up counts although the word of it got lost", function()
+  local gone = false
+  local t = lossy("hockey", function(m) if m.type == "GG" and not gone then gone = true return true end end, 0)
+  t.run(1); t.run(1, true)
+  t.Bob:Pick(t.Bob:Game().Auto(t.Bob.duel, 2))
+  t.Ann:Surrender(); t.run(15, true)
+  H.eq({ t.Ann.result, t.Bob.result, t.Bob.endReason }, { "loss", "win", "surrender" })
+end)
+
+H.test("a reload whose goodbye got lost: the other one is told once he says something", function()
+  local t = lossy("hockey", function() return false end, 0)
+  t.run(1); t.run(1, true)
+  t.Bob = S.New({ me = "Bob", random = H.rng(8), now = function() return t.clock end,
+    send = function(to, text) t[to]:Receive("Bob", text) end })
+  t.Ann:Pick(t.Ann:Game().Auto(t.Ann.duel, 1))
+  t.run(1, true)
+  H.eq({ t.Ann.result, t.Ann.endReason, t.Bob.phase }, { "calledoff", "left", "idle" })
 end)
 
 H.test("a Duel in Rounds takes nothing from a game in real time; a race nobody knows of is called off", function()

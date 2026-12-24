@@ -1,26 +1,30 @@
--- Arcade: the Darkmoon Solitaire window: Klondike, Spider, the daily and the race. Top to
--- bottom: title bar (what is played; moves, time, home; Rules, options, X), in a race the
--- rail (UI/SolitaireRail.lua), the table (UI/SolitaireTable.lua) with a card over it for
--- questions and results, and the buttons. It takes a new width and height and lays itself
+-- Arcade: the Darkmoon Solitaire window: Klondike, Spider, the daily, the race of two and the
+-- race at a table. Top to bottom: title bar (what is played; moves, time, home; Rules, X), in a
+-- race how the others do (UI/SolitaireRail.lua for two, UI/Places.lua at a table), the cards
+-- (UI/SolitaireTable.lua) with a card over them for questions and results (UI/Overlay.lua), and
+-- the buttons. What is set before a game (Core/Setup.lua) is no longer to be changed here. It takes a new width and height and lays itself
 -- out anew (UI/Resize.lua; OmnyArcadeDB.solitaireWindow and .sizes).
 --
 -- Every kind has its own save (Core/Book.lua), so nothing here drops another game. The
 -- game on show is `cur`:
---   kind        "klondike", "spider", "daily" or "race"
+--   kind        "klondike", "spider", "daily", "race" or "group" (the race at a table)
 --   rules       ns.Solitaire or ns.Spider;  st the board, nil until a race starts
 --   text, undo  the board as text, and those before it (one per click, whatever it set off)
 --   slot        its save (nil in a race and once solved);  variant;  secs once solved
+--   safe        safe cards go home by themselves
 --   number, seed, practice   the daily: its number, its deal, solved before
 --   session, run             the race
+--   tables, match            the race at a table (Core/Tables.lua, Core/GroupRace.lua)
 -- The clock runs while the window is open, from the first move to the solution, through
 -- Undo and Restart. Time with the window closed does not count, in the daily neither.
 --
 -- For the tab and Main.lua: Show, New, Hide, IsShown, DailyResult, Share, Clock, ShowRace,
--- RefreshRace, RaceShown.
+-- RefreshRace, RaceShown, ShowTable, RefreshTable, TableShown.
 local _, ns = ...
 
-local Style, Art, Book, Solitaire, Spider = ns.Style, ns.Art, ns.Book, ns.Solitaire, ns.Spider
-local Daily, Deals, Rail, Table = ns.Daily, ns.Deals, ns.SolitaireRail, ns.SolitaireTable
+local Style, Book, Solitaire, Spider = ns.Style, ns.Book, ns.Solitaire, ns.Spider
+local Daily, Deals, Rail, Table, Places = ns.Daily, ns.Deals, ns.SolitaireRail, ns.SolitaireTable, ns.Places
+local Setup = ns.Setup
 local C = Style.COLOR
 local floor, max, min = math.floor, math.max, math.min
 
@@ -33,21 +37,19 @@ local MAX_UNDO = 300
 local SURE_FOR = 3 -- seconds a second click confirms throwing a game away
 local CONFIRM_FOR = 6 -- seconds the question in a race stays
 local TOO_LATE = "Midnight UTC: a new daily is out."
-local SAY_FOR, HINT_FOR = 4, 3
+local HINT_FOR = 3
 local STEP = 0.07 -- seconds between two cards of Finish
-local DRAWER_W = 272 -- the options at the right edge
 local DRAG_FROM = 6 -- the cursor's way before a click becomes a drag
 
-local frame, sizer, winW, winH, titleText, statusText, rail, tbl, veil, card, drawer, nextButtons, toast, note
+local frame, sizer, winW, winH, titleText, statusText, rail, places, tbl, over, note
 local buttons = {}
 local cur
 local games = {} -- by kind, so Undo survives a look at another one
 local grab -- a press on a card: { place, n, x, y, moved }
 local finishing, walk = false, 0
 local sure, confirmUntil, asked, showRules -- a button waiting for its second click; the race's question; New's; the rules
-local sayUntil, hintUntil, hoverX, hoverY
+local hintUntil, hoverX, hoverY
 local today -- the daily's number, looked up again and again
-local covers -- the options lie over the table: the window is too narrow for both
 local place -- lays the window out, further down
 
 ns.Resize.Window("solitaireWindow", { label = "Solitaire", y = 20,
@@ -72,16 +74,18 @@ local function underWay(g) return g.st ~= nil and g.st.moves > 0 and not won(g) 
 -- Whether the cards may be moved now.
 local function playable()
   if not cur or not cur.st or won(cur) then return false end
+  if cur.kind == "group" then
+    local m = cur.match
+    return cur.tables:Match() == m and not m.over and not m.known[m.me].how
+  end
   return cur.kind ~= "race" or (cur.session.phase == "race" and cur.run:Playing())
 end
 
+-- Whether others play the same deal now.
+local function racing() return cur.kind == "race" or cur.kind == "group" end
+
 -- A line over the table for a few seconds.
-local function say(text)
-  toast.text:SetText(text)
-  toast:SetWidth(floor(toast.text:GetStringWidth() or 200) + 24)
-  toast:Show()
-  sayUntil = now() + SAY_FOR
-end
+local function say(text) over:Say(text) end
 
 local function clearMarks()
   hintUntil = nil
@@ -121,7 +125,7 @@ end
 
 local function start(g)
   g.undo, g.text = {}, g.rules.Save(g.st)
-  g.slot = { variant = g.variant, number = g.number, game = g.text, secs = 0 }
+  g.slot = { variant = g.variant, number = g.number, game = g.text, secs = 0, safe = g.safe or nil }
   games[g.kind] = g
   Book.Put(g.kind, g.slot)
   ns.App.Sound("reveal")
@@ -138,14 +142,16 @@ local function deal(key)
   if g.kind == "spider" then
     g.st = Spider.Deal(randomSeed(), variant.suits)
   else
-    g.st = Solitaire.Deal(Book.Option("solvable") and Deals.Free(variant.draw, ns.Game.Random) or randomSeed(), variant.draw)
+    local set = Setup.Chosen("klondike")
+    g.safe = set.safe == 1
+    g.st = Solitaire.Deal(set.solvable == 1 and Deals.Free(variant.draw, ns.Game.Random) or randomSeed(), variant.draw)
   end
   start(g)
 end
 
--- A board under the rules of the daily and the race: no Hearthstone.
-local function fixedDeal(seed)
-  local st = Solitaire.Deal(seed, 1)
+-- A board under the rules of the daily and the races: no Hearthstone.
+local function fixedDeal(seed, draw)
+  local st = Solitaire.Deal(seed, draw or 1)
   st.hearth = 0
   return st
 end
@@ -163,7 +169,8 @@ local function resume(kind)
   if not g or g.slot ~= slot then
     local st = Book.Board(kind)
     if not st then return false end
-    g = { kind = kind, variant = slot.variant, rules = Book.Rules(kind), st = st, text = slot.game, undo = {}, slot = slot }
+    g = { kind = kind, variant = slot.variant, rules = Book.Rules(kind), st = st, text = slot.game, undo = {}, slot = slot,
+      safe = slot.safe == true }
     slot.secs = tonumber(slot.secs) or 0
     if kind == "daily" then
       g.number, g.seed, g.practice = slot.number, Deals.Daily(slot.number), Book.Daily(slot.number) ~= nil
@@ -228,7 +235,7 @@ end
 
 -- The race wants the board after every single step.
 local function tellRace(g)
-  if g.kind == "race" then g.session:RaceBoard(g.st) end
+  if g.kind == "race" then g.session:RaceBoard(g.st) elseif g.kind == "group" then g.tables:Act("board", g.st) end
 end
 
 -- Does change(st) to the board, with Undo and saving; false when it did nothing. Safe cards
@@ -239,7 +246,7 @@ local function act(change, sound)
   if not change(g.st) then return false end
   remember(g)
   tellRace(g)
-  if (g.kind == "klondike" or g.kind == "race") and Book.Option("safe") then
+  if g.safe then
     while Solitaire.StepSafe(g.st) do tellRace(g) end
   end
   begun(g)
@@ -259,13 +266,13 @@ local function undo()
   changed(g)
 end
 
--- The same deal once more (daily, race): moves and clock run on, and Undo takes it back.
+-- The same deal once more (daily, races): moves and clock run on, and Undo takes it back.
 local function restart()
   local g = cur
   if finishing or not playable() or g.st.moves == 0 then return end
   local moves = g.st.moves
   remember(g)
-  g.st = fixedDeal(g.seed)
+  g.st = g.kind == "group" and ns.GroupRace.Deal(g.match) or fixedDeal(g.seed, g.draw)
   g.st.moves = moves + 1
   tellRace(g)
   ns.App.Sound("reveal")
@@ -310,17 +317,10 @@ local function ask(button, question, needed, go)
   go()
 end
 
--- The options open or shut.
-local function showDrawer(on)
-  drawer:SetShown(on and cur ~= nil)
-  place(true)
-end
-
 -- The mouse ---------------------------------------------------------------------------------
 
 local function press()
-  if covers then return showDrawer(false) end
-  if finishing or veil:IsShown() or not playable() then return end
+  if finishing or over:IsShown() or not playable() then return end
   tbl:Lower()
   local x, y = tbl:Mouse()
   local where, n = tbl:At(x, y)
@@ -378,7 +378,7 @@ local function hover()
   local x, y = tbl:Mouse()
   if x == hoverX and y == hoverY then return end
   hoverX, hoverY = x, y
-  if veil:IsShown() or covers or finishing or not playable() or not tbl.frame:IsMouseOver() then
+  if over:IsShown() or finishing or not playable() or not tbl.frame:IsMouseOver() then
     return tbl:Unmark("hover")
   end
   local where, n = tbl:At(x, y)
@@ -399,111 +399,16 @@ local function usable(b, on)
   b.label:SetTextColor(color[1], color[2], color[3])
 end
 
--- The options for the game on show, h high.
-local function fillDrawer(h)
-  local solo = cur.kind == "klondike" or cur.kind == "spider"
-  for i, b in ipairs(nextButtons) do
-    b:SetShown(solo)
-    b.mark:SetShown(Book.Variant() == Book.VARIANTS[i].key)
-  end
-  drawer.heading:SetShown(solo)
-  drawer.options:ClearAllPoints()
-  drawer.options:SetPoint("TOPLEFT", 14, solo and -200 or -48)
-  drawer:SetSize(DRAWER_W, h)
-  drawer.options:Refresh()
-end
-
-local function buildDrawer()
-  drawer = CreateFrame("Frame", nil, frame)
-  drawer:EnableMouse(true)
-  Style.Fill(drawer, { C.panel[1], C.panel[2], C.panel[3], 1 })
-  local edge = Style.Rect(drawer, C.line, "ARTWORK")
-  edge:SetPoint("TOPLEFT")
-  edge:SetPoint("BOTTOMLEFT")
-  edge:SetWidth(1)
-  local title = Style.Text(drawer, "GameFontNormal", C.text)
-  title:SetPoint("TOPLEFT", 14, -14)
-  title:SetText("Options")
-  local close = Style.Button(drawer, "Close", 50, 20, function() showDrawer(false) end)
-  close:SetPoint("TOPRIGHT", -14, -10)
-  drawer.heading = Style.Heading(drawer, "Next deal")
-  drawer.heading:SetPoint("TOPLEFT", 14, -48)
-  nextButtons = {}
-  for i, variant in ipairs(Book.VARIANTS) do
-    local b = CreateFrame("Button", nil, drawer)
-    b:SetSize(244, 22)
-    b:SetPoint("TOPLEFT", 14, -66 - (i - 1) * 24)
-    b.mark = Style.Fill(b, { C.accent[1], C.accent[2], C.accent[3], 0.28 })
-    Style.Highlight(b)
-    b.label = Style.Text(b, "GameFontHighlightSmall", C.text)
-    b.label:SetPoint("LEFT", 8, 0)
-    b.label:SetText(variant.name)
-    b:SetScript("OnClick", function()
-      Book.SetVariant(variant.key)
-      for j, other in ipairs(nextButtons) do other.mark:SetShown(j == i) end
-      say(variant.name .. " starts with New deal.")
-      ns.Tab.Refresh()
-    end)
-    nextButtons[i] = b
-  end
-  drawer.options = ns.SolitaireOptions.Build(drawer, DRAWER_W - 28)
-  drawer:Hide()
-end
-
--- The card over the table, on a veil that keeps the mouse from what is behind it.
-local function buildCard()
-  veil = CreateFrame("Frame", nil, tbl.frame)
-  veil:SetAllPoints()
-  veil:EnableMouse(true)
-  veil.fill = Style.Fill(veil, { 0.04, 0.05, 0.09, 1 })
-  veil.big = Style.Text(veil, "GameFontNormalHuge", C.accent)
-  veil.big:SetPoint("CENTER", 0, 24)
-  veil.big:SetFont(Table.Font(), 72, "")
-  veil.sub = Style.Text(veil, "GameFontHighlight", C.text)
-  veil.sub:SetPoint("CENTER", 0, -36)
-  veil:Hide()
-  card = CreateFrame("Frame", nil, veil)
-  card:SetPoint("CENTER", 0, 0)
-  Style.Fill(card, C.bg)
-  Style.Border(card, C.accent, "OVERLAY")
-  card.title = Style.Text(card, "GameFontNormalHuge", C.text)
-  card.title:SetPoint("TOP", 0, -18)
-  card.body = Style.Text(card, "GameFontHighlight", C.text)
-  card.body:SetPoint("TOP", 0, -52)
-  card.body:SetSpacing(4)
-  card.main = Style.PrimaryButton(card, "", 140, 26, function(self) self.go() end)
-  card.other = Style.Button(card, "", 120, 26, function(self) self.go() end)
-  card.close = Style.Button(card, "Close", 90, 26, function() Window.Hide() end)
-end
-
 local function buildBar()
   local bar
   bar, titleText = Style.TitleBar(frame, "", TITLE_H)
   local close = Style.Button(bar, "X", 22, 22, function() Window.AskClose() end)
   close:SetPoint("RIGHT", -4, 0)
-  local gear = Style.Button(bar, "", 22, 22, function()
-    if GameTooltip then GameTooltip:Hide() end
-    showDrawer(not drawer:IsShown())
-  end)
-  gear:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  gear.icon = gear:CreateTexture(nil, "ARTWORK")
-  gear.icon:SetSize(14, 14)
-  gear.icon:SetPoint("CENTER")
-  Art.Set(gear.icon, "Gear")
-  gear.icon:SetVertexColor(C.text[1], C.text[2], C.text[3], 1)
-  gear:SetScript("OnEnter", function(self)
-    if not GameTooltip or drawer:IsShown() then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:AddLine("Options", C.text[1], C.text[2], C.text[3])
-    GameTooltip:Show()
-  end)
-  gear:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  buttons.gear = gear
   local rules = Style.Button(bar, "Rules", 46, 22, function()
     showRules = not showRules
     Window.Refresh()
   end)
-  rules:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+  rules:SetPoint("RIGHT", close, "LEFT", -4, 0)
   statusText = Style.Text(bar, "GameFontHighlightSmall", C.text)
   statusText:SetPoint("RIGHT", rules, "LEFT", -12, 0)
   statusText:SetJustifyH("RIGHT")
@@ -519,17 +424,16 @@ local function buildButtons()
   button("hearth", "Hearthstone", 92, hearthstone)
   button("again", "Start over", 80, restart)
   button("finish", "Finish", 66, function() finishing = playable() and Solitaire.Open(cur.st) end, true)
-  button("new", "New deal", 112, function(self)
-    local variant = Book.Get(Book.Variant())
-    if cur.kind ~= variant.kind then return Window.New(variant.key) end
-    ask(self, "Drop this game?", underWay(cur), function() deal(variant.key) end)
+  button("new", "New deal", 112, function(self) -- of the same kind, as set the last time
+    ask(self, "Drop this game?", underWay(cur), function() deal(cur.variant) end)
   end)
   button("restart", "Restart", 84, function(self) ask(self, "Start again?", underWay(cur), restart) end)
   button("today", "Today's daily", 100, function(self) ask(self, "Drop this one?", underWay(cur), openDaily) end)
   button("give", "Give up", 66, function() Window.AskClose() end)
   button("done", "Stop here", 116, function(self)
-    ask(self, "Stop at " .. cur.run.mine.home .. " home?", true, function()
-      cur.session:RaceDone()
+    local count = cur.kind == "group" and cur.match.known[cur.match.me] or cur.run.mine
+    ask(self, "Stop at " .. count.home .. " home?", true, function()
+      if cur.kind == "group" then cur.tables:Act("stop") else cur.session:RaceDone() end
       Window.Refresh()
     end)
   end)
@@ -541,11 +445,7 @@ end
 local function raise()
   frame:Show()
   frame:Raise()
-  local level = tbl:Relevel() + Table.TOP
-  veil:SetFrameLevel(level)
-  card:SetFrameLevel(level + 2)
-  toast:SetFrameLevel(level + 5)
-  drawer:SetFrameLevel(level + 10)
+  over:SetLevel(tbl:Relevel() + Table.TOP)
 end
 
 local function build()
@@ -559,30 +459,20 @@ local function build()
   local bar = buildBar()
   rail = Rail.New(frame)
   rail.frame:SetPoint("TOPLEFT", 1, -TITLE_H)
+  places = Places.New(frame)
+  places.frame:SetPoint("TOPLEFT", 1, -TITLE_H)
 
   tbl = Table.New(frame)
   tbl:SetFaces(Book.Option("faces"))
   tbl.frame:EnableMouse(true)
   tbl.frame:SetScript("OnMouseDown", function(_, which) if which == "LeftButton" then press() end end)
   tbl.frame:SetScript("OnMouseUp", function(_, which) if which == "LeftButton" then release() end end)
-  buildCard()
-  buildDrawer()
-  toast = CreateFrame("Frame", nil, tbl.frame)
-  toast:SetPoint("BOTTOM", 0, 12)
-  toast:SetHeight(26)
-  Style.Fill(toast, C.bg)
-  Style.Border(toast, C.accent)
-  toast.text = Style.Text(toast, "GameFontHighlight", C.text)
-  toast.text:SetPoint("CENTER")
-  toast:Hide()
+  over = ns.Overlay.New(tbl.frame, function() Window.Hide() end)
   buildButtons()
 
   frame:SetScript("OnUpdate", function(_, dt) Window.Tick(dt) end)
   frame:SetScript("OnShow", function() Window.Refresh() end)
-  frame:SetScript("OnHide", function()
-    calm()
-    if drawer:IsShown() then showDrawer(false) end
-  end)
+  frame:SetScript("OnHide", calm)
   sizer = ns.Resize.Free(frame, { key = "solitaireWindow", handle = bar,
     onResize = function(w, h, done)
       winW, winH = w, h
@@ -590,39 +480,33 @@ local function build()
     end })
 end
 
--- Lays the window out: the table takes what title bar, rail, buttons and the open options
--- leave. Where that would be too narrow for the cards, the options cover it instead.
+-- Lays the window out: the table takes what title bar, rail and buttons leave.
 function place(done)
-  local racing = cur ~= nil and cur.kind == "race"
-  local top = TITLE_H + (racing and Rail.HEIGHT or 0)
-  rail.frame:SetShown(racing)
-  if racing then rail:Resize(winW - 2) end
+  local kind = cur and cur.kind
+  local top = TITLE_H + (kind == "race" and Rail.HEIGHT or kind == "group" and Places.HEIGHT or 0)
+  rail.frame:SetShown(kind == "race")
+  if kind == "race" then rail:Resize(winW - 2) end
+  places.frame:SetShown(kind == "group")
+  if kind == "group" then places:Resize(winW - 2, cur.tables) end
   tbl.frame:ClearAllPoints()
   tbl.frame:SetPoint("TOPLEFT", 1, -top)
   grab, tbl.held, hoverX = nil, nil, nil
   clearMarks()
-  local w, h = winW - 2, winH - top - FOOT_H
-  covers = false
-  if drawer:IsShown() then
-    covers = w - DRAWER_W < (cur.kind == "spider" and MIN_W_SPIDER or MIN_W) - 2
-    if not covers then w = w - DRAWER_W end
-    drawer:ClearAllPoints()
-    drawer:SetPoint("TOPRIGHT", -1, -top)
-    fillDrawer(h)
-  end
-  tbl:Resize(w, h, done)
+  tbl:Resize(winW - 2, winH - top - FOOT_H, done)
   Window.Buttons()
 end
 
 -- Refresh -----------------------------------------------------------------------------------------
 
 local LEFT = { klondike = { "undo", "hint", "hearth", "finish" }, spider = { "undo", "hint" }, daily = { "undo", "finish" },
-  race = { "undo", "again", "finish" } }
-local RIGHT = { klondike = { "new" }, spider = { "new" }, daily = { "restart", "today" }, race = { "done", "give" } }
+  race = { "undo", "again", "finish" }, group = { "undo", "again", "finish" } }
+local RIGHT = { klondike = { "new" }, spider = { "new" }, daily = { "restart", "today" }, race = { "done", "give" },
+  group = { "done", "give" } }
 
 local function shownNow(name)
   if (name == "undo" or name == "hint" or name == "hearth") and won(cur) then return false end
   if cur.kind == "race" and (cur.session.phase ~= "race" or cur.run.mine.ended or not cur.st and name ~= "give") then return false end
+  if cur.kind == "group" and not playable() and (cur.st or name ~= "give") then return false end
   if name == "finish" then return playable() and Solitaire.Open(cur.st) end
   if name == "today" then return cur.number ~= today end
   if name == "restart" then return not won(cur) end
@@ -674,6 +558,11 @@ function noteText()
       return "Waiting for " .. them .. "."
     end
     return wide and "The first with all 52 cards home wins." or "52 home wins."
+  elseif cur.kind == "group" then
+    local mine = cur.match.known[cur.match.me]
+    if cur.match.over or not cur.st or mine.how == "s" then return "" end
+    if mine.how then return "Your " .. mine.home .. " home stand" .. (mine.home == 1 and "s" or "") .. ". The others play on." end
+    return cur.match.call and "Last call: more cards home, then fewer face down." or wide and "The first with all 52 cards home wins." or "52 home wins."
   elseif cur.kind == "daily" then
     local _, par = Deals.Daily(cur.number)
     if won(cur) then return "" end
@@ -686,6 +575,7 @@ end
 
 local function titleNow()
   if cur.kind == "race" then return "Race vs " .. Rail.Name(cur.session) end
+  if cur.kind == "group" then return "Solitaire Race, " .. #cur.match.names .. " players" end
   if cur.kind ~= "daily" then return Book.Get(cur.variant).name end
   return "Daily #" .. cur.number .. (cur.practice and ", practice" or cur.number ~= today and ", not today's" or "")
 end
@@ -694,53 +584,10 @@ local function refreshStatus()
   if not cur.st then return statusText:SetText("") end
   local text = string.format("%d/%d home", cur.rules.Home(cur.st), cur.kind == "spider" and 104 or 52)
   if Book.Option("clock") then
-    local time = cur.kind ~= "race" and "    " .. Window.Clock(cur.slot and cur.slot.secs or cur.secs or 0) or ""
+    local time = not racing() and "    " .. Window.Clock(cur.slot and cur.slot.secs or cur.secs or 0) or ""
     text = cur.st.moves .. (cur.st.moves == 1 and " move" or " moves") .. time .. "    " .. text
   end
   statusText:SetText(text)
-end
-
-local function showVeil(alpha, big, sub)
-  veil.fill:SetAlpha(alpha)
-  veil.big:SetText(big or "")
-  veil.sub:SetText(sub or "")
-  veil:Show()
-end
-
--- A big word over the empty table.
-local function showBig(text, sub)
-  card:Hide()
-  showVeil(0.88, text, sub)
-end
-
--- Up to two buttons, and with close a third one that closes the window.
-local function showCard(title, color, text, width, main, onMain, other, onOther, close)
-  local aside = close and 48 or 0
-  card.title:SetText(title)
-  card.title:SetTextColor(color[1], color[2], color[3])
-  card.body:SetWidth(width - 48)
-  card.body:SetJustifyH(width >= 480 and "LEFT" or "CENTER")
-  card.body:SetText(text)
-  card.main:SetShown(main ~= nil)
-  if main then
-    card.main.label:SetText(main)
-    card.main.go = onMain
-    card.main:ClearAllPoints()
-    card.main:SetPoint("BOTTOM", other and -66 - aside or 0, 16)
-  end
-  card.other:SetShown(other ~= nil)
-  if other then
-    card.other.label:SetText(other)
-    card.other.go = onOther
-    card.other:ClearAllPoints()
-    card.other:SetPoint("BOTTOM", 76 - aside, 16)
-  end
-  card.close:SetShown(close == true)
-  card.close:ClearAllPoints()
-  card.close:SetPoint("BOTTOM", 143, 16)
-  card:SetSize(width, 52 + max(16, floor(card.body:GetStringHeight() or 16)) + (main and 62 or 22))
-  card:Show()
-  showVeil(0.55)
 end
 
 local function keepPlaying()
@@ -753,31 +600,53 @@ local function raceCard()
   local them = Rail.Name(s)
   if confirmUntil then
     local waiting = run.mine.ended ~= nil -- stopped, or out of time
-    return showCard(waiting and "LEAVE?" or "GIVE UP?", C.low, waiting and "Leave now and you lose this race." or "You lose this race.",
-      340, waiting and "Leave" or "Yes, give up", function()
-      confirmUntil = nil
-      s:Surrender("surrender")
-      Window.Refresh()
-    end, waiting and "Keep waiting" or "Keep playing", keepPlaying)
+    return over:Card({ title = waiting and "LEAVE?" or "GIVE UP?", color = C.low,
+      text = waiting and "Leave now and you lose this race." or "You lose this race.",
+      main = waiting and "Leave" or "Yes, give up", onMain = function()
+        confirmUntil = nil
+        s:Surrender("surrender")
+        Window.Refresh()
+      end, other = waiting and "Keep waiting" or "Keep playing", onOther = keepPlaying })
   elseif s.phase == "class" then
-    return showBig("...", "Shuffling the same deal for both.")
+    return over:Big("...", "Shuffling the same deal for both.")
   elseif s.phase == "race" then
     if run:Countdown() > 0 then
-      return showBig(tostring(math.ceil(run:Countdown())), "The first with all 52 cards home wins.")
+      return over:Big(tostring(math.ceil(run:Countdown())), "The first with all 52 cards home wins.")
     elseif run.mine.ended == "solved" then
-      return showCard("SOLVED", C.hp, "Checking with " .. them .. "...", 340)
+      return over:Card({ title = "SOLVED", color = C.hp, text = "Checking with " .. them .. "..." })
     elseif run.mine.ended == "gaveup" then
-      return showCard("GIVING UP", C.dim, "Telling " .. them .. "...", 340)
+      return over:Card({ title = "GIVING UP", color = C.dim, text = "Telling " .. them .. "..." })
     end
   elseif s.phase == "over" then
     local title, color, text = Rail.Result(s)
     local theirs = s.incoming and s.incoming.rematch
-    return showCard(title, color, text, 340, s.opponent == ns.Practice.BOT and "Play again" or theirs and "Accept rematch" or "Rematch",
-      function() ns.App.Rematch() end, "Close", function() Window.AskClose() end)
+    return over:Card({ title = title, color = color, text = text,
+      main = s.opponent == ns.Practice.BOT and "Play again" or theirs and "Accept rematch" or "Rematch", onMain = function() ns.App.Rematch() end,
+      other = "Close", onOther = function() Window.AskClose() end })
   elseif s.phase == "challenging" then
-    return showCard("WAITING", C.dim, "for " .. them .. " to accept.", 340, "Cancel", function() s:CancelChallenge() end)
+    return over:Card({ title = "WAITING", color = C.dim, text = "for " .. them .. " to accept.", main = "Cancel", onMain = function() s:CancelChallenge() end })
   end
-  veil:Hide()
+  over:Hide()
+end
+
+local function groupCard()
+  local t, m = cur.tables, cur.match
+  if m.over then return over:Card(Places.Result(t, Window.Hide)) end
+  if confirmUntil then
+    return over:Card({ title = "GIVE UP?", color = C.low, text = "You are out of this round. Your seat at the table stays yours.",
+      main = "Yes, give up", onMain = function()
+        confirmUntil = nil
+        t:Quit()
+        Window.Refresh()
+      end, other = "Keep playing", onOther = keepPlaying })
+  end
+  if t:Countdown() > 0 then return over:Big(tostring(math.ceil(t:Countdown())), "The first with all 52 cards home wins.") end
+  local mine = m.known[m.me]
+  if mine.how == "s" or mine.how == "g" then
+    return over:Card({ title = mine.how == "s" and "SOLVED" or "YOU GAVE UP", color = mine.how == "s" and C.hp or C.dim,
+      text = "The others play on. You can close the window: the result will open it again.", main = "Close", onMain = Window.Hide })
+  end
+  over:Hide()
 end
 
 local function nextIn()
@@ -786,6 +655,7 @@ local function nextIn()
   return string.format("%d h %d m", floor(minutes / 60), minutes % 60)
 end
 
+local nextShown -- the time to the next one on the card
 local function dailyCard()
   local result, _, par = Book.Daily(cur.number), Deals.Daily(cur.number)
   local lines = { string.format("%d moves (par %d) in %s.", result.moves, par, Window.Clock(result.secs)) }
@@ -794,12 +664,12 @@ local function dailyCard()
     table.insert(lines, 1, string.format("This time %d moves in %s, as practice.", cur.st.moves, Window.Clock(cur.secs or 0)))
   end
   local old = cur.number ~= today
-  card.nextIn = nextIn()
-  lines[#lines + 1] = old and "A new daily is out." or "The next daily comes in " .. card.nextIn .. "."
-  showCard("DAILY #" .. cur.number .. " SOLVED", C.hp, table.concat(lines, "\n"), 420, "Share", function() Window.Share() end,
-    old and "Today's daily" or "Play again", function()
+  nextShown = nextIn()
+  lines[#lines + 1] = old and "A new daily is out." or "The next daily comes in " .. nextShown .. "."
+  over:Card({ title = "DAILY #" .. cur.number .. " SOLVED", color = C.hp, text = table.concat(lines, "\n"), width = 420,
+    main = "Share", onMain = function() Window.Share() end, other = old and "Today's daily" or "Play again", onOther = function()
       if cur.number ~= number() then openDaily() else dealDaily(cur.number) end
-    end, true)
+    end, close = true })
 end
 
 local function solvedCard()
@@ -808,38 +678,44 @@ local function solvedCard()
     lines[2] = cur.fewer and cur.faster and "Your fewest moves and your best time." or cur.fewer and "Your fewest moves so far."
       or "Your best time so far."
   end
-  showCard("SOLVED", C.hp, table.concat(lines, "\n"), 340, "New deal", function() Window.New() end,
-    "Close", function() Window.Hide() end)
+  over:Card({ title = "SOLVED", color = C.hp, text = table.concat(lines, "\n"), main = "New deal", onMain = function() deal(cur.variant) end,
+    other = "Close", onOther = function() Window.Hide() end })
 end
 
 local function rulesNow()
-  if cur.kind == "race" then return ns.Race.name, ns.Race.RULES end
+  if cur.kind == "race" then return ns.Race.name, cur.session:Game().RULES end
+  if cur.kind == "group" then return ns.GroupRace.name, ns.GroupRace.Rules(cur.match.set) end
   if cur.kind == "daily" then return "Daily Solitaire", Daily.RULES end
   if cur.kind == "spider" then return "Spider", Spider.RULES end
   return "Klondike", Solitaire.RULES
 end
 
+local function counting()
+  if cur.kind == "race" then return cur.session.phase == "race" and cur.run:Countdown() > 0 end
+  return cur.kind == "group" and not cur.match.over and cur.tables:Countdown() > 0
+end
+
 local function refreshCard()
-  local counting = cur.kind == "race" and cur.session.phase == "race" and cur.run:Countdown() > 0
-  if showRules and not counting and not confirmUntil then
+  if showRules and not counting() and not confirmUntil then
     local name, rules = rulesNow()
-    local lines = {}
-    for i, rule in ipairs(rules) do lines[i] = "|cff8a94a1" .. i .. ".|r  " .. rule end
-    showCard(name, C.accent, table.concat(lines, "\n"), 480, "Got it", function()
+    over:Rules(name, rules, function()
       showRules = nil
       Window.Refresh()
     end)
   elseif cur.kind == "race" then
     raceCard()
+  elseif cur.kind == "group" then
+    groupCard()
   elseif asked then
     local key = asked
-    showCard("NEW DEAL?", C.amber, string.format("This drops your game of %s:\n%d %s, %d of %d cards home.", Book.Get(cur.variant).name,
-      cur.st.moves, cur.st.moves == 1 and "move" or "moves", cur.rules.Home(cur.st), cur.kind == "spider" and 104 or 52), 380, "Drop it and deal", function()
-      Book.SetVariant(key)
-      deal(key)
-    end, "Keep playing", keepPlaying)
+    over:Card({ title = "NEW DEAL?", color = C.amber, text = string.format("This drops your game of %s:\n%d %s, %d of %d cards home.", Book.Get(cur.variant).name,
+      cur.st.moves, cur.st.moves == 1 and "move" or "moves", cur.rules.Home(cur.st), cur.kind == "spider" and 104 or 52), width = 380,
+      main = "Drop it and deal", onMain = function()
+        Book.SetVariant(key)
+        deal(key)
+      end, other = "Keep playing", onOther = keepPlaying })
   elseif not won(cur) then
-    veil:Hide()
+    over:Hide()
   elseif cur.kind == "daily" then
     dailyCard()
   else
@@ -864,12 +740,12 @@ function Window.Refresh()
   usable(buttons.hearth, can and (cur.st.hearth or 0) > 0)
   usable(buttons.restart, can and cur.st.moves > 0)
   usable(buttons.again, can and cur.st.moves > 0)
-  if cur.kind == "race" then rail:Refresh(cur.session) end
+  if cur.kind == "race" then rail:Refresh(cur.session) elseif cur.kind == "group" then places:Refresh(cur.tables) end
   refreshCard()
   hoverX = nil
 end
 
--- The options changed, here or in the tab.
+-- How the cards look was changed in the tab's Settings.
 function Window.OptionsChanged()
   if frame then
     if tbl.faces ~= Book.Option("faces") then tbl:SetFaces(Book.Option("faces")) end
@@ -901,8 +777,33 @@ local function tickRace()
     return
   end
   lastCount = nil
-  cur.seed = cur.run.seed
-  cur.st = fixedDeal(cur.seed)
+  cur.seed, cur.draw = cur.run.seed, cur.run.draw
+  cur.st = fixedDeal(cur.seed, cur.draw)
+  cur.text = Solitaire.Save(cur.st)
+  ns.App.Sound("reveal")
+  tbl:SetBoard(cur.st, false)
+  Window.Refresh()
+end
+
+-- The race at a table: another round took its place, the countdown, the start, the others.
+local function tickGroup()
+  local t, m = cur.tables, cur.match
+  if t:Match() ~= m then
+    cur = nil
+    return frame:Hide()
+  end
+  places:Tick(t)
+  if m.over or cur.st then return end
+  local count = math.ceil(t:Countdown())
+  if count > 0 then
+    if count ~= lastCount then
+      lastCount = count
+      refreshCard()
+    end
+    return
+  end
+  lastCount = nil
+  cur.st = m.hands[m.me].st
   cur.text = Solitaire.Save(cur.st)
   ns.App.Sound("reveal")
   tbl:SetBoard(cur.st, false)
@@ -915,18 +816,15 @@ local function tickSlowly()
     sure.button.label:SetText(sure.label)
     sure = nil
   end
-  if sayUntil and t >= sayUntil then
-    sayUntil = nil
-    toast:Hide()
-  end
+  over:Tick(t)
   if hintUntil and t >= hintUntil then clearMarks() end
   if confirmUntil and t >= confirmUntil then keepPlaying() end
-  if cur.kind == "race" then return tickRace() end
+  if cur.kind == "race" then return tickRace() elseif cur.kind == "group" then return tickGroup() end
   if cur.kind ~= "daily" then return end
   if number() ~= today then
     Window.Refresh()
     if not won(cur) then say(cur.practice and TOO_LATE or TOO_LATE .. " You can still finish this one.") end
-  elseif won(cur) and nextIn() ~= card.nextIn then
+  elseif won(cur) and nextIn() ~= nextShown then
     refreshCard()
   end
 end
@@ -956,6 +854,14 @@ end
 
 -- From outside -----------------------------------------------------------------------------------------
 
+-- A race whose result is still on show gives way to something else.
+local function leaveRace()
+  if not cur or not racing() then return end
+  local old = cur.session
+  cur = nil
+  if old and old.phase == "over" and old:Game().live then old:Close() end
+end
+
 -- Gets the window ready for a game on one's own. False while a race runs: then that is shown.
 local function ready()
   local s = ns.App.session
@@ -964,13 +870,15 @@ local function ready()
     Window.ShowRace(s)
     return false
   end
-  if not frame then build() end
-  if cur and cur.kind == "race" then
-    local old = cur.session
-    cur = nil
-    if old.phase == "over" and old:Game().live then old:Close() end
+  local t = ns.App.tables
+  if t and t:Playing() and t:Match().key == "group" then
+    ns.App.Print("Finish the race first.")
+    Window.ShowTable(t)
+    return false
   end
-  toast:Hide()
+  if not frame then build() end
+  leaveRace()
+  over:Quiet()
   raise()
   return true
 end
@@ -1014,6 +922,10 @@ function Window.Table() return tbl end
 
 -- The X: a running race asks first.
 function Window.AskClose()
+  if cur and cur.kind == "group" and not cur.match.over and not cur.match.known[cur.match.me].how then
+    confirmUntil = now() + CONFIRM_FOR
+    return Window.Refresh()
+  end
   if not cur or cur.kind ~= "race" then return Window.Hide() end
   local s = cur.session
   if s:InDuel() then
@@ -1049,7 +961,8 @@ end
 
 local function newRace(session)
   lastCount = nil
-  enter({ kind = "race", rules = Solitaire, undo = {}, session = session, run = session.race })
+  local run = session.race
+  enter({ kind = "race", rules = Solitaire, undo = {}, session = session, run = run, safe = run ~= nil and run.safe })
 end
 
 function Window.RaceShown() return Window.IsShown() and cur ~= nil and cur.kind == "race" end
@@ -1057,7 +970,7 @@ function Window.RaceShown() return Window.IsShown() and cur ~= nil and cur.kind 
 -- Opens the window on the race of the Session: countdown, race or result.
 function Window.ShowRace(session)
   if not frame then build() end
-  toast:Hide()
+  over:Quiet()
   raise()
   if not cur or cur.kind ~= "race" or cur.run ~= session.race or not session.race then return newRace(session) end
   Window.Refresh()
@@ -1071,5 +984,40 @@ function Window.RefreshRace(session)
     return frame:Hide()
   end
   if cur.run ~= session.race then return newRace(session) end
+  Window.Refresh()
+end
+
+-- The race at a table ----------------------------------------------------------------------------------------
+
+function Window.TableShown() return Window.IsShown() and cur ~= nil and cur.kind == "group" end
+
+-- Opens the window on the round at the table: countdown, race or result.
+function Window.ShowTable(tables)
+  if not frame then build() end
+  raise()
+  local m = tables:Match()
+  if not cur or cur.kind ~= "group" or cur.match ~= m then
+    leaveRace()
+    over:Quiet()
+    lastCount = nil
+    return enter({ kind = "group", rules = Solitaire, undo = {}, tables = tables, match = m, safe = m.set.safe == 1 })
+  end
+  Window.Refresh()
+end
+
+-- Something the round shows has changed. Its result opens the window again.
+function Window.RefreshTable(tables)
+  local m = tables:Match()
+  if cur and cur.kind == "group" and cur.match == m and m.over and not cur.told then
+    cur.told = true
+    over:Quiet()
+    if tables:Table() and ns.App.session:IsFree() then raise() end
+  end
+  if not Window.TableShown() or cur.match ~= m then return end
+  local n = tables.note
+  if n and n ~= cur.note and not m.over then
+    cur.note = n
+    over:Say(n.text, n.bad)
+  end
   Window.Refresh()
 end

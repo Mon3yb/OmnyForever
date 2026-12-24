@@ -3,6 +3,10 @@
 -- (result 3 AddonMessageThrottle, 8 ChannelThrottle, 9 GeneralError, as
 -- LibKeystone reads them on Forever) is tried again a second later, up to 5
 -- times; what comes after it waits, so messages arrive in the order they were sent.
+-- The tables (Core/Tables.lua) say whole states to the group (Say): one that has not gone
+-- out yet is replaced by a newer one of the same key. They keep to what the client is known
+-- to let through (BURST at once, then one a second; every message counts), so nothing they
+-- send can hold up a Duel's whispers for long.
 local _, ns = ...
 
 local Protocol = ns.Protocol
@@ -12,7 +16,7 @@ ns.Comm = Comm
 
 local RETRY = { [3] = true, [8] = true, [9] = true }
 local MAX_TRIES, RETRY_AFTER = 5, 1
-local LOG_SIZE = 12
+local LOG_SIZE = 30
 
 -- For /oa debug: whether the prefix registered, and the last messages.
 Comm.registered = nil
@@ -35,14 +39,26 @@ function Comm.Short(name)
   return name:match("^([^%-]+)") or name
 end
 
+-- How many messages may go out at once now, as far as is known (Forever: not measured; these
+-- are the numbers of the newer clients).
+local BURST = 10
+local tokens, tokensAt = BURST, 0
+function Comm.Room()
+  local now = ns.Game.Now()
+  tokens, tokensAt = math.min(BURST, tokens + math.max(0, now - tokensAt)), now
+  return tokens
+end
+
 -- One try; true when the message should be tried again.
 local function try(text, channel, target)
   local api = C_ChatInfo and C_ChatInfo.SendAddonMessage
   if not api then return false end
+  tokens = math.max(0, Comm.Room() - 1)
   local ok, result = pcall(api, Protocol.PREFIX, text, channel, target)
   local failed = not ok or result == false or (type(result) == "number" and result ~= 0)
   remember(string.format("out %s%s: %s%s", channel, target and (" " .. target) or "", text,
     failed and (" (result " .. tostring(ok and result or "error") .. ")") or ""))
+  if failed then tokens = 0 end
   return failed and (not ok or result == false or RETRY[result]) and true or false
 end
 
@@ -69,9 +85,39 @@ end
 
 function Comm.Whisper(target, text) send(text, "WHISPER", target) end
 
+local function groupChannel()
+  return (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
+end
+
+-- The states for the group waiting to go out: { key, text }, the oldest first.
+local states = {}
+
+function Comm.Say(key, text)
+  for _, m in ipairs(states) do
+    if m.key == key then
+      m.text = text
+      return
+    end
+  end
+  states[#states + 1] = { key = key, text = text }
+end
+
+-- Sends what may go out now: call it often. In no group there is nobody to hear it.
+function Comm.Pump()
+  local channel = groupChannel()
+  while states[1] do
+    if channel and (waiting or Comm.Room() < 1) then return end
+    local m = table.remove(states, 1)
+    if channel and try(m.text, channel) then
+      table.insert(states, 1, m) -- throttled: again when there is room, unless a newer one has come
+      return
+    end
+  end
+end
+
 -- To the raid or party the player is in (nothing when alone). true when sent.
 function Comm.Group(text)
-  local channel = (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
+  local channel = groupChannel()
   if not channel then return false end
   send(text, channel)
   return true

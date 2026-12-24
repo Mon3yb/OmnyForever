@@ -170,8 +170,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Board.ApplyLook(App.look:Get())
     App.effects = ns.RollEffect.Open(NeedyGreedyDB)
     ns.Effects.Init(App.effects)
+    ns.Rolls.Login(NeedyGreedyDB)
     App.history = ns.History.Open(NeedyGreedyDB)
     App.history:NameCharacters() -- Drops of versions up to 0.3.2
+    App.history:DropDoubles() -- Drops of versions up to 0.5.0
     -- The own characters (those of the History and this one) are pinned the first time they show up.
     App.pins = ns.Pins.Open(NeedyGreedyDB)
     App.pins:AutoPin(ns.Pins.OwnCharacters(App.history:Drops(), ns.Game.Character()))
@@ -251,6 +253,7 @@ local function debugLines(print)
     print(string.format("  Roll effects: %s, show %s, candle %s, sound %s", fx:Get("on") and "on" or "off", fx:Get("mode"),
       fx:Get("size"), tostring(fx:Get("sound"))))
   end
+  for _, l in ipairs(ns.Rolls.DebugLines()) do print("  " .. l) end
   local bagX, bagY = ns.Game.Centre(_G.MainMenuBarBackpackButton)
   print("  Bag button = " .. (bagX and string.format("%d, %d", bagX, bagY) or "not to be seen (effects fly to the corner)"))
   local history = App.history and App.history:Drops() or {}
@@ -266,11 +269,16 @@ local function debugDump(...) OmnyForever.Debug("NeedyGreedy", "OmnyForever_Need
 SLASH_NEEDYGREEDY1 = "/ng"
 SlashCmdList.NEEDYGREEDY = function(msg)
   local cmd = (msg or ""):lower():match("^%s*(%S*)")
+  if cmd == "roll" or cmd == "rolls" then
+    ns.Rolls.Command((msg or ""):match("^%s*%S+%s*(.-)%s*$"))
+    return
+  end
   if cmd == "" or cmd == "look" or cmd == "effects" then
     ns.Tab.ShowPage(cmd ~= "" and cmd or nil) -- the Board opens only by its Preview button
     OmnyForever.OpenHub("NeedyGreedy")
     ns.Tab.Refresh()
   elseif cmd == "debug" then debugDump()
   else App.Print("/ng - open the NeedyGreedy tab, /ng look - the Board's look, /ng effects - the Roll effects, "
+    .. "/ng roll [item link] - a Roll session for /roll in chat, /ng roll demo [number of players] - a made-up one, "
     .. "/ng debug - loot history checks") end
 end

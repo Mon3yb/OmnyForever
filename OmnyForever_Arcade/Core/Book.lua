@@ -1,7 +1,7 @@
 -- Arcade: the book of Darkmoon Solitaire: the saved games, one per kind, the results, the
 -- chosen variant and the options. Everything lives in OmnyArcadeDB.solitaire:
---   v = 2, variant (key), options = { faces, solvable, safe, clock },
---   saves = { [kind] = { variant, game (Solitaire.Save or Spider.Save), secs, counted, number (daily) } },
+--   v = 2, variant (key), options = { faces, clock },
+--   saves = { [kind] = { variant, game (Solitaire.Save or Spider.Save), secs, counted, safe (safe cards go home by themselves), number (daily) } },
 --   results = { [variant] = { played, won, bestMoves, bestTime } },
 --   daily = { [number] = { moves, secs } } (the first solution of each, the 60 newest)
 -- Before 0.4.0 there was one game (game, secs, counted, day) and one line of results; that game
@@ -28,7 +28,7 @@ Book.KEEP = 60 -- results of the daily
 local variants = {}
 for _, variant in ipairs(Book.VARIANTS) do variants[variant.key] = variant end
 
-local OPTIONS = { faces = "classic", solvable = true, safe = false, clock = true }
+local OPTIONS = { faces = "classic", clock = true }
 local FACES = { classic = true, four = true, darkmoon = true }
 
 local function tableIn(t, key)
@@ -73,6 +73,11 @@ end
 local function clean(d)
   if not variants[d.variant] then d.variant = nil end
   local options, results = tableIn(d, "options"), tableIn(d, "results")
+  if options.solvable == false or options.safe == true then -- before 0.5.0: now set before a deal (Setup.lua)
+    local setup = tableIn(tableIn(OmnyArcadeDB, "setups"), "klondike")
+    setup.solvable, setup.safe = options.solvable == false and 0 or 1, options.safe == true and 1 or 0
+    if options.safe == true and type(d.saves) == "table" and type(d.saves.klondike) == "table" then d.saves.klondike.safe = true end
+  end
   for key, value in pairs(options) do
     if OPTIONS[key] == nil or (key == "faces" and not FACES[value]) or (key ~= "faces" and type(value) ~= "boolean") then options[key] = nil end
   end
@@ -84,7 +89,7 @@ local function clean(d)
   local saves = tableIn(d, "saves")
   for kind, slot in pairs(saves) do
     if type(slot) == "table" then
-      slot.secs, slot.counted, slot.number = numberOf(slot.secs) or 0, slot.counted == true or nil, wholeOf(slot.number, 1)
+      slot.secs, slot.counted, slot.safe, slot.number = numberOf(slot.secs) or 0, slot.counted == true or nil, slot.safe == true or nil, wholeOf(slot.number, 1)
     end
     if (kind ~= "klondike" and kind ~= "spider" and kind ~= "daily") or not Book.Board(kind) or (kind == "daily" and not slot.number) then
       saves[kind] = nil

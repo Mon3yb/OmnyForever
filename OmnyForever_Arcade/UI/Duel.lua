@@ -287,7 +287,7 @@ local function fillInfo(info, player, name, seat, s)
   local chips = {}
   if player then
     info.hp:Show(); info.res:Show()
-    info.hp:SetValue(player.hp, Rules.MAX_HP, math.max(0, player.hp) .. " / " .. Rules.MAX_HP)
+    info.hp:SetValue(player.hp, Rules.MaxHp(s.duel), math.max(0, player.hp) .. " / " .. Rules.MaxHp(s.duel))
     info.hp:SetColor(player.hp <= 5 and C.low or C.hp)
     info.res:SetColor(Style.RESOURCE[classInfo.resource] or C.accent)
     info.res:SetValue(player.res, classInfo.max, player.res .. " " .. classInfo.resource)
@@ -358,6 +358,7 @@ local REASON = {
 local CALLED_OFF = {
   surrender = "given up before Round 1", closed = "given up before Round 1", left = "a player left the game",
   desync = "the Duels drifted apart", cheat = "a Pick did not match its Lock", noresponse = "no answer from the opponent",
+  late = "the answer to the Challenge came too late",
 }
 Duel.RESULT, Duel.REASON, Duel.CALLED_OFF = RESULT, REASON, CALLED_OFF -- the games' window says the same
 
@@ -594,7 +595,7 @@ function Duel.UpdateTimer()
   paint(classState.seconds, color)
   if left and s.phase == "round" and not confirmUntil then
     timerBar:Show()
-    timerBar:SetValue(math.max(0, left), ns.Games.Get("cards").PICK_TIME)
+    timerBar:SetValue(math.max(0, left), s:Game().PICK_TIME)
     timerBar:SetColor(left < 10 and C.low or C.accent)
   else
     timerBar:Hide()

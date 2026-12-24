@@ -52,7 +52,8 @@ local function deal(o, extra)
 end
 local function wind(o) return Sim.Int(o, 11) - 5 end
 
-function Boom.Start(a, b)
+-- set: the options chosen before the game (Setup.lua).
+function Boom.Start(a, b, set)
   local o = { s = Sim.Seed(a, b) }
   local pt = { [0] = 0, 60, 90 }
   for i = 3, 7 do pt[i] = 50 + Sim.Int(o, 110) end
@@ -73,7 +74,8 @@ function Boom.Start(a, b)
   for i = 0, COLS - 1 do h[i] = floor(h[i]) end
   local flat = h[16]
   for i = 13, 19 do h[i], h[COLS - 1 - i] = flat, flat end
-  local st = { round = 1, h = h, guns = { { col = 16, hp = Boom.HP }, { col = COLS - 17, hp = Boom.HP } },
+  local hp = set and set.health or Boom.HP
+  local st = { round = 1, h = h, rounds = set and set.rounds, health = set and set.health, guns = { { col = 16, hp = hp }, { col = COLS - 17, hp = hp } },
     aim = { { 70, -70 }, { -70, -70 } } }
   st.wind = wind(o)
   local hand = deal(o)
@@ -311,7 +313,7 @@ function Boom.Simulate(st, shots, record)
   end
 
   local o = { s = st.seed }
-  local next = { round = st.round + 1, h = h, guns = {}, aim = {}, hands = {} }
+  local next = { round = st.round + 1, h = h, rounds = st.rounds, health = st.health, guns = {}, aim = {}, hands = {} }
   for seat = 1, 2 do
     next.guns[seat] = { col = guns[seat].col, hp = guns[seat].hp }
     local shot = shots[seat]
@@ -329,7 +331,7 @@ function Boom.Simulate(st, shots, record)
     next.winner = 2
   elseif b <= 0 then
     next.winner = 1
-  elseif st.round >= Boom.ROUNDS then
+  elseif st.round >= (st.rounds or Boom.ROUNDS) then
     next.winner = a > b and 1 or b > a and 2 or "draw"
   end
   return next, { frames = frames, events = events, lastBoom = lastBoom, photo = photo }

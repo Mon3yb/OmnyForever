@@ -3,7 +3,8 @@
 -- (Idle), so the Session plays it like any other game. Pure.
 --
 -- State: { round, first (the seat that started: X), turn (the seat to move),
---   cells[1..9] = 0 (free), 1 or 2 (the seat), row by row; winner }
+--   cells[1..9] = 0 (free), 1 or 2 (the seat), row by row; winner; and when more than one
+--   board is played: need (boards to win), wins = { n, n }, board (the number of this one) }
 -- A Pick: "1" .. "9" (the field), "-" from the seat that waits.
 local _, ns = ...
 
@@ -18,9 +19,26 @@ local BEST_FIRST = { 5, 1, 3, 7, 9, 2, 4, 6, 8 } -- the timer's choice: centre, 
 local WAIT = "-"
 
 -- Neither player knows who starts before both random numbers are shown.
-function TicTacToe.Start(a, b)
+-- set: the options chosen before the game (Setup.lua).
+function TicTacToe.Start(a, b, set)
   local first = Sim.Seed(a, b) % 2 + 1
-  return { round = 1, first = first, turn = first, cells = { 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+  local st = { round = 1, first = first, turn = first, cells = { 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+  if set and set.wins > 1 then st.need, st.wins, st.board = set.wins, { 0, 0 }, 1 end
+  return st
+end
+
+-- What follows a full or won board when several are played: the next one, begun by the other
+-- player, or the end. Drawn boards count for nobody, so after need * 2 + 1 more wins decide.
+local function nextBoard(done)
+  local wins, need, first = { done.wins[1], done.wins[2] }, done.need, 3 - done.first
+  if done.winner ~= "draw" then wins[done.winner] = wins[done.winner] + 1 end
+  local a, b = wins[1], wins[2]
+  local st = { round = done.round, first = first, turn = first, cells = { 0, 0, 0, 0, 0, 0, 0, 0, 0 }, need = need, wins = wins, board = done.board + 1 }
+  if a >= need or b >= need or done.board >= need * 2 + 1 then
+    st.winner = a > b and 1 or b > a and 2 or "draw"
+    st.first, st.turn, st.cells, st.board = done.first, done.turn, done.cells, done.board -- the last board stays on show
+  end
+  return st
 end
 
 function TicTacToe.Mark(st, seat) return seat == st.first and "X" or "O" end
@@ -57,7 +75,7 @@ local GROW, DRAW_LINE = 10, 24 -- frames a mark, then the line through a row, ta
 -- much of the mark and of the line is there), events, cell, seat, line }.
 function TicTacToe.Resolve(st, picks)
   local seat, cell = st.turn, tonumber(picks[st.turn])
-  local next = { round = st.round + 1, first = st.first, turn = 3 - seat, cells = {} }
+  local next = { round = st.round + 1, first = st.first, turn = 3 - seat, cells = {}, need = st.need, wins = st.wins, board = st.board }
   for i = 1, 9 do next.cells[i] = i == cell and seat or st.cells[i] end
   local last = { lead = 0, tail = 0.15, frames = {}, events = { { k = "mark", s = 1, seat = seat, cell = cell } },
     cell = cell, seat = seat, line = TicTacToe.Line(next.cells), after = next }
@@ -72,10 +90,13 @@ function TicTacToe.Resolve(st, picks)
     last.events[2] = { k = "full", s = GROW }
     last.tail = 1.6
   end
+  if next.need and next.winner then next = nextBoard(next) end
   return next, last
 end
 
-function TicTacToe.Serialize(st) return st.round .. ";" .. st.first .. ";" .. st.turn .. ";" .. table.concat(st.cells) end
+function TicTacToe.Serialize(st)
+  return st.round .. ";" .. st.first .. ";" .. st.turn .. ";" .. table.concat(st.cells) .. (st.need and ";" .. table.concat(st.wins, ",") or "")
+end
 
 function TicTacToe.Auto(st, seat)
   if seat ~= st.turn then return WAIT end

@@ -7,6 +7,10 @@
 -- Both clients run the same rules on the same Picks; each Lock carries a
 -- checksum of the Duel so far, a mismatch calls the Duel off ("desync").
 --
+-- Whispers can get lost. Whoever waits says his own Pick again, and whoever has
+-- moved on already answers that with what the other one is missing. All of it is in
+-- "Lost messages" below.
+--
 -- A game in real time (Games: live) has only Round 0 in common with that: then the
 -- Session hands over to its run (Race.lua), passes messages and time on, and gets
 -- the result back. All of it is in "Real time" below.
@@ -14,7 +18,7 @@
 -- Fields the UI reads (do not change them from outside):
 --   phase      "idle", "challenging", "class", "round", "reveal", "race" (in real time) or "over"
 --   opponent   their name; seat = mine (1 = the challenger, 2 = the challenged)
---   game       the key of the game played (or challenged to)
+--   game       the game played (or challenged to): its key, with the options set (Setup.lua)
 --   incoming   a Challenge to answer: { from, id, game, deadline, rematch } or nil
 --   myClass    the class picked (or about to be) for the next Duel
 --   duel       the game's state (from the first Round on)
@@ -43,8 +47,9 @@ Session.WAIT_TIME = 35 -- seconds the challenger waits for an answer
 Session.GRACE = 60 -- silence beyond the game's PICK_TIME before the Duel is called off
 Session.MAX_MISSED = 3 -- timer Picks in a row that count as giving up
 Session.SPAM_WINDOW = 60 -- a new Challenge from the same player this soon after one that was declined, withdrawn or unanswered is declined ("wait")
-Session.START_REPEAT = 3 -- in real time: Round 0's Pick goes out again after so many seconds without theirs
-Session.START_WAIT = 35 -- in real time: seconds without a word from the opponent before the start is called off
+Session.REPEAT = 3 -- my Pick goes out again after so many seconds without theirs when theirs is due at once
+Session.REPEAT_SLOW = 10 -- the same while they may still be thinking
+Session.START_WAIT = 35 -- a start without a class pick: seconds without a word from the opponent before it is called off
 Session.REMATCH_WINDOW = 300 -- seconds after a Duel a Challenge from the same opponent to the same game counts as a rematch
 
 -- Whether two names are the same player (the game ignores case: a typed
@@ -109,7 +114,7 @@ function Session:Challenge(target, game)
   if not self.rematching then self.duel, self.result, self.endReason, self.last, self.log, self.race = nil, nil, nil, nil, {}, nil end
   self.phase, self.opponent, self.game, self.id = "challenging", target, game, token(self.random)
   self.deadline = self.now() + Session.WAIT_TIME
-  self.asked = self:Game().live and self.id or nil
+  self.asked = self.id
   self:_sendOpponent("CHAL", self.id, self.game)
   self:_changed()
   return true
@@ -161,6 +166,8 @@ function Session:_begin()
   self.mine, self.theirs, self.pending = {}, {}, {}
   self.missed, self.theirMissed, self.draft, self.race, self.asked = 0, 0, nil, nil, nil
   self.deadline, self.heard = now + self:Game().PICK_TIME, now
+  self.since, self.repeatedAt = now, nil
+  self.said = { id = self.id, to = self.opponent, live = self:Game().live }
   self.notify("started", { opponent = self.opponent, seat = self.seat, game = self.game })
   local choose = self:Game().StartChoice
   if choose then self:_lock(choose(self.random), false) end
@@ -202,8 +209,9 @@ end
 
 function Session:_lock(choice, auto)
   local salt = token(self.random)
-  self.mine = { choice = choice, salt = salt, lock = Hash.Commit(choice, salt), auto = auto }
-  self:_sendOpponent("LOCK", self.id, self.round, self.mine.lock, self:_checksum())
+  self.mine = { choice = choice, salt = salt, lock = Hash.Commit(choice, salt), auto = auto, sum = self:_checksum() }
+  self.since = self.now()
+  self:_sendOpponent("LOCK", self.id, self.round, self.mine.lock, self.mine.sum)
   if self:_mayShow() then self:_show() end
   self:_changed()
 end
@@ -211,6 +219,7 @@ end
 function Session:_show()
   local mine = self.mine
   mine.shown = true
+  self.said[self.round], self.said[self.round - 2] = mine, nil
   self:_sendOpponent("SHOW", self.id, self.round, mine.choice, mine.salt, mine.auto and "1" or "0")
   self:_tryResolve()
 end
@@ -300,7 +309,7 @@ function Session:_finish(reason)
     race.over = true
     self.past = { id = self.id, opponent = self.opponent, race = race, calledOff = not w and (reason or "left") }
   end
-  self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self.game,
+  self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self:Game().key,
     myClass = mineP and mineP.class, theirClass = theirsP and theirsP.class,
     rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp,
     home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time })
@@ -316,6 +325,7 @@ function Session:Surrender(reason)
   if self.duel and self.duel.winner then return false end
   reason = reason or "surrender"
   if not self.duel then return self:CallOff(reason) end
+  self.said.bye = { "GG", reason }
   self:_sendOpponent("GG", self.id, reason)
   if not self.duel.winner then self.duel = self:Game().Concede(self.duel, self.seat) end
   self:_finish(reason)
@@ -326,6 +336,7 @@ end
 function Session:CallOff(reason)
   if not self:InDuel() then return false end
   if self.phase == "race" and self.race:Settle() then return true end -- decided already
+  self.said.bye = { "BYE", reason or "left" }
   self:_sendOpponent("BYE", self.id, reason)
   self.duel = nil
   self:_finish(reason)
@@ -346,6 +357,54 @@ end
 function Session:Rematch()
   if self.phase ~= "over" or not self.opponent then return false end
   return self:Challenge(self.opponent, self.game)
+end
+
+-- Lost messages --------------------------------------------------------------------------
+
+-- What I have said this Round once more. As long as nothing came from the challenger
+-- in Round 0 it may be the acceptance that was lost.
+function Session:_repeat()
+  local mine = self.mine
+  self.repeatedAt = self.now()
+  if self.round == 0 and self.seat == 2 and not self.theirs.lock then self:_sendOpponent("ACC", self.id) end
+  if not mine.lock then return end
+  self:_sendOpponent("LOCK", self.id, self.round, mine.lock, mine.sum)
+  if mine.shown then self:_sendOpponent("SHOW", self.id, self.round, mine.choice, mine.salt, mine.auto and "1" or "0") end
+end
+
+-- Waiting for their Pick: says mine again now and then, soon when theirs is due at once
+-- (both Locks are in, or a start without a class pick). A start nobody answers is called off.
+function Session:_tickRepeat()
+  if self.phase ~= "class" and self.phase ~= "round" or self.theirs.choice ~= nil then return end
+  local now, byItself = self.now(), self.phase == "class" and self:Game().StartChoice ~= nil
+  if byItself and now - self.heard > Session.START_WAIT then return self:CallOff("noresponse") end
+  local due = byItself or (self.mine.lock and self.theirs.lock)
+  if now - math.max(self.repeatedAt or 0, self.since) >= (due and Session.REPEAT or Session.REPEAT_SLOW) then self:_repeat() end
+end
+
+-- A LOCK or SHOW for a Round that is over for me: they miss my Pick of it, or the word that
+-- I ended the Duel, so they get it again (their LOCK and SHOW come together: one answer).
+-- false when it is for the Round I am in, or the next one.
+function Session:_answerPast(from, id, round)
+  if id == self.id and sameName(from, self.opponent) then
+    if self.phase == "challenging" or not round then return false end
+    if self:InDuel() and (self.phase == "race" or round > self.round or (round == self.round and self.phase ~= "reveal")) then return false end
+  end
+  if id == self.asked then return false end
+  local said, now = self.said, self.now()
+  if not said or said.id ~= id or not sameName(from, said.to) then
+    self.send(from, Protocol.Encode("BYE", id, "left")) -- I reloaded, or know nothing of it
+    return true
+  end
+  if said.answeredAt and now - said.answeredAt < 1 then return true end
+  said.answeredAt = now
+  local pick = not said.live and said[round]
+  if pick then
+    self.send(from, Protocol.Encode("LOCK", id, round, pick.lock, pick.sum))
+    self.send(from, Protocol.Encode("SHOW", id, round, pick.choice, pick.salt, pick.auto and "1" or "0"))
+  end
+  if said.bye then self.send(from, Protocol.Encode(said.bye[1], id, said.bye[2])) end
+  return true
 end
 
 -- Real time ------------------------------------------------------------------------------
@@ -380,35 +439,17 @@ end
 -- "Stop here": my count stays as it is; the other wins by passing it.
 function Session:RaceDone() return self.phase == "race" and self.race:Done() end
 
--- Round 0's Pick once more: a lost message must not cost the whole race. As long as nothing
--- came from the challenger it may be the acceptance that was lost.
-function Session:_repeatStart()
-  local mine = self.mine
-  self.startSaid = self.now()
-  if self.seat == 2 and not self.theirs.lock then self:_sendOpponent("ACC", self.id) end
-  self:_sendOpponent("LOCK", self.id, 0, mine.lock, "-")
-  if mine.shown then self:_sendOpponent("SHOW", self.id, 0, mine.choice, mine.salt, "0") end
-end
-
-function Session:_tickRace()
-  if self.phase == "race" then return self.race:Tick() end
-  if self.phase ~= "class" or not self:Game().live then return end
-  local now = self.now()
-  if now - self.heard > Session.START_WAIT then return self:CallOff("noresponse") end
-  if now - math.max(self.startSaid or 0, self.deadline - self:Game().PICK_TIME) >= Session.START_REPEAT then self:_repeatStart() end
-end
-
 -- A message of a game in real time (or one of Round 0 that comes when I am racing already).
 function Session:_receiveRace(from, msgType, f)
   local id, past = f[1], self.past
   if self:InDuel() and sameName(from, self.opponent) and id == self.id then
-    if self.phase ~= "race" then -- they started, I have not: _repeatStart gets me there
+    if self.phase ~= "race" then -- they started, I have not: _tickRepeat gets me there
       self.heard = self.now()
       return
     end
     if msgType == "LOCK" or msgType == "SHOW" then
       -- They still wait for mine. (Heard racing already: an old message.)
-      if not self.race.met and self.now() - (self.startSaid or 0) >= Session.START_REPEAT then self:_repeatStart() end
+      if not self.race.met and self.now() - (self.repeatedAt or 0) >= Session.REPEAT then self:_repeat() end
       return
     end
     return self.race:Receive(msgType, { unpack(f, 2) })
@@ -442,17 +483,19 @@ function Session:Receive(from, text)
     end
     return
   end
-  -- The opponent may start the next Round while this client still shows
-  -- the last one: keep its Lock and Show for when this one gets there.
-  if (msg.type == "LOCK" or msg.type == "SHOW") and self.phase == "reveal" and ours(self, from, msg.fields[1])
-    and tonumber(msg.fields[2]) == self.duel.round then
+  local isPick = msg.type == "LOCK" or msg.type == "SHOW"
+  if isPick and self:_answerPast(from, msg.fields[1], tonumber(msg.fields[2])) then return end
+  -- The opponent may start the next Round while this client still shows the last one (or
+  -- waits for a lost message of it): keep its Lock and Show for when this one gets there.
+  if isPick and self:InDuel() and self.phase ~= "race" and ours(self, from, msg.fields[1])
+    and tonumber(msg.fields[2]) == self.round + 1 then
     self.pending[#self.pending + 1] = { type = msg.type, from = from, fields = msg.fields }
     return
   end
-  if RACE[msg.type] or (self.phase == "race" and (msg.type == "LOCK" or msg.type == "SHOW")) then
+  if RACE[msg.type] or (self.phase == "race" and isPick) then
     return self:_receiveRace(from, msg.type, msg.fields)
   end
-  -- My Challenge to a race ended (withdrawn, no answer in time) before the acceptance came.
+  -- My Challenge ended (withdrawn, no answer in time) before the acceptance came.
   if (msg.type == "ACC" or msg.type == "LOCK") and self.asked and msg.fields[1] == self.asked and self.phase ~= "challenging" then
     self.send(from, Protocol.Encode("BYE", self.asked, "late"))
     return
@@ -529,7 +572,7 @@ function handlers.LOCK(self, from, f)
     self:CallOff("desync")
     return
   end
-  self.theirs.lock, self.heard = f[3], self.now()
+  self.theirs.lock, self.heard, self.since = f[3], self.now(), self.now()
   if not self:_idle(otherSeat(self)) then self.notify("theyLocked", { round = self.round }) end
   local early = self.theirs.early
   if early then
@@ -601,7 +644,7 @@ function Session:Tick()
     self:_changed()
     return
   end
-  self:_tickRace()
+  if self.phase == "race" then self.race:Tick() else self:_tickRepeat() end
   if self.phase == "reveal" and now >= self.revealUntil then
     if self.duel.winner then self:_finish(nil) else self:_startRound() end
     return

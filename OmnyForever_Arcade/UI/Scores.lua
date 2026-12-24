@@ -48,7 +48,10 @@ local function howItWent(r, game)
 end
 
 local FILL = {}
-function FILL.Games(stats) for _, r in ipairs(stats:Games()) do items[#items + 1] = versus(Games.Get(r.game).name, r) end end
+function FILL.Games(stats)
+  for _, r in ipairs(stats:Games()) do items[#items + 1] = versus(Games.Get(r.game).name, r) end
+  for _, r in ipairs(stats:Tables()) do items[#items + 1] = versus(ns.Tables.GAMES[r.game].name .. ", table", r) end
+end
 function FILL.Classes(stats)
   for _, r in ipairs(stats:Classes()) do items[#items + 1] = versus(Style.PlayerName(className(r.class), r.class), r) end
 end
@@ -76,7 +79,7 @@ end
 -- Whether the view shown has nothing to say yet.
 local function nothing(stats)
   if shown == "Solitaire" then return false end
-  return not stats or stats:Totals().games == 0
+  return not stats or stats:Totals().games == 0 and (shown ~= "Games" or #stats:Tables() == 0)
 end
 
 function Scores.Build(parent)
