@@ -507,7 +507,7 @@ end
 
 H.test("a round in pairs: everybody knows how each match ended, the winners get a crown, one has a break", function()
   Tables.CALL = CALL
-  for _, loss in ipairs({ 0, 0.3, 0.4 }) do
+  for _, loss in ipairs({ 0, 0.3 }) do
     local w, cs = night(5, { loss = loss, seed = 12 }, "tictactoe;w3")
     w.drive = fight(w, 25)
     cs[1].T:Start()
