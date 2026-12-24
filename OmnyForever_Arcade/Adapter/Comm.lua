@@ -7,6 +7,8 @@
 -- out yet is replaced by a newer one of the same key. They keep to what the client is known
 -- to let through (BURST at once, then one a second; every message counts), so nothing they
 -- send can hold up a Duel's whispers for long.
+-- The scores (Core/Others.lua) can wait (Quietly): they go out one at a time when nothing else waits
+-- and more than SPARE messages are left, so a running game never notices them.
 local _, ns = ...
 
 local Protocol = ns.Protocol
@@ -102,7 +104,31 @@ function Comm.Say(key, text)
   states[#states + 1] = { key = key, text = text }
 end
 
--- Sends what may go out now: call it often. In no group there is nobody to hear it.
+-- What can wait: { key, target, text, tries }, the oldest first. SPARE: more than a running game uses at
+-- once; at rest there are BURST.
+local SPARE = 6
+local quiet = {}
+
+-- A whisper for when the line is free; an unsent one of the same key is replaced.
+function Comm.Quietly(target, key, text)
+  for _, m in ipairs(quiet) do
+    if m.key == key then
+      m.text = text
+      return
+    end
+  end
+  quiet[#quiet + 1] = { key = key, target = target, text = text, tries = 0 }
+end
+
+local function pumpQuiet()
+  local m = quiet[1]
+  if not m or waiting or states[1] or Comm.Room() < SPARE + 1 then return end
+  m.tries = m.tries + 1
+  if try(m.text, "WHISPER", m.target) and m.tries < MAX_TRIES then return end -- throttled: when there is room again
+  table.remove(quiet, 1)
+end
+
+-- Sends what may go out now: call it often. In no group there is nobody to hear the states.
 function Comm.Pump()
   local channel = groupChannel()
   while states[1] do
@@ -113,6 +139,7 @@ function Comm.Pump()
       return
     end
   end
+  pumpQuiet()
 end
 
 -- To the raid or party the player is in (nothing when alone). true when sent.

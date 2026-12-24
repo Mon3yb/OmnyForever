@@ -174,6 +174,12 @@ function GroupRace.Tick(c, m)
   end
 end
 
+-- For the scores (Stats.FIELDS): how my side ended.
+function GroupRace.Detail(_, m)
+  local k = m.known[m.me]
+  return { home = k.home, solved = k.how == "s" and 1 or 0, secs = k.how == "s" and k.time or nil }
+end
+
 -- Whoever is gone comes last, without a count: not everybody may have heard the same last one.
 function GroupRace.Standings(c, m)
   local list = {}

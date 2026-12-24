@@ -1,7 +1,9 @@
--- Arcade: a poster, one game in the Module Tab's grid. A two-colour sky with a
+-- Arcade: a poster, one game in the Module Tab's views. A two-colour sky with a
 -- few stars, the skyline in two shades, the game's pixel sprite and below it
 -- the name with a short line. The chosen one has a thick accent edge and a check
--- mark; under the mouse the sprite rises a little.
+-- mark; under the mouse the sprite rises a little. A small one has the name alone.
+--   poster:SetChosen(on), poster:SetTag(text, bright)   a word in the top left corner ("Next"), nil: none
+--   poster:SetWish(text)                                 who suggests the game, on the picture's bottom edge
 local _, ns = ...
 
 local Style, Art = ns.Style, ns.Art
@@ -11,7 +13,7 @@ local Poster = {}
 ns.Poster = Poster
 
 local WIDE = 230 -- from this width on the name is written larger
-local LABEL_H, WIDE_LABEL_H = 46, 58
+local LABEL_H, WIDE_LABEL_H, SMALL_LABEL_H = 46, 58, 25
 local LIFT, LIFT_TIME = 4, 0.1 -- px the sprite rises, seconds it takes
 local SPRITE_W, SPRITE_H = 25, 24 -- the largest sprite: all posters zoom alike
 local FAR_UP = 5 -- pixels of the picture the far skyline stands higher
@@ -44,11 +46,13 @@ local function placeSkyline(tex, width, zoom, up, mirrored)
   tex:SetSize(width, art.h * zoom)
 end
 
--- key: the game's (Art's "Poster_<key>" and SKY). onClick(key) on a click.
-function Poster.New(parent, key, name, line, onClick)
+-- key: the game's; art: whose picture it has (Art's "Poster_<art>" and SKY), its own by default.
+-- line nil: a small one. onClick(key) on a click.
+function Poster.New(parent, key, name, line, onClick, art)
+  art = art or key
   local p = CreateFrame("Button", nil, parent)
   p.key = key
-  local sky = Art.SKY[key]
+  local sky = Art.SKY[art]
 
   local band = Style.Fill(p, BAND)
   local pic = CreateFrame("Frame", nil, p)
@@ -65,15 +69,16 @@ function Poster.New(parent, key, name, line, onClick)
     tex:SetVertexColor(tint[1], tint[2], tint[3], 1)
   end
   local sprite = pic:CreateTexture(nil, "ARTWORK", nil, 3)
-  Art.Set(sprite, "Poster_" .. key)
+  Art.Set(sprite, "Poster_" .. art)
   p.sprite = sprite
 
-  p.name = Style.Text(p, "GameFontHighlight", C.text)
+  p.name = Style.Text(p, line and "GameFontHighlight" or "GameFontHighlightSmall", C.text)
   p.name:SetJustifyH("LEFT")
+  p.name:SetWordWrap(false)
   p.name:SetText(name)
   p.line = Style.Text(p, "GameFontHighlightSmall", C.dim)
   p.line:SetJustifyH("LEFT")
-  p.line:SetText(line)
+  p.line:SetText(line or "")
 
   -- The edge lies over the picture: 1 px, chosen 2 px.
   local top = CreateFrame("Frame", nil, p)
@@ -94,6 +99,26 @@ function Poster.New(parent, key, name, line, onClick)
   check:SetPoint("CENTER")
   check:SetVertexColor(DARK[1], DARK[2], DARK[3], 1)
   p.badge = badge
+
+  local tag = CreateFrame("Frame", nil, top)
+  tag:SetPoint("TOPLEFT", 5, -5)
+  tag:SetHeight(15)
+  local tagFill = Style.Fill(tag, C.accent)
+  p.tag = Style.Text(tag, "GameFontHighlightSmall", DARK)
+  p.tag:SetShadowOffset(0, 0)
+  p.tag:SetPoint("CENTER")
+  tag:Hide()
+  local wish = CreateFrame("Frame", nil, top)
+  wish:SetPoint("BOTTOMLEFT", pic, "BOTTOMLEFT")
+  wish:SetPoint("BOTTOMRIGHT", pic, "BOTTOMRIGHT")
+  wish:SetHeight(17)
+  Style.Fill(wish, { 0.063, 0.075, 0.094, 0.85 })
+  p.wish = Style.Text(wish, "GameFontHighlightSmall", C.amber)
+  p.wish:SetPoint("LEFT", 6, 0)
+  p.wish:SetPoint("RIGHT", -6, 0)
+  p.wish:SetJustifyH("LEFT")
+  p.wish:SetWordWrap(false)
+  wish:Hide()
 
   local lift, rest, hovered, chosen = 0, 0, false, false
   local function placeSprite()
@@ -138,23 +163,38 @@ function Poster.New(parent, key, name, line, onClick)
     paint()
   end
 
+  function p:SetTag(text, bright)
+    tag:SetShown(text ~= nil)
+    if not text then return end
+    p.tag:SetText(text)
+    local fill, ink = bright and C.accent or C.track, bright and DARK or C.text
+    tagFill:SetVertexColor(fill[1], fill[2], fill[3], 1)
+    p.tag:SetTextColor(ink[1], ink[2], ink[3])
+    tag:SetWidth(math.floor(p.tag:GetStringWidth() or 24) + 10)
+  end
+
+  function p:SetWish(text)
+    wish:SetShown(text ~= nil)
+    p.wish:SetText(text or "")
+  end
+
   function p:Resize(width, height)
-    local wide = width >= WIDE
-    local label = wide and WIDE_LABEL_H or LABEL_H
+    local wide = line ~= nil and width >= WIDE
+    local label = not line and SMALL_LABEL_H or wide and WIDE_LABEL_H or LABEL_H
     local w, h = width - 2, height - 1 - label
     self:SetSize(width, height)
     pic:SetSize(w, h)
-    p.name:SetFontObject(wide and GameFontHighlightLarge or GameFontHighlight)
+    if line then p.name:SetFontObject(wide and GameFontHighlightLarge or GameFontHighlight) end
     p.name:ClearAllPoints()
-    p.name:SetPoint("TOPLEFT", p, "BOTTOMLEFT", wide and 14 or 10, label - (wide and 10 or 8))
-    p.name:SetWidth(w - (wide and 26 or 18))
+    p.name:SetPoint("TOPLEFT", p, "BOTTOMLEFT", wide and 14 or line and 10 or 7, label - (wide and 10 or line and 8 or 7))
+    p.name:SetWidth(w - (wide and 26 or line and 18 or 12))
     p.line:ClearAllPoints()
     p.line:SetPoint("BOTTOMLEFT", wide and 14 or 10, wide and 11 or 9)
     p.line:SetWidth(w - (wide and 26 or 18))
-    local zoom = math.max(1, math.floor(math.min(w * 0.74 / SPRITE_W, h * 0.82 / SPRITE_H)))
-    local art = Art.TEXTURE["Poster_" .. key]
-    sprite:SetSize(art.w * zoom, art.h * zoom)
-    rest = math.floor((h - art.h * zoom) * 0.45)
+    local zoom = math.max(1, math.floor(math.min(w * (line and 0.74 or 0.82) / SPRITE_W, h * 0.82 / SPRITE_H)))
+    local picture = Art.TEXTURE["Poster_" .. art]
+    sprite:SetSize(picture.w * zoom, picture.h * zoom)
+    rest = math.floor((h - picture.h * zoom) * 0.45)
     placeSprite()
     local ground = math.ceil(w / Art.TEXTURE.Skyline.w)
     placeSkyline(near, w, ground, 0, false)

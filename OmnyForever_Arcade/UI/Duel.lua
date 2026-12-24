@@ -143,7 +143,7 @@ local function buildStage()
   timerBar = Style.Bar(stage, 140, 4)
   timerBar:SetPoint("BOTTOM", stage, "BOTTOM", 0, 16)
   stageBtns = {
-    Style.Button(stage, "Rematch", 110, 22, function() ns.App.Rematch() end),
+    Style.Button(stage, "Rematch", 110, 22, function(b) if b.go then b.go() end end),
     Style.Button(stage, "Close", 110, 22, function() Duel.AskClose() end),
   }
   stageBtns[1]:SetPoint("BOTTOM", stage, "BOTTOM", 0, 30)
@@ -452,11 +452,15 @@ local function fillStage(s)
     elseif s.endReason and REASON[s.endReason] then
       lines[#lines + 1] = (s.result == "win" and them or "You") .. " " .. REASON[s.endReason]
     end
+    local night, go, text = nil, function() ns.App.Rematch() end, nil
+    if ns.App.InNightMatch() then night, go, text = ns.Places.Next(ns.App.tables, Duel.Leave) end
+    lines[#lines + 1] = text
     setBanner(r[1], C[r[2]], table.concat(lines, "\n"))
     for _, b in ipairs(stageBtns) do b:Show() end
     local inv = s.incoming
     local rematchFromThem = inv and inv.rematch
-    stageBtns[1].label:SetText(s.opponent == ns.Practice.BOT and "Play again" or rematchFromThem and "Accept rematch" or "Rematch")
+    stageBtns[1].go = go
+    stageBtns[1].label:SetText(night or s.opponent == ns.Practice.BOT and "Play again" or rematchFromThem and "Accept rematch" or "Rematch")
   end
 end
 
@@ -543,7 +547,7 @@ end
 function Duel.Refresh()
   if not frame or not frame:IsShown() then return end
   local s = S()
-  if s:Game().board then -- another game took its place
+  if s:Game().board or s.phase == "idle" then -- another game took its place
     frame:Hide()
     return
   end

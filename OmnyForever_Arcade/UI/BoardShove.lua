@@ -243,8 +243,8 @@ end
 function Board.Over(v)
   local w = v.last.arenaWinner
   if w then
-    v.canvas:Float(w == 0 and "NOBODY LEFT" or w == v.seat and "ARENA WON" or "ARENA LOST", X, 150, w == v.seat and GREEN or RED)
-    v.Say(w == 0 and "Nobody is left: this arena does not count." or v.Name(w) .. (w == v.seat and " win" or " wins") .. " this arena"
+    v.canvas:Float(w == 0 and "NOBODY LEFT" or not v.me and v.names[w]:upper() .. " WINS IT" or w == v.me and "ARENA WON" or "ARENA LOST", X, 150, w == v.seat and GREEN or RED)
+    v.Say(w == 0 and "Nobody is left: this arena does not count." or v.Name(w) .. (w == v.me and " win" or " wins") .. " this arena"
       .. (v.last.photo and " by a hair: the last one to fall." or "."))
   end
 end

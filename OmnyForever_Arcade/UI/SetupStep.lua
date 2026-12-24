@@ -1,5 +1,5 @@
--- Arcade: "Set up the game", the step between the click on the big button of the Play view and
--- the game: every option of it (Core/Setup.lua) with its few choices, the last ones chosen
+-- Arcade: "Set up the game", the options before a game (Challenge, Solo, and the host of a
+-- Game night): every option of it (Core/Setup.lua) with its few choices, the last ones chosen
 -- already, so a second click plays as the last time. Nothing of it can be changed later.
 --   local step = SetupStep.New(parent)
 --   step:Resize(w, h), step:Refresh(rows)

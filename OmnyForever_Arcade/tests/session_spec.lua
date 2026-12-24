@@ -90,6 +90,7 @@ H.test("a played Round goes on after the reveal; the Duel ends with a winner on 
   local ended = t.events.Ann[#t.events.Ann - 1]
   H.eq(ended.kind, "ended")
   H.eq({ ended.data.opponent, ended.data.myClass, ended.data.theirClass, ended.data.rounds }, { "Bob", "PALADIN", "MAGE", 3 })
+  H.eq({ ended.data.detail, t.events.Bob[#t.events.Bob - 1].data.detail }, { { turns = 3 }, {} }) -- for the scores
 end)
 
 H.test("an open Pick: the stunned player picks first, the other sees it, then gets the timer", function()
@@ -138,6 +139,7 @@ H.test("Surrender: the other side wins", function()
   t.start()
   t.Bob:Surrender(); t.flush()
   H.eq({ t.Ann.result, t.Bob.result, t.Ann.endReason }, { "win", "loss", "surrender" })
+  H.eq(t.events.Ann[#t.events.Ann - 1].data.detail, {}) -- a win by giving up is no quick one
 end)
 
 H.test("a Duel already decided cannot be given up any more", function()
@@ -483,4 +485,21 @@ H.test("Practice: the Training Dummy plays a whole Duel over the same protocol",
   H.ok(t.Ann.result == "win" or t.Ann.result == "loss" or t.Ann.result == "draw", tostring(t.Ann.result))
   H.ok(R.Serialize(t.Ann.duel) == R.Serialize(t.Bob.duel))
   H.eq(t.Ann.missed, 0)
+end)
+
+H.test("a match both know of (game night): no Challenge, whoever comes later is waited for", function()
+  local t = line()
+  t.busy.Bob = "dnd"
+  H.ok(t.Ann:Join("Bob", "tictactoe", "n1.1.1", 1))
+  t.flush()
+  H.eq({ t.Ann.phase, t.Bob.phase }, { "over", "idle" }) -- Bob's client knows nothing of it: called off
+  t.Bob.expects = function(from, id) return from == "Ann" and id == "n1.2.1" end
+  H.ok(t.Ann:Join("Bob", "tictactoe", "n1.2.1", 1))
+  t.flush()
+  for _ = 1, 8 do t.tick(1) end
+  H.eq(t.Ann.phase, "class")
+  H.ok(t.Bob:Join("Ann", "tictactoe", "n1.2.1", 2))
+  H.eq(t.Bob:Join("Ann", "boom", "n1.3.1", 2), false)
+  t.flush() -- her Lock was kept: nothing has to be said again
+  H.eq({ t.Ann.phase, t.Bob.phase, t.Ann.seat, t.Bob.seat }, { "round", "round", 1, 2 })
 end)

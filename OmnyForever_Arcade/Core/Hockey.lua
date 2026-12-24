@@ -234,6 +234,12 @@ function Hockey.Resolve(st, picks)
   return next, last
 end
 
+-- For the scores (Games.lua): my goals, and how clear a win it was.
+function Hockey.Detail(st, seat)
+  local mine, theirs = st.score[seat], st.score[3 - seat]
+  return { goals = mine, margin = st.winner == seat and mine > theirs and mine - theirs or nil }
+end
+
 function Hockey.Serialize(st)
   local out = { st.round, st.score[1], st.score[2], string.format("%d,%d", st.c[1] * 1024, st.c[2] * 1024) }
   for i = 1, 6 do out[#out + 1] = string.format("%d,%d", st.p[i][1] * 1024, st.p[i][2] * 1024) end

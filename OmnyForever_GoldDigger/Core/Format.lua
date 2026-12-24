@@ -22,11 +22,28 @@ function Format.Money(copper)
   return table.concat(parts, " ")
 end
 
--- A change in copper as "+1g 2s" or "-7s" (rounded to whole copper, "0c" for none).
-function Format.Change(copper)
-  local c = math.floor(math.abs(copper) + 0.5)
-  if c == 0 then return "0c" end
-  return (copper < 0 and "-" or "+") .. Format.Money(c)
+-- Copper short, as a figure to look at: "802g" from 100g on (the rest cut
+-- off), "36g 40s", "41s", "7c".
+function Format.Short(copper)
+  local c = math.max(0, math.floor(copper + 0.5))
+  if c >= 1000000 then return math.floor(c / 10000) .. "g" end
+  if c >= 100 then return Format.Money(math.floor(c / 100) * 100) end
+  return Format.Money(c)
+end
+
+-- One figure and one coin: "31g", "29s", "7c".
+function Format.Coarse(copper)
+  local c = math.max(0, math.floor(copper + 0.5))
+  if c >= 10000 then return math.floor(c / 10000) .. "g" end
+  if c >= 100 then return math.floor(c / 100) .. "s" end
+  return c .. "c"
+end
+
+-- A change short, "+12g 37s" or "-1g"; "0c" for none.
+function Format.ShortChange(copper)
+  local text = Format.Short(math.abs(copper))
+  if text == "0c" then return text end
+  return (copper < 0 and "-" or "+") .. text
 end
 
 -- A saved Session's date and time as "09.12. 21:14" (day.month. hour:minute);
@@ -37,6 +54,21 @@ function Format.ShortDate(at, thisYear)
   if not at then return nil end
   local year = at.year == thisYear and "" or string.format("%02d", at.year % 100)
   return string.format("%02d.%02d.%s %02d:%02d", at.day, at.month, year, at.hour, at.min)
+end
+
+-- The day "21.12.", from the year, month and day of the calendar.
+function Format.Day(_, month, day)
+  return string.format("%02d.%02d.", day, month)
+end
+
+-- An item's quality as its link's colour says it: 0 to 5 ("|cnIQ3:"), or red,
+-- green, blue ("|cff0070dd"); nil when it has none.
+function Format.LinkColor(link)
+  if type(link) ~= "string" then return nil end
+  local quality = link:match("^|cnIQ(%d)")
+  if quality then return tonumber(quality) end
+  local r, g, b = link:match("^|c%x%x(%x%x)(%x%x)(%x%x)")
+  if r then return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255 end
 end
 
 -- An item link ("|cff1eff00|Hitem:...|h[Living Essence]|h|r") as its name

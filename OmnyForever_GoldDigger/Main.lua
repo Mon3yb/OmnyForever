@@ -53,10 +53,49 @@ function App.Saved()
   return sessions and sessions:Saved() or {}
 end
 
+-- Farms (Core/Farm.lua) -------------------------------------------------------------
+
+-- A single item worth this much gold counts as luck: it stays in the Haul,
+-- the usual Rate of a Farm leaves it out (GoldDiggerDB.luck).
+function App.Luck()
+  local g = type(GoldDiggerDB) == "table" and GoldDiggerDB.luck
+  if type(g) == "number" and g >= ns.Farm.LUCK_MIN and g <= ns.Farm.LUCK_MAX then return math.floor(g) end
+  return ns.Farm.LUCK
+end
+
+-- The saved Sessions read as Farms; read anew after savedChanged().
+local book
+local function savedChanged() book = nil end
+
+function App.Book()
+  book = book or ns.Farm.Book(App.Saved(), App.Luck() * 10000)
+  return book
+end
+
+-- What the saved Session `s` farmed (Farm.Book's reading).
+function App.Reading(s)
+  return App.Book().of[s]
+end
+
+-- The tab's - and + (`direction` -1, 1).
+function App.StepLuck(direction)
+  if type(GoldDiggerDB) ~= "table" then return end
+  GoldDiggerDB.luck = ns.Farm.StepLuck(App.Luck(), direction)
+  savedChanged()
+  refresh()
+end
+
+-- The player says what the saved Session `s` farmed (Farm.Fix).
+function App.FixFarm(s, name, group)
+  ns.Farm.Fix(s, name, group)
+  savedChanged()
+  refresh()
+end
+
 -- The same in the order the tab's headers chose (Sessions:Sorted), and that
--- order: what they are sorted by ("date", "haul", "rate") and whether reversed.
+-- order: what they are sorted by ("date", "haul", "rate", "time", "farm") and whether reversed.
 function App.Sorted()
-  return sessions and sessions:Sorted() or {}
+  return sessions and sessions:Sorted(function(s) return App.Reading(s).name end) or {}
 end
 
 function App.Sort()
@@ -71,19 +110,24 @@ function App.SortBy(by)
   ns.Tab.Refresh()
 end
 
+-- The saved Sessions, the one stopped last first, and that one alone.
+function App.NewestFirst()
+  return sessions and sessions:Newest() or {}
+end
+
+function App.Newest()
+  local saved = App.Saved()
+  return saved[#saved]
+end
+
 -- The Hauls of the saved Sessions added up (copper).
 function App.TotalHaul()
   return sessions and sessions:TotalHaul() or 0
 end
 
--- The best saved Session of the account and its Rate (Sessions:Best), nothing when there is none.
-function App.Best()
-  if sessions then return sessions:Best() end
-end
-
 -- Deletes the saved Session `session` (one of App.Sorted), for good.
 function App.Delete(session)
-  if sessions and sessions:Delete(session) then refresh() end
+  if sessions and sessions:Delete(session) then savedChanged(); refresh() end
 end
 
 -- Reads whether the character is Away into the Session (defined below).
@@ -102,15 +146,25 @@ function App.Start()
 end
 
 -- Auto-start (off unless turned on; per account): with no Session, the
--- player's first loot starts one by itself, and a Session it started stops
--- and is saved after GoldDiggerDB.autoIdle minutes without loot, its time
--- ending at the last loot. Manually started Sessions never stop by themselves.
+-- player's first loot (GoldDiggerDB.auto) or entering a dungeon
+-- (GoldDiggerDB.autoDungeon) starts one by itself, and a Session it started
+-- stops and is saved after GoldDiggerDB.autoIdle minutes without loot, its
+-- time ending at the last loot. With autoDungeon on it does not stop during
+-- a dungeon visit (Core/Visit.lua) and ends at the exit at the earliest.
+-- Manually started Sessions never stop by themselves.
 App.AUTO_IDLE = 10 -- minutes, when GoldDiggerDB.autoIdle is unset
 App.AUTO_IDLE_MIN, App.AUTO_IDLE_MAX = 1, 120
 
 function App.Auto()
   return type(GoldDiggerDB) == "table" and GoldDiggerDB.auto == true
 end
+
+function App.AutoDungeon()
+  return type(GoldDiggerDB) == "table" and GoldDiggerDB.autoDungeon == true
+end
+
+-- The dungeon the character visits, and the Dungeon Reset (below).
+local visit, reset = ns.Visit.New(), ns.DungeonReset.New({})
 
 -- Minutes without loot until an Auto-start Session stops.
 function App.AutoIdle()
@@ -120,11 +174,26 @@ function App.AutoIdle()
 end
 
 local function autoText()
-  return App.Auto() and string.format("Auto-start on: your first loot starts a Session, which stops after %d min without loot.",
-    App.AutoIdle()) or "Auto-start off: start Sessions by hand."
+  local loot, dungeon = App.Auto(), App.AutoDungeon()
+  if not (loot or dungeon) then return "Auto-start off: start Sessions by hand." end
+  local what = loot and dungeon and "your first loot or entering a dungeon" or loot and "your first loot" or "entering a dungeon"
+  return string.format("Auto-start on: %s starts a Session, which stops after %d min without loot%s.", what, App.AutoIdle(),
+    dungeon and ", but never in a dungeon" or "")
 end
 
--- Turns Auto-start on or off (nil: switches it); says so in chat.
+-- Auto-stop's minutes (`minutes` within its range).
+local function setAutoIdle(minutes)
+  if type(GoldDiggerDB) ~= "table" then return end
+  GoldDiggerDB.autoIdle = math.floor(minutes)
+  refresh()
+end
+
+-- The tab's - and + (`direction` -1, 1).
+function App.StepAutoIdle(direction)
+  setAutoIdle(ns.Visit.StepIdle(App.AutoIdle(), direction))
+end
+
+-- Turns Auto-start at the first loot on or off (nil: switches it); says so in chat.
 function App.SetAuto(on)
   if type(GoldDiggerDB) ~= "table" then return false end
   if on == nil then on = not App.Auto() end
@@ -146,9 +215,11 @@ local uncounted
 
 -- `from`: the Source the loot will be credited to (Source.PeekItem /
 -- PeekMoney); a container opened from the bags (a pouch at the mailbox)
--- starts no Session.
+-- starts no Session, nor does loot in a dungeon whose Session the player
+-- stopped (with Auto-start on dungeon entry on).
 local function autoStart(from)
   if not (App.Auto() and sessions) or sessions:Current(character) then return end
+  if App.AutoDungeon() and visit:Declined() then return end
   if type(from) == "table" and from.kind == "container" then return end
   local zone, now = ns.Game.Zone(), ns.Game.Now()
   if sessions:Start(character, zone, now, ns.Game.Place(), true) then
@@ -163,15 +234,20 @@ local function autoStart(from)
   end
 end
 
--- Stops an Auto-start Session that has had no loot for too long.
+-- Stops an Auto-start Session that has had no loot for too long. Not while
+-- a Dungeon Reset is about to happen: that needs the Session (its time ends
+-- at the same moment, however late it is stopped).
 local function autoStop()
-  if not (App.Auto() and sessions) then return end
+  if not ((App.Auto() or App.AutoDungeon()) and sessions) or reset:Timed() then return end
   local s = App.Session()
   local at = s and ns.Session.AutoStopAt(s, ns.Game.Now(), App.AutoIdle() * 60)
   if not at then return end
   local _, kept = sessions:StopAuto(character)
+  savedChanged()
   if kept then
     App.Print(string.format("Session stopped after %d min without loot and saved: %s.", App.AutoIdle(), summary(s)))
+  elseif not ns.Session.HasLoot(s) then
+    App.Print(string.format("Session stopped after %d min without loot and dropped: nothing looted.", App.AutoIdle()))
   else
     App.Print(string.format("Session stopped after %d min without loot and dropped: less than %d s up to its last loot.",
       App.AutoIdle(), ns.Session.AUTO_MIN_TIME))
@@ -202,6 +278,8 @@ end
 function App.Stop()
   local s = sessions and sessions:Stop(character, ns.Game.Now())
   if not s then App.Print("No Session. /gd start begins one."); return end
+  savedChanged()
+  visit:Decline() -- stopped in a dungeon: no new one during this visit
   App.Print("Session stopped and saved: " .. summary(s) .. ".")
   refresh()
 end
@@ -218,6 +296,7 @@ function App.ToggleCompact()
   if type(GoldDiggerDB) ~= "table" then return false end
   GoldDiggerDB.compact = not App.Compact()
   ns.SessionWindow.Refresh()
+  ns.Tab.Refresh()
   return GoldDiggerDB.compact
 end
 
@@ -235,7 +314,6 @@ end
 -- per account in GoldDiggerDB: `autoReset` (the choice for playing alone),
 -- `autoResetGroup` (the character whose group it is on for, across a
 -- /reload), `autoResetDelay` (seconds).
-local reset = ns.DungeonReset.New({})
 local lastAnswer -- for /gd debug: the game's last answer to a reset
 
 local function resetWorld()
@@ -269,6 +347,17 @@ end
 
 function App.SetAutoReset(on)
   reset:Switch(resetWorld(), on)
+  keepReset()
+  refresh()
+end
+
+-- The choice for playing alone, wherever the character is (the tab's Settings).
+function App.ResetAlone()
+  return reset.solo
+end
+
+function App.SetResetAlone(on)
+  reset:Switch({ grouped = false }, on)
   keepReset()
   refresh()
 end
@@ -343,6 +432,72 @@ local function resetMessage(...)
   ns.SessionWindow.Refresh()
 end
 
+-- Auto-start on dungeon entry ------------------------------------------------------
+
+-- With the switch on, during a visit: starts the Session that is missing
+-- and holds an Auto-start Session (Session.Hold).
+local function keepVisit(world)
+  if not (sessions and App.AutoDungeon() and visit:Holds()) then return end
+  local now = ns.Game.Now()
+  if visit:Starts(world) then
+    local zone = world.name or ns.Game.Zone()
+    if sessions:Start(character, zone, now, ns.Game.Place(), true) then
+      uncounted = nil
+      App.Print("Session started automatically on entering " .. (zone or "a dungeon") .. ".")
+      syncAway()
+      refresh()
+    end
+  end
+  sessions:Hold(character, now)
+end
+
+-- After a loading screen (`reloaded`: a /reload's) and at a new zone. Before
+-- lookAtDungeon, so that the Dungeon Reset sees the Session.
+local function enterVisit(reloaded)
+  local world = resetWorld()
+  visit:Enter(world, reloaded)
+  keepVisit(world)
+end
+
+-- Every AUTO_CHECK seconds, before autoStop.
+local function tickVisit()
+  if not visit:Holds() then return end
+  local world = resetWorld()
+  visit:Tick(world)
+  keepVisit(world)
+end
+
+-- Turns Auto-start on dungeon entry on or off (nil: switches it); says so
+-- in chat. On in a dungeon: it starts the Session there, too.
+function App.SetAutoDungeon(on)
+  if type(GoldDiggerDB) ~= "table" then return false end
+  if on == nil then on = not App.AutoDungeon() end
+  GoldDiggerDB.autoDungeon = on == true
+  App.Print(autoText())
+  if on then
+    visit:Want()
+    keepVisit(resetWorld())
+  end
+  refresh()
+  return GoldDiggerDB.autoDungeon
+end
+
+-- Whether the Auto-start Session the character left by a logout or a
+-- disconnect goes on: back in a dungeon before Auto-stop's minutes are over.
+local function backInDungeon()
+  local s = App.Session()
+  return App.AutoDungeon() and s ~= nil and s.auto == true and s.state == "running" and type(s.leftAt) == "number"
+    and ns.Game.Now() - s.leftAt <= App.AutoIdle() * 60 and resetWorld().kind == "party"
+end
+
+-- What the character's Session farms now (Farm.Live); nil without one.
+function App.LiveReading()
+  local s = App.Session()
+  if not s then return nil end
+  local world = resetWorld()
+  return ns.Farm.Live(s, ns.Game.Now(), App.Luck() * 10000, App.Book(), world.kind == "party", world.grouped)
+end
+
 -- Ledger ------------------------------------------------------------------------
 
 -- Set at login (open, below): the Ledger kept in GoldDiggerDB.ledger, and
@@ -374,22 +529,24 @@ local function recordGold(unsure)
   if ledger:Record(g.name, g.day, g.copper) then ns.Tab.Refresh() end
 end
 
--- What the tab's Ledger shows of `series` ("gold", "hoard" or "net": both
--- together): Ledger.Overview over the last `days` days, with the changes over
--- each of `spans` days (1 = today), and `current` (the logged-in character,
--- under the name the Ledger keeps it as; nil when the client gives none);
--- nil before login.
-function App.Ledger(series, days, spans)
-  if not ledger then return nil end
-  local kept = { gold = { ledger }, hoard = { hoardLedger }, net = { ledger, hoardLedger } }
-  local view = ns.Ledger.Overview(kept[series], today(), days, spans)
-  view.current = (ns.Game.Character())
-  return view
+-- The day a time (seconds since 1970) is on, nil when the client cannot say.
+function App.DayOf(t)
+  local at = ns.Game.DateParts(t)
+  return at and ns.Ledger.Day(at.year, at.month, at.day)
 end
 
--- The account's gold as the Ledger keeps it (copper); 0 before login.
-function App.Gold()
-  return ledger and ledger:Total() or 0
+-- What the account owned on each day up to today (Wealth.Days), with what
+-- its saved and its running or paused Sessions farmed; none before login.
+function App.Days()
+  if not ledger then return {} end
+  local all = sessions:All()
+  return ns.Wealth.Days(ledger, hoardLedger, all, today(), App.DayOf)
+end
+
+-- The logged-in character, under the name the Ledger keeps it as (nil when
+-- the client gives none).
+function App.Character()
+  return (ns.Game.Character())
 end
 
 -- Events ------------------------------------------------------------------------
@@ -652,7 +809,7 @@ local function valueWaiting(id)
     lastItem.prices, lastItem.noPrice, lastItem.noAuction = prices, noPrice, noAuction
     lastItem.value, lastItem.source = ns.ItemValue.Of(prices, lastItem.count)
   end
-  if sessions:Value(id, prices) then refresh() end
+  if sessions:Value(id, prices) then savedChanged(); refresh() end
 end
 
 -- An item message arrived. Counted is the player's own loot only ("loot":
@@ -698,6 +855,8 @@ end
 
 -- Hoard -------------------------------------------------------------------------
 
+local stockItems -- kinds of items at the last look
+
 -- What the account's characters hold in bags, bank and mail, valued at
 -- today's prices (Hoard.View; `only` narrows the items to a character, a
 -- place); nil without Syndicator, which records it. A whole valuing (every
@@ -707,10 +866,24 @@ function App.Hoard(only)
   local holders = ns.Holdings.Characters()
   if not holders then return nil, false end
   local view = ns.Hoard.View(holders, function(id) return (itemPrices(id)) end, only)
+  if not only then stockItems = #view.items end
   local day = today()
   if not (hoardLedger and day) or view.loading or not ns.Holdings.Settled() then return view, false end
-  for _, c in ipairs(view.characters) do hoardLedger:Record(c.character, day, math.floor(c.total + 0.5)) end
+  local there = {}
+  for _, c in ipairs(view.characters) do
+    there[c.character] = true
+    hoardLedger:Record(c.character, day, math.floor(c.total + 0.5))
+  end
+  -- One Syndicator no longer lists (deleted there) holds nothing any more.
+  for _, c in ipairs(#view.characters > 0 and hoardLedger:Characters() or {}) do
+    if not there[c.character] and c.gold > 0 then hoardLedger:Record(c.character, day, 0) end
+  end
   return view, true
+end
+
+-- How many kinds of items the Stock held at the last look, nil before one.
+function App.StockItems()
+  return stockItems
 end
 
 -- The Hoard's worth is kept by itself too, the tab open or not: first
@@ -727,10 +900,13 @@ local function keepHoard(elapsed)
   hoardIn = hoardWait
 end
 
--- /gd hoard: the tab on its Hoard.
-local function openHoard()
-  ns.Tab.Show("hoard")
-  OmnyForever.OpenHub("GoldDigger")
+-- /gd stock (or /gd hoard), /gd sessions: the tab on that page.
+local function openPage(key)
+  return function()
+    if key == "sessions" then ns.SessionsView.Forget() end
+    ns.Tab.Show(key)
+    OmnyForever.OpenHub("GoldDigger")
+  end
 end
 
 -- Repricing ---------------------------------------------------------------------
@@ -759,12 +935,14 @@ function App.Reprice(session)
   local result = sessions:Reprice(pricesOf, ns.Game.Now(), session)
   if result.sessions == 0 then App.Print("No saved Session to reprice."); return end
   App.Print(repricedText(result))
+  savedChanged()
   refresh()
   if result.kept == 0 then return end
   ns.Game.After(REPRICE_AGAIN, function()
     local again = sessions:Reprice(pricesOf, ns.Game.Now(), session)
     if again.sessions == 0 or again.kept == result.kept then return end
     App.Print(repricedText(again))
+    savedChanged()
     refresh()
   end)
 end
@@ -784,7 +962,7 @@ local function open()
     sessions:Rename(firstName, name)
     ledger:Rename(firstName, name)
   end
-  ns.Holdings.OnChange(ns.HoardView.Stale)
+  ns.Holdings.OnChange(ns.StockView.Stale)
   openReset()
   -- Items looted before the client knew them: ask again.
   waiting = sessions:Pending()
@@ -822,6 +1000,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
   if sinceCheck < AUTO_CHECK then return end
   keepHoard(sinceCheck)
   sinceCheck = 0
+  tickVisit()
   autoStop()
 end)
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -833,26 +1012,35 @@ frame:SetScript("OnEvent", function(_, event, ...)
     -- Once per load: a Session that was running when the character left goes
     -- on after a reload and is paused after anything else (a logout, a
     -- disconnect). Later loading screens change nothing.
+    local reloaded = false
     if not returned then
       returned = true
       open()
       local _, isReloadingUi = ...
-      if App.Auto() and isReloadingUi ~= true then
+      reloaded = isReloadingUi == true
+      local goesOn = not reloaded and backInDungeon()
+      if (App.Auto() or App.AutoDungeon()) and not reloaded then
         -- An Auto-start Session (of any character) does not wait paused for
-        -- that character's next login: saved, ending at its last loot.
-        local saved, dropped = sessions:SaveAuto()
+        -- that character's next login: saved, ending at its last loot. Only
+        -- one interrupted in a dungeon the character is back in goes on.
+        local saved, dropped = sessions:SaveAuto(goesOn and character or nil)
+        savedChanged()
         for _, s in ipairs(saved) do
           App.Print("Auto-start Session saved at the logout: " .. summary(s) .. ".")
         end
         if #dropped > 0 then
-          App.Print(string.format("%d Auto-start Session%s dropped at the logout: less than %d s up to its last loot.",
+          App.Print(string.format("%d Auto-start Session%s dropped at the logout: nothing looted or less than %d s.",
             #dropped, #dropped == 1 and "" or "s", ns.Session.AUTO_MIN_TIME))
         end
       end
-      sessions:Return(character, isReloadingUi ~= true)
+      sessions:Return(character, not reloaded)
+      if goesOn and sessions:Resume(character, ns.Game.Now()) then
+        App.Print("The Session goes on in the dungeon; the time offline does not count.")
+      end
     end
     -- At login, and again after every loading screen.
     move()
+    enterVisit(reloaded)
     syncAway()
     lookAtDungeon()
     recordGold(true)
@@ -867,7 +1055,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
   end
   if placeRegistered[event] then
     move()
-    if event == "ZONE_CHANGED_NEW_AREA" then lookAtDungeon() end
+    if event == "ZONE_CHANGED_NEW_AREA" then
+      enterVisit()
+      lookAtDungeon()
+    end
     return
   end
   if event == ns.Game.GROUP_EVENT then
@@ -934,7 +1125,7 @@ end)
 -- /gd debug ---------------------------------------------------------------------
 
 local SESSION_FIELDS = { "state", "character", "zone", "startedAt", "banked", "resumedAt", "leftAt", "stoppedAt", "money",
-  "awayAt", "away", "auto" }
+  "awayAt", "away", "auto", "heldAt" }
 
 -- What the last item message was read as.
 local function lastItemLine()
@@ -990,7 +1181,9 @@ local function debugLines(print)
   table.sort(ids)
   print(string.format("  %s = %s, items waiting for their prices = %s", ns.Game.ITEM_INFO_EVENT,
     itemInfoRegistered and "registered" or "NOT REGISTERED", #ids > 0 and table.concat(ids, ", ") or "none"))
-  print(string.format("  Auto-start = %s, stops after %d min without loot", App.Auto() and "on" or "off", App.AutoIdle()))
+  print(string.format("  Auto-start = %s, stops after %d min without loot, on dungeon entry = %s, visit = %s", App.Auto() and "on" or "off",
+    App.AutoIdle(), App.AutoDungeon() and "on" or "off",
+    not visit:Holds() and "none" or tostring(visit.now.name) .. (visit:Declined() and " (stopped)" or "")))
   local s = App.Session()
   if s then
     local parts = {}
@@ -1053,29 +1246,39 @@ local function debugDump(...) OmnyForever.Debug("GoldDigger", "OmnyForever_GoldD
 
 -- Slash command -----------------------------------------------------------------
 
--- /gd auto [on | off | <minutes>]: Auto-start on, off, switched, or its idle minutes.
+-- /gd auto [on | off | <minutes>]: Auto-start at the first loot on, off,
+-- switched, or the idle minutes; /gd auto loot | dungeon [on | off]: that switch.
+local AUTO_SWITCH = { ["on"] = true, ["off"] = false }
 local function autoCommand(arg)
   arg = (arg or ""):lower()
   local minutes = tonumber(arg)
-  if arg == "on" then App.SetAuto(true)
-  elseif arg == "off" then App.SetAuto(false)
+  local which, state = arg:match("^(%a+)%s*(%a*)$")
+  local set = which == "loot" and App.SetAuto or which == "dungeon" and App.SetAutoDungeon
+  if set and (state == "" or AUTO_SWITCH[state] ~= nil) then set(AUTO_SWITCH[state])
+  elseif arg == "" then App.SetAuto()
+  elseif AUTO_SWITCH[arg] ~= nil then App.SetAuto(AUTO_SWITCH[arg])
   elseif minutes then
     if minutes < App.AUTO_IDLE_MIN or minutes > App.AUTO_IDLE_MAX then
       App.Print(string.format("Minutes without loot: %d to %d.", App.AUTO_IDLE_MIN, App.AUTO_IDLE_MAX))
       return
     end
-    if type(GoldDiggerDB) ~= "table" then return end
-    GoldDiggerDB.autoIdle = math.floor(minutes)
+    setAutoIdle(minutes)
     App.Print(autoText())
-  else App.SetAuto() end
+  else App.Print("/gd auto [on | off] - at the first loot, /gd auto dungeon [on | off] - on entering a dungeon, /gd auto <minutes> - stop after minutes without loot.") end
 end
 
--- /gd away [on | off]: whether Away and back are said in chat (switched without an argument).
+-- Whether Away and back are said in chat.
+function App.SetAwayChat(on)
+  if type(GoldDiggerDB) == "table" then GoldDiggerDB.awayChat = on == true end
+  ns.Tab.Refresh()
+end
+
+-- /gd away [on | off] (switched without an argument).
 local function awayCommand(arg)
   if type(GoldDiggerDB) ~= "table" then return end
   local on
   if arg == "on" then on = true elseif arg == "off" then on = false else on = not App.AwayChat() end
-  GoldDiggerDB.awayChat = on
+  App.SetAwayChat(on)
   App.Print(on and "Away chat on: going Away and coming back is said here while a Session runs."
     or "Away chat off: the Session still stands while you are Away, without a line in chat.")
 end
@@ -1104,12 +1307,12 @@ end
 local WITH_ARGUMENT = { auto = true, away = true, reset = true }
 
 local COMMANDS = { reset = resetCommand, away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
-  reprice = App.Reprice, hoard = openHoard, debug = debugDump }
+  reprice = App.Reprice, hoard = openPage("stock"), stock = openPage("stock"), sessions = openPage("sessions"), debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
 SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
   elseif COMMANDS[cmd] then COMMANDS[cmd](WITH_ARGUMENT[cmd] and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd hoard - what your bags, banks and mail are worth, /gd debug - loot event and Ledger checks") end
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd stock - what your bags, banks and mail are worth, /gd sessions - the saved Sessions, /gd debug - loot event and Ledger checks") end
 end

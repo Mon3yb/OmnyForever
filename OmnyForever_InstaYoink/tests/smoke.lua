@@ -35,7 +35,8 @@ _G.SlashCmdList = {}
 local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
   "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "CHAT_MSG_CURRENCY",
-  "CURRENCY_DISPLAY_UPDATE" }) do
+  "CURRENCY_DISPLAY_UPDATE", "MERCHANT_SHOW", "MERCHANT_CLOSED", "TRADE_SHOW", "TRADE_CLOSED", "MAIL_SHOW",
+  "MAIL_CLOSED", "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_TURNED_IN" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -530,14 +531,25 @@ check(shownText("Linen Cloth|cff8a94a1 x5|r") and shownText("Vendor 65c") and sh
 wait(7)
 check(shownText("Linen Cloth|cff8a94a1 x5|r"), "the Merge started its time over")
 fireEvent("CHAT_MSG_LOOT", "Bonk receives loot: " .. link(4306) .. ".")
+fireEvent("MERCHANT_SHOW")
 fireEvent("CHAT_MSG_LOOT", "You receive item: " .. link(4306) .. "x2.")
-check(not shownText("Silk Cloth"), "another player's loot and a pushed item are not in the Feed")
+fireEvent("MERCHANT_CLOSED")
+fireEvent("CHAT_MSG_LOOT", "You receive item: " .. link(4306) .. "x2.")
+check(not shownText("Silk Cloth"), "another player's loot and a bought item are not in the Feed")
 moneyMsg("You loot 5 Silver, 23 Copper")
 check(shownText("+ 5s 23c"), "looted money: a Toast with coin icons")
 moneyMsg("Your share of the loot is 1 Silver.")
 check(shownText("+ 6s 23c") and shownCount("+ ") == 1, "the share Merges into it")
 wait(11)
 check(not shownText("Linen Cloth") and not shownText("+ 6s"), "after 10 s and the fade the Toasts are gone")
+
+-- Opened boxes (Forever's Real boxes): some of it is "You receive item".
+lootMsg(4306, 2)
+fireEvent("CHAT_MSG_LOOT", "You receive item: " .. link(4306) .. "x3.")
+fireEvent("CHAT_MSG_LOOT", "You receive item: " .. link(2589) .. ".")
+check(shownText("Silk Cloth|cff8a94a1 x5|r") and shownText("Linen Cloth"),
+  "what a box pushes is in the Feed, and Merges with what was looted")
+wait(11)
 
 -- Hover.
 lootMsg(4306)

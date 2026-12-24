@@ -28,8 +28,12 @@ The tab's Item lists sub-tab: one editor for both lists, a selector on top picks
 _Avoid_: Settings page, manager
 
 **Feed**:
-The stack of **Toasts** at the bottom right (above the bags; the Hub's Move Feed... moves it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins), their money (also their share) and their currency ("You receive currency", the Reals too; Show currency); not items handed over (bought, quest rewards) or crafted. Items below the minimum quality get no Toast.
+The stack of **Toasts** at the bottom right (above the bags; the Hub's Move Feed... moves it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins), their money (also their share) and their currency ("You receive currency", the Reals too; Show currency); also what comes out of an opened box ("You receive item"); not items **Handed over** or crafted. Items below the minimum quality get no Toast.
 _Avoid_: Loot log, ticker, history (no session totals: those are GoldDigger's)
+
+**Handed over**:
+An item the player got by "You receive item" at a merchant, in a trade, from the mail or as a quest reward: while such a window is open and for 2 seconds after it closed. It gets no **Toast**. The game says the same of what comes out of an opened box (Forever's Real boxes); without such a window it counts as that and is shown.
+_Avoid_: Pushed (only in code, after the client's text), gifted
 
 **Picker**:
 The part of the **List editor** that offers items to add to the list shown as icons, a click adds one: the items in the bags (the BoP items, or Everything with the BoP items first; Always Yoink starts on BoP items, Never Yoink on Everything; each item once, none already on a list) and the items of this session (Always Yoink: the BoP items recently Left Behind; Never Yoink: the items recently looted; newest first, at most 8, those not on a list). An item dragged onto the sub-tab or the box is added too.
