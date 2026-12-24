@@ -19,6 +19,8 @@
 --   Idle(state, seat)                  optional, games with alternating turns: the Pick of the seat whose
 --                                      turn it is not (locked by itself), nil for the other
 --   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
+--   Detail(state, seat, how) -> table  what the scores keep of a finished one (Stats.FIELDS), seat's numbers.
+--                                      how: { gaveUp (either did), usual (no other options than the usual), run (in real time) }
 -- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
 -- Serialize and Concede of these; the rest of it is NewRun(opts): my side of the running game.
 -- With options that differ from the usual a game is called by its text ("hockey;g5", Setup.lua): Get
@@ -62,6 +64,11 @@ function Games.Add(game)
   Games.ORDER[#Games.ORDER + 1] = game.key
 end
 
+-- How many turns a win took. One the other gave away was no quick win, and other options make it another game.
+local function turns(state, seat, how)
+  return { turns = state.winner == seat and how.usual and not how.gaveUp and state.round - 1 or nil }
+end
+
 list.cards = {
   key = "cards", name = "Class Duel", genre = "Tactics", PICK_TIME = 30, REVEAL_TIME = 5,
   blurb = "Pick a class, then a card each Round. What beats what is printed on the cards.",
@@ -78,6 +85,7 @@ list.cards = {
   RevealTime = function() return list.cards.REVEAL_TIME end,
   Auto = function(duel, seat) return Rules.AutoCard(duel.players[seat].class) end,
   Open = function(duel, seat) return duel.players[seat].openPick and true or false end,
+  Detail = turns,
 }
 
 local function concede(state, seat)
@@ -101,6 +109,7 @@ local function onBoard(key, name, pickTime, game, blurb, rules)
   game.board, game.experimental, game.genre = true, true, GENRE[key]
   game.StartChoice, game.ValidStart = Sim.StartChoice, Sim.ValidStart
   game.RevealTime, game.Concede, game.Open = Sim.Duration, concede, never
+  game.Detail = game.Detail or turns
   list[key] = game
 end
 

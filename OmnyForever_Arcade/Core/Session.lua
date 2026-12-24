@@ -309,10 +309,12 @@ function Session:_finish(reason)
     race.over = true
     self.past = { id = self.id, opponent = self.opponent, race = race, calledOff = not w and (reason or "left") }
   end
+  local game = self:Game()
+  local detail = self.duel and game.Detail(self.duel, self.seat, { gaveUp = reason ~= nil, usual = game.set == nil, run = race }) or nil
   self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self:Game().key,
     myClass = mineP and mineP.class, theirClass = theirsP and theirsP.class,
     rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp,
-    home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time })
+    home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time, detail = detail })
   self:_changed()
 end
 
@@ -671,5 +673,5 @@ end
 -- declined, busy, dnd, combat, instance, timeout, wait, version, noanswer}),
 -- "started" (the class pick began: { opponent, seat, game }), "dueling" ({ myClass, theirClass }),
 -- "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
--- opponent, myClass, theirClass, rounds, myHp, theirHp; in real time also home, theirHome, secs }). In real
+-- opponent, myClass, theirClass, rounds, myHp, theirHp, detail (for the Stats: Games' Detail); in real time also home, theirHome, secs }). In real
 -- time also "racing" (the run: the countdown began) and "theyEnded" (their { home, down, ended, time }).
