@@ -51,12 +51,17 @@ function ItemGrid:Draw()
       cell = newCell(self)
       self.cells[n] = cell
     end
-    cell:ClearAllPoints()
-    cell:SetPoint("TOPLEFT", ((n - 1) % columns) * self.cellW, -math.floor((n - 1) / columns) * self.cellH)
-    cell.item = item
-    cell.slot:SetItem(item)
-    cell.value:SetText(item.tag or item.value and Style.Coarse(item.value) or "?")
-    Style.Paint(cell.value, (item.tag or not item.value) and C.faint or item.value >= 10000 and C.text or C.dim)
+    if cell.columns ~= columns then
+      cell.columns = columns
+      cell:ClearAllPoints()
+      cell:SetPoint("TOPLEFT", ((n - 1) % columns) * self.cellW, -math.floor((n - 1) / columns) * self.cellH)
+    end
+    if cell.item ~= item then
+      cell.item = item
+      cell.slot:SetItem(item)
+      cell.value:SetText(item.tag or item.value and Style.Coarse(item.value) or "?")
+      Style.Paint(cell.value, (item.tag or not item.value) and C.faint or item.value >= 10000 and C.text or C.dim)
+    end
     cell:Show()
   end
   for i = n + 1, #self.cells do self.cells[i]:Hide() end
@@ -65,6 +70,7 @@ end
 
 -- Shows `items` ({ id, link, count, value (nil: not known yet), tag (said
 -- instead of the value) }) on `w` x `h` px; another `of` starts at the top.
+-- An item already drawn in its cell is not drawn again: a changed one is a new table.
 function ItemGrid:Set(items, w, h, of)
   if of ~= self.of then self.offset = 0 end
   self.items, self.w, self.h, self.of = items, w, h, of

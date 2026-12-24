@@ -22,6 +22,8 @@ local size = { w = OmnyForever.PAGE_W, h = OmnyForever.PAGE_H, top = 0 }
 local hoard, stale = nil, true -- what is shown (App.Hoard; nil: no Syndicator), whether it is out of date
 local character, place -- the chosen filter; nil: everyone, every place
 local offset = 0 -- lines scrolled away at the left
+local all = {} -- the lines at the left as last read
+local drawnFrom, drawnLines -- which of them are drawn: the offset, how many
 
 local function choose(row)
   if row.unseen then return end
@@ -33,7 +35,7 @@ local function choose(row)
 end
 
 local function onWheel(_, delta)
-  offset = offset + (delta > 0 and -1 or 1) -- kept inside by refreshList
+  offset = offset + (delta > 0 and -1 or 1) -- kept inside by drawList
   ns.Game.HideTooltip()
   StockView.Refresh()
 end
@@ -82,8 +84,8 @@ local function lines()
   return out
 end
 
-local function refreshList()
-  local all, h = lines(), size.h - size.top - 12 - PAD
+local function drawList(again)
+  local h = size.h - size.top - 12 - PAD
   local function heightFrom(first)
     local y, n = 0, 0
     for i = first, #all do
@@ -96,6 +98,9 @@ local function refreshList()
   offset = math.max(0, math.min(offset, #all - 1))
   while offset > 0 and offset - 1 + heightFrom(offset) >= #all do offset = offset - 1 end -- the last line is in view: no further
   local fits, y = heightFrom(offset + 1), 0
+  bar:SetView(offset, fits, #all, h)
+  if not again and offset == drawnFrom and fits == drawnLines then return end
+  drawnFrom, drawnLines = offset, fits
   for i = 1, fits do
     local row, line = rowAt(i), all[offset + i]
     if line.first and i > 1 then y = y + GROUP_GAP end
@@ -112,7 +117,6 @@ local function refreshList()
     y = y + ROW_H + 2
   end
   for i = fits + 1, #rows do rows[i]:Hide() end
-  bar:SetView(offset, fits, #all, h)
 end
 
 local WHERE = { { "bags", "in bags" }, { "bank", "in the bank" }, { "mail", "in the mail" } }
@@ -127,16 +131,20 @@ local function itemLines(item)
     .. (item.count > 1 and " (" .. item.count .. " at " .. Style.Money(item.each) .. ")" or "") .. ", " .. SOURCES[item.source] }
 end
 
-local function refreshItems()
-  for _, item in ipairs(hoard.items) do item.lines = item.lines or itemLines(item) end
+local function drawItems()
   local x = PAD + LIST_W + GAP
   local w, h = size.w - x - PAD - 8, size.h - size.top - 12 - HEAD_H - PAD - NOTE_H
+  grid:Set(hoard.items, w, h, (character or "") .. "|" .. (place or ""))
+end
+
+local function refreshItems()
+  for _, item in ipairs(hoard.items) do item.lines = item.lines or itemLines(item) end
   total:SetText(Style.Short(hoard.shown))
   totalNote:SetText(#hoard.items == 0 and "Nothing with a price here." or string.format("in %d item%s, the most valuable first%s", #hoard.items, #hoard.items == 1 and "" or "s",
     hoard.loading and ", loading prices..." or ""))
   note:SetText(hoard.worthless > 0 and string.format("%d item%s without a price %s not counted.", hoard.worthless,
     hoard.worthless == 1 and "" or "s", hoard.worthless == 1 and "is" or "are") or "")
-  grid:Set(hoard.items, w, h, (character or "") .. "|" .. (place or ""))
+  drawItems()
 end
 
 -- What is shown is out of date: valued again at the next Refresh.
@@ -162,7 +170,8 @@ function StockView.Refresh()
   for _, part in ipairs({ list, grid.frame, total, totalNote, note }) do part:SetShown(full) end
   missing:SetShown(not full)
   if full then
-    refreshList()
+    all = lines()
+    drawList(true)
     refreshItems()
   elseif hoard then
     missing.title:SetText("Nothing recorded yet")
@@ -172,6 +181,12 @@ function StockView.Refresh()
     missing.text:SetText("The AddOn Syndicator records what your characters hold in bags, bank and mail. "
       .. "Install and enable it, then log in each character once and open its bank and a mailbox.")
   end
+end
+
+function StockView.Reflow()
+  if not hoard or #hoard.characters == 0 then return end
+  drawList(false)
+  drawItems()
 end
 
 function StockView.Layout(w, h, top)

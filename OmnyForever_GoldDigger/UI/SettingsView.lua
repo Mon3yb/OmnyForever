@@ -99,6 +99,8 @@ function SettingsView.Refresh()
   options.reprice.control:SetAlpha(#ns.App.Saved() > 0 and 1 or 0.4)
 end
 
+function SettingsView.Reflow() end -- its Layout is all
+
 function SettingsView.Layout(w, _, top)
   local cardW = math.min(520, math.floor((w - 2 * PAD - GAP) / 2))
   local y = top + 12

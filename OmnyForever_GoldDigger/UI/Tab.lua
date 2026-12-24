@@ -6,7 +6,12 @@
 --   Stock      what lies in bags, bank and mail (UI/StockView.lua)
 --   Settings   (UI/SettingsView.lua)
 -- The chosen page is kept for this load. The pages grow with the Hub
--- (Tab.Resize, the page's OmnyResize); texts keep their size.
+-- (Tab.Resize, the page's OmnyResize); texts keep their size. Each page has
+--   Layout(w, h, top)  its parts at their places for that size
+--   Refresh()          reads what it shows and draws it
+--   Reflow()           draws what was read last again for a new size: many
+--                      times a second while the Hub's corner is dragged, so
+--                      it reads nothing and touches only what changes
 local _, ns = ...
 
 local Style = ns.Style
@@ -25,11 +30,15 @@ local SUB_TABS = {
 local ROW_Y, ROW_H = 8, 24 -- the sub-tabs
 local CONTENT_Y = ROW_Y + ROW_H + 1 -- where the pages start
 local REFRESH_EVERY = 1 -- seconds, while the tab is open (a Session's running time, the day turning)
+local SETTLE = 0.2 -- seconds without a new size until the page is drawn in full again
 
 local page, rule, confirm
 local frames, buttons = {}, {}
 local shown = "dashboard"
 local width, height = OmnyForever.PAGE_W, OmnyForever.PAGE_H
+local laidOut = {} -- the pages laid out for that size; the others are when they are shown
+local drawn -- the page last drawn by a Refresh
+local settleIn -- seconds until the size counts as settled, nil: it is
 
 local WEEKDAYS = { [0] = "Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed" } -- day 0 (1970-01-01) was a Thursday
 -- "Today", "Mon 21.12.": a day of the Ledger as the tab names it.
@@ -94,6 +103,20 @@ function Tab.AskRepriceAll()
     count, count == 1 and "" or "s", Style.Money(ns.App.TotalHaul())), "Reprice", function() ns.App.Reprice() end)
 end
 
+-- The chosen page's view, laid out for the size now.
+local function shownView()
+  for _, t in ipairs(SUB_TABS) do
+    if t.key == shown then
+      local view = ns[t.view]
+      if not laidOut[shown] then
+        view.Layout(width, height, CONTENT_Y)
+        laidOut[shown] = true
+      end
+      return view
+    end
+  end
+end
+
 -- Shows the chosen page as it is now (when the tab is open).
 function Tab.Refresh()
   if not (page and page:IsVisible()) then return end
@@ -101,9 +124,8 @@ function Tab.Refresh()
     frames[t.key]:SetShown(t.key == shown)
     buttons[t.key]:SetActive(t.key == shown)
   end
-  for _, t in ipairs(SUB_TABS) do
-    if t.key == shown then ns[t.view].Refresh() end
-  end
+  shownView().Refresh()
+  drawn = shown
 end
 
 local function hidePopups()
@@ -127,8 +149,10 @@ function Tab.Resize(w, h)
   height = math.max(math.floor(tonumber(h) or 0), OmnyForever.PAGE_H)
   if not page then return end
   rule:SetWidth(width - 2 * PAD)
-  for _, t in ipairs(SUB_TABS) do ns[t.view].Layout(width, height, CONTENT_Y) end
-  Tab.Refresh()
+  laidOut = {}
+  if drawn ~= shown or not page:IsVisible() then Tab.Refresh() return end
+  shownView().Reflow()
+  settleIn = SETTLE
 end
 
 -- Builds the Module Tab into `p`, the empty page below the Hub's tab row
@@ -163,6 +187,11 @@ function Tab.Build(p)
 
   page.sinceRefresh = 0
   page:SetScript("OnUpdate", function(_, elapsed)
+    if settleIn then
+      settleIn = settleIn - elapsed
+      if settleIn > 0 then return end
+      settleIn, page.sinceRefresh = nil, REFRESH_EVERY
+    end
     page.sinceRefresh = page.sinceRefresh + elapsed
     if page.sinceRefresh < REFRESH_EVERY then return end
     page.sinceRefresh = 0

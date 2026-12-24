@@ -14,7 +14,7 @@ ns.WealthChart = WealthChart
 local LEFT, RIGHT = 40, 100 -- px for the scale at the left, for the names at the right
 local TOP, AXIS_H, FARM_H = 14, 32, 40 -- above the highest line; the dates; the farmed columns
 local HATCH = 7 -- px between two lines of the hatching
-local MOST_STRIPS = 260 -- the areas are drawn in strips, so many at most
+local MOST_STRIPS, ROUGH_STRIPS = 260, 80 -- the areas are drawn in strips, so many at most; while the size changes
 
 local paint, frame, onChoose
 local hits = {}
@@ -61,9 +61,9 @@ local function lineAt(points, x)
 end
 
 -- Fills between `upper` and `lower` (a line's points, or a fixed y).
-local function area(upper, lower, color, alpha, level)
+local function area(upper, lower, color, alpha, level, strips)
   local x, last = upper[1].x, upper[#upper].x
-  local step = math.max(2, math.ceil((last - x) / MOST_STRIPS))
+  local step = math.max(2, math.ceil((last - x) / strips))
   while x < last do
     local w = math.min(step, last - x)
     local mid = x + w / 2
@@ -74,25 +74,40 @@ local function area(upper, lower, color, alpha, level)
   end
 end
 
--- Diagonal lines between `upper` and `lower`, each cut where it leaves the area.
+-- Cuts the span `from`..`to` down to where a - b * t is not negative.
+local function clip(from, to, a, b)
+  if b > 0 then return from, math.min(to, a / b) end
+  if b < 0 then return math.max(from, a / b), to end
+  if a < 0 then return 1, 0 end
+  return from, to
+end
+
+-- Diagonal lines between `upper` and `lower` (points at the same x), each cut
+-- where it leaves the area. A line is x + y = c; from day to day it is
+-- worked out where it is inside, a line going on over a day stays one.
 local function hatch(upper, lower, color, alpha, level)
-  local x1, x2 = upper[1].x, upper[#upper].x
-  local top, bottom = math.huge, 0
-  for _, p in ipairs(upper) do top = math.min(top, p.y) end
-  for _, p in ipairs(lower) do bottom = math.max(bottom, p.y) end
-  for c = math.floor((x1 + top) / HATCH) * HATCH, x2 + bottom, HATCH do -- the line x + y = c
-    local from
-    for x = math.max(x1, c - bottom), math.min(x2, c - top) + 1 do
-      local up, low = lineAt(upper, x), lineAt(lower, x)
-      local inside = up and low and c - x > up + 1 and c - x < low - 1
-      if inside and not from then from = x end
-      if from and not inside then
-        if x - 1 > from then paint:Line(from, c - from, x - 1, c - x + 1, 1.5, color, alpha, level) end
-        from = nil
+  local function draw(c, from, to)
+    if to - from > 1 then paint:Line(from, c - from, to, c - to, 1.5, color, alpha, level) end
+  end
+  local open = {} -- [c] = the x where a line inside at the last day came in
+  for i = 2, #upper do
+    local x1, x2 = upper[i - 1].x, upper[i].x
+    local up1, up2 = x1 + upper[i - 1].y + 1, x2 + upper[i].y + 1
+    local low1, low2 = x1 + lower[i - 1].y - 1, x2 + lower[i].y - 1
+    local going = {}
+    for c = math.ceil(math.min(up1, up2) / HATCH) * HATCH, math.max(low1, low2), HATCH do
+      local from, to = clip(0, 1, c - up1, up2 - up1)
+      from, to = clip(from, to, low1 - c, low1 - low2)
+      if to > from then
+        local start = x1 + (x2 - x1) * from
+        if from == 0 and open[c] then start, open[c] = open[c], nil end
+        if to == 1 then going[c] = start else draw(c, start, x1 + (x2 - x1) * to) end
       end
     end
-    if from and x2 > from then paint:Line(from, c - from, x2, c - x2, 1.5, color, alpha, level) end
+    for c, start in pairs(open) do draw(c, start, x1) end
+    open = going
   end
+  for c, start in pairs(open) do draw(c, start, upper[#upper].x) end
 end
 
 local function curve(points, thick, color, level)
@@ -123,7 +138,8 @@ local function names(x, last, netY, goldY)
   paint:Text(x, goldY, "Gold " .. Style.Coarse(last.gold), C.gold)
 end
 
-local function draw(days, chosen, w, h)
+local function draw(days, chosen, w, h, rough)
+  local strips = rough and ROUGH_STRIPS or MOST_STRIPS
   paint:Begin()
   local n = #days
   local x1, x2 = LEFT, w - RIGHT
@@ -149,9 +165,9 @@ local function draw(days, chosen, w, h)
       net[#net + 1], under[#under + 1] = { x = xOf(i), y = yOf(d.net) }, gold[#gold]
     end
   end
-  area(gold, base, C.gold, 0.18, 0)
+  area(gold, base, C.gold, 0.18, 0, strips)
   if #net > 1 then
-    area(net, under, C.stock, 0.10, 0)
+    area(net, under, C.stock, 0.10, 0, strips)
     hatch(net, under, C.stock, 0.5, 1)
   end
   if firstStock and firstStock > 1 then
@@ -187,12 +203,14 @@ local function draw(days, chosen, w, h)
       dot(x, gold[i].y, 6, C.gold, 4)
       if d.net then dot(x, yOf(d.net), 6, C.text, 4) end
     end
-    local hit = hitFor(i)
-    hit.entry = d
-    hit:ClearAllPoints()
-    hit:SetPoint("TOPLEFT", x - math.max(4, wide) / 2, 0)
-    hit:SetSize(math.max(4, wide), h)
-    hit:Show()
+    if not rough then -- the mouse is busy meanwhile
+      local hit = hitFor(i)
+      hit.entry = d
+      hit:ClearAllPoints()
+      hit:SetPoint("TOPLEFT", x - math.max(4, wide) / 2, 0)
+      hit:SetSize(math.max(4, wide), h)
+      hit:Show()
+    end
   end
   if #net == 1 then dot(net[1].x, net[1].y, 6, C.text, 3) end
   if n == 1 then dot(gold[1].x, gold[1].y, 6, C.gold, 3) end
@@ -207,8 +225,15 @@ end
 
 -- Shows `days` (Wealth.Days, not empty) with the day `chosen` marked, `w` x
 -- `h` px. Drawn again only when one could see it: a figure changed by a
--- whole gold, or by less while there is little of it.
-function WealthChart.Set(days, chosen, w, h)
+-- whole gold, or by less while there is little of it. `rough`: the size is
+-- just changing, the same days are drawn with less care.
+function WealthChart.Set(days, chosen, w, h, rough)
+  if rough then
+    shown = nil
+    frame:SetSize(w, h)
+    draw(days, chosen, w, h, true)
+    return
+  end
   local most = 0
   for _, d in ipairs(days) do most = math.max(most, d.net or d.gold, d.farmed) end
   local unit = math.max(1, math.min(10000, most / 500))

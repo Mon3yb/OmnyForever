@@ -135,7 +135,14 @@ function Widget:CreateFontString(_, _, template)
   return fs
 end
 function Widget:SetFontObject(font) self.font = font ~= nil end
-function Widget:SetPoint(...) self.points = self.points or {}; self.points[#self.points + 1] = { ... } end
+-- The same point set again replaces the one before, as in WoW.
+function Widget:SetPoint(...)
+  self.points = self.points or {}
+  for i, p in ipairs(self.points) do
+    if p[1] == (...) then self.points[i] = { ... } return end
+  end
+  self.points[#self.points + 1] = { ... }
+end
 function Widget:ClearAllPoints() self.points = {} end
 function Widget:GetPoint(i) return unpack((self.points or {})[i or 1] or {}) end
 function Widget:SetHeight(h) self.height = h end
@@ -1028,6 +1035,41 @@ do
   gdNs.App.FixFarm(real[1])
   header("date"):Click()
   check(#tableRows() == 4 and tiles() == "*All farms 4 Sessions, Tanaris 53g 61s / h, Felwood 2g 55s / h", "back to the four")
+end
+
+-- Dragging the Hub's corner: each step draws the page shown from what was read
+-- before, without reading or writing anything again; once the size stands it is read anew.
+do
+  local reads, drawn = 0, {}
+  local App, kept = gdNs.App, {}
+  for _, name in ipairs({ "Days", "LiveReading", "Sorted", "NewestFirst", "Hoard" }) do
+    kept[name] = App[name]
+    App[name] = function(...) reads = reads + 1 return kept[name](...) end
+  end
+  local views = { dashboard = "Dashboard", sessions = "SessionsView", stock = "StockView", settings = "SettingsView" }
+  local layouts = {}
+  for key, view in pairs(views) do
+    layouts[key] = gdNs[view].Layout
+    gdNs[view].Layout = function(...) drawn[key] = (drawn[key] or 0) + 1 return layouts[key](...) end
+  end
+  for _, key in ipairs({ "dashboard", "sessions", "stock", "settings" }) do
+    openPage(key)
+    reads, drawn = 0, {}
+    for i = 1, 5 do theTab().OmnyResize(838 + i * 60, 489 + i * 40) end
+    local others = 0
+    for k in pairs(drawn) do if k ~= key then others = others + 1 end end
+    check(reads == 0 and drawn[key] == 5 and others == 0, key .. ": a new size reads nothing and lays out this page alone")
+    local onUpdate = theTab().scripts.OnUpdate
+    onUpdate(theTab(), 0.1)
+    check(reads == 0, "... nor does it while the corner may still move")
+    onUpdate(theTab(), 0.15)
+    check(key == "settings" or key == "stock" or reads > 0, "... and is read again once the size stands")
+    theTab().OmnyResize(838, 489)
+    onUpdate(theTab(), 1)
+  end
+  for name, fn in pairs(kept) do App[name] = fn end
+  for key, view in pairs(views) do gdNs[view].Layout = layouts[key] end
+  openPage("sessions")
 end
 
 -- The Dashboard's last Sessions open the page on the one clicked.

@@ -42,6 +42,19 @@ local chosen -- the saved Session shown at the right; "live": the running one; n
 local goTo -- a Session to scroll to
 local offset, pageRows = 0, 1
 local view, lineOffset = "items", 0 -- what the right side lists (this load), and its lines scrolled away
+-- What the last Refresh read, for drawing it again in another size (Reflow).
+-- A new table each time: what was drawn from this one is still up to date.
+local read = {}
+local function once(key, make, ...)
+  if read[key] == nil then read[key] = make(...) end
+  return read[key]
+end
+-- Whether `part` does not show `of` yet, as it was read last; it is noted.
+local function outdated(part, of)
+  if part.read == read and part.of == of then return false end
+  part.read, part.of = read, of
+  return true
+end
 
 local function plural(n, noun) return n .. " " .. noun .. (n == 1 and "" or "s") end
 local function groupTag(group) return group and "  " .. Style.Tinted(C.group, "group") or "" end
@@ -83,20 +96,23 @@ local function tileAt(i)
     Style.Tip(tile, function(self) return self.tipTitle, self.tipLines end)
     tiles.list[i] = tile
   end
-  tile.name:SetWidth(0) -- as wide as its text, to be measured
-  tile.sub:SetWidth(0)
   return tile
 end
 
-local function widthOf(tile)
+-- The two texts of a tile and the width it needs for them.
+local function writeTile(tile, name, sub)
+  for part, text in pairs({ [tile.name] = name, [tile.sub] = sub }) do
+    part:SetWidth(0) -- as wide as its text, to be measured
+    part:SetText(text)
+  end
   local text = math.max(tile.name:GetStringWidth() or 0, tile.sub:GetStringWidth() or 0)
-  return math.max(TILE_MIN, math.ceil(text) + 2 * TILE_IN + 2)
+  tile.needs = math.max(TILE_MIN, math.ceil(text) + 2 * TILE_IN + 2)
 end
 
 local function fillTile(tile, farm)
+  if not outdated(tile, farm) then return end
   tile.key, tile.page = farm.key, nil
-  tile.name:SetText(farm.place)
-  tile.sub:SetText(Style.Short(farm.rate) .. " / h" .. groupTag(farm.group))
+  writeTile(tile, farm.place, Style.Short(farm.rate) .. " / h" .. groupTag(farm.group))
   tile.tipTitle = farm.place .. (farm.group and ", in a group" or "")
   local lines = { plural(farm.sessions, "Session") .. ", " .. Style.Short(farm.haul) .. " in " .. ns.Format.Duration(farm.time) }
   if farm.runs > 0 then
@@ -110,20 +126,21 @@ end
 
 -- "All farms".
 local function fillAll(tile, book)
+  if not outdated(tile, "all") then return end
   local saved, haul, time = ns.App.Saved(), 0, 0
   for _, s in ipairs(saved) do haul, time = haul + book.of[s].haul, time + book.of[s].time end
   tile.key, tile.page = nil, nil
-  tile.name:SetText("All farms")
-  tile.sub:SetText(plural(#saved, "Session"))
+  writeTile(tile, "All farms", plural(#saved, "Session"))
   tile.tipTitle, tile.tipLines = "All farms", { Style.Short(haul) .. " in " .. ns.Format.Duration(time) }
 end
 
 -- The tile that turns the page: to the Farm `last` + 1, or back to the first.
 local function fillPager(tile, last, count)
+  outdated(tile, "pager")
   local left = count - last
   tile.key, tile.page = nil, left > 0 and last + 1 or 1
-  tile.name:SetText(left > 0 and "+" .. left or "<<")
-  tile.sub:SetText(left > 0 and "more" or "first")
+  writeTile(tile, left > 0 and "+" .. left or "<<", left > 0 and "more" or "first")
+  tile.needs = PAGE_TILE_W
   tile.tipTitle, tile.tipLines = left > 0 and plural(left, "more farm") or "Back to the first farms", {}
 end
 
@@ -135,11 +152,11 @@ local function refreshTiles(book)
   if firstTile > #farms then firstTile = 1 end
   local shown = { tileAt(1) }
   fillAll(shown[1], book)
-  local x, last = widthOf(shown[1]) + TILE_GAP, firstTile - 1
+  local x, last = shown[1].needs + TILE_GAP, firstTile - 1
   for i = firstTile, #farms do
     local tile = tileAt(#shown + 1)
     fillTile(tile, farms[i])
-    local width = widthOf(tile)
+    local width = tile.needs
     local pager = (i < #farms or firstTile > 1) and PAGE_TILE_W + TILE_GAP or 0
     if x + width + pager > w and #shown > 1 then break end
     shown[#shown + 1], last = tile, i
@@ -151,10 +168,7 @@ local function refreshTiles(book)
   end
   -- The tiles share what is left of the row, but none gets much wider than its text.
   local used = -TILE_GAP
-  for _, tile in ipairs(shown) do
-    tile.needs = tile.page and PAGE_TILE_W or widthOf(tile)
-    used = used + tile.needs + TILE_GAP
-  end
+  for _, tile in ipairs(shown) do used = used + tile.needs + TILE_GAP end
   local add = math.max(0, math.min(28, math.floor((w - used) / #shown)))
   local at = 0
   for _, tile in ipairs(shown) do
@@ -197,7 +211,10 @@ local function newRow(height)
   row.farm = Style.Line(row, "GameFontHighlightSmall", C.text, 9, row.y)
   for _, col in ipairs(COLUMNS) do
     local color = (col.key == "haul" or col.key == "rate") and C.text or C.dim
-    row.texts[col.key] = Style.Line(row, "GameFontHighlightSmall", color, 0, row.y, col.width, "RIGHT")
+    local text = Style.Line(row, "GameFontHighlightSmall", color, 0, row.y, col.width, "RIGHT")
+    text:ClearAllPoints()
+    text:SetPoint("TOPRIGHT", -col.right, -row.y) -- goes with the row's right edge
+    row.texts[col.key] = text
   end
   row:EnableMouseWheel(true)
   row:SetScript("OnMouseWheel", onWheel)
@@ -209,11 +226,9 @@ local function layoutRow(row)
   row.laidOut = listW
   row:SetWidth(listW)
   row.farm:SetWidth(listW - FARM_RIGHT - 9)
-  for _, col in ipairs(COLUMNS) do Style.Place(row.texts[col.key], listW - col.right, row.y, col.width, "RIGHT") end
 end
 
 local function fillRow(row, name, date, r, isChosen)
-  layoutRow(row)
   row.farm:SetText(name)
   row.texts.date:SetText(date)
   row.texts.time:SetText(ns.Format.Duration(r.time))
@@ -256,7 +271,7 @@ end
 -- Fills the table; returns the Session to show at the right and whether it is the running one.
 local function refreshList(book)
   local live = not farmKey and ns.App.Session() or nil
-  local sessions = filtered(book)
+  local sessions = once("sessions", filtered, book)
   if chosen == "live" and not ns.App.Session() then -- just stopped: it is the newest saved one now
     chosen = ns.App.Newest()
     goTo = chosen
@@ -268,10 +283,13 @@ local function refreshList(book)
   local y = HEAD_H
   liveRow:SetShown(live ~= nil)
   if live then
-    local state, r = stateOf(live), ns.App.LiveReading()
-    fillRow(liveRow, (r.onTheWay and "On the way" or r.name) .. "  " .. Style.Tinted(state[2], state[1]), "now", r, chosen == "live")
-    liveRow.stripe:SetVertexColor(state[2][1], state[2][2], state[2][3], 1)
-    liveRow.stripe:Show()
+    layoutRow(liveRow)
+    if outdated(liveRow, live) then
+      local state, r = stateOf(live), once("live", ns.App.LiveReading)
+      fillRow(liveRow, (r.onTheWay and "On the way" or r.name) .. "  " .. Style.Tinted(state[2], state[1]), "now", r, chosen == "live")
+      liveRow.stripe:SetVertexColor(state[2][1], state[2][2], state[2][3], 1)
+      liveRow.stripe:Show()
+    end
     y = y + LIVE_H
   end
   local h = size.h - size.top - LIST_Y - PAD - y
@@ -284,11 +302,15 @@ local function refreshList(book)
   local n = math.min(#sessions - offset, pageRows)
   for i = 1, n do
     local row, s = rowAt(i), sessions[offset + i]
-    local r = book.of[s]
-    row.session = s
-    fillRow(row, r.name .. groupTag(r.group) .. (r.guess and "  " .. Style.Tinted(C.gold, "guessed") or ""), dateOf(s), r, s == chosen)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -y - (i - 1) * ROW_H)
+    layoutRow(row)
+    if outdated(row, s) then
+      local r = book.of[s]
+      row.session = s
+      fillRow(row, r.name .. groupTag(r.group) .. (r.guess and "  " .. Style.Tinted(C.gold, "guessed") or ""), dateOf(s), r, s == chosen)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", 0, -y - (i - 1) * ROW_H)
+    end
+    row:Show()
   end
   for i = n + 1, #rows do rows[i]:Hide() end
   bar:ClearAllPoints()
@@ -324,7 +346,12 @@ local function buildList()
     headers[key] = b
   end
   header("farm", "Farm", "LEFT")
-  for _, col in ipairs(COLUMNS) do header(col.key, col.label, "RIGHT") end
+  headers.farm:SetPoint("TOPLEFT")
+  for _, col in ipairs(COLUMNS) do
+    header(col.key, col.label, "RIGHT")
+    headers[col.key]:SetPoint("TOPRIGHT", -col.right, 0)
+    headers[col.key]:SetWidth(col.width)
+  end
   liveRow = newRow(LIVE_H)
   liveRow:SetPoint("TOPLEFT", 0, -HEAD_H)
   Style.Fill(liveRow, { C.accent[1], C.accent[2], C.accent[3], 0.07 })
@@ -338,14 +365,7 @@ local function layoutList()
   list:SetPoint("TOPLEFT", PAD, -size.top - LIST_Y)
   list:SetSize(listW, size.h - size.top - LIST_Y - PAD)
   head:SetWidth(listW)
-  headers.farm:ClearAllPoints()
-  headers.farm:SetPoint("TOPLEFT")
   headers.farm:SetWidth(listW - FARM_RIGHT)
-  for _, col in ipairs(COLUMNS) do
-    headers[col.key]:ClearAllPoints()
-    headers[col.key]:SetPoint("TOPRIGHT", head, "TOPLEFT", listW - col.right, 0)
-    headers[col.key]:SetWidth(col.width)
-  end
 end
 
 -- What the right side lists -----------------------------------------------------------------
@@ -449,6 +469,10 @@ local function lineAt(i)
     line.name = Style.Line(line, "GameFontHighlightSmall", C.text, 0, 3)
     line.mid = Style.Line(line, "GameFontHighlightSmall", C.dim, 0, 3, 60, "RIGHT")
     line.value = Style.Line(line, "GameFontHighlightSmall", C.text, 0, 3, 76, "RIGHT")
+    for text, right in pairs({ [line.mid] = 78, [line.value] = 0 }) do
+      text:ClearAllPoints()
+      text:SetPoint("TOPRIGHT", -right, -3)
+    end
     Style.Tip(line, function(self) return self.tipTitle, self.tipLines end)
     line:EnableMouseWheel(true)
     line:SetScript("OnMouseWheel", function(_, delta) detail.Wheel(delta) end)
@@ -469,14 +493,14 @@ local function drawLines(entries, y, h, scrolls)
     line:ClearAllPoints()
     line:SetPoint("TOPLEFT", 0, -y - (i - 1) * LINE_H)
     line:SetWidth(detailW)
-    line.name:SetText(e.name)
     line.name:SetWidth(detailW - 140)
-    Style.Paint(line.name, e.faint and C.dim or C.text)
-    line.mid:SetText(e.mid or "")
-    Style.Place(line.mid, detailW - 78, 3, 60, "RIGHT")
-    line.value:SetText(e.value or "")
-    Style.Place(line.value, detailW, 3, 76, "RIGHT")
-    line.tipTitle, line.tipLines = e.tipTitle, e.tipLines
+    if outdated(line, e) then
+      line.name:SetText(e.name)
+      Style.Paint(line.name, e.faint and C.dim or C.text)
+      line.mid:SetText(e.mid or "")
+      line.value:SetText(e.value or "")
+      line.tipTitle, line.tipLines = e.tipTitle, e.tipLines
+    end
     line:Show()
   end
   for i = n + 1, #detail.lines do detail.lines[i]:Hide() end
@@ -528,7 +552,7 @@ local function refreshFacts(s, r, isLive, book)
   detail.split:ClearAllPoints()
   detail.split:SetPoint("TOPLEFT", 0, -y)
   detail.split:SetBarWidth(w)
-  local split = ns.Session.Split(s)
+  local split = once("split", ns.Session.Split, s)
   detail.split:SetSplit(split)
   y = y + 13
   for i, part in ipairs(PARTS) do
@@ -560,7 +584,7 @@ local function refreshDetail(s, isLive, book)
   detail:SetShown(s ~= nil)
   detail.session = s
   if not s then return end
-  local r = isLive and ns.App.LiveReading() or book.of[s]
+  local r = isLive and once("live", ns.App.LiveReading) or book.of[s]
   local y = refreshFacts(s, r, isLive, book)
   for i, v in ipairs(VIEWS) do
     local b = detail.views[v.key]
@@ -570,18 +594,18 @@ local function refreshDetail(s, isLive, book)
   end
   y = y + 24
   local bottom = size.h - size.top - LIST_Y - PAD - BUTTON_H - 8
-  local cells = view == "items" and itemCells(s) or {}
+  local cells = view == "items" and once("cells", itemCells, s) or {}
   detail.grid.frame:SetShown(#cells > 0)
   detail.none:SetShown(view == "items" and #cells == 0)
   if view == "items" then
-    local used = drawLines(shortened(legLines(r), math.floor((bottom - y - GRID_ROW - 4) / LINE_H)), y, bottom - y, false)
+    local used = drawLines(shortened(once("legs", legLines, r), math.floor((bottom - y - GRID_ROW - 4) / LINE_H)), y, bottom - y, false)
     if used > 0 then y = y + used + 4 end
     detail.grid.frame:ClearAllPoints()
     detail.grid.frame:SetPoint("TOPLEFT", 0, -y)
     detail.grid:Set(cells, detailW, bottom - y, s)
     Style.Place(detail.none, 0, y + 2)
   else
-    drawLines(view == "places" and placeLines(s) or lootLines(s), y, bottom - y, true)
+    drawLines(once("lines", view == "places" and placeLines or lootLines, s), y, bottom - y, true)
   end
   refreshButtons(s, r, isLive)
 end
@@ -660,14 +684,21 @@ end
 
 -- The page -------------------------------------------------------------------------------------
 
-function SessionsView.Refresh()
-  local book = ns.App.Book()
-  if farmKey and not book.byKey[farmKey] then farmKey = nil end -- its last Session is gone
+local function draw()
+  local book = read.book
   refreshTiles(book)
   refreshHead()
   local s, isLive = refreshList(book)
   refreshDetail(s, isLive, book)
 end
+
+function SessionsView.Refresh()
+  read = { book = ns.App.Book() }
+  if farmKey and not read.book.byKey[farmKey] then farmKey = nil end -- its last Session is gone
+  draw()
+end
+
+SessionsView.Reflow = draw
 
 -- Opens the page on the saved Session `s`.
 function SessionsView.Open(s)

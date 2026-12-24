@@ -25,3 +25,5 @@
 8. Resize the Hub.
 
 **Not built:** the Session window keeps its layout (only the split bar's colours changed); Runs only for the dungeons in `Core/Bosses.lua`.
+
+**First look in the game (2026-12-24): resizing the Hub lagged.** Every step laid out all four pages, read all data again and drew the chart from nothing. Now a step (`Reflow`) lays out only the page shown, reads nothing and tells the client only what changed; the chart's areas are drawn in fewer strips meanwhile and in full once the size stands (`SETTLE` in `UI/Tab.lua`). The hatching is worked out per day instead of per pixel.

@@ -24,6 +24,7 @@ local span = SPANS[3] -- of the chart (this load)
 local chosenDay -- of the chart and the day card; nil: today
 local size = { w = OmnyForever.PAGE_W, h = OmnyForever.PAGE_H, top = 0 }
 local days = {} -- Wealth.Days as of the last Refresh
+local newest = {} -- the saved Sessions as of then, the last one first
 
 -- What is owned ----------------------------------------------------------------------
 
@@ -146,10 +147,13 @@ local function whoPart(i)
 end
 
 -- The gold per character: as many as fit, the poorest summed in the last.
-local function refreshWho(w)
+local function whoFits() return math.max(1, math.floor((size.w - 2 * PAD - SIDE_W - GAP - WHO_LABEL + 16) / WHO_W)) end
+
+local function refreshWho()
   local d = days[#days]
   local list = d and Dashboard.Characters(d) or {}
-  local fits = math.max(1, math.floor((w - WHO_LABEL + 16) / WHO_W))
+  local fits = whoFits()
+  who.fits = fits
   local current = ns.App.Character()
   local n = math.min(#list, fits)
   for i = 1, n do
@@ -337,12 +341,17 @@ local function lastRow(i)
   return row
 end
 
-local function refreshLast(h)
-  local list = ns.App.NewestFirst()
+local function lastFits()
+  return math.floor((size.h - size.top - 12 - LIVE_H - DAY_H - 2 * CARD_GAP - PAD - LIST_HEAD - 6) / ROW_H)
+end
+
+local function refreshLast()
+  local list = newest
   last.all.label:SetText("All " .. #list)
   last.all:SetShown(#list > 0)
   last.empty:SetShown(#list == 0)
-  local n = math.min(#list, math.floor((h - LIST_HEAD - 6) / ROW_H))
+  last.fits = lastFits()
+  local n = math.min(#list, last.fits)
   for i = 1, n do
     local row, s = lastRow(i), list[i]
     local r = ns.App.Reading(s)
@@ -371,20 +380,29 @@ local function refreshSpans()
   spanButtons[SPANS[3]].label:SetText("All " .. #days)
 end
 
-function Dashboard.Refresh()
-  days = ns.App.Days()
-  local w = size.w - 2 * PAD - SIDE_W - GAP
-  refreshHero()
-  refreshSpans()
-  local shown = chartDays()
+local function drawChart(rough)
+  local w, shown = size.w - 2 * PAD - SIDE_W - GAP, chartDays()
   local top = size.top + 6 + HERO_H + HEAD_H
   frame.chart:SetShown(#shown > 0)
   emptyText:SetShown(#shown == 0)
-  if #shown > 0 then ns.WealthChart.Set(shown, days[indexOf(chosenDay)].day, w, size.h - top - WHO_H - 8) end
-  refreshWho(w)
+  if #shown > 0 then ns.WealthChart.Set(shown, days[indexOf(chosenDay)].day, w, size.h - top - WHO_H - 8, rough) end
+end
+
+function Dashboard.Refresh()
+  days, newest = ns.App.Days(), ns.App.NewestFirst()
+  refreshHero()
+  refreshSpans()
+  drawChart()
+  refreshWho()
   refreshLive()
   refreshDay()
-  refreshLast(size.h - size.top - 12 - LIVE_H - DAY_H - 2 * CARD_GAP - PAD)
+  refreshLast()
+end
+
+function Dashboard.Reflow()
+  drawChart(true)
+  if whoFits() ~= who.fits then refreshWho() end
+  if lastFits() ~= last.fits then refreshLast() end
 end
 
 -- The page `w` x `h` px, its content from `top` down. Refresh fills it.
