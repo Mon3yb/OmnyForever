@@ -355,7 +355,10 @@ local function play(c, m, now)
   end
   if not m.me then return end
   if m.quits[m.me] then
-    if seat == m.me and not st.quit[seat] then make(c, m, QUIT + seat) end
+    if seat == m.me and not st.quit[seat] then return make(c, m, QUIT + seat) end
+    if author(c, m, seat) then return end
+    -- Nobody plays on: everybody who has quit writes that down, whoever is due, always the first of them.
+    for other = 1, #m.names do if m.quits[other] and not st.quit[other] then return make(c, m, QUIT + other) end end
     return
   end
   if author(c, m, seat) ~= m.me then return end

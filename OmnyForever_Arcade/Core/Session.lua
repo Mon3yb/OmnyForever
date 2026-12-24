@@ -198,6 +198,7 @@ end
 
 function Session:LockClass()
   if self.phase ~= "class" or self.mine.lock or not Rules.IsClass(self.myClass) then return false end
+  self.notify("picked")
   self:_lock(self.myClass, false)
   return true
 end
@@ -253,6 +254,7 @@ function Session:Pick(choice)
   local ok, why = self:Game().CanPlay(self.duel, self.seat, choice)
   if not ok then return false, why end
   self.missed = 0
+  self.notify("picked")
   self:_lock(choice, false)
   return true
 end
@@ -691,6 +693,6 @@ end
 -- (incoming), "challengeGone" ({ from, reason }), "declined" ({ from, reason:
 -- declined, busy, dnd, combat, instance, timeout, wait, version, noanswer}),
 -- "started" (the class pick began: { opponent, seat, game }), "dueling" ({ myClass, theirClass }),
--- "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
+-- "picked" (I have made a Pick myself, not the timer), "theyLocked" ({ round }: their hidden Pick is made), "openPick" ({ card }), "revealed" (last), "ended" ({ result, reason,
 -- opponent, myClass, theirClass, rounds, myHp, theirHp, detail (for the Stats: Games' Detail); in real time also home, theirHome, secs }). In real
 -- time also "racing" (the run: the countdown began) and "theyEnded" (their { home, down, ended, time }).

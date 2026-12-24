@@ -1568,7 +1568,8 @@ do
       local a, b = d.myClass, d.theirClass
       if Bob.seat == 2 then a, b = b, a end
       bobNs.Duels.Turn(BobTables, 0, a, b)
-    elseif kind == "revealed" then bobNs.Duels.Turn(BobTables, d.round, d.picks[1], d.picks[2], Bob.duel, true)
+    elseif kind == "revealed" then bobNs.Duels.Turn(BobTables, d.round, d.picks[1], d.picks[2], Bob.duel)
+    elseif kind == "picked" then bobNs.Duels.Acted(BobTables)
     elseif kind == "ended" then bobNs.Duels.Ended(BobTables, d.result) end
   end
 
@@ -1694,6 +1695,15 @@ do
   check(App.stats:Totals().games == games + 1 and App.stats:Of("tictactoe").l >= 1, "it counts like any Duel")
   button(gameWindow(), "Game night"):Click()
   check(not gameWindow():IsShown() and s.phase == "idle" and seen("Bob Stone wins") and seat("Bob Stone").wins.text == "2", "and leads back to the tab")
+
+  -- Bob cannot join the match (a Challenge of his own began at the same moment): mine does not wait for him.
+  local bobHears = BobTables.notify
+  BobTables.notify = function(kind) if kind == "duel" then bobNs.Duels.Ended(BobTables, "off") end end
+  press()
+  run(6.5)
+  check(t:Match().over and s.phase == "over" and s.result == "calledoff" and shows(gameWindow(), "CALLED OFF") and App.stats:Totals().games == games + 1, "the other side cannot join: called off at once, not after 35 seconds")
+  BobTables.notify = bobHears
+  button(gameWindow(), "Game night"):Click()
 
   -- Against a dummy, while Bob sits out.
   BobTables:SitOut(true)

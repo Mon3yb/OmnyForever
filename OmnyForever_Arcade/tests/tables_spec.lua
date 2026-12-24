@@ -290,6 +290,27 @@ H.test("the host sits out: the round needs no host, a player's client plays the 
   H.eq({ cs[1].T:Match().over, cs[1].T:Table().round, cs[1].T:Table().state, cs[2].T:Table().round }, { true, 2, "open", 2 })
 end)
 
+H.test("dummies alone do not play: neither when I sit out before the call nor during it", function()
+  Tables.CALL = CALL
+  local w = world()
+  local c = w.add(NAMES[1])
+  c.T:Open("tictactoe")
+  c.T:AddDummy()
+  c.T:AddDummy()
+  c.T:SitOut(true)
+  H.eq({ Tables.CanStart(c.T:Table()), c.T:Start() }, { false, false })
+  c.T:SitOut(false)
+  local b = w.add(NAMES[2])
+  w.run(7)
+  b.T:Sit(c.T.s.at)
+  w.run(3)
+  H.ok(c.T:Start())
+  c.T:SitOut(true)
+  b.T:SitOut(true)
+  w.run(8)
+  H.eq({ c.T:Table().state, c.T:Match(), c.notes[#c.notes] }, { "open", nil, "Not enough players for this round." })
+end)
+
 H.test("somebody comes during a round: a seat at once, plays from the next one on", function()
   Tables.CALL = CALL
   local w, cs = night(2, nil, "demon;c7;l240")
@@ -425,7 +446,10 @@ H.test("a deal changed after the start is refused; a night of the same number an
   H.eq(#b.T:List(), 0)
   nit("Omny Bonk", "o", "-", "Omny Bonk~1~0")
   nit("Un Ravell", "g", "-", "Un Ravell~1~0")
-  H.eq(#b.T:List(), 1)
+  nit("Un Ravell", "g", "-", "Un Ravell~1~0", nil, { epoch = "5" })
+  nit("Un Ravell", "o", "-", "Un Ravell~1~0", nil, { epoch = "5" }) -- not one of them
+  b.T:Receive("Omny Bonk", "NIT", { "1234", "1", "1", "1", "-", "-", "c", hash, "-", "5", "-", "Omny Bonk~1~0" }) -- a call without a game
+  H.eq({ #b.T:List(), b.T:List()[1].host, b.T:List()[1].state }, { 1, "Omny Bonk", "open" })
   b.T:Sit("1234")
   local num = b.T.s.num.num
   nit("Omny Bonk", "r", "87654321", "Omny Bonk~1~0,Bob Stone~" .. num .. "~0")
@@ -499,7 +523,8 @@ local function fight(w, secs)
     c.until_ = c.until_ or w.t + secs
     if w.t >= c.until_ then
       c.duel, c.until_ = nil, nil
-      Duels.Turn(c.T, 1, "5", "-", { wins = { 1, 0 } }, true)
+      Duels.Acted(c.T)
+      Duels.Turn(c.T, 1, "5", "-", { wins = { 1, 0 } })
       Duels.Ended(c.T, d.side == 1 and "win" or "loss")
     end
   end
@@ -529,7 +554,7 @@ H.test("three players: the winner stays and the next match follows by itself, un
     local d = c.duel
     if d and w.t > (c.doneAt or 0) + 30 then
       c.duel, c.doneAt = nil, w.t
-      Duels.Turn(c.T, 1, "a", "b", nil, true)
+      Duels.Turn(c.T, 1, "a", "b")
       Duels.Ended(c.T, c.name == NAMES[1] and "win" or d.opponent == NAMES[1] and "loss" or d.side == 1 and "win" or "loss")
     end
   end
@@ -545,6 +570,55 @@ H.test("three players: the winner stays and the next match follows by itself, un
   cs[1].T:StopCall()
   w.run(20)
   H.eq({ cs[2].T:Table().state, cs[2].T:Table().round }, { "open", 3 })
+end)
+
+H.test("who has a break is not away; who did nothing in a match is", function()
+  Tables.CALL = CALL
+  local w, cs = night(3, nil, "boom")
+  w.drive = function(c)
+    local d = c.duel
+    if not d then return end
+    c.at = c.at or w.t + 30
+    if c.name == NAMES[2] then Duels.Acted(c.T) end
+    if w.t >= c.at then
+      c.duel, c.at = nil, nil
+      Duels.Ended(c.T, d.side == 1 and "loss" or "win")
+    end
+  end
+  cs[1].T:Start()
+  w.run(8)
+  while not cs[1].T:Match().over or not cs[3].T:Match().over do w.step(0.1) end
+  H.eq({ cs[1].T:Out(), cs[2].T:Out(), cs[3].T:Out() }, { "idle", nil, nil })
+end)
+
+H.test("a client that hung for a while thinks nobody else silent", function()
+  Tables.CALL = CALL
+  local w, cs = night(5, nil, "shove")
+  w.drive = fight(w, 90)
+  cs[1].T:Start()
+  w.run(8)
+  local epoch = cs[1].T:Table().epoch
+  cs[5].online = false -- what is sent meanwhile is lost
+  w.run(33)
+  cs[5].online = true
+  w.run(20)
+  H.eq({ cs[2].T:Match().res[1], cs[5].T:Match().res[1], cs[1].T:Table().epoch, cs[5].T:Table().host }, { "-", "-", epoch, NAMES[1] })
+end)
+
+H.test("how a match ended only its players say", function()
+  Tables.CALL = CALL
+  local w, cs = night(4, nil, "tictactoe")
+  cs[1].T:Start()
+  w.run(8)
+  local m = cs[1].T:Match()
+  local mine, stranger = Duels.List(m)[m.pair], nil
+  for i in ipairs(m.names) do if i ~= mine[1] and i ~= mine[2] then stranger = i end end
+  local other = 3 - m.pair
+  local own = m.pair == 1 and "1-" or "-1"
+  cs[1].T:Receive(m.names[stranger], "RES", { m.id, own, tostring(other), "0", "0", "0" })
+  H.eq(table.concat(m.res), "--")
+  cs[1].T:Receive(m.names[stranger], "RES", { m.id, other == 1 and "2-" or "-2", tostring(other), "0", "0", "0" })
+  H.eq(m.res[other], "2")
 end)
 
 H.test("a player is gone in the middle of a match: the round still ends", function()
@@ -569,7 +643,7 @@ H.test("watching a match of others: the same turns, also for whoever comes late"
   w.run(8)
   local game = ns.Games.Get("tictactoe;w2")
   local st, picks = game.Start("77", "12"), {}
-  local function both(turn, a, b, state) for i = 1, 2 do Duels.Turn(cs[i].T, turn, a, b, state, true) end end
+  local function both(turn, a, b, state) for i = 1, 2 do Duels.Turn(cs[i].T, turn, a, b, state) end end
   both(0, "77", "12")
   while not st.winner do
     local turn, two = st.round, { game.Auto(st, 1), game.Auto(st, 2) }

@@ -184,16 +184,20 @@ function Duels.Score(game, st)
   return st.wins and st.wins[1] or 0, st.wins and st.wins[2] or 0
 end
 
+-- I have done something in my match myself (picked, given up): so I am not away.
+function Duels.Acted(c)
+  local m = c:Match()
+  if m and m.pair and not m.over then m.acted = true end
+end
+
 -- A turn of my match is revealed (turn 0: the start): keeps it for those who watch, says it once.
--- byHand: I have picked myself, not the timer for me.
-function Duels.Turn(c, turn, pick1, pick2, state, byHand)
+function Duels.Turn(c, turn, pick1, pick2, state)
   local m = c:Match()
   if not m or not m.pair or m.over then return end
   if state then
     local a, b = Duels.Score(m.key, state)
     m.info[m.pair], m.dirty = { turn, max(0, a), max(0, b) }, true
   end
-  m.acted = m.acted or byHand or nil
   if not Games.Get(m.game).board then return end
   m.film[m.pair][turn] = pick1 .. "|" .. pick2
   local T = c:Table()
@@ -205,12 +209,22 @@ local function whole(text, limit)
   return n and n <= limit and n or nil
 end
 
+-- Whether a player may tell how a pair ended: one of the two (in mine: the other one), or anybody once
+-- nobody hears them any more.
+local function knows(c, m, from, pair)
+  local p = Duels.List(m)[pair]
+  if from == p[1] or from == p[2] then return true end
+  if pair == m.pair then return false end
+  for side = 1, 2 do if not Tables.IsDummy(m.names[p[side]]) and c:Silent(m, p[side]) < 10 then return false end end
+  return true
+end
+
 function Duels.Receive(c, m, from, msgType, f)
   local pair = whole(f[msgType == "RES" and 3 or 2], #m.res)
   if msgType == "RES" then
     if #f[2] ~= #m.res or f[2]:find("[^12dx%-]") then return end
     for i = 1, #m.res do
-      settle(m, i, f[2]:sub(i, i))
+      if knows(c, m, from, i) then settle(m, i, f[2]:sub(i, i)) end
       if f[2]:sub(i, i) == "-" and m.res[i] ~= "-" then m.dirty = true end -- they do not know that yet
     end
     local round, a, b = whole(f[4], 9999), whole(f[5], 999), whole(f[6], 999)

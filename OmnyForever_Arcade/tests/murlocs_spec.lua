@@ -484,6 +484,22 @@ H.test("quit: its cards leave, it comes last, the others go on", function()
   H.eq(Murlocs.Standings(nil, w.agree())[1].seat, 2)
 end)
 
+H.test("everybody quits while a dummy is due: it is over", function()
+  for seed = 1, 6 do
+    for _, n in ipairs({ 1, 2 }) do
+      local w = table_({ n = n, dummies = 2, seed = seed })
+      w.run(5)
+      for _ = 1, 600 do
+        if not w.clients[1].c:Match().st.human[ns.MurlocCards.Due(w.clients[1].c:Match().st) or 1] then break end
+        w.run(0.2)
+      end
+      for _, T in ipairs(w.clients) do T.c:Quit() end
+      w.run(10)
+      H.ok(w.agree().over)
+    end
+  end
+end)
+
 H.test("somebody only watches, also from the middle of a long match on: never a word, the same end", function()
   local w = table_({ n = 3, dummies = 1, watchers = 2, loss = 0.1, seed = 22, set = { points = 200 } })
   local late, watcher = w.clients[5], w.clients[4]

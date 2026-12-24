@@ -190,6 +190,8 @@ local function onEnded(data)
   end
 end
 
+local BY_HAND = { surrender = true, closed = true, left = true } -- how I lose by something I do
+
 local function notify(kind, data)
   if kind == "challenged" then
     ns.Popup.Refresh()
@@ -213,9 +215,7 @@ local function notify(kind, data)
     end
   elseif kind == "revealed" then
     if App.InNightMatch() then
-      local s, last = App.session, data
-      local pick = last.picks[s.seat]
-      ns.Duels.Turn(App.tables, last.round, last.picks[1], last.picks[2], s.duel, not last.auto[s.seat] and pick ~= "-")
+      ns.Duels.Turn(App.tables, data.round, data.picks[1], data.picks[2], App.session.duel)
     end
     App.Sound("reveal")
     -- Someone was stunned (a stun also makes them immune; Vanish does not).
@@ -223,8 +223,12 @@ local function notify(kind, data)
     for seat = 1, after and after.players and 2 or 0 do
       if after.players[seat].stunImmune and not data.before.players[seat].stunImmune then App.Sound("stun") break end
     end
+  elseif kind == "picked" then
+    if App.InNightMatch() then ns.Duels.Acted(App.tables) end
+    return
   elseif kind == "ended" then
     onEnded(data)
+    if App.InNightMatch() and data.result == "loss" and BY_HAND[data.reason] then ns.Duels.Acted(App.tables) end
     if App.InNightMatch() then ns.Duels.Ended(App.tables, data.result) end
   end
   refreshAll()
@@ -430,6 +434,7 @@ end
 local function onDuel(d)
   hideWindows()
   local s, ok = App.session, nil
+  if App.InNightMatch() and s:InDuel() then s:CallOff("noresponse") end -- the last one, which the other side never began
   if d.dummy then
     if not s:InDuel() then
       newDummy()
@@ -460,7 +465,7 @@ local function onTables(kind, data)
     local watched = App.watch ~= nil
     App.watch = nil
     ns.GameWindow.Refresh() -- closes itself
-    if watched and data.pairs and not data.pair then App.WatchPair(1) end
+    if watched and data.pairs and not data.pair and not Game.InCombat() then App.WatchPair(1) end
     if data.me and not data.pairs then
       App.session:CancelChallenge()
       if App.session:InDuel() then App.tables:Quit() -- a Challenge of mine goes on
@@ -477,6 +482,9 @@ local function onTables(kind, data)
     local m = App.tables:Match()
     if not (m and m.me and not m.pairs and (m.quit or tableWindow(m.key).TableShown())) then App.Print(data.text) end
   end
+  -- The round knows how my match ended before it began here: the other side could not join it.
+  local m, s = App.tables:Match(), App.session
+  if m and m.pair and m.res[m.pair] ~= "-" and s.phase == "class" and s.id == ns.Duels.Id(m) then s:CallOff("noresponse") end
   -- The host's choice for afterwards.
   if App.nextGame and not (T and T.mine) then App.nextGame = nil end
   if App.nextGame and T.state ~= "run" then
@@ -498,7 +506,8 @@ end
 -- Joins the night of an id. One of my own with nobody else in it gives way.
 function App.JoinNight(id)
   local T = App.tables:Table()
-  if T and T.mine and T.id ~= id and not App.tables:Playing() then
+  if T and T.id == id then return true end
+  if T and T.mine and not App.tables:Playing() then
     local alone = true
     for _, seat in ipairs(T.seats) do if not Tables.IsDummy(seat.name) and not Session.SameName(seat.name, App.me) then alone = false end end
     if alone then App.tables:Leave() end
@@ -529,8 +538,9 @@ function App.CanWatch(pair)
 end
 
 function App.WatchPair(pair)
-  if not App.CanWatch(pair) or not ns.Duels.Watch(App.tables, pair) then return end
+  if not App.CanWatch(pair) then return end
   if App.session:InDuel() then return App.Print(FINISH_FIRST) end
+  if not ns.Duels.Watch(App.tables, pair) then return end
   local m = App.tables:Match()
   local p = ns.Duels.List(m)[pair]
   local names = {}
