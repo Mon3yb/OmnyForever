@@ -1,4 +1,4 @@
--- Arcade: the Challenge popup (260x96): "Bob challenges you to Shove Off",
+-- Arcade: the Challenge popup (260x96, higher when options are set): "Bob challenges you to Shove Off",
 -- Accept / Decline and the time left to answer. Movable, position per
 -- account in OmnyArcadeDB.popup; top centre by default. Only one at a time.
 local _, ns = ...
@@ -79,11 +79,13 @@ function Popup.Refresh()
     frame:Show()
     ns.App.Sound("challenge")
   end
-  local name = Style.Short(inv.from)
+  local name, words, game = Style.Short(inv.from), ns.Setup.Words(inv.game), ns.Games.Get(inv.game)
   Style.SetClassIcon(icon, nil)
   icon:SetTexture("Interface\\Icons\\Ability_DualWield")
   icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  text:SetText(Style.Colored(name, C.accent) .. (inv.rematch and " wants a rematch." or " challenges you to " .. (inv.game == "cards" and "a " or "") .. ns.Games.Get(inv.game).name .. "."))
+  text:SetText(Style.Colored(name, C.accent) .. (inv.rematch and " wants a rematch." or " challenges you to " .. (game.key == "cards" and "a " or "") .. game.name .. ".")
+    .. (words and "\n" .. Style.Colored(words .. ".", C.amber) or ""))
+  frame:SetHeight(math.max(H, 28 + math.ceil(text:GetStringHeight() or 0) + 44))
   local left = math.max(0, inv.deadline - ns.Game.Now())
   seconds:SetText(tostring(math.ceil(left)))
   timer:SetValue(left, ns.Session.REPLY_TIME)

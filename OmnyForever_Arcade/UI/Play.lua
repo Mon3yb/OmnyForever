@@ -1,10 +1,11 @@
 -- Arcade: the Play view of the Module Tab. Left the posters of all games, right
 -- the panel of the chosen one: who plays (UI/Opponents.lua), for Solitaire the
--- deals (Solo), today's ticket (Daily) or the opponent (Race), and one big
--- button that always says what a click does.
+-- deals (Solo), today's ticket (Daily), the opponent (1v1) or the table (Group,
+-- UI/Group.lua), and one big button that always says what a click does. Before a
+-- game with options the panel turns into the step that sets them (UI/SetupStep.lua).
 local _, ns = ...
 
-local Style, Art, Games, List = ns.Style, ns.Art, ns.Games, ns.List
+local Style, Art, Games, List, Setup = ns.Style, ns.Art, ns.Games, ns.List, ns.Setup
 local C = Style.COLOR
 
 local Play = {}
@@ -21,8 +22,9 @@ local STAT_H = 44
 local RULES_ROOM = 170 -- so much free height, and the rules of the variant stand below its results
 local SOLITAIRE = "solitaire"
 local POSTERS = { SOLITAIRE, "boom", "hockey", "shove", "tictactoe", "cards" }
-local SEGMENTS = { { "solo", "Solo" }, { "daily", "Daily" }, { "race", "Race" } }
-local SEGMENT_CAPTION = { solo = "SOLO", daily = "THE SAME DEAL FOR EVERYONE", race = "1V1  ·  FIRST WITH ALL HOME WINS" }
+local SEGMENTS = { { "solo", "Solo" }, { "daily", "Daily" }, { "race", "1v1" }, { "group", "Group" } }
+local SEGMENT_CAPTION = { solo = "SOLO", daily = "THE SAME DEAL FOR EVERYONE", race = "1V1  ·  FIRST WITH ALL HOME WINS",
+  group = "2 TO 5  ·  AT A TABLE IN YOUR GROUP" }
 local GOLD = { 1, 0.808, 0.447 }
 local TICKET, TICKET_EDGE = { 0.180, 0.157, 0.129 }, { 0.396, 0.310, 0.192 }
 local INK, STOP = { 0.063, 0.125, 0.173 }, { 0.208, 0.235, 0.275 }
@@ -34,9 +36,13 @@ local CARD_RULES = {
   "Who falls first loses. After Round 15 more health wins.",
 }
 
-local view, panel, posters, who
+local view, panel, posters, who, group, step, cancel
 local caption, title, blurb, rules, button, note
+local inner = 0 -- the panel's width within its edges
 local segments, solo, daily = {}, {}, {}
+-- What is being set up: { key (a game's options) or table (true: the game for a table is chosen as
+-- well), title, blurb, label, text, go (a click on the big button) }, nil: nothing.
+local setting
 local dailyShown -- the number of the daily the view shows
 
 local short = Style.Short
@@ -48,13 +54,13 @@ local function window() return ns.SolitaireWindow end
 -- Solitaire's segment, kept in OmnyArcadeDB.solitairePlay.
 function Play.Segment()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.solitairePlay
-  return (key == "daily" or key == "race") and key or "solo"
+  return (key == "daily" or key == "race" or key == "group") and key or "solo"
 end
 
 -- Shows segment key. The race is a game for two as well, so /oa duel then starts it.
 function Play.SetSegment(key)
   if type(OmnyArcadeDB) ~= "table" then return end
-  OmnyArcadeDB.solitairePlay = key
+  OmnyArcadeDB.solitairePlay, setting = key, nil
   if key == "race" then OmnyArcadeDB.duelGame = "race" end
   ns.Tab.Refresh()
 end
@@ -65,6 +71,21 @@ local function duelGame()
   if key == SOLITAIRE then return Play.Segment() == "race" and "race" or nil end
   return key
 end
+
+-- Shows the panel with the tables, whatever was on show.
+function Play.ShowGroup()
+  ns.App.ChooseGame(SOLITAIRE)
+  Play.SetSegment("group")
+  ns.Tab.Show("play")
+end
+
+-- Turns the panel into the step before a game (setting, see above).
+function Play.SetUp(def)
+  setting = def
+  ns.Tab.Refresh()
+end
+
+local function settingKey() return setting.key or ns.App.TableGame() end
 
 local function variantOf(key)
   for _, v in ipairs(ns.Book.VARIANTS) do if v.key == key then return v end end
@@ -78,30 +99,46 @@ local clicks = {}
 function clicks.show() ns.App.ShowWindow() end
 function clicks.accept() ns.App.AcceptChallenge() end
 function clicks.cancel() S():CancelChallenge() end
-function clicks.practice() ns.App.Practice(duelGame()) end
-function clicks.challenge() ns.App.Challenge(ns.App.Opponent(), duelGame()) end
-function clicks.solo()
-  local v = variantOf(ns.Book.Variant())
-  local game = ns.Book.Game(v.kind)
-  if game and game.variant ~= v.key then window().New(v.key) else window().Show(v.kind) end
+function clicks.showTable() ns.App.ShowTable() end
+function clicks.practice()
+  local key = duelGame()
+  Play.SetUp({ key = key, title = Games.Get(key).name, blurb = "Against the Training Dummy.", label = "Start",
+    text = "Does not count in your scores.", go = function() ns.App.Practice(Setup.Next(key)) end })
 end
+function clicks.challenge()
+  local key, name = duelGame(), ns.App.Opponent()
+  Play.SetUp({ key = key, title = Games.Get(key).name, blurb = "Against " .. short(name) .. ".", label = "Send the Challenge",
+    text = short(name) .. " reads what you have set before answering. A rematch keeps it.", go = function() ns.App.Challenge(name, Setup.Next(key)) end })
+end
+-- A new deal of the chosen variant. Klondike has something to set.
+function clicks.deal()
+  local v = variantOf(ns.Book.Variant())
+  if v.kind ~= "klondike" then return window().New(v.key) end
+  local game = ns.Book.Game(v.kind)
+  Play.SetUp({ key = "klondike", title = v.name, blurb = "A new deal.", label = "Deal", go = function() window().New(v.key) end,
+    text = game and "Replaces your " .. variantOf(game.variant).name .. " game. You will be asked first." or "New deal in the window deals another one like it." })
+end
+function clicks.solo() window().Show(variantOf(ns.Book.Variant()).kind) end
 function clicks.daily() window().Show("daily") end
 
 local function countdown(deadline) return math.max(0, math.ceil(deadline - ns.Game.Now())) end
 
 -- What already goes on between two players comes before any choice; nil when nothing does.
 local function running()
-  local s = S()
+  local s, t = S(), ns.App.tables
+  if t:Playing() then
+    return "Show the game", t:Game().name .. " with " .. #t:Match().names .. " players is running.", "go", clicks.showTable
+  end
   if s:InDuel() then
     return s:Game().live and "Show the race" or "Show the game", s:Game().name .. " with " .. ns.App.OpponentName() .. " is running.", "go", clicks.show
   end
   if s.incoming then
     return "Accept " .. short(s.incoming.from), string.format("Challenges you to %s. %d s left to answer.",
-      Games.Get(s.incoming.game).name, countdown(s.incoming.deadline)), "go", clicks.accept
+      ns.App.GameWords(s.incoming.game), countdown(s.incoming.deadline)), "go", clicks.accept
   end
   if s.phase == "challenging" then
     return string.format("Cancel (%d s)", countdown(s.deadline)),
-      "Challenge to " .. s:Game().name .. " sent to " .. ns.App.OpponentName() .. ".", "stop", clicks.cancel
+      "Challenge to " .. ns.App.GameWords(s.game) .. " sent to " .. ns.App.OpponentName() .. ".", "stop", clicks.cancel
   end
 end
 
@@ -126,8 +163,13 @@ local function homeText(game) return game.home .. " of " .. game.total .. " home
 local function movesText(game) return game.moves .. (game.moves == 1 and " move" or " moves") end
 local function continueText(game) return "Continue: " .. movesText(game) .. ", " .. homeText(game) end
 
+-- A race needs the Solitaire window, and nothing else goes on during a round at a table.
+local function occupied()
+  return ns.App.tables:Playing() or (S():InDuel() and S():Game().live)
+end
+
 local function alone(segment)
-  if S():InDuel() and S():Game().live then return running() end -- it needs the Solitaire window
+  if occupied() then return running() end
   local Book = ns.Book
   if segment == "daily" then
     local number = Play.Today()
@@ -145,14 +187,27 @@ local function alone(segment)
   if game and game.variant == v.key then return continueText(game), "", "go", clicks.solo end
   if game then
     return "New deal", "Replaces your " .. variantOf(game.variant).name .. " game (" .. movesText(game)
-      .. "). You will be asked first. Pick its row to continue it.", "go", clicks.solo
+      .. "). You will be asked first. Pick its row to continue it.", "go", clicks.deal
   end
-  if v.kind == "spider" then return "Play", "Not every Spider deal can be solved.", "go", clicks.solo end
-  return "Play", Book.Option("solvable") and "Only deals that can be solved (see Settings)." or "Any deal, also hopeless ones (see Settings).", "go", clicks.solo
+  if v.kind == "spider" then return "Play", "Not every Spider deal can be solved.", "go", clicks.deal end
+  return "Play", "You choose first which deals.", "go", clicks.deal
+end
+
+local function finishSetting()
+  local go = setting.go
+  setting = nil
+  go()
+  ns.Tab.Refresh()
 end
 
 -- label, line, look and click of the big button now.
 function Play.Action()
+  if setting then return setting.label, setting.text, "go", finishSetting end
+  if Play.Segment() == "group" and ns.App.GameChosen() == SOLITAIRE then
+    local label, text, look, click = running()
+    if label then return label, text, look, click end
+    return ns.Group.Action()
+  end
   if duelGame() then return forTwo() end
   return alone(Play.Segment())
 end
@@ -163,11 +218,15 @@ local function buildButton()
   note = Style.Text(panel, "GameFontHighlightSmall", C.dim)
   note:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", INSET, 38)
   note:SetJustifyH("LEFT")
-  Play.button, Play.note, Play.rules = button, note, rules
+  cancel = Style.Button(panel, "Cancel", 64, BUTTON_H, function() Play.SetUp(nil) end)
+  cancel:SetPoint("BOTTOMRIGHT", -INSET, 44)
+  Play.button, Play.note, Play.rules, Play.step = button, note, rules, step
 end
 
 local function refreshButton()
   local label, text, look, click = Play.Action()
+  cancel:SetShown(setting ~= nil)
+  button:SetSize(inner - (setting and 68 or 0), BUTTON_H)
   button.click = click
   button.label:SetText(label)
   note:SetText(text)
@@ -181,9 +240,18 @@ end
 
 -- The panel's head -------------------------------------------------------------------------
 
+-- The rules with the options as they stand now.
 local function currentRules()
+  if setting and setting.key ~= "klondike" or not setting and Play.Segment() == "group" and ns.App.GameChosen() == SOLITAIRE then
+    local T = ns.App.tables:Table()
+    local text = not setting and T and T.game or Setup.Next(setting and settingKey() or ns.App.TableGame())
+    local key, set = Setup.Read(text)
+    local atTable = ns.Tables.GAMES[key]
+    if atTable then return atTable.Rules(set), atTable.name end
+    return Games.Get(text).RULES or CARD_RULES, Games.Get(text).name
+  end
   local key = duelGame()
-  if key then return Games.Get(key).RULES or CARD_RULES, Games.Get(key).name end
+  if key then return Games.Get(Setup.Next(key)).RULES or CARD_RULES, Games.Get(key).name end
   if Play.Segment() == "daily" then return ns.Daily.RULES, "Daily Solitaire" end
   local v = variantOf(ns.Book.Variant())
   return v.kind == "spider" and ns.Spider.RULES or ns.Solitaire.RULES, v.name
@@ -266,7 +334,7 @@ local function buildSolo()
   solo.rulesText:SetPoint("TOPLEFT", 0, -18)
   solo.rulesText:SetJustifyH("LEFT")
   solo.rulesText:SetSpacing(4)
-  solo.new = Style.Button(solo.frame, "New deal", 10, 24, function() window().New(ns.Book.Variant()) end)
+  solo.new = Style.Button(solo.frame, "New deal", 10, 24, clicks.deal)
   solo.new:SetPoint("BOTTOMLEFT")
 end
 
@@ -401,7 +469,7 @@ function Play.Build(parent)
   posters = {}
   for i, key in ipairs(POSTERS) do
     local game = Games.Get(key)
-    posters[i] = ns.Poster.New(view, key, game and game.name or "Darkmoon Solitaire", game and "1v1  ·  " .. game.genre or "Solo and 1v1", ns.App.ChooseGame)
+    posters[i] = ns.Poster.New(view, key, game and game.name or "Darkmoon Solitaire", game and "1v1  ·  " .. game.genre or "Solo, 1v1, 2 to 5", ns.App.ChooseGame)
   end
   panel = CreateFrame("Frame", nil, view)
   panel:SetPoint("TOPRIGHT")
@@ -411,6 +479,10 @@ function Play.Build(parent)
   buildHead()
   buildSolo()
   buildDaily()
+  group, step = ns.Group.New(panel), ns.SetupStep.New(panel)
+  group.frame:SetPoint("TOPLEFT", INSET, -BODY_TOP)
+  step.frame:SetPoint("TOPLEFT", INSET, -BODY_TOP)
+  Play.group = group
   who = ns.Opponents.New(panel)
   who:SetPoint("TOPLEFT", INSET, -BODY_TOP)
   solo.frame:SetPoint("TOPLEFT", INSET, -BODY_TOP)
@@ -431,17 +503,19 @@ function Play.Resize(width, height)
     poster:SetPoint("TOPLEFT", (i - 1) % 3 * (w + POSTER_GAP), -math.floor((i - 1) / 3) * (h + POSTER_GAP))
   end
   panel:SetSize(panelW, height)
-  local inner, body = panelW - 2 * INSET, height - BODY_TOP - BODY_BOTTOM
+  local body = height - BODY_TOP - BODY_BOTTOM
+  inner = panelW - 2 * INSET
   blurb:SetWidth(inner)
   note:SetWidth(inner)
-  button:SetSize(inner, BUTTON_H)
-  local third = math.floor((inner - 4) / 3)
+  local quarter = math.floor((inner - 6) / 4)
   for i, b in ipairs(segments) do
-    b:SetSize(third, 24)
+    b:SetSize(quarter, 24)
     b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", INSET + (i - 1) * (third + 2), -56)
+    b:SetPoint("TOPLEFT", INSET + (i - 1) * (quarter + 2), -56)
   end
   who:Resize(inner, body)
+  group:Resize(inner, body)
+  step:Resize(inner, body)
 
   solo.frame:SetSize(inner, body)
   for _, row in ipairs(solo.rows) do row:SetSize(inner, ROW_H) end
@@ -466,10 +540,38 @@ function Play.Resize(width, height)
   daily.share:SetSize(inner, 24)
 end
 
+-- The rows of the step: a table's game comes first, then the game's options.
+local function settingRows()
+  local rows = ns.SetupStep.Rows(settingKey(), ns.Tab.Refresh)
+  if not setting.table then return rows end
+  local choices = {}
+  for i, key in ipairs(ns.Tables.ORDER) do
+    choices[i] = { label = ns.Tables.GAMES[key].name, chosen = key == ns.App.TableGame(), pick = function()
+      ns.App.ChooseTableGame(key)
+      ns.Tab.Refresh()
+    end }
+  end
+  table.insert(rows, 1, { name = "Game", choices = choices })
+  return rows
+end
+
+-- "Group", and how many tables of others are open.
+local function groupLabel()
+  local open = 0
+  for _, T in ipairs(ns.App.tables:List()) do if T.state == "open" and not T.mine then open = open + 1 end end
+  return open > 0 and not ns.App.tables:Table() and "Group (" .. open .. ")" or "Group"
+end
+
 -- Twice a second only what the time changes (ticking); all of it when something has changed.
 function Play.Refresh(ticking)
+  -- A game that starts or a Challenge to answer goes before what is being set up.
+  if setting and running() then
+    setting = nil
+    ticking = false
+  end
   local chosen, segment, forGame = ns.App.GameChosen(), Play.Segment(), duelGame()
   if ticking then
+    if setting then return end
     if forGame then
       who:Refresh()
       refreshButton()
@@ -477,22 +579,30 @@ function Play.Refresh(ticking)
       if dailyShown == Play.Today() then return refreshNext() end
       refreshDaily()
       refreshButton()
+    elseif segment == "group" then
+      refreshButton()
     end
     return
   end
   for _, poster in ipairs(posters) do poster:SetChosen(poster.key == chosen) end
   local solitaire = chosen == SOLITAIRE
   local game = not solitaire and Games.Get(chosen) or nil
-  caption:SetText(game and "1V1  ·  " .. game.genre:upper() .. (game.experimental and Style.Colored("  ·  EXPERIMENTAL", C.amber) or "") or SEGMENT_CAPTION[segment])
-  title:SetText(game and game.name or "Darkmoon Solitaire")
-  blurb:SetText(game and game.blurb or "")
+  caption:SetText(setting and "SET UP THE GAME" or game and "1V1  ·  " .. game.genre:upper() .. (game.experimental and Style.Colored("  ·  EXPERIMENTAL", C.amber) or "") or SEGMENT_CAPTION[segment])
+  title:SetText(setting and (setting.title or "A table for two to five") or game and game.name or "Darkmoon Solitaire")
+  blurb:SetText(setting and (setting.blurb or ns.Tables.GAMES[ns.App.TableGame()].blurb) or game and game.blurb or "")
   for i, b in ipairs(segments) do
-    b:SetShown(solitaire)
+    b:SetShown(solitaire and not setting)
     b:SetActive(SEGMENTS[i][1] == segment)
   end
-  solo.frame:SetShown(solitaire and segment == "solo")
-  daily.frame:SetShown(solitaire and segment == "daily")
-  who:SetShown(forGame ~= nil)
-  if forGame then who:Refresh() elseif segment == "daily" then refreshDaily() else refreshSolo() end
+  segments[4].label:SetText(groupLabel())
+  local plain = solitaire and not setting
+  solo.frame:SetShown(plain and segment == "solo")
+  daily.frame:SetShown(plain and segment == "daily")
+  group.frame:SetShown(plain and segment == "group")
+  who:SetShown(forGame ~= nil and not setting)
+  step.frame:SetShown(setting ~= nil)
+  if setting then step:Refresh(settingRows())
+  elseif solitaire and segment == "group" then group:Refresh()
+  elseif forGame then who:Refresh() elseif segment == "daily" then refreshDaily() else refreshSolo() end
   refreshButton()
 end

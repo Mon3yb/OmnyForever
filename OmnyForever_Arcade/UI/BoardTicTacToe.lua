@@ -96,7 +96,9 @@ end
 function Board.Score(v)
   local st = v.state
   local middle = not st.winner and (st.turn == v.seat and "Your turn" or v.Name(st.turn) .. "'s turn") or ""
-  return TicTacToe.Mark(st, v.seat), middle, TicTacToe.Mark(st, 3 - v.seat)
+  local mine, theirs = TicTacToe.Mark(st, v.seat), TicTacToe.Mark(st, 3 - v.seat)
+  if not st.need then return mine, middle, theirs end
+  return mine .. "  " .. st.wins[v.seat], middle ~= "" and middle .. ", first to " .. st.need or "First to " .. st.need, st.wins[3 - v.seat] .. "  " .. theirs
 end
 
 function Board.Event(v, e)

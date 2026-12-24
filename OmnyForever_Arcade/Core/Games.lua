@@ -3,7 +3,8 @@
 -- clients alike. Pure.
 --
 -- A game: key (also on the wire), name, PICK_TIME (seconds), experimental, genre, blurb, RULES, and
---   Start(choice1, choice2) -> state   round 0: a class each (Class Duel), a
+--   Rules(set)                         optional: RULES for other options than the usual (Setup.lua)
+--   Start(choice1, choice2, set) -> state   round 0: a class each (Class Duel), a
 --                                      random number each (board games)
 --   ValidStart(choice)                 whether that is one
 --   board                              board games only: played in the game window (UI/GameWindow.lua)
@@ -20,10 +21,12 @@
 --   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
 -- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
 -- Serialize and Concede of these; the rest of it is NewRun(opts): my side of the running game.
+-- With options that differ from the usual a game is called by its text ("hockey;g5", Setup.lua): Get
+-- hands out the same game with them put in, so nobody else has to know; .key stays the plain key.
 -- Every state has round (always counting up) and, once decided, winner (1, 2 or "draw").
 local _, ns = ...
 
-local Rules, Sim = ns.Rules, ns.Sim
+local Rules, Setup, Sim = ns.Rules, ns.Setup, ns.Sim
 
 local Games = {}
 ns.Games = Games
@@ -32,7 +35,26 @@ Games.DEFAULT = "cards"
 Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
 
 local list = {}
-function Games.Get(key) return list[key] end
+local made = {} -- games with options set, by their text
+
+-- The game of a key or of a text with options (.set: their values); nil for anything else.
+function Games.Get(text)
+  if text == nil then return nil end
+  if list[text] or made[text] then return list[text] or made[text] end
+  local key, set = Setup.Read(text)
+  local game = key and list[key]
+  if not game then return nil end
+  made[text] = setmetatable({
+    text = text, set = set, PICK_TIME = set.time or game.PICK_TIME,
+    RULES = game.Rules and game.Rules(set) or game.RULES,
+    Start = function(choice1, choice2) return game.Start(choice1, choice2, set) end,
+    NewRun = game.NewRun and function(opts)
+      opts.set = set
+      return game.NewRun(opts)
+    end,
+  }, { __index = game })
+  return made[text]
+end
 
 -- Adds a game that has everything itself (Race.lua).
 function Games.Add(game)
@@ -69,40 +91,45 @@ local function never() return false end
 -- What kind of game a board game is, for its poster in the tab.
 local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic" }
 
--- game's own functions plus what all board games share.
+local COUNT = { "one", "two", "three", "four", "five" }
+local function upper(text) return text:sub(1, 1):upper() .. text:sub(2) end
+
+-- game's own functions plus what all board games share. rules(set): in words.
 local function onBoard(key, name, pickTime, game, blurb, rules)
-  game.key, game.name, game.PICK_TIME, game.blurb, game.RULES = key, name, pickTime, blurb, rules
+  game.key, game.name, game.PICK_TIME, game.blurb = key, name, pickTime, blurb
+  game.Rules, game.RULES = rules, rules(Setup.Usual(key))
   game.board, game.experimental, game.genre = true, true, GENRE[key]
   game.StartChoice, game.ValidStart = Sim.StartChoice, Sim.ValidStart
   game.RevealTime, game.Concede, game.Open = Sim.Duration, concede, never
   list[key] = game
 end
 
-onBoard("shove", "Shove Off", 60, ns.Shove, "Shove the enemy team into the lava. All pieces move at once.", {
+onBoard("shove", "Shove Off", 60, ns.Shove, "Shove the enemy team into the lava. All pieces move at once.", function(set) return {
   "Drag each of your pieces to where it should slide. Both plans stay hidden until both are locked in, then everything moves at once.",
-  "Off the edge is out. The last team standing wins the arena; two arenas win the match.",
+  "Off the edge is out. The last team standing wins the arena; " .. COUNT[set.wins] .. (set.wins == 1 and " arena wins" or " arenas win") .. " the match.",
   "From the second turn on the arena shrinks to the red line after every turn.",
   "Every third turn a kodo runs along the marked lane. You see the lane a turn ahead.",
   "One tool per turn. Both start with the same two, both hands are open, and losing a piece gives you a new one.",
-})
-onBoard("boom", "Boomtown Brawl", 60, ns.Boom, "Two cannons, one crumbling island, live ammunition.", {
+} end)
+onBoard("boom", "Boomtown Brawl", 60, ns.Boom, "Two cannons, one crumbling island, live ammunition.", function(set) return {
   "Drag from your cannon to aim: the direction is the barrel, the length is the power. Roll a little to dodge.",
   "Both shots fly at the same time and can hit each other in mid-air.",
   "Explosions push cannons around. No health or no ground under the wheels means you lose.",
   "The wind changes every turn. The dots show your last shot.",
-  "Whoever is behind gets a fourth kind of ammo. After 12 turns more health wins.",
-})
-onBoard("hockey", "Tauren Air Hockey", 45, ns.Hockey, "Six Tauren, two goals, one very unwilling chicken.", {
+  "Whoever is behind gets a fourth kind of ammo. After " .. set.rounds .. " turns more health wins.",
+} end)
+onBoard("hockey", "Tauren Air Hockey", 45, ns.Hockey, "Six Tauren, two goals, one very unwilling chicken.", function(set) return {
   "Each turn both pick one of their three Tauren and flick it, hidden, at the same time.",
   "Tauren stay where they stop. Soon the rink is full of cows.",
   "When everything rests, the chicken runs a little away from the nearest Tauren. It will happily run into your goal.",
   "Nobody may park in front of a goal: Tauren in the half circle are moved out.",
-  "Three goals win. After 16 turns the lead wins; if it is a tie, the next goal decides.",
-})
-onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You take turns; chance decides who starts.", {
+  upper(COUNT[set.goals]) .. (set.goals == 1 and " goal wins" or " goals win") .. ". After " .. set.rounds .. " turns the lead wins; if it is a tie, the next goal decides.",
+} end)
+onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You take turns; chance decides who starts.", function(set) return {
   "Three of your marks in a row win: across, down or diagonally.",
   "You take turns, one mark each. Chance decides who starts; the first player is X.",
   "Click a free field: your mark is placed at once. Changed your mind? Let go of the mouse button somewhere else.",
-  "All nine fields full and no row: a draw.",
-  "If your 30 seconds run out, the timer places a mark for you.",
-})
+  set.wins == 1 and "All nine fields full and no row: a draw."
+    or upper(COUNT[set.wins]) .. " boards win. The other one starts the next; a full board without a row counts for nobody. After " .. set.wins * 2 + 1 .. " boards more won ones decide.",
+  "If your " .. set.time .. " seconds run out, the timer places a mark for you.",
+} end)

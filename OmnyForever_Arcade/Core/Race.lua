@@ -22,26 +22,31 @@
 -- moves of a solver, GOT the confirmation.
 local _, ns = ...
 
-local Games, Hash, Sim, Solitaire = ns.Games, ns.Hash, ns.Sim, ns.Solitaire
+local Games, Hash, Setup, Sim, Solitaire = ns.Games, ns.Hash, ns.Setup, ns.Sim, ns.Solitaire
 
 local floor, max = math.floor, math.max
 
 local Race = {
   key = "race", name = "Solitaire Race", PICK_TIME = 30, live = true, experimental = true,
   blurb = "The same solvable deal for both. First with all 52 cards home wins.",
-  RULES = {
-    "Both play the same deal at the same time: Klondike, drawing one card. It can be solved.",
-    "The first with all 52 cards home wins.",
-    "After ten minutes more cards home win, then fewer cards face down.",
-    "Your best count is what stands: Undo and Start over are free and never lower it.",
-    "Stop here keeps your count as it is. The other one wins by passing it.",
-    "You see how many cards the other has home, never the cards. No Hint and no Hearthstone.",
-  },
 }
 ns.Race = Race
 
+-- The rules in words, for the options set (Setup.lua).
+function Race.Rules(set)
+  return {
+    "Both play the same deal at the same time: Klondike, drawing " .. (set.draw == 3 and "three cards" or "one card") .. ". It can be solved.",
+    "The first with all 52 cards home wins.",
+    "After " .. set.limit / 60 .. " minutes more cards home win, then fewer cards face down.",
+    "Your best count is what stands: Undo and Start over are free and never lower it.",
+    "Stop here keeps your count as it is. The other one wins by passing it.",
+    "You see how many cards the other has home, never the cards. No Hint and no Hearthstone.",
+  }
+end
+Race.RULES = Race.Rules(Setup.Usual("race"))
+
 Race.COUNTDOWN = 3 -- seconds from both random numbers to the start
-Race.LIMIT = 600 -- seconds a race lasts at most
+Race.LIMIT = 600 -- seconds a race usually lasts at most
 Race.SAY_EVERY = 1 -- at most one progress message in so many seconds
 Race.SIGN_EVERY = 10 -- a sign of life when nothing changed
 Race.SILENCE = 60 -- seconds without a word from the other: called off
@@ -57,8 +62,8 @@ local DOWN = 21 -- cards face down in a new deal
 Race.StartChoice, Race.ValidStart = Sim.StartChoice, Sim.ValidStart
 
 -- Both random numbers of Round 0 choose the deal. Deals.Race takes any whole number.
-function Race.Start(choice1, choice2)
-  return { round = 1, seed = ns.Deals.Race(Sim.Seed(choice1, choice2)) }
+function Race.Start(choice1, choice2, set)
+  return { round = 1, seed = ns.Deals.Race(Sim.Seed(choice1, choice2), set and set.draw) }
 end
 
 function Race.Serialize(state) return state.seed .. ";" .. tostring(state.winner or 0) end
@@ -135,7 +140,7 @@ function Race.Pack(steps)
 end
 
 local function play(st, move)
-  for _ = 1, move.draws or 0 do
+  for _ = 1, move.draws or 0 do -- each as many cards as the deal draws
     if not Solitaire.Draw(st) then return false end
   end
   if move.draws then return true end
@@ -149,9 +154,10 @@ local function play(st, move)
   return false
 end
 
--- Plays the moves in text on the deal of seed: the board after them, nil when one is not allowed.
-function Race.Replay(seed, text)
-  local st = Solitaire.Deal(seed, 1)
+-- Plays the moves in text on the deal of seed (drawing 1 or 3): the board after them, nil when
+-- one is not allowed.
+function Race.Replay(seed, text, draw)
+  local st = Solitaire.Deal(seed, draw)
   for i = 1, #text do
     local move = MOVE[text:sub(i, i)]
     if not move or not play(st, move) then return nil end
@@ -180,8 +186,8 @@ local function read(st)
   return table.concat(out, "/"), sizes
 end
 
--- The step that led from pile sizes a to b, nil when it was not a single one.
-local function step(a, b)
+-- The step that led from pile sizes a to b (drawing 1 or 3), nil when it was not a single one.
+local function step(a, b, draw)
   local from, to
   for i = 1, #PILES do
     if b[i] < a[i] then
@@ -194,7 +200,7 @@ local function step(a, b)
   end
   if not from or not to then return nil end
   local n = a[from] - b[from]
-  if from == 1 and to == 2 and n == 1 or from == 2 and to == 1 and b[2] == 0 and n > 0 and a[1] == 0 then return "draw" end
+  if from == 1 and to == 2 and n == math.min(draw, a[1]) or from == 2 and to == 1 and b[2] == 0 and n > 0 and a[1] == 0 then return "draw" end
   local into = PILES[to]:sub(1, 1)
   if n > 1 and (from <= 6 or into == "f") then return nil end -- only parts of columns move together
   local key = PILES[from] .. (into == "f" and "f" or PILES[to])
@@ -203,7 +209,8 @@ end
 
 -- One player's side of a running race ------------------------------------------------------
 -- Fields the UI reads (do not change them from outside):
---   seed           of the deal: Solitaire.Deal(race.seed, 1)
+--   seed, draw     of the deal: Solitaire.Deal(race.seed, race.draw)
+--   safe           whether safe cards go home by themselves (for both; the board's business)
 --   startAt        when it starts (the time of now()); limit = seconds it lasts
 --   mine, theirs   { home, down: the best count so far, ended: nil while playing, then
 --                  "solved", "time", "done", "beaten" or "gaveup", time: seconds until then }
@@ -217,16 +224,16 @@ local LETTER = { solved = "s", time = "t", done = "d", beaten = "b", gaveup = "g
 local ENDED = {}
 for ended, letter in pairs(LETTER) do ENDED[letter] = ended end
 
--- opts: seed, seat (mine), now(), send(type, ...) (to the opponent, the Duel's id added),
+-- opts: seed, set (the options, Setup.lua; nil: the usual), seat (mine), now(), send(type, ...) (to the opponent, the Duel's id added),
 -- changed(), theyEnded(theirs), finish(winner, reason), callOff(reason).
 function Race.NewRun(opts)
-  local now = opts.now()
-  local run = setmetatable({ seed = opts.seed, seat = opts.seat, limit = Race.LIMIT, startAt = now + Race.COUNTDOWN,
+  local now, set = opts.now(), opts.set or Setup.Usual("race")
+  local run = setmetatable({ seed = opts.seed, draw = set.draw, safe = set.safe == 1, seat = opts.seat, limit = set.limit, startAt = now + Race.COUNTDOWN,
     mine = { home = 0, down = DOWN }, theirs = { home = 0, down = DOWN },
     now = opts.now, send = opts.send, out = opts, heard = now, parts = {} }, Run)
   -- Every board seen, with the one before it and the step between: from any of them a
   -- way leads back to the deal, without what was undone.
-  local text, sizes = read(Solitaire.Deal(opts.seed, 1))
+  local text, sizes = read(Solitaire.Deal(opts.seed, set.draw))
   run.boards, run.board, run.sizes = { [text] = {} }, text, sizes
   run.deal = Hash.Of(text):sub(1, 6)
   run:_say(now)
@@ -250,7 +257,7 @@ function Run:Board(st)
   end
   local text, sizes = read(st)
   if not self.boards[text] then
-    local key = step(self.sizes, sizes)
+    local key = step(self.sizes, sizes, self.draw)
     if not key then return false, "not one move" end
     self.boards[text] = { before = self.board, step = key }
   end
@@ -389,7 +396,7 @@ function receive.FIN(self, f)
     if self.checked then self:_confirm() end
     return
   end
-  local home, down, time, parts = whole(f[2], 52), whole(f[3], DOWN), whole(f[4], Race.LIMIT * 100), whole(f[5], Race.MAX_PARTS)
+  local home, down, time, parts = whole(f[2], 52), whole(f[3], DOWN), whole(f[4], self.limit * 100), whole(f[5], Race.MAX_PARTS)
   if not ended or not home or not down or not time or not parts or (ended == "solved") ~= (home == 52)
     or (ended == "solved") ~= (parts > 0) then
     return self:_callOff("cheat")
@@ -413,7 +420,7 @@ function Run:_check()
   for i = 1, self.theirs.parts do
     if not self.parts[i] then return end
   end
-  local st = Race.Replay(self.seed, table.concat(self.parts, "", 1, self.theirs.parts))
+  local st = Race.Replay(self.seed, table.concat(self.parts, "", 1, self.theirs.parts), self.draw)
   if not st or not Solitaire.Won(st) then return self:_callOff("cheat") end
   self.checked = true
   self:_known()

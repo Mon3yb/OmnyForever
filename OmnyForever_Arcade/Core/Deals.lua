@@ -11,6 +11,7 @@ local Deals = {}
 ns.Deals = Deals
 
 local DAILY, FREE_FROM, FREE = 1000, 1001, 1000 -- the daily's entries; the first and how many of the others
+local THREE = 1000 -- how many of the draw 3 list the races use
 
 local DRAW1 = [[
 26698 14314 114339 12566 86867 34315 109012 67440 85829 99581 48516 8029 85974 100568 3098 48822 28371 32177 57868
@@ -234,8 +235,11 @@ function Deals.Daily(number)
   return list(DRAW1)[i], list(PAR)[i]
 end
 
--- A deal for the race out of any whole number n >= 0, the same on both clients.
-function Deals.Race(n) return list(DRAW1)[FREE_FROM + math.floor(n) % FREE] end
+-- A deal for a race out of any whole number n >= 0, the same on every client.
+function Deals.Race(n, draw)
+  if draw == 3 then return list(DRAW3)[math.floor(n) % THREE + 1] end
+  return list(DRAW1)[FREE_FROM + math.floor(n) % FREE]
+end
 
 -- A random deal for a free game (random() gives 0 to below 1), one that can be won.
 function Deals.Free(draw, random)

@@ -18,7 +18,7 @@
 -- Fields the UI reads (do not change them from outside):
 --   phase      "idle", "challenging", "class", "round", "reveal", "race" (in real time) or "over"
 --   opponent   their name; seat = mine (1 = the challenger, 2 = the challenged)
---   game       the key of the game played (or challenged to)
+--   game       the game played (or challenged to): its key, with the options set (Setup.lua)
 --   incoming   a Challenge to answer: { from, id, game, deadline, rematch } or nil
 --   myClass    the class picked (or about to be) for the next Duel
 --   duel       the game's state (from the first Round on)
@@ -309,7 +309,7 @@ function Session:_finish(reason)
     race.over = true
     self.past = { id = self.id, opponent = self.opponent, race = race, calledOff = not w and (reason or "left") }
   end
-  self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self.game,
+  self.notify("ended", { result = self.result, reason = reason, opponent = self.opponent, game = self:Game().key,
     myClass = mineP and mineP.class, theirClass = theirsP and theirsP.class,
     rounds = self.duel and (self.duel.round - 1) or 0, myHp = mineP and mineP.hp, theirHp = theirsP and theirsP.hp,
     home = race and race.mine.home, theirHome = race and race.theirs.home, secs = race and race.mine.time })

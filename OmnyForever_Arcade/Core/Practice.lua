@@ -51,7 +51,7 @@ end
 function Practice:_race(now)
   local s, race = self.session, self.session.race
   if self.race ~= race then
-    self.race, self.board, self.idle = race, Solitaire.Deal(race.seed, 1), 0
+    self.race, self.board, self.idle = race, Solitaire.Deal(race.seed, race.draw), 0
     self.hint, self.moveAt = Solitaire.HintSteps(self.board), race.startAt + Practice.MOVE_MIN
   end
   if self:Think() or not race:Playing() or now < self.moveAt then return end
@@ -61,6 +61,7 @@ function Practice:_race(now)
   if hint and #st.stock > 0 and self.random() < Practice.OVERLOOK then hint = { draw = true } end
   if hint and (hint.draw and Solitaire.Draw(st) or hint.from and Solitaire.Move(st, hint.from, hint.n, hint.to)) then
     s:RaceBoard(st)
+    while race.safe and Solitaire.StepSafe(st) do s:RaceBoard(st) end
     self.hint = Solitaire.HintSteps(st)
     self.idle = (race.mine.home ~= home or race.mine.down ~= down) and 0 or self.idle + 1
   else
