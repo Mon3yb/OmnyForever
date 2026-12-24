@@ -132,17 +132,22 @@ end
 
 -- A Duel ---------------------------------------------------------------------------
 
-local function newPlayer(classKey)
+local function newPlayer(classKey, hp)
   local class = Rules.CLASSES[classKey]
-  return { class = classKey, hp = Rules.MAX_HP, res = class.start, combo = 0, used = {}, buff = 1,
+  return { class = classKey, hp = hp, res = class.start, combo = 0, used = {}, buff = 1,
     openPick = false, stunImmune = false }
 end
 
--- A new Duel, seat 1 against seat 2, Round 1. Unknown classes are an error.
-function Rules.NewDuel(class1, class2)
+-- A new Duel, seat 1 against seat 2, Round 1. Unknown classes are an error. set: the options
+-- chosen before the game (Setup.lua).
+function Rules.NewDuel(class1, class2, set)
   assert(Rules.CLASSES[class1] and Rules.CLASSES[class2], "unknown class")
-  return { round = 1, players = { newPlayer(class1), newPlayer(class2) }, winner = nil }
+  local health = set and set.health
+  return { round = 1, players = { newPlayer(class1, health or Rules.MAX_HP), newPlayer(class2, health or Rules.MAX_HP) }, health = health, winner = nil }
 end
+
+-- The health both start with, and the most they can have.
+function Rules.MaxHp(duel) return duel.health or Rules.MAX_HP end
 
 local function copy(t)
   if type(t) ~= "table" then return t end
@@ -323,7 +328,7 @@ function Rules.Resolve(duel, picks)
 
   for seat = 1, 2 do
     local p, f, class = P[seat], fx[seat], Rules.CLASSES[P[seat].class]
-    p.hp = math.min(Rules.MAX_HP, p.hp - f.dmg + f.heal)
+    p.hp = math.min(Rules.MaxHp(d), p.hp - f.dmg + f.heal)
     local gain = f.gain
     if class.rageOnDamage then gain = gain + (f.dealt and 1 or 0) + (f.dmg > 0 and 1 or 0) end
     p.res = math.min(class.max, p.res + gain + class.regen)

@@ -44,8 +44,9 @@ local function lane(o)
 end
 local function card(o) return Shove.TOOL_ORDER[Sim.Int(o, #Shove.TOOL_ORDER) + 1] end
 
-local function arena(o, round, wins)
-  local st = { round = round, turn = 1, wins = { wins[1], wins[2] }, R = Shove.START_R, pieces = {}, kegs = {} }
+-- need: the arenas that win the match, nil: Shove.WINS.
+local function arena(o, round, wins, need)
+  local st = { round = round, turn = 1, wins = { wins[1], wins[2] }, need = need, R = Shove.START_R, pieces = {}, kegs = {} }
   for team = 1, 2 do
     for _, s in ipairs(START) do
       st.pieces[#st.pieces + 1] = { team = team, kind = s[1], x = team == 1 and s[2] or -s[2], y = s[3], alive = true }
@@ -59,7 +60,10 @@ local function arena(o, round, wins)
   return st
 end
 
-function Shove.Start(a, b) return arena({ s = Sim.Seed(a, b) }, 1, { 0, 0 }) end
+-- set: the options chosen before the game (Setup.lua).
+function Shove.Start(a, b, set) return arena({ s = Sim.Seed(a, b) }, 1, { 0, 0 }, set and set.wins) end
+
+function Shove.Need(st) return st.need or Shove.WINS end
 
 -- The radius after this turn.
 function Shove.NextR(st) return st.turn >= 2 and floor(st.R * 0.88) or st.R end
@@ -400,7 +404,7 @@ function Shove.Simulate(st, plans, record)
     end
   end
 
-  local next = { round = st.round + 1, turn = st.turn + 1, wins = { st.wins[1], st.wins[2] }, R = nextR, pieces = {}, kegs = {},
+  local next = { round = st.round + 1, turn = st.turn + 1, wins = { st.wins[1], st.wins[2] }, need = st.need, R = nextR, pieces = {}, kegs = {},
     tools = { {}, {} }, kodo = st.kodo }
   local left, last = { 0, 0 }, { -1, -1 }
   for i = 1, n do
@@ -440,10 +444,10 @@ function Shove.Resolve(st, picks)
   local w = last.arenaWinner
   if w then
     if w > 0 then next.wins[w] = next.wins[w] + 1 end
-    if w > 0 and next.wins[w] >= Shove.WINS then
+    if w > 0 and next.wins[w] >= Shove.Need(st) then
       next.winner = w
     else
-      next = arena({ s = next.seed }, next.round, next.wins)
+      next = arena({ s = next.seed }, next.round, next.wins, next.need)
     end
   end
   return next, last

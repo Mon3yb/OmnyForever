@@ -28,11 +28,14 @@ local function kickoff(st)
   st.c = { MIDX, MIDY }
 end
 
-function Hockey.Start()
-  local st = { round = 1, score = { 0, 0 } }
+-- set: the options chosen before the game (Setup.lua).
+function Hockey.Start(_, _, set)
+  local st = { round = 1, score = { 0, 0 }, goals = set and set.goals, rounds = set and set.rounds }
   kickoff(st)
   return st
 end
+
+function Hockey.Need(st) return st.goals or Hockey.GOALS end
 
 function Hockey.Seat(id) return id <= 3 and 1 or 2 end
 
@@ -207,7 +210,7 @@ function Hockey.Simulate(st, flicks, record)
     end
   end
 
-  local next = { round = st.round + 1, score = { st.score[1], st.score[2] }, p = {}, c = { Sim.Round(C.x), Sim.Round(C.y) } }
+  local next = { round = st.round + 1, score = { st.score[1], st.score[2] }, goals = st.goals, rounds = st.rounds, p = {}, c = { Sim.Round(C.x), Sim.Round(C.y) } }
   for i = 1, 6 do next.p[i] = { Sim.Round(all[i].x), Sim.Round(all[i].y) } end
   if goal then
     next.score[goal] = next.score[goal] + 1
@@ -215,11 +218,11 @@ function Hockey.Simulate(st, flicks, record)
     kickoff(next)
   end
   local a, b = next.score[1], next.score[2]
-  if a >= Hockey.GOALS then
+  if a >= Hockey.Need(st) then
     next.winner = 1
-  elseif b >= Hockey.GOALS then
+  elseif b >= Hockey.Need(st) then
     next.winner = 2
-  elseif st.round >= Hockey.ROUNDS and a ~= b then
+  elseif st.round >= (st.rounds or Hockey.ROUNDS) and a ~= b then
     next.winner = a > b and 1 or 2
   end
   return next, { frames = frames, events = events, goal = goal, cx = C.x, cy = C.y }

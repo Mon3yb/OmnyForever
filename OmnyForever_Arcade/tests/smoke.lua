@@ -137,7 +137,7 @@ local function rng(seed)
   end
 end
 local bobNs = {}
-for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Solitaire", "Games", "Hash", "Protocol", "Session", "Practice" }) do
+for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Solitaire", "Setup", "Games", "Hash", "Protocol", "Session", "Practice" }) do
   assert(loadfile("Core/" .. f .. ".lua"))("OmnyForever_Arcade", bobNs)
 end
 local mail = {} -- messages on their way: { at, fn }
