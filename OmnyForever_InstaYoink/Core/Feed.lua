@@ -29,6 +29,46 @@ function Feed.LinkQuality(link)
   return hex and LINK_COLORS[hex:lower()] or nil
 end
 
+-- Pushed items ("You receive item"): the client says this of what comes out
+-- of an opened box, but also of a bought item, a quest reward, a trade and
+-- mail. A Handover knows whether a window that hands items over is open or
+-- closed less than GRACE seconds ago (the message can come after it): only
+-- then a pushed item is not the Feed's.
+local Handover = {}
+Handover.__index = Handover
+Feed.Handover = Handover
+Handover.GRACE = 2
+
+-- The windows by the events that open (true) and close (false) them.
+-- QUEST_COMPLETE is the quest window with the reward to take.
+Handover.EVENTS = {
+  MERCHANT_SHOW = { "merchant", true }, MERCHANT_CLOSED = { "merchant", false },
+  TRADE_SHOW = { "trade", true }, TRADE_CLOSED = { "trade", false },
+  MAIL_SHOW = { "mail", true }, MAIL_CLOSED = { "mail", false },
+  QUEST_COMPLETE = { "quest", true }, QUEST_FINISHED = { "quest", false }, QUEST_TURNED_IN = { "quest", false },
+}
+
+function Handover.New() return setmetatable({ open = {} }, Handover) end
+
+-- One of EVENTS happened at `now` (seconds, nil when not known). A close
+-- without its open counts for nothing (QUEST_FINISHED closes every quest
+-- window), but a turned-in quest always does.
+function Handover:Event(event, now)
+  local e = Handover.EVENTS[event]
+  if not e then return end
+  local window, opens = e[1], e[2]
+  if not opens and (self.open[window] or event == "QUEST_TURNED_IN") then self.closedAt = now end
+  self.open[window] = opens or nil
+end
+
+-- What hands items over at `now`: the open window's name, "closed" just
+-- after one closed, nil for none (a pushed item came out of a box).
+function Handover:Source(now)
+  local window = next(self.open)
+  if window then return window end
+  if now and self.closedAt and now - self.closedAt < Handover.GRACE then return "closed" end
+end
+
 local Methods = {}
 Methods.__index = Methods
 

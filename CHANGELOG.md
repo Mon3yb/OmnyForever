@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **InstaYoink 0.8.2**: **Fix**: the Feed left out part of what comes out of an opened box (the Real boxes, for example). The game says "You receive item" of it instead of "You receive loot", as it does of bought items and quest rewards. Those stay out of the Feed: what you receive at a merchant, in a trade, from the mail or for a quest gets no Toast, everything else does.
+
 ## v0.9.0-beta19
 
 - **NeedyGreedy 0.5.1**: **Fix**: an item sometimes stood twice in the Board and the History, with the same rolls. The game now and then reports one drop of a trash mob twice. It counts once now, and doubles already in your History are taken out at the next login, so the Stats are right again, too. Two real copies of an item stay two.
