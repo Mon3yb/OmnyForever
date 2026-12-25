@@ -179,8 +179,9 @@ H.test("five in a row: both have the result once, Play again swaps who begins an
     if i < 5 then move(a, 11 * i + 5) w.run(1) end
   end
   H.eq({ a.side:Result(game(a)), b.side:Result(game(b)) }, { "loss", "win" })
-  H.eq(b.results, { { game = "five", text = "five", opponent = ANN, result = "win", rounds = 9, detail = { turns = 5 } } })
-  H.eq({ #a.results, a.results[1].result, a.results[1].detail.turns }, { 1, "loss", nil })
+  H.eq(b.results, { { game = "five", text = "five", opponent = ANN, result = "win", rounds = 9, detail = { stones = 5 }, id = b.results[1].id } })
+  H.eq(b.results[1].id, a.results[1].id, "the same board on both sides")
+  H.eq({ #a.results, a.results[1].result, a.results[1].detail.stones }, { 1, "loss", nil })
   H.eq({ b.side:Series(game(b)) }, { 1, 0, 0 })
   H.ok(a.side:Again(game(a).id))
   w.run(1)

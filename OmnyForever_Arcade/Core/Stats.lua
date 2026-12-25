@@ -32,7 +32,7 @@ local RACE = {
   { key = "home", name = "Most cards home", head = "Home", keep = "max" },
 }
 Stats.FIELDS = {
-  five = { { key = "turns", name = "Fewest stones of a win", head = "Stones", keep = "min" } }, -- on the usual board
+  five = { { key = "stones", name = "Fewest stones of a win", head = "Stones", keep = "min" } }, -- on the usual board
   shove = { TURNS }, boom = { TURNS }, cards = { TURNS }, tictactoe = { TURNS },
   hockey = {
     { key = "goals", name = "Goals scored", head = "Goals", keep = "sum" },

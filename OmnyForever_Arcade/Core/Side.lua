@@ -90,7 +90,7 @@ end
 --   may(name) (nil, or why nobody may invite me now: "dnd", or "ignored": then nothing is said)
 --   notify(kind, game): "changed", "invited", "answered" (they have accepted), "refused", "moved" (their move, or how the
 --     board ended by it), "closed", "restored" (their copy knew more than mine)
---   result({ game, text, opponent, result, rounds, detail, gaveUp }): a board that counts, once
+--   result({ game, text, opponent, result, rounds (stones on the board), detail, id, gaveUp }): a board that counts, once
 function Side.New(opts)
   local function no() end
   local self = setmetatable({ me = opts.me, db = opts.db, now = opts.now, time = opts.time, random = opts.random, cast = opts.cast,
@@ -215,14 +215,14 @@ function Side:_count(g)
   local result, board = self:Result(g), boardOf(g)
   if not result or g.counted >= board or (g.phase ~= "p" and g.phase ~= "c") then return end
   g.counted = board
-  local key, turns = Side.Key(g.game), nil
+  local key, detail = Side.Key(g.game), {}
   if result == "win" and not g.resigned then
     -- Tic-Tac-Toe counts the marks of both, as it does as a Duel; Five in a Row my stones, on the usual board.
-    if key == "tictactoe" then turns = #g.moves
-    elseif g.game == key then turns = floor((#g.moves + (self:Board(g).first == g.seat and 1 or 0)) / 2) end
+    if key == "tictactoe" then detail.turns = #g.moves
+    elseif g.game == key then detail.stones = floor((#g.moves + (self:Board(g).first == g.seat and 1 or 0)) / 2) end
   end
-  self.result({ game = key, text = g.game, opponent = g.who, result = result, rounds = #g.moves, detail = { turns = turns },
-    gaveUp = g.resigned ~= nil or nil })
+  self.result({ game = key, text = g.game, opponent = g.who, result = result, rounds = #g.moves, detail = detail,
+    id = g.id .. "." .. board, gaveUp = g.resigned ~= nil or nil })
 end
 
 -- The seat's place in s that a finished board adds to.
