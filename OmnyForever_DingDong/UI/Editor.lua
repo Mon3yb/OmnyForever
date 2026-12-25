@@ -6,6 +6,7 @@
 --   Editor.Resize(w)             the width of the area
 --   Editor.Refresh()             everything; Editor.RefreshState() only why it
 --                                shows or not (once a second)
+--   Editor.Rename()              puts the cursor into the name, all of it marked
 --   Editor.Commit()              hands over what is being typed, closes the pop-ups
 local _, ns = ...
 
@@ -499,6 +500,12 @@ function Editor.Refresh()
   show.text:SetValue(r.text)
   picker.RefreshZonePicker()
   Editor.RefreshState()
+end
+
+function Editor.Rename()
+  if not (area and reminder()) then return end
+  head.name:SetFocus()
+  head.name:HighlightText()
 end
 
 function Editor.Commit()

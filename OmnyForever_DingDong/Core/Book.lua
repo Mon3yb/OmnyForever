@@ -176,6 +176,44 @@ function Book.New(db, template)
   return r
 end
 
+-- "Mail" gives "Mail (2)", "Mail (2)" gives "Mail (3)": the next number no
+-- Reminder has. A long name is cut so that the number fits.
+local function copyName(db, name)
+  local taken = {}
+  for _, r in ipairs(db.reminders) do taken[r.name] = true end
+  local base, n = name:match("^(.+) %((%d%d?%d?)%)$")
+  base, n = base or name, tonumber(n) or 1
+  local new
+  repeat
+    n = n + 1
+    local suffix = " (" .. n .. ")"
+    new = trim(base, Book.NAME_MAX - #suffix):gsub("%s+$", "") .. suffix
+  until not taken[new]
+  return new
+end
+
+-- A copy of it right below it: with its own ID, switched off, and without the
+-- original's Progress. They share nothing. nil when there is no such Reminder.
+function Book.Duplicate(db, id)
+  local r, i = Book.Get(db, id)
+  if not r then return nil end
+  local new = reminder(copy(r))
+  db.lastID = db.lastID + 1
+  new.id, new.name, new.on = db.lastID, copyName(db, r.name), false
+  table.insert(db.reminders, i + 1, new)
+  return new
+end
+
+-- Moves it into the gap below the first `gap` Reminders (0: to the top), counted
+-- as the list is now. Returns whether that changes the order.
+function Book.Move(db, id, gap)
+  local r, i = Book.Get(db, id)
+  if not r or gap == i or gap == i - 1 or gap < 0 or gap > #db.reminders then return false end
+  table.remove(db.reminders, i)
+  table.insert(db.reminders, gap < i and gap + 1 or gap, r)
+  return true
+end
+
 -- Deletes it and its Progress; returns the Reminder now in its place (or before it).
 function Book.Delete(db, id)
   local _, i = Book.Get(db, id)
