@@ -312,6 +312,18 @@ H.test("the group: one message; none without a group; whispers where that fails"
   H.eq(w.L:Route(seats, true), "group")
   Line.WHISPERS_FREE = true
   H.eq(w.L:Route(seats, true), "whisper")
+  w.group.Cid = true
+  H.eq({ w.L:Route({ "Ann", "Bob", "Cid" }), w.L:Route({ "Ann", "Bob", "Cid", "Zed" }) }, { "group", "group" }) -- three whispers for one
+  w.group.Cid = nil
+  -- What the whole group shall hear goes there once, and to everybody else by name.
+  w.got, w.noParty = {}, nil
+  w.L:Reach(seats, "n", say("n7"), true, true)
+  w.run(1)
+  H.eq({ w.texts("PARTY"), w.texts("Zed"), w.texts("Ann"), w.L:RoomFor(seats, true) > 5 }, { { "n7" }, { "n7" }, {}, true })
+  w.noParty = true
+  w.L:Reach(seats, "n", say("n8"), true, true)
+  w.run(1)
+  H.eq({ w.last("Ann"), w.last("Zed") }, { "n8", "n8" })
   w.inside = true
   H.eq(w.L:Route(seats, true), "group")
   Line.WHISPERS_FREE = false

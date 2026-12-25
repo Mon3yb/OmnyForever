@@ -120,6 +120,10 @@ H.test("Lobby: friends who are online are asked by themselves, one after another
   H.eq(asked, { "100 A One", "102 B Two" })
   H.eq({ l:StatusOf("A One", 130), l:StatusOf("B Two", 104), l:StatusOf("B Two", 130), l:StatusOf("R Cent", 130) }, { "ready", "asking", "silent", "none" })
   H.eq(l:NextFriend(people(705), 705), "A One", "again after ten minutes")
+  l:AskedOne("A One", 705)
+  l:AskedOne("B Two", 705)
+  l:HeardVersion("B Two", "0.8.0")
+  H.eq({ l:NextFriend(people(760), 760), l:NextFriend(people(766), 766) }, { nil, "B Two" }, "who has it is asked every minute")
 end)
 
 H.test("Lobby: versions are remembered over a logout, not without end", function()

@@ -28,7 +28,7 @@ Five in a Row or Tic-Tac-Toe played a move now and then in a small window of its
 _Avoid_: Correspondence game, background game
 
 **Invitation**:
-Asks somebody to a **Side Game**. Unlike a **Challenge** it waits, for days if need be.
+Asks somebody to a **Side Game** or a **Game night**. Unlike a **Challenge** it waits: for days to a Side Game, ten minutes to a Game night.
 _Avoid_: Request
 
 **Draft**:
@@ -54,9 +54,13 @@ _Avoid_: Setting, rule
 One of the two places in a Duel; the challenger takes seat 1, which is always shown left. Also one of the up to five places of a **Game night**; it outlasts the games.
 
 **Game night**:
-Two to five players of a party or raid who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
+Two to five players, of one group or not, who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
 It has a window of its own; the sub-tab only opens it.
 _Avoid_: Table (in UI text, except "At the table" for who has a seat), lobby (that is who has Omny Arcade), room, party (that is the game's own)
+
+**Access**:
+Who may come to a **Game night** without an **Invitation**: the **Host**'s group and friends, or nobody.
+_Avoid_: Privacy, public, private
 
 **Line**:
 What everything Omny Arcade says to other clients goes over: a **Lane** for each receiver, one budget for all. (In Practice, "local line" means the one to the **Training Dummy** in the own client.)

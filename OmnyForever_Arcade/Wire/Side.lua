@@ -16,8 +16,8 @@ App.AddSetting({ key = "sideFade", name = "Side games step back in a fight", def
   text = "In combat their window turns pale and clicks go through it. Hold Alt to play." })
 App.AddSetting({ key = "sideSounds", name = "Sounds of the side games",
   text = "A soft one when the other player has moved. Never in combat." })
-App.AddSetting({ key = "sideGuild", name = "Guild members under Side games",
-  text = "Lists who is online. Nobody in your guild is asked or told anything unless you invite them." })
+App.AddSetting({ key = "sideGuild", name = "Guild members in the lists",
+  text = "Under Side games and in the Game Night's window: who is online. Nobody in your guild is asked or told anything unless you invite them." })
 
 ns.Tab.AddView({ key = "side", name = "Side games", view = ns.SideTab, before = "solo" })
 

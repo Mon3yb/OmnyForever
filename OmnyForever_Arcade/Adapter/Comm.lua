@@ -85,8 +85,10 @@ function Comm.Group(text) return line:Send(Line.GROUP, text) end
 
 local function saying(text) return function() return text end end
 
--- The newest state of key for the group.
-function Comm.Say(key, text) line:Cast(Line.GROUP, key, saying(text)) end
+-- The newest state of key for the players of these names, wherever they are; public: my group may hear it, all: the
+-- whole group shall. And how many such messages may go out at once now.
+function Comm.Reach(key, text, names, public, all) line:Reach(names, key, saying(text), public, all) end
+function Comm.RoomFor(names, public) return line:RoomFor(names, public) end
 
 local QUIET = { quiet = true }
 -- A whisper for when the line is free; an unsent one of the same key is replaced.

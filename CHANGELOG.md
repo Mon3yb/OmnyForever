@@ -3,14 +3,16 @@
 ## Unreleased
 
 - **Arcade 0.8.0** (experimental): **side games**, profiles with an icon and a level, and safer messages between players. Needs a full client restart once (new files).
-  - **Game Night has a window of its own**: the seats on top, your group on the left, the games and their options in the middle, and on the right what is on now, the wins and every round of tonight. The tab only opens it and lists the nights in your group. Escape hides it, your seat stays.
+  - **Game Night has a window of its own**: the seats on top, who you can invite on the left, the games and their options in the middle, and on the right what is on now, the wins and every round of tonight. The tab only opens it and lists the nights and invitations you can join. Escape hides it, your seat stays.
+  - **Game nights work without a group**: invite any player of your faction who is online, from the list (your group, friends, recent players), by name in the search box or with `/oa invite [name]`. They get one line in the chat with a **[Join]** link, no popup. Everybody needs 0.8.0.
+  - **Who may come**: "Group & friends" (they see your night and can join) or "Only whom you invite".
   - The **first round starts by itself** a little after somebody has joined and a game is picked; one click cancels it or switches it off. Once a round is called, its game and players stay as they are, and whoever comes then plays the next one.
   - The host can leave (the window says who takes over) or **end the night for everyone**. Removing a player asks first. With **Winner stays** the host starts each match now.
   - **Fix**: leaving a game night and joining it again at once no longer costs you the seat.
   - **Side games** (`/oa side`): Five in a Row (new) and Tic-Tac-Toe in a small window beside whatever else you do. Invite a friend, somebody from your group or anybody by name; play a move now and then, also over days, reloads and logouts. One click is a move. Both need 0.8.0.
   - In Five in a Row your stone hangs above the column under the mouse, a pale one shows where it will land, and it drops when you click.
   - In a fight the window turns pale and clicks go through it; hold Alt to play. Fold it to one line or close it: it comes back as a line when the other one has moved, never in a fight. Right-click a tab to resign or close a game.
-  - **Who plays?** there lists your group, friends who are online, and who you played before; your guild only if you switch that on. Nothing is ever sent to the guild.
+  - **Who plays?** there lists your group, friends who are online, and who you played before; your guild only if you switch that on in the Settings (it then shows in the Game Night's window too). Nothing is ever sent to the guild.
   - Tic-Tac-Toe has moved: Challenge, Practice and the game night no longer list it. Your scores stay.
   - **Profile** (new tab, `/oa profile`): pick an icon and a title. Others with this version see them in Challenges, in the list of players, on the seats of a game night, in the scores and on every result. 14 Arcade icons, all classes and 28 icons of the game are free for everybody.
   - **Levels**: every game against people brings XP, a win a little more, and so does every Solitaire you solve. Your old results count from the first start. A level only opens frames for your icon (at 5, 10, 15 and 20), and you can hide it. Practice, and giving up right at the start, bring nothing.

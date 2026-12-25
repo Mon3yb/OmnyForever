@@ -271,19 +271,50 @@ function Line:Cast(names, key, make, opts)
     else put(laneOf(self, name), class, item()) end
   end
   if inside[1] then put(laneOf(self, Line.GROUP), class, item(inside))
-  elseif self.lanes[Line.GROUP] then drop(self.lanes[Line.GROUP], function(k, m) return k == key and m.names ~= nil end) end
+  elseif self.lanes[Line.GROUP] then drop(self.lanes[Line.GROUP], function(k, m) return k == key and m.names ~= nil and not m.all end) end
 end
 
--- How states for names had better go: "group" when one message saves whispers and nobody hears it whom it does
--- not concern (public: that does not matter), else "whisper". Ask once per round, not per message: the
--- group's messages and whispers may overtake each other.
+-- How states for names had better go: "group" when one message saves whispers (where those have a bucket of
+-- their own, that takes three) and nobody hears it whom it does not concern (public: that does not matter), else
+-- "whisper". The group's messages and whispers may overtake each other: a state has to say how new it is.
 function Line:Route(names, public)
   local channel, members = self.group()
-  if not channel or not members or (Line.WHISPERS_FREE and not self.inInstance()) then return "whisper" end
+  if not channel or not members then return "whisper" end
   local wanted, inside, all = {}, 0, true
   for _, name in ipairs(names) do wanted[name:lower()] = true end
   for name in pairs(members) do if wanted[name:lower()] then inside = inside + 1 else all = false end end
-  return inside >= 2 and (public or all) and "group" or "whisper"
+  return inside >= (Line.WHISPERS_FREE and not self.inInstance() and 3 or 2) and (public or all) and "group" or "whisper"
+end
+
+-- Who of names is in my group, and who is not.
+local function parts(self, names)
+  local channel, members = self.group()
+  local grouped, inside, outside = {}, {}, {}
+  for name in pairs(channel and members or {}) do grouped[name:lower()] = true end
+  for _, name in ipairs(names) do table.insert(grouped[name:lower()] and inside or outside, name) end
+  return inside, outside, channel
+end
+
+-- A state for names the way that costs the least. public: the group may hear it; all: the whole group shall, also
+-- whoever is not named.
+function Line:Reach(names, key, make, public, all)
+  local inside, outside, channel = parts(self, names)
+  if not (all and channel) then return self:Cast(names, key, make, { route = self:Route(names, public) }) end
+  local function mine(k) return k == key end
+  for _, name in ipairs(inside) do
+    local lane = self.lanes[name:lower()]
+    if lane then drop(lane, mine) end
+  end
+  self:Cast(outside, key, make)
+  put(laneOf(self, Line.GROUP), "normal", { key = key, make = make, names = inside, all = true })
+end
+
+-- How many such states may go out at once now.
+function Line:RoomFor(names, public)
+  if not names[1] then return self:Room() end
+  if self:Route(names, public) == "whisper" then return self:Room(#names) end
+  local _, outside = parts(self, names)
+  return outside[1] and min(self:Room(), self:Room(#outside)) or self:Room()
 end
 
 -- Drops the casts that wait for names (nil: for everybody), those whose key begins with prefix (nil: all).

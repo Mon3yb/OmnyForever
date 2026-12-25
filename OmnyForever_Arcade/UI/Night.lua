@@ -1,5 +1,5 @@
 -- Arcade: the view Game night of the Module Tab: the door to its window (UI/NightWindow.lua). It says what a game
--- night is, or how the one I am in stands, lists the nights of the group with a button to join, and has one big
+-- night is, or how the one I am in stands, lists the invitations to me and the nights I can join, and has one big
 -- button that opens the window. Nothing is set or started here.
 local _, ns = ...
 
@@ -54,7 +54,7 @@ end
 local function buildList()
   list = newPanel()
   list:SetPoint("BOTTOMRIGHT")
-  list.head = Style.Heading(list, "Game nights in your group")
+  list.head = Style.Heading(list, "Invitations and game nights")
   list.head:SetPoint("TOPLEFT", INSET, -16)
   list.none = text(list, "GameFontHighlightSmall", C.dim, 38)
   for i = 1, ROWS do
@@ -64,6 +64,8 @@ local function buildList()
     row.face:SetPoint("LEFT", 0, 0)
     row.join = Style.Button(row, "Join", 56, 24, function(b) if App().JoinNight(b.night) then App().OpenNight() end end)
     row.join:SetPoint("RIGHT")
+    row.no = Style.Button(row, "No", 30, 24, function(b) App().Refuse(b.night) end)
+    row.no:SetPoint("RIGHT", row.join, "LEFT", -4, 0)
     row.who = Style.Text(row, "GameFontHighlight", C.text)
     row.who:SetPoint("BOTTOMLEFT", row, "LEFT", 40, 1)
     row.what = Style.Text(row, "GameFontHighlightSmall", C.dim)
@@ -107,8 +109,7 @@ function Night.Resize(w, h)
   list.fits = max(1, floor((cardH - 36 - 8) / ROW_H))
   for _, row in ipairs(rows) do
     row:SetSize(listW - 2 * INSET, ROW_H)
-    row.who:SetWidth(listW - 2 * INSET - 104)
-    row.what:SetWidth(listW - 2 * INSET - 104)
+    row.room = listW - 2 * INSET - 104
   end
 end
 
@@ -132,33 +133,40 @@ local function refreshCard(T)
     card.text:SetText(#T.seats .. " of " .. Tables.SEATS .. " here, " .. game(T) .. "." .. (App().tables:Out() and " You sit out." or ""))
   else
     card.caption:SetText("TWO TO FIVE PLAYERS")
-    card.title:SetText("Play with your group")
-    card.text:SetText("Come together first, then play one game after another: cards, Solitaire against each other, or 1 vs 1 in turns. "
-      .. "It has a window of its own. Your group hears of it only when you start.")
+    card.title:SetText("Play together")
+    card.text:SetText("With your group, or with friends wherever they are. Come together first, then play one game after another: "
+      .. "cards, Solitaire against each other, or 1 vs 1 in turns.")
   end
 end
 
 local function refreshList(T)
   local n = 0
+  local function add(name, words, id, join, invited)
+    if n >= min(ROWS, list.fits) then return end
+    n = n + 1
+    local row = rows[n]
+    row.face:SetPlayer(name)
+    row.who:SetText(ns.NightWindow.Named(name))
+    row.what:SetText(words)
+    row.who:SetWidth(row.room - (invited and 34 or 0))
+    row.what:SetWidth(row.room - (invited and 34 or 0))
+    row.join.night, row.no.night = id, id
+    row.join:SetShown(join)
+    row.no:SetShown(invited)
+    row:Show()
+  end
+  for _, i in ipairs(App().invites.mine) do add(i.from, "Invites you: " .. App().InviteWords(i), i.id, T == nil, true) end
   for _, night in ipairs(App().tables:List()) do
-    if night ~= T and n < min(ROWS, list.fits) then
-      n = n + 1
-      local row = rows[n]
-      row.face:SetPlayer(night.host)
-      row.who:SetText(ns.NightWindow.Named(night.host))
-      row.what:SetText(#night.seats .. " of " .. Tables.SEATS .. ", " .. game(night))
-      row.join.night = night.id
-      row.join:SetShown(#night.seats < Tables.SEATS and T == nil)
-      row:Show()
-    end
+    if night ~= T and not App().invites:Mine(night.id) then add(night.host, #night.seats .. " of " .. Tables.SEATS .. ", " .. game(night), night.id, #night.seats < Tables.SEATS and T == nil, false) end
   end
   for i = n + 1, ROWS do rows[i]:Hide() end
   list.none:SetShown(n == 0)
-  list.none:SetText(not ns.Game.InGroup() and "You are in no group. Alone you can play against dummies." or T and "No other one." or "Nobody has started one yet.")
+  list.none:SetText(T and "No other one." or "Nobody has started one yet. Those of your group and friends show up here, and whoever invites you.")
 end
 
 function Night.Refresh()
-  if not App().tables then return end
+  if not App().tables or not App().invites then return end
+  if not App().tables:Table() then App().AskFriends() end
   local T = App().tables:Table()
   refreshCard(T)
   refreshList(T)

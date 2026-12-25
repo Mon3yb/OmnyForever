@@ -21,8 +21,9 @@
 --                                 up) after time/100 seconds; so many MOV follow; repeated until GOT
 --   MOV|<id>|<part>|<parts>|<moves>   a piece of a solver's own moves (Race.Pack)
 --   GOT|<id>|<how>|<mine>         your FIN <how> is here (and its moves are right); mine: the sender's own, "-" none yet
--- A game night, to the party or raid (an older client ignores them): NIT, NIS, NIU see Tables.lua; RES, WAT, WNT
---   Duels.lua; TRN GroupRace.lua, PUT and MID Middle.lua
+-- A game night, to everybody with a seat, by whisper or the party (an older client ignores them): NIT, NIS, NIU, NIQ
+--   see Tables.lua; RES, WAT, WNT Duels.lua; TRN GroupRace.lua, PUT and MID Middle.lua; invitations: INV, INR, INC
+--   Invites.lua
 -- The daily deal:
 --   DAY|<number>|<moves>|<seconds>   follows a PONG when the sender has solved that daily. A message of its own:
 --                                 0.2 and 0.3 drop a PONG with more fields, one they do not know they ignore.
@@ -53,7 +54,7 @@ local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK =
   RUN = 4, FIN = 6, MOV = 4, GOT = 3, DAY = 3,
   VER = 2, ASK = 1, STA = 4, DYS = 1, CRZ = 4,
   SG = 7, PRO = 4,
-  NIT = 12, NIS = 4, NIU = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
+  NIT = 14, NIS = 5, NIU = 1, NIQ = 2, INV = 4, INR = 2, INC = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
 Protocol.FIELDS = FIELDS
 
 -- Whether text can be a character's name: letters (bytes from 128 up are parts of one), an apostrophe and at

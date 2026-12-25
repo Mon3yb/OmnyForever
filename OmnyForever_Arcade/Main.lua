@@ -386,7 +386,19 @@ function App.GroupChanged()
   ns.Tab.Refresh()
 end
 
--- The game night (Core/Tables.lua): two to five of the group ---------------------------------------
+-- Whether name is a friend of mine: who may come to my night without being asked.
+local FRIENDS_FOR = 5
+local friends, friendsAt = {}, nil
+function App.IsFriend(name)
+  local now = Game.Now()
+  if not friendsAt or now - friendsAt >= FRIENDS_FOR then
+    friends, friendsAt = {}, now
+    for _, f in ipairs(Game.Friends()) do if not f.unreachable then friends[f.name:lower()] = true end end
+  end
+  return friends[name:lower()] == true
+end
+
+-- The game night (Core/Tables.lua): two to five players ---------------------------------------
 
 -- The window a game for everybody is played in: the race is played in Solitaire's.
 local function tableWindow(key) return key == "murlocs" and ns.MurlocWindow or key == "demon" and ns.DemonWindow or ns.SolitaireWindow end
@@ -476,8 +488,9 @@ local function onDuel(d)
 end
 
 -- Whether a match of the night I am in is about to begin here: the other client was faster.
-function App.ExpectsMatch(_, id)
+function App.ExpectsMatch(from, id)
   local T = App.tables and App.tables:Table()
+  if not Tables.SeatOf(T, from) then return false end
   local round = T and type(id) == "string" and tonumber(id:match("^n" .. T.id .. "%.(%d+)%.%d+$"))
   return round ~= nil and round >= T.round
 end
@@ -502,6 +515,7 @@ local function onTables(kind, data)
       else openGame(App.ShowTable) end
     end
   elseif kind == "over" then onRoundOver(data)
+  elseif kind == "refused" then App.invites:Done(data)
   elseif kind == "duel" then onDuel(data)
   elseif kind == "giveup" then
     if App.InNightMatch() and App.session:InDuel() then App.session:Surrender("left") else ns.Duels.Ended(App.tables, "off") end
@@ -525,15 +539,23 @@ local function onTables(kind, data)
   refreshTables()
 end
 
-local NO_SEAT = { gone = "That game night is over.", busy = "You are in a game night already.", full = "All five seats are taken." }
+local NO_SEAT = { gone = "That game night is over, or the invitation is gone.", busy = "You are in a game night already.", full = "All five seats are taken." }
+
+-- Who may come to my nights without an invitation (Tables:SetAccess): as it was set last.
+function App.NightAccess() return type(OmnyArcadeDB) == "table" and OmnyArcadeDB.nightAccess == "i" and "i" or "g" end
+function App.SetNightAccess(access)
+  OmnyArcadeDB.nightAccess = access
+  App.tables:SetAccess(access)
+  ns.NightWindow.Refresh()
+end
 
 function App.StartNight()
-  if App.tables:Open() then return true end
+  if App.tables:Open(nil, App.NightAccess()) then return true end
   App.Print(App.tables:Playing() and ROUND_FIRST or NO_SEAT.busy)
   return false
 end
 
--- Joins the night of an id. One of my own with nobody else in it gives way.
+-- Joins the night of an id, also one I am only invited to. One of my own with nobody else in it gives way.
 function App.JoinNight(id)
   local T = App.tables:Table()
   if T and T.id == id then return true end
@@ -542,7 +564,9 @@ function App.JoinNight(id)
     for _, seat in ipairs(T.seats) do if not Tables.IsDummy(seat.name) and not Session.SameName(seat.name, App.me) then alone = false end end
     if alone then App.tables:Leave() end
   end
-  local ok, why = App.tables:Sit(id)
+  local invited = App.invites:Mine(id)
+  local ok, why
+  if invited then ok, why = App.tables:Await(id, invited.from, invited.game) else ok, why = App.tables:Sit(id) end
   if not ok then App.Print(NO_SEAT[why] or NO_SEAT.gone) end
   return ok
 end
@@ -603,15 +627,15 @@ local function tickWatch()
 end
 
 local function newTables()
-  App.tables = Tables.New({ me = App.me, now = Game.Now, random = Game.Random, say = Comm.Say, room = Comm.Room, notify = onTables,
+  App.tables = Tables.New({ me = App.me, now = Game.Now, random = Game.Random, say = Comm.Reach, room = Comm.RoomFor, notify = onTables, locked = Comm.Locked, friend = App.IsFriend,
+    hold = function() return App.invites and App.invites:Waiting() end,
     auto = function() return App.Setting("autostart") end,
     status = function()
       if App.session:InDuel() and not App.InNightMatch() then return "d" end
       return Game.InCombat() and "c" or Game.Away() and "a" or nil
     end,
     member = function(name)
-      if not Game.InGroup() then return nil end
-      return memberNamed(name) ~= nil
+      return Game.InGroup() and memberNamed(name) ~= nil
     end })
   local saved = OmnyArcadeDB.table
   OmnyArcadeDB.table = nil
@@ -621,7 +645,8 @@ local function newTables()
   end)
 end
 
--- In no group for some seconds (names and the group can be unreadable for a moment): the game nights of others are gone.
+-- In no group for some seconds (names and the group can be unreadable for a moment): the game nights of others are
+-- gone, but for the one I sit in.
 local ALONE_FOR = 5
 local aloneSince
 local function tickTables()
@@ -659,6 +684,8 @@ function App.Status()
   if T and T.state == "call" then return "Game night: " .. name .. " starts" end
   if T and T.mine then return "Game night: " .. (name and name .. " is next" or "you pick the game") end
   if T then return "Game night: " .. (name and name .. " is next" or short(T.host) .. " picks the game") end
+  local invited = App.invites and App.invites.mine[1]
+  if invited then return short(invited.from) .. " invites you to a game night" end
   if theirs then return short(theirs.host) .. " has a game night, " .. #theirs.seats .. " of " .. Tables.SEATS end
   local ready, now = 0, Game.Now()
   for _, member in ipairs(App.Members()) do
@@ -732,6 +759,7 @@ App.OnMessage("PING", function(from, _, channel)
   Comm.Whisper(from, pong)
   runHooks("said", from, pong)
   App.others:SendVersion(from, Game.Version())
+  App.tables:ShowTo(from)
   -- My result in today's daily deal, once it is solved.
   local number, moves, secs = raceWindow("DailyResult")
   if number and App.Setting("share") then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
@@ -768,7 +796,7 @@ for _, msgType in ipairs({ "ASK", "STA", "DYS" }) do
 end
 
 for msgType in pairs(Tables.TYPES) do
-  App.OnMessage(msgType, function(from, f) App.tables:Receive(from, msgType, f) end, { via = "GROUP" })
+  App.OnMessage(msgType, function(from, f) App.tables:Receive(from, msgType, f) end)
 end
 
 -- Events and timers -----------------------------------------------------------------------------
@@ -860,6 +888,12 @@ end
 command.table = command.night
 
 function command.join(rest)
+  for _, i in ipairs(App.invites.mine) do
+    if rest == "" or i.from:lower():find(rest:lower(), 1, true) then
+      if App.Accept(i.id) then App.OpenNight() end
+      return
+    end
+  end
   for _, T in ipairs(App.tables:List()) do
     if not T.mine and (rest == "" or T.host:lower():find(rest:lower(), 1, true)) then
       if App.JoinNight(T.id) then
@@ -869,7 +903,7 @@ function command.join(rest)
       return
     end
   end
-  App.Print("No game night in your group" .. (rest ~= "" and " by that name" or "") .. ". Start one: /oa night.")
+  App.Print("No game night" .. (rest ~= "" and " by that name" or " of your group or friends, and no invitation") .. ". Start one: /oa night.")
 end
 
 function command.leave()
@@ -922,7 +956,7 @@ local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
   .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, race, cards), "
   .. "/oa side - your side games, /oa five [name] or /oa tictactoe [name] - invite a player (or your target) to Five in a Row or Tic-Tac-Toe, "
-  .. "/oa night [game] - start a game night for two to five in your group (also murlocs, demon), /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa night [game] - start a game night for two to five (also murlocs, demon), /oa invite [name] - invite a player (or your target) to it, /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 

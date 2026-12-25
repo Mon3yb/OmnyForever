@@ -3,7 +3,7 @@
 -- (PONG), its version (VER, from 0.6.0 on) and, when it has solved the day's Solitaire
 -- deal, the result (DAY). Pure: the answers and the time they came.
 -- Beyond the group: People puts everybody one could play with into one list (the group, friends who are online,
--- recent opponents, on request the guild), for the side games and later the Game night.
+-- recent opponents, on request the guild), for the side games and the Game night.
 local _, ns = ...
 
 local Protocol = ns.Protocol
@@ -19,6 +19,7 @@ Lobby.STRANGERS_EVERY = 2 -- and between two answers to players outside my group
 Lobby.KEPT = 100 -- players whose version is remembered over a logout
 Lobby.ONE_ANSWER = 6 -- seconds a single player asked by whisper may take
 Lobby.FRIEND_EVERY, Lobby.FRIENDS_APART = 600, 2 -- seconds before the same friend is asked again, and between two of them
+Lobby.KNOWN_EVERY = 60 -- the same for a friend who is known to have it: they may host a game night by now
 
 function Lobby.New() return setmetatable({ answers = {}, dailies = {}, versions = {}, answered = {}, asked = {}, known = {}, askedAt = nil }, Lobby) end
 
@@ -162,7 +163,8 @@ function Lobby:NextFriend(people, now)
   if now - (self.friendAt or -100) < Lobby.FRIENDS_APART then return nil end
   for _, p in ipairs(people) do
     local asked = self.asked[p.name:lower()]
-    if p.from == "friend" and p.online and not p.unreachable and not ANSWERED[p.status] and (not asked or now - asked >= Lobby.FRIEND_EVERY) then
+    if p.from == "friend" and p.online and not p.unreachable and (p.version or not ANSWERED[p.status])
+      and (not asked or now - asked >= (p.version and Lobby.KNOWN_EVERY or Lobby.FRIEND_EVERY)) then
       self.friendAt = now
       return p.name
     end

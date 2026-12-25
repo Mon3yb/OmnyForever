@@ -1,10 +1,10 @@
 -- Arcade: the window of the game night (Core/Tables.lua, OmnyArcadeNightWindow). From the top: who hosts, the five
--- seats, and three columns: the group and who of it is here (left); the games, below them the options of the chosen
+-- seats, and three columns: everybody one could invite, the invitations to me and who may come (left); the games, below them the options of the chosen
 -- one or how the round stands (middle); the one thing that is on now with its big button, the wins and the rounds of
 -- tonight (right). A click on a poster picks that game when I am the host, else it offers to suggest it.
 -- X and Escape only hide it: the seat stays, and the strip (UI/Strip.lua) says what goes on. A game that opens hides it too.
 --   NightWindow.Show(), Hide(), IsShown(), Refresh()
---   NightWindow.State()   what is on: "nobody", "others", "joining", "pick", "read", "suggest", "call", "run", "over",
+--   NightWindow.State()   what is on: "nobody", "invited", "others", "joining", "pick", "read", "suggest", "call", "run", "over",
 --                         and the round it is about
 --   NightWindow.Named(name, brief), .SHORT (the names of the small posters)
 -- Without a night it shows what there could be; nothing is said to anybody before a click.
@@ -20,7 +20,7 @@ ns.NightWindow = Window
 
 local WIDTH, HEIGHT, MIN_W, MIN_H = 980, 600, 800, 510
 local TITLE_H, INSET = 36, 12
-local ACTION_H, PERSON_H, FOOT_H = 202, 42, 44
+local ACTION_H, PERSON_H, FOOT_H, PEOPLE_FOOT_H, BOX_H = 202, 36, 44, 72, 32
 local LINE_H, HEAD_H = 21, 24
 local TICK, ASK_EVERY, ASK_RAID_EVERY = 0.25, 30, 60 -- seconds: a refresh, and asking the group who has Omny Arcade
 local FACE_X = 50 -- where the words of a seat start, beside the icon
@@ -48,21 +48,22 @@ local function plain(name) return (name:gsub("[<>]", "")) end
 local function ink(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 local function tint(tex, c) tex:SetVertexColor(c[1], c[2], c[3], 1) end
 
-local function classOf(name)
+local function classOf(name, class)
+  if class then return class end
   if same(name, App().me) then return ns.Game.Class() end
   for _, member in ipairs(App().Members()) do if same(member.name, name) then return member.class end end
 end
 
 -- A player as this window writes the name: "You", in class colour, "Dummy 1".
-local function named(name, brief)
+local function named(name, brief, class)
   if same(name, App().me) then return "You" end
   if Tables.IsDummy(name) then return plain(name) end
-  return Style.PlayerName(brief and first(name) or short(name), classOf(name))
+  return Style.PlayerName(brief and first(name) or short(name), classOf(name, class))
 end
 Window.Named = named
 
-local function classColor(name)
-  local hex = ns.Game.ClassColor(classOf(name))
+local function classColor(name, class)
+  local hex = ns.Game.ClassColor(classOf(name, class))
   return hex and { tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, tonumber(hex:sub(7, 8), 16) / 255 } or C.dim
 end
 
@@ -178,7 +179,7 @@ local OUT = { x = "Sitting out", c = "In combat", a = "Away", d = "In a Challeng
 function Window.State()
   local t = App().tables
   local T, m = t:Table(), t:Match()
-  if not T then return t:List()[1] and "others" or "nobody" end
+  if not T then return App().invites.mine[1] and "invited" or t:List()[1] and "others" or "nobody" end
   if look and (T.mine or T.state == "call" or not Tables.GameOf(look)) then look = nil end
   if not Tables.SeatOf(T, App().me) then return "joining" end
   if T.state == "call" then return "call" end
@@ -237,6 +238,7 @@ end
 local function seatMenu(b)
   local t, name = App().tables, b.name
   local T = t:Table()
+  if not name and T and T.mine then return people.box:SetFocus() end
   if not name or same(name, App().me) then return end
   local items = {}
   if not Tables.IsDummy(name) then
@@ -287,11 +289,13 @@ local function newSeat()
   return b
 end
 
-local function fillSeat(b, name, words)
+-- name: who sits there; nil: nobody, then words say what a free one is for, click: whether it leads to the search box.
+local function fillSeat(b, name, words, click)
   b.name = name
   for _, part in ipairs({ b.stripe, b.face, b.who, b.state }) do part:SetShown(name ~= nil) end
   b.free:SetShown(name == nil)
-  b:EnableMouse(name ~= nil)
+  b.free:SetText(not name and words or "Open seat")
+  b:EnableMouse(name ~= nil or click == true)
   tint(b.fill, not name and FREE or same(name, App().me) and MINE or C.panel)
   if not name then return end
   b.face:SetPlayer(name)
@@ -304,6 +308,8 @@ local function fillSeat(b, name, words)
 end
 
 local function refreshSeats(T, inNight)
+  local coming = {}
+  for _, i in ipairs(T and T.mine and App().invites.sent or {}) do if i.state == "sent" or i.state == "there" then coming[#coming + 1] = i.name end end
   for i, b in ipairs(seats) do
     local seat = T and T.seats[i]
     if seat then
@@ -311,38 +317,109 @@ local function refreshSeats(T, inNight)
       if not inNight then words, color = "Is in", C.hp end
       fillSeat(b, seat.name, (same(seat.name, T.host) and "Host  ·  " or "") .. Style.Colored(words, color))
     elseif not T and i == 1 then fillSeat(b, App().me, "Not started yet")
+    elseif T and T.mine then
+      local name = coming[i - #T.seats]
+      fillSeat(b, nil, name and "Waiting for " .. named(name, true) or "+  Invite", true)
     else fillSeat(b) end
   end
 end
 
--- The group --------------------------------------------------------------------------------------------------------
+-- The players ------------------------------------------------------------------------------------------------------
+-- Everybody one could play with (App.People), in parts that fold: the group, friends, recent players, on request the
+-- guild. On top the invitations to me, and whoever was typed in and is in no list. The search box filters.
 
 local STATUS = { ready = { "Has Omny Arcade", C.text, 3 }, busy = { "Playing something else", C.amber, 3 }, dnd = { "Do not disturb", C.dim, 4 },
-  asking = { "Asking...", C.dim, 5 }, version = { "Another Arcade version", C.low, 4 }, none = { "No Omny Arcade", C.faint, 6 } }
-local entries = {}
+  asking = { "Asking...", C.dim, 5 }, version = { "Another Arcade version", C.low, 6 } }
+local SENT = { sent = { "Inviting...", C.dim }, there = { "Invited, no answer yet", C.amber }, no = { "Does not come", C.low }, dnd = { "Do not disturb", C.dim },
+  quiet = { "No reply yet", C.dim } }
+local PARTS = { { "group", "Your group" }, { "friend", "Friends" }, { "recent", "Recent players" }, { "guild", "Guild" } }
+local ACCESS = { g = "Group & friends", i = "Invite only" }
+local entries, folded = {}, { guild = true }
+
+-- The word below a name, its colour, its place in the part, and what the button does: "join", "invite", "again",
+-- "undo", nil: there is none.
+local function describe(p, T, nights)
+  if T and Tables.SeatOf(T, p.name) then return "At the table", C.hp, 2 end
+  for _, night in ipairs(nights) do
+    if night ~= T and same(night.host, p.name) then return "Hosts a game night", C.accent, 1, not T and #night.seats < Tables.SEATS and "join" or nil, night.id end
+    if night ~= T and Tables.SeatOf(night, p.name) then return "In " .. first(night.host) .. "'s game night", C.accent, 2 end
+  end
+  local mine = not T or T.mine
+  local sent = T and T.mine and App().invites:To(p.name)
+  if sent then
+    local def = SENT[sent.state]
+    local offline = (sent.state == "sent" or sent.state == "quiet") and ns.Comm.line:State(p.name) == "offline"
+    return offline and "Offline, hears of it later" or def[1], offline and C.dim or def[2], 2, (sent.state == "sent" or sent.state == "there") and "undo" or "again"
+  end
+  if p.unreachable then return "Only the first name is known", C.faint, 8 end
+  if App().CanInvite(p.version) == false then return "Has " .. p.version .. ", needs " .. App().INVITES_NEED, C.low, 6 end
+  if p.online == false then return "Offline", C.faint, 7 end
+  local free = mine and (not T or #T.seats < Tables.SEATS) and "invite" or nil
+  local def = STATUS[p.status]
+  if def then return def[1], def[2], def[3], p.status ~= "version" and free or nil end
+  if p.typed and not p.name:find(" ", 1, true) then return "First name and surname, please", C.dim, 1 end
+  return p.version and "Had Omny Arcade" or p.status == "silent" and "No answer" or p.from == "group" and "No Omny Arcade seen" or "Not known if they have it", C.faint, p.version and 4 or 5, free
+end
+
+local function searched()
+  local text = people.box:GetText() or ""
+  return text:match("^%s*(.-)%s*$"):lower()
+end
 
 local function gather(T, nights)
-  local now = ns.Game.Now()
   for i = #entries, 1, -1 do entries[i] = nil end
-  for _, member in ipairs(App().Members()) do
-    local def = STATUS[App().lobby:Status(member.name, now)] or STATUS.none
-    local entry = { name = member.name, word = def[1], color = def[2], rank = def[3] }
-    if T and Tables.SeatOf(T, member.name) then entry.word, entry.color, entry.rank = "At the table", C.hp, 2
-    else
-      for _, night in ipairs(nights) do
-        if night ~= T and Tables.SeatOf(night, member.name) then
-          local hosts = same(night.host, member.name)
-          entry.word, entry.color, entry.rank = hosts and "Hosts a game night" or "In " .. first(night.host) .. "'s game night", C.accent, hosts and 1 or 2
-          entry.night = hosts and not T and #night.seats < Tables.SEATS and night.id or nil
-        end
+  if not T and App().invites.mine[1] then
+    entries[1] = { head = "Invitations", count = #App().invites.mine }
+    for _, i in ipairs(App().invites.mine) do entries[#entries + 1] = { name = i.from, invited = i, word = App().InviteWords(i, true), color = C.text } end
+  end
+  local all, search, known = App().People(), searched(), false
+  local typedAt = #entries + 1
+  for _, part in ipairs(PARTS) do
+    local list = {}
+    for _, p in ipairs(all) do
+      known = known or p.name:lower() == search
+      if p.from == part[1] and (search == "" or p.name:lower():find(search, 1, true)) then
+        local e = { name = p.name, class = p.class, at = #list }
+        e.word, e.color, e.rank, e.act, e.night = describe(p, T, nights)
+        list[#list + 1] = e
       end
     end
-    entries[#entries + 1] = entry
+    table.sort(list, function(a, b)
+      if a.rank ~= b.rank then return a.rank < b.rank end
+      return a.at < b.at
+    end)
+    if list[1] then
+      local shut = folded[part[1]] and search == ""
+      entries[#entries + 1] = { head = part[2], key = part[1], count = #list, shut = shut }
+      if not shut then for _, e in ipairs(list) do entries[#entries + 1] = e end end
+    end
   end
-  table.sort(entries, function(a, b)
-    if a.rank ~= b.rank then return a.rank < b.rank end
-    return a.name < b.name
-  end)
+  local typed = App().ProperName(search)
+  if search ~= "" and not known and ns.Protocol.IsName(typed) and not same(typed, App().me) and (not T or T.mine) then
+    local p = { name = typed, typed = true, status = App().lobby:StatusOf(typed, ns.Game.Now()), version = App().lobby:Known(typed) }
+    local e = { name = typed }
+    e.word, e.color, e.rank, e.act, e.night = describe(p, T, nights)
+    table.insert(entries, typedAt, e)
+  end
+end
+
+local LABEL = { join = "Join", invite = "Invite", again = "Again", undo = "Undo" }
+local function press(b)
+  local e = b.entry
+  if not e then return end
+  if e.invited then App().Accept(e.invited.id)
+  elseif e.act == "join" then App().JoinNight(e.night)
+  elseif e.act == "undo" then App().Uninvite(e.name)
+  elseif e.act and App().Invite(e.name) and searched() ~= "" then people.box:SetText("") end
+  refresh()
+end
+
+-- Enter in the search box invites: the only one who is left in the list, or the name as it is typed.
+local function typedIn(text)
+  local only, n = nil, 0
+  gather(App().tables:Table(), App().tables:List())
+  for _, e in ipairs(entries) do if e.act == "invite" or e.act == "again" then only, n = e, n + 1 end end
+  return text:match("%S") ~= nil and App().Invite(n == 1 and only.name or text)
 end
 
 local function addDummy()
@@ -350,70 +427,116 @@ local function addDummy()
   if t:Table() or App().StartNight() then t:AddDummy() end
 end
 
+local function chooseAccess(b)
+  local now, items = App().tables:Table() and App().tables:Table().access or App().NightAccess(), { { heading = "Who may come?" } }
+  for _, def in ipairs({ { "g", "Group & friends, without asking" }, { "i", "Only whom you invite" } }) do
+    items[#items + 1] = { text = def[2], active = now == def[1], onClick = function() App().SetNightAccess(def[1]) end }
+  end
+  menu:Open(b, items, 230)
+  menu.box:ClearAllPoints()
+  menu.box:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 0, 3)
+end
+
+local function newPerson(row)
+  row.card = Style.Rect(row, C.title, "BACKGROUND")
+  row.card:SetPoint("TOPLEFT")
+  row.card:SetPoint("BOTTOMRIGHT", 0, 2)
+  row.stripe = Style.Rect(row, C.accent, "ARTWORK")
+  row.stripe:SetPoint("TOPLEFT")
+  row.stripe:SetPoint("BOTTOMLEFT", 0, 2)
+  row.stripe:SetWidth(2)
+  row.act = Style.Button(row, "", 46, 22, press)
+  row.act:SetPoint("RIGHT", -6, 1)
+  row.no = Style.Button(row, "No", 28, 22, function(b)
+    if b.entry and b.entry.invited then App().Refuse(b.entry.invited.id) end
+    refresh()
+  end)
+  row.no:SetPoint("RIGHT", row.act, "LEFT", -4, 0)
+  row.who = Style.Text(row, "GameFontHighlightSmall", C.text)
+  row.who:SetPoint("BOTTOMLEFT", row, "LEFT", 10, 2)
+  row.word = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.word:SetPoint("TOPLEFT", row, "LEFT", 10, -1)
+  for _, fs in ipairs({ row.who, row.word }) do
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+  end
+  row.head = Style.Text(row, "GameFontNormalSmall", C.dim)
+  row.head:SetPoint("BOTTOMLEFT", 1, 7)
+  row:SetScript("OnEnter", function(self) if self.name then ns.Avatar.Tooltip(self, self.name) end end)
+  row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  row:SetScript("OnClick", function(self)
+    local e = entries[self.index]
+    if not e or not e.key or searched() ~= "" then return end
+    folded[e.key] = not folded[e.key]
+    refresh()
+  end)
+end
+
+local function showPerson(row, i)
+  local e = entries[i]
+  local person = e.head == nil
+  row.name = e.name
+  for _, part in ipairs({ row.card, row.stripe, row.who, row.word }) do part:SetShown(person) end
+  row.head:SetShown(not person)
+  local label = person and (e.invited and "Join" or LABEL[e.act]) or nil
+  row.act:SetShown(label ~= nil)
+  row.no:SetShown(e.invited ~= nil)
+  row.act.entry, row.no.entry = e, e
+  if not person then
+    row.head:SetText((e.key and (e.shut and "+  " or "-  ") or "") .. e.head .. "  ·  " .. e.count)
+    return
+  end
+  row.act.label:SetText(label or "")
+  local room = row.width - 16 - (label and 52 or 0) - (e.invited and 32 or 0)
+  ns.Avatar.Fit(row.who, named(e.name, false, e.class), named(e.name, true, e.class), room)
+  row.who:SetWidth(room)
+  row.word:SetWidth(room)
+  row.word:SetText(e.word)
+  ink(row.word, e.color)
+  tint(row.stripe, classColor(e.name, e.class))
+end
+
 local function buildPeople()
   local f = newPanel()
   people = { frame = f }
   people.title = newText(f, "GameFontHighlight", C.text, 13)
-  people.title:SetText("Your group")
   people.count = Style.Text(f, "GameFontHighlightSmall", C.dim)
   people.count:SetPoint("TOPRIGHT", -INSET, -14)
-  people.none = newText(f, "GameFontHighlightSmall", C.dim, 40)
+  people.box = ns.Opponents.Box(f, "Search or type a full name", typedIn)
+  people.box:SetPoint("TOPLEFT", INSET, -36)
+  people.none = newText(f, "GameFontHighlightSmall", C.dim, 72)
   people.none:SetSpacing(3)
-  people.none:SetText("You are in no group.\n\nInvite people to a party or raid as usual: whoever has Omny Arcade shows up here. Or play against dummies.")
-  people.list = List.New(f, PERSON_H, function(row)
-    local card = Style.Rect(row, C.title, "BACKGROUND")
-    card:SetPoint("TOPLEFT")
-    card:SetPoint("BOTTOMRIGHT", 0, 2)
-    row.stripe = Style.Rect(row, C.accent, "ARTWORK")
-    row.stripe:SetPoint("TOPLEFT")
-    row.stripe:SetPoint("BOTTOMLEFT", 0, 2)
-    row.stripe:SetWidth(2)
-    row.join = Style.Button(row, "Join", 46, 22, function(b) if b.night then App().JoinNight(b.night) end end)
-    row.join:SetPoint("RIGHT", -6, 1)
-    row.who = Style.Text(row, "GameFontHighlightSmall", C.text)
-    row.who:SetPoint("BOTTOMLEFT", row, "LEFT", 10, 2)
-    row.word = Style.Text(row, "GameFontHighlightSmall", C.dim)
-    row.word:SetPoint("TOPLEFT", row, "LEFT", 10, -1)
-    for _, fs in ipairs({ row.who, row.word }) do
-      fs:SetJustifyH("LEFT")
-      fs:SetWordWrap(false)
-    end
-    row:SetScript("OnEnter", function(self) if self.name then ns.Avatar.Tooltip(self, self.name) end end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  end, function(row, i)
-    local e = entries[i]
-    row.name = e.name
-    local room = row.width - 16 - (e.night and 52 or 0)
-    ns.Avatar.Fit(row.who, named(e.name), named(e.name, true), room)
-    row.who:SetWidth(room)
-    row.word:SetWidth(room)
-    row.word:SetText(e.word)
-    ink(row.word, e.color)
-    tint(row.stripe, classColor(e.name))
-    row.join.night = e.night
-    row.join:SetShown(e.night ~= nil)
-  end)
-  people.list.frame:SetPoint("TOPLEFT", INSET, -38)
+  people.list = List.New(f, PERSON_H, newPerson, showPerson)
+  people.list.frame:SetPoint("TOPLEFT", INSET, -36 - BOX_H)
   people.rule = newRule(f)
-  people.rule:SetPoint("BOTTOMLEFT", INSET, FOOT_H)
-  people.rule:SetPoint("BOTTOMRIGHT", -INSET, FOOT_H)
+  people.rule:SetPoint("BOTTOMLEFT", INSET, PEOPLE_FOOT_H)
+  people.rule:SetPoint("BOTTOMRIGHT", -INSET, PEOPLE_FOOT_H)
+  people.access = Style.Button(f, "", 10, 24, chooseAccess)
+  people.access:SetPoint("BOTTOMLEFT", INSET, 40)
   people.practice = Style.Text(f, "GameFontHighlightSmall", C.dim)
-  people.practice:SetPoint("LEFT", f, "BOTTOMLEFT", INSET, FOOT_H / 2)
+  people.practice:SetPoint("LEFT", f, "BOTTOMLEFT", INSET, 22)
   people.dummy = Style.Button(f, "Add dummy", 82, 24, addDummy)
-  people.dummy:SetPoint("RIGHT", f, "BOTTOMRIGHT", -INSET, FOOT_H / 2)
+  people.dummy:SetPoint("RIGHT", f, "BOTTOMRIGHT", -INSET, 22)
 end
 
 -- T: the night I am in, nil: none.
 local function refreshPeople(T, nights)
+  local host = not T or T.mine
   gather(T, nights)
-  people.count:SetText(#entries > 0 and tostring(#entries) or "")
+  local sent = 0
+  for _, i in ipairs(App().invites.sent) do if i.state == "sent" or i.state == "there" then sent = sent + 1 end end
+  people.title:SetText(host and "Invite players" or "Players")
+  people.count:SetText(sent > 0 and sent .. " invited" or "")
   people.none:SetShown(#entries == 0)
+  people.none:SetText(searched() ~= "" and "Nobody by that name here. Type the whole name, first name and surname."
+    or "Nobody here yet. Your group, friends who are online and those you have played with show up here.\n\nAnybody else: type the full name above.")
   people.list.frame:SetShown(#entries > 0)
   people.list:Refresh(#entries)
-  local host = not T or T.mine
   people.dummy:SetShown(host)
   setUsable(people.dummy, not T or #T.seats < Tables.SEATS and T.state ~= "call")
-  people.practice:SetText(host and "Practice" or first(T.host) .. " is the host.")
+  people.access:SetShown(host)
+  people.access.label:SetText("Open to: " .. ACCESS[T and T.access or App().NightAccess()])
+  people.practice:SetText(host and "Practice" or first(T.host) .. " invites the players.")
 end
 
 -- The games ----------------------------------------------------------------------------------------------------------
@@ -473,7 +596,7 @@ local function buildMiddle()
   middle.lines = newLines(d)
 end
 
-local TITLES = { nobody = "Choose a game", others = "What they play", joining = "What they play", read = "Suggest a game", suggest = "Suggest a game",
+local TITLES = { nobody = "Choose a game", invited = "Choose a game", others = "What they play", joining = "What they play", read = "Suggest a game", suggest = "Suggest a game",
   call = "The next round" }
 local function middleTitle(T, state)
   if state == "pick" then return T.round == 1 and "Choose a game" or "Choose the next game" end
@@ -663,7 +786,8 @@ local function startable(T, word)
   local n, waiting, out = count(T)
   local left = App().tables:AutoLeft()
   local text = waiting[1] and "Waiting for " .. concat(waiting, ", ") .. "." or out[1] and "Without " .. concat(out, ", ") .. "." or nil
-  if left then text = "Starts by itself in " .. math.ceil(left) .. " s." .. (text and "\n" .. text or "") end
+  local _, invited = App().invites:Waiting()
+  if left then text = "Starts by itself in " .. math.ceil(left) .. " s." .. (text and "\n" .. text or invited and "\n" .. named(invited, true) .. " has not answered yet." or "") end
   if Tables.CanStart(T) then act(winnerStays(T) and T.round > 1 and "Start next match" or word .. " with " .. n, "go", function() App().tables:Start() end)
   else act(word, "off") end
   return n - #waiting, text
@@ -672,13 +796,22 @@ end
 local show = {}
 
 function show.nobody()
-  head("ROUND 1", "Open a game night", ns.Game.InGroup() and "Your group gets one line in the chat, no popup." or "You are in no group: add a dummy and practise.")
+  head("ROUND 1", "Open a game night", App().NightAccess() == "i" and "Only whom you invite hears of it."
+    or ns.Game.InGroup() and "Your group gets one line in the chat, no popup." or "Invite friends, or add a dummy and practise.")
   act("Start Game Night", "go", App().StartNight)
-  note("Or click a game right away.")
+  note("Or invite somebody, or click a game right away.")
+end
+
+function show.invited()
+  local i = App().invites.mine[1]
+  head("INVITATION", first(i.from) .. " invites you", App().InviteWords(i) .. ".")
+  act("Join " .. first(i.from), "go", function() App().Accept(i.id) end)
+  second("No, thank you", function() App().Refuse(i.id) end)
+  note("You stay in for every round until you leave.")
 end
 
 function show.others(T)
-  head("IN YOUR GROUP", first(T.host) .. "'s Game Night", T.state == "run" and "They are playing " .. Tables.GameName(T.key) .. ". You play from the next round."
+  head("YOU CAN JOIN", first(T.host) .. "'s Game Night", T.state == "run" and "They are playing " .. Tables.GameName(T.key) .. ". You play from the next round."
     or T.key and "Next: " .. App().GameWords(T.game) .. "." or "No game picked yet.")
   if #T.seats >= Tables.SEATS then act("All seats are taken", "off") else act("Join " .. first(T.host), "go", function() App().JoinNight(T.id) end) end
   second("Start my own", App().StartNight)
@@ -864,7 +997,9 @@ local function layout(w, h)
   end
   place(people, gap, top, leftW, bodyH)
   people.none:SetWidth(leftW - 2 * INSET)
-  people.list:Resize(leftW - 2 * INSET, bodyH - 38 - FOOT_H - 4)
+  people.box:SetWidth(leftW - 2 * INSET)
+  people.access:SetSize(leftW - 2 * INSET, 24)
+  people.list:Resize(leftW - 2 * INSET, bodyH - 36 - BOX_H - PEOPLE_FOOT_H - 2)
 
   place(middle, 2 * gap + leftW, top, midW, bodyH)
   local inner, optionH = midW - 2 * INSET, small and 41 or 44
@@ -924,11 +1059,13 @@ local function build()
     elapsed = elapsed + dt
     if elapsed < TICK then return end
     elapsed = 0
+    App().AskFriends()
     if ns.Game.Now() - askedAt >= (#App().Members() > 4 and ASK_RAID_EVERY or ASK_EVERY) then askGroup(true) end
     refresh()
   end)
   frame:SetScript("OnHide", function()
     menu:Close()
+    people.box:SetText("")
     look = nil
     ns.Strip.Refresh()
   end)
@@ -957,9 +1094,10 @@ function Window.Refresh()
   local t = App().tables
   local mine, nights = t:Table(), t:List()
   local state, m = Window.State()
-  local T = mine or nights[1] -- without a seat: the first of the others, those with a free seat stand first
+  local T = mine or state ~= "invited" and nights[1] or nil -- without a seat: the first of the others, those with a free seat stand first
   subText:SetText(not T and "" or (T.mine and "You're hosting" or "Hosted by " .. short(T.host)) .. "  ·  " .. #T.seats .. " of " .. Tables.SEATS)
-  accessText:SetText(ns.Game.InGroup() and "Open to your group" or "You are in no group")
+  local access = T and T.access or App().NightAccess()
+  accessText:SetText(access == "i" and "Invite only" or "Open to group & friends")
   refreshSeats(T, mine ~= nil)
   refreshPeople(mine, nights)
   refreshMiddle(T, state, m)

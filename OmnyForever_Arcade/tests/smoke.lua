@@ -153,11 +153,19 @@ local Bob = bobNs.Session.New({
     if to == "Omny Bonk" then deliver(function() fireEvent("CHAT_MSG_ADDON", "OmnyArcade", text, "WHISPER", "Bob Stone") end) end
   end,
 })
-local bobSays = {} -- to the party, by their keys
+local bobSays = {} -- { text, whether only by whisper }
+local bobKnows = false -- Omny Bonk is a friend of his
 local BobTables = bobNs.Tables.New({
-  me = "Bob Stone", now = function() return clock end, random = rng(43),
-  say = function(_, text) bobSays[#bobSays + 1] = text end,
+  me = "Bob Stone", now = function() return clock end, random = rng(43), member = function() return inGroup end, friend = function() return bobKnows end,
+  say = function(_, text, names, public, all)
+    local named = false
+    for _, name in ipairs(names) do named = named or name == "Omny Bonk" end
+    if inGroup and public and all then bobSays[#bobSays + 1] = { text } elseif named then bobSays[#bobSays + 1] = { text, true } end
+  end,
 })
+local bobTells = {} -- the invitations he hears of
+local BobInvites = bobNs.Invites.New({ me = "Bob Stone", now = function() return clock end, notify = function(kind, i) bobTells[#bobTells + 1] = { kind, i } end,
+  send = function(_, _, text) bobSays[#bobSays + 1] = { text, true } end })
 local bobSide -- his side games, once there are some
 local bobDriver = bobNs.Practice.New(Bob, rng(7))
 local bobDrives = true
@@ -181,7 +189,12 @@ _G.C_ChatInfo = {
       local side = bobSide and text:match("^%d+|SG|(.*)$")
       if side then
         if not deaf then deliver(function() bobSide:Receive("Omny Bonk", bobNs.Protocol.Decode(text).fields) end) end
-      elseif not deaf then deliver(function() Bob:Receive("Omny Bonk", text) end) end
+      elseif not deaf then
+        local msg = bobNs.Protocol.Decode(text)
+        if msg and bobNs.Tables.TYPES[msg.type] then deliver(function() BobTables:Receive("Omny Bonk", msg.type, msg.fields) end)
+        elseif msg and bobNs.Invites.TYPES[msg.type] then deliver(function() BobInvites:Receive("Omny Bonk", msg.type, msg.fields) end)
+        else deliver(function() Bob:Receive("Omny Bonk", text) end) end
+      end
     elseif channel == "WHISPER" and target == "Omny Bonk" then
       deliver(function() fireEvent("CHAT_MSG_ADDON", prefix, text, "WHISPER", "Omny Bonk") end)
     elseif channel == "PARTY" then
@@ -217,9 +230,9 @@ local function run(seconds)
     if bobDrives then bobDriver:Tick(clock) end
     BobTables:Tick()
     if bobSide then bobSide:Tick() end
-    for _, text in ipairs(bobSays) do
-      if inGroup then deliver(function() fireEvent("CHAT_MSG_ADDON", "OmnyArcade", text, "PARTY", "Bob Stone") end) end
-    end
+    local T = BobTables:Table()
+    BobInvites:Tick(T and T.mine and T or nil)
+    for _, m in ipairs(bobSays) do deliver(function() fireEvent("CHAT_MSG_ADDON", "OmnyArcade", m[1], m[2] and "WHISPER" or "PARTY", "Bob Stone") end) end
     bobSays = {}
   end
 end
@@ -348,7 +361,7 @@ local function choose(name)
 end
 
 oa("")
-check(button(OmnyForeverHub, "Game night") and shows(ns.Night.card, "Play with your group") and shows(ns.Night.list, "You are in no group") and App.GameChosen() == "shove",
+check(button(OmnyForeverHub, "Game night") and shows(ns.Night.card, "Play together") and shows(ns.Night.list, "Nobody has started one yet") and App.GameChosen() == "shove",
   "a fresh account starts on Game night, the door to its window; /oa duel without a game means Shove Off")
 button(OmnyForeverHub, "Open Game Night"):Click()
 check(not OmnyForeverHub:IsShown() and tile("murlocs"):IsVisible() and big() == "Start Game Night" and not App.tables:Table() and #sent == 0,
@@ -506,9 +519,10 @@ do -- Challenge: every state of the big button
   button(OmnyForeverHub, "Game night"):Click()
   go("Night")
   App.OpenNight()
-  local row = ns.NightWindow.people.list.rows[1]
+  local row = ns.NightWindow.people.list.rows[2]
+  check(ns.NightWindow.people.list.rows[1].head.text:find("Your group  ·  39"), "the window lists the group, with a heading that folds it")
   check(ns.NightWindow.seats[1].who.text == "You" and not ns.NightWindow.seats[2].name and row.name == "Raider 39" and row.word.text == "Has Omny Arcade"
-    and ns.NightWindow.people.list.rows[2].word.text == "No Omny Arcade", "Game night: who of them has the AddOn stands first")
+    and ns.NightWindow.people.list.rows[3].word.text == "No Omny Arcade seen", "Game night: who of them has the AddOn stands first")
   ns.NightWindow.Hide()
   OmnyForever.OpenHub("Arcade")
   join()
@@ -1648,6 +1662,7 @@ do
     elseif kind == "ended" then bobNs.Duels.Ended(BobTables, d.result) end
   end
 
+  math.random() -- a deal whose first hints turn something over
   oa("night")
   strip = OmnyArcadeStrip
   check(t:Table() and t:Table().mine and not t:Table().key and seat("Omny Bonk").who.text == "You" and seen("Choose a game") and big() == "Start"
@@ -1985,7 +2000,7 @@ do
   oa("debug")
   check(said("game nights = 1"), "/oa debug tells of it")
   oa("join nobody")
-  check(said("No game night in your group by that name"), "/oa join says when there is none")
+  check(said("No game night by that name"), "/oa join says when there is none")
   oa("join")
   run(1)
   oa("practice boom")
@@ -1998,10 +2013,144 @@ do
   check(not t:Out() and tonumber(BobTables:Table().seats[2].num), "and am back by myself after it")
   inGroup = false
   run(6)
-  check(#t:List() == 0 and not t:Table(), "out of the group, its game nights are gone")
+  check(t:Table() and #BobTables:Table().seats == 2, "out of the group, the seat stays")
+  local quiet, before = true, #sent
+  run(25)
+  for i = before + 1, #sent do quiet = quiet and sent[i].channel == "WHISPER" end
+  check(quiet and t:Table().host == "Bob Stone" and BobTables:Table().seats[2].at > clock - 21, "it goes on by whisper")
+  oa("leave")
+  run(1)
+  BobTables:Leave()
+  run(95)
+  check(#t:List() == 0, "and is gone a while after it ended")
+
+  do
+    -- Invitations, without a group.
+    local window = ns.NightWindow
+    local function person(name)
+      for _, row in ipairs(window.people.list.rows) do if row:IsVisible() and row.name == name then return row end end
+    end
+    local function type_(name) window.people.box:SetText(name) window.Refresh() end
+    App.lobby.known["bob stone"] = nil
+    App.lobby.versions["bob stone"] = nil
+    open()
+    type_("bob st")
+    check(person("Bob St") and person("Bob St").word.text == "Not known if they have it" and person("Bob St").act.label.text == "Invite", "a name in no list can be typed")
+    type_("zed")
+    check(not person("Zed").act:IsShown() and person("Zed").word.text == "First name and surname, please", "but the whole one")
+    chat = {}
+    window.people.box.scripts.OnEnterPressed(window.people.box)
+    check(said("is not a whole name") and not t:Table() and window.people.box:GetText() == "zed", "Enter says so, too")
+    type_("bob")
+    window.people.box.scripts.OnEnterPressed(window.people.box)
+    check(t:Table() and t:Table().mine and window.people.box:GetText() == "" and shows(window.frame, "Waiting for Bob") and shows(window.frame, "1 invited"), "Enter invites the only one who fits, and starts the night for it")
+    run(1)
+    check(bobTells[1][1] == "invited" and BobInvites.mine[1].from == "Omny Bonk" and App.invites.sent[1].state == "there", "Bob has it")
+    type_("bob stone")
+    check(person("Bob Stone").word.text == "Invited, no answer yet" and person("Bob Stone").act.label.text == "Undo", "and can lose it again")
+    person("Bob Stone").act:Click()
+    run(1)
+    check(#BobInvites.mine == 0 and #App.invites.sent == 0 and not t:Admits("Bob Stone"), "Undo takes it back")
+    person("Bob Stone").act:Click()
+    run(1)
+    BobInvites:Decline(t:Table().id)
+    run(1)
+    type_("bob stone")
+    check(person("Bob Stone").word.text == "Does not come" and person("Bob Stone").act.label.text == "Again" and shows(window.frame, "+  Invite"), "Bob says no")
+    BobInvites.muted = {}
+    person("Bob Stone").act:Click()
+    run(1)
+    check(not BobInvites.mine[1], "no second one within a minute")
+    run(61)
+    oa("invite Bob Stone")
+    run(1)
+    local mine = BobInvites.mine[1]
+    check(BobTables:Await(mine.id, mine.from, mine.game), "Bob comes")
+    run(2)
+    check(#t:Table().seats == 2 and seat("Bob Stone").state.text:find("Ready") and #App.invites.sent == 0 and BobTables:Table().host == "Omny Bonk", "and sits, without a group between us")
+    type_("")
+    window.people.access:Click()
+    window.menu.entries[3]:Click()
+    check(t:Table().access == "i" and OmnyArcadeDB.nightAccess == "i" and shows(window.frame, "Open to: Invite only"), "the door is closed")
+    App.SetNightAccess("g")
+    window.Hide()
+    App.PickGame("murlocs")
+    t:Start()
+    run(9)
+    check(t:Playing() and t:Match().agreed[2] and OmnyArcadeMurlocWindow:IsShown(), "a round by whisper")
+    t:Leave()
+    OmnyArcadeMurlocWindow:Hide()
+    run(2)
+    BobTables:Leave()
+    run(4)
+
+    -- Bob invites me.
+    chat = {}
+    BobTables:Open("demon", "i")
+    BobTables:Admit("Omny Bonk", true)
+    inCombat = true
+    BobInvites:Invite("Omny Bonk", BobTables:Table())
+    run(1)
+    check(#chat == 0 and App.invites.mine[1] and not t.s.tables[BobTables:Table().id], "in a fight nothing is said")
+    inCombat = false
+    run(0.3)
+    local id = BobTables:Table().id
+    check(said("Bob Stone invites you to a game night: Racing Demon, 1 of 5 there. |Haddon:OmnyArcade:join:" .. id .. "|h"), "afterwards one line with a link")
+    check(App.Status() == "Bob Stone invites you to a game night", "the Hub's line tells of it")
+    OmnyForever.OpenHub("Arcade")
+    ns.Tab.Show("night")
+    check(shows(ns.Night.list, "Invites you: Racing Demon") and button(ns.Night.list, "Join") and button(ns.Night.list, "No"), "the tab lists it")
+    button(ns.Night.list, "No"):Click()
+    run(1)
+    check(not App.invites.mine[1] and BobInvites.sent[1].state == "no", "No")
+    onLink("addon:OmnyArcade:join:" .. id)
+    check(not t:Table() and said("That game night is over, or the invitation is gone."), "the link is dead then")
+    BobInvites:Cancel()
+    App.invites.muted, App.invites.lastFrom = {}, {}
+    BobInvites:Invite("Omny Bonk", BobTables:Table())
+    run(1)
+    fireEvent("PLAYER_LOGOUT")
+    fireEvent("PLAYER_LOGIN")
+    t, s = App.tables, App.session
+    check(App.invites.mine[1] and App.invites.mine[1].id == id, "a reload keeps an invitation")
+    open()
+    check(big() == "Join Bob" and seen("Bob invites you") and inPanel("No, thank you") and person("Bob Stone").no:IsShown(), "the window offers it")
+    panel().button:Click()
+    check(seen("Joining...") and t:Table().key == "demon", "a click: Bob is asked for a seat")
+    run(1)
+    check(seen("You're in") and #BobTables:Table().seats == 2 and not App.invites.mine[1] and not BobInvites.sent[1], "and there it is")
+    check(not window.people.access:IsShown() and seen("Bob invites the players.") and not (person("Bob Stone") and person("Bob Stone").act:IsShown()), "a guest invites nobody")
+    BobTables:Remove("Omny Bonk")
+    run(1)
+    check(not t:Table() and said("You no longer have a seat"), "taken out")
+    BobTables:Leave()
+    run(4)
+
+    -- A friend's night: heard of because I ask, no invitation needed.
+    _G.LOCALIZED_CLASS_NAMES_MALE = { MAGE = "Mage" }
+    _G.C_FriendList = { GetNumFriends = function() return 1 end, GetFriendInfoByIndex = function() return { name = "Bob Stone", className = "Mage", connected = true } end }
+    bobKnows = true
+    run(6)
+    window.Hide()
+    BobTables:Open("group")
+    BobTables:ShowTo("Omny Bonk") -- his answer to my PING
+    run(1)
+    chat = {}
+    open()
+    check(#t:List() == 1 and big() == "Join Bob" and #chat == 0 and person("Bob Stone").act.label.text == "Join", "a friend's night is listed, without a line in the chat")
+    panel().button:Click()
+    run(1)
+    check(#BobTables:Table().seats == 2 and t:Table().host == "Bob Stone", "and a friend walks in")
+    oa("leave")
+    run(1)
+    BobTables:Leave()
+    run(4)
+    _G.C_FriendList, bobKnows = nil, false
+    run(6)
+  end
   oa("table demon")
   dummy1()
-  local before = #sent
+  before = #sent
   panel().button:Click()
   run(20)
   check(D.TableShown() and t:Match().key == "demon" and #sent == before and shows(window, "You keep the middle"), "alone with a dummy: it starts at once, nothing is sent")
@@ -2211,7 +2360,7 @@ do
   local pinged = {}
   for i = mark + 1, #sent do if sent[i].text:find("|PING", 1, true) then pinged[#pinged + 1] = tostring(sent[i].target) end end
   table.sort(pinged)
-  check(table.concat(pinged, ", ") == "Net Pal", "only friends who are online, can be reached and have not answered yet are asked by themselves: " .. table.concat(pinged, ", "))
+  check(table.concat(pinged, ", ") == "Bob Stone, Net Pal", "only friends who are online and can be reached are asked by themselves: " .. table.concat(pinged, ", "))
   local tab = ns.SideTab
   local function row(name)
     for _, r in ipairs(tab.people.rows) do if r:IsVisible() and r.left.text:find(name, 1, true) then return r end end

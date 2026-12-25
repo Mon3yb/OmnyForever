@@ -206,7 +206,12 @@ local function sayMine(c, m, seat)
   local h, cards = m.hands[seat], {}
   m.putAt[seat], m.dirty[seat] = c.now(), nil
   for i, p in ipairs(h.pending) do cards[i] = cardText(p.card) end
-  c:Say("PUT" .. seat, "PUT", m.id, seat, rank(m), #h.demon, h.pending[1] and h.pending[1].k or 0, cards[1] and table.concat(cards) or "-", h.quit and "q" or "-")
+  -- News are the keeper's business alone; that I am here, and what I know of the middle, everybody's now and then.
+  m.putAllAt = m.putAllAt or {}
+  local all = m.mid.over ~= LIVE or Middle.Quiet(c, m) > Middle.QUIET or c.now() - (m.putAllAt[seat] or -100) >= 5
+  if all then m.putAllAt[seat] = c.now() end
+  local text = { "PUT", m.id, seat, rank(m), #h.demon, h.pending[1] and h.pending[1].k or 0, cards[1] and table.concat(cards) or "-", h.quit and "q" or "-" }
+  if all then c:Say("PUT" .. seat, unpack(text)) else c:SayTo(m.mid.host, "PUT" .. seat, unpack(text)) end
 end
 
 local function changed(m) m.mid.n, m.midDirty = m.mid.n + 1, true end
@@ -219,7 +224,7 @@ end
 local function take(c, m, seat, demon, k, cards, quit)
   local mid = m.mid
   if mid.over ~= LIVE then return end
-  if mid.dem[seat] ~= demon then
+  if demon < mid.dem[seat] then -- it never grows: a greater one is old news
     mid.dem[seat] = demon
     changed(m)
   end
@@ -330,7 +335,7 @@ local function keep(c, m)
     elseif left < 2 then over(m, "l") end
   end
   settle(c, m)
-  local since, room = now - (m.midSaid or -100), c.room()
+  local since, room = now - (m.midSaid or -100), c:Room()
   local wait = room > 5 and 0.1 or room > 2 and 0.5 or 1 -- few messages left: more news in one
   if (m.midDirty and since >= wait) or (since >= Middle.BEAT and now - (m.overAt or now) < 12) then sayMiddle(c, m) end
 end

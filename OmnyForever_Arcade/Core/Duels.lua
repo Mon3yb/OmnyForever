@@ -269,7 +269,7 @@ function Duels.Tick(c, m)
   local now = c.now()
   if m.pair and (not m.over or m.dirty or now - m.overAt < 10) then
     local since, mine = now - (m.saidAt or -100), m.info[m.pair]
-    if (m.dirty and since >= 0.5) or since >= Duels.BEAT then
+    if (m.dirty and since >= 0.5) or since >= Duels.BEAT * (c:Listeners() > 2 and 2 or 1) then
       m.saidAt, m.dirty = now, nil
       c:Say("RES", "RES", m.id, table.concat(m.res), m.pair, mine[1], mine[2], mine[3])
     end
