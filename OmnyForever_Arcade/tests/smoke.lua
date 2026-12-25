@@ -218,6 +218,12 @@ local function run(seconds)
     bobSays = {}
   end
 end
+-- Runs on until cond() holds, for at most so many seconds. For what others have to hear first: Comm lets
+-- only one message a second through after a busy time, so how long an answer takes is not fixed.
+local function runUntil(cond, seconds)
+  local stop = clock + seconds
+  while not cond() and clock < stop - 1e-9 do run(0.1) end
+end
 
 -- Load the Core, then the Module ---------------------------------------------------
 
@@ -1729,6 +1735,7 @@ do
   BobTables:SitOut(false)
   ns.Night.sit:Click()
   run(1)
+  runUntil(function() return big() == "Again with 2" end, 5) -- Bob hears of the new round, then says he is back
   check(t:Out() == "x" and big() == "Again with 2" and seat("Omny Bonk").state.text:find("Sits out"), "now I sit out")
   press()
   run(6)
@@ -1783,6 +1790,13 @@ do
   check(BobTables:Wishes("murlocs")[1] == "Omny Bonk" and big() == "Take it back", "Bob hears of it")
   inPanel("Back"):Click()
   check(big() == "You are in" and seen("Racing Demon") and seen("7"), "back: what comes next")
+  -- With a lucky deal the dummy is through in 17 seconds, and a round that short says nothing about who is
+  -- away (IDLE in Tables.lua): it keeps the last card of its demon for the first 25.
+  local dummyMove = bobNs.Dummies.Move
+  bobNs.Dummies.Move = function(c, round, seat)
+    if round.key == "demon" and #round.hands[seat].demon <= 1 and c:Elapsed() < 25 then return true end
+    return dummyMove(c, round, seat)
+  end
   BobTables:AddDummy()
   BobTables:Start()
   run(1)
@@ -1875,6 +1889,7 @@ do
   check(shows(window, "YOU GAVE UP") and not t:Playing(), "given up")
   button(window, "Close"):Click()
   run(370)
+  bobNs.Dummies.Move = dummyMove
   check(m.over and window:IsShown() and shows(window, "OF 3") and shows(window, "in the middle, "), "the result opens the window again")
   check(shows(window, "Bob Stone picks what comes next.") and seat("Bob Stone").state.text:find("Sits out") and not t:Out(), "who did nothing for a whole round sits out; I do not")
   button(window, "Close"):Click()
