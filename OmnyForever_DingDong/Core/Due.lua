@@ -1,10 +1,11 @@
 -- DingDong: when a Reminder is Due and what it does right now. Pure.
 -- Times are epoch seconds. The arguments:
 --   r     a Reminder (Core/Book.lua)
---   s     its Progress: { since, doneAt, untilAt, away, doneVisit }
+--   s     its Progress: { since, doneAt, untilAt, away, awayAt, doneVisit }
 --   w     the world: { instance, group, character, combat, At(place) -> bool }
 --   opt   { reset = seconds after UTC midnight at which a day starts,
---           tz = local time minus UTC, later = seconds, holdCombat = bool }
+--           tz = local time minus UTC, later = seconds, holdCombat = bool,
+--           cooldowns = DingDongDB.cooldowns, character = who is playing }
 local _, ns = ...
 
 local Due = {}
@@ -58,11 +59,21 @@ function Due.Failing(r, w, now, opt)
   end
 end
 
+-- For a Reminder on a profession cooldown: what is ready and what is still
+-- running (Core/Cooldowns.lua). Only using it is Done: a doneAt does not count.
+function Due.Cooldowns(r, now, opt)
+  return ns.Cooldowns.Split(ns.Cooldowns.Of(opt.cooldowns, r, opt.character), now)
+end
+
+-- Whether it goes by a profession cooldown instead of hours after Done.
+function Due.OnTimer(r) return r.every == "after" and r.timer ~= nil end
+
 -- Whether it is Due by its Rhythm alone.
 function Due.IsDue(r, s, now, opt)
   local today, done = Due.DayOf(now, opt), s.doneAt
   if r.every == "once" then return done == nil end
   if r.every == "visit" then return not s.doneVisit end
+  if Due.OnTimer(r) then return #(Due.Cooldowns(r, now, opt)) > 0 end
   if r.every == "after" then return done == nil or now - done >= r.hours * 3600 end
   if r.every == "day" then return done == nil or Due.DayOf(done, opt) < today end
   -- Weekdays: on the day itself, or (keep) from the last chosen day until done.
@@ -79,6 +90,10 @@ end
 -- When a done Reminder is Due again: every day, cooldown and chosen weekdays;
 -- nil when no time can be told (every visit, once, no weekday).
 function Due.Next(r, s, now, opt)
+  if Due.OnTimer(r) then
+    local _, running = Due.Cooldowns(r, now, opt)
+    return running[1] and running[1].readyAt
+  end
   if r.every == "after" then return s.doneAt and s.doneAt + r.hours * 3600 end
   local today = Due.DayOf(now, opt)
   if r.every == "day" then return Due.StartOf(today + 1, opt) end
@@ -89,6 +104,13 @@ function Due.Next(r, s, now, opt)
   end
 end
 
+-- Whether a cooldown got ready after the Reminder was put away: news.
+local function news(r, s, now, opt)
+  if not (s.awayAt and Due.OnTimer(r)) then return false end
+  local ready = Due.Cooldowns(r, now, opt)
+  return ready[#ready].readyAt > s.awayAt
+end
+
 -- What it does now: "off", "done" (not Due), "wait" (and the Condition that
 -- does not hold), "later", "list" (put away), "combat" (held) or "announce".
 function Due.Read(r, s, w, now, opt)
@@ -97,7 +119,7 @@ function Due.Read(r, s, w, now, opt)
   local failing = Due.Failing(r, w, now, opt)
   if failing then return "wait", failing end
   if s.untilAt and now < s.untilAt then return "later" end
-  if s.away then return "list" end
+  if s.away and not news(r, s, now, opt) then return "list" end
   if w.combat and opt.holdCombat then return "combat" end
   return "announce"
 end
@@ -114,5 +136,5 @@ function Due.Login(s) s.away, s.doneVisit = nil, nil end
 -- The answers.
 function Due.Done(s, now) s.doneAt, s.doneVisit, s.untilAt, s.away = now, true, nil, nil end
 function Due.Later(s, now, opt) s.untilAt, s.away = now + opt.later, nil end
-function Due.Away(s) s.away = true end
+function Due.Away(s, now) s.away, s.awayAt = true, now end
 function Due.Undo(s) s.doneAt, s.doneVisit, s.untilAt, s.away = nil, nil, nil, nil end

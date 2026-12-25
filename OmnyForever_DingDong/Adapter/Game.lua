@@ -94,21 +94,87 @@ function Game.Cities()
   return cities[1], cities
 end
 
+-- Profession cooldowns ------------------------------------------------------------------
+
+local function number(v) if not secret(v) and type(v) == "number" then return v end end
+
+-- Seconds left and the whole duration from a start in GetTime(); nil when it
+-- cannot be told (secret, or only the global cooldown).
+local function remaining(start, duration)
+  start, duration = number(start), number(duration)
+  local t = get("number", "GetTime")
+  if not (start and duration and t) then return nil end
+  if duration == 0 then return 0, 0 end
+  if duration < 60 then return nil end
+  if start > t + 2 ^ 31 / 1000 then start = start - 2 ^ 32 / 1000 end -- the client's clock ran over
+  return math.max(0, start + duration - t), duration
+end
+
+local function readSpell(id)
+  local known = get("boolean", "C_SpellBook.IsSpellKnown", id)
+  local sure = known == true
+  if not known then -- a recipe the spellbook may not list; its own window knows it
+    local info = get("table", "C_TradeSkillUI.GetRecipeInfo", id)
+    if not (info and not secret(info.learned) and info.learned == true) then return { has = false } end
+  end
+  local info = get("table", "C_Spell.GetSpellCooldown", id)
+  local left, duration
+  if info then left, duration = remaining(info.startTime, info.duration) end
+  -- What Blizzard's recipe window asks: the seconds left, nothing when ready.
+  if not left or left == 0 then left = get("number", "C_TradeSkillUI.GetRecipeCooldown", id) or left end
+  return { has = true, sure = sure, left = left, duration = left ~= 0 and duration ~= 0 and duration or nil }
+end
+
+-- What the client says about one of Cooldowns.LIST, as Cooldowns.Learn takes it.
+function Game.ReadCooldown(def)
+  if def.item then
+    local count = get("number", "C_Item.GetItemCount", def.item, true) -- the bank as well
+    if not count then return nil end
+    if count == 0 then return { has = false } end
+    local f = type(C_Container) == "table" and C_Container.GetItemCooldown
+    if type(f) ~= "function" then return { has = true, sure = true } end
+    local ok, start, duration = pcall(f, def.item)
+    local left, whole
+    if ok then left, whole = remaining(start, duration) end
+    return { has = true, sure = true, left = left, duration = whole }
+  end
+  -- Recipes that share a cooldown: the longest one counts, and only when every
+  -- known one could be read.
+  local all = { has = false }
+  for _, id in ipairs(def.spells) do
+    local one = readSpell(id)
+    if one.has then
+      if not all.has then all = one
+      else
+        all.sure = all.sure or one.sure
+        if not (all.left and one.left) then all.left = nil
+        elseif one.left > all.left then all.left, all.duration = one.left, one.duration end
+      end
+    end
+  end
+  return all
+end
+
 -- What the player did ---------------------------------------------------------------------
 
 -- Event -> what it ticks off (Book.DONE).
 Game.EVENTS = { AUCTION_HOUSE_SHOW = "ahopen", MAIL_SHOW = "mail", BANKFRAME_OPENED = "bank" }
+
+-- Something about cooldowns changed: look again.
+Game.COOLDOWN_EVENTS = { SPELL_UPDATE_COOLDOWN = true, BAG_UPDATE_COOLDOWN = true }
 
 local function known(event)
   local valid = get("boolean", "C_EventUtils.IsEventValid", event)
   return valid == nil or valid
 end
 
--- Registers EVENTS on `frame`; returns the ones the client does not know.
+-- Registers both on `frame`; returns the ones the client does not know.
 function Game.Watch(frame)
   local missing = {}
-  for event in pairs(Game.EVENTS) do
-    if not (known(event) and pcall(frame.RegisterEvent, frame, event)) then missing[#missing + 1] = event end
+  for _, events in ipairs({ Game.EVENTS, Game.COOLDOWN_EVENTS }) do
+    for event in pairs(events) do
+      if not (known(event) and pcall(frame.RegisterEvent, frame, event)) then missing[#missing + 1] = event end
+    end
   end
   table.sort(missing)
   return missing
@@ -136,4 +202,19 @@ function Game.Sound(kind)
   local kit = type(SOUNDKIT) == "table" and SOUNDKIT or {}
   if kind == "alarm" then pcall(PlaySound, kit.RAID_WARNING or 8959, "Master")
   elseif kind == "soft" then pcall(PlaySound, kit.TELL_MESSAGE or 3081) end
+end
+
+-- The arrow cross as the mouse cursor, or the usual one again. Call it on every
+-- frame while it should stay: the client changes the cursor by itself.
+local crossed = false
+function Game.MoveCursor(on)
+  if on then
+    crossed = true
+    if get("boolean", "SetCursor", "UI_MOVE_CURSOR") == false then
+      get("boolean", "SetCursor", "Interface\\CURSOR\\UI-Cursor-Move")
+    end
+  elseif crossed then
+    crossed = false
+    get("boolean", "SetCursor", nil)
+  end
 end

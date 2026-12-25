@@ -24,7 +24,9 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 8. As a player, I want nothing to pop up in combat (setting).
 9. As a player, I want to read a Reminder as one sentence, and why it shows or not right now.
 10. As a player, I want to start from templates.
-11. As a player, I want to move Notes, Toasts, Banner and List like every other frame, and choose their layer.
+11. As a player, I want to move Notes, Toasts, Banner and List like every other frame, and choose the layer of all but the List (0.2.3: that one always stays behind windows, on Low; Blizzard's AddOns window is on High, bags and most windows on Medium).
+12. As a player, I want to duplicate a Reminder from a right-click menu, and rename, switch or delete it there.
+13. As a player, I want to drag Reminders in the list into my own order.
 
 ## Implementation Decisions
 
@@ -39,7 +41,13 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 - A Condition set to Ignore keeps its values until the next reload, so a misclick loses nothing. A Condition without a value never holds: its name turns red and the card says so.
 - Icon picker (0.1.1): a search box over a grid of the 4143 icons the client's items and spells use, 36 suggested ones first. `Core/IconData.lua` (file name, some item and spell names, further words) is written by `docs/icon-data.py` from the client's tables (wago.tools, build 1.60.1.71542) and read when the picker first opens. All words of the search must match; the icon's own name and hand-written tags ("auction", "mailbox") rank before the names of what uses it. English only.
 - Preview (0.1.1): on a Reminder that shows anyway it only plays the sound, and answers count. Else the Note says "Preview", and what ticks the Reminder off also ends the Preview. In 0.1.0 a Preview of a Due Reminder kept its Note on screen after the scan had ticked it off (found in game).
-- Deleting asks once (the button says "Sure?").
+- Deleting asks once (the button says "Sure?"; in the right-click menu a submenu says "Yes, delete").
+- Right-click menu (0.1.4): in the tab's list only, the game's own menu (`MenuUtil`). On screen a right-click stays Later. It chooses no Reminder by itself; Duplicate and Rename open theirs in the editor, and deleting another one than the chosen leaves the editor alone.
+- A Copy (0.1.4; `Book.Duplicate`) takes every field but the ID, the name and On: the next free number in the name ("Mail (2)" gives "Mail (3)"), switched off, no Progress. Off, because a Copy that is Due here would show while it is still being edited.
+- Dragging (0.1.5; `Book.Move`): the order is that of `reminders`, so it also decides which Announcement comes first. Moving keeps the ID and the Progress and leaves the editor alone; letting go outside the list, or closing the Hub, cancels.
+- Held still (0.1.6): the client reports a drag only once the mouse moves, so after 0.2 s with the button down the Reminder gets a frame. Letting go then is still a click.
+- Arrow cross (0.1.7): the cursor `UI_MOVE_CURSOR` from the moment the frame shows until the button is let go. Not when the mouse is only over a Reminder, the user's choice.
+- Profession cooldowns (0.2.0): a Timer for the cooldown Rhythm. Saved as `timer` beside `every = "after"`, so a version without it falls back to the hours. The client is asked soon after `SPELL_UPDATE_COOLDOWN` / `BAG_UPDATE_COOLDOWN`, else once a minute, never in combat; a ready time never moves back. Choosing a Timer sets name and icon (0.2.1, the user's wish): at once over a default one, after a question with a look at both over the player's own. The editor has a switch Profession cooldown / Own timer (0.2.4): the hours were hidden at the end of the menu.
 - `DingDongDB` (per account): `reminders`, `progress`, `characters`, `settings` and the frames' places. The prototype's `DingDongPrototypeDB` is not read.
 - Accent `#4FA3FF`, sidebar group Character. `/ding` (`/dingdong`), `/ding settings|list|place|debug`.
 

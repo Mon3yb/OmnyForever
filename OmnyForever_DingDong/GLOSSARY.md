@@ -8,9 +8,20 @@ A **Module** of Omny Forever for things the player wants to be told about: **Rem
 One thing to be told about: a name, a text and an icon, its **Rhythm**, its **Conditions**, what makes it **Done**, whom it counts for (the account or each character) and how it shows (its **Announcement** and sound). LootBoss has a Reminder of its own (loot the boss); the two have nothing to do with each other.
 _Avoid_: Alarm (that is a sound), task, todo, event
 
+**Copy**:
+What Duplicate makes of a **Reminder**: a Reminder of its own right below it, switched off, with the next free number in its name and without the original's Done, **Later** or **Put away**.
+_Avoid_: Clone, linked reminder
+
 **Rhythm**:
-How often a **Reminder** is **Due**: every day, on chosen weekdays (optionally staying due until **Done**), again some hours after it was done (cooldown), on every visit, or once.
+How often a **Reminder** is **Due**: every day, on chosen weekdays (optionally staying due until **Done**), a cooldown (its **Timer**), on every visit, or once.
 _Avoid_: Interval, schedule, frequency
+
+**Timer**:
+What a cooldown **Rhythm** counts: a **Profession cooldown**, or the player's **Own timer** (some hours after **Done**). The editor shows both side by side.
+
+**Profession cooldown**:
+A cooldown of the game's own on a craft or a crafting item (Transmute, Mooncloth, Salt Shaker). DingDong keeps the time each is ready for every character that has logged in; only using it is **Done**, a click is not.
+_Avoid_: CD, craft lockout
 
 **Day**:
 What "every day" and the weekdays count in. It starts at the game's daily reset, or at midnight (setting).
@@ -27,7 +38,7 @@ _Avoid_: Active, triggered
 The time from the moment all **Conditions** hold until one of them no longer does. A login starts a new one, a reload does not.
 
 **Done**:
-The **Reminder** is ticked off until its **Rhythm** makes it **Due** again: by a click, or by itself when the player scans the auction house (Auctionator), opens it, opens a mailbox or opens the bank. Undo takes it back.
+The **Reminder** is ticked off until its **Rhythm** makes it **Due** again: by a click, or by itself when the player scans the auction house (Auctionator), opens it, opens a mailbox, opens the bank, or uses the **Profession cooldown** it goes by. Undo takes it back.
 _Avoid_: Completed, dismissed
 
 **Later**:
@@ -45,7 +56,7 @@ _Avoid_: Popup, alert, notification
 A small window with Done and Later; stays until answered.
 
 **Toast**:
-A strip at the edge of the screen for 10 seconds: a click is **Done**, a right-click **Later**.
+A strip at the edge of the screen for 10 seconds: a click is **Done** (for a **Profession cooldown** it only puts the Reminder away), a right-click **Later**.
 
 **Banner**:
 Big text near the top for 6 seconds, one at a time; clicks go through it.

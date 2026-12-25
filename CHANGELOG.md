@@ -1,5 +1,15 @@
 # Omny Forever
 
+## Unreleased
+
+- **DingDong 0.2.4**: Reminders on your **real profession cooldowns**, and more to do in the list. Needs a full client restart once (new file). Your saved Reminders stay as they are.
+  - Under Cooldown there are two kinds side by side now: **Profession cooldown** and **Own timer** (a number of hours after you did it, as before). For the first, choose any profession cooldown (Transmute, Mooncloth, Salt Shaker), or one of those your characters have (also Dedicated Study and the two one-hour transmutes).
+  - DingDong keeps the time each one is ready for every character that has logged in once, and reminds you on all of them, by name. **Using the cooldown ticks the Reminder off by itself**; there is no Done for it. A click on its Toast or Note puts it away until the next visit or login.
+  - Choosing a profession cooldown also gives the Reminder its name and icon, such as "Mooncloth ready" with the Mooncloth. If you had chosen your own, it shows both and asks first. New templates: **Profession cooldown ready** (in place of "Cooldown ready") and **Own timer**.
+  - **Right-click a Reminder** in the list: **Duplicate** puts a copy right below, named "... (2)", switched off and open in the editor; **Rename**, **On** and **Delete** (it asks once). On screen a right-click on a Toast or the To do here list is still Later.
+  - **Drag Reminders** in the list to put them in your order. Hold the mouse button and the Reminder gets a frame and the cursor becomes the arrow cross; a line shows where it will go, and a long list scrolls at its top and bottom. Let go outside the list and nothing moves. Reminders that show at the same time follow this order, too.
+  - **Fix**: the "To do here" list no longer shows through other windows, such as the game's AddOns window. It always stays behind windows now, like the quest tracker; "Layer on screen" is for Notes, Toasts and the Banner.
+
 ## v0.9.0-beta21
 
 - **Arcade 0.8.0** (experimental): **game nights with anybody online**, side games to play beside something else, and profiles with an icon and a level. Needs a full client restart once (new files), and version 0.8.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.
