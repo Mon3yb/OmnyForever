@@ -10,6 +10,13 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", {
+  { "0.3.5",
+    "The [search](search) knows what an item does: try \"agility\", \"mp5\" or \"fire res\".",
+  },
+  { "0.3.4",
+    "Search and sort: type part of a name or a kind under [Add a Snack](search).",
+    "By kind and By name put the Snacks of a Setup in order.",
+  },
   { "0.3.3",
     "A Setup can have its own number to buy: pick the Setup on the [Shopping](shopping) page and type it there.",
   },
@@ -20,5 +27,6 @@ OmnyForever.RegisterNews("SnackBar", {
     "At the mailbox you can choose which Setup of a character to fill the mail for.",
   },
 }, {
+  search = function() return ns.Tab.ShowSearch() end,
   shopping = shopping,
 })
