@@ -125,16 +125,19 @@ function Tab.Refresh()
     buttons[t.key]:SetActive(t.key == shown)
   end
   shownView().Refresh()
+  ns.ExceptionList.Refresh()
   drawn = shown
 end
 
 local function hidePopups()
   confirm:Hide()
   ns.FarmPicker.Hide()
+  ns.ExceptionList.Hide()
 end
 
 -- Shows the page `key`, now or when the tab opens.
 function Tab.Show(key)
+  if key ~= "stock" then ns.StockView.Forget() end
   shown = key
   ns.Game.HideTooltip()
   ns.StockView.Stale()
@@ -181,6 +184,7 @@ function Tab.Build(p)
   rule:SetHeight(1)
   buildConfirm()
   ns.FarmPicker.Build(page)
+  ns.ExceptionList.Build(page)
   page.pages, page.subTabs = frames, buttons
   p.OmnyResize = Tab.Resize
   Tab.Resize(width, height)
@@ -199,6 +203,7 @@ function Tab.Build(p)
   end)
   page:SetScript("OnShow", function() -- the Hub shows the page right after building it
     hidePopups()
+    ns.StockView.Forget()
     ns.StockView.Stale()
     Tab.Refresh()
   end)

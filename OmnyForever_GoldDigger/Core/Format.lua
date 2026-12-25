@@ -71,6 +71,12 @@ function Format.LinkColor(link)
   if r then return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255 end
 end
 
+-- An item's quality (0 poor to 5 legendary) as its link names it ("|cnIQ3:"),
+-- so also for an item the client has not loaded; nil when the link names none.
+function Format.LinkQuality(link)
+  return type(link) == "string" and tonumber(link:match("^|cnIQ(%d)")) or nil
+end
+
 -- An item link ("|cff1eff00|Hitem:...|h[Living Essence]|h|r") as its name
 -- without brackets and its colour code ("|cff1eff00", nil when it has none):
 -- the Session window's loot ticker. A text that is no link is its own name

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **GoldDigger 0.23.0**: drop rates, items to ignore, sorting and searching, and **mob names without Questie**. Needs a full client restart once (new files).
+  - **Drop rates**: on the page Sessions, under **Loot from**, click a mob to see what its corpses held in all your Sessions: how many of each item, and in percent of the corpses you looted. Over 100% means that a corpse often holds several, as with cloth. A `~` marks a rate from too few corpses or finds; under 10 corpses there is none. Only corpses you looted alone count for a rate. For those looted in a group you see what you got, as others loot and roll there, too.
+  - **Item exceptions**: right-click an item in Sessions or Stock to **ignore** it (still counted as looted, worth nothing) or to **always use its vendor price**. It works at once for the running Session, the Stock and the Net Worth, and for saved Sessions when you reprice them. The ignored ones have a view of their own in the Stock, and Settings lists all exceptions, to take them back.
+  - **By value or by rarity**: a button above the items of a Session and one in the Stock change their order: epic first, grey last, and within a rarity the most valuable first. Sessions and Stock each keep your choice.
+  - **Search in the Stock**: type part of a name in the box at the top right, and only the items that match stay, with how many they are and what they are worth together. Escape or the x empties it.
+  - **Right-click a Session** in the table: **Change farm**, **Reprice** and **Delete** (it still asks first), or **Pause** and **Stop** for the running one.
+  - **Mob names**: Loot from and the drop rates name the mobs you looted in dungeons, bosses and trash alike, in old Sessions too. The game hides these names inside a dungeon, so GoldDigger asks it for them once you are outside and out of combat, one mob at a time, and keeps them. It also brings a list of over 880 names for the English client, so most show at once. Questie's names still fill in where there is no other. A mob still without a name is an `Unknown mob 9097 · Runecloth` in place of `NPC 9097`.
+  - **Fix**: skinning a corpse someone else had looted counted as one more looted mob that dropped leather. It counts as skinned now.
+  - **Fix**: the names players gave their pets were kept as names of mobs. They no longer are, and GoldDigger asks once for the names it already had to put them right.
 - **Scroll bars can be dragged** (Core 0.4.4, InstaYoink 0.8.3, DingDong 0.1.3, Arcade 0.8.1, GoldDigger 0.18.1): grab the thumb, or click the bar and it jumps there. It lights up under the mouse. This works in the Overview, the layout editor's list, the Debug Window and the lists of these Modules. The mouse wheel scrolls as before.
 
 ## v0.9.0-beta21

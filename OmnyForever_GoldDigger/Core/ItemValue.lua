@@ -3,6 +3,7 @@
 --   vendor   what a vendor pays for one, in copper (nil or 0: nothing)
 --   auction  its auction house price for one, in copper (nil: none known)
 --   bind     its bind type as the client gives it (BOUND below; nil: unknown)
+--   exception  its Item Exception: "ignore", "vendor" (nil: none)
 local _, ns = ...
 
 local ItemValue = {}
@@ -28,11 +29,13 @@ end
 -- The Item Value of `count` of an item in copper, and the price it was
 -- valued at (the price source): "auction" when the item can be traded and
 -- its auction house price is higher than its vendor price, else "vendor".
--- 0 when the item has no price.
+-- 0 when the item has no price. An Item Exception goes first: "ignore" is 0
+-- and "ignored", "vendor" never the auction house price.
 function ItemValue.Of(prices, count)
   prices = type(prices) == "table" and prices or {}
+  if prices.exception == "ignore" then return 0, "ignored" end
   local vendor, auction = positive(prices.vendor), positive(prices.auction)
-  if ItemValue.CanTrade(prices.bind) and auction > vendor then return auction * positive(count), "auction" end
+  if prices.exception ~= "vendor" and ItemValue.CanTrade(prices.bind) and auction > vendor then return auction * positive(count), "auction" end
   return vendor * positive(count), "vendor"
 end
 

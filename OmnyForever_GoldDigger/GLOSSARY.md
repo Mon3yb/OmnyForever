@@ -17,8 +17,12 @@ A looted item the player turned into other loot: disenchanted, or a clam, lockbo
 _Avoid_: Destroyed, spent, converted
 
 **Item Value**:
-What one looted item is worth: its auction house price when it can be traded and a price is known, otherwise its vendor price; never less than its vendor price. Fixed when looted, until the Session is **Repriced**.
+What one looted item is worth: its auction house price when it can be traded and a price is known, otherwise its vendor price; never less than its vendor price. Fixed when looted, until the Session is **Repriced**. An **Item Exception** goes first.
 _Avoid_: Price, worth, market value
+
+**Item Exception**:
+What the player decided for one item, per account: **ignored** (still looted, worth nothing) or always its vendor price. It holds for loot from then on, at once for running and paused **Sessions** and for the **Hoard** and **Net Worth** (from that day on, past days stay), and for saved Sessions when they are **Repriced**. It changes no item count and no **Drop Rate**.
+_Avoid_: Blacklist, filter, junk list
 
 **Lone Listing**:
 An auction house price that is not the market: Auctionator's last price more than five times the lowest price of every earlier day it remembers, with at most five items listed that day (a single Scroll of Spirit III at 39g after days at 2s). The **Item Value** then uses the item's usual price instead.
@@ -79,6 +83,14 @@ _Avoid_: Run, instance, stay
 **Source**:
 What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, an item won by a roll in a group (rolled on, then received without a loot window of the player's own), or other. Kept per **Place**, solo or in a group, with how many were looted. The tab calls it "Loot from" ("source" there already means the price source, AH or Vendor).
 _Avoid_: Mob, node, origin
+
+**Name Book**:
+What NPCs are called, by their ID, for **Sources** the client hid the name of (inside an instance it hides every name). It comes from the list GoldDigger ships, which counts only in a client of its language, and from what the account keeps: names of NPCs targeted, moused over or looted, and the client's answers when GoldDigger asks for the looted ones outside. Never a name a player gave a pet.
+_Avoid_: Mob database, NPC cache
+
+**Drop Rate**:
+How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for.
+_Avoid_: Drop chance, kills
 
 **Dungeon Reset**:
 Resetting the dungeon the character just left, so that the next visit is a new one: after a countdown in the Session window, or on a click. It happens only while a **Session** runs, for a living character that is alone or leads its group, and with the switch "Auto reset instance" on. The switch has one choice for playing alone, which stays, and one for the current group, off at first and forgotten when the group is left. After a death the player is asked instead. The game resets all of the player's instances at once.
