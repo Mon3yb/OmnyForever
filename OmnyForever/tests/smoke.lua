@@ -438,10 +438,33 @@ do -- the thumb is dragged to the top and back down
   check(overviewRows()[1].label.text == "M01", "dragging it up shows the first rows")
   y = 0
   bar.scripts.OnUpdate(bar)
-  bar.scripts.OnMouseUp(bar)
+  bar.scripts.OnMouseUp(bar, "RightButton")
+  check(bar.scripts.OnUpdate ~= nil, "a right-click during the drag does not end it")
+  bar.scripts.OnMouseUp(bar, "LeftButton")
   check(overviewRows()[1].label.text == "M04" and not bar.scripts.OnUpdate, "dragging it down the last ones, until it is let go")
+  local savedDown, down = _G.IsMouseButtonDown, true
+  _G.IsMouseButtonDown = function() return down end
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  bar.scripts.OnUpdate(bar)
+  check(bar.scripts.OnUpdate ~= nil, "the drag goes on while the button is held")
+  down, y = false, 800
+  bar.scripts.OnUpdate(bar)
+  check(not bar.scripts.OnUpdate and overviewRows()[1].label.text == "M04", "a release the client did not report ends the drag, too")
+  _G.IsMouseButtonDown = savedDown
   bar.scripts.OnMouseDown(bar, "RightButton")
   check(not bar.scripts.OnUpdate, "only the left button drags")
+  bar.scripts.OnMouseWheel(bar, 1)
+  check(overviewRows()[1].label.text == "M03", "the wheel over the bar scrolls as over the list")
+  bar.scripts.OnMouseWheel(bar, -1)
+  -- A list whose wheel is not on the bar's parent: the bar scrolls it itself.
+  local holder, at = CreateFrame("Frame"), 0
+  local own = OmnyForever.Style.ScrollBar(holder, 3, 100, function(n) at = n end)
+  own:SetView(10, 30, 45)
+  own.scripts.OnMouseWheel(own, -1)
+  check(at == 13, "without one it scrolls by a tenth of what is on screen")
+  own:SetView(14, 30, 45)
+  own.scripts.OnMouseWheel(own, -1)
+  check(at == 15, "and stops at the end")
   _G.GetCursorPosition = saved
 end
 local corner = OmnyForeverHubResize
