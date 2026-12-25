@@ -19,7 +19,7 @@ H.test("every template is a whole Reminder", function()
   local db = empty()
   for _, t in ipairs(Book.Templates(CITY, { CITY })) do
     local r = Book.New(db, t)
-    for _, key in ipairs({ "name", "text", "icon", "every", "show", "hours", "done", "scope", "sound", "keep" }) do
+    for _, key in ipairs({ "name", "text", "icon", "every", "show", "hours", "timer", "done", "scope", "sound", "keep" }) do
       if t[key] ~= nil then H.eq(r[key], t[key], t.name .. ": " .. key) end
     end
   end
@@ -52,6 +52,54 @@ H.test("Delete gives the neighbour and drops the Progress", function()
   H.eq(db.progress.account[b.id], nil)
   H.eq(Book.Delete(db, c.id).id, a.id)
   H.eq(Book.Delete(db, a.id), nil)
+end)
+H.test("Duplicate: an independent copy below the original, switched off", function()
+  local db = empty()
+  local a = Book.New(db, { name = "Marks", text = "t", icon = "INV_Letter_15", every = "days", days = { 3 }, keep = true, hours = 7,
+    conditions = { Place = { negated = true, values = { CITY } }, Time = { from = 1, to = 2 } }, done = "mail", scope = "character",
+    show = "toast", sound = "alarm" })
+  local b = Book.New(db)
+  Book.Progress(db, a, "X", 1).done = 5
+  local c = Book.Duplicate(db, a.id)
+  H.eq({ db.reminders[1].id, db.reminders[2].id, db.reminders[3].id }, { a.id, c.id, b.id })
+  H.eq({ c.id, c.name, c.on, a.on }, { b.id + 1, "Marks (2)", false, true })
+  for key, v in pairs(a) do
+    if key ~= "id" and key ~= "name" and key ~= "on" then H.eq(c[key], v, key) end
+  end
+  H.eq(db.progress.X[c.id], nil)
+  H.eq(Book.Progress(db, c, "X", 9), { since = 9 })
+  Book.Toggle(c, "Place", FORGE)
+  c.conditions.Place.values[1].names[1] = "Elsewhere"
+  Book.Shift(c, "from", 1)
+  Book.ToggleDay(db, c, 5, 10)
+  H.eq({ #a.conditions.Place.values, a.conditions.Place.values[1].names[1], a.conditions.Time.from, #a.days }, { 1, "Stormwind City", 1, 1 })
+  H.eq(Book.Duplicate(db, 99), nil)
+end)
+H.test("a copy's name takes the next free number and fits", function()
+  local db = empty()
+  local a = Book.New(db, { name = "Mail" })
+  local two = Book.Duplicate(db, a.id)
+  H.eq({ two.name, Book.Duplicate(db, a.id).name, Book.Duplicate(db, two.id).name }, { "Mail (2)", "Mail (3)", "Mail (4)" })
+  H.eq(Book.Duplicate(db, Book.New(db, { name = "Year (2026)" }).id).name, "Year (2026) (2)")
+  H.eq(Book.Duplicate(db, Book.New(db, { name = "(7)" }).id).name, "(7) (2)")
+  local long = Book.New(db, { name = ("x"):rep(35) .. "äyyy" })
+  H.eq(Book.Duplicate(db, long.id).name, ("x"):rep(35) .. " (2)")
+  H.eq(Book.Duplicate(db, long.id).name, ("x"):rep(35) .. " (3)")
+end)
+H.test("Move puts it into a gap of the list", function()
+  local function order(id, gap)
+    local db = empty()
+    for _, name in ipairs({ "a", "b", "c", "d" }) do Book.New(db, { name = name }) end
+    local moved, out = Book.Move(db, id, gap), ""
+    for _, r in ipairs(db.reminders) do out = out .. r.name end
+    return out, moved
+  end
+  H.eq({ order(3, 0) }, { "cabd", true })
+  H.eq({ order(1, 4) }, { "bcda", true })
+  H.eq({ order(1, 2) }, { "bacd", true })
+  H.eq({ order(4, 2) }, { "abdc", true })
+  for _, gap in ipairs({ 1, 2, -1, 5 }) do H.eq({ order(2, gap) }, { "abcd", false }) end
+  H.eq({ order(9, 1) }, { "abcd", false })
 end)
 H.test("Progress is the account's or the character's own", function()
   local db = empty()
