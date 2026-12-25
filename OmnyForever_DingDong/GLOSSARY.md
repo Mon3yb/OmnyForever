@@ -20,7 +20,7 @@ _Avoid_: Interval, schedule, frequency
 What a cooldown **Rhythm** counts: a **Profession cooldown**, or the player's **Own timer** (some hours after **Done**). The editor shows both side by side.
 
 **Profession cooldown**:
-A cooldown of the game's own on a craft or a crafting item (Transmute, Mooncloth, Salt Shaker). DingDong keeps the time each is ready for every character that has logged in; only using it is **Done**, a click is not.
+A cooldown of the game's own on a craft or a crafting item (Transmute, Mooncloth, Salt Shaker). DingDong keeps the time each is ready for every character that has logged in; only using it is **Done**, a click is not. A character that is gone is forgotten by hand (Settings).
 _Avoid_: CD, craft lockout
 
 **Day**:

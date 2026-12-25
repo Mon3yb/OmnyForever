@@ -609,7 +609,15 @@ grabbed.scripts.OnDragStop(grabbed)
 OmnyForever.OpenHub("DingDong")
 check(names() == "Scan the auction house,Honor Marks,Toasted,Mail" and not Tab.dropLine:IsShown(), "closing the Hub ends a drag")
 grabbed.scripts.OnDragStart(grabbed)
-mouse(50, 5000)
+for _, y in ipairs({ 5000, -200 }) do
+  mouse(50, 70)
+  mouse(50, y)
+  check(not Tab.dropLine:IsShown(), "far above or below the list there is no line")
+end
+grabbed.scripts.OnDragStop(grabbed)
+check(names() == "Scan the auction house,Honor Marks,Toasted,Mail", "and nothing moves there either")
+grabbed.scripts.OnDragStart(grabbed)
+mouse(50, 300)
 grabbed.scripts.OnDragStop(grabbed)
 check(names() == "Honor Marks,Toasted,Mail,Scan the auction house", "below the last one: to the end")
 App.Move(ah.id, 0)
@@ -819,6 +827,36 @@ click(button("toasts"))
 check(word(cd) == "Put away" and not frameShown("toasts"), "a click on the Toast puts it away")
 fireEvent("MAIL_SHOW")
 
+-- The global cooldown over the recipe's own call is no use of it.
+do
+  local entry = DingDongDB.cooldowns["Maren Flask"].transmute
+  local saved = entry.readyAt
+  now = saved + HOUR
+  pass(61)
+  local dings = #sounds
+  for _ = 1, 3 do
+    cooling[17187], recipeLeft[17187] = { start = now + 1, duration = 3 }, 1.2
+    fireEvent("SPELL_UPDATE_COOLDOWN")
+    pass(3)
+  end
+  cooling[17187], recipeLeft[17187] = nil, nil
+  pass(3)
+  check(entry.readyAt == saved and #sounds == dings, "casting something else announces nothing anew")
+end
+
+-- Settings: a character that is gone is forgotten.
+OmnyForever.OpenHub("DingDong")
+ns.Tab.Show("settings")
+click(ns.Tab.forget)
+choose(ns.Tab.menu, "Tobin Salt (Salt Shaker)")
+check(DingDongDB.cooldowns["Tobin Salt"] == nil and #ns.Due.Cooldowns(cd, now, { cooldowns = DingDongDB.cooldowns }) == 1, "Forget cooldowns")
+click(ns.Tab.forget)
+choose(ns.Tab.menu, "Maren Flask (Transmute)")
+pass(2)
+check(DingDongDB.cooldowns["Maren Flask"].transmute, "the one being played has its own back at once")
+ns.Tab.Show("reminders")
+OmnyForeverHub:Hide()
+
 -- In combat the times are secret: the saved one stands.
 local before = DingDongDB.cooldowns["Maren Flask"].transmute.readyAt
 cooling[17187], combat = SECRET, true
@@ -828,7 +866,7 @@ combat = false
 pass(70)
 check(DingDongDB.cooldowns["Maren Flask"].transmute.readyAt == before, "a secret time changes nothing")
 SlashCmdList.OMNYDINGDONG("debug")
-check(chatHas("cooldown Transmute: client has = true") and chatHas("left = nil"), "/ding debug says what the client says")
+check(chatHas("cooldown Transmute: client has = true") and chatHas("left = nil") and chatHas("cooldown Mooncloth: client has = false"), "/ding debug says what the client says")
 
 -- A recipe only its window knows, read by Blizzard's own call.
 learned[18560], recipeLeft[18560] = true, 95 * HOUR

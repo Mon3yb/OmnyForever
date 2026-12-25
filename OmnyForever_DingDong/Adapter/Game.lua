@@ -111,7 +111,7 @@ local function remaining(start, duration)
 end
 
 local function readSpell(id)
-  local known = get("boolean", "C_SpellBook.IsSpellKnown", id)
+  local known = get("boolean", "IsPlayerSpell", id) or get("boolean", "C_SpellBook.IsSpellKnown", id)
   local sure = known == true
   if not known then -- a recipe the spellbook may not list; its own window knows it
     local info = get("table", "C_TradeSkillUI.GetRecipeInfo", id)

@@ -26,6 +26,7 @@ Cooldowns.LIST = {
 Cooldowns.ANY = "any"
 
 local SHORT = 3600        -- a shorter one (Elemental Fire, 10 min) is not worth a word
+local UNKNOWN = 900       -- without its duration, so little may be the global cooldown or Elemental Fire
 local LONGEST = 14 * 86400 -- more is junk
 local SAME = 60           -- a ready time that moves by less is the same one
 
@@ -75,7 +76,9 @@ function Cooldowns.Learn(store, character, key, reading, now, settled)
   end
   local left = reading.left
   if left and left > LONGEST then left = nil end
-  if left and left > 0 and reading.duration and reading.duration < SHORT then left = nil end -- says nothing of the long one
+  local whole = reading.duration
+  -- Says nothing of the long one.
+  if left and left > 0 and (whole and whole < SHORT or not whole and left <= UNKNOWN) then left = nil end
   if e then
     e.gone, e.sure = nil, reading.sure or e.sure
     if left and left > 0 and now + left >= e.readyAt + SAME then e.readyAt = now + left end
@@ -83,6 +86,24 @@ function Cooldowns.Learn(store, character, key, reading, now, settled)
     mine[key] = { readyAt = now + left, sure = reading.sure or nil }
   end
 end
+
+-- Who has cooldowns, by name: { { character = "...", names = { "Transmute", ... } }, ... }.
+function Cooldowns.Characters(store)
+  local list = {}
+  for character, entries in pairs(store or {}) do
+    local names = {}
+    for _, def in ipairs(Cooldowns.LIST) do
+      if entries[def.key] and not entries[def.key].gone then names[#names + 1] = def.name end
+    end
+    if #names > 0 then list[#list + 1] = { character = character, names = names } end
+  end
+  table.sort(list, function(a, b) return a.character < b.character end)
+  return list
+end
+
+-- For a character that is deleted, renamed or without its profession: only its
+-- own login could tell. One that still has them is learned again there.
+function Cooldowns.Forget(store, character) store[character] = nil end
 
 -- What Reminder r counts, soonest first: { { key, name, character, readyAt }, ... }.
 function Cooldowns.Of(store, r, character)

@@ -54,6 +54,8 @@ function App.Timers(r)
   return list
 end
 
+function App.CooldownCharacters() return Cooldowns.Characters(db.cooldowns) end
+
 -- The client's profession cooldowns: looked at soon after an event, else once a
 -- minute, never in combat (the times are secret then). Until SETTLE seconds
 -- after a loading screen it may say 0 or "not there" (Cooldowns.Learn).
@@ -68,6 +70,12 @@ local function readCooldowns() -- once a second
   for _, def in ipairs(Cooldowns.LIST) do
     Cooldowns.Learn(db.cooldowns, character, def.key, Game.ReadCooldown(def), Game.Now(), age >= SETTLE)
   end
+end
+
+function App.ForgetCooldowns(who)
+  Cooldowns.Forget(db.cooldowns, who)
+  look = 0 -- the one being played has its own again at once
+  App.Edited()
 end
 
 -- What is shown ------------------------------------------------------------------------------
@@ -283,11 +291,9 @@ local function debugLines(print)
   print("  events the client does not know = " .. (#missingEvents > 0 and table.concat(missingEvents, ", ") or "none"))
   for _, def in ipairs(Cooldowns.LIST) do
     local said, e = Game.ReadCooldown(def) or {}, (db.cooldowns[character] or {})[def.key]
-    if said.has or e then
-      print("  cooldown " .. def.name .. ": client has = " .. tostring(said.has) .. ", sure = " .. tostring(said.sure)
-        .. ", left = " .. tostring(said.left) .. " of " .. tostring(said.duration)
-        .. "; saved = " .. (e and Game.Clock(e.readyAt) .. (e.gone and " (gone)" or "") or "nothing"))
-    end
+    print("  cooldown " .. def.name .. ": client has = " .. tostring(said.has) .. ", sure = " .. tostring(said.sure)
+      .. ", left = " .. tostring(said.left) .. " of " .. tostring(said.duration)
+      .. "; saved = " .. (e and Game.Clock(e.readyAt) .. (e.gone and " (gone)" or "") or "nothing"))
   end
   for _, r in ipairs(db.reminders) do
     local word, why = App.Why(r)

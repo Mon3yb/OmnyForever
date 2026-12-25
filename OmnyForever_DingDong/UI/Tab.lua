@@ -2,7 +2,7 @@
 -- Reminders: the list on the left (+ New Reminder on top), the chosen one's
 -- editor (UI/Editor.lua) on the right; a right-click in the list opens a menu
 -- (Duplicate, Rename, On, Delete), and dragging a Reminder there moves it. Settings: when a day starts, how long
--- Later is, combat, the List, the frames' layer.
+-- Later is, combat, the List, the frames' layer, forgetting a character's cooldowns.
 local _, ns = ...
 
 local Style, Widgets, Book = ns.Style, ns.Widgets, ns.Book
@@ -106,7 +106,8 @@ local function onDrag(_, elapsed)
   local x, y = GetCursorPosition()
   local scale = side:GetEffectiveScale()
   x, y = x / scale - side:GetLeft(), side:GetTop() - y / scale - TOP_H
-  if x < 0 or x > SIDE_W then
+  -- Two rows of leeway above and below: there the list scrolls, too.
+  if x < 0 or x > SIDE_W or y < -2 * ROW_H or y > (visible + 2) * ROW_H then
     drag.gap = nil
     dropLine:Hide()
     return
@@ -281,6 +282,21 @@ end
 
 local function choose(key) return function(value) ns.App.SetSetting(key, value) end end
 
+-- What a character's cooldowns are called in the menu, two of them by name.
+local function forgetLabel(c)
+  local more = #c.names - 2
+  return c.character .. " (" .. table.concat(c.names, ", ", 1, math.min(2, #c.names)) .. (more > 0 and " and " .. more .. " more" or "") .. ")"
+end
+
+local function openForget(button)
+  local items = {}
+  for _, c in ipairs(ns.App.CooldownCharacters()) do
+    items[#items + 1] = { text = forgetLabel(c), onClick = function() ns.App.ForgetCooldowns(c.character) end }
+  end
+  if #items == 0 then items[1] = { heading = "No cooldowns saved" } end
+  menu:Open(button, items, 380, true)
+end
+
 local function buildSettings()
   local f = views.settings
   settings = {}
@@ -313,6 +329,8 @@ local function buildSettings()
   switch("list", "To do here list", "Shows what you put away while it is still due where you are.")
   segments("layer", "Layer on screen", "How far in front Notes, Toasts and Banner are. The list stays behind windows.",
     { { "MEDIUM", "Medium", 58 }, { "HIGH", "High", 48 }, { "DIALOG", "Top", 48 } })
+  Tab.forget = Style.Button(f, "Choose...", 80, 22, openForget)
+  row("Forget cooldowns", "Of a character that is gone or renamed. Others get theirs back on their next login.", Tab.forget)
 end
 
 -- The page -----------------------------------------------------------------------------------

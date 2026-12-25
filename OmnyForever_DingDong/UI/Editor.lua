@@ -245,7 +245,8 @@ local function buildWhen()
   end)
   when.timer:SetPoint("TOPLEFT", 60, 0)
   Widgets.Tooltip(when.timer, "Which cooldown", "Lists what your characters have; each has to log in once. "
-    .. "Any: Transmute, Mooncloth and Salt Shaker.")
+    .. "Is one missing, open its profession window there. Any: Transmute, Mooncloth and Salt Shaker. "
+    .. "A character that is gone: Forget cooldowns in the Settings.")
   when.next = Style.Text(when.after, "GameFontDisableSmall", C.dim)
   when.next:SetPoint("TOPLEFT", 0, -50)
   when.next:SetWidth(WHEN_W - 24)
