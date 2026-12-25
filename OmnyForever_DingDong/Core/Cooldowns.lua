@@ -75,7 +75,7 @@ function Cooldowns.Learn(store, character, key, reading, now, settled)
   end
   local left = reading.left
   if left and left > LONGEST then left = nil end
-  if left and reading.duration and reading.duration < SHORT then left = 0 end
+  if left and left > 0 and reading.duration and reading.duration < SHORT then left = nil end -- says nothing of the long one
   if e then
     e.gone, e.sure = nil, reading.sure or e.sure
     if left and left > 0 and now + left >= e.readyAt + SAME then e.readyAt = now + left end

@@ -81,6 +81,14 @@ H.test("a recipe only its window knew is not gone when the window is closed", fu
   CD.Learn(store, "A", "mooncloth", GONE, T, true)
   H.eq(store.A.mooncloth.gone, nil)
 end)
+H.test("a short cooldown seen first is not saved as ready; once it is over the real one is", function()
+  local store = {}
+  CD.Learn(store, "A", "transmute", has(600, 600), T, true)
+  H.eq(store.A.transmute, nil)
+  CD.Learn(store, "A", "transmute", has(0), T + 600, true)
+  H.eq(store.A.transmute.readyAt, T + 600)
+end)
+
 H.test("any leaves out the short ones; per character only one's own", function()
   local store, r, s, opt = setup("any")
   CD.Learn(store, "A", "irongold", has(0), T, true)
