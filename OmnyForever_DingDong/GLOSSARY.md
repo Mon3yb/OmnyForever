@@ -8,6 +8,10 @@ A **Module** of Omny Forever for things the player wants to be told about: **Rem
 One thing to be told about: a name, a text and an icon, its **Rhythm**, its **Conditions**, what makes it **Done**, whom it counts for (the account or each character) and how it shows (its **Announcement** and sound). LootBoss has a Reminder of its own (loot the boss); the two have nothing to do with each other.
 _Avoid_: Alarm (that is a sound), task, todo, event
 
+**Copy**:
+What Duplicate makes of a **Reminder**: a Reminder of its own right below it, switched off, with the next free number in its name and without the original's Done, **Later** or **Put away**.
+_Avoid_: Clone, linked reminder
+
 **Rhythm**:
 How often a **Reminder** is **Due**: every day, on chosen weekdays (optionally staying due until **Done**), again some hours after it was done (cooldown), on every visit, or once.
 _Avoid_: Interval, schedule, frequency

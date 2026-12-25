@@ -462,6 +462,142 @@ check(not frameShown("toasts") and word(r) == "Done", "answering a Preview chang
 click(E.head.on)
 check(r.on == false and word(r) == "Off" and not E.done.mark:IsShown(), "switched off")
 
+-- The right-click menu of the list.
+local root, closed
+local function node()
+  local n = { entries = {} }
+  local function add(text, fn, isSet)
+    local e = node()
+    e.fn, e.isSet = fn, isSet
+    n.entries[text] = e
+    n.entries[#n.entries + 1] = text
+    return e
+  end
+  function n.CreateButton(_, text, fn) return add(text, fn) end
+  function n.CreateCheckbox(_, text, isSet, fn) return add(text, fn, isSet) end
+  return n
+end
+_G.MenuResponse = { CloseAll = "close" }
+_G.MenuUtil = { CreateContextMenu = function(_, build) root = node(); build(nil, root) end }
+local function rowOf(x)
+  for _, b in ipairs(Tab.rows) do if b:IsVisible() and b.id == x.id then return b end end
+  error("no row of " .. x.name, 2)
+end
+click(Tab.rows[1])
+click(rowOf(r), "RightButton")
+check(table.concat(root.entries, ",") == "Duplicate,Rename,On,Delete" and App.Selected() == ah, "a right-click opens the menu and chooses nothing")
+check(root.entries.On.isSet() == false, "On shows whether it is on")
+closed = root.entries.On.fn()
+check(r.on and closed == "close" and root.entries.On.isSet(), "On switches it on")
+root.entries.On.fn()
+check(not r.on, "and off")
+root.entries.Rename.fn()
+check(App.Selected() == r and E.head.name.focused, "Rename opens it with the cursor in its name")
+type_(E.head.name, "Honor Marks")
+check(r.name == "Honor Marks", "renamed from the menu")
+click(rowOf(ah), "RightButton")
+sounds = {}
+root.entries.Duplicate.fn()
+local twin = App.Selected()
+check(twin == App.Reminders()[2] and twin.name == ah.name .. " (2)" and E.head.name:GetText() == twin.name, "Duplicate: the copy is below it and in the editor")
+check(not twin.on and word(twin) == "Off" and #sounds == 0 and word(ah) == "Done", "switched off, the original as it was")
+click(Tab.rows[1])
+type_(E.head.name, "Typed", "none")
+click(rowOf(ah), "RightButton")
+root.entries.Duplicate.fn()
+check(ah.name == "Typed" and App.Selected().name == "Typed (2)", "a name being typed counts for the copy")
+click(rowOf(App.Selected()), "RightButton")
+check(root.entries.Delete.fn == nil, "Delete alone deletes nothing")
+root.entries.Delete.entries["Yes, delete"].fn()
+check(#App.Reminders() == 5 and App.Selected() == twin, "Yes, delete: the next one is chosen")
+click(rowOf(ah))
+type_(E.head.name, "Scan the auction house")
+click(rowOf(twin), "RightButton")
+local stale = root
+root.entries.Delete.entries["Yes, delete"].fn()
+check(not App.Get(twin.id) and App.Selected() == ah, "deleting another one leaves the editor alone")
+stale.entries.Duplicate.fn()
+stale.entries.Rename.fn()
+stale.entries.On.fn()
+stale.entries.Delete.entries["Yes, delete"].fn()
+check(#App.Reminders() == 4, "a menu whose Reminder is gone does nothing")
+_G.MenuUtil = nil
+click(rowOf(r), "RightButton")
+check(App.Selected() == ah, "without the game's menus a right-click does nothing")
+click(rowOf(r))
+
+-- Dragging a Reminder in the list. The list's rows start 42 below its top, 38 each.
+local mouseX, mouseY = 0, 0
+_G.GetCursorPosition = function() return mouseX, mouseY end
+Tab.side.GetTop, Tab.side.GetLeft = function() return 1000 end, function() return 100 end
+Tab.side.GetEffectiveScale = function() return 2 end
+local function mouse(x, y) -- x, y in the rows' area
+  mouseX, mouseY = (100 + x) * 2, (1000 - 42 - y) * 2
+  if Tab.side.scripts.OnUpdate then Tab.side.scripts.OnUpdate(Tab.side, 0.05) end
+end
+local function names()
+  local out = {}
+  for i, x in ipairs(App.Reminders()) do out[i] = x.name end
+  return table.concat(out, ",")
+end
+check(names() == "Scan the auction house,Toasted,Mail,Honor Marks", "the order before")
+local grabbed = Tab.rows[4]
+local cursor
+_G.SetCursor = function(name) cursor = name; return true end
+local function press(b, button) b.scripts.OnMouseDown(b, button or "LeftButton") end
+press(grabbed)
+mouse(50, 130)
+check(not Tab.heldFrame:IsShown() and cursor == nil, "a short click shows no frame")
+for _ = 1, 4 do mouse(50, 130) end
+check(Tab.heldFrame:IsShown() and not Tab.dropLine:IsShown() and cursor == "UI_MOVE_CURSOR", "held still: it looks picked up, with the arrow cross")
+cursor = "the client's"
+mouse(50, 130)
+check(cursor == "UI_MOVE_CURSOR", "the cross stays when the client changes the cursor")
+grabbed.scripts.OnMouseUp(grabbed, "LeftButton")
+check(not Tab.heldFrame:IsShown() and Tab.side.scripts.OnUpdate == nil and cursor == nil, "let go: as before")
+press(grabbed, "RightButton")
+for _ = 1, 9 do mouse(50, 130) end
+check(not Tab.heldFrame:IsShown(), "not for a right-click")
+press(grabbed)
+for _ = 1, 9 do mouse(50, 130) end
+OmnyForeverHub:Hide()
+OmnyForever.OpenHub("DingDong")
+check(not Tab.heldFrame:IsShown() and Tab.side.scripts.OnUpdate == nil and cursor == nil, "closing the Hub ends it")
+press(grabbed)
+for _ = 1, 9 do mouse(50, 130) end
+grabbed.scripts.OnDragStart(grabbed)
+mouse(50, 40)
+check(not Tab.heldFrame:IsShown() and Tab.dropLine:IsShown() and Tab.dropLine.point[3] == -79, "a line shows where it would go")
+check(cursor == "UI_MOVE_CURSOR", "the cross stays while dragging")
+grabbed.scripts.OnDragStop(grabbed)
+check(names() == "Scan the auction house,Honor Marks,Toasted,Mail" and Tab.rows[2].name:GetText() == "Honor Marks", "dragged to the second place")
+check(cursor == nil and App.Selected() == r and not Tab.dropLine:IsShown() and Tab.side.scripts.OnUpdate == nil, "the editor keeps its Reminder")
+grabbed = Tab.rows[1]
+grabbed.scripts.OnDragStart(grabbed)
+mouse(50, 70)
+mouse(400, 70)
+check(not Tab.dropLine:IsShown(), "outside the list there is no line")
+grabbed.scripts.OnDragStop(grabbed)
+check(names() == "Scan the auction house,Honor Marks,Toasted,Mail", "and nothing moves")
+grabbed.scripts.OnDragStart(grabbed)
+mouse(50, 70)
+OmnyForeverHub:Hide()
+grabbed.scripts.OnDragStop(grabbed)
+OmnyForever.OpenHub("DingDong")
+check(names() == "Scan the auction house,Honor Marks,Toasted,Mail" and not Tab.dropLine:IsShown(), "closing the Hub ends a drag")
+grabbed.scripts.OnDragStart(grabbed)
+mouse(50, 5000)
+grabbed.scripts.OnDragStop(grabbed)
+check(names() == "Honor Marks,Toasted,Mail,Scan the auction house", "below the last one: to the end")
+App.Move(ah.id, 0)
+App.Select(nil)
+App.Move(mail.id, 0)
+check(App.Selected() == ah, "the first one, open without a click, stays open")
+App.Move(mail.id, 4)
+App.Move(r.id, 4)
+click(rowOf(r))
+check(names() == "Scan the auction house,Toasted,Mail,Honor Marks", "back in the old order")
+
 local count = #App.Reminders()
 click(E.head.delete)
 check(#App.Reminders() == count and E.head.delete.label:GetText() == "Sure?", "Delete asks")
@@ -479,6 +615,14 @@ Tab.Select(App.Reminders()[#App.Reminders()].id)
 local seen
 for _, b in ipairs(Tab.rows) do if b:IsVisible() and b.id == App.Selected().id then seen = true end end
 check(seen, "a long list scrolls to the chosen one")
+local last = App.Selected()
+for _, b in ipairs(Tab.rows) do if b:IsVisible() and b.id == last.id then grabbed = b end end
+grabbed.scripts.OnDragStart(grabbed)
+for _ = 1, 100 do mouse(50, -10) end
+check(Tab.rows[1].id == ah.id, "dragging at the top edge scrolls up")
+grabbed.scripts.OnDragStop(grabbed)
+check(App.Reminders()[1] == last, "to the very top of a long list")
+App.Move(last.id, #App.Reminders())
 for i = 1, 14 do App.Delete(App.Selected()) end
 
 Tab.Show("settings")
