@@ -396,6 +396,15 @@ function Game.LootSlots()
   return slots, fishing
 end
 
+-- Whether item `id` is a skin, a hide or a scale (trade goods, leather: what
+-- skinning gives); false when the client does not say.
+function Game.IsLeather(id)
+  if not C_Item or type(C_Item.GetItemInfoInstant) ~= "function" then return false end
+  local ok, _, _, _, _, _, class, subclass = pcall(C_Item.GetItemInfoInstant, id)
+  if not ok or Game.IsSecret(class) or Game.IsSecret(subclass) then return false end
+  return class == 7 and subclass == 6
+end
+
 -- The item ID the item GUID `guid` ("Item-...") names, while the item still
 -- exists; nil when the client cannot say (Consumed, Core/Source.lua).
 function Game.ItemOfGUID(guid)

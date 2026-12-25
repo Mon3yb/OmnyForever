@@ -42,6 +42,8 @@ local chosen -- the saved Session shown at the right; "live": the running one; n
 local goTo -- a Session to scroll to
 local offset, pageRows = 0, 1
 local view, lineOffset = "items", 0 -- what the right side lists (this load), and its lines scrolled away
+local mob -- the NPC whose drops "Loot from" shows; nil: every Source
+local function toLoot(npc) mob, lineOffset = npc, 0 end
 -- What the last Refresh read, for drawing it again in another size (Reflow).
 -- A new table each time: what was drawn from this one is still up to date.
 local read = {}
@@ -86,7 +88,7 @@ local function tileAt(i)
   if not tile then
     tile = Style.Area(tiles, function(self)
       if self.page then firstTile = self.page
-      else farmKey, offset, chosen = self.key, 0, nil end
+      else farmKey, offset, chosen = self.key, 0, nil; toLoot(nil) end
       ns.Game.HideTooltip()
       ns.Tab.Refresh()
     end, true)
@@ -195,7 +197,8 @@ end
 
 local function newRow(height)
   local row = Style.Area(list, function(self)
-    chosen, lineOffset = self.session or "live", 0
+    chosen = self.session or "live"
+    toLoot(nil)
     ns.Tab.Refresh()
   end)
   row:SetHeight(height)
@@ -435,9 +438,49 @@ local function lootLines(s)
     local label = ns.Breakdown.Label(r)
     out[#out + 1] = { name = label .. (r.kind == "gather" and Style.Tinted(C.dim, " (skinned)") or ""),
       mid = r.looted > 0 and r.looted .. "x" or nil, value = worthText(r.value, r.unvalued), tipTitle = label,
-      tipLines = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or ""), r.each and Style.Money(r.each) .. " each" or nil } }
+      tipLines = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or ""), r.each and Style.Money(r.each) .. " each" or nil },
+      click = r.kind == "mob" and r.id and function() toLoot(r.id) end or nil }
   end
   if #out == 0 then out[1] = { name = "No loot yet.", faint = true } end
+  return out
+end
+
+-- The lines of one part (Core/Drops.lua) of a mob's drops.
+local function dropLines(out, part)
+  for _, item in ipairs(part.items) do
+    local name = ns.Format.LinkName(item.link) or "Item " .. item.id
+    out[#out + 1] = { name = name, mid = item.per100 and tostring(item.count) or nil, faint = item.unsure,
+      value = item.per100 and ns.Drops.RateText(item) or tostring(item.count), tipTitle = item.link and { link = item.link,
+        lines = item.on and { string.format("On %d of %d corpses", item.on, item.of) } or nil } or name }
+  end
+  if #part.items == 0 then out[#out + 1] = { name = "No items.", faint = true } end
+end
+
+-- What the mob's corpses held in all Sessions, seen from the Session `s`.
+local function mobLines(s)
+  local d = ns.App.Drops(mob, s)
+  local label = ns.App.NameOf("mob", mob)
+  for _, r in ipairs(label and {} or ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
+    if r.kind == "mob" and r.id == mob then label = ns.Breakdown.Label(r) end
+  end
+  label = label or "NPC " .. mob
+  local out = { { name = Style.Tinted(C.accent, "< Loot from"), click = function() toLoot(nil) end } }
+  local function head(name, part, note)
+    out[#out + 1] = { name = name, value = plural(part.corpses, "corpse"), tipTitle = name }
+    out[#out + 1] = { name = note .. (part.here > 0 and " (" .. part.here .. " in this one)" or ""), faint = true, wide = true }
+  end
+  if d.alone then
+    head(label, d.alone, "looted alone, in all Sessions")
+    if not d.alone.rated then out[#out + 1] = { name = "Too few corpses for a rate", faint = true, wide = true } end
+    dropLines(out, d.alone)
+    if d.alone.rated and d.alone.money > 0 then
+      out[#out + 1] = { name = "Coins", value = Style.Short(d.alone.money / d.alone.corpses), tipTitle = "Coins per corpse" }
+    end
+  end
+  if d.group then
+    head(d.alone and "In a group" or label, d.group, d.alone and "what you got, in all Sessions" or "what you got in a group, in all Sessions")
+    dropLines(out, d.group)
+  end
   return out
 end
 
@@ -451,13 +494,15 @@ local function itemCells(s)
     if USED[e.source] then
       line = (e.source == "opened" and "Opened" or "Disenchanted") .. ": what came out of it counts instead"
         .. (e.was and string.format(" (it was worth %s)", Style.Money(e.was)) or "")
+    elseif e.source == "ignored" then line = "Ignored"
     elseif e.value then
       line = Style.Money(e.value) .. (e.count > 1 and string.format(" (%d at %s)", e.count, Style.Money(e.value / e.count)) or "")
-        .. ", " .. (SOURCES[e.source] or "?")
+        .. ", " .. (SOURCES[e.source] or "?") .. (e.source == "vendor" and ns.App.Exception(e.id) == "vendor" and " (always)" or "")
     else
       line = "Not valued yet: the client does not know it."
     end
-    out[i] = { id = e.id, link = e.link, count = e.count, value = e.value, tag = USED[e.source], lines = { line } }
+    out[i] = { id = e.id, link = e.link, count = e.count, value = e.value, tag = USED[e.source] or e.source == "ignored" and "ignored" or nil,
+      dim = e.source == "ignored", lines = { line } }
   end
   return out
 end
@@ -468,8 +513,16 @@ end
 local function lineAt(i)
   local line = detail.lines[i]
   if not line then
-    line = CreateFrame("Frame", nil, detail)
+    line = CreateFrame("Button", nil, detail)
     line:SetHeight(LINE_H)
+    line.wash = Style.Rect(line, { C.accent[1], C.accent[2], C.accent[3], 0.08 }, "HIGHLIGHT") -- under the mouse: it can be clicked
+    line.wash:SetAllPoints()
+    line:SetScript("OnClick", function(self)
+      if not self.click then return end
+      self.click()
+      ns.Game.HideTooltip()
+      ns.Tab.Refresh()
+    end)
     line.name = Style.Line(line, "GameFontHighlightSmall", C.text, 0, 3)
     line.mid = Style.Line(line, "GameFontHighlightSmall", C.dim, 0, 3, 60, "RIGHT")
     line.value = Style.Line(line, "GameFontHighlightSmall", C.text, 0, 3, 76, "RIGHT")
@@ -485,7 +538,7 @@ local function lineAt(i)
   return line
 end
 
--- Draws `entries` ({ name, mid, value, faint, tipTitle, tipLines }) from `y`
+-- Draws `entries` ({ name, mid, value, faint, wide, click, tipTitle, tipLines }) from `y`
 -- on within `h` px, scrolled by lineOffset when it `scrolls`. Returns their height.
 local function drawLines(entries, y, h, scrolls)
   local fits = math.max(1, math.floor(h / LINE_H))
@@ -497,13 +550,14 @@ local function drawLines(entries, y, h, scrolls)
     line:ClearAllPoints()
     line:SetPoint("TOPLEFT", 0, -y - (i - 1) * LINE_H)
     line:SetWidth(detailW)
-    line.name:SetWidth(detailW - 140)
+    line.name:SetWidth(e.wide and detailW or detailW - 140)
     if outdated(line, e) then
       line.name:SetText(e.name)
       Style.Paint(line.name, e.faint and C.dim or C.text)
       line.mid:SetText(e.mid or "")
       line.value:SetText(e.value or "")
-      line.tipTitle, line.tipLines = e.tipTitle, e.tipLines
+      line.tipTitle, line.tipLines, line.click = e.tipTitle, e.tipLines, e.click
+      line.wash:SetShown(e.click ~= nil)
     end
     line:Show()
   end
@@ -609,7 +663,7 @@ local function refreshDetail(s, isLive, book)
     detail.grid:Set(cells, detailW, bottom - y, s)
     Style.Place(detail.none, 0, y + 2)
   else
-    drawLines(once("lines", view == "places" and placeLines or lootLines, s), y, bottom - y, true)
+    drawLines(once("lines", view == "places" and placeLines or mob and mobLines or lootLines, s), y, bottom - y, true)
   end
   refreshButtons(s, r, isLive)
 end
@@ -656,7 +710,8 @@ local function buildDetail()
   for _, v in ipairs(VIEWS) do
     local b = Style.ViewButton(detail, v.label, 74, 19)
     b:SetScript("OnClick", function()
-      view, lineOffset = v.key, 0
+      view = v.key
+      toLoot(nil)
       ns.Tab.Refresh()
     end)
     detail.views[v.key] = b
@@ -710,13 +765,15 @@ SessionsView.Reflow = draw
 
 -- Opens the page on the saved Session `s`.
 function SessionsView.Open(s)
-  chosen, goTo, farmKey, lineOffset = s, s, nil, 0
+  chosen, goTo, farmKey = s, s, nil
+  toLoot(nil)
   ns.Tab.Show("sessions")
 end
 
 -- The page is come to anew: all Farms, on the running Session when there is one.
 function SessionsView.Forget()
-  chosen, farmKey, offset, lineOffset = nil, nil, 0, 0
+  chosen, farmKey, offset = nil, nil, 0
+  toLoot(nil)
 end
 
 function SessionsView.Layout(w, h, top)
