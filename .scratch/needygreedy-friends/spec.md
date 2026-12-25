@@ -1,6 +1,6 @@
 # NeedyGreedy friend comparison – how my rolls compare with the people I play with
 
-Status: needs-info (draft, waits for the user's agreement)
+Status: ready-for-agent (agreed with the user 2026-12-25)
 
 Terms: NeedyGreedy GLOSSARY. New terms are defined below and go into the GLOSSARY when this is built. Discussed 2026-12-25. First of two steps; the second is [needygreedy-raid-rolls](../needygreedy-raid-rolls/spec.md). Builds on [needygreedy-stats](../needygreedy-stats/spec.md).
 

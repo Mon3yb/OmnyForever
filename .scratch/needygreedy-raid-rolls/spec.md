@@ -1,6 +1,6 @@
 # NeedyGreedy raid rolls – remember /roll loot and compare the main raid
 
-Status: needs-info (draft, waits for the user's agreement)
+Status: needs-info (design agreed with the user 2026-12-25; the checks under "To verify in the game" come before building)
 
 Terms: NeedyGreedy GLOSSARY (Chat Roll, Roll Session, Loot list, Main, Off, Issue, Tie-break). Discussed 2026-12-25. Second step, after [needygreedy-friends](../needygreedy-friends/spec.md), whose Fair share and side-by-side view it uses.
 
@@ -56,7 +56,8 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 ## Implementation Decisions
 
 - **Start**: a chat line with exactly one item link, from the leader, an assistant or the master looter. A line with several links only fills the Loot list, as today, because nobody can tell which item is rolled for. The recording waits up to 60 seconds for a first roll and is then dropped without a trace.
-- **End**: 60 seconds without a new roll, or the next item linked that way, or by hand. A session started by hand is never replaced by a link.
+- **End**: 60 seconds without a new roll, the item being awarded, the next item linked that way, or by hand. A session started by hand is never replaced by a link. The user's raid leader usually links one item at a time, so the one-item rule fits.
+- **Award**: when the game shows who received the item (see check 4), that ends the recording and names the receiver; somebody other than the highest roll makes it Overruled. Items sometimes get awarded twice because the wrong person was selected, so an award is never final: a later one for the same Raid roll replaces the receiver, also after the recording ended, and Overruled is worked out again. It stays one Raid roll and one Win. What the user set by hand is not changed by a later award.
 - **Tie**: rolls by the tied players after a tie are taken as the Tie-break.
 - **Kept apart from the History**: Raid rolls have Main and Off instead of Need and Greed, and nobody visibly passes, so they get their own list in NeedyGreedyDB. History and Stats each get a Need/Greed | Raid rolls choice. Clear History asks for each separately.
 - **Winner**: the highest counting roll, any Main before any Off, unless Overruled. Fair share counts the players in the winning range only.
@@ -68,11 +69,11 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 1. The sender's name on raid chat and raid warning events: full name with surname, and never hidden outside boss fights.
 2. That `C_PartyInfo.GetLootMethod()` names the master looter in a raid.
 3. Which source gives an item's class limit reliably (tooltip line or extracted item data), and the weapon types each class can learn on Forever.
-4. Whether the loot line in chat ("... receives loot") is readable in a raid. If it is, Overruled and the real receiver could be filled in without a click.
+4. Whether the loot line in chat ("... receives loot") is readable in a raid, and what the game shows when a wrongly awarded item is passed on to the right player. Without a readable line there is no automatic Award: the recording ends the other ways and Overruled is set by hand.
 
 ## Testing Decisions
 
-- **Pure**: starting, waiting, dropping and ending a recording; several links; a session by hand not replaced; ties; storing; Overruled in Wins, Fair share and Average Roll; can't-use rules; adding a raid twice.
+- **Pure**: starting, waiting, dropping and ending a recording; several links; a session by hand not replaced; ties; an award, a second award to somebody else, an award after a mark by hand; storing; Overruled in Wins, Fair share and Average Roll; can't-use rules; adding a raid twice.
 - **Smoke test**: a link without rolls shows nothing, the first roll opens the window, marking and undoing Overruled in both places, the Main raid filter.
 
 ## Out of Scope
