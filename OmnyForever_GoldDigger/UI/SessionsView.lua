@@ -4,8 +4,8 @@
 -- click on a column's name sorts by it, a second click turns the order
 -- round, the wheel scrolls. At the right the chosen Session: its Haul, its
 -- Rate, what it is made of; its items as icons, its Places or its Sources
--- (Loot from); and what can be done with it. On a larger page the table
--- takes three fifths of the width, the loot the rest.
+-- (Loot from); and what can be done with it. A button puts the items in
+-- order by value or by rarity. On a larger page the table takes three fifths of the width, the loot the rest.
 local _, ns = ...
 
 local Style = ns.Style
@@ -30,6 +30,7 @@ local FARM_RIGHT = 306
 local VIEWS = { { key = "items", label = "Items" }, { key = "places", label = "Places" }, { key = "loot", label = "Loot from" } }
 local PARTS = { { key = "money", label = "Coins" }, { key = "vendor", label = "Vendor price" }, { key = "auction", label = "Auction price" } }
 local LINE_H, BUTTON_H = 17, 22
+local ORDER_W = 56
 local GRID_ROW = 50 -- the items: one row of icons with their worth
 
 local frame, tiles, head, list, bar, liveRow, emptyText, detail
@@ -489,7 +490,7 @@ local USED = { disenchanted = "DE", opened = "opened" }
 
 local function itemCells(s)
   local out = {}
-  for i, e in ipairs(ns.Session.ItemRows(s)) do
+  for i, e in ipairs(ns.Session.ItemRows(s, ns.App.ItemSort())) do
     local line
     if USED[e.source] then
       line = (e.source == "opened" and "Opened" or "Disenchanted") .. ": what came out of it counts instead"
@@ -650,6 +651,10 @@ local function refreshDetail(s, isLive, book)
     b:SetPoint("TOPLEFT", (i - 1) * 76, -y)
     b:SetActive(v.key == view)
   end
+  detail.order:SetShown(view == "items" and #s.items > 1)
+  detail.order:ClearAllPoints()
+  detail.order:SetPoint("TOPLEFT", detailW - ORDER_W, -y - 1)
+  detail.order.label:SetText("By " .. ns.App.ItemSort())
   y = y + 24
   local bottom = size.h - size.top - LIST_Y - PAD - BUTTON_H - 8
   local cells = view == "items" and once("cells", itemCells, s) or {}
@@ -716,6 +721,17 @@ local function buildDetail()
     end)
     detail.views[v.key] = b
   end
+  -- The order of the items: named on the button, a click changes it.
+  detail.order = Style.Button(detail, "", ORDER_W, 16, function()
+    detail.grid.offset = 0 -- the new order from its top
+    ns.Game.HideTooltip()
+    ns.App.SwitchItemSort()
+  end)
+  Style.Paint(detail.order.label, C.dim)
+  Style.Tip(detail.order, function()
+    if ns.App.ItemSort() == "rarity" then return "Sorted by rarity", { "The most valuable first within a rarity. Click to sort by value." } end
+    return "Sorted by value", { "Click to sort by rarity." }
+  end)
   detail.lines = {}
   detail.bar = Style.ScrollBar(detail, 3, 100, function(n)
     lineOffset = n

@@ -68,4 +68,26 @@ H.test("the Hoard leaves an ignored item out and counts it, a soulbound one too"
   local view = Hoard.View({ { character = "A", bags = { { id = SCROLL, count = 3, bound = true }, { id = CLOTH, count = 1 } }, mail = { { id = SCROLL, count = 1 } } } },
     function(id) return prices(id == SCROLL and "ignore" or nil) end)
   H.eq({ view.total, #view.items, view.ignored, view.worthless }, { 100, 1, 1, 0 })
+  H.eq(view.ignoredItems, { { id = SCROLL, name = "", bags = 3, bank = 0, mail = 1, count = 4 } }, "listed once, with where it lies")
+end)
+
+H.test("the ignored items of the Hoard are by name and follow the filter", function()
+  local function stack(id, name, count) return { id = id, link = "|cnIQ1:|Hitem:" .. id .. "|h[" .. name .. "]|h|r", count = count } end
+  local holders = { { character = "A", bags = { stack(1, "Pelt", 2) }, bank = { stack(2, "Claw", 1) }, mail = {} },
+    { character = "B", bags = { stack(1, "Pelt", 5) }, mail = {} } }
+  local function names(only)
+    local list = {}
+    for i, row in ipairs(Hoard.View(holders, function() return prices("ignore") end, only).ignoredItems) do list[i] = row.name .. row.count end
+    return list
+  end
+  H.eq(names(), { "Claw1", "Pelt7" })
+  H.eq(names({ character = "A" }), { "Claw1", "Pelt2" })
+  H.eq(names({ character = "A", place = "bags" }), { "Pelt2" })
+  H.eq(names({ place = "mail" }), {})
+end)
+
+H.test("the exceptions can be listed for one rule", function()
+  local list = ns.Exceptions.Open({ exceptions = { [1] = { rule = "ignore" }, [2] = { rule = "vendor" }, [3] = { rule = "ignore" } } })
+  H.eq({ #list:List(), #list:List("ignore"), #list:List("vendor") }, { 3, 2, 1 })
+  H.eq(list:List("vendor")[1].id, 2)
 end)
