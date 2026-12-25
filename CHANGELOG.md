@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **GoldDigger 0.22.2** (fork): **right-click a Session**. A right-click on a row of the Sessions table opens a menu: **Change farm**, **Reprice** and **Delete** (it still asks first), or **Pause** and **Stop** for the running one. The buttons beside the table stay.
 - **DingDong 0.2.4** (fork): under Cooldown you now see both kinds side by side: **Profession cooldown** and **Own timer** (a number of hours after you did it). The hours were the last entry of a menu before. Switching to and fro keeps the hours and the chosen cooldown. New template: **Own timer**. Your Reminders stay as they are.
 - **DingDong 0.2.3** (fork): the "To do here" list no longer shows through other windows, such as the game's AddOns window. It always stays behind windows now, like the quest tracker; "Layer on screen" is for Notes, Toasts and the Banner.
 - **DingDong 0.2.1** (fork): choosing a profession cooldown as the Timer also gives the Reminder its name and icon, such as "Mooncloth ready" with the Mooncloth. If you had chosen a name or icon of your own, it shows both and asks first. Such a Reminder has **no Done** any more: only using the cooldown ticks it off. A click on its Toast or Note puts it away until the next visit or login; to stop it, switch it off.

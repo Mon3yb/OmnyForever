@@ -2231,7 +2231,62 @@ do
   stock.views.items:Click()
   check(plain(stock.note.text) == "" and stock.grid.cells[1].item.id == 14047 and not stock.views.items:IsVisible(),
     "it is in the Stock again; nothing ignored: no views")
-  gdNs.App.Delete(s)
+
+  -- The menu of a Session: a right-click on its row.
+  local menu
+  _G.MenuUtil = { CreateContextMenu = function(_, build)
+    menu = { texts = {}, run = {} }
+    build(nil, { CreateTitle = function(_, text) menu.title = text end, CreateButton = function(_, text, run)
+      menu.texts[#menu.texts + 1], menu.run[text] = text, run
+    end })
+  end }
+  gd("sessions")
+  local function rowOf(session)
+    for _, row in ipairs(tableRows()) do if row.session == session then return row end end
+  end
+  local other
+  for _, row in ipairs(tableRows()) do if row.session ~= s and #gdNs.App.Reading(row.session).legs == 1 then other = other or row.session end end
+  rowOf(other):Click()
+  rowOf(s):MouseUp("LeftButton")
+  check(menu == nil and detail().session == other, "a left button opens no menu")
+  rowOf(s):MouseUp("RightButton")
+  check(detail().session == s and rowOf(s).chosen and menu.title:find(gdNs.App.Reading(s).name, 1, true) == 1
+    and table.concat(menu.texts, ", ") == (#gdNs.App.Reading(s).legs == 1 and "Change farm, " or "") .. "Reprice, Delete",
+    "a right-click on a row chooses its Session and opens its menu")
+  rowOf(other):MouseUp("RightButton")
+  check(table.concat(menu.texts, ", ") == "Change farm, Reprice, Delete", "Change farm for a Session of one place")
+  menu.run["Change farm"]()
+  check(theTab().farmPicker:IsVisible(), "it asks what was farmed")
+  gdNs.FarmPicker.Hide()
+  chat = {}
+  menu.run.Reprice()
+  check(has(chat, "Repriced 1 Session") and other.repricedAt ~= nil, "Reprice reprices that one")
+  rowOf(s):MouseUp("RightButton")
+  local count, asked = #GoldDiggerDB.saved, menu
+  menu.run.Delete()
+  check(theTab().confirm:IsVisible() and #GoldDiggerDB.saved == count, "Delete asks first")
+  theTab().confirm.ok:Click()
+  check(#GoldDiggerDB.saved == count - 1 and rowOf(s) == nil, "then the Session is gone")
+  chat = {}
+  asked.run.Reprice(); asked.run.Delete()
+  check(#chat == 0 and not theTab().confirm:IsVisible() and #GoldDiggerDB.saved == count - 1, "the menu of a Session that is gone does nothing")
+  gd("start")
+  local live = current()
+  parts("sessions").live:MouseUp("RightButton")
+  check(menu.title:find(", now$") and table.concat(menu.texts, ", ") == "Pause, Stop", "the running Session has Pause and Stop")
+  menu.run.Pause()
+  check(live.state == "paused", "Pause pauses it")
+  parts("sessions").live:MouseUp("RightButton")
+  check(table.concat(menu.texts, ", ") == "Resume, Stop", "a paused one has Resume")
+  menu.run.Resume()
+  check(live.state == "running", "Resume goes on")
+  asked = menu
+  menu.run.Stop()
+  check(current() == nil, "Stop ends it")
+  gd("start")
+  asked.run.Stop()
+  check(current() ~= nil and current() ~= live, "its old menu does not stop the next one")
+  gd("stop")
   _G.Syndicator, _G.Auctionator, _G.C_Item, _G.MenuUtil = nil, nil, nil, nil
 end
 

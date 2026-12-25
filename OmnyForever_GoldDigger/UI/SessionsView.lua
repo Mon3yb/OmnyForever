@@ -2,7 +2,8 @@
 -- Rate, a click shows that Farm alone (more than fit: the last tile turns
 -- the page). At the left the Sessions as a table, the running one on top; a
 -- click on a column's name sorts by it, a second click turns the order
--- round, the wheel scrolls. At the right the chosen Session: its Haul, its
+-- round, the wheel scrolls, a right-click on a row opens a menu of what can
+-- be done with that Session. At the right the chosen Session: its Haul, its
 -- Rate, what it is made of; its items as icons, its Places or its Sources
 -- (Loot from); and what can be done with it. A button puts the items in
 -- order by value or by rarity. On a larger page the table takes three fifths of the width, the loot the rest.
@@ -196,11 +197,22 @@ local function onWheel(_, delta)
   ns.Tab.Refresh()
 end
 
+local openMenu -- defined below, with what its entries do
+
+local function choose(row)
+  chosen = row.session or "live"
+  toLoot(nil)
+  ns.Tab.Refresh()
+end
+
 local function newRow(height)
-  local row = Style.Area(list, function(self)
-    chosen = self.session or "live"
-    toLoot(nil)
-    ns.Tab.Refresh()
+  local row = Style.Area(list, choose)
+  row:SetScript("OnMouseUp", function(self, button)
+    if button ~= "RightButton" then return end
+    local s = self.session or ns.App.Session()
+    if not s then return end
+    choose(self) -- the right side and what the menu opens are of the same Session
+    openMenu(self, s)
   end)
   row:SetHeight(height)
   row.stripe = Style.Rect(row, C.accent, "OVERLAY")
@@ -678,6 +690,37 @@ local function askDelete(s)
     type(s.character) == "string" and s.character or "?", ns.Game.DateText(s.startedAt or s.stoppedAt) or "no date",
     ns.Format.Duration(ns.Session.RunningTime(s, ns.Game.Now())), Style.Money(ns.Session.Haul(s))),
     "Delete", function() ns.App.Delete(s) end)
+end
+
+-- The menu of the Session `s` at its row. It goes by the Session: the row may
+-- show another one by the time an entry is clicked, and what was stopped,
+-- started or deleted meanwhile is left alone.
+function openMenu(owner, s)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  ns.Game.HideTooltip()
+  local function isLive() return ns.App.Session() == s end
+  local function isSaved()
+    for _, saved in ipairs(ns.App.Saved()) do
+      if saved == s then return true end
+    end
+    return false
+  end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    local function entry(text, holds, act)
+      root:CreateButton(text, function() if holds() then act(s) end end)
+    end
+    if isLive() then
+      root:CreateTitle(ns.App.LiveReading().name .. ", now")
+      if s.state == "paused" then entry("Resume", isLive, ns.App.Resume) else entry("Pause", isLive, ns.App.Pause) end
+      entry("Stop", isLive, ns.App.Stop)
+    elseif isSaved() then
+      local r = ns.App.Reading(s)
+      root:CreateTitle(r.name .. ", " .. dateOf(s))
+      if #r.legs == 1 then entry("Change farm", isSaved, ns.FarmPicker.Open) end
+      entry("Reprice", isSaved, ns.App.Reprice)
+      entry("Delete", isSaved, askDelete)
+    end
+  end)
 end
 
 local function buildDetail()
