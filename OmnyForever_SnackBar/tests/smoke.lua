@@ -103,6 +103,7 @@ function Widget:SetHeight(h) self.sizeH = h end
 function Widget:GetWidth() return self.sizeW or 0 end
 function Widget:GetHeight() return self.sizeH or 0 end
 function Widget:SetScale(s) guard(self, "SetScale"); self.scale = s end
+function Widget:SetAlpha(a) self.alpha = a end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
 function Widget:SetTexture(t) self.texture = t end
@@ -2433,6 +2434,217 @@ do -- What's New: each link of SnackBar's news lands on something on screen
   end
   check(count == 2, "SnackBar's news has two targets")
   OmnyForever.OpenHub("SnackBar")
+end
+
+-- Dragging a Snack or a Setup to another place, and their right-click menus.
+do
+  local App, Tab = snackNs.App, snackNs.Tab
+  local ME = "Omny Bonk"
+  local function setupNames()
+    local out = {}
+    for i, s in ipairs(SnackBarDB.characters[ME].setups) do out[i] = s.name end
+    return table.concat(out, ",")
+  end
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  while #SnackBarDB.characters[ME].setups < 4 do click(buttons("New")[1]) end
+  local names = {}
+  for i, s in ipairs(SnackBarDB.characters[ME].setups) do names[i] = s.name end
+  local n = #names
+  click(setupRow(names[1]))
+  local list = SnackBarDB.characters[ME].setups[1]
+  list.snacks = { FOOD, POTION, FLASK }
+  App.Changed()
+
+  local function snackRow(id)
+    for _, b in ipairs(buttons("x")) do if b.parent.itemID == id then return b.parent end end
+  end
+  local function driver()
+    for _, w in ipairs(widgets) do
+      if w.scripts.OnUpdate and w.parent == Tab.dropLine.parent and w ~= Tab.dropLine and w ~= Tab.heldFrame
+        and not w.scripts.OnShow and not w.sizeH then return w end
+    end
+  end
+  local tick = driver()
+  check(tick ~= nil and not tick:IsShown(), "nothing follows the mouse while no row is held")
+  -- The rows of a list are 30 high from 500 down, 200 wide from x = 100.
+  local function box(first)
+    first.box = { 100, 300, 500, 470 }
+    first.sizeW = 200
+    first.GetEffectiveScale = function() return 1 end
+  end
+  local saved, savedCursor, mouseX, mouseY, cursorName = GetCursorPosition, SetCursor, 150, 0, nil
+  _G.GetCursorPosition = function() return mouseX, mouseY end
+  _G.SetCursor = function(name) cursorName = name; return true end
+  local function mouseAt(gap, step) mouseY = 500 - gap * step end
+  local function step(row) -- the height the layout gave the rows of its list
+    local second
+    for _, w in ipairs(widgets) do
+      if w ~= row and w.parent == row.parent and w.kind == row.kind and w.point and w.point[1] == "TOPLEFT"
+        and row.point and w.point[2] == row.point[2] and (second == nil or w.point[3] > second) and w.point[3] < row.point[3] then
+        second = w.point[3]
+      end
+    end
+    return row.point[3] - second
+  end
+
+  -- A Snack.
+  local first = snackRow(FOOD)
+  box(first)
+  local h = step(first)
+  local grabbed = snackRow(FLASK)
+  grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
+  check(tick:IsShown() and not Tab.heldFrame:IsShown(), "a Snack just pressed is not in hand yet")
+  tick.scripts.OnUpdate(tick, 0.25)
+  check(Tab.heldFrame:IsShown() and cursorName == "UI_MOVE_CURSOR", "held a moment it gets a frame and the arrow cross")
+  grabbed.scripts.OnMouseUp(grabbed, "LeftButton")
+  check(not Tab.heldFrame:IsShown() and not tick:IsShown() and cursorName == nil, "letting go without moving drops the frame")
+  grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(0, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  check(Tab.dropLine:IsShown() and grabbed.alpha == 0.25, "a dragged Snack fades and a line shows where it goes")
+  grabbed.scripts.OnDragStop(grabbed)
+  check(table.concat(snacks(1), ",") == table.concat({ FLASK, FOOD, POTION }, ",") and not Tab.dropLine:IsShown(),
+    "let go at the top it is first")
+  grabbed = snackRow(FLASK)
+  check(grabbed.alpha == 1, "and no longer faded")
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(2, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  grabbed.scripts.OnDragStop(grabbed)
+  check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","), "let go below the second it is second")
+  grabbed = snackRow(FLASK)
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseX = 400
+  tick.scripts.OnUpdate(tick, 0.01)
+  check(not Tab.dropLine:IsShown(), "beside the list there is no line")
+  grabbed.scripts.OnDragStop(grabbed)
+  check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ",") and snackRow(FLASK).alpha == 1,
+    "let go beside the list nothing moves")
+  mouseX = 150
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(3, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  subTab("Bar appearance")
+  subTab("Setups")
+  check(not Tab.dropLine:IsShown() and not tick:IsShown() and table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","),
+    "another sub-tab ends a drag")
+  grabbed.scripts.OnDragStop(grabbed)
+  first.box = nil
+
+  -- A Setup: the tab goes on editing the one it edited.
+  local firstSetup = setupRow(names[1])
+  box(firstSetup)
+  h = step(firstSetup)
+  grabbed = setupRow(names[2])
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(0, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  grabbed.scripts.OnDragStop(grabbed)
+  check(setupNames():sub(1, #names[2] + #names[1] + 1) == names[2] .. "," .. names[1] and Tab.Selected() == 2,
+    "a Setup dragged to the top has the highest priority; the one edited stays the one edited")
+  grabbed = setupRow(names[2])
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(n, h) -- over the Default
+  tick.scripts.OnUpdate(tick, 0.01)
+  grabbed.scripts.OnDragStop(grabbed)
+  local function all() return SnackBarDB.characters[ME].setups end
+  local db = all()
+  check(db[n - 1].name == names[2] and db[n].default == true and Tab.Selected() == 1, "dragged onto the Default it is the last before it")
+  local before = setupNames()
+  grabbed = setupRow("Default")
+  grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
+  check(not tick:IsShown(), "the Default cannot be picked up")
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(0, h)
+  grabbed.scripts.OnDragStop(grabbed)
+  check(setupNames() == before, "nor dragged")
+  firstSetup.box = nil
+  _G.GetCursorPosition, _G.SetCursor = saved, savedCursor
+
+  -- The menus.
+  local function node()
+    local nd = { items = {} }
+    function nd:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
+    function nd:CreateButton(text, fn)
+      local child = node()
+      child.text, child.fn = text, fn
+      self.items[#self.items + 1] = child
+      return child
+    end
+    return nd
+  end
+  local root
+  local function texts(nd)
+    local out = {}
+    for _, e in ipairs(nd.items) do out[#out + 1] = e.text or ("[" .. e.title .. "]") end
+    return table.concat(out, ",")
+  end
+  local function choose(nd, text)
+    for _, e in ipairs(nd.items) do if e.text == text then return e.fn and e.fn() or e end end
+    error("no menu entry " .. text, 2)
+  end
+  local row = snackRow(FLASK)
+  root = nil
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(root == nil, "without the game's menus a right-click does nothing")
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  row.scripts.OnMouseUp(row, "LeftButton")
+  check(root == nil, "a left click on a Snack opens no menu")
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(texts(root):find("Move to top,Move to bottom,Copy to", 1, true) and texts(root):sub(-6) == "Remove",
+    "a right-click on a Snack opens its menu: " .. texts(root))
+  choose(root, "Move to bottom")
+  check(snacks(1)[3] == FLASK, "Move to bottom")
+  row = snackRow(FLASK)
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(not texts(root):find("Move to bottom", 1, true), "the last Snack has no Move to bottom")
+  choose(root, "Move to top")
+  check(snacks(1)[1] == FLASK, "Move to top")
+  db = all()
+  db[2].snacks = {}
+  App.Changed()
+  row = snackRow(FLASK)
+  row.scripts.OnMouseUp(row, "RightButton")
+  choose(choose(root, "Copy to"), db[2].name)
+  db = all()
+  check(db[2].snacks[1] == FLASK and #snacks(1) == 3, "Copy to puts the Snack on another Setup and keeps it here")
+  choose(root, "Remove")
+  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "Remove")
+
+  local third = db[3].name
+  row = setupRow(third)
+  row.scripts.OnClick(row, "RightButton")
+  check(texts(root) == "[" .. third .. "],Pin to the Bar,Rename,Duplicate,Move to top,Move to bottom,Delete" and Tab.Selected() == 1,
+    "a right-click on a Setup opens its menu and chooses nothing: " .. texts(root))
+  choose(root, "Move to top")
+  db = all()
+  check(db[1].name == third and Tab.Selected() == 2, "Move to top from the menu")
+  choose(root, "Pin to the Bar")
+  check(App.Pinned() == third, "Pin to the Bar from the menu")
+  row = setupRow(third)
+  row.scripts.OnClick(row, "RightButton")
+  check(texts(root):find("Unpin", 1, true) and not texts(root):find("Move to top", 1, true), "pinned and first: Unpin, no Move to top")
+  choose(root, "Unpin")
+  check(App.Pinned() == nil, "Unpin")
+  choose(root, "Move to bottom")
+  db = all()
+  check(db[#db - 1].name == third, "Move to bottom stops above the Default")
+  local count = #db
+  choose(root, "Duplicate")
+  db = all()
+  check(#db == count + 1 and Tab.Selected() == 1 and #db[1].snacks == #db[count].snacks, "Duplicate starts a Setup with its Snacks and edits it")
+  choose(root, "Delete")
+  check(visibleText("Delete the Setup \"" .. third .. "\"?"), "Delete asks first")
+  click(buttons("Cancel")[1])
+  row = setupRow("Default")
+  row.scripts.OnClick(row, "RightButton")
+  check(not texts(root):find("Delete", 1, true) and not texts(root):find("Move", 1, true), "the Default can be neither moved nor deleted")
+  _G.MenuUtil = nil
+  -- Back to one Setup beside the Default for what follows.
+  while #all() > 2 do App.DeleteSetup(1) end
+  Tab.Select(nil)
 end
 
 io.write("\nsmoke passed\n")

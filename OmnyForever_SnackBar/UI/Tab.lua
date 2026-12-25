@@ -8,11 +8,12 @@
 --   Pinned) with what that means, then the Setups in their order of priority.
 --   Two marks that never mix: the highlighted row is the Setup the right side
 --   edits; the ON BAR / PINNED tag is the Setup the Bar shows now. New,
---   Presets, Up / Down (priority) below the list; a double click renames.
+--   Presets, Up / Down (priority) below the list; a double click renames, a
+--   drag moves a Setup in the priority, a right-click opens its menu.
 --   Right: the Setup being edited. Its name with Pin, Rename, Delete and
 --   whether and when it shows; below, Snacks (its Snacks in their order on the
---   Bar with count and Buff, move, Forget, remove, all sorted by kind or by
---   name on a click; beside them the picker: the consumables in the bags or
+--   Bar with count and Buff, move (^ v or a drag), Forget, remove, a
+--   right-click menu, all sorted by kind or by name on a click; beside them the picker: the consumables in the bags or
 --   the Common ones, a box that searches them and adds any item by ID or name,
 --   an item dragged onto the page) and Conditions (the Building
 --   Blocks, each Ignore / Is / Is not with its values). On a wide page both
@@ -298,6 +299,224 @@ local function layoutBar()
   barHint:SetWidth(cw - 4)
 end
 
+-- Dragging a row to another place, and the right-click menus ---------------------------------
+
+-- The two lists whose rows can be dragged (as DingDong's Reminders): "items"
+-- (the Snacks of the Setup, by item ID) and "setups" (by name; not the
+-- Default). Each: rows, step (a row's height with its gap), count() (the rows
+-- that can move), key(row) (what the row shows, nil when it cannot move) and
+-- move(key, gap) (`gap` rows stand above the place it was let go).
+local lists = {}
+local renameBox -- the box a Setup is renamed in (made with the detail)
+local drag -- while a row is dragged: { list, key, gap (nil outside the list) }
+local hold -- while the mouse is down on a row, not yet moved: { list, row, key, wait }
+local dragDriver, dropLine, heldFrame
+local HOLD_FOR = 0.2 -- seconds until a held row looks picked up; a click is shorter
+
+-- Whether the row showing `key` in list `name` is the one being dragged.
+local function dragged(name, key)
+  return drag ~= nil and drag.list == lists[name] and drag.key == key
+end
+
+local function stopHold()
+  if not hold then return end
+  hold = nil
+  ns.Game.MoveCursor(false)
+  heldFrame:Hide()
+  if not drag then dragDriver:Hide() end
+end
+
+local function stopDrag()
+  stopHold()
+  if not drag then return end
+  drag = nil
+  ns.Game.MoveCursor(false)
+  dropLine:Hide()
+  dragDriver:Hide()
+end
+
+-- The client only calls it a drag once the mouse moves; the frame says before
+-- that the row is in hand.
+local function onHold(elapsed)
+  if hold.list.key(hold.row) ~= hold.key then return stopHold() end -- the row shows something else now
+  if hold.wait <= 0 then return ns.Game.MoveCursor(true) end
+  hold.wait = hold.wait - elapsed
+  if hold.wait > 0 then return end
+  heldFrame:ClearAllPoints()
+  heldFrame:SetAllPoints(hold.row)
+  heldFrame:Show()
+  ns.Game.MoveCursor(true)
+end
+
+-- Follows the mouse: the line shows where the row would go. Beside the list,
+-- or more than a row above or below it, there is no such place.
+local function onDrag()
+  ns.Game.MoveCursor(true)
+  local list = drag.list
+  local first, count = list.rows[1], list.count()
+  local left, top = first:GetLeft(), first:GetTop()
+  if not (left and top) then return end
+  local x, y = GetCursorPosition()
+  local scale = first:GetEffectiveScale()
+  x, y = x / scale - left, top - y / scale
+  if x < 0 or x > first:GetWidth() or y < -list.step or y > (count + 1) * list.step then
+    drag.gap = nil
+    dropLine:Hide()
+    return
+  end
+  drag.gap = clamp(math.floor(y / list.step + 0.5), 0, count)
+  dropLine:ClearAllPoints()
+  dropLine:SetPoint("TOPLEFT", first, "TOPLEFT", 0, 1 - drag.gap * list.step)
+  dropLine:SetWidth(first:GetWidth())
+  dropLine:Show()
+end
+
+local function startHold(list, row, button)
+  if button ~= "LeftButton" then return end
+  local key = list.key(row)
+  if key == nil then return end
+  hold = { list = list, row = row, key = key, wait = HOLD_FOR }
+  dragDriver:Show()
+end
+
+local function startDrag(list, row)
+  stopHold()
+  local key = list.key(row)
+  if key == nil then return end
+  drag = { list = list, key = key }
+  GameTooltip:Hide()
+  dragDriver:Show()
+  Tab.Refresh()
+end
+
+local function drop()
+  if not drag then return end
+  local list, key, gap = drag.list, drag.key, drag.gap
+  stopDrag()
+  if not (gap and list.move(key, gap)) then Tab.Refresh() end
+end
+
+-- Makes `row` one that can be dragged within list `name`; onUp(row, button)
+-- is what else letting go of a mouse button on it does.
+local function draggable(row, name, onUp)
+  row:SetScript("OnMouseDown", function(self, button) startHold(lists[name], self, button) end)
+  row:SetScript("OnMouseUp", function(self, button)
+    stopHold()
+    if onUp then onUp(self, button) end
+  end)
+  row:RegisterForDrag("LeftButton")
+  row:SetScript("OnDragStart", function(self) startDrag(lists[name], self) end)
+  row:SetScript("OnDragStop", drop)
+end
+
+local function createDrag()
+  local host = views.setups
+  dragDriver = CreateFrame("Frame", nil, host)
+  dragDriver:Hide()
+  dragDriver:SetScript("OnUpdate", function(_, elapsed)
+    if drag then onDrag() elseif hold then onHold(elapsed) end
+  end)
+  host:SetScript("OnHide", stopDrag) -- another sub-tab, or the Hub closed
+  dropLine = CreateFrame("Frame", nil, host)
+  dropLine:SetHeight(2)
+  dropLine:SetFrameLevel((host:GetFrameLevel() or 0) + 15) -- above the rows
+  Style.Fill(dropLine, C.accent)
+  dropLine:Hide()
+  heldFrame = CreateFrame("Frame", nil, host)
+  heldFrame:SetFrameLevel((host:GetFrameLevel() or 0) + 15)
+  Style.Border(heldFrame, C.accent, "OVERLAY")
+  heldFrame:Hide()
+  Tab.dropLine, Tab.heldFrame = dropLine, heldFrame -- for tests/smoke.lua
+end
+
+-- The index of the Setup named `name` (names are unique per character).
+local function setupIndex(name)
+  for k, s in ipairs(setups()) do if s.name == name then return k end end
+end
+
+-- Puts the Setup named `name` where `gap` Setups stand above it; the tab goes
+-- on editing the Setup it edited.
+local function moveSetup(name, gap)
+  local edited = setups()[Tab.Selected()]
+  local from = setupIndex(name)
+  if not (from and ns.App.MoveSetupTo(from, gap)) then return false end
+  if selected and edited then select(setupIndex(edited.name)) end
+  return true
+end
+
+local startRename -- defined with the list of Setups
+
+-- The menu of a Setup (right-click). It goes by the name: the list may have
+-- changed by the time an entry is clicked.
+local function setupMenu(owner, name)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  renameBox:ClearFocus() -- a rename still open is taken first
+  local i = setupIndex(name)
+  local s = i and setups()[i]
+  if not s then return end
+  local movable = #setups() - 1
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(name)
+    root:CreateButton(ns.App.Pinned() == name and "Unpin" or "Pin to the Bar", function()
+      if not setupIndex(name) then return end
+      ns.App.Pin(ns.App.Pinned() ~= name and name or nil)
+    end)
+    root:CreateButton("Rename", function()
+      local k = setupIndex(name)
+      if not k then return end
+      select(k)
+      startRename()
+    end)
+    if #setups() < ns.Snacks.MAX_SETUPS then
+      root:CreateButton("Duplicate", function()
+        local k = setupIndex(name)
+        local new = k and ns.App.NewSetup(k)
+        if new then select(new) end
+      end)
+    end
+    if not s.default then
+      if i > 1 then root:CreateButton("Move to top", function() moveSetup(name, 0) end) end
+      if i < movable then root:CreateButton("Move to bottom", function() moveSetup(name, movable) end) end
+      root:CreateButton("Delete", function() Tab.AskDelete(setupIndex(name)) end) -- asks first
+    end
+  end)
+end
+
+-- The menu of a Snack of the Setup being edited (right-click).
+local function snackMenu(owner, itemID)
+  if not (itemID and MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local edited = setups()[Tab.Selected()]
+  local list = ns.App.List(Tab.Selected())
+  local at
+  for k, id in ipairs(list) do if id == itemID then at = k end end
+  if not (edited and at) then return end
+  -- The Setup the menu was opened for, while it is still there.
+  local function index() return setupIndex(edited.name) end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(ns.App.Item(itemID).name or ("item " .. itemID))
+    if at > 1 then
+      root:CreateButton("Move to top", function() if index() then ns.App.MoveTo(itemID, 0, index()) end end)
+    end
+    if at < #list then
+      root:CreateButton("Move to bottom", function() if index() then ns.App.MoveTo(itemID, #list, index()) end end)
+    end
+    local others
+    for _, s in ipairs(setups()) do
+      if s.name ~= edited.name then
+        others = others or root:CreateButton("Copy to")
+        others:CreateButton(s.name, function()
+          local k = setupIndex(s.name)
+          if k then ns.App.Add(itemID, k) end
+        end)
+      end
+    end
+    if ns.App.CanForget(itemID) then
+      root:CreateButton("Forget its Buff", function() ns.App.Forget(itemID) end)
+    end
+    root:CreateButton("Remove", function() if index() then ns.App.Remove(itemID, index()) end end)
+  end)
+end
+
 -- Setups: the list on the left -------------------------------------------------------------
 
 local leftCol, detail
@@ -305,10 +524,9 @@ local leftW = 264
 local LIST_Y = 130 -- where the Setup rows start in the left column
 local modeAuto, modePin, modeText, legend
 local setupRows, leftButtons = {}, {}
-local renameBox
 local lastRowClick = {} -- { index, at }: for the double click that renames
 
-local function startRename()
+function startRename()
   renameBox:SetText(setups()[Tab.Selected()].name)
   renameBox:Show()
   renameBox:SetFocus()
@@ -378,7 +596,9 @@ local function createSetupRow(i)
   Style.Fill(row.tag, { C.accent[1], C.accent[2], C.accent[3], 0.2 })
   row.tag.text = Style.Text(row.tag, "GameFontDisableSmall", C.accent)
   row.tag.text:SetPoint("CENTER")
-  row:SetScript("OnClick", function()
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then return setupMenu(self, self.setupName) end
     local now = GetTime()
     if Tab.Selected() == i and lastRowClick.index == i and now - lastRowClick.at < 0.4 then
       lastRowClick.index = nil
@@ -390,14 +610,17 @@ local function createSetupRow(i)
   end)
   row:SetScript("OnEnter", function(self)
     local s = setups()[i]
-    if not s then return end
+    if not s or drag then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(s.name, 1, 1, 1)
     GameTooltip:AddLine("Shows " .. (s.default and "" or "when: ") .. ruleOf(s), 0.7, 0.7, 0.7, true)
     GameTooltip:AddLine("Click: edit it on the right. Double-click: rename.", C.accent[1], C.accent[2], C.accent[3])
+    GameTooltip:AddLine((s.default and "" or "Drag: change its priority. ") .. "Right-click: menu.",
+      C.accent[1], C.accent[2], C.accent[3])
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  draggable(row, "setups")
   setupRows[i] = row
 end
 
@@ -435,6 +658,13 @@ local function createLeft()
   order:SetPoint("TOPRIGHT", -12, -112)
   order:SetText("highest priority first")
   for i = 1, ns.Snacks.MAX_SETUPS do createSetupRow(i) end
+  lists.setups = {
+    rows = setupRows,
+    step = 30,
+    count = function() return #setups() - 1 end, -- the Default stays last
+    key = function(row) if row.setupName and not row.isDefault then return row.setupName end end,
+    move = moveSetup,
+  }
 
   local function button(key, label, w, onClick, line, noteText)
     local b = Style.Button(leftCol, label, w, 22, onClick)
@@ -453,7 +683,7 @@ local function createLeft()
   button("up", "Up", 36, function()
     local i = Tab.Selected()
     if ns.App.MoveSetup(i, -1) then select(i - 1) end
-  end, "Higher priority", "When the Conditions of several Setups hold, the highest one shows.")
+  end, "Higher priority", "When the Conditions of several Setups hold, the highest one shows. Or drag the Setup.")
   button("down", "Down", 46, function()
     local i = Tab.Selected()
     if ns.App.MoveSetup(i, 1) then select(i + 1) end
@@ -470,6 +700,7 @@ local function showSetups()
     row:SetShown(s ~= nil)
     if s then
       local editing = i == edit
+      row.setupName, row.isDefault = s.name, s.default
       row.rank:SetText(s.default and "" or tostring(i))
       row.title:SetText(s.name)
       local color = editing and C.text or QUIET
@@ -478,7 +709,7 @@ local function showSetups()
       row.sel:SetShown(editing)
       row.bar:SetShown(editing)
       row.tag:SetShown(i == active and not resting)
-      row:SetAlpha(resting and 0.6 or 1)
+      row:SetAlpha(dragged("setups", s.name) and 0.25 or resting and 0.6 or 1)
       row.tag.text:SetText(pinned == s.name and "PINNED" or "ON BAR")
     end
   end
@@ -715,9 +946,14 @@ local function createRow(i)
   -- Hovering the row shows the item's own tooltip (the buttons keep theirs).
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self)
-    if self.itemID then itemTooltip(self, "ANCHOR_RIGHT", self.itemID) end
+    if self.itemID and not drag then
+      itemTooltip(self, "ANCHOR_RIGHT", self.itemID, "Drag: move it on the Bar. Right-click: menu.")
+    end
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  draggable(row, "items", function(self, button)
+    if button == "RightButton" then snackMenu(self, self.itemID) end
+  end)
   rows[i] = row
 end
 
@@ -735,6 +971,13 @@ local function createList()
   sortKind = sorter("kind", "Flasks, elixirs, food, potions, scrolls, for weapons, bandages, explosives, other; by name within a kind.")
   sortName = sorter("name", "From A to Z.")
   for i = 1, ns.Snacks.MAX do createRow(i) end
+  lists.items = {
+    rows = rows,
+    step = 28,
+    count = function() return #ns.App.List(Tab.Selected()) end,
+    key = function(row) if row:IsShown() then return row.itemID end end,
+    move = function(id, gap) return ns.App.MoveTo(id, gap, Tab.Selected()) end,
+  }
   emptyText = paragraph(itemsPane, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", 4, -24)
   emptyText:SetText("No Snacks yet. Add the consumables you want on the Bar from the picker on the right: from your"
@@ -751,6 +994,7 @@ local function showList()
     if id then
       local item = ns.App.Item(id)
       row.itemID = id
+      row:SetAlpha(dragged("items", id) and 0.25 or 1)
       row.icon.icon:SetTexture(item.icon or QUESTION_MARK)
       row.name:SetText(item.name or ("item " .. id))
       local q = Style.QUALITY[item.quality or 1] or C.text
@@ -1570,6 +1814,7 @@ local function layoutSetups()
   modePin:SetWidth(half)
   modeText:SetWidth(leftW - 24)
   local rowH = clamp(math.floor((viewH - LIST_Y - 96) / ns.Snacks.MAX_SETUPS), 28, 36)
+  lists.setups.step = rowH
   for i, row in ipairs(setupRows) do
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 8, -(LIST_Y + (i - 1) * rowH))
@@ -1626,6 +1871,7 @@ local function layoutSetups()
   local listW = clamp(math.floor(itemsW * 0.6), 328, 480)
   local addW = itemsW - listW - 14
   local snackH = clamp(math.floor((ch - 20) / ns.Snacks.MAX), 26, 32)
+  lists.items.step = snackH
   for i, row in ipairs(rows) do
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 0, -(20 + (i - 1) * snackH))
@@ -1825,6 +2071,7 @@ function Tab.Build(p)
 
   createBarView()
   ns.Shop.Build(views.shop)
+  createDrag()
   createLeft()
   createDetail()
   createList()

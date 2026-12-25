@@ -285,6 +285,23 @@ function Store:Move(name, id, dir, i)
   return false
 end
 
+-- Puts item ID where it was dragged to: `gap` is how many Snacks stand above
+-- (before) that place, 0 for the start. Returns whether it moved.
+function Store:MoveTo(name, id, gap, i)
+  local s = setup(self, name, i)
+  if not s or type(gap) ~= "number" then return false end
+  for k, v in ipairs(s.snacks) do
+    if v == id then
+      gap = math.max(0, math.min(#s.snacks, math.floor(gap)))
+      local to = gap < k and gap + 1 or gap
+      if to == k then return false end
+      table.insert(s.snacks, to, table.remove(s.snacks, k))
+      return true
+    end
+  end
+  return false
+end
+
 -- Puts the Snacks of Setup i in order by keyOf(id) -> rank, name: the lower
 -- rank first, then by name; those alike keep their order. Returns whether
 -- anything moved.
@@ -387,6 +404,18 @@ function Store:MoveSetup(name, i, dir)
   local j = i + dir
   if not s or s.default or not c.setups[j] or c.setups[j].default then return false end
   c.setups[i], c.setups[j] = c.setups[j], c.setups[i]
+  return true
+end
+
+-- Puts Setup i where it was dragged to in the priority: `gap` is how many
+-- Setups stand above that place. The Default stays last and does not move.
+function Store:MoveSetupTo(name, i, gap)
+  local s, c = setup(self, name, i)
+  if not s or not i or s.default or type(gap) ~= "number" then return false end
+  gap = math.max(0, math.min(#c.setups - 1, math.floor(gap)))
+  local to = gap < i and gap + 1 or gap
+  if to == i then return false end
+  table.insert(c.setups, to, table.remove(c.setups, i))
   return true
 end
 

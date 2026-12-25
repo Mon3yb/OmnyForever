@@ -556,6 +556,12 @@ function App.Move(itemID, dir, i)
   if App.store and App.store:Move(Game.Character(), itemID, dir, i or App.active) then changed() end
 end
 
+-- Puts the item where it was dragged to: `gap` Snacks stand above that place.
+function App.MoveTo(itemID, gap, i)
+  if App.store and App.store:MoveTo(Game.Character(), itemID, gap, i or App.active) then changed() return true end
+  return false
+end
+
 local function kindOf(itemID) return ns.Bags.KindOf(itemID, Game.ItemClass(itemID)) end
 
 -- Puts the Snacks of Setup i in order: by "kind" (flasks, elixirs, food ...,
@@ -998,6 +1004,12 @@ end
 
 function App.MoveSetup(i, dir)
   if App.store and App.store:MoveSetup(character(), i, dir) then changed() return true end
+  return false
+end
+
+-- Puts Setup i where it was dragged to: `gap` Setups stand above that place.
+function App.MoveSetupTo(i, gap)
+  if App.store and App.store:MoveSetupTo(character(), i, gap) then changed() return true end
   return false
 end
 

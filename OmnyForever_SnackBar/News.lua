@@ -10,6 +10,9 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", {
+  { "0.3.9",
+    "Drag a Snack or a Setup in its list to move it; a right-click opens a menu.",
+  },
   { "0.3.8",
     "Each Setup says what a wipe costs and which stats its Snacks give: see the new Worth button and the Snacks' rows.",
   },
@@ -31,9 +34,6 @@ OmnyForever.RegisterNews("SnackBar", {
   },
   { "0.3.2",
     "A SnackBar button at the auction house puts what a Setup misses on the Auctionator shopping list.",
-  },
-  { "0.3.1",
-    "At the mailbox you can choose which Setup of a character to fill the mail for.",
   },
 }, {
   search = function() return ns.Tab.ShowSearch() end,
