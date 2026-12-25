@@ -101,13 +101,6 @@ function Duels.Pairs(T, hist)
   return table.concat(parts, "."), names
 end
 
--- Whether the next match follows by itself: while the winner stays and others wait.
-function Duels.Goes(T)
-  local n = 0
-  for _, seat in ipairs(T.seats) do if not Tables.IsDummy(seat.name) and (seat.num == "-" or seat.num:match("^%d")) then n = n + 1 end end
-  return n >= 3 and Tables.Who(T) == "s"
-end
-
 -- Keeps who has met whom. hist: { met = { ["a|b"] = times }, breaks, played = { [name] = times },
 -- last = { [name] = number of the last match }, n, king (the last winner), streak }.
 function Duels.Remember(hist, m)

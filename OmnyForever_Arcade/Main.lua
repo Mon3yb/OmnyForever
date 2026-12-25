@@ -25,7 +25,7 @@ App.lobby = ns.Lobby.New()
 
 -- Settings (OmnyArcadeDB.settings, per account) -------------------------------------------------
 
-local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true, strip = true }
+local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true, strip = true, autostart = true } -- autostart: the switch is in the game night's window
 
 function App.Setting(key)
   local s = type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.settings) == "table" and OmnyArcadeDB.settings
@@ -163,6 +163,7 @@ local function raceWindow(name, ...)
 end
 
 function App.ShowWindow()
+  ns.NightWindow.Hide()
   if App.session:Game().live then
     ns.Duel.Hide()
     ns.GameWindow.Refresh() -- closes itself
@@ -401,6 +402,7 @@ function App.ShowTable()
   if not m or not m.me then return end
   if m.pairs then return App.ShowWindow() end
   hideWindows(tableWindow(m.key))
+  ns.NightWindow.Hide()
   if App.session.phase == "over" then App.session:Close() end
   App.watch = nil
   ns.Duel.Hide()
@@ -419,9 +421,10 @@ function App.PlayingShown()
   return App.WindowShown() or (m ~= nil and m.me ~= nil and not m.pairs and tableWindow(m.key).TableShown()) or false
 end
 
+-- Opens the window of the game night; the Hub makes room for it.
 function App.OpenNight()
-  OmnyForever.OpenHub("Arcade")
-  ns.Tab.Show("night")
+  if OmnyForeverHub then OmnyForeverHub:Hide() end
+  ns.NightWindow.Show()
 end
 
 local function refreshTables()
@@ -549,6 +552,11 @@ function App.LeaveNight()
   App.tables:Leave()
 end
 
+function App.EndNight()
+  if App.tables:Playing() then return App.Print(ROUND_FIRST) end
+  App.tables:End()
+end
+
 -- The host picks the next game: now, or (while a round runs) for afterwards; the same once more takes that back.
 function App.PickGame(key)
   local T = App.tables:Table()
@@ -574,6 +582,7 @@ function App.WatchPair(pair)
   for side = 1, 2 do names[side] = short((m.names[p[side]]:gsub("[<>]", ""))) end
   App.session:Close()
   hideWindows()
+  ns.NightWindow.Hide()
   ns.Duel.Hide()
   App.watch = ns.Watch.New({ id = "w" .. m.id .. "." .. pair, game = m.game, names = names, film = m.film[pair], now = Game.Now })
   App.watch.pair, App.watch.match = pair, m
@@ -595,6 +604,7 @@ end
 
 local function newTables()
   App.tables = Tables.New({ me = App.me, now = Game.Now, random = Game.Random, say = Comm.Say, room = Comm.Room, notify = onTables,
+    auto = function() return App.Setting("autostart") end,
     status = function()
       if App.session:InDuel() and not App.InNightMatch() then return "d" end
       return Game.InCombat() and "c" or Game.Away() and "a" or nil
@@ -852,7 +862,10 @@ command.table = command.night
 function command.join(rest)
   for _, T in ipairs(App.tables:List()) do
     if not T.mine and (rest == "" or T.host:lower():find(rest:lower(), 1, true)) then
-      if App.JoinNight(T.id) then App.Print("You are in the game night of " .. short(T.host) .. ". " .. short(T.host) .. " picks the games.") end
+      if App.JoinNight(T.id) then
+        App.Print("You are in the game night of " .. short(T.host) .. ". " .. short(T.host) .. " picks the games.")
+        App.OpenNight()
+      end
       return
     end
   end

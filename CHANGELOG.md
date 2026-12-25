@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **Arcade 0.8.0** (experimental): **side games**, profiles with an icon and a level, and safer messages between players. Needs a full client restart once (new files).
+  - **Game Night has a window of its own**: the seats on top, your group on the left, the games and their options in the middle, and on the right what is on now, the wins and every round of tonight. The tab only opens it and lists the nights in your group. Escape hides it, your seat stays.
+  - The **first round starts by itself** a little after somebody has joined and a game is picked; one click cancels it or switches it off. Once a round is called, its game and players stay as they are, and whoever comes then plays the next one.
+  - The host can leave (the window says who takes over) or **end the night for everyone**. Removing a player asks first. With **Winner stays** the host starts each match now.
+  - **Fix**: leaving a game night and joining it again at once no longer costs you the seat.
   - **Side games** (`/oa side`): Five in a Row (new) and Tic-Tac-Toe in a small window beside whatever else you do. Invite a friend, somebody from your group or anybody by name; play a move now and then, also over days, reloads and logouts. One click is a move. Both need 0.8.0.
   - In Five in a Row your stone hangs above the column under the mouse, a pale one shows where it will land, and it drops when you click.
   - In a fight the window turns pale and clicks go through it; hold Alt to play. Fold it to one line or close it: it comes back as a line when the other one has moved, never in a fight. Right-click a tab to resign or close a game.

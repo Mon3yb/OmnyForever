@@ -40,7 +40,7 @@ One game in the views of the Module Tab: a sky, the skyline, the game's pixel sp
 _Avoid_: Tile, card (a Card is a Class Duel card)
 
 **Panel**:
-The right side of the views Game night, Challenge and Solo: what is on, and one big button that says what a click does. Before a Challenge with **Options** it turns into the **Setup**.
+The right side of the views Challenge and Solo: what is on, and one big button that says what a click does. Before a Challenge with **Options** it turns into the **Setup**.
 
 **Setup**:
 The step between the click on the big button and the game: every **Option** of it, the last choice preselected.
@@ -55,7 +55,8 @@ One of the two places in a Duel; the challenger takes seat 1, which is always sh
 
 **Game night**:
 Two to five players of a party or raid who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
-_Avoid_: Table (in UI text), lobby (that is who has Omny Arcade), room, party (that is the game's own)
+It has a window of its own; the sub-tab only opens it.
+_Avoid_: Table (in UI text, except "At the table" for who has a seat), lobby (that is who has Omny Arcade), room, party (that is the game's own)
 
 **Line**:
 What everything Omny Arcade says to other clients goes over: a **Lane** for each receiver, one budget for all. (In Practice, "local line" means the one to the **Training Dummy** in the own client.)
@@ -77,7 +78,7 @@ To keep the **Seat** but not play the next rounds: said by the player, or by its
 **Suggest**:
 What a player who is not the **Host** does with a poster: the name stands on it, the host decides.
 
-**All at once** / **Winner stays**:
+**Play in pairs** / **Winner stays**:
 How a game for two is played in a **Game night**: every pair at the same time, or one match whose loser makes room for the next in line.
 
 **Break**:
@@ -87,7 +88,7 @@ In a round of pairs: the player left over with an odd number.
 To watch a match of others in a **Game night**, turn by turn after each reveal.
 
 **Strip**:
-The small line on the screen while the Module Tab is closed: what the **Game night** does next.
+The small line on the screen while neither the window of the **Game night** nor a game is open: what the **Game night** does next.
 
 **Host**:
 Who started the **Game night**, or got it handed over: picks the games, seats Training Dummies and starts. When the host goes, the next seat is host; a running round does not need one.

@@ -1,5 +1,5 @@
 -- Arcade: the strip (340x32, movable, position per account in OmnyArcadeDB.strip): what the game night
--- does while the Module Tab is not to be seen, with "Sit out" and "Open". Only for those who are in a
+-- does while neither its window nor a game is to be seen, with "Sit out" and "Open". Only for those who are in a
 -- night; not in combat, not over a game being played, and it can be switched off in the Settings.
 local _, ns = ...
 
@@ -54,13 +54,13 @@ local function words(T)
   if T.state == "call" then return name .. " in " .. Style.Colored(math.max(0, math.ceil(T.callAt - ns.Game.Now())) .. " s", C.amber) end
   if t:Out() then return "Game night: you sit out" end
   if T.state == "run" then return name .. (t:Playing() and " is running" or ": you play next") end
-  if T.mine then return "Game night: " .. #T.seats .. " here, pick a game" end
+  if T.mine then return "Game night: " .. #T.seats .. " here, " .. (name and name .. " is next" or "pick a game") end
   return name and "Next: " .. name or first(T.host) .. " picks the first game"
 end
 
 -- Whether it is to be seen now.
 local function wanted(T)
-  if not T or not ns.App.Setting("strip") or ns.Game.InCombat() or ns.Night.IsShown() then return false end
+  if not T or not ns.App.Setting("strip") or ns.Game.InCombat() or ns.NightWindow.IsShown() then return false end
   return T.state == "call" or not ns.App.PlayingShown()
 end
 
@@ -73,6 +73,6 @@ function Strip.Refresh()
   if not frame then build() end
   face:SetPlayer(T.host)
   text:SetText(words(T))
-  sit.label:SetText(ns.App.tables:Out() and "I am back" or "Sit out")
+  sit.label:SetText(ns.App.tables:Out() and "Rejoin" or "Sit out")
   frame:Show()
 end

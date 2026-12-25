@@ -617,7 +617,7 @@ H.test("a round in pairs: everybody knows how each match ended, the winners get 
   end
 end)
 
-H.test("three players: the winner stays and the next match follows by itself, until the host stops it", function()
+H.test("three players: the winner stays, and every match waits for the host", function()
   Tables.CALL = CALL
   local w, cs = night(3, nil, "boom")
   w.drive = function(c)
@@ -633,13 +633,71 @@ H.test("three players: the winner stays and the next match follows by itself, un
   H.eq(cs[3].T:Match().pairs, "12")
   while not cs[3].T:Match().over do w.step(0.1) end
   w.run(2)
-  H.eq({ cs[3].T:Table().state, cs[3].T:Table().round, cs[3].T:Out() }, { "call", 2, nil })
-  w.run(9)
+  H.eq({ cs[3].T:Table().state, cs[3].T:Table().round, cs[3].T:Out() }, { "open", 2, nil })
+  w.run(20)
+  H.eq(cs[3].T:Table().round, 2)
+  cs[1].T:Start()
+  w.run(8)
   H.eq(cs[3].T:Match().pairs, "13")
   while not cs[1].T:Match().over do w.step(0.1) end
-  cs[1].T:StopCall()
   w.run(20)
+  for _, c in ipairs(cs) do H.eq(c.T.s.rounds, { { round = 2, key = "boom", winners = { NAMES[1] } }, { round = 1, key = "boom", winners = { NAMES[1] } } }) end
   H.eq({ cs[2].T:Table().state, cs[2].T:Table().round }, { "open", 3 })
+end)
+
+H.test("the first round starts by itself: a game, a second player, and nothing changed for a while", function()
+  Tables.CALL = CALL
+  local w = world()
+  local a, b, c = w.add(NAMES[1]), w.add(NAMES[2]), w.add(NAMES[3])
+  a.T.auto = function() return true end
+  a.T:Open("murlocs")
+  a.T:AddDummy()
+  w.run(40)
+  H.eq({ a.T:Table().state, a.T:AutoLeft() }, { "open", nil }) -- never for dummies alone
+  b.T:Sit(a.T:Table().id)
+  w.run(8)
+  H.ok(a.T:AutoLeft() < 6 and a.T:Table().state == "open")
+  a.T:Pick("murlocs;h5") -- the host is still at it
+  w.run(1)
+  H.ok(a.T:AutoLeft() > 10)
+  w.run(8)
+  c.T:Sit(a.T:Table().id)
+  w.run(1)
+  H.ok(a.T:AutoLeft() > 10) -- somebody more
+  w.run(12)
+  H.eq(a.T:Table().state, "call")
+  a.T:StopCall()
+  w.run(40)
+  H.eq({ a.T:Table().state, a.T:Auto() }, { "open", false }) -- cancelled is cancelled
+  a.T:SetAuto(true)
+  w.run(20)
+  H.eq(b.T:Match().names, { NAMES[1], "<Dummy 1>", NAMES[2], NAMES[3] })
+end)
+
+H.test("a called round keeps its game, its options and its players; who comes then plays the next one", function()
+  Tables.CALL = CALL
+  local w, cs = night(2, nil, "murlocs")
+  local late, T = w.add(NAMES[3]), cs[1].T:Table()
+  cs[1].T:Start()
+  w.run(0.5)
+  H.eq({ cs[1].T:Pick("demon"), cs[1].T:AddDummy() }, { false, false })
+  cs[1].T:Remove(NAMES[2])
+  w.run(1)
+  late.T:Sit(T.id)
+  w.run(8)
+  H.eq({ cs[1].T:Match().key, cs[1].T:Match().names, late.T:Match().me }, { "murlocs", { NAMES[1], NAMES[2] }, nil })
+  H.eq({ #cs[1].T:Table().seats, late.T:Table().id }, { 3, T.id })
+end)
+
+H.test("the host ends the night for everybody, or leaves it to the next one", function()
+  local w, cs = night(3, nil, "murlocs")
+  H.eq({ cs[1].T:Heir(), cs[2].T:Heir() }, { NAMES[2], nil })
+  cs[2].T:End() -- not theirs
+  w.run(2)
+  H.ok(cs[1].T:Table())
+  cs[1].T:End()
+  w.run(5)
+  for _, c in ipairs(cs) do H.eq({ c.T:Table(), #c.T:List() }, { nil, 0 }) end
 end)
 
 H.test("who has a break is not away; who did nothing in a match is", function()

@@ -1,5 +1,5 @@
 -- Arcade: its Module Tab in the Omny Forever Hub, with six sub-tabs: Game night
--- (UI/Night.lua: with the group), Challenge (UI/Challenge.lua: one other player), Solo (UI/Solo.lua:
+-- (UI/Night.lua: the door to its window), Challenge (UI/Challenge.lua: one other player), Solo (UI/Solo.lua:
 -- Solitaire and Practice), Scores (UI/Scores.lua) and Settings. More of them, and more switches in the
 -- Settings, come from the wiring files (Tab.AddView, App.AddSetting).
 local _, ns = ...
@@ -25,7 +25,7 @@ local VIEWS = { { key = "night", name = "Game night", view = ns.Night }, { key =
   { key = "settings", name = "Settings", view = SETTINGS, still = true } }
 local SWITCHES = {
   { "dnd", "Do not disturb", "Declines every Challenge and invitation at once and tells you nothing of game nights. You can still challenge others." },
-  { "strip", "Small strip for the game night", "While you are in one and this window is closed: what comes next, and Sit out." },
+  { "strip", "Small strip for the game night", "While you are in one and its window is closed: what comes next, and Sit out." },
   { "sounds", "Sounds", "Sounds of the games, and one when somebody challenges you." },
   { "emotes", "Auto-emotes", "Your character cheers after a win and bows after a loss. Not in Practice." },
   { "share", "Share my scores", "Others with Omny Arcade can see your scores and your results in the daily." },
@@ -132,7 +132,10 @@ function Tab.AddView(def)
 end
 
 -- Something the tab shows has changed.
-function Tab.Refresh() refresh(false) end
+function Tab.Refresh()
+  refresh(false)
+  ns.NightWindow.Refresh() -- it shows the same things
+end
 
 -- Shows the sub-tab of key ("night" for one there is not).
 function Tab.Show(key)

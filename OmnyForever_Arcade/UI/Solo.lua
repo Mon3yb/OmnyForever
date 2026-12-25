@@ -309,7 +309,7 @@ function Solo.Build(parent)
   view = CreateFrame("Frame", nil, parent)
   local small = {}
   for i, key in ipairs(PRACTICE) do
-    small[i] = { key = key, name = key == "race" and "Race" or ns.Night.SHORT[key], art = key == "race" and "solitaire" or nil }
+    small[i] = { key = key, name = key == "race" and "Race" or ns.NightWindow.SHORT[key], art = key == "race" and "solitaire" or nil }
   end
   shelf = Shelf.New(view, { large = { head = "Alone", posters = { { key = "klondike", name = "Klondike", line = "Draw 1 or 3", art = "solitaire" },
     { key = "spider", name = "Spider", line = "1, 2 or 4 suits" }, { key = "daily", name = "Daily", line = "One deal a day" } } },

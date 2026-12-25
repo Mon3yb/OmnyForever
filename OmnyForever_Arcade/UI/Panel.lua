@@ -1,4 +1,4 @@
--- Arcade: the panel to the right of the posters, the same in the views Game night, Challenge and
+-- Arcade: the panel to the right of the posters, the same in the views Challenge and
 -- Solo: a caption, the title with a short line, "Rules" in the corner, whatever the view puts into
 -- the body, and at the same place always one big button that says what a click does, with a
 -- line below and room for a second, smaller one above.
@@ -13,6 +13,7 @@
 --       { left, right, color (of the right one), chosen, click }
 --   Panel.Width(width)                   how wide a panel is in a view of that width
 --   Panel.Rules(text)                    the name and the rules of a game
+--   Panel.RulesButton(parent, of)        "Rules" alone, for another place
 local _, ns = ...
 
 local Style, List, Games, Setup = ns.Style, ns.List, ns.Games, ns.Setup
@@ -53,16 +54,16 @@ function Panel.Rules(text)
   return Games.Get(text).name, Games.Get(text).RULES or CARD_RULES
 end
 
-local function buildRules(self)
-  local rules = CreateFrame("Button", nil, self.frame)
+-- "Rules" to hover: of() gives the text of the game. The caller places it.
+function Panel.RulesButton(parent, of)
+  local rules = CreateFrame("Button", nil, parent)
   rules:SetSize(40, 18)
-  rules:SetPoint("TOPRIGHT", -INSET + 4, -10)
   local label = Style.Text(rules, "GameFontHighlightSmall", C.dim)
   label:SetPoint("RIGHT", -4, 0)
   label:SetText("Rules")
   rules:SetScript("OnEnter", function(button)
     label:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
-    local name, lines = Panel.Rules(self.rulesOf)
+    local name, lines = Panel.Rules(of())
     GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:SetText(name, C.accent[1], C.accent[2], C.accent[3])
     for _, line in ipairs(lines) do GameTooltip:AddLine(line, C.text[1], C.text[2], C.text[3], true) end
@@ -72,7 +73,7 @@ local function buildRules(self)
     label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     GameTooltip:Hide()
   end)
-  self.rules = rules
+  return rules
 end
 
 function Panel.New(parent)
@@ -91,7 +92,8 @@ function Panel.New(parent)
   self.blurb:SetPoint("TOPLEFT", INSET, -54)
   self.blurb:SetJustifyH("LEFT")
   self.blurb:SetJustifyV("TOP")
-  buildRules(self)
+  self.rules = Panel.RulesButton(f, function() return self.rulesOf end)
+  self.rules:SetPoint("TOPRIGHT", -INSET + 4, -10)
   self.body = CreateFrame("Frame", nil, f)
 
   local function run(b) if b.click then b.click() end end

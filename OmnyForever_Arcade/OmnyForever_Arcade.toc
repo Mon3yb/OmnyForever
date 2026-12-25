@@ -79,6 +79,7 @@ UI\Opponents.lua
 UI\SetupStep.lua
 UI\Panel.lua
 UI\Shelf.lua
+UI\NightWindow.lua
 UI\Night.lua
 UI\Challenge.lua
 UI\Solo.lua

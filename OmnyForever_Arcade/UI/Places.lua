@@ -184,10 +184,10 @@ function Places.Next(tables, hide)
   if T.mine and Tables.CanStart(T) then
     local n = 0
     for _, seat in ipairs(T.seats) do if (seat.num == "-" or seat.num:match("^%d")) and not seat.left then n = n + 1 end end
-    return "Again with " .. n, function() tables:Start() end
+    return "Play again with " .. n, function() tables:Start() end
   end
   if T.mine then return "Close", hide, "Nobody else is there for another round." end
-  return "Close", hide, tables:Out() and "You sit out until you say otherwise." or Style.Short(T.host) .. " picks what comes next."
+  return "Close", hide, tables:Out() and "You sit out until you say otherwise." or Style.Short(T.host) .. " picks the next game."
 end
 
 function Places.Result(tables, hide)

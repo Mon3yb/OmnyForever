@@ -320,13 +320,18 @@ check(prefixes.OmnyArcade, "the AddOn message prefix is registered")
 
 -- The Module Tab: sub-tabs, in each posters on the left and the panel with one big button on the right ----
 
-local at = "Night" -- the view looked at: "Night", "Challenge" or "Solo"
+local at = "Night" -- what is looked at: the views "Challenge" and "Solo", or "Night", the window of the game night
 local function go(name) at = name end
-local function panel() return ns[at].panel end
+local function panel()
+  if at ~= "Night" then return ns[at].panel end
+  local window = ns.NightWindow
+  return window.frame and { frame = window.frame, button = window.action.button, note = window.action.note }
+end
 local function tile(key) -- a poster of the view looked at
+  if at == "Night" then return ns.NightWindow.shelf.posters[key] end
   for _, w in ipairs(widgets) do if w.key == key and w.sprite and isInside(w, ns[at].panel.frame.parent) then return w end end
 end
-local function big() return panel().button.label.text end
+local function big() return panel().button:IsShown() and panel().button.label.text or nil end
 local function bigNote() return panel().note.text end
 local function seen(text) return shows(panel().frame, text) end -- in the panel
 local function inPanel(label) return button(panel().frame, label) end
@@ -343,13 +348,32 @@ local function choose(name)
 end
 
 oa("")
-check(button(OmnyForeverHub, "Game night") and tile("murlocs"):IsVisible() and big() == "Start a game night" and seen("Play with your group") and App.GameChosen() == "shove",
-  "a fresh account starts on Game night; /oa duel without a game means Shove Off")
+check(button(OmnyForeverHub, "Game night") and shows(ns.Night.card, "Play with your group") and shows(ns.Night.list, "You are in no group") and App.GameChosen() == "shove",
+  "a fresh account starts on Game night, the door to its window; /oa duel without a game means Shove Off")
+button(OmnyForeverHub, "Open Game Night"):Click()
+check(not OmnyForeverHub:IsShown() and tile("murlocs"):IsVisible() and big() == "Start Game Night" and not App.tables:Table() and #sent == 0,
+  "it opens in place of the Hub, and nothing is started or said")
 check(tile("murlocs").name.text == "Crazy Murlocs" and tile("group") and tile("demon") and tile("cards") and not tile("race") and not tile("murlocs").badge:IsShown(),
   "every game of the evening has its poster, none is chosen")
+for _, size in ipairs({ { 980, 600 }, { 800, 510 }, { 1400, 900 }, { 980, 600 } }) do
+  OmnyArcadeDB.sizes = { nightWindow = { width = size[1], height = size[2] } }
+  UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1200 end
+  fireEvent("UI_SCALE_CHANGED")
+  local fits, n, w = true, 0, ns.NightWindow
+  for _, p in pairs(w.shelf.posters) do
+    n = n + 1
+    fits = fits and p.sprite.sizeH >= 16 and p.points[1][2] >= 0 and p.points[1][2] + p.sizeW <= w.shelf.frame.sizeW and p.sizeH - p.points[1][3] <= w.shelf.frame.sizeH
+      and #p.name.text * 5.7 <= p.sizeW - 14
+  end
+  local last = w.seats[5]
+  check(fits and n == 7 and last.points[1][2] + last.sizeW <= size[1] - 7 and w.tonight.lines.h >= 110 and w.people.list.fits >= 5, size[1] .. "x" .. size[2] .. ": all of it fits")
+end
+UIParent.GetWidth, UIParent.GetHeight, OmnyArcadeDB.sizes = nil, nil, nil
+ns.NightWindow.Hide()
+OmnyForever.OpenHub("Arcade")
 button(OmnyForeverHub, "Challenge"):Click()
 go("Challenge")
-check(tile("shove").badge:IsShown() and seen("Shove Off") and seen("EXPERIMENTAL") and not ns.Night.IsShown(), "Challenge: Shove Off is marked as experimental")
+check(tile("shove").badge:IsShown() and seen("Shove Off") and seen("EXPERIMENTAL") and not ns.Night.card:IsVisible(), "Challenge: Shove Off is marked as experimental")
 tile("cards"):Click()
 check(OmnyArcadeDB.game == "cards" and tile("cards").badge:IsShown() and not tile("shove").badge:IsShown()
   and seen("Class Duel") and seen("Join a party or raid to see players here."),
@@ -365,9 +389,9 @@ do -- the page at the smallest, a middle and a large size
     page.OmnyResize(size[1], size[2])
     local w, h = size[1] - 32, size[2] - 66
     local texts = {}
-    for _, view in ipairs({ "Night", "Challenge", "Solo" }) do
+    for _, view in ipairs({ "Challenge", "Solo" }) do
       at = view
-      local fits, n, top = true, 0, view == "Night" and 58 or 0
+      local fits, n, top = true, 0, 0
       for _, p in ipairs(widgets) do
         if p.sprite and p.key and isInside(p, panel().frame.parent) then
           n = n + 1
@@ -378,12 +402,12 @@ do -- the page at the smallest, a middle and a large size
             and nameWidth(p.name.text, font) <= p.sizeW - (font == "small" and 14 or 20) and zoom >= 1 and p.sprite.sizeW <= p.sizeW * 0.85
         end
       end
-      check(fits and n == ({ Night = 7, Challenge = 5, Solo = 8 })[view] and panel().w >= 286 and panel().h == h - top,
+      check(fits and n == ({ Challenge = 5, Solo = 8 })[view] and panel().w >= 286 and panel().h == h - top,
         size[1] .. "x" .. size[2] .. ", " .. view .. ": " .. n .. " posters inside the page with room for their names")
       texts[#texts + 1] = panel().w
     end
     at = "Challenge"
-    check(texts[1] == texts[2] and texts[2] == texts[3], "  the panel is equally wide everywhere: " .. texts[1])
+    check(texts[1] == texts[2], "  the panel is equally wide everywhere: " .. texts[1])
     rows[#rows + 1] = ns.Challenge.who.list.fits
   end
   check(rows[1] >= 8 and rows[2] > rows[1] and rows[3] > rows[2] and rows[4] == rows[1], "more rows for the group in a higher page: " .. table.concat(rows, ", "))
@@ -481,7 +505,12 @@ do -- Challenge: every state of the big button
   check(App.Status() == "1 player ready in your group", "the Hub says how many are ready")
   button(OmnyForeverHub, "Game night"):Click()
   go("Night")
-  check(ns.Night.seats[1].who.text == "You" and ns.Night.seats[2].name == "Raider 39" and ns.Night.seats[3].who.text == "Free seat", "Game night: who of them has the AddOn")
+  App.OpenNight()
+  local row = ns.NightWindow.people.list.rows[1]
+  check(ns.NightWindow.seats[1].who.text == "You" and not ns.NightWindow.seats[2].name and row.name == "Raider 39" and row.word.text == "Has Omny Arcade"
+    and ns.NightWindow.people.list.rows[2].word.text == "No Omny Arcade", "Game night: who of them has the AddOn stands first")
+  ns.NightWindow.Hide()
+  OmnyForever.OpenHub("Arcade")
   join()
 
   -- Practice is under Solo.
@@ -1575,11 +1604,12 @@ do
   UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1200 end
   local t, strip = App.tables, nil
   local function seat(name)
-    for _, b in ipairs(ns.Night.seats) do if b.name == name and b:IsVisible() then return b end end
+    for _, b in ipairs(ns.NightWindow.seats) do if b.name == name and b:IsVisible() then return b end end
   end
-  local function free() -- the first seat nobody has
-    for _, b in ipairs(ns.Night.seats) do if not b.name then return b end end
-  end
+  local function dummy1() button(ns.NightWindow.frame, "Add dummy"):Click() end
+  local function open() App.OpenNight() end
+  local room = function() return ns.NightWindow.IsShown() end
+  App.SetSetting("autostart", false)
   Bob:Close()
   bobDrives = false
   s:Close()
@@ -1620,27 +1650,27 @@ do
 
   oa("night")
   strip = OmnyArcadeStrip
-  check(t:Table() and t:Table().mine and not t:Table().key and seat("Omny Bonk").who.text == "You" and seen("Pick a game") and big() == "Start"
+  check(t:Table() and t:Table().mine and not t:Table().key and seat("Omny Bonk").who.text == "You" and seen("Choose a game") and big() == "Start"
     and panel().button.look == "off" and App.Status() == "Game night: you pick the game", "/oa night starts one, without a game: the host picks it")
   oa("table race")
-  check(ns.Night.IsShown() and t:Table().key == "group" and seen("SET UP THE GAME") and seen("Solitaire Race") and tile("group").tag.text == "Next" and big() == "Start"
-    and panel().button.look == "off" and bigNote():find("It takes two"), "/oa table race, as it was called before: picked; one alone cannot start")
-  free():Click()
-  check(big() == "Start with 2" and seat("<Dummy 1>").who.text == "Dummy 1" and seat("<Dummy 1>").state.text:find("Always in"), "a click on a free seat: a Training Dummy, and two can")
+  check(room() and t:Table().key == "group" and seen("It takes two") and seen("Solitaire Race") and tile("group").badge:IsShown() and big() == "Start"
+    and panel().button.look == "off", "/oa table race, as it was called before: picked; one alone cannot start")
+  dummy1()
+  check(big() == "Start with 2" and seat("<Dummy 1>").who.text == "Dummy 1" and seat("<Dummy 1>").state.text:find("Ready"), "Add dummy: a Training Dummy sits down, and two can")
   run(1)
   local list = BobTables:List()
   check(#list == 1 and #list[1].seats == 2, "Bob hears of it over the party")
   BobTables:Sit(list[1].id)
   run(1)
-  check(seat("Bob Stone").state.text:find("In", 1, true) and big() == "Start with 3" and bigNote() == "Everybody is in.", "Bob joins and is in")
-  check(seen("After the first solved it") and inPanel("5 min"), "the options stand beside the posters")
+  check(seat("Bob Stone").state.text:find("Ready") and big() == "Start with 3" and seen("3 players ready") and seen("At the table"), "Bob joins and is in")
+  check(seen("After first finish") and inPanel("5 min"), "the options stand below the posters")
   tile("demon"):Click()
-  check(seen("Cards in the demon") and not seen("After the first solved it"), "another game, other options")
+  check(seen("Cards in the demon") and not seen("After first finish"), "another game, other options")
   tile("group"):Click()
   inPanel("3"):Click()
   inPanel("5 min"):Click()
   run(1)
-  check(t:Table().game == "group;d3;l300" and seat("Bob Stone").state.text:find("In", 1, true) and BobTables:Table().game == "group;d3;l300", "changed, and nobody has to agree again")
+  check(t:Table().game == "group;d3;l300" and seat("Bob Stone").state.text:find("Ready") and BobTables:Table().game == "group;d3;l300", "changed, and nobody has to agree again")
   BobTables:Wish("murlocs")
   run(1)
   check(tile("murlocs").wish.text == "Bob" and tile("murlocs").wish:IsVisible(), "Bob suggests a game: his name on its poster")
@@ -1649,15 +1679,17 @@ do
   App.session:CancelChallenge()
   press()
   run(0.5)
-  check(seen("STARTS IN 5 S") and big() == "Stop" and inPanel("Without me") and App.Status() == "Game night: Solitaire Race starts", "Start: five seconds to sit out")
-  check(not (strip and strip:IsShown()), "no strip while the tab is open")
-  OmnyForeverHub:Hide()
+  check(seen("Starts in 5 s") and big() == "Cancel start" and inPanel("Sit out") and App.Status() == "Game night: Solitaire Race starts", "Start: five seconds to sit out")
+  check(not (strip and strip:IsShown()), "no strip while the window is open")
+  tile("demon"):Click()
+  check(t:Table().key == "group" and not App.nextGame, "a called round keeps its game")
+  button(ns.NightWindow.frame, "X"):Click()
   run(1)
   strip = OmnyArcadeStrip
-  check(strip:IsShown() and shows(strip, "Solitaire Race in ") and button(strip, "Sit out"), "with the Hub closed the strip tells of it")
+  check(strip:IsShown() and shows(strip, "Solitaire Race in ") and button(strip, "Sit out"), "with the window closed the strip tells of it")
   button(strip, "Sit out"):Click()
-  check(t:Out() == "x" and shows(strip, "you sit out") == false and button(strip, "I am back"), "Sit out there")
-  button(strip, "I am back"):Click()
+  check(t:Out() == "x" and shows(strip, "you sit out") == false and button(strip, "Rejoin"), "Sit out there")
+  button(strip, "Rejoin"):Click()
   check(not t:Out(), "and back in")
   inCombat = true
   run(0.5)
@@ -1667,15 +1699,17 @@ do
   check(strip:IsShown() and not t:Out(), "after it both are over")
   button(strip, "Open"):Click()
   run(0.1)
-  check(OmnyForeverHub:IsShown() and ns.Night.IsShown() and not strip:IsShown(), "Open leads to the game night")
+  check(room() and not strip:IsShown(), "Open leads to the game night")
   run(2.6)
   local solitaire = OmnyArcadeSolitaireWindow
   check(W.TableShown() and solitaire:IsShown() and shows(solitaire, "Solitaire Race, 3 players") and shows(solitaire, "3") and not W.Table().st, "it opens by itself and counts down")
-  check(big() == "Show the game" and seen("RUNNING") and seat("Bob Stone").state.text:find("Playing") and App.Status() == "Game night: Solitaire Race is running", "the tab says what goes on")
+  check(not room() and not strip:IsShown(), "and takes the place of the window")
+  open()
+  check(big() == "Show game" and seen("Round in progress") and seen("Live standings") and seat("Bob Stone").state.text:find("Playing") and App.Status() == "Game night: Solitaire Race is running", "the window says what goes on")
   tile("demon"):Click()
-  check(App.nextGame == "demon" and tile("demon").tag.text == "Next" and tile("group").tag.text == "Now" and seen("NEXT"), "a poster meanwhile: the game after this one")
+  check(App.nextGame == "demon" and tile("demon").tag.text == "Next" and tile("group").tag.text == "Playing" and seen("Next: Racing Demon."), "a poster meanwhile: the game after this one")
   tile("demon"):Click()
-  check(not App.nextGame and not seen("NEXT"), "once more takes it back")
+  check(not App.nextGame and not seen("Next: Racing"), "once more takes it back")
   run(4)
   check(BobTables:Match() and BobTables:Match().seed == t:Match().seed and W.Table().st and W.Table().st.draw == 3 and shows(solitaire, "1. You")
     and shows(solitaire, "1. Bob Stone") and not button(solitaire, "Hint"), "everybody has the same deal, drawing three")
@@ -1712,35 +1746,43 @@ do
   run(63)
   check(m.over and BobTables:Match().over and shows(solitaire, "OF 3") and shows(solitaire, "solved it in") and OmnyArcadeDB.stats.tables.group.l == lost + 1,
     "the result with the places, counted in the scores")
-  check(button(solitaire, "Again with 3") and button(solitaire, "Another game") and not shows(solitaire, "Waiting for"), "everybody stays in: again with the same players, or another game")
+  check(button(solitaire, "Play again with 3") and button(solitaire, "Another game") and not shows(solitaire, "Waiting for"), "everybody stays in: again with the same players, or another game")
   button(solitaire, "Another game"):Click()
-  check(not solitaire:IsShown() and t:Table() and ns.Night.IsShown() and seen("LAST ROUND") and seen("Bob Stone wins") and big() == "Again with 3"
-    and seat("Bob Stone").wins.text == "1" and seat("Bob Stone").crown:IsShown() and not seat("Omny Bonk").crown:IsShown(), "back in the tab: how it ended, a crown for Bob, everybody still there")
+  check(not solitaire:IsShown() and t:Table() and room() and seen("ROUND 1  ·  RESULT") and seen("Bob Stone wins") and seen("Final standings") and big() == "Play again with 3"
+    and seen("1.  Solitaire Race") and t:Table().seats[3].wins == 1, "back in the window: how it ended, the round of tonight, everybody still there")
+  tile("demon"):Click()
+  check(seen("Cards in the demon") and big() == "Start with 3" and seen("ROUND 2"), "another game: its options")
 
   -- A game for two: a match against Bob.
   App.PickGame("tictactoe") -- no poster any more, but a night with an older client may still play it
-  check(seen("SET UP THE GAME") and seen("Who plays") and inPanel("Winner stays").chosen, "three are here: a game for two asks who plays")
-  inPanel("All at once"):Click()
+  check(seen("Tic-Tac-Toe") and seen("Who plays") and inPanel("Winner stays").chosen, "three are here: a game for two asks who plays")
+  inPanel("Play in pairs"):Click()
   check(t:Table().who == "p", "all at once")
   seat("<Dummy 1>"):Click()
-  check(ns.Night.menu:IsShown() and ns.Night.menu.entries[1].text.text == "Take the seat away", "a click on a seat: its menu")
-  ns.Night.menu.entries[1]:Click()
-  check(not seat("<Dummy 1>") and big() == "Start with 2" and not seen("Who plays"), "Take the seat away: two are left, and nothing to ask")
+  local menu = ns.NightWindow.menu
+  check(menu:IsShown() and menu.entries[1].text.text == "Remove dummy", "a click on a seat: its menu")
+  menu.entries[1]:Click()
+  check(not seat("<Dummy 1>") and big() == "Start with 2" and not seen("Who plays"), "Remove dummy: two are left, and nothing to ask")
+  seat("Bob Stone"):Click()
+  menu.entries[3]:Click()
+  check(menu:IsShown() and menu.entries[1].text.text == "REMOVE BOB STONE?" and seat("Bob Stone"), "a player is only removed after a question")
+  menu.entries[3]:Click()
+  check(not menu:IsShown() and seat("Bob Stone"), "Cancel")
   local games, home = App.stats:Totals().games, #sent
   press()
   run(6)
-  check(s:InDuel() and s.opponent == "Bob Stone" and Bob:InDuel() and s.game == "tictactoe" and App.InNightMatch() and gameWindow():IsShown() and big() == "Show the game",
+  check(s:InDuel() and s.opponent == "Bob Stone" and Bob:InDuel() and s.game == "tictactoe" and App.InNightMatch() and gameWindow():IsShown() and not room(),
     "the match runs as a Duel, without anybody having to accept it")
   run(2)
   check(s.phase == "round" and Bob.phase == "round", "both are in the first turn")
   if button(gameWindow(), "Got it") then button(gameWindow(), "Got it"):Click() end
   s:Surrender()
   run(1.5)
-  check(t:Match().over and BobTables:Match().over and shows(gameWindow(), "DEFEAT") and button(gameWindow(), "Again with 2") and button(gameWindow(), "Game night")
+  check(t:Match().over and BobTables:Match().over and shows(gameWindow(), "DEFEAT") and button(gameWindow(), "Play again with 2") and button(gameWindow(), "Game night")
     and not button(gameWindow(), "Rematch"), "the result goes on with the evening instead of a rematch")
   check(App.stats:Totals().games == games + 1 and App.stats:Of("tictactoe").l >= 1, "it counts like any Duel")
   button(gameWindow(), "Game night"):Click()
-  check(not gameWindow():IsShown() and s.phase == "idle" and seen("Bob Stone wins") and seat("Bob Stone").wins.text == "2", "and leads back to the tab")
+  check(not gameWindow():IsShown() and s.phase == "idle" and seen("Bob Stone wins") and t:Table().seats[2].wins == 2, "and leads back to the window")
 
   -- Bob cannot join the match (a Challenge of his own began at the same moment): mine does not wait for him.
   local bobHears = BobTables.notify
@@ -1754,26 +1796,26 @@ do
   -- Against a dummy, while Bob sits out.
   run(3) -- two matches in a few seconds have used up the messages
   BobTables:SitOut(true)
-  free():Click()
+  dummy1()
   run(1)
-  check(seat("Bob Stone").state.text:find("Sits out") and big() == "Again with 2", "Bob sits out")
+  check(seat("Bob Stone").state.text:find("Sitting out") and big() == "Play again with 2", "Bob sits out")
   press()
   run(1)
-  check(s.opponent == ns.Practice.BOT and s:InDuel() and App.InNightMatch() and seat("Bob Stone").state.text:find("Sits out"), "a match against the dummy starts at once: nobody else to ask")
+  check(s.opponent == ns.Practice.BOT and s:InDuel() and App.InNightMatch() and BobTables:Out() == "x", "a match against the dummy starts at once: nobody else to ask")
   run(3)
   s:Surrender()
   run(1)
-  check(t:Match().over and App.stats:Totals().games == games + 1 and seat("<Dummy 1>").wins.text == "1", "the dummy wins; not in the scores")
+  check(t:Match().over and App.stats:Totals().games == games + 1 and t:Table().seats[3].wins == 1, "the dummy wins; not in the scores")
   button(gameWindow(), "Game night"):Click()
 
   -- I sit out and watch Bob against the dummy.
   BobTables:SitOut(false)
-  ns.Night.sit:Click()
+  ns.NightWindow.tonight.sit:Click()
   run(3)
-  check(t:Out() == "x" and big() == "Again with 2" and seat("Omny Bonk").state.text:find("Sits out"), "now I sit out")
+  check(t:Out() == "x" and big() == "Play again with 2" and seat("Omny Bonk").state.text:find("Sitting out"), "now I sit out")
   press()
   run(6)
-  check(not t:Match().me and big() == "Watch" and inPanel("Play today's Daily meanwhile"), "they play without me: watch, or a Solitaire meanwhile")
+  check(not t:Match().me and big() == "Watch" and inPanel("Play today's Daily"), "they play without me: watch, or a Solitaire meanwhile")
   press()
   check(App.watch and gameWindow():IsShown() and shows(gameWindow(), "You are watching.") and shows(gameWindow(), "Bob Stone") and not button(gameWindow(), "Surrender")
     and not button(gameWindow(), "Lock in"), "I watch in the same window, with nothing to press")
@@ -1789,45 +1831,51 @@ do
   run(6)
   check(turns > 1 and App.watch.phase == "over" and t:Match().over and App.watch.duel and bobNs.TicTacToe.Serialize(Bob.duel) == ns.TicTacToe.Serialize(App.watch.duel),
     "every turn arrives, up to the end: " .. turns)
-  check(button(gameWindow(), "Again with 2") and button(gameWindow(), "Game night"), "with the same way on")
+  check(button(gameWindow(), "Play again with 2") and button(gameWindow(), "Game night"), "with the same way on")
   button(gameWindow(), "Game night"):Click()
-  check(not App.watch and not gameWindow():IsShown(), "closed")
+  check(not App.watch and not gameWindow():IsShown() and room(), "closed")
   Bob:Close()
-  ns.Night.sit:Click()
+  ns.NightWindow.tonight.sit:Click()
 
   -- The host leaves: the next one is host.
   oa("leave")
   run(1.5)
-  check(not t:Table() and BobTables:Table().mine and big() == "Join Bob Stone", "the host leaves, Bob is it now")
+  check(not t:Table() and BobTables:Table().mine and big() == "Join Bob", "the host leaves, Bob is it now")
   BobTables:Leave()
   run(4)
-  check(#t:List() == 0 and big() == "Start a game night", "and ends it")
+  check(#t:List() == 0 and big() == "Start Game Night", "and ends it")
 
   -- Racing Demon in Bob's night.
   chat = {}
   BobTables:Open("demon;c7")
   run(1)
   check(said("Bob Stone has started a game night. |Haddon:OmnyArcade:join:" .. BobTables:Table().id .. "|h|cffb98cf5[Join]|r|h"), "one line in the chat with a link, no popup")
-  check(big() == "Join Bob Stone" and App.Status() == "Bob Stone has a game night, 1 of 5" and button(OmnyForeverHub, "Game night"), "the tab offers it")
+  check(big() == "Join Bob" and App.Status() == "Bob Stone has a game night, 1 of 5", "the window offers it")
+  OmnyForever.OpenHub("Arcade")
+  ns.Tab.Show("night")
+  check(shows(ns.Night.list, "Bob Stone") and shows(ns.Night.list, "1 of 5, next: Racing Demon") and button(ns.Night.list, "Join"), "and so does the tab")
   tile("boom"):Click()
   check(not t:Table() and said("Join the game night first"), "a poster needs a seat first")
   onLink("addon:OmnyArcade:join:" .. BobTables:Table().id)
-  check(t:Table() and not t:Table().mine and ns.Night.IsShown(), "a click on [Join] joins")
+  check(t:Table() and not t:Table().mine and room() and not OmnyForeverHub:IsShown() and seen("Joining...") and big() == "Cancel", "a click on [Join] joins")
+  run(1)
+  check(seen("You're in") and seen("Hosted by Bob Stone"), "and Bob has a seat for me")
   oa("leave")
   oa("join bob")
-  check(t:Table() and said("You are in the game night of Bob Stone.") and big() == "You are in", "/oa join does as well")
+  check(t:Table() and said("You are in the game night of Bob Stone."), "/oa join does as well")
   run(1)
+  check(seen("You're in") and not big() and seen("5 seconds then to sit out"), "nothing to do for a guest: no dead button")
   tile("murlocs"):Click()
   check(big() == "Suggest it" and seen("SUGGEST A GAME") and inPanel("Back"), "a guest's click on a poster: suggest it?")
   press()
   run(1)
   check(BobTables:Wishes("murlocs")[1] == "Omny Bonk" and big() == "Take it back", "Bob hears of it")
   inPanel("Back"):Click()
-  check(big() == "You are in" and seen("Racing Demon") and seen("7"), "back: what comes next")
+  check(seen("You're in") and seen("Racing Demon") and inPanel("7").chosen and not inPanel("7").pick, "back: what comes next, to read")
   BobTables:AddDummy()
   BobTables:Start()
   run(1)
-  check(big() == "Sit out" and seen("STARTS IN"), "Bob calls the round")
+  check(big() == "Sit out" and seen("Starts in"), "Bob calls the round")
   run(5)
   local window = OmnyArcadeDemonWindow
   check(window:IsShown() and shows(window, "Racing Demon, 3 players") and shows(window, "Bob Stone keeps the middle"), "Bob starts: its own window")
@@ -1917,14 +1965,15 @@ do
   button(window, "Close"):Click()
   run(370)
   check(m.over and window:IsShown() and shows(window, "OF 3") and shows(window, "in the middle, "), "the result opens the window again")
-  check(shows(window, "Bob Stone picks what comes next.") and seat("Bob Stone").state.text:find("Sits out") and not t:Out(), "who did nothing for a whole round sits out; I do not")
+  check(shows(window, "Bob Stone picks the next game.") and t:Table().seats[1].num == "x" and not t:Out(), "who did nothing for a whole round sits out; I do not")
   button(window, "Close"):Click()
-  check(not window:IsShown() and t:Table() and big() == "You are in", "Close: the seat stays")
-  ns.Night.sit:Click()
-  check(t:Out() == "x" and big() == "I am back" and ns.Night.sit.label.text == "I am back", "Sit out in the tab")
-  ns.Night.leave:Click()
+  check(not window:IsShown() and t:Table() and not room(), "Close: the seat stays")
+  open()
+  ns.NightWindow.tonight.sit:Click()
+  check(t:Out() == "x" and big() == "Rejoin" and ns.NightWindow.tonight.sit.label.text == "Rejoin", "Sit out in the window")
+  ns.NightWindow.tonight.leave:Click()
   run(1)
-  check(not t:Table() and #BobTables:Table().seats == 2 and big() == "Join Bob Stone", "Leave")
+  check(not t:Table() and #BobTables:Table().seats == 2 and big() == "Join Bob", "Leave")
   App.SetSetting("dnd", true)
   BobTables:Leave()
   run(4)
@@ -1941,7 +1990,7 @@ do
   run(1)
   oa("practice boom")
   run(1)
-  check(t:Table() and App.session:InDuel() and t:Out() == "d" and BobTables:Table().seats[2].num == "d" and seat("Omny Bonk").state.text:find("In a Challenge"), "a Duel keeps the seat: I sit out meanwhile")
+  check(t:Table() and App.session:InDuel() and t:Out() == "d" and BobTables:Table().seats[2].num == "d" and t:Table().seats[2].num == "d", "a Duel keeps the seat: I sit out meanwhile")
   s:Surrender()
   s:Close()
   ns.GameWindow.Refresh()
@@ -1951,7 +2000,7 @@ do
   run(6)
   check(#t:List() == 0 and not t:Table(), "out of the group, its game nights are gone")
   oa("table demon")
-  free():Click()
+  dummy1()
   local before = #sent
   panel().button:Click()
   run(20)
@@ -1965,13 +2014,20 @@ do
   BobTables:Leave()
   inGroup = true
   fireEvent("GROUP_ROSTER_UPDATE")
+  App.SetSetting("autostart", true)
   oa("night murlocs")
-  free():Click()
+  dummy1()
+  check(seen("Auto-start round 1  ·  On") and not seen("Starts by itself"), "the first round starts by itself, once somebody is there")
   run(1)
   BobTables:Sit(t:Table().id)
-  run(1)
-  panel().button:Click()
-  run(6)
+  run(2)
+  check(seen("Starts by itself in 1"), "and says when")
+  inPanel("Auto-start round 1  ·  On"):Click()
+  check(not App.Setting("autostart") and not t:AutoLeft() and seen("You start when everybody is ready."), "switched off")
+  inPanel("Auto-start round 1  ·  Off"):Click()
+  run(13)
+  check(seen("Starts in") and big() == "Cancel start", "on again: the five seconds to sit out")
+  run(5)
   window = OmnyArcadeMurlocWindow
   m = t:Match()
   check(m.key == "murlocs" and M.TableShown() and shows(window, "Crazy Murlocs, 3 players") and shows(window, "Your cards are below."), "Crazy Murlocs: its own window, a countdown")
