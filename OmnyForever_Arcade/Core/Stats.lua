@@ -32,6 +32,7 @@ local RACE = {
   { key = "home", name = "Most cards home", head = "Home", keep = "max" },
 }
 Stats.FIELDS = {
+  five = { { key = "turns", name = "Fewest stones of a win", head = "Stones", keep = "min" } }, -- on the usual board
   shove = { TURNS }, boom = { TURNS }, cards = { TURNS }, tictactoe = { TURNS },
   hockey = {
     { key = "goals", name = "Goals scored", head = "Goals", keep = "sum" },
@@ -207,6 +208,7 @@ function Stats:Keys()
     if not has[key] then keys[#keys + 1], has[key] = key, true end
   end
   for _, key in ipairs(Games.ORDER) do take(key) end
+  for _, key in ipairs(Games.SIDE) do take(key) end
   for _, key in ipairs(ns.Tables.ORDER) do take(key) end
   local others = {}
   for key in pairs(self.data.tables) do others[#others + 1] = key end

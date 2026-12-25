@@ -103,7 +103,7 @@ function Session:_changed() self.notify("changed") end
 -- true, or false and why.
 function Session:Challenge(target, game)
   game = game or Games.DEFAULT
-  if not Games.Get(game) then return false, "no such game" end
+  if not Games.ForDuel(game) then return false, "no such game" end
   if not isFree(self) then return false, "busy" end
   if type(target) ~= "string" or target == "" then return false, "no target" end
   if sameName(target, self.me) then return false, "self" end
@@ -148,7 +148,7 @@ end
 -- Begins a match both sides know of without a Challenge: a pair of a game night (Duels.lua). Both
 -- take the same id; seat: mine. false while another one is running.
 function Session:Join(opponent, game, id, seat)
-  if self:InDuel() or not Games.Get(game) then return false end
+  if self:InDuel() or not Games.ForDuel(game) then return false end
   self:CancelChallenge()
   self:DeclineChallenge("busy")
   self.opponent, self.game, self.id, self.seat = opponent, game, id, seat
@@ -529,7 +529,7 @@ end
 
 function handlers.CHAL(self, from, f)
   local id, game = f[1], f[2]
-  if not Games.Get(game) then -- a newer client's
+  if not Games.ForDuel(game) then -- a newer client's, or no game for a Duel
     self.send(from, Protocol.Encode("DEC", id, "version"))
     return
   end

@@ -25,6 +25,9 @@
 -- Serialize and Concede of these; the rest of it is NewRun(opts): my side of the running game.
 -- With options that differ from the usual a game is called by its text ("hockey;g5", Setup.lua): Get
 -- hands out the same game with them put in, so nobody else has to know; .key stays the plain key.
+-- A side game (side = true; Core/Side.lua) is played beside something else over days. Tic-Tac-Toe is still a game for
+-- a Duel too (Challenges from 0.6.0, a night with an older host), only not offered as one any more; Five in a Row has
+-- nothing of the above but what the tab and the scores ask of a game (sideOnly).
 -- Every state has round (always counting up) and, once decided, winner (1, 2 or "draw").
 local _, ns = ...
 
@@ -35,6 +38,7 @@ ns.Games = Games
 
 Games.DEFAULT = "cards"
 Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
+Games.SIDE = { "five", "tictactoe" }
 
 local list = {}
 local made = {} -- games with options set, by their text
@@ -56,6 +60,19 @@ function Games.Get(text)
     end,
   }, { __index = game })
   return made[text]
+end
+
+-- The same, but nil for one that cannot be played as a Duel.
+function Games.ForDuel(text)
+  local game = Games.Get(text)
+  return game and not game.sideOnly and game or nil
+end
+
+-- Those of keys that Challenge, Practice and the Game night offer: not the side games.
+function Games.Offered(keys)
+  local out = {}
+  for _, key in ipairs(keys) do if not (list[key] and list[key].side) then out[#out + 1] = key end end
+  return out
 end
 
 -- Adds a game that has everything itself (Race.lua).
@@ -142,3 +159,29 @@ onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You t
     or upper(COUNT[set.wins]) .. " boards win. The other one starts the next; a full board without a row counts for nobody. After " .. set.wins * 2 + 1 .. " boards more won ones decide.",
   "If your " .. set.time .. " seconds run out, the timer places a mark for you.",
 } end)
+list.tictactoe.side = true
+
+-- Tic-Tac-Toe as a side game has other words than as a Duel.
+Games.SIDE_WORDS = {
+  tictactoe = {
+    blurb = "Three in a row win. A series without an end: the next board comes by itself.",
+    RULES = {
+      "Three of your marks in a row win: across, down or diagonally. You take turns.",
+      "Three seconds after a board the empty one is there, and the other one begins.",
+      "The series goes on until one of you closes it, or nobody moves for seven days.",
+    },
+  },
+}
+
+list.five = {
+  key = "five", name = "Five in a Row", genre = "Classic", side = true, sideOnly = true, board = true, experimental = true,
+  blurb = "Five or more stones in a row win. A move now and then, over days.",
+  Rules = function(set) return {
+    set.drop == 1 and "Nine columns, eight high: a stone falls to the lowest free place. Click anywhere in a column."
+      or "Eleven by eleven: put a stone on any free place.",
+    "Five or more of your own in a row win: across, down or diagonally. A full board is a draw.",
+    "Whoever was invited begins, then you begin in turns.",
+    "A click is a draft for three seconds. Undo takes it back, a click elsewhere moves it, a second click on it sends it at once.",
+  } end,
+}
+list.five.RULES = list.five.Rules(Setup.Usual("five"))
