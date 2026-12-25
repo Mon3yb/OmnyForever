@@ -1,6 +1,6 @@
 -- GoldDigger: items as a grid of icons, each with what it is worth below
 -- it (the Stock, the loot of a Session). As many columns as fit; the mouse
--- wheel scrolls by rows.
+-- wheel or dragging the bar scrolls by rows.
 local _, ns = ...
 
 local Style = ns.Style
@@ -17,7 +17,7 @@ function ItemGrid.New(parent, icon, cellW, cellH)
   grid.frame = frame
   frame:EnableMouseWheel(true)
   frame:SetScript("OnMouseWheel", function(_, delta) grid:Scroll(delta > 0 and -1 or 1) end)
-  grid.bar = Style.ScrollBar(frame, 3, 100)
+  grid.bar = Style.ScrollBar(frame, 3, 100, function(n) grid:Scroll(n - grid.offset) end)
   grid.bar:SetPoint("TOPRIGHT", 8, 0)
   return grid
 end

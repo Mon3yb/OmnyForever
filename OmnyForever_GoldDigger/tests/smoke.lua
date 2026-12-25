@@ -311,6 +311,18 @@ local function theTab()
   for _, w in ipairs(widgets) do if rawget(w, "subTabs") and isInside(w, hub) then return w end end
 end
 local function parts(key) return theTab().pages[key].parts end
+-- The scroll bar's track grabbed at its middle and pulled past its end (`to`: "top" or "bottom").
+local function drag(bar, to)
+  local saved, y = GetCursorPosition, -(bar.sizeH or 0) / 2
+  bar.GetTop = function() return 0 end
+  bar.GetEffectiveScale = function() return 1 end
+  _G.GetCursorPosition = function() return 0, y end
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  y = to == "top" and 9999 or -9999
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar, "LeftButton")
+  _G.GetCursorPosition = saved
+end
 local function option(key) return theTab().pages.settings.options[key].control end
 local function live() return parts("dashboard").live end
 local function openPage(key) theTab().subTabs[key]:Click() end
@@ -1023,6 +1035,10 @@ do
   tableRows()[1].scripts.OnMouseWheel(tableRows()[1], -1)
   for _ = 1, 30 do list.scripts.OnMouseWheel(list, -1) end
   check(gdNs.SessionsView.Measure().offset == 34 - measure.rows and tableRows()[#tableRows()].session.zone == "Tanaris", "over a row too, to its last row and no further")
+  drag(parts("sessions").bar, "top")
+  check(gdNs.SessionsView.Measure().offset == 0, "the bar dragged up shows the first row")
+  drag(parts("sessions").bar, "bottom")
+  check(gdNs.SessionsView.Measure().offset == 34 - measure.rows, "and dragged down the last one")
   check(tiles():find("+%d+ more$"), "more Farms than fit: the last tile says how many")
   for _, tile in ipairs(parts("sessions").tiles.list) do if tile:IsVisible() and tile.page then tile:Click() break end end
   check(tiles():find("*All farms", 1, true) == 1 and not tiles():find("Felwood", 1, true), "and turns to the next ones")
@@ -1649,10 +1665,19 @@ do
   for _ = 1, 40 do parts("stock").list.scripts.OnMouseWheel(parts("stock").list, -1) end
   check(stockRows()[1].name.text ~= "Everyone" and stockLines():find("Alt1 12s, Bags 12s, Bank not seen$") ~= nil and #stockRows() >= fits - 3,
     "the wheel over the lines scrolls to the last character")
+  local atEnd = stockLines()
+  drag(parts("stock").bar, "top")
+  check(stockRows()[1].name.text == "Everyone", "the bar dragged up shows everyone")
+  drag(parts("stock").bar, "bottom")
+  check(stockLines() == atEnd, "and dragged down the last character, as far as the wheel")
   local grid = parts("stock").grid
   check(not items():find("101 x1", 1, true), "more items than fit")
   for _ = 1, 40 do grid.frame.scripts.OnMouseWheel(grid.frame, -1) end
   check(items():find("101 x1 1s, 7074 x3 21c$"), "the wheel over them scrolls to the last one")
+  drag(grid.bar, "top")
+  check(not items():find("101 x1", 1, true), "the items' bar dragged up shows the first ones")
+  drag(grid.bar, "bottom")
+  check(items():find("101 x1 1s, 7074 x3 21c$"), "and dragged down the last one")
   local before = #grid.cells
   theTab().OmnyResize(1200, 700)
   check(#grid.cells > before and items():find("101 x1", 1, true) ~= nil, "a larger page shows more of them")
