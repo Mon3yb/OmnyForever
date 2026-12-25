@@ -67,12 +67,14 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 
 ## To verify in the game before building (log first, then build)
 
-Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](probe-plan.md). Sources: **[docs]** Blizzard's API docs for Forever 1.60.1.71619 (`tools/api.py` in wow-data), **[db2]** client tables 1.60.1.71619 (`tools/db2.py`), **[log]** the user's saved LootBoss log, **[addon]** code of an installed addon, which shows how its author expects it to work and proves nothing.
+Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](probe-plan.md). Sources: **[docs]** Blizzard's API docs for Forever 1.60.1.71619 (`tools/api.py` in wow-data), **[db2]** client tables 1.60.1.71619 (`tools/db2.py`), **[log]** the user's saved LootBoss log, **[addon]** code of an installed addon, which shows how its author expects it to work and proves nothing, **[probe A]** WowDataProbe, alone in a dungeon (instance map 34, The Stockade), 2026-12-25, client 1.60.1.71619.
 
-### 0. Can AddOns read raid chat in a raid at all? OPEN, decides the design
+### 0. Can AddOns read raid chat in a raid at all? OPEN for raids, readable in a dungeon; decides the design
 
 - The text and sender of raid chat, raid leader chat, raid warnings and `CHAT_MSG_SYSTEM` (the `/roll` results) are secret during the chat lockdown. Blizzard describes that lockdown as boss fights, and also "when the player is on a communication-restricted map such as a dungeon or raid". [docs: `SecretInChatMessagingLockdown`]
-- So the assumption "never hidden outside boss fights" is not safe. If Forever restricts raid maps, neither the item link nor the rolls can be read there, and neither this feature nor today's Roll Session can work inside a raid.
+- **That dungeon did not switch the lockdown on**: `InChatMessagingLockdown()` was false inside, and the own `/roll` line in `CHAT_MSG_SYSTEM` was readable out of combat. Normal combat only switched restriction type 0 (Combat) on and off; types 4 (Map) and 5 (Chat) never fired while recording, but the recording started after entering. [probe A]
+- Not tested: a raid map, a boss fight, chat lines during combat, other players' lines.
+- So "never hidden outside boss fights" holds for that dungeon, not yet for a raid. If Forever restricts raid maps, neither the item link nor the rolls can be read there, and neither this feature nor today's Roll Session can work inside a raid.
 - `C_ChatInfo.InChatMessagingLockdown()` tells whether it is on; `ADDON_RESTRICTION_STATE_CHANGED` fires when it changes. [docs]
 
 ### 1. Sender: OPEN (name format), smaller than thought
@@ -84,13 +86,13 @@ Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](
 ### 2. Master looter: OPEN (values in a raid)
 
 - `C_PartyInfo.GetLootMethod()` returns the method (`Enum.LootMethod.Masterlooter` = 2), the master looter's party ID and raid ID, both of which can be nil; none is flagged secret. `PARTY_LOOT_METHOD_CHANGED` fires on a change. [docs]
-- It answered in Zul'Farrak: 3 (Group) on the boss kills logged there. [log, 2026-12-24] No raid is in the log.
+- It answered in Zul'Farrak: 3 (Group) on the boss kills logged there. [log, 2026-12-24] Alone it is 3 too, with both IDs nil. [probe A] No raid is in the log.
 - LootSnitch and SimpleLootCouncil both take `"raid"..raidID` as the master looter's unit. [addon]
 
-### 3. Class limit and weapon types: SETTLED, except one look at the tooltip
+### 3. Class limit and weapon types: SETTLED
 
 - **Class limit: read the tooltip, don't ship extracted data.** `ItemSparse.AllowableClass` is missing for 11,157 of 19,083 weapons and armour pieces, among them Helm of Wrath (16963) and most of the Molten Core and Blackwing Lair items looked up. [db2]
-- Read it with `C_TooltipInfo.GetItemByID` / `GetHyperlink` and match the line against the global `ITEM_CLASSES_ALLOWED` ("Classes: %s", "Klassen: %s", ...), never against English text. Class names from `C_CreatureInfo.GetClassInfo(classID)`. An item that is not loaded gives no line: no mark until it is loaded. [docs, GlobalStrings] The probe plan checks the line on four items.
+- Read it with `C_TooltipInfo.GetItemByID` / `GetHyperlink` and match the line against the global `ITEM_CLASSES_ALLOWED` ("Classes: %s", "Klassen: %s", ...), never against English text. Class names from `C_CreatureInfo.GetClassInfo(classID)`. An item that is not loaded gives no line: no mark until it is loaded. [docs, GlobalStrings] Confirmed: Benediction (18608) has its own line "Classes: Priest". Dreadnaught Breastplate (22416) has none on Forever, so only its type (plate) limits it. Helm of Wrath (16963) and Spinal Reaper (17104) are not in the file, probably because the client had not loaded them yet. [probe A]
 - **Item type:** `C_Item.GetItemInfoInstant` gives classID and subClassID. The `Item` table behind it does hold the raid items missing above. [docs, db2]
 - **Who can learn what** (level ignored; a class not listed gets the mark). From the proficiency spells in `SkillLineAbility`, checked against `SkillRaceClassInfo`: [db2]
 
@@ -120,7 +122,7 @@ Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](
 
 ### 4. The loot line: PARTLY SETTLED
 
-- `CHAT_MSG_LOOT` has **no** secret flag, unlike the raid chat events, so it should stay readable even in the lockdown. [docs] The user's own lines were readable in Zul'Farrak. [log, 2026-12-24] Nobody else's line is in the log yet.
+- `CHAT_MSG_LOOT` has **no** secret flag, unlike the raid chat events, so it should stay readable even in the lockdown. [docs] The user's own lines were readable in Zul'Farrak [log, 2026-12-24] and in The Stockade [probe A]. Nobody else's line is in the log yet.
 - Patterns: `LOOT_ITEM` "%s receives loot: %s.", `LOOT_ITEM_MULTIPLE`, and for oneself `LOOT_ITEM_SELF` "You receive loot: %s" / `_SELF_MULTIPLE`. "receives item" is a separate set, `LOOT_ITEM_PUSHED*`. Build them from the globals. [GlobalStrings]
 - Open: other players' lines in a raid, whether the name in them has the surname, and what is shown when an item is passed on. The client has the text for trading a bound item with players who were eligible for it (`BIND_TRADE_TIME_REMAINING`), so passing on is probably a trade. Whether anybody but the two traders sees anything of it is not known.
 - **How the raid hands items out: ANSWERED** by the user, 2026-12-25: "usually they use the masterloot function of wow. meaning it gets awarded and then lands in the persons bags". So the loot line should name the real receiver, and the Award rule stays as agreed. For the exceptions behind "usually", where the master looter takes an item first and trades it on, see "Award to the master looter" under Implementation Decisions (agreed 2026-12-25).

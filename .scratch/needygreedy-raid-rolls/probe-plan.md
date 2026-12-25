@@ -1,10 +1,10 @@
 # Probe plan: raid chat, master looter and loot lines
 
-For [spec.md](spec.md), points 0, 1, 2 and 4, plus the tooltip look of point 3. Written 2026-12-25 for WowDataProbe 0.4.2 (the version installed then). Nothing needs to be installed or changed. Not run yet.
+For [spec.md](spec.md), points 0, 1, 2 and 4, plus the tooltip look of point 3. Written 2026-12-25 for WowDataProbe 0.4.2 (the version installed then). Nothing needs to be installed or changed. Setup and Part A were done on 2026-12-25, results in the spec; **Part B is open**.
 
-Part A takes about five minutes, alone, and may already show that chat is hidden. Part B is one raid evening.
+Part A took one minute, alone: chat was not hidden in that dungeon. Part B is one raid evening.
 
-## Once, anywhere
+## Once, anywhere (done 2026-12-25, don't type the switches again)
 
 The switches stay on over a `/reload` and a restart. Each command is a toggle: typing it twice switches it back, so check the answer in chat.
 
@@ -47,7 +47,9 @@ Save four tooltips (Helm of Wrath, Benediction, Dreadnaught Breastplate, Spinal 
 /probe item 17104
 ```
 
-## Part A: alone in any dungeon
+16963 and 17104 are not in the file, probably still loading at the time. Optional: type those two again, wait for the "saved" answer, then `/reload`.
+
+## Part A: alone in any dungeon (done 2026-12-25)
 
 1. Outside: press `ML`.
 2. Go in, then:
