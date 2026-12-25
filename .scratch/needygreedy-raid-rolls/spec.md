@@ -58,6 +58,7 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 - **Start**: a chat line with exactly one item link, from the leader, an assistant or the master looter. A line with several links only fills the Loot list, as today, because nobody can tell which item is rolled for. The recording waits up to 60 seconds for a first roll and is then dropped without a trace.
 - **End**: 60 seconds without a new roll, the item being awarded, the next item linked that way, or by hand. A session started by hand is never replaced by a link. The user's raid leader usually links one item at a time, so the one-item rule fits.
 - **Award**: when the game shows who received the item (see point 4 below), that ends the recording and names the receiver; somebody other than the highest roll makes it Overruled. Items sometimes get awarded twice because the wrong person was selected, so an award is never final: a later one for the same Raid roll replaces the receiver, also after the recording ended, and Overruled is worked out again. It stays one Raid roll and one Win. What the user set by hand is not changed by a later award.
+- **Award to the master looter** (PROPOSED by Claude 2026-12-25, not yet confirmed by the user): when the receiver is the master looter and made no counting roll, the item may be traded on later. The Award then ends the recording but does not make it Overruled; the highest roll stays the Winner until the user marks it by hand.
 - **Tie**: rolls by the tied players after a tie are taken as the Tie-break.
 - **Kept apart from the History**: Raid rolls have Main and Off instead of Need and Greed, and nobody visibly passes, so they get their own list in NeedyGreedyDB. History and Stats each get a Need/Greed | Raid rolls choice. Clear History asks for each separately.
 - **Winner**: the highest counting roll, any Main before any Off, unless Overruled. Fair share counts the players in the winning range only.
@@ -122,7 +123,7 @@ Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](
 - `CHAT_MSG_LOOT` has **no** secret flag, unlike the raid chat events, so it should stay readable even in the lockdown. [docs] The user's own lines were readable in Zul'Farrak. [log, 2026-12-24] Nobody else's line is in the log yet.
 - Patterns: `LOOT_ITEM` "%s receives loot: %s.", `LOOT_ITEM_MULTIPLE`, and for oneself `LOOT_ITEM_SELF` "You receive loot: %s" / `_SELF_MULTIPLE`. "receives item" is a separate set, `LOOT_ITEM_PUSHED*`. Build them from the globals. [GlobalStrings]
 - Open: other players' lines in a raid, whether the name in them has the surname, and what is shown when an item is passed on. The client has the text for trading a bound item with players who were eligible for it (`BIND_TRADE_TIME_REMAINING`), so passing on is probably a trade. Whether anybody but the two traders sees anything of it is not known.
-- **Risk for the Award decision:** if the master looter takes an item first and trades it to the winner, the loot line names the master looter, and the design as agreed would mark a correct result as Overruled. If the raid does it that way, a line naming the master looter must not count as an Award on its own (unless they rolled and won). To decide after the probe.
+- **How the raid hands items out: ANSWERED** by the user, 2026-12-25: "usually they use the masterloot function of wow. meaning it gets awarded and then lands in the persons bags". So the loot line should name the real receiver, and the Award rule stays as agreed. For the exceptions behind "usually", where the master looter takes an item first and trades it on, see "Award to the master looter" under Implementation Decisions (proposed, not confirmed).
 
 ### What the probe result decides
 
@@ -136,7 +137,7 @@ Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](
 
 ## Testing Decisions
 
-- **Pure**: starting, waiting, dropping and ending a recording; several links; a session by hand not replaced; ties; an award, a second award to somebody else, an award after a mark by hand; storing; Overruled in Wins, Fair share and Average Roll; can't-use rules; adding a raid twice.
+- **Pure**: starting, waiting, dropping and ending a recording; several links; a session by hand not replaced; ties; an award, a second award to somebody else, an award after a mark by hand; an award to the master looter without a counting roll (ends the recording, not Overruled, the highest roll stays the Winner; proposed rule); storing; Overruled in Wins, Fair share and Average Roll; can't-use rules; adding a raid twice.
 - **Smoke test**: a link without rolls shows nothing, the first roll opens the window, marking and undoing Overruled in both places, the Main raid filter.
 
 ## Out of Scope

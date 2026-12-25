@@ -81,7 +81,7 @@ Then press `ML`.
 - Press `ML` once more after the first boss is dead, and whenever the master looter changes.
 - When the first item is linked and rolled for: `/probe mark roll item`
 - When an item went to the wrong player and is passed on, right after: `/probe mark passed on`
-- When the master looter takes an item first and trades it to the winner: `/probe mark traded by ML`
+- Only if it happens, as the raid usually awards straight to the winner: when the master looter takes an item first and trades it on, `/probe mark traded by ML`
 - After a `/reload`, a relog or a disconnect the recording is off. Start it again with `/probe start raid loot`.
 - In a break, save what is there, so that a crash can't lose it: `/probe stop`, `/reload`, `/probe start raid loot`
 
@@ -94,7 +94,7 @@ A wrong award may not happen that evening. If the master looter is willing, one 
 /reload
 ```
 
-Then tell Claude, with one sentence on how items were handed out: straight from the corpse, or first to the master looter and then by trade.
+Then tell Claude. How items are handed out is already answered (user, 2026-12-25): usually with the game's master loot, straight into the winner's bags. Still to check is whether other players' "receives loot" lines can be read in a raid.
 
 Afterwards the ten toggles above can be typed again to set everything back.
 
