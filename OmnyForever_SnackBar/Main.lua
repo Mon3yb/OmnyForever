@@ -546,6 +546,52 @@ function App.Move(itemID, dir, i)
   if App.store and App.store:Move(Game.Character(), itemID, dir, i or App.active) then changed() end
 end
 
+local function kindOf(itemID) return ns.Bags.KindOf(itemID, Game.ItemClass(itemID)) end
+
+-- Puts the Snacks of Setup i in order: by "kind" (flasks, elixirs, food ...,
+-- within a kind by name) or by "name".
+function App.Sort(by, i)
+  local function key(id)
+    local rank = 0
+    if by == "kind" then rank = select(2, kindOf(id)) end
+    return rank, App.Item(id).name or ("item " .. id)
+  end
+  if App.store and App.store:Sort(Game.Character(), i or App.active, key) then changed() end
+end
+
+-- What the item does, for the search: "" while the client has not loaded it.
+-- It is asked for once, and the picker searches again when it is there.
+local effects, asked, searchDue = {}, {}, false
+local function effectOf(itemID)
+  local spellID = App.Item(itemID).spellID
+  if not spellID then return "" end
+  if not effects[spellID] then
+    local text = Game.SpellText(spellID)
+    if text then effects[spellID] = ns.Common.EffectWords(text)
+    elseif not asked[spellID] then
+      asked[spellID] = true
+      Game.LoadSpell(spellID)
+    end
+  end
+  return effects[spellID] or ""
+end
+
+-- Many arrive at once: one refresh for all of them.
+local function effectLoaded(spellID)
+  if type(spellID) ~= "number" or not asked[spellID] or effects[spellID] or searchDue then return end
+  searchDue = true
+  Game.After(0.2, function()
+    searchDue = false
+    ns.Tab.Refresh()
+  end)
+end
+
+-- What a search in the picker looks through: the item's name, its kind and what it does.
+function App.SearchWords(itemID)
+  local kind = kindOf(itemID)
+  return (App.Item(itemID).name or "") .. " " .. kind.key .. " " .. (kind.label or "") .. " " .. effectOf(itemID)
+end
+
 -- Whether Forget has something to drop (a Buff the account learned itself).
 function App.CanForget(itemID) return App.store ~= nil and App.store:CanForget(itemID) end
 
@@ -578,11 +624,17 @@ function App.CommonCandidates(i)
   return ns.Common.Offer(others, tracked)
 end
 
--- Adds the item a typed text names: an item link (shift-click), an item ID,
--- or the name of an item the client knows. Returns true when one was found.
-function App.AddText(text)
+-- The item ID a typed text names: an item link (shift-click), an item ID, or
+-- the name of an item the client knows; else nil.
+function App.FindText(text)
   local id = ns.Common.ParseID(text)
   if not id and type(text) == "string" and text:match("%S") then id = Game.ItemByName(text:match("^%s*(.-)%s*$")) end
+  return id
+end
+
+-- Adds the item a typed text names. Returns true when one was found.
+function App.AddText(text)
+  local id = App.FindText(text)
   if not id then
     App.Print("No item found for '" .. tostring(text) .. "'. Shift-click the item, or type its item ID.")
     return false
@@ -1018,6 +1070,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
       ns.Bar.Update()
       ns.Tab.Refresh()
     end
+  elseif event == "SPELL_DATA_LOAD_RESULT" then
+    effectLoaded(...)
   end
 end)
 

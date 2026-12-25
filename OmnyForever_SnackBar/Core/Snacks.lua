@@ -283,6 +283,30 @@ function Store:Move(name, id, dir, i)
   return false
 end
 
+-- Puts the Snacks of Setup i in order by keyOf(id) -> rank, name: the lower
+-- rank first, then by name; those alike keep their order. Returns whether
+-- anything moved.
+function Store:Sort(name, i, keyOf)
+  local s = setup(self, name, i)
+  if not s then return false end
+  local entries = {}
+  for k, id in ipairs(s.snacks) do
+    local rank, text = keyOf(id)
+    entries[k] = { id = id, at = k, rank = rank, text = text:lower() }
+  end
+  table.sort(entries, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.text ~= b.text then return a.text < b.text end
+    return a.at < b.at
+  end)
+  local moved = false
+  for k, e in ipairs(entries) do
+    moved = moved or e.at ~= k
+    s.snacks[k] = e.id
+  end
+  return moved
+end
+
 local function nameTaken(c, text, except)
   for k, s in ipairs(c.setups) do
     if k ~= except and s.name:lower() == text:lower() then return true end

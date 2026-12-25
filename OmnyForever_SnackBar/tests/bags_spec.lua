@@ -62,3 +62,11 @@ H.test("there is no most: 40 consumables are 40 Snacks", function()
   for i = 1, 40 do items[i] = item(300000 + i, 0, 5) end
   H.eq(#Bags.List(items), 40)
 end)
+
+H.test("any picked Snack has a kind, Other when it is none in the bags", function()
+  H.eq({ Bags.KindOf(13510).key, Bags.KindOf(999999, 0, 5).key, Bags.KindOf(999999, 15, 0).key, Bags.KindOf(999999).key },
+    { "Flasks", "Food", "Other", "Other" })
+  local _, flask = Bags.KindOf(13510)
+  local _, other = Bags.KindOf(999999)
+  H.eq(flask < other, true)
+end)

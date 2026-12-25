@@ -8,7 +8,7 @@ ns.Game = Game
 
 -- The events SnackBar listens to (Watch registers those the client knows).
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
-  "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
+  "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT",
   "BAG_UPDATE_COOLDOWN" }
 -- The events after which another Setup may hold (Conditions: where, group,
 -- resting, the equipment set worn).
@@ -170,6 +170,17 @@ function Game.Item(itemID)
   return item
 end
 
+-- What the spell does, in the client's words ("Increases Agility by 25 ..."),
+-- or nil while the client has not loaded it; Game.LoadSpell asks for it, and
+-- SPELL_DATA_LOAD_RESULT follows.
+function Game.SpellText(spellID)
+  local ok, text = call({ "C_Spell.GetSpellDescription", "GetSpellDescription" }, spellID)
+  text = ok and plain(text, "string") or nil
+  return text ~= "" and text or nil
+end
+
+function Game.LoadSpell(spellID) call({ "C_Spell.RequestLoadSpellData" }, spellID) end
+
 -- The item ID of an item the client knows by name (its cache), or nil.
 function Game.ItemByName(name)
   local ok, _, link = call({ "C_Item.GetItemInfo", "GetItemInfo" }, name)
@@ -177,11 +188,16 @@ function Game.ItemByName(name)
   return link and tonumber(link:match("item:(%d+)"))
 end
 
+-- The item's class and subclass (numbers), each nil when the client can't say.
+function Game.ItemClass(itemID)
+  local ok, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)
+  return ok and plain(classID, "number") or nil, ok and plain(subclassID, "number") or nil
+end
+
 -- Whether the item is Food & Drink (the only consumables that are eaten for
 -- their Buff): true, false, or nil when the client can't say.
 function Game.IsFood(itemID)
-  local ok, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, itemID)
-  classID, subclassID = ok and plain(classID, "number") or nil, ok and plain(subclassID, "number") or nil
+  local classID, subclassID = Game.ItemClass(itemID)
   if not classID or not subclassID then return nil end
   return classID == CONSUMABLE and subclassID == FOOD_AND_DRINK
 end

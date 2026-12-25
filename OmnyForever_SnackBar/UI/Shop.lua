@@ -427,7 +427,10 @@ function Shop.Build(frame)
     offset = offset - delta * 2
     Shop.Refresh()
   end)
-  bar = Style.ScrollBar(view, 3, 100)
+  bar = Style.ScrollBar(view, 3, 100, function(n)
+    offset = n
+    Shop.Refresh()
+  end)
   bar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
   more = Style.Text(view, "GameFontDisableSmall", C.faint)
   more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -ROW_H - 3) -- below the Total row

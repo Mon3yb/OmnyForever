@@ -33,7 +33,7 @@ _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 -- Events this client knows: ITEM_DATA_LOAD_RESULT is missing on purpose.
 local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
-  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
+  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
   "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
   "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
@@ -136,6 +136,7 @@ _G.UISpecialFrames, _G.tinsert = {}, table.insert
 local tooltip = {}
 _G.GameTooltip = {
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
+  AddDoubleLine = function(_, left, right) tooltip[#tooltip + 1] = left .. " | " .. right end,
   Show = function() end, Hide = function() end,
 }
 local timers = {}
@@ -176,7 +177,13 @@ _G.IsResting = function() return where.rest end
 local classes = { player = "WARRIOR" }
 _G.UnitClass = function(unit) local c = classes[unit]; if c then return c:lower(), c end end
 _G.UnitIsUnit = function(a, b) return a == b end
-_G.C_Spell = { GetSpellName = function(id) return ({ [1243] = "Power Word: Fortitude" })[id] end }
+local SPELL_TEXTS = { [17538] = "Increases Agility by 25 and chance to get a critical hit by 2%. Lasts for 30 min.", [24363] = "" }
+local spellsAsked = {}
+_G.C_Spell = {
+  GetSpellName = function(id) return ({ [1243] = "Power Word: Fortitude" })[id] end,
+  GetSpellDescription = function(id) return SPELL_TEXTS[id] end,
+  RequestLoadSpellData = function(id) spellsAsked[id] = (spellsAsked[id] or 0) + 1 end,
+}
 _G.C_EquipmentSet = {
   GetEquipmentSetIDs = function() local ids = {} for i, s in ipairs(sets) do ids[i] = s.id end return ids end,
   GetEquipmentSetInfo = function(id)
@@ -670,6 +677,71 @@ do
   local y = bar.thumb.point[#bar.thumb.point] -- SetPoint("TOPLEFT", 0, -offset)
   check(y < 0, "the mouse wheel moves its thumb down")
   grid.scripts.OnMouseWheel(grid, 1)
+  -- Dragged by its thumb.
+  local saved, cursorY = GetCursorPosition, 400
+  bar.GetTop = function() return 400 end
+  bar.GetEffectiveScale = function() return 1 end
+  _G.GetCursorPosition = function() return 0, cursorY end
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  cursorY = -9999
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar)
+  y = bar.thumb.point[#bar.thumb.point]
+  check(-y + bar.thumb.sizeH == bar.sizeH and not bagIcon(FLASK), "dragging the thumb down shows the end of the Common list")
+  _G.GetCursorPosition = saved
+  -- Searched.
+  local box
+  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w.itemBox then box = w end end
+  local function typed(text)
+    box:SetText(text)
+    box.scripts.OnTextChanged(box)
+  end
+  box.scripts.OnEnter(box)
+  local tips = table.concat(tooltip, "\n")
+  check(tips:find("Search tips", 1, true) and tips:find("str, sta | has both", 1, true) and tips:find("Escape empties", 1, true),
+    "hovering the box says how to search")
+  for short in tips:match("Short forms: ([^\n]+)"):gmatch("[^%s,]+") do
+    check(short == "crit" or snackNs.Common.SHORT[short] ~= nil, "the tips name a short form that exists: " .. short)
+  end
+  typed("flask")
+  check(bagIcon(FLASK) and not bagIcon(13452), "typing a kind leaves only its icons, from the top")
+  local before = #snacks()
+  box.scripts.OnEnterPressed(box)
+  check(#snacks() == before and box.text == "flask", "Enter does not pick one of several")
+  typed("agility")
+  check(bagIcon(13452) and not bagIcon(FLASK), "a word of the effect finds an item without it in its name")
+  ITEMS[20007], loaded[20007] = { name = "Mageblood Elixir", spell = 24363, spellName = "Mana Regeneration", class = 0, sub = 2, quality = 1 }, true
+  wait(60) -- the item is asked for again
+  typed("mana per 5")
+  typed("mp5")
+  check(not bagIcon(20007) and spellsAsked[24363] == 1, "an effect the client has not loaded is asked for once")
+  SPELL_TEXTS[24363] = "Regenerate 12 mana per 5 sec for 1 hour."
+  fireEvent("SPELL_DATA_LOAD_RESULT", 24363, true)
+  wait(1)
+  check(bagIcon(20007) and not bagIcon(13452), "and found as soon as it is there")
+  typed("agility")
+  local add = buttons("Add")[1]
+  check(add and add.itemID == 13452 and add.holder.icon.texture == "icon13452", "one icon left: Add shows, with its icon")
+  typed("flask")
+  check(#buttons("Add") == 0, "several left: no Add")
+  typed("Alterac Swiss")
+  check(buttons("Add")[1] and buttons("Add")[1].itemID == 8932, "a known item's full name shows Add")
+  typed("8932")
+  check(buttons("Add")[1] and buttons("Add")[1].itemID == 8932, "so does its ID")
+  typed("999999")
+  check(#buttons("Add") == 0, "an ID the client does not know shows none")
+  typed("Major Mana Potion")
+  check(#buttons("Add") == 0, "nor does an item on the Setup already")
+  typed("")
+  check(#buttons("Add") == 0, "nothing typed: no Add")
+  typed("zzz")
+  check(visibleText("No Common Snack matches. For any other item type its ID or full name."), "a search without a match says so")
+  typed("13452")
+  check(bagIcon(13452) and not bagIcon(FLASK), "an item ID leaves that item")
+  typed("flask")
+  box.scripts.OnEscapePressed(box)
+  check(box.text == "", "Escape empties the search")
+  typed("")
 end
 click(bagIcon(13452))
 local n = #snacks()
@@ -685,6 +757,24 @@ box.scripts.OnEnterPressed(box)
 check(snacks()[n + 1] == 8932 and box.text == "", "typing a known item's name adds it")
 SlashCmdList.SNACKBAR("add |cffffffff|Hitem:13446::::|h[Major Healing Potion]|h|r")
 check(snacks()[n + 2] == 13446, "/snack add takes an item link")
+do
+  local kept = { unpack(snacks()) }
+  click(buttons("By name")[1])
+  local names, ordered = {}, true
+  for i, id in ipairs(snacks()) do
+    names[i] = (C_Item.GetItemInfo(id) or ("item " .. id)):lower()
+    ordered = ordered and (i == 1 or names[i - 1] <= names[i])
+  end
+  check(ordered and #names == #kept and barButton(1).itemID == snacks()[1], "By name sorts the Snacks, on the Bar too")
+  click(buttons("By kind")[1])
+  local ranks = true
+  for i = 2, #snacks() do
+    local function rank(id) local _, r = snackNs.Bags.KindOf(id, snackNs.Game.ItemClass(id)); return r end
+    ranks = ranks and rank(snacks()[i - 1]) <= rank(snacks()[i])
+  end
+  check(ranks, "By kind sorts them by kind")
+  for i, id in ipairs(kept) do snacks()[i] = id end -- back as they were for what follows
+end
 chat = {}
 box:SetText("Nothing Like This")
 box.scripts.OnEnterPressed(box)
@@ -2230,7 +2320,7 @@ do -- What's New: each link of SnackBar's news lands on something on screen
     count = count + 1
     check(OmnyForever.OpenNewsTarget("SnackBar", target), "the news link '" .. target .. "' opens its place on the page")
   end
-  check(count == 1, "SnackBar's news has one target")
+  check(count == 2, "SnackBar's news has two targets")
   OmnyForever.OpenHub("SnackBar")
 end
 
