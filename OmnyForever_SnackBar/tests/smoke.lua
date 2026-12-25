@@ -406,8 +406,8 @@ check(bagIcon(FLASK) and bagIcon(FOOD) and bagIcon(POTION) and bagIcon(BREAD) an
 click(bagIcon(FLASK))
 click(bagIcon(FOOD))
 check(snacks()[1] == FLASK and snacks()[2] == FOOD, "a click on a bag icon adds it as a Snack, in order")
-check(not bagIcon(FLASK) and visibleText("Flask of the Titans") and visibleText("3 in bags, no Buff"),
-  "a tracked Snack leaves the bag list and is listed with its count")
+check(bagIcon(FLASK).onSetup and not bagIcon(POTION).onSetup and visibleText("Flask of the Titans") and visibleText("3 in bags, no Buff"),
+  "a tracked Snack is greyed out in the bag list and is listed with its count")
 check(bar():IsShown() and barButton(1):IsShown() and barButton(2):IsShown(), "the Bar shows the two Snacks")
 check(barButton(1):GetAttribute("type") == "item" and barButton(1):GetAttribute("item") == "item:" .. FLASK,
   "a click on a Bar icon uses its Snack (secure item button)")
@@ -665,8 +665,8 @@ check(visibleText("Tough Hunk of Bread"), "its name shows once the client has lo
 -- Not owned: Common, by name, by link --------------------------------------------------------
 
 click(buttons("Common")[1])
-check(bagIcon(13452) and bagIcon(FLASK) and bagIcon(13444) == nil,
-  "Common offers well-known consumables, without those already tracked")
+check(bagIcon(13452) and not bagIcon(13452).onSetup and bagIcon(FLASK),
+  "Common offers well-known consumables")
 do
   local grid
   for _, w in ipairs(widgets) do if rawget(w, "scrollBar") then grid = w end end
@@ -732,6 +732,21 @@ do
   check(#buttons("Add") == 0, "an ID the client does not know shows none")
   typed("Major Mana Potion")
   check(#buttons("Add") == 0, "nor does an item on the Setup already")
+  do
+    local grey = bagIcon(POTION)
+    check(grey and grey.onSetup and grey.holder.icon.desaturated and grey.check:IsShown(),
+      "an item on the Setup shows greyed out with a check mark")
+    local n = #snacks()
+    click(grey)
+    grey.scripts.OnEnter(grey)
+    check(#snacks() == n and table.concat(tooltip, "\n"):find("Already on this Setup.", 1, true), "a click on it adds nothing, and its tooltip says why")
+    box.scripts.OnEnterPressed(box)
+    check(#snacks() == n, "nor does Enter")
+    typed("agility")
+    local free
+    for _, w in ipairs(widgets) do if w.kind == "Button" and w:IsVisible() and w.itemID == 13452 and w.check then free = w end end
+    check(free and not free.onSetup and not free.holder.icon.desaturated and not free.check:IsShown(), "one not on the Setup shows as before")
+  end
   typed("")
   check(#buttons("Add") == 0, "nothing typed: no Add")
   typed("zzz")
