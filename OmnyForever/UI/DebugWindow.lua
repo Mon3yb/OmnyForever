@@ -132,7 +132,10 @@ local function createWindow()
   box:EnableMouse(true)
   box:SetScript("OnMouseDown", selectAll)
 
-  bar = Style.ScrollBar(box, BAR_W, HEIGHT - TITLE_H - FOOT_H - 2 * PAD - 2 * INSET, scrollTo)
+  bar = Style.ScrollBar(box, BAR_W, HEIGHT - TITLE_H - FOOT_H - 2 * PAD - 2 * INSET, function(offset)
+    scrollTo(offset)
+    selectAll() -- the click took the focus from the text: Ctrl+C must still copy it
+  end)
   bar:SetPoint("TOPRIGHT", -INSET, -INSET)
 end
 

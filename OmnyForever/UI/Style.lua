@@ -213,7 +213,7 @@ function Core.NewStyle(overrides)
   -- shows, and the list scrolls by the mouse wheel.
   function Style.ScrollBar(parent, width, length, seek)
     local bar = CreateFrame("Frame", nil, parent)
-    local now -- the view last set: { offset, size (of the thumb), visible, total, length }
+    local now -- the view last set: { first, offset, size (of the thumb), visible, total, length }
     bar:SetSize(width, length)
     Style.Fill(bar, C.line)
     local thumb = Style.Rect(bar, C.accent, "ARTWORK")
@@ -224,7 +224,7 @@ function Core.NewStyle(overrides)
         self:SetSize(width, length)
       end
       local offset, size = Core.ScrollThumb(first, visible, total, length)
-      now = offset and { offset = offset, size = size, visible = visible, total = total, length = length }
+      now = offset and { first = first, offset = offset, size = size, visible = visible, total = total, length = length }
       if not offset then self:Hide() return end
       thumb:ClearAllPoints()
       thumb:SetPoint("TOPLEFT", 0, -offset)
@@ -248,6 +248,16 @@ function Core.NewStyle(overrides)
       bar:EnableMouse(true)
       bar:SetHitRectInsets(-4, -6, 0, 0) -- easier to grab than it is wide
       bar:SetFrameLevel((parent:GetFrameLevel() or 0) + Style.LIFT) -- above the rows it stands beside
+      -- The bar reaches out of its list, where the wheel finds nothing else: it
+      -- scrolls as its parent does, or by a tenth of what is on screen.
+      bar:EnableMouseWheel(true)
+      bar:SetScript("OnMouseWheel", function(_, delta)
+        local wheel = parent:GetScript("OnMouseWheel")
+        if wheel then return wheel(parent, delta) end
+        if not now then return end
+        local step = math.max(1, math.floor(now.visible / 10 + 0.5))
+        seek(math.max(0, math.min(now.first - delta * step, now.total - now.visible)))
+      end)
       bar:SetScript("OnEnter", function() hovered = true; paint() end)
       bar:SetScript("OnLeave", function() hovered = false; paint() end)
       bar:SetScript("OnMouseDown", function(self, button)
@@ -261,10 +271,16 @@ function Core.NewStyle(overrides)
         end
         dragging = true
         paint()
-        self:SetScript("OnUpdate", move)
+        self:SetScript("OnUpdate", function()
+          -- Let go where the client did not tell (e.g. Alt-Tab during the drag).
+          if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return stop(self) end
+          move()
+        end)
         move()
       end)
-      bar:SetScript("OnMouseUp", stop)
+      bar:SetScript("OnMouseUp", function(self, button)
+        if button == "LeftButton" then stop(self) end
+      end)
       bar:SetScript("OnHide", function(self) hovered = false; stop(self) end)
     end
     bar:Hide()
