@@ -20,7 +20,50 @@ local TICKS = { ahscan = "Ticks itself off after a full scan.", ahopen = "Ticks 
   mail = "Ticks itself off at a mailbox.", bank = "Ticks itself off at the bank." }
 
 -- What a Note says about ticking itself off, nil when only a click does.
-function Text.Ticks(r) return TICKS[r.done] end
+function Text.Ticks(r)
+  if ns.Due.OnTimer(r) then return "Ticks itself off when you use it." end
+  return TICKS[r.done]
+end
+
+-- "2 d 19 h", "5 h 12 min", "3 min".
+function Text.Span(seconds)
+  local min = math.max(1, math.ceil(seconds / 60))
+  if min >= 1440 then return math.floor(min / 1440) .. " d " .. math.floor(min % 1440 / 60) .. " h" end
+  if min >= 60 then return math.floor(min / 60) .. " h " .. min % 60 .. " min" end
+  return min .. " min"
+end
+
+-- A Timer in the editor's menu ("any" or a cooldown).
+function Text.Timer(timer)
+  if timer == ns.Cooldowns.ANY then return "Any profession cooldown" end
+  return ns.Cooldowns.Get(timer).name
+end
+
+-- What is ready, one line each ("Salt Shaker: Omny Bonk"), at most `max`, the
+-- last one counting the rest. A Preview without anything ready names them all.
+function Text.Ready(r, now, opt, max)
+  if not ns.Due.OnTimer(r) then return {} end
+  local list = ns.Due.Cooldowns(r, now, opt)
+  if #list == 0 then list = ns.Cooldowns.Of(opt.cooldowns, r, opt.character) end
+  local lines = {}
+  for i, c in ipairs(list) do
+    if i > max then
+      lines[max] = lines[max] .. " and " .. #list - max .. " more"
+      break
+    end
+    lines[i] = c.name .. ": " .. c.character
+  end
+  return lines
+end
+
+-- The line below the Timer in the editor.
+function Text.Next(r, now, opt)
+  local ready, running = ns.Due.Cooldowns(r, now, opt)
+  if ready[1] then return "Ready: " .. ready[1].name .. " on " .. ready[1].character end
+  local c = running[1]
+  if c then return "Next: " .. c.name .. " on " .. c.character .. ", in " .. Text.Span(c.readyAt - now) end
+  return "None found yet. Log in on the character that has it."
+end
 
 function Text.Hour(h) return string.format("%02d:00", h) end
 
@@ -30,6 +73,9 @@ function Text.Rhythm(r)
     local names = {}
     for _, day in ipairs(r.days) do names[#names + 1] = Text.DAYS[day] end
     return "Every " .. table.concat(names, ", ") .. (r.keep and " (stays due)" or "")
+  elseif ns.Due.OnTimer(r) then
+    return "When " .. (r.timer == ns.Cooldowns.ANY and "a profession cooldown" or ns.Cooldowns.Get(r.timer).name)
+      .. " is ready on " .. (r.scope == "character" and "the character you play" or "any character")
   elseif r.every == "after" then
     return r.hours .. " h after it was done"
   end
@@ -55,12 +101,20 @@ function Text.Sentence(r)
     local c = r.conditions[block]
     if c then parts[#parts + 1] = Text.Condition(block, c) end
   end
-  parts[#parts + 1] = UNTIL[r.done]
+  if not ns.Due.OnTimer(r) then parts[#parts + 1] = UNTIL[r.done] end
   return table.concat(parts, ", ") .. "."
 end
 
 local FAILING = { Place = "the place", Instance = "the instance type", Group = "the group", Character = "the character",
   Time = "the time of day" }
+
+-- The same for a profession cooldown that is not Due.
+local function whyTimer(r, now, opt, clock)
+  local _, running = ns.Due.Cooldowns(r, now, opt)
+  local c = running[1]
+  if c then return "in " .. Text.Span(c.readyAt - now), c.name .. " on " .. c.character .. ": " .. clock(c.readyAt) .. "." end
+  return "None found", "No cooldown found yet."
+end
 
 -- Its state in one or two words (for the list), why (for the editor) and the
 -- state of Due.Read. clock(t) writes a time ("Wed 08:00").
@@ -72,6 +126,10 @@ function Text.Why(r, s, w, now, opt, clock)
   if state == "list" then return "Put away", "Still due here. Shows again on the next visit.", state end
   if state == "combat" then return "Held", "Shows when combat ends.", state end
   if state == "announce" then return "Due here", "Due here now.", state end
+  if ns.Due.OnTimer(r) then
+    local word, why = whyTimer(r, now, opt, clock)
+    return word, why, state
+  end
   if r.every == "days" and #r.days == 0 then return "Never", "Pick at least one weekday.", state end
   local next = ns.Due.Next(r, s, now, opt)
   -- A weekday that was missed and is over is not done.

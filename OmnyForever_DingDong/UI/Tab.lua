@@ -311,7 +311,7 @@ local function buildSettings()
     { { 5, "5 min", 52 }, { 15, "15 min", 52 }, { 60, "1 hour", 52 } })
   switch("holdCombat", "Hold in combat", "Announcements wait until combat ends.")
   switch("list", "To do here list", "Shows what you put away while it is still due where you are.")
-  segments("layer", "Layer on screen", "How far in front of other windows Notes, Toasts, Banner and list are.",
+  segments("layer", "Layer on screen", "How far in front Notes, Toasts and Banner are. The list stays behind windows.",
     { { "MEDIUM", "Medium", 58 }, { "HIGH", "High", 48 }, { "DIALOG", "Top", 48 } })
 end
 

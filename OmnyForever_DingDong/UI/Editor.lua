@@ -17,11 +17,12 @@ local Editor = {}
 ns.Editor = Editor
 
 local PAD, WHEN_W = 16, 345
-local TOP_H, WHEN_Y, WHEN_H, COND_Y, COND_H, SHOW_Y, SHOW_H = 76, 78, 112, 198, 164, 370, 82
+local TOP_H, WHEN_Y, WHEN_H, COND_Y, COND_H, SHOW_Y, SHOW_H = 76, 78, 116, 202, 164, 374, 82
 local ROW_H, SEG_X, VALUES_X = 27, 92, 222
 
 local area, page, menu, icons, picker
 local head, when, done, cond, show = {}, {}, {}, {}, {}
+local ask -- the question before a name or icon of the player's own changes
 local rows = {} -- [block] = the Conditions row
 local width = 632
 local boxes = {}
@@ -104,12 +105,89 @@ local function buildHead()
   head.sentence:SetJustifyV("TOP")
 end
 
+-- "Change name and icon as well?", with a look at both: below the Timer.
+local function takeLook(id, look)
+  local r = ns.App.Get(id)
+  if not r then return end
+  ns.App.Set(r, "name", look.name)
+  ns.App.Set(r, "icon", look.icon)
+  ns.App.Edited()
+end
+
+local function newAsk(anchor)
+  local f = CreateFrame("Frame", nil, page)
+  f:SetFrameStrata("DIALOG")
+  f:EnableMouse(true)
+  f:SetSize(330, 142)
+  f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+  Style.Fill(f, C.panel)
+  Style.Border(f, C.popupLine, "OVERLAY")
+  local title = Style.Text(f, "GameFontHighlightSmall", C.text)
+  title:SetPoint("TOPLEFT", 12, -10)
+  title:SetText("Change the name and icon as well?")
+  local function line(y, word, color)
+    local label = Style.Text(f, "GameFontDisableSmall", C.dim)
+    label:SetPoint("TOPLEFT", 12, y - 7)
+    label:SetText(word)
+    local icon = Style.Icon(f, 24)
+    icon:SetPoint("TOPLEFT", 48, y)
+    local name = Style.Text(f, "GameFontHighlightSmall", color)
+    name:SetPoint("TOPLEFT", 80, y - 7)
+    name:SetWidth(238)
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
+    return { icon = icon, name = name, Set = function(self, n, i)
+      self.name:SetText(n)
+      self.icon.icon:SetTexture(ns.IconPath(i))
+    end }
+  end
+  f.now, f.new = line(-32, "Now", C.dim), line(-64, "New", C.text)
+  f.yes = Style.PrimaryButton(f, "Change", 100, 24, function()
+    local id, look = f.id, f.look
+    f:Hide()
+    takeLook(id, look)
+  end)
+  f.yes:SetPoint("BOTTOMLEFT", 12, 12)
+  f.no = Style.Button(f, "Keep mine", 100, 24, function() f:Hide() end)
+  f.no:SetPoint("LEFT", f.yes, "RIGHT", 8, 0)
+  function f.Open(self, r, look)
+    self.id, self.look = r.id, look
+    self.now:Set(r.name, r.icon)
+    self.new:Set(look.name, look.icon)
+    self:Show()
+  end
+  f:Hide()
+  return f
+end
+
+local function chooseTimer(key)
+  set("timer", key)
+  local r = reminder()
+  local look = r and Book.Look(r)
+  if look and look.ask then ask:Open(r, look) elseif look then takeLook(r.id, look) end
+end
+
+-- The cooldown each Reminder had before Own timer, until the next reload:
+-- Profession cooldown brings it back, so a click to and fro loses nothing.
+local before = {} -- [id] = the Timer
+
+local function chooseKind(kind)
+  Editor.Commit() -- hours or a name being typed count
+  local r = reminder()
+  if not r or (kind == "profession") == ns.Due.OnTimer(r) then return end
+  if kind == "own" then
+    before[r.id] = r.timer
+    set("timer", "hours")
+  elseif before[r.id] then set("timer", before[r.id]) -- name and icon were settled then
+  else chooseTimer(ns.Cooldowns.ANY) end
+end
+
 -- When -------------------------------------------------------------------------------
 
 local EVERY_NOTES = {
   day = "Once per day. A day starts at the daily reset, or at midnight (Settings).",
   days = "On the weekdays you choose.",
-  after = "Again a number of hours after you did it: transmutes, Mooncloth.",
+  after = "A profession cooldown of the game, or a timer of your own: a number of hours after you did it.",
   visit = "Each time the Conditions become true, e.g. on entering a dungeon. Without Conditions: each login.",
   once = "A single time. Undo makes it due again.",
 }
@@ -144,21 +222,50 @@ local function buildWhen()
     "On: a day you missed stays due until you did it. Off: it is gone when the day is over.")
 
   when.after = CreateFrame("Frame", nil, card)
-  when.after:SetPoint("TOPLEFT", 12, -54)
-  when.after:SetSize(320, 50)
-  local label = Style.Text(when.after, "GameFontHighlightSmall", C.text)
+  when.after:SetPoint("TOPLEFT", 12, -51)
+  when.after:SetSize(321, 62)
+  when.kind = Widgets.Segments(when.after, { { "profession", "Profession cooldown", 134 }, { "own", "Own timer", 84 } }, chooseKind, nil, {
+    profession = "The game's own cooldown, such as Transmute, Mooncloth or the Salt Shaker. Using it ticks the Reminder off.",
+    own = "A number of hours after you did it, for anything you like.",
+  })
+  when.kind:SetPoint("TOPLEFT", 0, 0)
+  when.which = CreateFrame("Frame", nil, when.after)
+  when.which:SetPoint("TOPLEFT", 0, -25)
+  when.which:SetSize(321, 22)
+  local which = Style.Text(when.which, "GameFontHighlightSmall", C.text)
+  which:SetPoint("TOPLEFT", 0, -5)
+  which:SetText("Which")
+  when.timer = Style.Button(when.which, "", 261, 22, function(self)
+    Editor.Commit() -- a name being typed counts as the player's
+    local r, items = reminder(), {}
+    for _, key in ipairs(ns.App.Timers(r)) do
+      items[#items + 1] = { text = Text.Timer(key), active = key == r.timer, onClick = function() chooseTimer(key) end }
+    end
+    menu:Open(self, items, self:GetWidth())
+  end)
+  when.timer:SetPoint("TOPLEFT", 60, 0)
+  Widgets.Tooltip(when.timer, "Which cooldown", "Lists what your characters have; each has to log in once. "
+    .. "Any: Transmute, Mooncloth and Salt Shaker.")
+  when.next = Style.Text(when.after, "GameFontDisableSmall", C.dim)
+  when.next:SetPoint("TOPLEFT", 0, -50)
+  when.next:SetWidth(WHEN_W - 24)
+  when.next:SetJustifyH("LEFT")
+  when.next:SetWordWrap(false)
+  when.count = CreateFrame("Frame", nil, when.after)
+  when.count:SetPoint("TOPLEFT", 0, -25)
+  when.count:SetSize(320, 22)
+  local label = Style.Text(when.count, "GameFontHighlightSmall", C.text)
   label:SetPoint("TOPLEFT", 0, -5)
   label:SetText("Due again")
-  when.hours = Widgets.EditBox(when.after, 44, 22, "GameFontHighlightSmall", 3, "", function(text)
+  when.hours = Widgets.EditBox(when.count, 44, 22, "GameFontHighlightSmall", 3, "", function(text)
     -- Not a number: Refresh puts the old hours back.
     set("hours", text)
   end)
   when.hours:SetPoint("LEFT", label, "RIGHT", 8, 0)
   if when.hours.SetNumeric then when.hours:SetNumeric(true) end
   boxes[#boxes + 1] = when.hours
-  local tail = Style.Text(when.after, "GameFontHighlightSmall", C.text)
-  tail:SetPoint("LEFT", when.hours, "RIGHT", 8, 0)
-  tail:SetText("hours after it was done")
+  when.tail = Style.Text(when.count, "GameFontHighlightSmall", C.text)
+  when.tail:SetPoint("LEFT", when.hours, "RIGHT", 8, 0)
 
   when.note = Style.Text(card, "GameFontDisableSmall", C.dim)
   when.note:SetPoint("TOPLEFT", 12, -58)
@@ -170,6 +277,13 @@ local function refreshWhen(r)
   when.every:Paint(r.every)
   when.days:SetShown(r.every == "days")
   when.after:SetShown(r.every == "after")
+  local onTimer = ns.Due.OnTimer(r)
+  when.kind:Paint(onTimer and "profession" or "own")
+  when.which:SetShown(onTimer)
+  if onTimer then when.timer.label:SetText(Text.Timer(r.timer))
+  else when.next:SetText("For anything you do every so often.") end -- else RefreshState
+  when.tail:SetText(r.done == "hand" and "hours after I click Done" or "hours after it was done")
+  when.count:SetShown(not onTimer)
   local plain = r.every ~= "days" and r.every ~= "after"
   when.note:SetShown(plain)
   if plain then when.note:SetText(EVERY_NOTES[r.every]) end
@@ -202,13 +316,17 @@ local function buildDone()
   done.how:SetPoint("TOPRIGHT", -12, -26)
   Widgets.Tooltip(done.how, "What ticks it off",
     "A click on Done always does. The others tick it off by themselves, wherever you do it. A scan needs Auctionator.")
+  done.using = Style.Text(card, "GameFontHighlightSmall", C.text) -- instead, for a profession cooldown
+  done.using:SetPoint("TOPLEFT", 12, -31)
+  done.using:SetText("Using the cooldown")
   local label = Style.Text(card, "GameFontHighlightSmall", C.text)
   label:SetPoint("TOPLEFT", 12, -58)
   label:SetText("Counts for")
   done.scope = Widgets.Segments(card, { { "account", "Account", 58 }, { "character", "Character", 66 } },
     function(key) set("scope", key) end, nil, {
-      account = "Done once is done for all your characters.",
-      character = "Each character has to do it. To be reminded on some characters only, use the Character Condition.",
+      account = "Done once is done for all your characters. A profession cooldown: those of all your characters.",
+      character = "Each character has to do it. To be reminded on some characters only, use the Character Condition. "
+        .. "A profession cooldown: only the one of the character you play.",
     })
   done.scope:SetPoint("TOPRIGHT", -12, -53)
   done.why = Style.Text(card, "GameFontDisableSmall", C.dim)
@@ -433,6 +551,7 @@ function Editor.Build(parent, tabPage)
   buildHead()
   icons = ns.NewIconPicker(page, head.icon, function(name) set("icon", name) end)
   buildWhen()
+  ask = newAsk(when.timer)
   buildDone()
   buildConditions()
   buildShow()
@@ -454,7 +573,7 @@ function Editor.Build(parent, tabPage)
   picker.BuildZonePicker(page)
   -- For tests/smoke.lua.
   Editor.head, Editor.when, Editor.done, Editor.rows, Editor.show, Editor.menu = head, when, done, rows, show, menu
-  Editor.icons, Editor.picker, Editor.note = icons, picker, cond.card.note
+  Editor.icons, Editor.picker, Editor.note, Editor.ask = icons, picker, cond.card.note, ask
   Editor.Resize(width)
 end
 
@@ -474,9 +593,10 @@ function Editor.RefreshState()
   if not r then return end
   local word, why, state = ns.App.Why(r)
   done.why:SetText(why)
+  if ns.Due.OnTimer(r) then when.next:SetText(ns.App.Next(r)) end
   done.mark.undo = word == "Done"
   done.mark.label:SetText(done.mark.undo and "Undo" or "Mark done")
-  done.mark:SetShown(state ~= "off" and (state ~= "done" or done.mark.undo))
+  done.mark:SetShown(not ns.Due.OnTimer(r) and state ~= "off" and (state ~= "done" or done.mark.undo))
 end
 
 function Editor.Refresh()
@@ -484,6 +604,7 @@ function Editor.Refresh()
   if not r then
     picker.CloseZonePicker()
     icons:Hide()
+    ask:Hide()
     return
   end
   head.texture.icon:SetTexture(ns.IconPath(r.icon))
@@ -492,6 +613,8 @@ function Editor.Refresh()
   head.sentence:SetText(Text.Sentence(r))
   refreshWhen(r)
   done.how.label:SetText(Text.DONE[r.done])
+  done.how:SetShown(not ns.Due.OnTimer(r))
+  done.using:SetShown(ns.Due.OnTimer(r))
   done.scope:Paint(r.scope)
   for _, block in ipairs(ns.Due.BLOCKS) do refreshRow(r, block) end
   refreshNote()
@@ -499,6 +622,7 @@ function Editor.Refresh()
   show.sound:Paint(r.sound)
   show.text:SetValue(r.text)
   picker.RefreshZonePicker()
+  if ask:IsShown() and (ask.id ~= r.id or not ns.Due.OnTimer(r)) then ask:Hide() end
   Editor.RefreshState()
 end
 
@@ -513,6 +637,7 @@ function Editor.Commit()
   for _, box in ipairs(boxes) do if box.focused then box:ClearFocus() end end
   menu:Close()
   icons:Hide()
+  ask:Hide()
   picker.CloseZonePicker()
   calmDelete()
 end

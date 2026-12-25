@@ -1,10 +1,11 @@
 -- DingDong: DingDongDB (per account): the Reminders, their Progress, the
 -- characters seen, the settings and the frames' places. Pure.
---   db.reminders  { { id, name, text, icon, on, every, hours, days, keep,
+--   db.reminders  { { id, name, text, icon, on, every, hours, timer, days, keep,
 --                     conditions = { [block] = { negated, values } |
 --                                    Time = { negated, from, to } },
 --                     done, scope, show, sound }, ... } in list order
 --   db.progress   { [owner] = { [id] = Progress } }, owner "account" or a character
+--   db.cooldowns  the profession cooldowns of every character (Core/Cooldowns.lua)
 --   db.settings   { dayStart, later (minutes), holdCombat, list, layer }
 -- Junk and missing fields get the default; a saved value is kept on updates.
 -- ns.SamePlace(a, b) compares two Place entries (Adapter/Game.lua).
@@ -76,8 +77,9 @@ function Book.Templates(capital, cities)
       every = "day", conditions = { Place = { values = cities } }, done = "mail", scope = "character", show = "toast" },
     { name = "Raid reset", text = "New lockouts. Who comes along?", icon = "INV_Misc_Head_Dragon_01",
       every = "days", days = { 3 }, keep = true, conditions = { Instance = { values = { "Open world" } } }, show = "toast" },
-    { name = "Cooldown ready", text = "Transmute, Mooncloth, Salt Shaker...", icon = "Trade_Alchemy",
-      every = "after", hours = 48, scope = "character", show = "toast" },
+    { name = "Profession cooldown ready", icon = "Trade_Alchemy", -- as Cooldowns.Look
+      every = "after", hours = 72, timer = "any", conditions = { Instance = { values = { "Open world" } } }, show = "toast" },
+    { name = "Own timer", icon = "INV_Misc_PocketWatch_01", every = "after", hours = 24, show = "toast" },
     { name = "Ready for the dungeon?", text = "Repaired, ammo, potions.", icon = "INV_Potion_54",
       every = "visit", conditions = { Instance = { values = { "Dungeon", "Raid" } } }, scope = "character", show = "banner",
       sound = "alarm" },
@@ -125,6 +127,7 @@ local function reminder(r)
     on = r.on ~= false,
     every = pick(r.every, Book.EVERY, "day"), days = days, keep = r.keep == true,
     hours = type(r.hours) == "number" and math.max(1, math.min(999, math.floor(r.hours))) or 24,
+    timer = ns.Cooldowns.Valid(r.timer) and r.timer or nil, -- nil: the hours after Done
     conditions = conditions(r.conditions),
     done = pick(r.done, Book.DONE, "hand"), scope = pick(r.scope, Book.SCOPE, "account"),
     show = pick(r.show, Book.SHOW, "note"), sound = pick(r.sound, Book.SOUND, "soft"),
@@ -146,6 +149,7 @@ function Book.Open(db)
   db.lastID = math.max(type(db.lastID) == "number" and db.lastID or 0, top)
   if type(db.progress) ~= "table" then db.progress = {} end
   if type(db.characters) ~= "table" then db.characters = {} end
+  db.cooldowns = ns.Cooldowns.Open(db.cooldowns)
   if type(db.settings) ~= "table" then db.settings = {} end
   for key, default in pairs(Book.SETTINGS) do
     local v, choices = db.settings[key], SETTING_CHOICES[key]
@@ -237,6 +241,30 @@ end
 
 local CHOICES = { every = Book.EVERY, done = Book.DONE, scope = Book.SCOPE, show = Book.SHOW, sound = Book.SOUND }
 
+-- Whether name or icon were never chosen by the player: those of a new Reminder,
+-- of the template or of a Timer, also numbered by Duplicate ("... (2)").
+local function untouched(name, icon)
+  local names, icons = { ["New Reminder"] = true, ["Cooldown ready"] = true, ["Own timer"] = true },
+    { [Book.DEFAULT_ICON] = true, INV_Misc_PocketWatch_01 = true }
+  local function add(timer)
+    local n, i = ns.Cooldowns.Look(timer)
+    names[n], icons[i] = true, true
+  end
+  add(ns.Cooldowns.ANY)
+  for _, def in ipairs(ns.Cooldowns.LIST) do add(def.key) end
+  return names[name:gsub(" %(%d+%)$", "")] == true, icons[icon] == true
+end
+
+-- The name and icon that go with r's Timer, and whether to ask first because
+-- the player chose the ones it has; nil when there is nothing to change.
+function Book.Look(r)
+  if not ns.Due.OnTimer(r) then return nil end
+  local name, icon = ns.Cooldowns.Look(r.timer)
+  if r.name == name and r.icon == icon then return nil end
+  local plainName, plainIcon = untouched(r.name, r.icon)
+  return { name = name, icon = icon, ask = not (plainName and plainIcon) }
+end
+
 -- A changed Rhythm starts now: a weekday already over is not missed.
 local function restart(db, r, now)
   for _, byID in pairs(db.progress) do
@@ -244,8 +272,8 @@ local function restart(db, r, now)
   end
 end
 
--- Sets one field ("name", "text", "icon", "on", "keep", "hours" or one of
--- CHOICES). A name of only spaces keeps the old one. Returns whether it is set.
+-- Sets one field ("name", "text", "icon", "on", "keep", "hours", "timer" (a
+-- cooldown, "any" or "hours") or one of CHOICES). A name of only spaces keeps the old one. Returns whether it is set.
 function Book.Set(db, r, field, value, now)
   if CHOICES[field] then
     if not index(CHOICES[field], value) then return false end
@@ -257,6 +285,8 @@ function Book.Set(db, r, field, value, now)
     value = tonumber(value)
     if not value or value < 1 then return false end
     value = math.min(999, math.floor(value))
+  elseif field == "timer" then
+    if value == "hours" then value = nil elseif not ns.Cooldowns.Valid(value) then return false end
   elseif field == "on" or field == "keep" then value = value and true or false
   elseif field ~= "icon" then return false end
   r[field] = value
