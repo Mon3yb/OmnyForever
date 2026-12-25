@@ -2396,7 +2396,24 @@ do
   row("Tim"):Click()
   check(go().look == "off" and shows(OmnyForeverHub, "Type the whole one"), "a first name alone: type the rest")
   row("Bob Stone"):Click()
-  check(go().label.text == "Invite Bob" and go().look == "go", "Bob can be invited")
+  check(go().label.text == "Set it up" and go().look == "go", "Bob can be invited: first what is played")
+  go():Click()
+  check(shows(OmnyForeverHub, "SET UP THE GAME") and shows(OmnyForeverHub, "Against Bob.") and not row("Bob Stone")
+    and go().label.text == "Invite Bob", "the step with the options takes the panel")
+  local function choice(label)
+    for _, r in ipairs(ns.SideTab.step.rows) do
+      for _, b in ipairs(r.choices) do if b:IsVisible() and b.label.text == label then return b end end
+    end
+  end
+  check(choice("4") and choice("5") and choice("8 x 7") and choice("9 x 8") and choice("11 x 10") and choice("9 x 8").chosen,
+    "four or five in a row, and three boards to go with it")
+  choice("4"):Click()
+  check(choice("6 x 5") and choice("7 x 6") and choice("9 x 8") and choice("7 x 6").chosen and ns.SideTab.Text("five") == "five;n4"
+    and shows(OmnyForeverHub, "Four in a Row"), "four in a row: smaller boards, and the game is called Four in a Row")
+  choice("5"):Click()
+  button(OmnyForeverHub, "Cancel"):Click()
+  check(not shows(OmnyForeverHub, "SET UP THE GAME") and row("Bob Stone") and ns.SideTab.Text("five") == "five", "Cancel: back to the list, five in a row again")
+  go():Click()
   go():Click()
   local w = OmnyArcadeSideWindow
   local side = App.side

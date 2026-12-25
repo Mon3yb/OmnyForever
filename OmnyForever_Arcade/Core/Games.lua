@@ -24,7 +24,8 @@
 -- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
 -- Serialize and Concede of these; the rest of it is NewRun(opts): my side of the running game.
 -- With options that differ from the usual a game is called by its text ("hockey;g5", Setup.lua): Get
--- hands out the same game with them put in, so nobody else has to know; .key stays the plain key.
+-- hands out the same game with them put in, so nobody else has to know; .key stays the plain key. An option
+-- that changes what the game is called or says gives it Named(set) and Blurb(set) (Four or Five in a Row).
 -- A side game (side = true; Core/Side.lua) is played beside something else over days. Tic-Tac-Toe is still a game for
 -- a Duel too (Challenges from 0.6.0, a night with an older host), only not offered as one any more; Five in a Row has
 -- nothing of the above but what the tab and the scores ask of a game (sideOnly).
@@ -38,7 +39,7 @@ ns.Games = Games
 
 Games.DEFAULT = "cards"
 Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
-Games.SIDE = { "five", "tictactoe" }
+Games.SIDE = { "five", "zeppelins", "tictactoe" }
 
 local list = {}
 local made = {} -- games with options set, by their text
@@ -52,6 +53,8 @@ function Games.Get(text)
   if not game then return nil end
   made[text] = setmetatable({
     text = text, set = set, PICK_TIME = set.time or game.PICK_TIME,
+    name = game.Named and game.Named(set) or game.name,
+    blurb = game.Blurb and game.Blurb(set) or game.blurb,
     RULES = game.Rules and game.Rules(set) or game.RULES,
     Start = function(choice1, choice2) return game.Start(choice1, choice2, set) end,
     NewRun = game.NewRun and function(opts)
@@ -173,13 +176,36 @@ Games.SIDE_WORDS = {
   },
 }
 
-list.five = {
-  key = "five", name = "Five in a Row", genre = "Classic", side = true, sideOnly = true, board = true, experimental = true,
-  blurb = "Five or more stones in a row win. A move now and then, over days.",
-  RULES = {
-    "Nine columns, eight high. Click a column: your stone falls to the lowest free place.",
-    "Five or more of your own in a row win: across, down or diagonally. A full board is a draw.",
+-- Four or Five in a Row: how many win and how large the board is are set before the invitation
+-- (sideOptions; UI/Side.lua), so the game has a name and rules of its own for every choice.
+local function rowRules(set)
+  local w, h = ns.Five.Size(set.need, set.board)
+  return {
+    w .. " columns, " .. h .. " high. Click a column: your stone falls to the lowest free place.",
+    set.need .. " or more of your own in a row win: across, down or diagonally. A full board is a draw.",
     "Whoever was invited begins, then you begin in turns.",
     "A click is your move. It cannot be taken back.",
+  }
+end
+
+list.five = {
+  key = "five", name = "Five in a Row", genre = "Classic", side = true, sideOnly = true, sideOptions = true,
+  board = true, experimental = true,
+  blurb = "Five or more stones in a row win. A move now and then, over days.",
+  Named = function(set) return (set.need == 4 and "Four" or "Five") .. " in a Row" end,
+  Blurb = function(set) return (set.need == 4 and "Four" or "Five") .. " or more stones in a row win. A move now and then, over days." end,
+  Rules = rowRules,
+  RULES = rowRules(Setup.Usual("five")),
+}
+
+list.zeppelins = {
+  key = "zeppelins", name = "Zeppelin Hunt", genre = "Classic", side = true, sideOnly = true,
+  board = true, experimental = true,
+  blurb = "Three shots a turn into the clouds. Find the other one's fleet first.",
+  RULES = {
+    "Four zeppelins hide in an 8 x 8 sky: one of four parts, two of three, one of two.",
+    "Three shots a turn. A hit is red, a miss a grey dash; a zeppelin whose every part is hit goes dark.",
+    "Whoever was invited shoots first. All twelve parts hit wins, but the other one still gets one last salvo: both done is a draw.",
+    "Nobody can see or move the other's fleet: the map is locked in before the first shot and opened at the end, and every answer is checked.",
   },
 }

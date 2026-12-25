@@ -67,7 +67,7 @@ end
 
 -- The games -------------------------------------------------------------------------------------------------
 
-local function gameName(g) return ns.Games.Get(Side.Key(g.game)).name end
+local function gameName(g) return ns.Games.Get(g.game).name end
 
 local function sound(what)
   if App.Setting("sideSounds") and not Game.InCombat() then Game.Sound(what) end

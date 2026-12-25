@@ -63,7 +63,7 @@ local function width(fs) return math.ceil(fs:GetStringWidth() or 40) end
 
 local function current() return S() and (chosen and S():Find(chosen) or S().games[1]) end
 local function isTicTacToe(g) return Side.Key(g.game) == "tictactoe" end
-local function gameName(g) return ns.Games.Get(Side.Key(g.game)).name end
+local function gameName(g) return ns.Games.Get(g.game).name end
 
 -- Who has which mark in Tic-Tac-Toe: the same on both screens.
 local function markOf(seat) return seat == 1 and "X" or "O" end
@@ -165,7 +165,7 @@ local function field(i)
 end
 
 local function buildFields()
-  for i = 1, Five.KINDS.five.w * Five.KINDS.five.h do
+  for i = 1, Five.MostFields() do
     local b = field(i)
     b.stone, b.dot = picture(b, "Stone", 1), picture(b, "Stone", 2)
     b.front = b:CreateTexture(nil, "OVERLAY", nil, 1)
@@ -409,7 +409,7 @@ end
 -- The board of g and the size of its fields, nil when a page of words stands there.
 local function boardOf(g, w)
   if not g or g.phase ~= "p" then return nil end
-  local kind = Five.KINDS[g.game]
+  local kind = Five.Kind(g.game)
   return kind, floor((w - 2 * (MARGIN + PAD) - 2) / kind.w)
 end
 

@@ -49,7 +49,7 @@ local BOARDS = 9999 -- more than anybody plays; keeps the message short
 local same = Session.SameName
 
 -- Whether text names a side game this version knows.
-function Side.Knows(text) return Five.KINDS[text] ~= nil end
+function Side.Knows(text) return Five.Kind(text) ~= nil end
 function Side.Key(text) return text:match("^%l+") end
 
 -- Whether version ("0.7.1") has the side games; nil when it is unknown.

@@ -126,3 +126,68 @@ H.test("what is no such text is refused, and moves that are none are too", funct
   H.eq(Five.Replay("tictactoe", 2, { 10 }), nil)
   H.eq(Five.Replay("five", 2, { 1 }), nil)
 end)
+
+-- Options before the game (Setup.lua): how many win, and how large the board is.
+
+H.test("the usual options are what the game did before: nine by eight, five in a row", function()
+  H.eq(ns.Setup.Next("five"), "five")
+  local kind = Five.Kind("five")
+  H.eq({ kind.w, kind.h, kind.need, kind.drop }, { 9, 8, 5, true })
+  H.eq(kind, Five.KINDS.five)
+end)
+
+H.test("four in a row has its own boards, the usual one the Connect Four everybody knows", function()
+  for _, case in ipairs({ { "five;n4;b1", 6, 5, 4 }, { "five;n4", 7, 6, 4 }, { "five;n4;b3", 9, 8, 4 },
+    { "five;b1", 8, 7, 5 }, { "five;b3", 11, 10, 5 } }) do
+    local kind = Five.Kind(case[1])
+    H.eq({ case[1], kind.w, kind.h, kind.need, kind.drop }, { case[1], case[2], case[3], case[4], true })
+  end
+end)
+
+H.test("the kind of a game text this version cannot have is nil", function()
+  for _, text in ipairs({ "five;n6", "five;b4", "five;n4;b4", "fives", "", "five;n4;b2", 7, nil }) do
+    H.eq(Five.Kind(text), nil, tostring(text))
+  end
+end)
+
+H.test("no board of any choice has more fields than a move may be (Five.Pack: below 128)", function()
+  H.ok(Five.MostFields() <= 127, "most fields " .. Five.MostFields())
+  for need, sizes in pairs(Five.BOARDS) do
+    for board = 1, #sizes do
+      local w, h = Five.Size(need, board)
+      H.ok(w * h <= 127 and w >= need and h >= need, need .. " in a row on " .. w .. " x " .. h)
+    end
+  end
+end)
+
+H.test("four in a row wins with four, and five in a row does not win with four", function()
+  local st = Five.New("five;n4", 1)
+  for i = 1, 4 do
+    H.ok(Five.Play(st, Five.Landing(st, i)))
+    if i < 4 then H.ok(Five.Play(st, Five.Landing(st, i))) end
+  end
+  H.eq({ st.winner, #st.line }, { 1, 4 })
+  st = Five.New("five", 1)
+  for i = 1, 4 do
+    H.ok(Five.Play(st, Five.Landing(st, i)))
+    if i < 4 then H.ok(Five.Play(st, Five.Landing(st, i))) end
+  end
+  H.eq(st.winner, nil)
+end)
+
+H.test("a smaller board is really smaller: the column beside the last one takes nothing", function()
+  local st = Five.New("five;n4;b1", 2)
+  H.eq(#st.cells, 30)
+  H.eq(Five.Landing(st, 6), 30)
+  H.eq(Five.Landing(st, 31), nil)
+end)
+
+H.test("what the options are called, and what they say", function()
+  H.eq(ns.Setup.Words("five"), nil)
+  H.eq(ns.Setup.Words("five;n4"), "4 in a row")
+  H.eq(ns.Setup.Words("five;n4;b3"), "4 in a row, on a board of 9 x 8")
+  H.eq(ns.Setup.Words("five;b1"), "on a board of 8 x 7")
+  H.eq(ns.Games.Get("five").name, "Five in a Row")
+  H.eq(ns.Games.Get("five;n4;b1").name, "Four in a Row")
+  H.eq(ns.Games.Get("five;n4;b1").RULES[1], "6 columns, 5 high. Click a column: your stone falls to the lowest free place.")
+end)

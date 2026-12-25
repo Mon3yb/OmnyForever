@@ -1,8 +1,9 @@
 -- Arcade: Five in a Row, and every other game of "so many in a row" on a board the two fill in turns
 -- (Tic-Tac-Toe among the side games). Pure rules; who plays whom, and how it travels, is Core/Side.lua's.
 --
--- A kind (Five.KINDS, by the game's text of Setup.lua): w, h, need (so many or more in a row win), drop (a stone
---   falls to the lowest free field of its column)
+-- A kind (Five.Kind, by the game's text of Setup.lua): w, h, need (so many or more in a row win), drop (a stone
+--   falls to the lowest free field of its column). Five in a Row is set up before the game (Setup.lua): four or
+--   five in a row, on a small, a usual or a large board; what that is Five.BOARDS says.
 -- A board: kind, first (the seat that begins), turn (the seat to move, nil once it is over), moves = { field, ... },
 --   cells[1 .. w * h] = 0, 1 or 2 (the seat), row by row from the top, last (the last field),
 --   winner (1, 2 or "draw"), line (the fields of the winning row, all of it when it is longer)
@@ -19,6 +20,46 @@ Five.KINDS = {
   ["tictactoe"] = { w = 3, h = 3, need = 3 },
 }
 
+-- How wide and high a small, a usual and a large board is, for four and for five in a row. Four in a row on
+-- the usual board is the Connect Four everybody knows; five in a row on it is what the game did before 0.10.0.
+-- No board has more than 127 fields: a move must stay one byte in Five.Pack.
+Five.BOARDS = {
+  [4] = { { 6, 5 }, { 7, 6 }, { 9, 8 } },
+  [5] = { { 8, 7 }, { 9, 8 }, { 11, 10 } },
+}
+
+-- Columns and rows of the board, nil when need or board is none of the choices.
+function Five.Size(need, board)
+  local sizes = Five.BOARDS[need]
+  local size = sizes and sizes[board]
+  return size and size[1], size and size[2]
+end
+
+local made = {} -- kinds of a game text with options, by that text
+
+-- The kind of a game's text ("five", "five;n4;b3", "tictactoe"), nil when this version has no such game.
+function Five.Kind(text)
+  if type(text) ~= "string" then return nil end
+  if Five.KINDS[text] then return Five.KINDS[text] end
+  if made[text] then return made[text] end
+  local key, set = ns.Setup.Read(text)
+  if key ~= "five" then return nil end
+  local w, h = Five.Size(set.need, set.board)
+  if not w then return nil end
+  made[text] = { w = w, h = h, need = set.need, drop = true }
+  return made[text]
+end
+
+-- The most fields a board of this version can have (the window builds that many).
+function Five.MostFields()
+  local most = 0
+  for _, sizes in pairs(Five.BOARDS) do
+    for _, size in ipairs(sizes) do most = math.max(most, size[1] * size[2]) end
+  end
+  for _, kind in pairs(Five.KINDS) do most = math.max(most, kind.w * kind.h) end
+  return most
+end
+
 -- Who begins the board of that number.
 function Five.First(board) return board % 2 == 1 and 2 or 1 end
 
@@ -26,7 +67,7 @@ function Five.First(board) return board % 2 == 1 and 2 or 1 end
 function Five.Mover(first, n) return n % 2 == 1 and first or 3 - first end
 
 function Five.New(text, first)
-  local kind = Five.KINDS[text]
+  local kind = Five.Kind(text)
   local st = { kind = kind, first = first, turn = first, moves = {}, cells = {} }
   for i = 1, kind.w * kind.h do st.cells[i] = 0 end
   return st

@@ -1,10 +1,13 @@
--- Arcade: the view Side games of the Module Tab: Five in a Row and Tic-Tac-Toe, a move now and then beside
--- something else. Left the two posters, below them the games that run (invitations first, those of my other
--- characters last and dim), right who plays (App.People) and the big button. They are played in UI/SideWindow.lua.
+-- Arcade: the view Side games of the Module Tab: Four or Five in a Row, Zeppelin Hunt and Tic-Tac-Toe, a move now
+-- and then beside something else. Left the posters, below them the games that run (invitations first, those of my
+-- other characters last and dim), right who plays (App.People) and the big button. Before a game with options
+-- (Four or Five in a Row) the panel turns into the step that sets them, as the Challenge view does
+-- (UI/SetupStep.lua); the invited player reads them before accepting. They are played in UI/SideWindow.lua.
 --   SideTab.Choose(key)   the game chosen, kept in OmnyArcadeDB.sideGame
+--   SideTab.Text(key)     the game as it is sent, with its options
 local _, ns = ...
 
-local Style, Panel, List, Games, Side, Window = ns.Style, ns.Panel, ns.List, ns.Games, ns.Side, ns.SideWindow
+local Style, Panel, List, Games, Side, Window, Setup = ns.Style, ns.Panel, ns.List, ns.Games, ns.Side, ns.SideWindow, ns.Setup
 local C = Style.COLOR
 local floor, max, min = math.floor, math.max, math.min
 
@@ -13,27 +16,38 @@ ns.SideTab = SideTab
 
 local POSTER_GAP, POSTER_H = 10, 190
 local ROW_H, HEAD_H, BOX_H = 24, 22, 24
-local LINE = { five = "A row of five, over days", tictactoe = "One quick board after another" }
+local LINE = { five = "A row of five, over days", zeppelins = "Three shots into the clouds", tictactoe = "One quick board after another" }
 
-local view, panel, posters, whoHead, people, box, gamesHead, games, none
+local view, panel, posters, whoHead, people, box, gamesHead, games, none, step
 local entries, running = {}, {}
 local chosen -- who is to be invited: an entry of App.People, or { name, typed = true }
+local setting -- what is being set up before the invitation: { key, name, label, text, go }, nil: nothing
 
 local function S() return ns.App.side end
 local function first(name) return Style.Short(name):match("^%S+") or name end
 
 function SideTab.Chosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.sideGame
-  return key == "tictactoe" and key or "five"
+  for _, k in ipairs(Games.SIDE) do if k == key then return key end end
+  return Games.SIDE[1]
 end
 
 function SideTab.Choose(key)
   if type(OmnyArcadeDB) == "table" then OmnyArcadeDB.sideGame = key end
+  setting = nil
   ns.Tab.Refresh()
 end
 
--- The game as it is sent: there is nothing to set.
-function SideTab.Text(key) return key end
+-- The game as it is sent. Tic-Tac-Toe's own options are a Duel's: a series beside has neither a clock nor
+-- boards to win, so it goes as the plain key.
+function SideTab.Text(key) return Games.Get(key).sideOptions and Setup.Next(key) or key end
+
+-- Shows the step that sets the options, or nothing (nil).
+local function setUp(def)
+  setting = def
+  ns.Tab.Refresh()
+end
+SideTab.SetUp = setUp
 
 -- Who plays -------------------------------------------------------------------------------------------------
 
@@ -111,6 +125,8 @@ local function buildPeople()
   none:SetPoint("TOPLEFT", 9, -7)
   none:SetJustifyH("LEFT")
   none:SetText("Nobody here yet. Friends who are online, your group and those you have played before show up here.")
+  step = ns.SetupStep.New(panel.body)
+  step.frame:SetPoint("TOPLEFT")
   box = ns.Opponents.Box(panel.body, "Somebody else: name, then Enter", function(name)
     if not SideTab.ChooseName(name) then return false end
     people.first = 0
@@ -141,7 +157,12 @@ local function action()
   if chosen.status == "dnd" then text = name .. " does not want to be disturbed."
   elseif chosen.online == false then text = name .. " is offline. The invitation waits seven days."
   elseif not chosen.version and chosen.status ~= "ready" and chosen.status ~= "busy" then text = "Works if " .. name .. " has Omny Arcade. It waits seven days." end
-  return label, text, "go", function() ns.App.InviteAside(chosen.name, SideTab.Text(key), chosen.class) end
+  local who, class = chosen.name, chosen.class
+  local function invite() ns.App.InviteAside(who, SideTab.Text(key), class) end
+  if not Games.Get(key).sideOptions then return label, text, "go", invite end
+  return "Set it up", text, "go", function()
+    setUp({ key = key, name = name, label = label, text = name .. " reads what you have set before answering.", go = invite })
+  end
 end
 
 -- The games that run ---------------------------------------------------------------------------------------
@@ -182,7 +203,7 @@ local function buildGames()
     row.face:SetPlayer(g.who, g.class)
     row.yes:SetShown(waits)
     row.no:SetShown(waits)
-    local name = Games.Get(Side.Key(g.game)).name
+    local name = Games.Get(g.game).name
     row:SetAlpha(g.owner and 0.5 or 1)
     if g.owner then
       row.left:SetText(Style.Short(g.who) .. "  " .. name)
@@ -208,15 +229,17 @@ function SideTab.Build(parent)
   panel = Panel.New(view)
   buildPeople()
   buildGames()
-  SideTab.panel, SideTab.people, SideTab.games, SideTab.box = panel, people, games, box
+  SideTab.panel, SideTab.people, SideTab.games, SideTab.box, SideTab.step = panel, people, games, box, step
   return view
 end
 
 function SideTab.Resize(width, height)
   view:SetSize(width, height)
   local panelW = Panel.Width(width)
-  local w = floor((width - Panel.GAP - panelW - POSTER_GAP) / 2)
-  local h = max(POSTER_H, min(floor(height * 0.45), floor(w * 0.8)))
+  local n = #posters
+  local all = width - Panel.GAP - panelW
+  local w = floor((all - (n - 1) * POSTER_GAP) / n)
+  local h = max(POSTER_H, min(floor(height * 0.45), floor(w * 0.9)))
   for i, poster in ipairs(posters) do
     poster:Resize(w, h)
     poster:ClearAllPoints()
@@ -226,8 +249,8 @@ function SideTab.Resize(width, height)
   gamesHead:SetPoint("TOPLEFT", 0, -h - 14)
   games.frame:ClearAllPoints()
   games.frame:SetPoint("TOPLEFT", 0, -h - 14 - HEAD_H + 4)
-  games:Resize(2 * w + POSTER_GAP, height - h - 14 - HEAD_H + 4)
-  games.none:SetWidth(2 * w)
+  games:Resize(all, height - h - 14 - HEAD_H + 4)
+  games.none:SetWidth(all - POSTER_GAP)
   panel:Resize(panelW, height)
   panel.laid = nil
 end
@@ -238,24 +261,41 @@ local function layBody()
   panel.laid = laid
   local listH = panel.room - HEAD_H - BOX_H - 5
   people:Resize(panel.inner, listH)
+  step:Resize(panel.inner, panel.room)
   none:SetWidth(panel.inner - 18)
   box:SetWidth(panel.inner)
   box:ClearAllPoints()
   box:SetPoint("TOPLEFT", 0, -HEAD_H - people.height - 5)
 end
 
+local function finishSetting()
+  local go = setting.go
+  setting = nil
+  go()
+  ns.Tab.Refresh()
+end
+
 function SideTab.Refresh()
   ns.App.AskFriends()
   local key = SideTab.Chosen()
-  local game, words = Games.Get(key), Games.SIDE_WORDS[key]
+  -- Somebody else chosen, or the game gone: what was being set up is no longer what it was about.
+  if setting and (setting.key ~= key or not chosen or Style.Short(chosen.name):match("^%S+") ~= setting.name) then setting = nil end
+  local text = SideTab.Text(key)
+  local game, words = Games.Get(text), Games.SIDE_WORDS[key]
   for _, poster in ipairs(posters) do poster:SetChosen(poster.key == key) end
-  panel:Head("SIDE GAME  ·  1V1", game.name, (words or game).blurb, words and "side:" .. key or SideTab.Text(key))
+  panel:Head(setting and "SET UP THE GAME" or "SIDE GAME  ·  1V1", game.name,
+    setting and "Against " .. setting.name .. "." or (words or game).blurb, words and "side:" .. key or text)
   layBody()
+  for _, f in ipairs({ whoHead, people.frame, box }) do f:SetShown(setting == nil) end
+  step.frame:SetShown(setting ~= nil)
+  if setting then step:Refresh(ns.SetupStep.Rows(key, ns.Tab.Refresh)) end
   gather()
   people:Refresh(#entries)
-  none:SetShown(#entries == 0)
+  none:SetShown(setting == nil and #entries == 0)
   gatherGames()
   games:Refresh(#running)
   games.none:SetShown(#running == 0)
+  panel:Beside(setting and "Cancel" or nil, function() setUp(nil) end)
+  if setting then return panel:Act(setting.label, setting.text, "go", finishSetting) end
   panel:Act(action())
 end
