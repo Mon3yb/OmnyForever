@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Raid Loot Log
+## Notes: Test tool: records by itself in raids whether AddOns can read item links, rolls, loot lines and the master looter. /rll
+## Author: Mon3yb
+## Version: 0.1.0
+## SavedVariables: RaidLootLogDB
+
+RaidLootLog.lua

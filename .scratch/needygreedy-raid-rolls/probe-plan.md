@@ -1,6 +1,6 @@
 # Probe plan: raid chat, master looter and loot lines
 
-For [spec.md](spec.md), points 0, 1, 2 and 4, plus the tooltip look of point 3. Written 2026-12-25 for WowDataProbe 0.4.2 (the version installed then). Nothing needs to be installed or changed. Setup and Part A were done on 2026-12-25, results in the spec; **Part B is open**.
+For [spec.md](spec.md), points 0, 1, 2 and 4, plus the tooltip look of point 3. Written 2026-12-25 for WowDataProbe 0.4.2 (the version installed then). Part B uses its own small addon instead. Setup and Part A were done on 2026-12-25, results in the spec; **Part B is open**.
 
 Part A took one minute, alone: chat was not hidden in that dungeon. Part B is one raid evening.
 
@@ -68,43 +68,28 @@ Save four tooltips (Helm of Wrath, Benediction, Dreadnaught Breastplate, Spinal 
 
 The macro line starts with the date; the first true/false after it is the lockdown. **True inside** means chat is hidden there: tell Claude before the raid. False is good news, but the raid can still differ.
 
-## Part B: the raid
+## Part B: the raid (records by itself)
 
-**Before**, in the raid group and inside the raid, before the first pull:
+The small addon [RaidLootLog](RaidLootLog/RaidLootLog.lua) does this part, so nobody has to remember it. It is a test tool, not part of OmnyForever. It needs neither the probe nor the switches above.
 
-```
-/probe start raid loot
-```
+- **Starts** by itself on entering a raid instance and says so in chat. It goes on after a `/reload`, a relog or a disconnect.
+- **Records** raid chat, raid leader chat, raid warnings, system lines (rolls) and loot lines: readable or secret, with the sender, whether a GUID came along, and which raid member it matches. Also the chat lockdown, the restriction types, the loot method and the master looter, whenever they change, and the bosses.
+- **Privacy:** the text of raid chat is only kept for lines with an item link. It sends nothing.
+- **Afterwards:** it says so on leaving the raid and reminds at the next login until `/rll done`. The file is written on logout or `/reload`; a crash loses what came after the last one.
+- **Optional:** `/rll note passed on`, right after an item that went to the wrong player is passed on. Without the note, a second loot line for the same item still shows it, if the game sends one.
+- `/rll` shows the state, `/rll clear` deletes the logs.
 
-Then press `ML`.
-
-**During:**
-
-- Press `ML` once more after the first boss is dead, and whenever the master looter changes.
-- When the first item is linked and rolled for: `/probe mark roll item`
-- When an item went to the wrong player and is passed on, right after: `/probe mark passed on`
-- Only if it happens, as the raid usually awards straight to the winner: when the master looter takes an item first and trades it on, `/probe mark traded by ML`
-- After a `/reload`, a relog or a disconnect the recording is off. Start it again with `/probe start raid loot`.
-- In a break, save what is there, so that a crash can't lose it: `/probe stop`, `/reload`, `/probe start raid loot`
-
-A wrong award may not happen that evening. If the master looter is willing, one cheap item given to the wrong player and then traded on answers it.
-
-**After:**
-
-```
-/probe stop
-/reload
-```
+Tests: `luajit test.lua` in its folder. Not tried in the game yet.
 
 Then tell Claude. How items are handed out is already answered (user, 2026-12-25): usually with the game's master loot, straight into the winner's bags. Still to check is whether other players' "receives loot" lines can be read in a raid.
-
-Afterwards the ten toggles above can be typed again to set everything back.
 
 ## Reading it (Claude)
 
 ```
 python3 ~/git/wow-data/tools/probe_report.py ".../WTF/Account/<ACCOUNT>/SavedVariables/WowDataProbe.lua" --all --dumps
 ```
+
+Part B is in `RaidLootLog.lua` in the same folder (`RaidLootLogDB.logs`): load it with `luajit` and `dofile`. Fields: `lock` lockdown, `fight` boss fight, `raid`/`rank`/`unitName` the raid member found by GUID, `mlRaid`/`mlName` the master looter. The table below names the probe's fields; the events are the same.
 
 The report does not show the macro's lines; they are the `["ml"]` list in the same file. LootBoss logs loot lines and the loot method per boss too, as a second source.
 
@@ -123,9 +108,9 @@ The file holds raid members' names and what they wrote. Keep it out of the repos
 
 ## What the probe can't record
 
-None of this blocks the plan, so the probe stays as it is unless the user wants it changed:
+RaidLootLog covers the first three in a raid, so the probe stays as it is:
 
 - **Loot method and master looter:** no command for it. The macro fills in.
 - **Chat lockdown state:** only as a by-product of `/probe sendtest`. The macro fills in.
-- **Sender name and GUID of a loot line:** only its text is saved. Enough if the text has the full name; if it shows only a first name, the probe would have to save the event's other values too.
+- **Sender name and GUID of a loot line:** only its text is saved. RaidLootLog saves the name and the matching raid member too.
 - **Trades between other players:** no event for that is known; only a chat line would show it.
