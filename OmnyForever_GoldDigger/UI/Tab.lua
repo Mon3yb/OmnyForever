@@ -125,12 +125,14 @@ function Tab.Refresh()
     buttons[t.key]:SetActive(t.key == shown)
   end
   shownView().Refresh()
+  ns.ExceptionList.Refresh()
   drawn = shown
 end
 
 local function hidePopups()
   confirm:Hide()
   ns.FarmPicker.Hide()
+  ns.ExceptionList.Hide()
 end
 
 -- Shows the page `key`, now or when the tab opens.
@@ -141,6 +143,9 @@ function Tab.Show(key)
   if page then hidePopups() end
   Tab.Refresh()
 end
+
+-- The frame of the page `key`, nil before the tab was built (News.lua points at its parts).
+function Tab.Page(key) return frames[key] end
 
 -- Lays the tab out for a page `w` x `h` px (the Hub calls p.OmnyResize after
 -- building it and when it is resized; never smaller than the Core's page).
@@ -181,6 +186,7 @@ function Tab.Build(p)
   rule:SetHeight(1)
   buildConfirm()
   ns.FarmPicker.Build(page)
+  ns.ExceptionList.Build(page)
   page.pages, page.subTabs = frames, buttons
   p.OmnyResize = Tab.Resize
   Tab.Resize(width, height)

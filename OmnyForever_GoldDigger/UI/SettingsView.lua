@@ -67,6 +67,8 @@ local function cardList()
         make = button("Reprice all", 90, function() ns.Tab.AskRepriceAll() end) },
       { key = "luck", label = "Luck begins at", hint = "A single item worth this much stays in the Haul, but does not count to what a farm usually pays.",
         make = stepper(function() return App.Luck() .. "g" end, App.StepLuck) },
+      { key = "exceptions", label = "Item exceptions", hint = "Right-click an item in Sessions or Stock to ignore it or to always use its vendor price.",
+        make = button("Show", 90, function() ns.ExceptionList.Open() end) },
     } },
   }
 end
@@ -96,6 +98,8 @@ function SettingsView.Refresh()
   for _, row in pairs(options) do
     if row.refresh then row.refresh() end
   end
+  local n = #ns.App.Exceptions()
+  options.exceptions.label:SetText("Item exceptions" .. (n > 0 and Style.Tinted(C.dim, "  " .. n .. (n == 1 and " item" or " items")) or ""))
   options.reprice.control:SetAlpha(#ns.App.Saved() > 0 and 1 or 0.4)
 end
 

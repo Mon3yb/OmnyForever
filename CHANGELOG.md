@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **GoldDigger 0.19.1** (fork): drop rates are written as a percentage, `42%` in place of `42 per 100`. One over 100% means that a corpse often holds several, as with cloth.
+- **GoldDigger 0.19.0** (fork): **drop rates** and **item exceptions**. Two things you decide or look up in the tab; until you do, nothing looks different. New files.
+  - **Drop rates**: on the page Sessions, under **Loot from**, click a mob to see what its corpses held in all your Sessions: how many of each item, and how many that is per 100 corpses you looted. A `~` marks a rate from too few corpses or finds; under 10 corpses there is none. Only corpses you looted alone count for a rate. For those looted in a group you see what you got, as others loot and roll there, too.
+  - **Item exceptions**: right-click an item in Sessions or Stock to **ignore** it (still counted as looted, worth nothing) or to **always use its vendor price**. It works at once for the running Session, the Stock and the Net Worth, and for saved Sessions when you reprice them. Settings lists all exceptions, to take them back.
+  - **Fix**: skinning a corpse someone else had looted counted as one more looted mob that dropped leather. It counts as skinned now.
 - **DingDong 0.1.7** (fork): the mouse cursor turns into the **arrow cross** while you hold a Reminder in the list, together with the frame, and stays that way until you let go.
 - **DingDong 0.1.6** (fork): hold the mouse button on a Reminder in the list and it gets a frame after a moment, before you move the mouse, so you see that you can drag it now.
 - **DingDong 0.1.5** (fork): **drag Reminders** in the list to put them in your order. A line shows where the Reminder will go, and a long list scrolls at its top and bottom. Let go outside the list and nothing moves. Reminders that show at the same time follow this order, too.

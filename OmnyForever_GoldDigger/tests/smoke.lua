@@ -2019,6 +2019,119 @@ do
   _G.GetInstanceInfo, _G.ResetInstances, _G.IsInGroup, _G.UnitIsDeadOrGhost = nil, nil, nil, nil
 end
 
+-- Item Exceptions and Drop Rates: from the loot window and a right-click to
+-- what is stored and what the tab shows.
+do
+  local MOB = "Creature-0-3110-1-1234-7246-"
+  local gnoll = 0
+  _G.C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, id == 8170 and 7 or 4, id == 8170 and 6 or 1 end }
+  _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end } } }
+  _G.IsInGroup = function() return false end
+  local choices
+  _G.MenuUtil = { CreateContextMenu = function(_, build)
+    choices = {}
+    build(nil, { CreateRadio = function(_, text, isOn, set) choices[#choices + 1] = { text = text, isOn = isOn, set = set } end })
+  end }
+  local function pick(cell, n) cell.slot:MouseUp("RightButton"); choices[n].set() end
+  local function cellOf(id)
+    for _, cell in ipairs(detail().grid.cells) do if cell:IsVisible() and cell.item.id == id then return cell end end
+  end
+  local function corpse(id, count)
+    gnoll = gnoll + 1
+    lootWindow({ { id = id, guid = MOB .. gnoll, q = count } })
+    lootItem(id, count)
+  end
+  reload()
+  gd("start")
+  local s = current()
+  for _ = 1, 11 do corpse(14047, 2) end
+  corpse(7074, 1)
+  corpse(8170, 1) -- someone else emptied it: skinned
+  wallClock = wallClock + 600
+  local e = s.sources[1]
+  check(e.kind == "mob" and e.looted == 12 and e.items[14047] == 22 and e.drops[14047] == 11 and s.sources[2].kind == "gather",
+    "a mob keeps on how many corpses an item was; a first window of nothing but leather is skinning")
+  gd("sessions")
+  hub = OmnyForeverHub
+  local before = gdNs.Session.Haul(s)
+  cellOf(14047).slot:MouseUp("LeftButton")
+  check(choices == nil, "a left click on an item opens no menu")
+  check(cellOf(14047).slot.lines[1]:find("auction price") ~= nil, "(the item is at its auction price)")
+  chat = {}
+  pick(cellOf(14047), 3)
+  check(#chat == 1 and plain(chat[1]):find("^GoldDigger: .+: Ignored$") ~= nil, "one short chat line says what was chosen")
+  check(choices[1].text == "Best price" and choices[2].text == "Always vendor price" and choices[3].isOn() and not choices[1].isOn(),
+    "a right-click opens the menu, the choice it has is marked")
+  local cell = cellOf(14047)
+  check(before - gdNs.Session.Haul(s) == 22 * 2000 and gdNs.Session.ItemCount(s) == 24 and plain(cell.value.text) == "ignored"
+    and cell.alpha == 0.45 and itemsShown():match("(%d+) x%d+ ignored$") == "14047",
+    "ignored: worth nothing at once in the running Session, still looted, dim and at the end")
+  corpse(14047, 1)
+  check(held(s, 14047).count == 23 and held(s, 14047).value == 0, "loot from now on goes by it, too")
+  pick(cellOf(14047), 2)
+  check(held(s, 14047).source == "vendor" and cellOf(14047).slot.lines[1]:find("vendor price %(always%)$") ~= nil,
+    "always vendor price: valued again, the tooltip says always")
+  reload()
+  gd("stop")
+  check(GoldDiggerDB.exceptions[14047].rule == "vendor", "an exception is kept per account over a /reload")
+  s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+  local kept = gdNs.Session.Haul(s)
+
+  -- The list in the Settings.
+  hub = OmnyForeverHub
+  gd("")
+  hub = OmnyForeverHub
+  openPage("settings")
+  check(plain(theTab().pages.settings.options.exceptions.label.text) == "Item exceptions  1 item", "the Settings say how many there are")
+  option("exceptions"):Click()
+  local list = theTab().exceptionList
+  check(list:IsVisible() and list.rows[1]:IsVisible() and not list.rows[2]:IsVisible() and list.rows[1].rule.text == "vendor price"
+    and list.note.text == "Saved Sessions keep their values until you reprice them.", "Show lists them with what they do")
+  list.rows[1].remove:Click()
+  check(next(GoldDiggerDB.exceptions) == nil and not list.rows[1]:IsVisible() and gdNs.Session.Haul(s) == kept,
+    "Remove takes one back; a saved Session keeps its values")
+  list.close:Click()
+  check(not list:IsVisible(), "Close closes the list")
+  gdNs.App.Reprice(s)
+  check(gdNs.Session.Haul(s) > kept, "a Reprice brings the saved Session up to date")
+
+  -- The drops of a mob, from "Loot from".
+  gdNs.SessionsView.Open(s)
+  detail().views.loot:Click()
+  local function lineOf(text)
+    for _, line in ipairs(detail().lines) do if line:IsVisible() and plain(line.name.text):find(text, 1, true) then return line end end
+  end
+  local row
+  for _, line in ipairs(detail().lines) do if line:IsVisible() and line.click then row = row or line end end
+  check(row ~= nil and row.wash:IsShown(), "a mob's row in Loot from can be clicked")
+  row:Click()
+  local lines = table.concat(detailLines(), "\n")
+  check(lines:find("< Loot from", 1, true) == 1 and lines:find("13 corpses", 1, true) and lines:find("looted alone, in all Sessions (13 in this one)", 1, true)
+    and lines:find("| 23 | ~177%", 1, true) and lines:find("| 1 | ~8%", 1, true) and not lines:find("8170", 1, true),
+    "its drops in percent of the corpses looted, unsure with few corpses; leather is none")
+  lineOf("< Loot from"):Click()
+  check(not lineOf("< Loot from") and lineOf("NPC") ~= nil, "and back to every Source")
+
+  -- The Stock's last line.
+  _G.Syndicator = { API = { GetAllCharacters = function() return { "Omny Bonk-PvE" } end,
+    GetByCharacterFullName = function() return { details = { character = "Omny Bonk" }, bank = {}, bankTabs = {},
+      bags = { { { itemID = 14047, itemCount = 2, itemLink = itemLink(14047), quality = 1 }, { itemID = 7074, itemCount = 1, itemLink = itemLink(7074), quality = 1 } } } } end },
+    CallbackRegistry = { RegisterCallback = function() end } }
+  gd("stock")
+  local stock = parts("stock")
+  check(stock.grid.cells[1].item.id == 14047 and not stock.noteButton:IsVisible(), "(the Stock shows it)")
+  pick(stock.grid.cells[1], 3)
+  check(plain(stock.note.text) == "1 ignored item is not counted." and stock.grid.cells[1].item.id == 7074 and stock.noteButton:IsVisible(),
+    "ignored in the Stock: left out at once, the last line says so")
+  stock.noteButton:Click()
+  check(theTab().exceptionList:IsVisible(), "a click on that line opens the list")
+  theTab().exceptionList.rows[1].remove:Click()
+  check(plain(stock.note.text) == "" and stock.grid.cells[1].item.id == 14047, "taken back there, it is in the Stock again")
+  theTab().exceptionList.close:Click()
+  gdNs.App.Delete(s)
+  _G.Syndicator, _G.Auctionator, _G.C_Item, _G.MenuUtil = nil, nil, nil, nil
+end
+
 -- A client that gives no name, and broken saved variables.
 leave()
 GoldDiggerDB = "broken"
