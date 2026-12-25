@@ -1,6 +1,6 @@
 # NeedyGreedy raid rolls – remember /roll loot and compare the main raid
 
-Status: needs-info (design agreed with the user 2026-12-25; the checks under "To verify in the game" come before building)
+Status: needs-info (design agreed with the user 2026-12-25; looked-up answers under "To verify in the game"; the rest needs the [probe](probe-plan.md) before building)
 
 Terms: NeedyGreedy GLOSSARY (Chat Roll, Roll Session, Loot list, Main, Off, Issue, Tie-break). Discussed 2026-12-25. Second step, after [needygreedy-friends](../needygreedy-friends/spec.md), whose Fair share and side-by-side view it uses.
 
@@ -57,7 +57,7 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 
 - **Start**: a chat line with exactly one item link, from the leader, an assistant or the master looter. A line with several links only fills the Loot list, as today, because nobody can tell which item is rolled for. The recording waits up to 60 seconds for a first roll and is then dropped without a trace.
 - **End**: 60 seconds without a new roll, the item being awarded, the next item linked that way, or by hand. A session started by hand is never replaced by a link. The user's raid leader usually links one item at a time, so the one-item rule fits.
-- **Award**: when the game shows who received the item (see check 4), that ends the recording and names the receiver; somebody other than the highest roll makes it Overruled. Items sometimes get awarded twice because the wrong person was selected, so an award is never final: a later one for the same Raid roll replaces the receiver, also after the recording ended, and Overruled is worked out again. It stays one Raid roll and one Win. What the user set by hand is not changed by a later award.
+- **Award**: when the game shows who received the item (see point 4 below), that ends the recording and names the receiver; somebody other than the highest roll makes it Overruled. Items sometimes get awarded twice because the wrong person was selected, so an award is never final: a later one for the same Raid roll replaces the receiver, also after the recording ended, and Overruled is worked out again. It stays one Raid roll and one Win. What the user set by hand is not changed by a later award.
 - **Tie**: rolls by the tied players after a tie are taken as the Tie-break.
 - **Kept apart from the History**: Raid rolls have Main and Off instead of Need and Greed, and nobody visibly passes, so they get their own list in NeedyGreedyDB. History and Stats each get a Need/Greed | Raid rolls choice. Clear History asks for each separately.
 - **Winner**: the highest counting roll, any Main before any Off, unless Overruled. Fair share counts the players in the winning range only.
@@ -66,10 +66,73 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 
 ## To verify in the game before building (log first, then build)
 
-1. The sender's name on raid chat and raid warning events: full name with surname, and never hidden outside boss fights.
-2. That `C_PartyInfo.GetLootMethod()` names the master looter in a raid.
-3. Which source gives an item's class limit reliably (tooltip line or extracted item data), and the weapon types each class can learn on Forever.
-4. Whether the loot line in chat ("... receives loot") is readable in a raid, and what the game shows when a wrongly awarded item is passed on to the right player. Without a readable line there is no automatic Award: the recording ends the other ways and Overruled is set by hand.
+Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](probe-plan.md). Sources: **[docs]** Blizzard's API docs for Forever 1.60.1.71619 (`tools/api.py` in wow-data), **[db2]** client tables 1.60.1.71619 (`tools/db2.py`), **[log]** the user's saved LootBoss log, **[addon]** code of an installed addon, which shows how its author expects it to work and proves nothing.
+
+### 0. Can AddOns read raid chat in a raid at all? OPEN, decides the design
+
+- The text and sender of raid chat, raid leader chat, raid warnings and `CHAT_MSG_SYSTEM` (the `/roll` results) are secret during the chat lockdown. Blizzard describes that lockdown as boss fights, and also "when the player is on a communication-restricted map such as a dungeon or raid". [docs: `SecretInChatMessagingLockdown`]
+- So the assumption "never hidden outside boss fights" is not safe. If Forever restricts raid maps, neither the item link nor the rolls can be read there, and neither this feature nor today's Roll Session can work inside a raid.
+- `C_ChatInfo.InChatMessagingLockdown()` tells whether it is on; `ADDON_RESTRICTION_STATE_CHANGED` fires when it changes. [docs]
+
+### 1. Sender: OPEN (name format), smaller than thought
+
+- `CHAT_MSG_RAID_LEADER` only comes from the leader and `CHAT_MSG_RAID_WARNING` only from the leader or an assistant, so the event alone is enough for those two. Only `CHAT_MSG_RAID` needs its sender matched, for an assistant or the master looter. [how WoW raids work; not checked on Forever]
+- These events also carry the sender's GUID (12th value). Matching it with `UnitGUID("raidN")` needs no name. It is secret in the lockdown like the name; unit identity of raid members is not restricted. [docs]
+- Open: whether the name has the surname.
+
+### 2. Master looter: OPEN (values in a raid)
+
+- `C_PartyInfo.GetLootMethod()` returns the method (`Enum.LootMethod.Masterlooter` = 2), the master looter's party ID and raid ID, both of which can be nil; none is flagged secret. `PARTY_LOOT_METHOD_CHANGED` fires on a change. [docs]
+- It answered in Zul'Farrak: 3 (Group) on the boss kills logged there. [log, 2026-12-24] No raid is in the log.
+- LootSnitch and SimpleLootCouncil both take `"raid"..raidID` as the master looter's unit. [addon]
+
+### 3. Class limit and weapon types: SETTLED, except one look at the tooltip
+
+- **Class limit: read the tooltip, don't ship extracted data.** `ItemSparse.AllowableClass` is missing for 11,157 of 19,083 weapons and armour pieces, among them Helm of Wrath (16963) and most of the Molten Core and Blackwing Lair items looked up. [db2]
+- Read it with `C_TooltipInfo.GetItemByID` / `GetHyperlink` and match the line against the global `ITEM_CLASSES_ALLOWED` ("Classes: %s", "Klassen: %s", ...), never against English text. Class names from `C_CreatureInfo.GetClassInfo(classID)`. An item that is not loaded gives no line: no mark until it is loaded. [docs, GlobalStrings] The probe plan checks the line on four items.
+- **Item type:** `C_Item.GetItemInfoInstant` gives classID and subClassID. The `Item` table behind it does hold the raid items missing above. [docs, db2]
+- **Who can learn what** (level ignored; a class not listed gets the mark). From the proficiency spells in `SkillLineAbility`, checked against `SkillRaceClassInfo`: [db2]
+
+  | classID/subClassID | Type | Classes that can learn it |
+  |---|---|---|
+  | 2/0 | One-handed axe | Warrior, Paladin, Hunter, Rogue, Shaman |
+  | 2/1 | Two-handed axe | Warrior, Paladin, Hunter, Shaman |
+  | 2/2, 2/3, 2/16, 2/18 | Bow, gun, thrown, crossbow | Warrior, Hunter, Rogue |
+  | 2/4 | One-handed mace | Warrior, Paladin, Rogue, Priest, Shaman, Druid |
+  | 2/5 | Two-handed mace | Warrior, Paladin, Shaman, Druid |
+  | 2/6 | Polearm | Warrior, Paladin, Hunter, Druid |
+  | 2/7 | One-handed sword | Warrior, Paladin, Hunter, Rogue, Mage, Warlock |
+  | 2/8 | Two-handed sword | Warrior, Paladin, Hunter |
+  | 2/10 | Staff | Warrior, Hunter, Priest, Shaman, Mage, Warlock, Druid |
+  | 2/13 | Fist weapon | Warrior, Hunter, Rogue, Shaman, Druid |
+  | 2/15 | Dagger | all but Paladin |
+  | 2/19 | Wand | Priest, Mage, Warlock |
+  | 4/1 | Cloth | all |
+  | 4/2 | Leather | all but Priest, Mage, Warlock |
+  | 4/3 | Mail | Warrior, Paladin, Hunter, Shaman |
+  | 4/4 | Plate | Warrior, Paladin |
+  | 4/6 | Shield | Warrior, Paladin, Shaman |
+  | 4/7, 4/8, 4/9 | Libram, idol, totem | Paladin / Druid / Shaman |
+
+  Every other type (rings, trinkets, off-hands, fishing poles, ...) gets no mark by type; cloaks are cloth, so everybody can use them. Rogues can learn one-handed axes and Druids polearms here, so don't take over a Classic Era list. Shamans have two-handed axes and maces with a special flag (a talent in Classic); they count as able. The idol row rests on the idols' own class limits, as the tables have no skill entry for it.
+- `C_PlayerInfo.CanUseItem` and `C_Item.IsUsableItem` take no player or unit, so they can't answer it for others. [docs]
+
+### 4. The loot line: PARTLY SETTLED
+
+- `CHAT_MSG_LOOT` has **no** secret flag, unlike the raid chat events, so it should stay readable even in the lockdown. [docs] The user's own lines were readable in Zul'Farrak. [log, 2026-12-24] Nobody else's line is in the log yet.
+- Patterns: `LOOT_ITEM` "%s receives loot: %s.", `LOOT_ITEM_MULTIPLE`, and for oneself `LOOT_ITEM_SELF` "You receive loot: %s" / `_SELF_MULTIPLE`. "receives item" is a separate set, `LOOT_ITEM_PUSHED*`. Build them from the globals. [GlobalStrings]
+- Open: other players' lines in a raid, whether the name in them has the surname, and what is shown when an item is passed on. The client has the text for trading a bound item with players who were eligible for it (`BIND_TRADE_TIME_REMAINING`), so passing on is probably a trade. Whether anybody but the two traders sees anything of it is not known.
+- **Risk for the Award decision:** if the master looter takes an item first and trades it to the winner, the loot line names the master looter, and the design as agreed would mark a correct result as Overruled. If the raid does it that way, a line naming the master looter must not count as an Award on its own (unless they rolled and won). To decide after the probe.
+
+### What the probe result decides
+
+| Result in the raid | Then |
+|---|---|
+| Raid chat and rolls readable outside boss fights | Build as designed |
+| Rolls readable, links hidden | No automatic start from a link; open by hand or from the loot window |
+| Rolls hidden in the whole raid | Recording rolls in a raid is impossible; stop and talk to the user before building anything |
+| Others' loot lines hidden or absent | No automatic Award (as already agreed above) |
+| Passing on shows no line | A second award can only be set by hand |
 
 ## Testing Decisions
 
