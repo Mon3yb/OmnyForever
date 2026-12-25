@@ -11,9 +11,10 @@
 --   Presets, Up / Down (priority) below the list; a double click renames.
 --   Right: the Setup being edited. Its name with Pin, Rename, Delete and
 --   whether and when it shows; below, Snacks (its Snacks in their order on the
---   Bar with count and Buff, move, Forget, remove; beside them the picker:
---   the consumables in the bags or the Common ones, a box for any item by ID
---   or name, an item dragged onto the page) and Conditions (the Building
+--   Bar with count and Buff, move, Forget, remove, all sorted by kind or by
+--   name on a click; beside them the picker: the consumables in the bags or
+--   the Common ones, a box that searches them and adds any item by ID or name,
+--   an item dragged onto the page) and Conditions (the Building
 --   Blocks, each Ignore / Is / Is not with its values). On a wide page both
 --   show side by side, else as two sub-tabs.
 -- In my bags
@@ -622,6 +623,7 @@ end
 
 local rows = {}
 local listCount, emptyText
+local sortKind, sortName
 local ROW_BUTTONS = 124 -- what the buttons of a Snack row take on its right
 
 local function createRow(i)
@@ -665,6 +667,15 @@ local function createList()
   heading(itemsPane, "ITEMS", 0, 0)
   listCount = Style.Text(itemsPane, "GameFontDisableSmall", C.faint)
   listCount:SetPoint("TOPLEFT", 76, 0)
+  -- One click puts the Snacks in order, on the Bar too (placed by the layout).
+  local function sorter(by, note)
+    local b = Style.Button(itemsPane, "By " .. by, 52, 16, function() ns.App.Sort(by, Tab.Selected()) end)
+    b.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
+    tooltip(b, "Sort by " .. by, note .. " This is their order on the Bar too, in place of the one they have now.")
+    return b
+  end
+  sortKind = sorter("kind", "Flasks, elixirs, food, potions, scrolls, for weapons, bandages, explosives, other; by name within a kind.")
+  sortName = sorter("name", "From A to Z.")
   for i = 1, ns.Snacks.MAX do createRow(i) end
   emptyText = paragraph(itemsPane, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", 4, -24)
@@ -693,6 +704,8 @@ local function showList()
     end
   end
   listCount:SetText(#list .. " of " .. ns.Snacks.MAX .. ", in their order")
+  sortKind:SetShown(#list > 1)
+  sortName:SetShown(#list > 1)
   emptyText:SetShown(#list == 0)
 end
 
@@ -703,14 +716,23 @@ end
 local source, offset = "bags", 0
 local sourceButtons = {}
 local addArea, grid, input, addButton
+local ADD_W, addWidth = 58, 200 -- the Add button; the width it and the box share
 local bagButtons = {}
 local bagsEmpty, bagsMore, bagsBar
 local CELL, CELL_GAP = 28, 4
 local gridCols, gridRows = 6, 7
 
+-- What is typed into the box, nil for nothing.
+local function searched()
+  local text = input:GetText() or ""
+  return text:find("%S") and text or nil
+end
+
+-- What the source offers, only what matches the box while something is typed.
 local function candidates()
-  if source == "common" then return ns.App.CommonCandidates(Tab.Selected()) end
-  return ns.App.BagCandidates(Tab.Selected())
+  local list = source == "common" and ns.App.CommonCandidates(Tab.Selected()) or ns.App.BagCandidates(Tab.Selected())
+  local text = searched()
+  return text and ns.Common.Search(list, text, ns.App.SearchWords) or list
 end
 
 -- The i-th icon of the grid (created on first use: a bigger page has more).
@@ -732,6 +754,27 @@ local function bagButton(i)
   return b
 end
 
+-- The one item the box stands for: the one its ID or full name says (once the
+-- client knows it), else the only icon left. nil: none, several, or on the
+-- Setup already.
+local function toAdd(list)
+  local text = searched()
+  if not text then return nil end
+  local id = ns.App.FindText(text)
+  if not id then return #list == 1 and list[1] or nil end
+  for _, tracked in ipairs(ns.App.List(Tab.Selected())) do if tracked == id then return nil end end
+  return ns.App.Item(id).name and id or nil
+end
+
+-- Add shows only while it would add something, with that item's icon.
+local function showAdd(list)
+  local id = toAdd(list)
+  addButton.itemID = id
+  if id then addButton.holder.icon:SetTexture(ns.App.Item(id).icon or QUESTION_MARK) end
+  addButton:SetShown(id ~= nil)
+  input:SetWidth(id and addWidth - ADD_W - 6 or addWidth)
+end
+
 local function showBags()
   local list = candidates()
   local cells = gridCols * gridRows
@@ -749,13 +792,16 @@ local function showBags()
       b.holder.icon:SetTexture(ns.App.Item(id).icon or QUESTION_MARK)
     end
   end
-  bagsEmpty:SetText(source == "common" and "Every Common Snack is tracked already."
-    or "No other consumables in your bags. Try Common, or type an item below.")
+  bagsEmpty:SetText(searched() and ((source == "common" and "No Common Snack matches." or "Nothing in your bags matches. Try Common.")
+      .. " For any other item type its ID or full name.")
+    or source == "common" and "Every Common Snack is tracked already."
+    or "No other consumables in your bags. Try Common, or type an item above.")
   bagsEmpty:SetShown(#list == 0)
   local below = #list - offset - cells
   bagsMore:SetText(below > 0 and (below .. " more: scroll with the mouse wheel") or "")
   bagsBar:SetView(offset / gridCols, gridRows, math.ceil(#list / gridCols), gridRows * (CELL + CELL_GAP) - CELL_GAP)
   for key, b in pairs(sourceButtons) do setChosen(b, key == source) end
+  showAdd(list)
 end
 
 local function setSource(key)
@@ -763,11 +809,33 @@ local function setSource(key)
   showBags()
 end
 
+-- How to search, on the box: what to type and what it finds.
+local SEARCH_TIPS = {
+  { "mongoose", "part of a name" },
+  { "flask", "a kind" },
+  { "agility", "what it does" },
+  { "str, sta", "has both" },
+  { "fire res", "protects from fire" },
+  { "13452", "an item ID" },
+}
+local SEARCH_SHORT = "Short forms: str, agi, sta, int, spi, ap, sp, crit, hit, hp, mp, hp5, mp5, res, fap"
+
+local function searchTips(self)
+  GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT") -- above: the icons it narrows down stay in view
+  GameTooltip:AddLine("Search tips", 1, 1, 1)
+  for _, tip in ipairs(SEARCH_TIPS) do
+    GameTooltip:AddDoubleLine(tip[1], tip[2], C.accent[1], C.accent[2], C.accent[3], 0.7, 0.7, 0.7)
+  end
+  GameTooltip:AddLine(SEARCH_SHORT, 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine("Enter adds the item when only one is left. Escape empties the box.", 0.7, 0.7, 0.7, true)
+  GameTooltip:Show()
+end
+
 local function createAdd()
   addArea = CreateFrame("Frame", nil, itemsPane)
   heading(addArea, "ADD A SNACK", 0, 0)
   local bags = Style.Button(addArea, "In your bags", 84, 20, function() setSource("bags") end)
-  bags:SetPoint("TOPLEFT", 0, -18)
+  bags:SetPoint("TOPLEFT", 0, -44)
   local common = Style.Button(addArea, "Common", 64, 20, function() setSource("common") end)
   common:SetPoint("LEFT", bags, "RIGHT", 4, 0)
   tooltip(common, "Common consumables", "Well-known flasks, elixirs, potions, food and more, and the Snacks of your"
@@ -775,26 +843,30 @@ local function createAdd()
   sourceButtons.bags, sourceButtons.common = bags, common
 
   grid = CreateFrame("Frame", nil, addArea)
-  grid:SetPoint("TOPLEFT", 0, -44)
+  grid:SetPoint("TOPLEFT", 0, -70)
   grid:EnableMouseWheel(true)
   grid:SetScript("OnMouseWheel", function(_, delta)
     offset = offset - delta * gridCols
     showBags()
   end)
-  bagsBar = Style.ScrollBar(addArea, 3, 100)
+  bagsBar = Style.ScrollBar(addArea, 3, 100, function(n)
+    offset = n * gridCols
+    showBags()
+  end)
   bagsBar:SetPoint("TOPLEFT", grid, "TOPRIGHT", 1, 0)
   grid.scrollBar = bagsBar
   bagsEmpty = paragraph(addArea, "GameFontHighlightSmall", C.dim)
-  bagsEmpty:SetPoint("TOPLEFT", 0, -50)
+  bagsEmpty:SetPoint("TOPLEFT", 0, -76)
   bagsMore = Style.Text(addArea, "GameFontDisableSmall", C.faint)
   bagsMore:SetPoint("TOPLEFT", grid, "BOTTOMLEFT", 0, -2)
 
-  -- The box for any item: an item ID, a pasted item link or the name of an
-  -- item the game knows.
+  -- The box: what is typed narrows the icons below down (by name, kind or effect).
+  -- Enter or Add takes any item: an item ID, a pasted item link, the name of
+  -- an item the game knows, or the only icon left.
   input = CreateFrame("EditBox", nil, addArea)
   input.itemBox = true
   input:SetHeight(20)
-  input:SetPoint("BOTTOMLEFT", 0, 30)
+  input:SetPoint("TOPLEFT", 0, -18)
   Style.Fill(input, C.bg)
   Style.Border(input, C.line)
   input:SetFontObject("GameFontHighlightSmall")
@@ -803,17 +875,46 @@ local function createAdd()
   input:SetMaxLetters(255)
   local hint = Style.Text(input, "GameFontDisableSmall", C.faint)
   hint:SetPoint("LEFT", 6, 0)
-  hint:SetText("Item ID or name")
+  hint:SetText("Search, or item ID")
   local function submit()
     local text = input:GetText()
+    if searched() and not ns.App.FindText(text) then
+      local found = candidates()
+      if #found > 1 then return end -- still a choice: click one or type on
+      if found[1] then
+        ns.App.Add(found[1])
+        input:SetText("")
+        input:ClearFocus()
+        return
+      end
+    end
     if ns.App.AddText(text) then input:SetText("") end
     input:ClearFocus()
   end
-  input:SetScript("OnTextChanged", function(self) hint:SetShown((self:GetText() or "") == "") end)
+  input:SetScript("OnEnter", searchTips)
+  input:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  input:SetScript("OnTextChanged", function(self, typed)
+    if typed then GameTooltip:Hide() end
+    hint:SetShown((self:GetText() or "") == "")
+    offset = 0
+    showBags()
+  end)
   input:SetScript("OnEnterPressed", submit)
-  input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  addButton = Style.Button(addArea, "Add", 50, 20, submit)
+  input:SetScript("OnEscapePressed", function(self)
+    self:SetText("")
+    self:ClearFocus()
+  end)
+  addButton = Style.Button(addArea, "Add", ADD_W, 20, submit)
   addButton:SetPoint("LEFT", input, "RIGHT", 6, 0)
+  addButton.holder = Style.Icon(addButton, 16)
+  addButton.holder:SetPoint("LEFT", 3, 0)
+  addButton.label:ClearAllPoints()
+  addButton.label:SetPoint("LEFT", addButton.holder, "RIGHT", 6, 0)
+  addButton:SetScript("OnEnter", function(self)
+    if self.itemID then itemTooltip(self, "ANCHOR_BOTTOMRIGHT", self.itemID, "Click to add it to this Setup.") end
+  end)
+  addButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  addButton:Hide()
   -- No shift-click into this box: hooking the chat's link insertion taints
   -- the chat edit box on Forever (secret header width when sending a
   -- whisper). "/snack add" in chat takes a shift-clicked link instead.
@@ -849,7 +950,10 @@ local function createBagView()
   bagEmpty = paragraph(bagCard, "GameFontHighlightSmall", C.dim)
   bagEmpty:SetPoint("TOPLEFT", 12, -28)
   bagEmpty:SetText("No consumables in your bags. They show here as soon as you carry some.")
-  bagScroll = Style.ScrollBar(bagCard, 3, 100)
+  bagScroll = Style.ScrollBar(bagCard, 3, 100, function(n)
+    bagOffset = n
+    Tab.Refresh()
+  end)
   bagScroll:SetPoint("TOPRIGHT", -6, -ICONS_Y)
   bagCard:EnableMouseWheel(true)
   bagCard:SetScript("OnMouseWheel", function(_, delta)
@@ -1082,7 +1186,10 @@ local function createConditions()
     row.warn:SetText("Pick at least one")
     row.place = block == "Place"
     row.offset, row.capacity = 0, block == "Group" and 1 or 2
-    row.bar = Style.ScrollBar(row, 3, 48)
+    row.bar = Style.ScrollBar(row, 3, 48, function(n)
+      row.offset = n
+      Tab.Refresh()
+    end)
     row.bar:SetPoint("TOPRIGHT", -1, -6)
     row:EnableMouseWheel(true)
     row:SetScript("OnMouseWheel", function(_, delta)
@@ -1238,6 +1345,10 @@ local function layoutSetups()
     row.name:SetWidth(listW - 30 - ROW_BUTTONS)
     row.state:SetWidth(listW - 30 - ROW_BUTTONS)
   end
+  sortName:ClearAllPoints()
+  sortName:SetPoint("TOPRIGHT", itemsPane, "TOPLEFT", listW, 2)
+  sortKind:ClearAllPoints()
+  sortKind:SetPoint("RIGHT", sortName, "LEFT", -4, 0)
   emptyText:SetWidth(listW - 8)
   addArea:ClearAllPoints()
   addArea:SetPoint("TOPLEFT", listW + 14, 0)
@@ -1247,7 +1358,7 @@ local function layoutSetups()
   gridRows = math.max(1, math.floor((ch - 44 - 76 + CELL_GAP) / step))
   grid:SetSize(gridCols * step, gridRows * step)
   bagsEmpty:SetWidth(addW)
-  input:SetWidth(addW - 56)
+  addWidth = addW -- showAdd shares it out
   addArea.other:SetWidth(addW)
 end
 
@@ -1298,7 +1409,7 @@ function Tab.AskDelete(i)
     detail:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
     detail:SetWidth(344)
     detail:SetJustifyH("LEFT")
-    detail:SetText("Its Snacks and Conditions are gone with it.")
+    detail:SetText("Its Snacks, Conditions and own Wants are gone with it.")
     local cancel = Style.Button(box, "Cancel", 72, 22, function() confirm:Hide() end)
     cancel:SetPoint("BOTTOMRIGHT", -18, 14)
     confirm.delete = Style.Button(box, "Delete", 72, 22, function()
