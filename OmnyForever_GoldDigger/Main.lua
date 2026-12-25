@@ -30,6 +30,7 @@ OmnyForever.RegisterModule({
 -- Set at login (open, below): the Sessions kept in GoldDiggerDB and the player's character
 -- (a Session belongs to one character; "?" when the client gives no name).
 local sessions, character
+local exceptions -- set at login too: the Item Exceptions (Core/Exceptions.lua)
 
 local function refresh()
   ns.SessionWindow.Refresh()
@@ -107,6 +108,28 @@ end
 function App.SortBy(by)
   if not sessions then return end
   sessions:SortBy(by)
+  ns.Tab.Refresh()
+end
+
+-- How the items of a Session are sorted ("value" or "rarity"), and the
+-- tab's button that changes it.
+function App.ItemSort() return sessions and sessions:ItemSort() or "value" end
+
+function App.SwitchItemSort()
+  if not sessions then return end
+  sessions:SwitchItemSort()
+  ns.Tab.Refresh()
+end
+
+-- How the items of the Stock are sorted: "value" (at first; the ignored ones
+-- by name) or "rarity" (GoldDiggerDB.stockSort), and the button that changes it.
+function App.StockSort()
+  return type(GoldDiggerDB) == "table" and GoldDiggerDB.stockSort == "rarity" and "rarity" or "value"
+end
+
+function App.SwitchStockSort()
+  if type(GoldDiggerDB) ~= "table" then return end
+  GoldDiggerDB.stockSort = App.StockSort() == "value" and "rarity" or "value"
   ns.Tab.Refresh()
 end
 
@@ -568,41 +591,55 @@ local function note(event, ...)
   seen[event] = s
 end
 
--- The name book (per account, GoldDiggerDB.names): the name of every NPC
--- the player targeted, moused over or looted with it targeted, by NPC ID,
--- so that "Loot from" can name a corpse looted without a target.
-local NAMES_MAX = 5000
+-- The Name Book (Core/Names.lua, GoldDiggerDB.names): set at login. It
+-- learns the NPCs the player targets, mouses over or loots with them
+-- targeted, and asks the client for those looted without a name.
+local nameBook
+local ASK_EVERY = 0.5 -- seconds between two questions
+local sinceAsk, namesCame = 0, false
 
-local function names()
-  if type(GoldDiggerDB) ~= "table" then return nil end
-  if type(GoldDiggerDB.names) ~= "table" then GoldDiggerDB.names = {} end
-  return GoldDiggerDB.names
-end
-
-local namesCount
 local function learnName(id, name)
-  local book = names()
-  if not book or type(id) ~= "number" or type(name) ~= "string" or book[id] == name then return end
-  if not namesCount then
-    namesCount = 0
-    for _ in pairs(book) do namesCount = namesCount + 1 end
-  end
-  if book[id] == nil then
-    if namesCount >= NAMES_MAX then return end
-    namesCount = namesCount + 1
-  end
-  book[id] = name
+  if nameBook then nameBook:Learn(id, name) end
 end
 
--- The name of a Source the Session did not keep (Breakdown.LootFrom's
--- nameOf): the book's, else QuestieDB's (asked once per NPC and load).
+-- The NPC of the Source `src` (of a loot window or a Session) is to be
+-- asked for, unless it has a name.
+local function wantName(src)
+  if (src.kind == "mob" or src.kind == "gather") and not src.name then nameBook:Want(src.id) end
+end
+
+local function openNames()
+  nameBook = ns.Names.Open(GoldDiggerDB, ns.Game.Locale())
+  for _, s in ipairs(sessions:All()) do
+    for _, src in ipairs(type(s.sources) == "table" and s.sources or {}) do wantName(src) end
+  end
+end
+
+-- Asks the client for one NPC, when one is due and it can answer.
+local function askName(elapsed)
+  sinceAsk = sinceAsk + elapsed
+  if sinceAsk < ASK_EVERY or not nameBook or nameBook:Waiting() == 0 then return end
+  sinceAsk = 0
+  local now = ns.Game.Now()
+  local id = nameBook:Next(now)
+  if not id or not ns.Game.MayAskNames() then return end
+  local before = nameBook:Of(id)
+  local name, why = ns.Game.AskNPCName(id)
+  nameBook:Answer(id, name, now, why)
+  if name and name ~= before then namesCame = true end
+end
+
+-- The name of a Source known today and whether it is sure (Breakdown.LootFrom's
+-- nameOf): the Name Book's, else QuestieDB's (asked once per NPC and load; not sure).
 local known = {}
 function App.NameOf(kind, id)
   if kind ~= "mob" and kind ~= "gather" then return nil end
-  local book = names()
-  if book and book[id] then return book[id] end
+  if nameBook then
+    local name, sure = nameBook:Of(id)
+    if name then return name, sure end
+  end
   if known[id] == nil then known[id] = ns.Game.KnownNPCName(id) or false end
-  return known[id] or nil
+  return known[id] or nil, false
 end
 
 -- Places, Away and Sources ---------------------------------------------------------
@@ -648,10 +685,10 @@ end
 -- (Source.Memory: each counts as looted once; a corpse emptied before is
 -- gathered: skinned, mined, ...).
 local pending, windowOpen, memory = {}, false, ns.Source.Memory()
-local lastWindow -- for /gd debug: { slots, fishing, sources, target }
+local lastWindow -- for /gd debug: { slots, fishing, sources, skinned }
 local rolls = {} -- the items rolled on, waiting for their loot message (Source.Rolled)
-local lastWindowTarget -- for /gd debug: what a dead target gave the last window (Game.HiddenDeadTarget)
 local lastCast -- for /gd debug: the player's last own cast { spellID, at }
+local skinCast -- the player's last cast that was, or may have been, Skinning (Source.Skinned); the next loot window takes it
 local lastUsed -- the bag item the player used last { id, at }: what a window from an item may have used up
 local bagHooked -- whether bag item uses are seen (Game.OnBagItemUsed)
 local lastConsumed -- for /gd debug: what the last window from an item used up (Used up) { id, how, taken }
@@ -669,25 +706,12 @@ local function onlyGUID(raw)
   return only
 end
 
--- The name of the NPC `src` (opened from `guid`, the window's only GUID or
--- not): the target or the unit under the mouse when its GUID is `guid`
--- (the book learns it); else, inside an instance, a dead target for the
--- window's only corpse, when the book has no name for it yet (the target
--- may be another corpse: a name the book has is the better one).
-local function nameSource(src, guid, only)
+-- The name of the NPC `src` (opened from `guid`): the target or the unit
+-- under the mouse when its GUID is `guid` (the book learns it).
+local function nameSource(src, guid)
   local name = ns.Game.NameOf(guid)
-  local npc = src.kind == "mob" or src.kind == "gather"
-  if name then
-    if npc then learnName(src.id, name) end
-    return name
-  end
-  if not npc or guid ~= only then return nil end
-  local guess, why = ns.Game.HiddenDeadTarget()
-  lastWindowTarget = why
-  local book = names()
-  if not guess or not book or book[src.id] ~= nil then return nil end
-  learnName(src.id, guess)
-  return guess
+  if name and (src.kind == "mob" or src.kind == "gather") then learnName(src.id, name) end
+  return name
 end
 
 -- A loot window opened: its slots wait for their messages, and every
@@ -699,7 +723,8 @@ local function lootOpened()
   local raw, fishing = ns.Game.LootSlots()
   local bySlot, sources, counting, consumed = {}, {}, {}, {}
   local only = onlyGUID(raw)
-  lastWindowTarget = nil
+  local skinned = ns.Source.Skinned(skinCast, now, only ~= nil, ns.Source.OnlyLeather(raw, ns.Game.IsLeather))
+  skinCast = nil
   for i, slot in ipairs(raw) do
     local from = {}
     for j, f in ipairs(slot.from) do
@@ -711,8 +736,9 @@ local function lootOpened()
         if f.hidden then
           src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
         else
-          src, counts = ns.Source.Open(memory, f.guid, fishing)
-          src.name = nameSource(src, f.guid, only)
+          src, counts = ns.Source.Open(memory, f.guid, fishing, skinned)
+          src.name = nameSource(src, f.guid)
+          if nameBook then wantName(src) end
         end
         sources[key] = src
         if counts then counting[key] = src end
@@ -734,7 +760,7 @@ local function lootOpened()
   -- No running Session yet (Auto-start begins one at this window's first
   -- loot message): its Sources are counted then (autoStart).
   uncounted = not credited and { at = now, sources = counting, group = group } or nil
-  lastWindow = { slots = #raw, fishing = fishing, sources = n, target = lastWindowTarget }
+  lastWindow = { slots = #raw, fishing = fishing, sources = n, skinned = skinned }
   -- A window from an item (disenchanting, a clam, a lockbox) used that item
   -- up: what comes out of it is counted, so the item leaves the Haul. Not
   -- again when the same item is opened once more for loot left in it.
@@ -762,10 +788,10 @@ end
 -- explains: the current ones).
 local function creditItem(id, count)
   local group = ns.Game.InGroup()
-  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls)) do
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls, memory)) do
     local g = part.group
     if g == nil then g = group end
-    sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
+    sessions:Credit(character, part.source, g, { item = id, count = part.count, drops = part.drops }, part.place)
   end
 end
 
@@ -789,10 +815,14 @@ local waiting = {}
 -- house price, when Auctionator has one (third result: why it has none).
 -- `prices.lastAuction`: Auctionator's last price when it was a Lone Listing
 -- far above the usual price (Auction.Price), for /gd debug.
+-- `prices.exception`: its Item Exception; an ignored item needs no price.
 local function itemPrices(id)
   local prices, noPrice = ns.Game.ItemPrices(id)
   local noAuction
   if prices then prices.auction, noAuction, prices.lastAuction = ns.Auction.Price(id) end
+  local rule = App.Exception(id)
+  if rule == "ignore" then prices = prices or {} end
+  if prices then prices.exception = rule end
   return prices, noPrice, noAuction
 end
 
@@ -848,7 +878,7 @@ local function lootItem(message)
   -- Own loot no Session counted still takes its slots of the waiting
   -- windows, so they cannot take (or keep Auto-start from) later loot.
   if not read.counted and read.kind == "loot" and read.id and type(read.count) == "number" then
-    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls)
+    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls, memory)
   end
   return read
 end
@@ -947,6 +977,47 @@ function App.Reprice(session)
   end)
 end
 
+-- Item Exceptions ---------------------------------------------------------------
+
+-- The rule of item `id` ("ignore", "vendor"; nil: the best price), and all
+-- of them or those of one `rule` (Exceptions:List).
+function App.Exception(id)
+  return exceptions and exceptions:Rule(id)
+end
+
+function App.Exceptions(rule)
+  return exceptions and exceptions:List(rule) or {}
+end
+
+local SAID = { ignore = "Ignored", vendor = "Always vendor price" }
+
+-- Gives item `id` the `rule` (nil: the best price again). It holds for loot
+-- from now on, for the current Sessions and the Stock at once; the saved
+-- Sessions follow when they are repriced.
+function App.SetException(id, rule, link)
+  if not exceptions then return end
+  link = link or (GoldDiggerDB.exceptions[id] or {}).link
+  if not exceptions:Set(id, rule, link) then return end
+  App.Print((ns.Format.LinkName(link) or "Item " .. id) .. ": " .. (SAID[rule] or "Best price"))
+  local function value()
+    local prices = itemPrices(id)
+    sessions:Except(id, prices)
+    ns.StockView.Stale()
+    -- The Net Worth is read from what the Hoard was worth last: value it now.
+    local _, kept = App.Hoard()
+    if not kept then hoardWait, hoardIn = HOARD_FIRST, 0 end -- an item not loaded: again at the next check
+    refresh()
+    return prices ~= nil
+  end
+  if not value() then ns.Game.After(REPRICE_AGAIN, value) end -- asking made the client load it
+end
+
+-- What the corpses of NPC `npc` held in every Session (Drops.Of); `chosen`:
+-- the Session it is looked at from.
+function App.Drops(npc, chosen)
+  return ns.Drops.Of(sessions and sessions:All() or {}, npc, chosen, ns.Game.IsLeather)
+end
+
 -- Per account: the Sessions (Core/Sessions.lua), the Ledger (Core/Ledger.lua)
 -- and the window's position (UI/SessionWindow.lua). Opened once, at the first event of a load.
 local function open()
@@ -955,6 +1026,8 @@ local function open()
   sessions = ns.Sessions.Open(GoldDiggerDB)
   ledger = ns.Ledger.Open(GoldDiggerDB)
   hoardLedger = ns.Ledger.Open(GoldDiggerDB, "hoard")
+  exceptions = ns.Exceptions.Open(GoldDiggerDB)
+  openNames()
   local name, firstName = ns.Game.Character()
   character = name or "?"
   -- Up to 0.5.0 a character was kept under its first name alone.
@@ -996,12 +1069,17 @@ local sinceCheck = 0
 frame:SetScript("OnUpdate", function(_, elapsed)
   elapsed = type(elapsed) == "number" and elapsed or 0
   tickReset(elapsed)
+  askName(elapsed)
   sinceCheck = sinceCheck + elapsed
   if sinceCheck < AUTO_CHECK then return end
   keepHoard(sinceCheck)
   sinceCheck = 0
   tickVisit()
   autoStop()
+  if namesCame then
+    namesCame = false
+    ns.Tab.Refresh()
+  end
 end)
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
@@ -1078,7 +1156,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if event ~= "UNIT_SPELLCAST_SUCCEEDED" then active()
     elseif not ns.Game.IsSecret(unit) and unit == "player" then
       active()
-      local spellID = select(3, ...) -- for /gd debug: which spell IDs gathering has on Forever
+      local spellID = select(3, ...)
+      local skinning = ns.Game.IsSkinning(spellID)
+      -- A spell the client hides does not replace a Skinning cast just before.
+      local now = ns.Game.Now()
+      local fresh = skinCast and skinCast.skinning and now - skinCast.at <= ns.Source.SKIN_AGE
+      if skinning or skinning == nil and not fresh then
+        skinCast = { at = now, skinning = skinning }
+      end
       lastCast = { spellID = not ns.Game.IsSecret(spellID) and spellID or nil, at = ns.Game.Now() }
     end
     return
@@ -1208,10 +1293,14 @@ local function debugLines(print)
   end
   print("  Place events = " .. table.concat(placeEvents, ", ") .. "; " .. ns.Game.AWAY_EVENT
     .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
-  print("  QuestieDB = " .. (ns.Game.HasNPCNames() and "NPC names" or "not there") .. ", names in the book = "
-    .. tostring(names() and (function() local n = 0 for _ in pairs(names()) do n = n + 1 end return n end)() or 0))
+  print("  QuestieDB = " .. (ns.Game.HasNPCNames() and "NPC names" or "not there"))
+  if nameBook then
+    print(string.format("  Name Book = %d names (%s), waiting = %d; asked %d times: %d named, %d hidden, %d given up; may ask now = %s",
+      nameBook.count, tostring(GoldDiggerDB.namesLocale), nameBook:Waiting(), nameBook.asked,
+      nameBook.named, nameBook.secret, nameBook.given, tostring(ns.Game.MayAskNames())))
+  end
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
-    lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.target and (", dead target = " .. lastWindow.target) or "")
+    lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.skinned and ", skinned" or "")
     or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))

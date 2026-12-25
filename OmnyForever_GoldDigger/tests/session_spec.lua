@@ -254,6 +254,28 @@ H.test("item rows of equal value keep the order first looted; an item waiting fo
   H.eq(Session.ItemRows(s)[5], { id = 8846, link = "[Gromsblood]", count = 5 }, "no value and no price source yet")
 end)
 
+H.test("item rows by rarity: the highest quality first, the most valuable first within one; no quality, then ignored last", function()
+  local s = Session.Start(1000)
+  local function add(id, link, prices) Session.AddItem(s, { id = id, link = link, count = 1 }, prices) end
+  add(1, "|cnIQ0:|Hitem:1|h[Grey]|h|r", { vendor = 900 })
+  add(2, "|cnIQ4:|Hitem:2|h[Ignored epic]|h|r", { ignore = true, vendor = 5000 })
+  add(3, "[No quality]", { vendor = 9000 })
+  add(4, "|cnIQ3:|Hitem:4|h[Blue, waiting]|h|r", nil)
+  add(5, "|cnIQ3:|Hitem:5|h[Blue]|h|r", { vendor = 10 })
+  add(6, "|cnIQ3:|Hitem:6|h[Blue, dearer]|h|r", { vendor = 20 })
+  add(7, "|cnIQ3:|Hitem:7|h[Blue, as dear]|h|r", { vendor = 20 })
+  add(8, "|cnIQ4:|Hitem:8|h[Epic]|h|r", { vendor = 1 })
+  s.items[2].source = "ignored"
+  local function ids(by)
+    local list = {}
+    for i, row in ipairs(Session.ItemRows(s, by)) do list[i] = row.id end
+    return list
+  end
+  H.eq(ids("rarity"), { 8, 6, 7, 5, 4, 1, 3, 2 })
+  H.eq(ids(), { 3, 1, 6, 7, 5, 8, 4, 2 }, "by value when not told otherwise")
+  H.eq(ids("value"), ids())
+end)
+
 H.test("the same item held at both price sources gives two rows", function()
   local s = Session.Start(1000)
   Session.AddItem(s, { id = 14047, link = "[Runecloth]", count = 1 }, { vendor = 400 })

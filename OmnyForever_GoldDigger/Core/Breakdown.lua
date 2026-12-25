@@ -101,7 +101,9 @@ end
 -- most valuable first: { { kind, id, name, looted, money, value, unvalued,
 -- each (value per one looted; nil when none was counted), group
 -- (some of it in a group), topLink (its most valuable item's link) } }.
--- `nameOf(kind, id)` (optional): a name the Session did not keep.
+-- `nameOf(kind, id)` (optional): the name known today and whether it is sure
+-- (Names:Of); a sure one goes before the name the Session kept (which may be
+-- of another language), any other after it.
 function Breakdown.LootFrom(s, nameOf)
   local unit, links = units(s)
   local rows, byKey = {}, {}
@@ -121,7 +123,10 @@ function Breakdown.LootFrom(s, nameOf)
   for _, row in ipairs(rows) do
     local value, unvalued, top = worth(row, unit)
     row.value, row.unvalued, row.topLink = value, unvalued, top and links[top]
-    if not row.name and nameOf and row.id then row.name = nameOf(row.kind, row.id) end
+    if nameOf and row.id then
+      local name, sure = nameOf(row.kind, row.id)
+      if name and (sure or not row.name) then row.name = name end
+    end
     if row.looted > 0 then row.each = math.floor(value / row.looted + 0.5) end
     row.items = nil
   end
@@ -136,13 +141,16 @@ local UNNAMED = {
 }
 
 -- The label of a LootFrom row: its name; an NPC without one (inside an
--- instance the client hides who was targeted) "NPC 7267 · <its most valuable
--- item>"; an object its most valuable item.
+-- instance the client hides who was targeted) "Unknown mob 9097 · <its most
+-- valuable item>", "Unknown boss" for one of Core/Bosses.lua; an object its
+-- most valuable item.
 function Breakdown.Label(r)
   if r.name then return r.name end
   local top = r.topLink and ns.Format.LinkName(r.topLink)
   if r.kind == "object" and top then return top end
-  if (r.kind == "mob" or r.kind == "gather") and r.id then return "NPC " .. r.id .. (top and (" \194\183 " .. top) or "") end
+  if (r.kind == "mob" or r.kind == "gather") and r.id then
+    return (ns.Bosses[r.id] and "Unknown boss " or "Unknown mob ") .. r.id .. (top and (" \194\183 " .. top) or "")
+  end
   if r.kind == "object" and r.id then return "Object " .. r.id end
   return UNNAMED[r.kind] or tostring(r.kind)
 end

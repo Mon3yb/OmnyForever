@@ -81,6 +81,7 @@ local function mendPlaces(s)
   for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
     if type(e) == "table" and type(e.kind) == "string" and type(e.items) == "table" and type(e.money) == "number"
       and type(e.looted) == "number" then
+      if type(e.used) ~= "table" then e.used = nil end
       sources[#sources + 1] = e
     end
   end
@@ -216,6 +217,13 @@ function Sessions:Reprice(pricesOf, now, session)
     end
   end
   return result
+end
+
+-- The Item Exception of item `id` changed: every current Session (running or
+-- paused) values it again at `prices` (Session.Except). The saved ones keep
+-- what they had until they are repriced.
+function Sessions:Except(id, prices)
+  for _, s in pairs(self.db.current) do Session.Except(s, id, prices) end
 end
 
 -- The IDs of the items some Session holds without a value, as { [id] = true }.
@@ -379,6 +387,17 @@ function Sessions:SortBy(by)
   if not SORT_KEYS[by] then return end
   local current, reversed = self:Sort()
   self.db.sort = { by = by, reversed = current == by and not reversed }
+end
+
+-- How the items of a Session are sorted (Session.ItemRows): by "value" (at
+-- first) or by "rarity". Kept in GoldDiggerDB.itemSort, for all Sessions.
+function Sessions:ItemSort()
+  return self.db.itemSort == "rarity" and "rarity" or "value"
+end
+
+-- Changes from the one order to the other.
+function Sessions:SwitchItemSort()
+  self.db.itemSort = self:ItemSort() == "value" and "rarity" or "value"
 end
 
 -- The Hauls of the saved Sessions added up, in copper (the tab's heading).

@@ -102,19 +102,20 @@ end
 
 -- The memory of one load (Main.lua keeps it) of the corpses and objects
 -- opened: which were counted as looted (Source.Open) and which were emptied
--- (Source.Closed), which items were closed with loot left in them, and
+-- (Source.Closed), which items were found on them (`dropped`, by GUID:
+-- Source.TakeItem), which items were closed with loot left in them, and
 -- whether the client reports cleared slots at all.
 -- Started afresh when it holds Source.MEMORY_MAX GUIDs.
 Source.MEMORY_MAX = 500
 
 function Source.Memory()
-  return { counted = {}, emptied = {}, unfinished = {}, size = 0, clears = false }
+  return { counted = {}, emptied = {}, dropped = {}, unfinished = {}, size = 0, clears = false }
 end
 
 local function note(memory, list, key)
   if memory[list][key] then return end
   if memory.size >= Source.MEMORY_MAX then
-    memory.counted, memory.emptied, memory.size = {}, {}, 0
+    memory.counted, memory.emptied, memory.dropped, memory.size = {}, {}, {}, 0
   end
   memory[list][key], memory.size = true, memory.size + 1
 end
@@ -129,15 +130,40 @@ local ONCE = { mob = true, gather = true, object = true }
 
 -- The Source of a loot slot's `guid` in a window (`fishing`: fishing loot),
 -- and whether it counts as one more looted now. A corpse emptied in an
--- earlier window is gathered (skinned, mined, herbed): kind "gather".
-function Source.Open(memory, guid, fishing)
-  local src = Source.FromGUID(guid, fishing, type(guid) == "string" and memory.emptied[guid] == true)
+-- earlier window is gathered (skinned, mined, herbed): kind "gather"; so is
+-- one being `skinned` now (Source.Skinned: someone else emptied it, or it was
+-- empty), and one gathered before whose window opens again.
+function Source.Open(memory, guid, fishing, skinned)
+  local src = Source.FromGUID(guid, fishing, skinned == true
+    or type(guid) == "string" and (memory.emptied[guid] or memory.counted["gather:" .. guid]) == true)
   if src.kind == "container" then return src, not memory.unfinished[guid] end
   if not ONCE[src.kind] or type(guid) ~= "string" then return src, true end
   local key = src.kind .. ":" .. guid
   if memory.counted[key] then return src, false end
   note(memory, "counted", key)
   return src, true
+end
+
+-- Whether a loot window's `slots` ({ { item, money } }) are nothing but skins
+-- and hides (`isLeather(id)`). Some mobs drop such items too (the scales of
+-- murlocs and whelps), so this alone does not say that a corpse is skinned.
+function Source.OnlyLeather(slots, isLeather)
+  for _, slot in ipairs(slots) do
+    if slot.money or not slot.item or not isLeather(slot.item) then return false end
+  end
+  return #slots > 0
+end
+
+-- How long (seconds) after the player's Skinning cast its loot window opens at most.
+Source.SKIN_AGE = 5
+
+-- Whether a loot window opened at `now` is the skinning of a corpse. `cast`:
+-- the player's last cast no window took yet that was Skinning, or may have
+-- been ({ at, skinning = true, or nil: the client does not say which spell });
+-- `single`: all of the window is from one GUID; `onlyLeather`: Source.OnlyLeather.
+function Source.Skinned(cast, now, single, onlyLeather)
+  if type(cast) ~= "table" or now - cast.at > Source.SKIN_AGE then return false end
+  return onlyLeather == true or cast.skinning == true and single == true
 end
 
 -- A Source as stored in a Session (Session.Credit): kind, id and name, no GUID.
@@ -155,7 +181,7 @@ end
 function Source.Window(pending, slots, now, at)
   Source.Prune(pending, now)
   at = type(at) == "table" and at or {}
-  local window = { at = now, place = at.place, group = at.group, items = {}, money = {}, cleared = {}, guids = {} }
+  local window = { at = now, place = at.place, group = at.group, items = {}, money = {}, cleared = {}, guids = {}, dropped = {} }
   for _, slot in ipairs(type(slots) == "table" and slots or {}) do
     for _, f in ipairs(type(slot.from) == "table" and slot.from or {}) do
       local q = type(f.quantity) == "number" and f.quantity > 0 and f.quantity or nil
@@ -168,7 +194,7 @@ function Source.Window(pending, slots, now, at)
         window.money[#window.money + 1] = { source = f.source, amount = q, slot = slot.index }
       elseif type(slot.item) == "number" then
         local list = window.items[slot.item] or {}
-        list[#list + 1] = { source = f.source, left = q or 1, slot = slot.index }
+        list[#list + 1] = { source = f.source, left = q or 1, slot = slot.index, guid = f.guid }
         window.items[slot.item] = list
       end
     end
@@ -244,11 +270,13 @@ function Source.Prune(pending, now)
 end
 
 -- Whose `count` of item `id` a loot message at `now` is: { { source, count,
--- place, group }, ... } (place and group: of the window), taken from the
+-- drops, place, group }, ... } (place and group: of the window; drops: 1 when
+-- this is the first of the item from that corpse, nil otherwise; with `memory`,
+-- Source.Memory, also when its window was closed and opened again), taken from the
 -- pending windows, oldest first; what no window holds comes from
 -- Source.OTHER (no place and group: the current ones), or Source.ROLL when
 -- `rolls` (optional, Source.Rolled) has a roll of it.
-function Source.TakeItem(pending, id, count, now, rolls)
+function Source.TakeItem(pending, id, count, now, rolls, memory)
   Source.Prune(pending, now)
   local result, left = {}, count
   for _, window in ipairs(pending) do
@@ -258,7 +286,14 @@ function Source.TakeItem(pending, id, count, now, rolls)
       if e.left > 0 then
         local take = math.min(e.left, left)
         e.left, left = e.left - take, left - take
-        result[#result + 1] = { source = e.source, count = take, place = window.place, group = window.group }
+        local first = false
+        if e.guid then
+          local seen = memory and ONCE[e.source.kind] and memory.dropped or window.dropped -- a container's GUID is the stack's
+          seen[e.guid] = seen[e.guid] or {}
+          first = not seen[e.guid][id]
+          seen[e.guid][id] = true
+        end
+        result[#result + 1] = { source = e.source, count = take, drops = first and 1 or nil, place = window.place, group = window.group }
       end
     end
     if left <= 0 then break end
