@@ -84,6 +84,10 @@ _Avoid_: Run, instance, stay
 What a **Session**'s loot came from: an NPC's corpse, an object in the world (an herb, a vein, a chest), a container opened from the bags, fishing, a corpse gathered again (skinned), a loot window whose origin the game hides (in instances), the player's share of money someone else in the group looted, an item won by a roll in a group (rolled on, then received without a loot window of the player's own), or other. Kept per **Place**, solo or in a group, with how many were looted. The tab calls it "Loot from" ("source" there already means the price source, AH or Vendor).
 _Avoid_: Mob, node, origin
 
+**Name Book**:
+What NPCs are called, by their ID, for **Sources** the client hid the name of (inside an instance it hides every name). It comes from the list GoldDigger ships, which counts only in a client of its language, and from what the account keeps: names of NPCs targeted, moused over or looted, and the client's answers when GoldDigger asks for the looted ones outside. Never a name a player gave a pet.
+_Avoid_: Mob database, NPC cache
+
 **Drop Rate**:
 How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for.
 _Avoid_: Drop chance, kills

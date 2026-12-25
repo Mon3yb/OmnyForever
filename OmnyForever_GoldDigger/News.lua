@@ -19,6 +19,10 @@ local function itemOrder()
 end
 
 OmnyForever.RegisterNews("GoldDigger", {
+  { "0.23.0",
+    "Mobs and bosses have their names without Questie, in old [Sessions](sessions) too. Look under Loot from.",
+    "The game hides names inside a dungeon. Those still missing come once you are outside and out of combat.",
+  },
   { "0.22.2",
     "Right-click a row in [Sessions](sessions) to change its farm, reprice it or delete it.",
   },

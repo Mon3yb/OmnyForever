@@ -226,7 +226,7 @@ end
 -- the old UI is gone, GoldDiggerDB comes back as saved.
 local function leave()
   fireEvent("PLAYER_LOGOUT")
-  for _, w in ipairs(widgets) do w.events = {} end
+  for _, w in ipairs(widgets) do w.events, w.scripts.OnUpdate = {}, nil end
   GoldDiggerSessionWindow = nil
   GoldDiggerDB = copy(GoldDiggerDB)
 end
@@ -1383,6 +1383,105 @@ check(has(gd("debug"), "QuestieDB = NPC names"), "/gd debug says whether Questie
 _G.GetLibQuestieDB = function() error("broken") end
 check(has(gd("debug"), "QuestieDB = not there"), "a QuestieDB that errors names nothing, without an error")
 _G.GetLibQuestieDB = nil
+
+-- The client asked for names by NPC ID (its tooltip of a creature link), as
+-- tried in game: nothing at first, the name later, everything hidden in an
+-- instance.
+do
+  local instance, combat, asks, slow, broken = "none", false, {}, {}, false
+  local CLIENT = { [7286] = "Zul'Farrak Zombie", [417] = "Felhunter", [9097] = "Scarshield Legionnaire" }
+  _G.GetInstanceInfo = function() return "Somewhere", instance end
+  _G.InCombatLockdown = function() return combat end
+  _G.GetLocale = function() return "deDE" end
+  _G.C_TooltipInfo = { GetHyperlink = function(link)
+    local id = tonumber(link:match("^unit:Creature%-0%-0%-0%-0%-(%d+)%-0000000000$"))
+    asks[#asks + 1] = id
+    if broken then error("broken") end
+    if instance ~= "none" then return { lines = { { leftText = SECRET } } } end
+    if not slow[id] then slow[id] = true return nil end
+    return CLIENT[id] and { lines = { { leftText = CLIENT[id] } } } or nil
+  end }
+  local function pass(seconds)
+    for _ = 1, seconds * 2 do wallClock = wallClock + 0.5; tick(0.5) end
+  end
+  GoldDiggerDB.names, GoldDiggerDB.namesLocale = { [417] = "Fluffy", [7105] = "Jadefire Satyr" }, nil -- a book of 0.22.0, with a pet's name
+  instance = "party"
+  reload()
+  pass(10)
+  check(#asks == 0 and GoldDiggerDB.names[417] == "Fluffy", "inside an instance the client is not asked for names")
+  instance, combat = "none", true
+  pass(10)
+  check(#asks == 0, "nor in combat")
+  combat = false
+  pass(1)
+  check(#asks == 2, "outside it is asked for one NPC every half second")
+  pass(60)
+  check(GoldDiggerDB.names[7286] == "Zul'Farrak Zombie" and GoldDiggerDB.names[417] == "Felhunter",
+    "a looted NPC without a name gets the client's, an old book's pet name is put right")
+  check(GoldDiggerDB.names[7105] == "Jadefire Satyr" and GoldDiggerDB.namesLocale == "deDE" and GoldDiggerDB.namesStale[7105],
+    "a name the client does not answer for stays, to be asked for at the next login")
+  local n = #asks
+  pass(60)
+  check(#asks == n, "an NPC without an answer is given up until then")
+  check(has(gd("debug"), "Name Book = 3 names (deDE), shipped list not in this language, waiting = 0"), "/gd debug shows the Name Book")
+
+  -- A loot window: asked for at once, the open page shows the name when it comes.
+  local saved = GoldDiggerDB.saved
+  gd("start")
+  _G.UnitGUID = nil
+  lootWindow({ { id = 14047, guid = "Creature-0-3110-1-1234-9097-0000ABCDF7", q = 1 } })
+  lootItem(14047, 1)
+  gd("stop")
+  gd("")
+  hub = OmnyForeverHub
+  gdNs.SessionsView.Open(saved[#saved])
+  detail().views.loot:Click()
+  local function lootShown() local t = {} for _, line in ipairs(detailLines()) do t[#t + 1] = line end return t end
+  check(has(lootShown(), "Unknown mob 9097"), "until the client answers it is an unknown mob with its ID")
+  pass(20)
+  check(GoldDiggerDB.names[9097] == "Scarshield Legionnaire" and has(lootShown(), "Scarshield Legionnaire")
+    and not has(lootShown(), "Unknown mob 9097"), "the open page shows the name once it came")
+
+  -- The shipped list, in a client of its language: also inside an instance.
+  _G.GetLocale = function() return "enUS" end
+  instance = "party"
+  GoldDiggerDB.names = {}
+  reload()
+  check(gdNs.App.NameOf("mob", 9019) == "Emperor Dagran Thaurissan" and has(gd("debug"), "shipped list in use"),
+    "the shipped list names an NPC inside an instance, without a question")
+
+  -- A unit a player controls teaches the book nothing.
+  KNOWN_EVENTS.PLAYER_TARGET_CHANGED = true
+  reload()
+  local controlled = true
+  _G.UnitGUID = function() return "Pet-0-3110-1-1234-9999901-0000ABCDF8" end
+  _G.UnitName = function(unit) if unit == "target" then return "Rex" end return characterName end
+  _G.UnitPlayerControlled = function() return controlled end
+  fireEvent("PLAYER_TARGET_CHANGED")
+  check(GoldDiggerDB.names[9999901] == nil, "a player's pet is not learned")
+  controlled = SECRET
+  fireEvent("PLAYER_TARGET_CHANGED")
+  check(GoldDiggerDB.names[9999901] == nil, "nor a unit whose controller is hidden")
+  controlled = false
+  fireEvent("PLAYER_TARGET_CHANGED")
+  check(GoldDiggerDB.names[9999901] == "Rex", "an NPC of its own is")
+
+  -- A client that errors, and one without the function.
+  instance, broken = "none", true
+  GoldDiggerDB.names, GoldDiggerDB.namesLocale = { [9999901] = "Rex" }, nil
+  reload()
+  pass(60)
+  _G.C_TooltipInfo = nil
+  reload()
+  pass(60)
+  check(GoldDiggerDB.names[9999901] == "Rex", "a client that errors or cannot be asked changes nothing")
+  _G.GetInstanceInfo, _G.InCombatLockdown, _G.GetLocale, _G.UnitPlayerControlled = nil, nil, nil, nil
+  _G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+  _G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+  reload()
+  gd("")
+  hub = OmnyForeverHub
+end
 _G.UnitIsAFK = nil
 
 -- Auto-start (off unless turned on): the first loot starts a Session, which
@@ -2204,7 +2303,7 @@ do
     and lines:find("| 23 | ~177%", 1, true) and lines:find("| 1 | ~8%", 1, true) and not lines:find("8170", 1, true),
     "its drops in percent of the corpses looted, unsure with few corpses; leather is none")
   lineOf("< Loot from"):Click()
-  check(not lineOf("< Loot from") and lineOf("NPC") ~= nil, "and back to every Source")
+  check(not lineOf("< Loot from") and lineOf("Unknown mob") ~= nil, "and back to every Source")
 
   -- The Stock's last line.
   _G.Syndicator = { API = { GetAllCharacters = function() return { "Omny Bonk-PvE" } end,

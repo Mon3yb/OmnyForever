@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **GoldDigger 0.23.0** (fork): **mob names without Questie**. Loot from and the drop rates now name the mobs you looted in dungeons, bosses and trash alike, in old Sessions too. New files.
+  - The game hides these names inside a dungeon. GoldDigger asks it for them once you are outside and out of combat, one mob at a time, and keeps them.
+  - It also brings a list of over 880 names for the English client, so most show at once, even inside. In other languages the names come as you play.
+  - A mob still without a name is an `Unknown mob 9097 · Runecloth` or an `Unknown boss` in place of `NPC 9097`. Questie's names still fill in where there is no other.
+  - **Fix**: the names players gave their pets were kept as names of mobs. They no longer are, and GoldDigger asks once for the names it already had to put them right.
 - **GoldDigger 0.22.2** (fork): **right-click a Session**. A right-click on a row of the Sessions table opens a menu: **Change farm**, **Reprice** and **Delete** (it still asks first), or **Pause** and **Stop** for the running one. The buttons beside the table stay.
 - **DingDong 0.2.4** (fork): under Cooldown you now see both kinds side by side: **Profession cooldown** and **Own timer** (a number of hours after you did it). The hours were the last entry of a menu before. Switching to and fro keeps the hours and the chosen cooldown. New template: **Own timer**. Your Reminders stay as they are.
 - **DingDong 0.2.3** (fork): the "To do here" list no longer shows through other windows, such as the game's AddOns window. It always stays behind windows now, like the quest tracker; "Layer on screen" is for Notes, Toasts and the Banner.

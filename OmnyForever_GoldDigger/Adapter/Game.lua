@@ -256,14 +256,22 @@ end
 -- (Main.lua): the target changed, the mouse went over a unit.
 Game.NAME_EVENTS = { PLAYER_TARGET_CHANGED = "target", UPDATE_MOUSEOVER_UNIT = "mouseover" }
 
+-- Whether a player controls `unit` (a player, a pet, a totem: its name may be
+-- one the player gave it); true too when the client hides it.
+local function playerControlled(unit)
+  if type(UnitPlayerControlled) ~= "function" then return false end
+  local ok, controlled = pcall(UnitPlayerControlled, unit)
+  return ok and (Game.IsSecret(controlled) or controlled == true or controlled == 1)
+end
+
 -- The NPC ID and name of `unit` when it is an NPC (Creature, Vehicle,
--- Pet GUID) and the client says both; nil else.
+-- Pet GUID) no player controls and the client says both; nil else.
 function Game.UnitNPC(unit)
   if type(UnitGUID) ~= "function" or type(UnitName) ~= "function" then return nil end
   local ok, guid = pcall(UnitGUID, unit)
   if not ok or Game.IsSecret(guid) or type(guid) ~= "string" then return nil end
   local src = ns.Source.FromGUID(guid)
-  if src.kind ~= "mob" or not src.id then return nil end
+  if src.kind ~= "mob" or not src.id or playerControlled(unit) then return nil end
   local okName, name = pcall(UnitName, unit)
   name = okName and text(name)
   if name then return src.id, name end
@@ -314,11 +322,48 @@ function Game.HiddenDeadTarget()
     local okPlayer, player = pcall(UnitIsPlayer, "target")
     if okPlayer and not Game.IsSecret(player) and (player == true or player == 1) then return nil, "a player" end
   end
+  if playerControlled("target") then return nil, "a player's" end
   local okName, name = pcall(UnitName, "target")
   if okName and Game.IsSecret(name) then return nil, "name secret" end
   name = okName and text(name)
   if not name then return nil, "no name" end
   return name, "named"
+end
+
+-- The language of the client ("enUS", "deDE", ...); nil when it does not say.
+function Game.Locale()
+  return callText("GetLocale")
+end
+
+-- Whether the client can be asked for the names of NPCs now: outside
+-- instances (inside it hides every answer; tried in game 2026-12-25) and out
+-- of combat.
+function Game.MayAskNames()
+  if Game.Instance() ~= "none" then return false end
+  if type(InCombatLockdown) ~= "function" then return true end
+  local ok, combat = pcall(InCombatLockdown)
+  return ok and not Game.IsSecret(combat) and not combat
+end
+
+-- The client's own name for the NPC `id`: the first line of the tooltip of a
+-- creature link. Nil and why ("nothing", "secret", "error", "missing") when it
+-- gives none: "nothing" is usual at first, it then asks the server and has
+-- the name moments later.
+function Game.AskNPCName(id)
+  local ask = C_TooltipInfo and C_TooltipInfo.GetHyperlink
+  if type(ask) ~= "function" then return nil, "missing" end
+  local ok, data = pcall(ask, "unit:Creature-0-0-0-0-" .. id .. "-0000000000")
+  if not ok then return nil, "error" end
+  if Game.IsSecret(data) then return nil, "secret" end
+  local lines = type(data) == "table" and data.lines
+  if Game.IsSecret(lines) then return nil, "secret" end
+  local line = type(lines) == "table" and lines[1]
+  if Game.IsSecret(line) then return nil, "secret" end
+  local name = type(line) == "table" and line.leftText
+  if Game.IsSecret(name) then return nil, "secret" end
+  name = text(name)
+  if not name or name == UNKNOWNOBJECT or name == UNKNOWN or name == RETRIEVING_DATA then return nil, "nothing" end
+  return name
 end
 
 -- The item ID of the roll `rollID`; nil when the client does not say.
@@ -330,8 +375,8 @@ function Game.RollItem(rollID)
 end
 
 -- QuestieDB (Questie's database AddOn, optional): its public API at the
--- contract it was written against. Inside an instance the client hides
--- every name, so for a corpse looted there this is the only one.
+-- contract it was written against. For an NPC neither the shipped list nor
+-- the client has named yet.
 local QUESTIE_CONTRACT, ADDON_NAME = 6, "OmnyForever_GoldDigger"
 
 local function questieDB()

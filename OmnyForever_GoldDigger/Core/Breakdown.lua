@@ -136,13 +136,16 @@ local UNNAMED = {
 }
 
 -- The label of a LootFrom row: its name; an NPC without one (inside an
--- instance the client hides who was targeted) "NPC 7267 · <its most valuable
--- item>"; an object its most valuable item.
+-- instance the client hides who was targeted) "Unknown mob 9097 · <its most
+-- valuable item>", "Unknown boss" for one of Core/Bosses.lua; an object its
+-- most valuable item.
 function Breakdown.Label(r)
   if r.name then return r.name end
   local top = r.topLink and ns.Format.LinkName(r.topLink)
   if r.kind == "object" and top then return top end
-  if (r.kind == "mob" or r.kind == "gather") and r.id then return "NPC " .. r.id .. (top and (" \194\183 " .. top) or "") end
+  if (r.kind == "mob" or r.kind == "gather") and r.id then
+    return (ns.Bosses[r.id] and "Unknown boss " or "Unknown mob ") .. r.id .. (top and (" \194\183 " .. top) or "")
+  end
   if r.kind == "object" and r.id then return "Object " .. r.id end
   return UNNAMED[r.kind] or tostring(r.kind)
 end
