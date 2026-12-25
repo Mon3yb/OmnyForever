@@ -12,7 +12,7 @@ ns.Hoard = Hoard
 -- The places a Hoard is kept in, in the order they are shown.
 Hoard.PLACES = { "bags", "bank", "mail" }
 
-local WORTHLESS, WAITING = "worthless", "waiting"
+local WORTHLESS, WAITING, IGNORED = "worthless", "waiting", "ignored"
 
 -- What `holders` hold, valued with `pricesOf(id)` (the prices of one item for
 -- ItemValue.Of, nil while the client does not know it; asked once per item).
@@ -29,19 +29,20 @@ local WORTHLESS, WAITING = "worthless", "waiting"
 --   shown               the worth of `items` together
 --   worthless, waiting  how many items have no price at all, and how many
 --                       the client does not know yet (both in no row)
+--   ignored             how many an Item Exception leaves out (in no row)
 --   loading             the client does not know every item yet: the totals
 --                       still miss some
 -- A soulbound stack cannot be traded: it is worth its vendor price.
 function Hoard.View(holders, pricesOf, only)
   only = only or {}
-  local view = { bags = 0, bank = 0, mail = 0, total = 0, characters = {}, items = {}, shown = 0, worthless = 0, waiting = 0, loading = false }
+  local view = { bags = 0, bank = 0, mail = 0, total = 0, characters = {}, items = {}, shown = 0, worthless = 0, waiting = 0, ignored = 0, loading = false }
   local prices, rows, noted = {}, {}, {}
 
   local function price(id)
     if prices[id] == nil then prices[id] = pricesOf(id) or false end
     return prices[id]
   end
-  -- Counts the item `id` once among the worthless or the waiting.
+  -- Counts the item `id` once among the worthless, the waiting or the ignored.
   local function noteOnce(what, id)
     local key = what .. id
     if noted[key] then return end
@@ -71,12 +72,13 @@ function Hoard.View(holders, pricesOf, only)
         local known = price(stack.id)
         local value, source = 0, nil
         if known then
-          value, source = ns.ItemValue.Of(stack.bound and { vendor = known.vendor } or known, stack.count)
+          value, source = ns.ItemValue.Of(stack.bound and { vendor = known.vendor, exception = known.exception } or known, stack.count)
         end
         view.loading = view.loading or not known
         sums[place], sums.total = sums[place] + value, sums.total + value
         if isShown and (only.place == nil or only.place == place) then
           if not known then noteOnce(WAITING, stack.id)
+          elseif source == IGNORED then noteOnce(IGNORED, stack.id)
           elseif value == 0 then noteOnce(WORTHLESS, stack.id)
           else addRow(stack, place, value, source) end
         end
