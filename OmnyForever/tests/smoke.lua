@@ -425,6 +425,25 @@ local labels = {}
 for _, r in ipairs(overviewRows()) do labels[#labels + 1] = r.label.text end
 check(#labels == 7 and has(labels, "M10") and not has(labels, "M03") and has(labels, "M04"),
   "the mouse wheel scrolls to the last rows, and stops there")
+do -- the thumb is dragged to the top and back down
+  local bar, saved, y = wheel.scrollBar, GetCursorPosition, 0
+  bar.GetTop = function() return 400 end
+  bar.GetEffectiveScale = function() return 2 end
+  _G.GetCursorPosition = function() return 0, y end
+  y = (400 - bar.h + 1) * 2 -- on the thumb's last pixel
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  check(overviewRows()[1].label.text == "M04", "grabbing the scroll bar's thumb moves nothing yet")
+  y = 800
+  bar.scripts.OnUpdate(bar)
+  check(overviewRows()[1].label.text == "M01", "dragging it up shows the first rows")
+  y = 0
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar)
+  check(overviewRows()[1].label.text == "M04" and not bar.scripts.OnUpdate, "dragging it down the last ones, until it is let go")
+  bar.scripts.OnMouseDown(bar, "RightButton")
+  check(not bar.scripts.OnUpdate, "only the left button drags")
+  _G.GetCursorPosition = saved
+end
 local corner = OmnyForeverHubResize
 corner.scripts.OnMouseDown(corner, "LeftButton")
 OmnyForeverHub:SetSize(1120, 760)

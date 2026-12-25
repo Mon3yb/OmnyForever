@@ -132,7 +132,7 @@ local function createWindow()
   box:EnableMouse(true)
   box:SetScript("OnMouseDown", selectAll)
 
-  bar = Style.ScrollBar(box, BAR_W, HEIGHT - TITLE_H - FOOT_H - 2 * PAD - 2 * INSET)
+  bar = Style.ScrollBar(box, BAR_W, HEIGHT - TITLE_H - FOOT_H - 2 * PAD - 2 * INSET, scrollTo)
   bar:SetPoint("TOPRIGHT", -INSET, -INSET)
 end
 

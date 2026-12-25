@@ -21,7 +21,11 @@ function ns.NewIconPicker(page, anchor, onPick)
 
   local found, offset, current = {}, 0, nil -- offset in rows
   local buttons = {}
-  local bar = Style.ScrollBar(f, 3, ROWS * CELL)
+  local paint -- below
+  local bar = Style.ScrollBar(f, 3, ROWS * CELL, function(n)
+    offset = n
+    paint()
+  end)
   bar:SetPoint("TOPRIGHT", -5, -GRID_Y)
   local count = Style.Text(f, "GameFontDisableSmall", C.dim)
   count:SetPoint("LEFT", f, "TOPLEFT", 292, -20)
@@ -56,7 +60,7 @@ function ns.NewIconPicker(page, anchor, onPick)
     return b
   end
 
-  local function paint()
+  function paint()
     local rows = math.ceil(#found / COLUMNS)
     offset = math.max(0, math.min(offset, rows - ROWS))
     GameTooltip:Hide() -- it may name an icon that has just scrolled away

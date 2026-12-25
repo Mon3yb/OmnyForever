@@ -7,7 +7,7 @@
 --            BetaCarrot and reload?"), then switches the Module for all
 --            characters and reloads at once (WoW Forever keeps no
 --            per-character state and shows no change before the reload).
---            More rows than fit scroll with the mouse wheel.
+--            More rows than fit scroll with the mouse wheel or the bar.
 local _, ns = ...
 
 local Core = OmnyForever
@@ -134,7 +134,10 @@ function Overview.Build(parent)
   empty = Style.Text(page, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOP", 0, -TOP - 24)
   empty:SetText("No Omny Forever Modules installed.")
-  scrollBar = Style.ScrollBar(page, 3, visibleRows() * ROW_H)
+  scrollBar = Style.ScrollBar(page, 3, visibleRows() * ROW_H, function(n)
+    first = n
+    Overview.Refresh()
+  end)
   scrollBar:SetPoint("TOPRIGHT", -7, -TOP)
   page.scrollBar = scrollBar
   page:EnableMouseWheel(true)
