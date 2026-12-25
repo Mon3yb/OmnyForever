@@ -1,6 +1,6 @@
 # NeedyGreedy friend comparison – how my rolls compare with the people I play with
 
-Status: ready-for-human (in-game test; agreed with the user and built as 0.6.0 on 2026-12-25)
+Status: ready-for-human (agreed with the user, built as 0.6.0 and tried in the game by the user on 2026-12-25)
 
 Terms: NeedyGreedy GLOSSARY. New terms are defined below and go into the GLOSSARY when this is built. Discussed 2026-12-25. First of two steps; the second is [needygreedy-raid-rolls](../needygreedy-raid-rolls/spec.md). Builds on [needygreedy-stats](../needygreedy-stats/spec.md).
 
