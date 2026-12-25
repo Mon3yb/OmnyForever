@@ -24,6 +24,7 @@ local function create()
   holder:SetFrameStrata("HIGH")
   button = Style.Button(holder, "SnackBar", 92, 20, function(self)
     ns.Shop.Commit() -- a number still being typed on the Shopping page counts
+    ns.Tab.Refresh()
     ns.Shop.OpenMenu(self, function(who, setup, all) ns.App.WriteShoppingList({ who = who, setup = setup, all = all }) end, toBuy)
   end)
   button.auctionButton = true

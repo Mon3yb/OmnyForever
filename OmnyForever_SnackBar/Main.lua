@@ -549,8 +549,16 @@ end
 local function kindOf(itemID) return ns.Bags.KindOf(itemID, Game.ItemClass(itemID)) end
 
 -- Puts the Snacks of Setup i in order: by "kind" (flasks, elixirs, food ...,
--- within a kind by name) or by "name".
+-- within a kind by name) or by "name". Not before every name is loaded: one
+-- without it would end up in the wrong place and stay there.
 function App.Sort(by, i)
+  local loading = 0
+  for _, id in ipairs(App.List(i or App.active)) do
+    if not App.Item(id).name and not failed[id] then loading = loading + 1 end
+  end
+  if loading > 0 then
+    return App.Print(loading .. (loading == 1 and " item is" or " items are") .. " still loading. Try again in a moment.")
+  end
   local function key(id)
     local rank = 0
     if by == "kind" then rank = select(2, kindOf(id)) end
@@ -872,6 +880,7 @@ function App.FillMail(target, only, setup)
       end
     end
     receivers = one
+    if #one == 0 then return App.Print("Nothing to mail to " .. only .. (setup and " for " .. setup or "") .. ".") end
   end
   local attached, items, free = Mailbox.Attached()
   if items > 0 then -- this mail is someone's already

@@ -337,6 +337,8 @@ end
 
 local spellDamage, stamina = has("spell damage", "spell %a+ damage", "damage done by magical", "damage done %a+ [%a ]-spells"), gives("stamina")
 
+local hitChance = has("hit chance", "chance to hit") -- not "critical hit chance"
+
 -- Abbreviations (English): a typed word that is one of these means only what
 -- is written here, as its letters are in too many other words ("ap" in
 -- "applied", "agi" in "magic"). Each is asked with the lower-case words of an
@@ -350,7 +352,7 @@ Common.SHORT = {
   mp = has("%f[%a]mana%f[%A]"),
   agi = gives("agility"), str = gives("strength"), sta = stamina, stam = stamina,
   int = gives("intellect", "intelligence"), spi = gives("spirit"),
-  hit = has("hit chance", "chance to hit"), -- not "critical hit"
+  hit = function(text) return hitChance((text:gsub("critical hit chance", ""))) end,
   fap = function(_, id) return id == 5634 end, -- Free Action Potion
   res = resists, resist = resists, resistance = resists, resistances = resists,
 }

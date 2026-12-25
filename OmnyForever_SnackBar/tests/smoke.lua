@@ -685,7 +685,7 @@ do
   bar.scripts.OnMouseDown(bar, "LeftButton")
   cursorY = -9999
   bar.scripts.OnUpdate(bar)
-  bar.scripts.OnMouseUp(bar)
+  bar.scripts.OnMouseUp(bar, "LeftButton")
   y = bar.thumb.point[#bar.thumb.point]
   check(-y + bar.thumb.sizeH == bar.sizeH and not bagIcon(FLASK), "dragging the thumb down shows the end of the Common list")
   _G.GetCursorPosition = saved
@@ -759,6 +759,15 @@ SlashCmdList.SNACKBAR("add |cffffffff|Hitem:13446::::|h[Major Healing Potion]|h|
 check(snacks()[n + 2] == 13446, "/snack add takes an item link")
 do
   local kept = { unpack(snacks()) }
+  chat = {}
+  click(buttons("By name")[1])
+  local same = true
+  for i, id in ipairs(kept) do same = same and snacks()[i] == id end
+  check(same and table.concat(chat, " "):find("still loading. Try again", 1, true), "no sorting while a name is still loading")
+  -- One the client has no name for at all does not stand in the way.
+  for _, id in ipairs(kept) do
+    if not C_Item.GetItemInfo(id) then fireEvent("GET_ITEM_INFO_RECEIVED", id, false) end
+  end
   click(buttons("By name")[1])
   local names, ordered = {}, true
   for i, id in ipairs(snacks()) do
@@ -2157,6 +2166,9 @@ do
       pick("Raid (5 / 5)")
       run()
       check(inMail(FOOD) == 5 and chatHas("in the mail already"), "the same Setup again adds nothing")
+      chat = {}
+      App.FillMail({ all = true }, MATE, "Gone")
+      check(inMail(FOOD) == 5 and chatHas("Nothing to mail to " .. MATE .. " for Gone."), "a Setup with nothing to send says so, whatever is in the mail")
       -- Another Want in each Setup: Raid wants 5 food, Default 2 of the same.
       store:Add(MATE, FOOD, store:DefaultIndex(MATE))
       store:SetWant(MATE, FOOD, 2, "Default")

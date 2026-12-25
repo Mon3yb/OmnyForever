@@ -109,7 +109,7 @@ H.test("the stats by their abbreviations, only where an item gives them", functi
     [4] = "Wound Poison Each strike has a 30% chance of poisoning, stacks up to 5 times, into the wound, spider",
     [5] = "Fire-toasted Bun Improves your chance to hit with attacks by 2% for 1 hour.",
     [6] = "Flask of Natural Accuracy Increases your Stamina by 40. you also gain 2% Hit Chance.",
-    [7] = "Grilled Squid chance to get a critical hit by 1%",
+    [7] = "Grilled Squid chance to get a critical hit by 1%, critical hit chance by 1%",
   }
   local function search(text) return Common.Search({ 1, 2, 3, 4, 5, 6, 7 }, text, function(id) return words[id] end) end
   H.eq(search("str"), { 1 })
