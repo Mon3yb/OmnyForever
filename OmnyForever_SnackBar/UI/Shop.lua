@@ -381,6 +381,9 @@ function Shop.Layout(w, h)
   view.foot:SetWidth(width)
 end
 
+-- The menu that picks whose Snacks to show (What's New links to it).
+function Shop.Picker() return picker end
+
 -- Builds the page into `frame` (once).
 function Shop.Build(frame)
   view = frame

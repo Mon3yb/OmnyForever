@@ -7,7 +7,7 @@
 --            BetaCarrot and reload?"), then switches the Module for all
 --            characters and reloads at once (WoW Forever keeps no
 --            per-character state and shows no change before the reload).
---            More rows than fit scroll with the mouse wheel.
+--            More rows than fit scroll with the mouse wheel or the bar.
 local _, ns = ...
 
 local Core = OmnyForever
@@ -24,7 +24,7 @@ local FOOT_H = 44
 local LABEL = { loaded = "Loaded", disabled = "Disabled", unavailable = "Unavailable" }
 local COLOR = { loaded = { 0.45, 0.85, 0.45 }, disabled = C.dim, unavailable = { 1, 0.42, 0.42 } }
 
-local page, empty, confirmPopup, scrollBar, footer
+local page, empty, confirmPopup, scrollBar, footer, news
 local rowWidgets = {}
 local first = 0 -- the first row on screen (0-based): the list scrolls by the mouse wheel
 
@@ -134,17 +134,38 @@ function Overview.Build(parent)
   empty = Style.Text(page, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOP", 0, -TOP - 24)
   empty:SetText("No Omny Forever Modules installed.")
-  scrollBar = Style.ScrollBar(page, 3, visibleRows() * ROW_H)
+  scrollBar = Style.ScrollBar(page, 3, visibleRows() * ROW_H, function(n)
+    first = n
+    Overview.Refresh()
+  end)
   scrollBar:SetPoint("TOPRIGHT", -7, -TOP)
   page.scrollBar = scrollBar
   page:EnableMouseWheel(true)
   page:SetScript("OnMouseWheel", onWheel)
   footer = Style.Text(page, "GameFontHighlightSmall", C.dim)
   footer:SetPoint("BOTTOMLEFT", PAD + 4, PAD)
+  -- What's New: the button (a dot while there is unread news) and its setting.
+  news = CreateFrame("Frame", nil, page)
+  news:SetSize(238, 22)
+  news:SetPoint("LEFT", footer, "RIGHT", 24, 0)
+  local open = Style.Button(news, "What's New", 90, 22, function() ns.WhatsNew.Open() end)
+  open:SetPoint("LEFT")
+  news.dot = Style.Rect(open, C.accent, "OVERLAY")
+  news.dot:SetSize(6, 6)
+  news.dot:SetPoint("TOPRIGHT", -3, -3)
+  ns.WhatsNew.Check(news):SetPoint("LEFT", open, "RIGHT", 10, 0)
   local hintResize = Style.Text(page, "GameFontHighlightSmall", C.dim)
   hintResize:SetPoint("BOTTOMRIGHT", -32, PAD)
   hintResize:SetText("Drag the corner to resize. Right-click to reset.")
   createConfirmPopup()
+end
+
+-- The What's New button and its tick box (where its own news links to).
+function Overview.NewsControls() return news end
+
+-- The dot on the What's New button.
+function Overview.RefreshNews()
+  if news then news.dot:SetShown(ns.WhatsNew.Unread()) end
 end
 
 -- Shows every Module as it is since the last reload (also closes an open
@@ -177,5 +198,6 @@ function Overview.Refresh()
   empty:SetShown(#rows == 0)
   scrollBar:SetView(first, fit, #rows, fit * ROW_H)
   local n = #Core.GetAnchors()
+  Overview.RefreshNews()
   footer:SetText(n .. (n == 1 and " movable element" or " movable elements") .. "   /omny edit")
 end

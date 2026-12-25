@@ -2223,4 +2223,15 @@ end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
 
+do -- What's New: each link of SnackBar's news lands on something on screen
+  local news = OmnyForever.News("SnackBar")
+  local count = 0
+  for target in pairs(news.targets) do
+    count = count + 1
+    check(OmnyForever.OpenNewsTarget("SnackBar", target), "the news link '" .. target .. "' opens its place on the page")
+  end
+  check(count == 1, "SnackBar's news has one target")
+  OmnyForever.OpenHub("SnackBar")
+end
+
 io.write("\nsmoke passed\n")
