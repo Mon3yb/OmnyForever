@@ -123,6 +123,12 @@ In Crazy Murlocs: the cards a player holds; also one deal of them. A round is on
 **Mrgl!**:
 The call that is due with one card left, before the last but one is played or right after it. Forgotten, it costs two cards.
 
+**House Rule**:
+In Crazy Murlocs: an option that changes the rules (stack, jump in, draw until it fits, swap hands, last card). Off at first; the host decides.
+
+**Jump In**:
+A **House Rule** of Crazy Murlocs: playing the very same card as the one on top out of turn. It wins over the move of whose turn it is.
+
 **Log**:
 In Crazy Murlocs: all moves of a round in their order. Every client has the same one and replays it; there is no client that keeps the round.
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Arcade 0.9.0** (experimental): **house rules for Crazy Murlocs**, and Mrgl! is easy to find. The host sets them under the game in the Game Night window; hover one to read what it does. All are off at first. As soon as one is on, everybody in the night needs this version.
+  - **Stack +2 and +4**: "Same" lets you answer +2 with +2 and +4 with +4, "Any" also +4 with +2 and the other way round, whatever the colour. If you had stacking on before, it is "Any" now.
+  - **Jump in**: hold the very same card as the one on top, colour and number or sign, and play it at any time, also when it is not your turn. It lights up in your hand when you can. If two are at it at once, the one who jumps in is first and the other card goes back.
+  - **Draw until it fits**, instead of one card.
+  - **Swap hands**: a 7 swaps your hand with a player of your choice; with "7 and 1" a 1 passes all hands on to the next player.
+  - **Last card a number**: nobody finishes with Sap, Fear, a draw card or Polymorph.
+  - **Mrgl! is a murloc in the middle of the table now**, not a button in the corner: it shows as soon as you can call, and gets large and blinks while you have to.
 - **DingDong 0.2.4**: Reminders on your **real profession cooldowns**, and more to do in the list. Needs a full client restart once (new file). Your saved Reminders stay as they are.
   - Under Cooldown there are two kinds side by side now: **Profession cooldown** and **Own timer** (a number of hours after you did it, as before). For the first, choose any profession cooldown (Transmute, Mooncloth, Salt Shaker), or one of those your characters have (also Dedicated Study and the two one-hour transmutes).
   - DingDong keeps the time each one is ready for every character that has logged in once, and reminds you on all of them, by name. **Using the cooldown ticks the Reminder off by itself**; there is no Done for it. A click on its Toast or Note puts it away until the next visit or login.
