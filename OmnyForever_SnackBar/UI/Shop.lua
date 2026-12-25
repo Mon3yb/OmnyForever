@@ -65,7 +65,7 @@ local function keep(box)
   if not id then return false end
   box.editing = nil
   -- Only looked at: what it shows may come from the Want for all Setups, or be the highest of several.
-  if box:GetText() == box.before then return true end
+  if not box.typed and box:GetText() == box.before then return true end
   local amount = tonumber(box:GetText())
   if not box.setup then amount = amount or 0 end -- empty in a Setup: none of its own
   ns.App.SetWant(id, amount, box.who, box.setup)
@@ -139,7 +139,11 @@ local function createWant(row, column)
   box:SetMaxLetters(3)
   box:SetScript("OnEditFocusGained", function(self)
     self.editing, self.who, self.setup, self.before = row.itemID, target.who, target.setup, self:GetText()
+    self.typed = false
     self:HighlightText()
+  end)
+  box:SetScript("OnTextChanged", function(self, userInput)
+    if userInput then self.typed = true end -- the same number typed again counts as well
   end)
   box:SetScript("OnEditFocusLost", function(self)
     self:HighlightText(0, 0)

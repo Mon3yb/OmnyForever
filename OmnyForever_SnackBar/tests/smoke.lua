@@ -2148,6 +2148,14 @@ do
     check(wantBox(POTION):GetText() == "33", "All Setups shows the highest")
     type_("7")
     check(App.Want(POTION, nil, "Dive") == 7 and App.Want(POTION) == 7, "a number typed there is for every Setup")
+    App.SetWant(POTION, 33, nil, "Dive")
+    Tab.Refresh()
+    box = wantBox(POTION)
+    box.scripts.OnEditFocusGained(box)
+    box.scripts.OnTextChanged(box, true) -- the same number typed again
+    box.scripts.OnEditFocusLost(box)
+    check(App.Want(POTION, nil, App.Setups()[#App.Setups()].name) == 33 and not App.SetupWants(POTION)[1].own,
+      "the highest number typed again under All Setups is for every Setup too")
     App.SetWant(POTION, before)
     store:DeleteSetup(me, i)
     snackNs.Shop.Choose(nil, nil, true)
