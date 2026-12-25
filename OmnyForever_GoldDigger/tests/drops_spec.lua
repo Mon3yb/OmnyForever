@@ -74,6 +74,19 @@ H.test("from the loot windows: two corpses in one, an item in two slots or two m
   H.eq({ s.sources[1].items, s.sources[1].drops }, { { [CLOTH] = 5 }, { [CLOTH] = 2 } })
 end)
 
+H.test("a corpse closed with one of two stacks left and opened again is still one corpse with the item", function()
+  local pending, memory = {}, Source.Memory()
+  local src = { kind = "mob", id = MOB, guid = "Creature-0-1-2-3-40-a" }
+  local function slot(index) return { item = CLOTH, index = index, from = { { source = src, guid = src.guid, quantity = 2 } } } end
+  local function take(now) return Source.TakeItem(pending, CLOTH, 2, now, nil, memory)[1].drops end
+  Source.Window(pending, { slot(1), slot(2) }, 0)
+  Source.Cleared(pending, 1)
+  H.eq(take(1), 1)
+  Source.Closed(pending, memory, 1)
+  Source.Window(pending, { slot(1) }, 2)
+  H.eq(take(3), nil)
+end)
+
 H.test("an item used up stays with its mob as used", function()
   local s = Session.Start(0, {})
   Session.AddItem(s, { id = RING, count = 1 }, { vendor = 5 }, 1)

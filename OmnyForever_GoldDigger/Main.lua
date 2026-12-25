@@ -764,7 +764,7 @@ end
 -- explains: the current ones).
 local function creditItem(id, count)
   local group = ns.Game.InGroup()
-  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls)) do
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls, memory)) do
     local g = part.group
     if g == nil then g = group end
     sessions:Credit(character, part.source, g, { item = id, count = part.count, drops = part.drops }, part.place)
@@ -854,7 +854,7 @@ local function lootItem(message)
   -- Own loot no Session counted still takes its slots of the waiting
   -- windows, so they cannot take (or keep Auto-start from) later loot.
   if not read.counted and read.kind == "loot" and read.id and type(read.count) == "number" then
-    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls)
+    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls, memory)
   end
   return read
 end

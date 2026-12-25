@@ -102,19 +102,20 @@ end
 
 -- The memory of one load (Main.lua keeps it) of the corpses and objects
 -- opened: which were counted as looted (Source.Open) and which were emptied
--- (Source.Closed), which items were closed with loot left in them, and
+-- (Source.Closed), which items were found on them (`dropped`, by GUID:
+-- Source.TakeItem), which items were closed with loot left in them, and
 -- whether the client reports cleared slots at all.
 -- Started afresh when it holds Source.MEMORY_MAX GUIDs.
 Source.MEMORY_MAX = 500
 
 function Source.Memory()
-  return { counted = {}, emptied = {}, unfinished = {}, size = 0, clears = false }
+  return { counted = {}, emptied = {}, dropped = {}, unfinished = {}, size = 0, clears = false }
 end
 
 local function note(memory, list, key)
   if memory[list][key] then return end
   if memory.size >= Source.MEMORY_MAX then
-    memory.counted, memory.emptied, memory.size = {}, {}, 0
+    memory.counted, memory.emptied, memory.dropped, memory.size = {}, {}, {}, 0
   end
   memory[list][key], memory.size = true, memory.size + 1
 end
@@ -256,11 +257,12 @@ end
 
 -- Whose `count` of item `id` a loot message at `now` is: { { source, count,
 -- drops, place, group }, ... } (place and group: of the window; drops: 1 when
--- this is the first of the item from that corpse, nil otherwise), taken from the
+-- this is the first of the item from that corpse, nil otherwise; with `memory`,
+-- Source.Memory, also when its window was closed and opened again), taken from the
 -- pending windows, oldest first; what no window holds comes from
 -- Source.OTHER (no place and group: the current ones), or Source.ROLL when
 -- `rolls` (optional, Source.Rolled) has a roll of it.
-function Source.TakeItem(pending, id, count, now, rolls)
+function Source.TakeItem(pending, id, count, now, rolls, memory)
   Source.Prune(pending, now)
   local result, left = {}, count
   for _, window in ipairs(pending) do
@@ -270,9 +272,13 @@ function Source.TakeItem(pending, id, count, now, rolls)
       if e.left > 0 then
         local take = math.min(e.left, left)
         e.left, left = e.left - take, left - take
-        local corpse = e.guid and id .. ":" .. e.guid
-        local first = corpse and not window.dropped[corpse]
-        if first then window.dropped[corpse] = true end
+        local first = false
+        if e.guid then
+          local seen = memory and ONCE[e.source.kind] and memory.dropped or window.dropped -- a container's GUID is the stack's
+          seen[e.guid] = seen[e.guid] or {}
+          first = not seen[e.guid][id]
+          seen[e.guid][id] = true
+        end
         result[#result + 1] = { source = e.source, count = take, drops = first and 1 or nil, place = window.place, group = window.group }
       end
     end
