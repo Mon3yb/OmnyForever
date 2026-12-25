@@ -221,6 +221,16 @@ function App.KnownBuff(itemID)
   return learned ~= nil and ((learned.duration ~= nil and learned.duration > ns.Buffs.SHORT) or next(learned.spells) ~= nil)
 end
 
+-- What Setup i is worth (Gains.Work): the stats its Buffs give together and
+-- what a wipe costs, by Auctionator's last scan (no price without it).
+function App.Worth(i)
+  local rows = {}
+  for n, id in ipairs(App.List(i)) do
+    rows[n] = { itemID = id, price = ns.Auction.Price(id), buff = App.KnownBuff(id) }
+  end
+  return ns.Gains.Work(rows)
+end
+
 -- Stacking (Core/Overlap.lua): the last readable Auras (in combat they may
 -- be hidden: the last ones stand), the classes of you and your group, the
 -- client's names of the class Buffs.

@@ -10,6 +10,9 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", {
+  { "0.3.8",
+    "Each Setup says what a wipe costs and which stats its Snacks give: see the new Worth button and the Snacks' rows.",
+  },
   { "0.3.7",
     "Under [Add a Snack](search), Snacks already on the Setup show greyed out with a check mark.",
   },

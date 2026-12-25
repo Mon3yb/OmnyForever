@@ -505,10 +505,27 @@ end
 
 local setupName, setupState
 local headButtons = {} -- pin, rename, delete
-local pane = "items" -- on a narrow page: "items" (Snacks) or "rules" (Conditions)
-local wide = false -- both panes side by side
+local pane = "items" -- on a narrow page: "items" (Snacks), "rules" (Conditions) or "worth"
+local wide = false -- two panes side by side: the Snacks, and Conditions or Worth
+local triple = false -- a very wide page: the Snacks, Worth and Conditions, all three
 local paneButtons, paneRule = {}, nil
-local itemsPane, rulesPane
+local itemsPane, rulesPane, worthPane
+
+-- Money with its g / s / c in coin colours, as on the Shopping page.
+local function money(copper) return Style.Coins(ns.Shopping.Money(copper)) end
+
+-- Copper as text; from 1g on without the copper, to read at a glance.
+local function coarse(copper)
+  return money(copper >= 10000 and math.floor(copper / 100 + 0.5) * 100 or copper)
+end
+
+-- "12g 40s": what has a price added up (each Snack's row says which has
+-- none); "no price" when nothing has one.
+local function worthMoney(sum, exact)
+  if sum.count == 0 then return "nothing" end
+  if sum.unpriced == sum.count then return "no price" end
+  return exact and money(sum.cost) or coarse(sum.cost)
+end
 
 local function createDetail()
   detail = CreateFrame("Frame", nil, views.setups)
@@ -566,23 +583,37 @@ local function createDetail()
   setupState:SetJustifyH("LEFT")
   setupState:SetWordWrap(false)
 
-  local x = PAD
-  for _, p in ipairs({ { "items", "Snacks", 80 }, { "rules", "Conditions", 96 } }) do
+  -- Placed by the layout: Worth is as wide as its label, which names the cost.
+  for _, p in ipairs({ { "items", "Snacks", 80 }, { "rules", "Conditions", 96 }, { "worth", "Worth", 70 } }) do
     local b = Style.ViewButton(detail, p[2], p[3], 22)
-    b:SetPoint("TOPLEFT", x, -62)
+    b.w = p[3]
     b:SetScript("OnClick", function()
       pane = p[1]
       Tab.Refresh()
     end)
     paneButtons[p[1]] = b
-    x = x + p[3] + 4
   end
   tooltip(paneButtons.rules, "When this Setup shows", "Instance type, group, resting, equipment set, place.")
+  -- A right-click on Worth changes the sum it names: Full buffs or Per wipe (for the account).
+  paneButtons.worth:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  paneButtons.worth:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      ns.App.SetSetting("worthShows", ns.App.Settings().worthShows == "wipe" and "full" or "wipe")
+      if self:IsMouseOver() then Tab.WorthTip(self) end -- the refresh took the table away
+      return
+    end
+    pane = "worth"
+    Tab.Refresh()
+  end)
+  -- Hovering Worth shows its table at once (Tab.WorthTip, built further down).
+  paneButtons.worth:SetScript("OnEnter", function(self) Tab.WorthTip(self) end)
+  paneButtons.worth:SetScript("OnLeave", function() Tab.WorthTip(nil) end)
   paneRule = Style.Rect(detail, C.line, "BORDER")
   paneRule:SetHeight(1)
 
   itemsPane = CreateFrame("Frame", nil, detail)
   rulesPane = CreateFrame("Frame", nil, detail)
+  worthPane = CreateFrame("Frame", nil, detail)
 end
 
 local function showSetup()
@@ -611,12 +642,30 @@ local function showSetup()
       x = x - b.w - 4
     end
   end
-  for key, b in pairs(paneButtons) do
-    b:SetShown(not wide)
-    b:SetActive(key == pane)
+  -- The Worth button names what full buffs cost, or a wipe (a right-click changes it): "Worth 2g 39s".
+  local worth = ns.App.Worth(i)
+  local sum = ns.App.Settings().worthShows == "wipe" and worth.wipe or worth.full
+  local cost = sum.count > 0 and sum.unpriced < sum.count and ("  |cffffffff" .. coarse(sum.cost):gsub("|r", "|r|cffffffff") .. "|r") or ""
+  paneButtons.worth.label:SetText("Worth" .. cost)
+  paneButtons.worth.w = math.max(70, math.floor((paneButtons.worth.label:GetStringWidth() or 60) + 0.5) + 28)
+  paneButtons.worth:SetWidth(paneButtons.worth.w)
+  -- Side by side the Snacks always show; the buttons choose what is beside them.
+  -- With all three there is nothing to choose.
+  local right = (pane == "worth") and "worth" or (wide or pane == "rules") and "rules" or nil
+  local x = wide and paneButtons.rules.x or PAD
+  for _, key in ipairs({ "items", "rules", "worth" }) do
+    local b = paneButtons[key]
+    b:SetShown(not triple and not (wide and key == "items"))
+    b:SetActive(wide and key == right or not wide and key == pane)
+    if b:IsShown() then
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", x, -62)
+      x = x + b.w + 4
+    end
   end
   itemsPane:SetShown(wide or pane == "items")
-  rulesPane:SetShown(wide or pane == "rules")
+  rulesPane:SetShown(triple or right == "rules")
+  worthPane:SetShown(triple or right == "worth")
 end
 
 -- Snacks of the Setup ----------------------------------------------------------------------
@@ -640,6 +689,15 @@ local function createRow(i)
   row.state:SetPoint("TOPLEFT", row, "LEFT", 30, -1)
   row.state:SetJustifyH("LEFT")
   row.state:SetWordWrap(false)
+  -- What one use costs and what it gives, left of the buttons.
+  row.price = Style.Text(row, "GameFontHighlightSmall")
+  row.price:SetPoint("BOTTOMRIGHT", row, "RIGHT", -ROW_BUTTONS, 1)
+  row.price:SetJustifyH("RIGHT")
+  row.price:SetWordWrap(false)
+  row.gains = Style.Text(row, "GameFontDisableSmall", C.accent)
+  row.gains:SetPoint("TOPRIGHT", row, "RIGHT", -ROW_BUTTONS, -1)
+  row.gains:SetJustifyH("RIGHT")
+  row.gains:SetWordWrap(false)
   row.remove = Style.Button(row, "x", 18, 16, function() ns.App.Remove(row.itemID, Tab.Selected()) end)
   row.remove:SetPoint("RIGHT", -4, 0)
   row.remove.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
@@ -686,6 +744,7 @@ end
 
 local function showList()
   local list = ns.App.List(Tab.Selected())
+  local worth = ns.App.Worth(Tab.Selected())
   for i, row in ipairs(rows) do
     local id = list[i]
     row:SetShown(id ~= nil)
@@ -699,6 +758,23 @@ local function showList()
       local learned = ns.App.LearnedText(id)
       row.state:SetText(ns.App.Line(id) .. (learned and (" (" .. learned .. ")") or ""))
       row.forget:SetShown(ns.App.CanForget(id))
+      -- Its price and stats; grey when it does not count (its slot is taken).
+      local line = worth.lines[i]
+      local off = line.part == "off"
+      row.price:SetText(line.price and coarse(line.price) or "")
+      -- Its full room first: a text reports no more width than it was given.
+      row.gains:SetWidth(row.gainsW or 1)
+      row.gains:SetText(ns.Gains.Text(line.stats, true))
+      local pc, gc = off and C.faint or C.text, off and C.faint or C.accent
+      row.price:SetTextColor(pc[1], pc[2], pc[3])
+      row.gains:SetTextColor(gc[1], gc[2], gc[3])
+      -- The name and state end where these begin.
+      local textW = row.textW or 160
+      local priceW = line.price and math.min((row.price:GetStringWidth() or 52) + 8, textW - 60) or 0
+      local gainsW = row.gainsW and line.stats and math.min((row.gains:GetStringWidth() or 200) + 8, row.gainsW) or 0
+      row.gains:SetShown(gainsW > 0)
+      row.name:SetWidth(textW - priceW)
+      row.state:SetWidth(textW - gainsW)
       row.up:SetShown(i > 1)
       row.down:SetShown(list[i + 1] ~= nil)
     end
@@ -707,6 +783,178 @@ local function showList()
   sortKind:SetShown(#list > 1)
   sortName:SetShown(#list > 1)
   emptyText:SetShown(#list == 0)
+end
+
+-- Worth: what a wipe costs and the stats of the Setup -------------------------------------
+
+-- The Snacks by what a death does to them; within each the dearest first.
+local PARTS = {
+  { key = "wipe", title = "GONE WHEN YOU DIE", note = "a wipe costs one of each" },
+  { key = "kept", title = "STAYS THROUGH DEATH", note = "flask, Well Fed, weapon" },
+  { key = "off", title = "NOT COUNTED", note = "another Snack of the Setup fills its slot" },
+  { key = "none", title = "NO BUFF TO RENEW", note = "not counted" },
+}
+local WORTH_LINES = ns.Snacks.MAX + #PARTS + 2
+local worthTable, worthTip -- the pane's table, and the one that pops up at the Worth button
+
+-- A table of what a Setup is worth in `parent`: its lines (a group's title,
+-- a Snack or a sum; name, stats and price each in a column), the stats added
+-- up and a note below.
+local function createWorth(parent, title)
+  local t = { frame = parent, lines = {}, rowH = 18 }
+  t.title = heading(parent, title, 0, 0)
+  for i = 1, WORTH_LINES do
+    local line = CreateFrame("Frame", nil, parent)
+    line.icon = Style.Icon(line, 14)
+    line.icon:SetPoint("LEFT", 2, 0)
+    line.name = Style.Text(line, "GameFontHighlightSmall")
+    line.name:SetJustifyH("LEFT")
+    line.name:SetWordWrap(false)
+    line.stats = Style.Text(line, "GameFontDisableSmall", C.dim)
+    line.stats:SetJustifyH("LEFT")
+    line.stats:SetWordWrap(false)
+    line.price = Style.Text(line, "GameFontHighlightSmall")
+    line.price:SetPoint("RIGHT", -4, 0)
+    line.price:SetJustifyH("RIGHT")
+    line:EnableMouse(true)
+    line:SetScript("OnEnter", function(self)
+      if self.itemID then itemTooltip(self, "ANCHOR_RIGHT", self.itemID, self.why) end
+    end)
+    line:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    t.lines[i] = line
+  end
+  t.stats = paragraph(parent, "GameFontHighlightSmall", C.accent)
+  t.note = paragraph(parent)
+  t.empty = paragraph(parent, "GameFontHighlightSmall", C.dim)
+  t.empty:SetPoint("TOPLEFT", 4, -24)
+  t.empty:SetText("Nothing to add up yet: this Setup has no Snack with a Buff or a weapon enchant.")
+  return t
+end
+
+-- One line of the pane: a group's title, a Snack, or a sum.
+local function setWorthLine(line, entry, y)
+  line:ClearAllPoints()
+  line:SetPoint("TOPLEFT", 0, -y)
+  line:Show()
+  line.itemID, line.why = entry.itemID, entry.why
+  line.icon:SetShown(entry.itemID ~= nil)
+  line.name:ClearAllPoints()
+  line.name:SetPoint("LEFT", entry.itemID and 22 or 2, 0)
+  line.name:SetWidth(entry.itemID and line.nameW or (line.nameW + 20))
+  local color = entry.color or C.text
+  line.name:SetTextColor(color[1], color[2], color[3])
+  line.name:SetText(entry.name)
+  line.stats:SetText(entry.stats or "")
+  line.price:SetText(entry.price or "")
+  local pc = entry.faint and C.faint or C.text
+  line.price:SetTextColor(pc[1], pc[2], pc[3])
+  if entry.itemID then line.icon.icon:SetTexture(ns.App.Item(entry.itemID).icon or QUESTION_MARK) end
+end
+
+-- Fills the table for the Setup shown; returns where its lines end.
+local function showWorth(t)
+  local worth = ns.App.Worth(Tab.Selected())
+  local entries = {}
+  for _, part in ipairs(PARTS) do
+    local lines = {}
+    for n, line in ipairs(worth.lines) do
+      if line.part == part.key then lines[#lines + 1] = { line = line, n = n, price = line.price or -1 } end
+    end
+    table.sort(lines, function(a, b)
+      if a.price ~= b.price then return a.price > b.price end
+      return a.n < b.n
+    end)
+    if #lines > 0 then entries[#entries + 1] = { name = part.title, stats = part.note, color = C.accent } end
+    for _, entry in ipairs(lines) do
+      local line = entry.line
+      local item = ns.App.Item(line.itemID)
+      local counts = part.key == "wipe" or part.key == "kept"
+      entries[#entries + 1] = { itemID = line.itemID, name = item.name or ("item " .. line.itemID),
+        color = Style.QUALITY[item.quality or 1], stats = part.key == "off" and line.why or ns.Gains.Text(line.stats),
+        why = part.key == "off" and ("Not counted: " .. line.why) or nil,
+        price = line.price and money(line.price) or (counts and "no price" or ""), faint = not counts or not line.price }
+    end
+  end
+  local some = worth.full.count > 0
+  if some then
+    -- The sum the Worth button names is marked.
+    local shows = ns.App.Settings().worthShows
+    local function mark(key) return shows == key and " (on the button)" or "" end
+    entries[#entries + 1] = { name = "Per wipe" .. mark("wipe"), stats = "Buffs that are lost on wipe", color = { 1, 0.82, 0 }, price = worthMoney(worth.wipe, true), gap = true }
+    entries[#entries + 1] = { name = "Full buffs" .. mark("full"), stats = "Cost of fully buffing", color = { 1, 0.82, 0 }, price = worthMoney(worth.full, true) }
+  end
+  local y = 20
+  for i, line in ipairs(t.lines) do
+    local entry = entries[i]
+    if entry then
+      if entry.gap then y = y + 6 end
+      setWorthLine(line, entry, y)
+      y = y + t.rowH
+    else line:Hide() end
+  end
+  t.empty:SetShown(not some and #entries == 0)
+  local stats = some and ns.Gains.Text(worth.stats) or ""
+  t.stats:ClearAllPoints()
+  t.stats:SetPoint("TOPLEFT", 2, -(y + 8))
+  t.stats:SetText(stats)
+  t.stats:SetShown(stats ~= "")
+  t.note:ClearAllPoints()
+  t.note:SetPoint("BOTTOMLEFT", 2, 0)
+  t.note:SetText("Prices: Auctionator's last scan" .. (ns.Auction.Available() and "" or " (not installed)")
+    .. "; an oil counts one charge. Stats: the game's data, without class Buffs; of two elixirs of one stat the stronger.")
+  t.note:SetShown(#entries > 0 and not t.short)
+  return y + 8 + (stats ~= "" and ((t.stats:GetStringHeight() or 28) + 8) or 0), #entries
+end
+
+-- Columns for a table w wide; its lines rowH high.
+local function layoutWorth(t, w, rowH)
+  t.rowH = rowH
+  local nameW = clamp(math.floor(w * 0.4), 150, 260)
+  for _, line in ipairs(t.lines) do
+    line:SetSize(w, rowH)
+    line.nameW = nameW
+    line.stats:ClearAllPoints()
+    line.stats:SetPoint("LEFT", 22 + nameW + 8, 0)
+    line.stats:SetWidth(math.max(1, w - 22 - nameW - 8 - 96))
+    line.price:SetWidth(90)
+  end
+  t.stats:SetWidth(w - 4)
+  t.note:SetWidth(w - 4)
+  t.empty:SetWidth(w - 8)
+end
+
+-- The same table as a tooltip under the Worth button (not while its pane is
+-- open: that is the table).
+local TIP_W, TIP_PAD = 480, 10
+local function showWorthTip(button)
+  if worthPane:IsShown() then return end
+  if not worthTip then
+    local f = CreateFrame("Frame", nil, detail)
+    f:SetFrameStrata("TOOLTIP")
+    Style.Fill(f, C.bg)
+    Style.Border(f, C.line)
+    f.inner = CreateFrame("Frame", nil, f)
+    f.inner:SetPoint("TOPLEFT", TIP_PAD, -TIP_PAD)
+    f.inner:SetPoint("BOTTOMRIGHT", -TIP_PAD, TIP_PAD)
+    worthTip = createWorth(f.inner, "")
+    worthTip.short, worthTip.box = true, f
+    layoutWorth(worthTip, TIP_W - 2 * TIP_PAD, 17)
+  end
+  worthTip.title:SetText("WHAT " .. setups()[Tab.Selected()].name:upper() .. " IS WORTH")
+  local height, entries = showWorth(worthTip)
+  -- In place of the pane's note: how to change the sum on the button.
+  worthTip.note:SetText("Right-click Worth: the button names "
+    .. (ns.App.Settings().worthShows == "wipe" and "Full buffs" or "Per wipe") .. " instead.")
+  worthTip.note:Show()
+  worthTip.box:ClearAllPoints()
+  worthTip.box:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -4)
+  worthTip.box:SetSize(TIP_W, (entries > 0 and height or 44) + 18 + 2 * TIP_PAD)
+  worthTip.box:Show()
+end
+local function hideWorthTip() if worthTip then worthTip.box:Hide() end end
+
+function Tab.WorthTip(button)
+  if button then showWorthTip(button) else hideWorthTip() end
 end
 
 -- Adding: in the bags, Common, by text ---------------------------------------------------
@@ -1302,8 +1550,12 @@ end
 
 -- The Setups sub-tab for a page of W x H. Extra width goes to the list of
 -- Setups (a little), the Snack rows and the picker's columns; from about
--- 1350 on, Snacks and Conditions show side by side. Extra height gives
--- taller rows and more rows of icons to pick from.
+-- 1560 on, the Snacks and one more pane (Conditions or Worth) show side by
+-- side, from about 2020 on all three. Extra height gives taller rows and
+-- more rows of icons to pick from.
+local ITEMS_MAX_W = 480 + 14 + 14 * (28 + 4) + 8 -- the list, the gap, the picker
+local ITEMS_MIN_W = 700 -- beside other panes: a list of 420, whose rows have room for their stats
+
 local function layoutSetups()
   local viewH = H - HEAD_H
   leftW = math.min(320, 264 + math.floor((W - MIN_W) * 0.12))
@@ -1338,20 +1590,35 @@ local function layoutSetups()
 
   -- Right: the panes, one at a time or side by side.
   local dw = W - leftW - 2 * PAD
-  wide = dw >= 994
-  local top = wide and 68 or 94
+  -- A pane opens beside the Snacks only when they keep ITEMS_MIN_W: the room
+  -- for a list whose rows still show their stats, and the picker.
+  wide = dw >= ITEMS_MIN_W + 24 + 480
+  triple = dw >= ITEMS_MIN_W + 2 * 24 + 440 + 480
+  local top = triple and 68 or 94 -- below the name, the state and (unless all three show) the pane buttons
   local ch = viewH - top - 12
-  local rulesW = wide and clamp(math.floor(dw * 0.45), 480, 600) or dw
-  local itemsW = wide and (dw - rulesW - 24) or dw
+  -- The Snacks grow first, up to a full list and a picker of some 14 icons
+  -- across (beyond that the picker would only stretch); then the others.
+  local itemsW = wide and clamp(dw - (triple and 968 or 504), ITEMS_MIN_W, ITEMS_MAX_W) or dw
+  local rest = dw - itemsW - (triple and 48 or 24)
+  local worthW = triple and clamp(math.floor(rest * 0.47), 440, 560) or math.min(600, rest)
+  local rulesW = wide and math.min(600, triple and (rest - worthW) or rest) or dw
+  if not wide then worthW = dw end
+  local besideX = wide and (PAD + itemsW + 24) or PAD
   paneRule:ClearAllPoints()
   paneRule:SetPoint("TOPLEFT", PAD, -(top - 9))
   paneRule:SetPoint("TOPRIGHT", -PAD, -(top - 9))
   itemsPane:ClearAllPoints()
   itemsPane:SetPoint("TOPLEFT", PAD, -top)
   itemsPane:SetSize(itemsW, ch)
+  -- Beside the Snacks: Worth, then (or in its place) the Conditions.
+  worthPane:ClearAllPoints()
+  worthPane:SetPoint("TOPLEFT", besideX, -top)
+  worthPane:SetSize(worthW, ch)
   rulesPane:ClearAllPoints()
-  rulesPane:SetPoint("TOPLEFT", wide and (PAD + itemsW + 24) or PAD, -top)
+  rulesPane:SetPoint("TOPLEFT", besideX + (triple and (worthW + 24) or 0), -top)
   rulesPane:SetSize(rulesW, ch)
+  paneButtons.rules.x = besideX -- where the buttons start side by side
+  layoutWorth(worthTable, worthW, clamp(math.floor((ch - 20 - 70) / WORTH_LINES), 15, 20))
   valuesW = rulesW - VALUES_X - 4
   defaultNote:SetWidth(rulesW - 8)
 
@@ -1363,8 +1630,10 @@ local function layoutSetups()
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 0, -(20 + (i - 1) * snackH))
     row:SetSize(listW, snackH)
-    row.name:SetWidth(listW - 30 - ROW_BUTTONS)
-    row.state:SetWidth(listW - 30 - ROW_BUTTONS)
+    -- showList shares the text's width out: the stats get at most 45% of
+    -- it, and none on a list too narrow for them.
+    row.textW = listW - 30 - ROW_BUTTONS
+    row.gainsW = row.textW >= 230 and math.floor(row.textW * 0.45) or nil
   end
   sortName:ClearAllPoints()
   sortName:SetPoint("TOPRIGHT", itemsPane, "TOPLEFT", listW, 2)
@@ -1513,6 +1782,8 @@ function Tab.Refresh()
   showSetups()
   showSetup()
   showList()
+  if worthPane:IsShown() then showWorth(worthTable) end
+  hideWorthTip()
   showBags()
   showConditions()
   picker.RefreshZonePicker()
@@ -1557,6 +1828,7 @@ function Tab.Build(p)
   createLeft()
   createDetail()
   createList()
+  worthTable = createWorth(worthPane, "WHAT THIS SETUP IS WORTH")
   createAdd()
   createBagView()
   createConditions()

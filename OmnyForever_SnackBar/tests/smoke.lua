@@ -1462,12 +1462,36 @@ do
   local rowW = row.sizeW
   check(small > 0 and #buttons("Is") == 0 and #buttons("Conditions") == 1,
     "at 838 x 489 the Setup's Snacks and Conditions take turns")
-  page.OmnyResize(1500, 800)
+  page.OmnyResize(1700, 800)
   check(icons() > small and row.sizeW > rowW, "a bigger page has more icons to pick from and a wider list of Setups")
-  check(#buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 0 and #buttons("Snacks") == 0,
-    "a wide page shows the Snacks and the Conditions side by side")
+  check(#buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 1 and #buttons("Snacks") == 0,
+    "a wide page shows the Snacks and the Conditions side by side (Conditions and Worth take turns beside them)")
   click(buttons("Is")[1])
   check(setupOf(1).conditions.InstanceType ~= nil, "and both work there")
+  do
+    local worthLabel = visibleStart("Worth")
+    page.OmnyResize(1500, 800)
+    check(#buttons("Is") == 0 and #buttons("Snacks") == 1, "a page where the list would lose its stats beside another pane keeps one pane")
+    page.OmnyResize(1700, 800)
+    worthLabel = visibleStart("Worth")
+    click(worthLabel.parent)
+    check(visibleText("WHAT THIS SETUP IS WORTH") and #buttons("Is") == 0 and #buttons("x") > 0, "there Worth takes the place of the Conditions")
+    page.OmnyResize(2400, 800)
+    local wideIcons = icons()
+    check(visibleText("WHAT THIS SETUP IS WORTH") and #buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 0
+      and not visibleStart("Worth"), "a very wide page shows the Snacks, Worth and the Conditions, all three, without buttons")
+    page.OmnyResize(3600, 800)
+    wideIcons = icons()
+    page.OmnyResize(5000, 800)
+    check(icons() == wideIcons, "and the picker stops growing with the page")
+    page.OmnyResize(1700, 800)
+    click(buttons("Conditions")[1])
+    check(#buttons("Is") == 5 and not visibleText("WHAT THIS SETUP IS WORTH"), "back at two panes the Conditions show again")
+    page.OmnyResize(838, 489)
+    check(#buttons("Is") == 5 and #buttons("x") == 0, "on a small page the pane chosen last shows")
+    click(buttons("Snacks")[1])
+    page.OmnyResize(1700, 800)
+  end
   subTab("Bar appearance")
   check(#buttons("Horizontal") == 1, "Bar appearance at the bigger size")
   subTab("Setups")
@@ -1686,7 +1710,7 @@ do
   click(shop())
   check(chatHas("needs the addon Auctionator"), "without Auctionator the button says what it needs")
 
-  local lists, fail = {}, false
+  local lists, fail, prices = {}, false, { [POTION] = 2000 }
   _G.Auctionator = { API = { v1 = {
     ConvertToSearchString = function(caller, term)
       assert(caller == "SnackBar" and term.isExact == true)
@@ -1697,7 +1721,7 @@ do
       if fail then error("no lists today") end
       lists[name] = terms
     end,
-    GetAuctionPriceByItemID = function(_, id) return id == POTION and 2000 or nil end,
+    GetAuctionPriceByItemID = function(_, id) return prices[id] end,
     GetShoppingListItems = function(_, name) return lists[name] or error("List does not exist") end,
   } } }
   chat = {}
@@ -1787,6 +1811,76 @@ do
   SlashCmdList.SNACKBAR("shop")
   check(#lists.SnackBar == 0 and chatHas("Nothing to buy") and not Tab.BarState():find("Shopping"),
     "with nothing missing the old list is emptied and the header says nothing")
+
+  -- What a Setup is worth: each Snack's row, the Worth button and its pane.
+  do
+    local MONGOOSE = 13452
+    local G3, G4 = "3|cffffd100g|r", "4|cffffd100g|r" -- the g in gold (Style.Coins)
+    prices[MONGOOSE] = 30000
+    App.Add(MONGOOSE)
+    subTab("Setups")
+    check(visibleText(G3) and not visibleText("+25 Agi, +2% crit"), "on the smallest page a Snack's row has room for its price only")
+    tabPage().OmnyResize(1100, 2400)
+    local label = visibleStart("Worth")
+    check(label and label.text:find("|cffffffff" .. G3, 1, true) and not visibleText("GONE WHEN YOU DIE"),
+      "the Worth button names what full buffs cost; its pane is closed")
+    do -- A right-click changes the sum on the button: Full buffs (the default) or Per wipe.
+      local kept
+      for _, line in ipairs(App.Worth(snackNs.Tab.Selected()).lines) do if line.part == "kept" then kept = line.itemID end end
+      check(kept ~= nil, "the Setup has a Snack that stays through death")
+      prices[kept] = 10000
+      snackNs.Tab.Refresh()
+      local b = label.parent
+      check(label.text:find("|cffffffff" .. G4, 1, true) and SnackBarDB.settings.worthShows == nil, "by default it names Full buffs")
+      b.scripts.OnEnter(b)
+      check(visibleStart("Full buffs (on the button)") and visibleStart("Right-click Worth: the button names Per wipe"),
+        "its table marks that sum and says how to change it")
+      b.scripts.OnLeave(b)
+      b.scripts.OnClick(b, "RightButton")
+      check(label.text:find("|cffffffff" .. G3, 1, true) and SnackBarDB.settings.worthShows == "wipe" and not visibleText("GONE WHEN YOU DIE"),
+        "a right-click names Per wipe, kept for the account, and opens no pane")
+      b.scripts.OnEnter(b)
+      check(visibleStart("Per wipe (on the button)") and not visibleStart("Full buffs (on the button)"), "the table marks Per wipe then")
+      b.scripts.OnLeave(b)
+      b.scripts.OnClick(b, "RightButton")
+      check(label.text:find("|cffffffff" .. G4, 1, true) and SnackBarDB.settings.worthShows == "full", "another right-click is back to Full buffs")
+      prices[kept] = nil
+      snackNs.Tab.Refresh()
+    end
+    check(visibleText("+25 Agi, +2% crit") and visibleText(G3) and not visibleStart("Per wipe"),
+      "each Snack's row says what it gives and costs; the header has no line of sums")
+    label.parent.scripts.OnEnter(label.parent)
+    local tipSum = visibleStart("Per wipe")
+    check(visibleText("GONE WHEN YOU DIE") and tipSum and tipSum.parent.price.text:find(G3, 1, true) and visibleText("+25 Agility, +2% crit")
+      and visibleStart("WHAT ") and #buttons("x") > 0,
+      "hovering the Worth button shows the same table as a tooltip, over the Snacks")
+    label.parent.scripts.OnLeave(label.parent)
+    check(not visibleText("GONE WHEN YOU DIE"), "and it goes when the mouse leaves")
+    click(label.parent)
+    label.parent.scripts.OnEnter(label.parent)
+    check(visibleCount("GONE WHEN YOU DIE") == 1, "with the pane open there is no second table")
+    local sum = visibleText("Per wipe") and visibleStart("Per wipe").parent
+    check(visibleText("GONE WHEN YOU DIE") and visibleText("STAYS THROUGH DEATH") and sum and sum.price.text:find(G3, 1, true)
+      and not sum.price.text:find("without", 1, true) and visibleText("Full buffs (on the button)") and visibleText("+25 Agility, +2% crit")
+      and visibleText("no price") and #buttons("x") == 0,
+      "the Worth pane lists the Snacks by what a death does to them, with stats, prices and the sums")
+    local stats = visibleStart("+")
+    local shown, first, last = {}, nil, nil
+    for _, w in ipairs(widgets) do
+      if w.itemID and w.price and w.stats and w:IsVisible() then
+        shown[#shown + 1] = w
+        if w.itemID == MONGOOSE then first = #shown end
+        if w.price.text == "no price" then last = last or #shown end
+      end
+    end
+    check(first == 1 and (last or 99) > 1, "the dearest Snack comes first, those without a price last")
+    click(buttons("Snacks")[1])
+    App.Remove(MONGOOSE, Tab.Selected())
+    prices[MONGOOSE] = nil
+    tabPage().OmnyResize(838, 2400)
+    check(not visibleText("+25 Agi, +2% crit") and #buttons("x") > 0, "back on Snacks the rows are there again")
+    subTab("Shopping")
+  end
 
   -- Shopping for one Setup, and for another character (Syndicator).
   local root
