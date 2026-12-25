@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-- **Arcade** (experimental): profiles, levels and safer messages between players. Needs a full client restart once (new files).
+- **Arcade 0.7.0** (experimental): **side games**, profiles with an icon and a level, and safer messages between players. Needs a full client restart once (new files).
+  - **Side games** (`/oa side`): Five in a Row (new) and Tic-Tac-Toe in a small window beside whatever else you do. Invite a friend, somebody from your group or anybody by name; play a move now and then, also over days, reloads and logouts. A move can be undone for three seconds. Both need 0.7.0.
+  - Five in a Row has two boards: place your stones anywhere on 11 x 11, or let them drop on 9 x 8.
+  - In a fight the window turns pale and clicks go through it; hold Alt to play. Fold it to one line or close it: it comes back as a line when the other one has moved, never in a fight. Right-click a tab to resign or close a game.
+  - **Who plays?** there lists your group, friends who are online, and who you played before; your guild only if you switch that on. Nothing is ever sent to the guild.
+  - Tic-Tac-Toe has moved: Challenge, Practice and the game night no longer list it. Your scores stay.
   - **Profile** (new tab, `/oa profile`): pick an icon and a title. Others with this version see them in Challenges, in the list of players, on the seats of a game night, in the scores and on every result. 14 Arcade icons, all classes and 28 icons of the game are free for everybody.
   - **Levels**: every game against people brings XP, a win a little more, and so does every Solitaire you solve. Your old results count from the first start. A level only opens frames for your icon (at 5, 10, 15 and 20), and you can hide it. Practice, and giving up right at the start, bring nothing.
   - **13 gold icons with a title** for things like winning Shove Off in 6 turns or forgetting Mrgl! ten times. The tab says how to earn each.
+  - Tested against simulated clients so far, not between real players.
   - **Fix**: what Arcade says during a boss fight is no longer lost. The game lets no AddOn message out then; it goes out as soon as the fight is over.
   - **Fix**: somebody without a seat could take over a game night when its host had not been heard for 25 seconds, and even the host's own. Only the host and players with a seat can hand it on now.
   - **Fix**: a manipulated message could put any text on a seat, or fill the list with thousands of game nights. Names that no character can have are refused, and the list has a limit.

@@ -11,7 +11,7 @@
 --   makes the window known to Edit layout, shown or not. key is its field in
 --   OmnyArcadeDB, label its name there, width and height the default size (or
 --   size = function(screenW, screenH) return width, height end), y how far
---   from the screen's centre it stands at first.
+--   from the screen's centre it stands at first (or at = { point, relPoint, x, y }).
 -- When built     local sizer = Resize.Scale(frame, { key, handle })
 --                local sizer = Resize.Free(frame, { key, handle, onResize })
 --   handle       the title bar: dragging it moves the window (optional)
@@ -20,11 +20,14 @@
 --   onResize(width, height, done)  after every change of size, done is false
 --                while the grip is held; also once before Free returns, so
 --                call Free at the end of building
+--   fit(width)   (Free only) width and height really shown for a width: the window's
+--                height follows what is in it, and its top left corner stays
 --   Both give the frame its size and place, now and whenever it is shown or
 --   the screen changes: the window calls no SetSize, SetScale or SetPoint.
 --   sizer:Refresh()  again, e.g. after what min returns has changed
 --   sizer:Reset()    the default size, as the right-click
 --   sizer:Size()     width and height now, in the frame's own units
+--   sizer:Dragging() whether the grip is held
 --
 -- Everything saved is in UIParent units, like Edit layout's positions:
 --   OmnyArcadeDB[key]        { point, relPoint, x, y }, as before 0.4.0
@@ -116,7 +119,7 @@ local function savedPosition(w)
   if type(p) == "table" and POINTS[p.point] and (p.relPoint == nil or POINTS[p.relPoint]) then return p end
 end
 
-local function defaultPosition(w) return { point = "CENTER", relPoint = "CENTER", x = 0, y = w.y } end
+local function defaultPosition(w) return w.at or { point = "CENTER", relPoint = "CENTER", x = 0, y = w.y } end
 
 -- A number saved, or nil for anything no size can be.
 local function sane(n)
@@ -158,6 +161,7 @@ local function wanted(w)
   if free == nil then free = w.min ~= nil or saved.width ~= nil end -- not built yet
   if not free then return width, height, Resize.ClampScale(sane(saved.scale) or 1, width, height, sw, sh) end
   width, height = clampSize(w, sane(saved.width) or width, sane(saved.height) or height, sw, sh)
+  if w.fit then width, height = w.fit(width) end
   return width, height, 1
 end
 
@@ -204,6 +208,9 @@ local function cornerAt(left, top)
   local _, sh = screen()
   return { point = "TOPLEFT", relPoint = "TOPLEFT", x = left, y = top - sh }
 end
+
+-- Saves the window's place as it stands, by its top left corner: that one stays when the height changes.
+local function saveCorner(w) if db() then db()[w.key] = cornerAt(corner(w)) end end
 
 -- The grip --------------------------------------------------------------------------------------------
 
@@ -258,6 +265,7 @@ local function drag(w, dt)
   x, y = x + d.dx + d.pushX, y + d.dy - d.pushY
   if w.free then
     local width, height = clampSize(w, x - d.left, d.top - y, sw, sh)
+    if w.fit then width, height = w.fit(width) end
     if width == w.w and height == w.h then return end
     setSize(w, width, height, 1, false)
   else
@@ -308,7 +316,7 @@ end
 -- The windows -------------------------------------------------------------------------------------------
 
 function Resize.Window(key, def)
-  local w = { key = key, width = def.width, height = def.height, size = def.size, y = def.y or 0, min = def.min, max = def.max }
+  local w = { key = key, width = def.width, height = def.height, size = def.size, y = def.y or 0, min = def.min, max = def.max, at = def.at }
   windows[key] = w
   OmnyForever.RegisterAnchor("Arcade." .. key, {
     module = "Arcade", label = def.label, accent = C.accent,
@@ -324,6 +332,7 @@ function Resize.Window(key, def)
     save = function(p)
       db()[key] = p
       refresh(w)
+      if w.fit then saveCorner(w) end
     end,
   })
 end
@@ -332,11 +341,12 @@ local sizer = {}
 sizer.__index = sizer
 function sizer:Refresh() refresh(self.window) end
 function sizer:Reset() reset(self.window) end
+function sizer:Dragging() return self.window.drag ~= nil end
 function sizer:Size() return self.window.w, self.window.h end
 
 local function attach(frame, opts, free)
   local w = assert(windows[opts.key], "Resize.Window first: " .. tostring(opts.key))
-  w.frame, w.free, w.onResize = frame, free, opts.onResize
+  w.frame, w.free, w.onResize, w.fit = frame, free, opts.onResize, opts.fit
   frame:SetClampedToScreen(true)
   if opts.handle then
     Style.Movable(frame, opts.handle, function(point, relPoint, x, y)
@@ -344,6 +354,7 @@ local function attach(frame, opts, free)
       if point and db() then
         db()[w.key] = { point = point, relPoint = relPoint or point,
           x = Resize.Offset(x or 0, w.scale, 1), y = Resize.Offset(y or 0, w.scale, 1) }
+        if w.fit then saveCorner(w) end
       end
     end)
   end

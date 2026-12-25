@@ -73,7 +73,8 @@ end
 
 -- The Line everything goes over. Later parts of Arcade use it directly: Line:Cast, Forget, State ...
 Comm.line = Line.New({ now = function() return ns.Game.Now() end, post = post, locked = locked,
-  inInstance = function() return ns.Game.InInstance() end, group = group })
+  inInstance = function() return ns.Game.InInstance() end, group = group,
+  state = function(name, state) if Comm.onState then Comm.onState(name, state) end end })
 local line = Comm.line
 
 -- A text for one player that goes out once, in order.
@@ -90,6 +91,11 @@ function Comm.Say(key, text) line:Cast(Line.GROUP, key, saying(text)) end
 local QUIET = { quiet = true }
 -- A whisper for when the line is free; an unsent one of the same key is replaced.
 function Comm.Quietly(target, key, text) line:Cast({ target }, key, saying(text), QUIET) end
+
+-- Whether messages are locked now (a boss fight).
+function Comm.Locked() return line.closedAt ~= nil or locked() end
+
+-- Comm.onState(name, state) is called when a player becomes "here", "maybe", "locked" or "offline" (Line:State).
 
 function Comm.Room() return line:Room() end
 function Comm.Pump() line:Tick() end

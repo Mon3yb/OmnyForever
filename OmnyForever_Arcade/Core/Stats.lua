@@ -260,6 +260,7 @@ function Stats:Keys()
     if not has[key] then keys[#keys + 1], has[key] = key, true end
   end
   for _, key in ipairs(Games.ORDER) do take(key) end
+  for _, key in ipairs(Games.SIDE) do take(key) end
   for _, key in ipairs(ns.Tables.ORDER) do take(key) end
   local others = {}
   for _, records in ipairs({ self.data.tables, self.data.byGame }) do

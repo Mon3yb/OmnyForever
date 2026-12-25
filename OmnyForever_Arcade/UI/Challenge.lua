@@ -11,7 +11,7 @@ local Challenge = {}
 ns.Challenge = Challenge
 
 local POSTER_GAP = 10
-local ORDER = { "boom", "hockey", "shove", "tictactoe", "cards", "race" }
+local ORDER = Games.Offered({ "boom", "hockey", "shove", "tictactoe", "cards", "race" })
 local ART = { race = "solitaire" }
 
 local view, panel, who, step
@@ -107,11 +107,14 @@ end
 function Challenge.Resize(width, height)
   view:SetSize(width, height)
   local panelW = Panel.Width(width)
-  local w, h = floor((width - Panel.GAP - panelW - 2 * POSTER_GAP) / 3), floor((height - POSTER_GAP) / 2)
+  -- Two wide ones above, the other three below.
+  local all, h = width - Panel.GAP - panelW, floor((height - POSTER_GAP) / 2)
+  local w2, w3 = floor((all - POSTER_GAP) / 2), floor((all - 2 * POSTER_GAP) / 3)
   for i, poster in ipairs(posters) do
+    local w, x, y = i <= 2 and w2 or w3, i <= 2 and i - 1 or i - 3, i <= 2 and 0 or 1
     poster:Resize(w, h)
     poster:ClearAllPoints()
-    poster:SetPoint("TOPLEFT", (i - 1) % 3 * (w + POSTER_GAP), -floor((i - 1) / 3) * (h + POSTER_GAP))
+    poster:SetPoint("TOPLEFT", x * (w + POSTER_GAP), -y * (h + POSTER_GAP))
   end
   panel:Resize(panelW, height)
 end

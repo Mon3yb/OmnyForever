@@ -88,3 +88,47 @@ H.test("the daily result travels beside the PONG: a PONG with more fields would 
   H.eq(P.Decode(P.Encode("PONG", "ready")).fields, { "ready" })
   H.eq(P.Decode(P.Encode("DAY", 3, 141, 372)).fields, { "3", "141", "372" })
 end)
+
+H.test("Lobby: one list of everybody, each once, those with Omny Arcade first", function()
+  local l = Lobby.New()
+  l:Heard("Bob Stone", "ready", ns.Protocol.VERSION, 100)
+  l:HeardVersion("Bob Stone", "0.7.0", 5000)
+  l:HeardVersion("Old Pal", "0.6.0", 5000)
+  local list = l:People({
+    { from = "group", list = { { name = "Cid Moss", class = "ROGUE" }, { name = "Me Self" } } },
+    { from = "friend", list = { { name = "Zoe Flint", online = true }, { name = "bob stone", class = "MAGE", online = true }, { name = "Old Pal", online = false },
+      { name = "Never Seen", online = false }, { name = "Halfname", online = true, unreachable = true } } },
+    { from = "recent", list = { { name = "Yan Last" }, { name = "Abe First" }, { name = "Zoe Flint", class = "WARRIOR" } } },
+    { from = "guild", list = { { name = "Gus Guild", online = true }, { name = "Gone Guild", online = false } } },
+  }, 110, "Me Self")
+  local names = {}
+  for i, p in ipairs(list) do names[i] = p.name .. " " .. p.from end
+  H.eq(names, { "bob stone friend", "Cid Moss group", "Old Pal friend", "Zoe Flint friend", "Yan Last recent", "Abe First recent", "Gus Guild guild", "Halfname friend" })
+  H.eq({ list[1].class, list[1].status, list[1].version, list[3].online, list[4].class, list[6].online }, { "MAGE", "ready", "0.7.0", false, "WARRIOR", nil })
+end)
+
+H.test("Lobby: friends who are online are asked by themselves, one after another, nobody else", function()
+  local l = Lobby.New()
+  local function people(now) return l:People({ { from = "friend", list = { { name = "A One", online = true }, { name = "B Two", online = true }, { name = "C Off", online = false }, { name = "D", online = true, unreachable = true } } },
+    { from = "recent", list = { { name = "R Cent" } } }, { from = "guild", list = { { name = "G Uild", online = true } } } }, now) end
+  local asked = {}
+  for now = 100, 130 do
+    local name = l:NextFriend(people(now), now)
+    if name then asked[#asked + 1] = now .. " " .. name l:AskedOne(name, now) end
+    if now == 101 then l:Heard("A One", "ready", ns.Protocol.VERSION, now) end
+  end
+  H.eq(asked, { "100 A One", "102 B Two" })
+  H.eq({ l:StatusOf("A One", 130), l:StatusOf("B Two", 104), l:StatusOf("B Two", 130), l:StatusOf("R Cent", 130) }, { "ready", "asking", "silent", "none" })
+  H.eq(l:NextFriend(people(705), 705), "A One", "again after ten minutes")
+end)
+
+H.test("Lobby: versions are remembered over a logout, not without end", function()
+  local l, saved = Lobby.New(), { broken = 5, ["x y"] = { name = "X Y", version = "0.7.0", at = 3 } }
+  l:Keep(saved)
+  H.eq({ l:Known("X Y"), saved.broken, l:Version("X Y") }, { "0.7.0", nil, nil })
+  for i = 1, 150 do l:HeardVersion("Na" .. ("a"):rep(i % 20) .. string.char(97 + i % 26) .. " Me" .. ("b"):rep(math.floor(i / 20)), "0.7.0", 10 + i) end
+  l:HeardVersion("|cffff0000Bad", "0.7.0", 999)
+  local n = 0
+  for _ in pairs(saved) do n = n + 1 end
+  H.eq({ n <= Lobby.KEPT, saved["x y"], l:Known("|cffff0000Bad") }, { true, nil, "0.7.0" })
+end)

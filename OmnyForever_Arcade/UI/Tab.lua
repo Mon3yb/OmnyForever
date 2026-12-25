@@ -24,7 +24,7 @@ local VIEWS = { { key = "night", name = "Game night", view = ns.Night }, { key =
   { key = "solo", name = "Solo", view = ns.Solo }, { key = "scores", name = "Scores", view = ns.Scores, still = true },
   { key = "settings", name = "Settings", view = SETTINGS, still = true } }
 local SWITCHES = {
-  { "dnd", "Do not disturb", "Declines every Challenge at once and tells you nothing of game nights. You can still challenge others." },
+  { "dnd", "Do not disturb", "Declines every Challenge and invitation at once and tells you nothing of game nights. You can still challenge others." },
   { "strip", "Small strip for the game night", "While you are in one and this window is closed: what comes next, and Sit out." },
   { "sounds", "Sounds", "Sounds of the games, and one when somebody challenges you." },
   { "emotes", "Auto-emotes", "Your character cheers after a win and bows after a loss. Not in Practice." },

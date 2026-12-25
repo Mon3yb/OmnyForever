@@ -48,6 +48,28 @@ local function gather(outside)
   return #members
 end
 
+-- A box for a name; onName(text) with Enter, true when it was one. The caller places it and gives it a width.
+function Opponents.Box(parent, hint, onName)
+  local box = CreateFrame("EditBox", nil, parent)
+  box:SetHeight(BOX_H)
+  box:SetAutoFocus(false)
+  box:SetFontObject(GameFontHighlightSmall)
+  box:SetTextInsets(8, 8, 0, 0)
+  box:SetMaxLetters(48)
+  Style.Fill(box, C.bg)
+  Style.Border(box, C.line)
+  local placeholder = Style.Text(box, "GameFontDisableSmall", C.faint)
+  placeholder:SetPoint("LEFT", 8, 0)
+  placeholder:SetText(hint)
+  box:SetScript("OnTextChanged", function(self) placeholder:SetShown((self:GetText() or "") == "") end)
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  box:SetScript("OnEnterPressed", function(self)
+    if onName(self:GetText() or "") then self:SetText("") end
+    self:ClearFocus()
+  end)
+  return box
+end
+
 function Opponents.New(parent)
   local frame = CreateFrame("Frame", nil, parent)
   local chosen, chosenMember -- App.Opponent()
@@ -93,29 +115,14 @@ function Opponents.New(parent)
   alone:SetJustifyH("LEFT")
   alone:SetText("Join a party or raid to see players here.")
 
-  local box = CreateFrame("EditBox", nil, frame)
-  box:SetHeight(BOX_H)
+  local box = Opponents.Box(frame, "Somebody else: name, then Enter", function(name)
+    if not ns.App.ChooseOpponent(name) then return false end
+    list.first = 0
+    list:Refresh(list.count)
+    return true
+  end)
   box:SetPoint("BOTTOMLEFT")
   box:SetPoint("BOTTOMRIGHT")
-  box:SetAutoFocus(false)
-  box:SetFontObject(GameFontHighlightSmall)
-  box:SetTextInsets(8, 8, 0, 0)
-  box:SetMaxLetters(48)
-  Style.Fill(box, C.bg)
-  Style.Border(box, C.line)
-  local placeholder = Style.Text(box, "GameFontDisableSmall", C.faint)
-  placeholder:SetPoint("LEFT", 8, 0)
-  placeholder:SetText("Somebody else: name, then Enter")
-  box:SetScript("OnTextChanged", function(self) placeholder:SetShown((self:GetText() or "") == "") end)
-  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  box:SetScript("OnEnterPressed", function(self)
-    if ns.App.ChooseOpponent(self:GetText() or "") then
-      self:SetText("")
-      list.first = 0
-      list:Refresh(list.count)
-    end
-    self:ClearFocus()
-  end)
   frame.box, frame.list = box, list
 
   function frame:Refresh()

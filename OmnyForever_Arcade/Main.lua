@@ -60,7 +60,8 @@ end
 -- The game for two chosen under Challenge (OmnyArcadeDB.game): what /oa duel and /oa practice start without one.
 function App.GameChosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.game
-  return Games.Get(key) and key or Games.ORDER[1]
+  local game = Games.Get(key)
+  return game and not game.side and key or Games.ORDER[1] -- a side game is played in its own window
 end
 
 function App.ChooseGame(key)
@@ -92,6 +93,8 @@ local function properName(name)
   end
   return table.concat(words, " ")
 end
+
+App.ProperName = properName
 
 -- Sessions ------------------------------------------------------------------------------------
 
@@ -651,6 +654,8 @@ function App.Status()
   for _, member in ipairs(App.Members()) do
     if App.lobby:Status(member.name, now) == "ready" then ready = ready + 1 end
   end
+  local aside = App.SideStatus and App.SideStatus() -- Wire/Side.lua
+  if aside then return aside end
   if ready > 0 then return ready .. (ready == 1 and " player" or " players") .. " ready in your group" end
   return "Games for your group, for two and for one   /oa"
 end
@@ -740,7 +745,7 @@ App.OnMessage("DAY", function(from, f)
 end, { any = true })
 
 App.OnMessage("VER", function(from, f)
-  App.lobby:HeardVersion(from, f[1])
+  App.lobby:HeardVersion(from, f[1], Game.ServerTime())
   App.others:HeardVersion(from, f[2])
   ns.Tab.Refresh()
 end, { via = "WHISPER" })
@@ -902,7 +907,8 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, race, cards), "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, race, cards), "
+  .. "/oa side - your side games, /oa five [name] or /oa tictactoe [name] - invite a player (or your target) to Five in a Row or Tic-Tac-Toe, "
   .. "/oa night [game] - start a game night for two to five in your group (also murlocs, demon), /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
@@ -916,12 +922,12 @@ SlashCmdList.OMNYARCADE = function(msg)
   elseif command[cmd] then command[cmd](rest)
   elseif cmd == "duel" then
     local game, others = rest:match("^(%S+)%s*(.*)$")
-    game = game and Games.Get(game:lower()) and game:lower() or nil
+    game = game and Games.ForDuel(game:lower()) and game:lower() or nil
     if game then rest = others end
     local name = rest ~= "" and rest or Game.TargetPlayer()
     if not name then App.Print("/oa duel <name>, or target a player first.") return end
     App.Challenge(name, game and Setup.Next(game))
-  elseif cmd == "practice" then App.Practice(Games.Get(rest:lower()) and Setup.Next(rest:lower()) or nil)
+  elseif cmd == "practice" then App.Practice(Games.ForDuel(rest:lower()) and Setup.Next(rest:lower()) or nil)
   elseif cmd == "solitaire" then ns.SolitaireWindow.Show()
   elseif cmd == "show" then
     if App.tables:Playing() then App.ShowGame()

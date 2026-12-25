@@ -16,7 +16,7 @@ local RULES_ROOM = 150 -- so much free height, and the rules stand below the res
 local GOLD = { 1, 0.808, 0.447 }
 local TICKET, TICKET_EDGE = { 0.180, 0.157, 0.129 }, { 0.396, 0.310, 0.192 }
 local ALONE = { klondike = true, spider = true, daily = true }
-local PRACTICE = { "boom", "hockey", "shove", "tictactoe", "cards", "race" }
+local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "tictactoe", "cards", "race" })
 local BLURB = { klondike = "All 52 cards home, Ace to King.", spider = "Eight runs of one suit, King to Ace.", daily = "The same deal for everyone." }
 
 local view, shelf, panel, step
@@ -30,7 +30,8 @@ local function window() return ns.SolitaireWindow end
 -- What is chosen, kept in OmnyArcadeDB.solo: "klondike", "spider", "daily" or the game of a Practice.
 function Solo.Chosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.solo
-  return (ALONE[key] or Games.Get(key)) and key or "klondike"
+  local game = Games.Get(key)
+  return (ALONE[key] or game and not game.side) and key or "klondike"
 end
 
 function Solo.Choose(key)

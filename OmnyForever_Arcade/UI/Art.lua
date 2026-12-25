@@ -27,6 +27,7 @@ add("Poster_demon", 23, 23, 32, 32)
 add("Poster_spider", 23, 16, 32, 32)
 add("Poster_daily", 23, 23, 32, 32)
 add("Poster_murlocs", 25, 24, 32, 32)
+add("Poster_five", 25, 24, 32, 32)
 add("Skyline", 80, 23, 128, 32)
 
 -- The gold icons no poster has a picture for (Core/Profile.lua).
@@ -64,6 +65,13 @@ add("Gear", 14, 14, 16, 16)
 add("Check", 13, 10, 16, 16)
 add("Grip", 13, 13, 16, 16)
 
+-- The side games: the small signs on the tabs; stones, rings and marks as white masks up to the edge of the file.
+add("Glyph_five", 8, 8, 16, 16)
+add("Glyph_tictactoe", 8, 8, 16, 16)
+for name, size in pairs({ Stone = 32, StoneRing = 32, Nought = 64, Cross = 64 }) do
+  Art.TEXTURE[name] = { file = MEDIA .. name, filter = "LINEAR", w = size, h = size, left = 0, right = 1, top = 0, bottom = 1 }
+end
+
 function Art.Set(texture, name)
   local art = Art.TEXTURE[name]
   texture:SetTexture(art.file, "CLAMP", "CLAMP", art.filter)
@@ -76,6 +84,7 @@ Art.SKY = {
   boom = { { 0.314, 0.118, 0.220 }, { 1.000, 0.588, 0.255 }, { 0.647, 0.251, 0.196 }, { 0.349, 0.137, 0.208 } },
   hockey = { { 0.063, 0.196, 0.337 }, { 0.267, 0.722, 0.808 }, { 0.125, 0.404, 0.541 }, { 0.094, 0.220, 0.349 } },
   tictactoe = { { 0.294, 0.122, 0.329 }, { 0.855, 0.325, 0.580 }, { 0.545, 0.224, 0.435 }, { 0.349, 0.141, 0.329 } },
+  five = { { 0.063, 0.118, 0.290 }, { 0.325, 0.722, 0.667 }, { 0.176, 0.424, 0.518 }, { 0.106, 0.239, 0.400 } },
   cards = { { 0.094, 0.149, 0.349 }, { 0.384, 0.490, 0.882 }, { 0.216, 0.298, 0.600 }, { 0.133, 0.184, 0.408 } },
   solitaire = { { 0.145, 0.106, 0.337 }, { 0.576, 0.318, 0.729 }, { 0.290, 0.157, 0.490 }, { 0.176, 0.114, 0.337 } },
   demon = { { 0.165, 0.051, 0.094 }, { 0.761, 0.267, 0.247 }, { 0.490, 0.141, 0.204 }, { 0.239, 0.071, 0.125 } },

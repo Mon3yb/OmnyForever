@@ -35,10 +35,11 @@
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
 -- A profile (Profile.lua), a whisper to who has just asked for me or plays with me; 0.6.0 ignores it:
 --   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title
--- Reserved, nothing sends or reads it yet:
---   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of a side game: phase i invited, p playing,
---                                 d declined, c called off, r resigned, v version; want 1: answer me, 0: this is an
---                                 answer; x "-"
+-- Side games (Side.lua), whispers an older client ignores:
+--   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of one: phase i invited, p playing, r1 or r2 (that
+--                                 seat has given the board up), d declined, c closed, v version; n moves, packed (Five.Pack);
+--                                 want 1: answer me, 0: this is an answer; x: the sender's seat and the series so far (boards
+--                                 won by seat 1, by seat 2, drawn: "2.1.0.4"), after d, c and v the reason or "-"
 local _, ns = ...
 
 local Protocol = {}

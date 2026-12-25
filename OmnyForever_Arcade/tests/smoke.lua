@@ -158,6 +158,7 @@ local BobTables = bobNs.Tables.New({
   me = "Bob Stone", now = function() return clock end, random = rng(43),
   say = function(_, text) bobSays[#bobSays + 1] = text end,
 })
+local bobSide -- his side games, once there are some
 local bobDriver = bobNs.Practice.New(Bob, rng(7))
 local bobDrives = true
 
@@ -177,7 +178,10 @@ _G.C_ChatInfo = {
     end
     sent[#sent + 1] = { text = text, channel = channel, target = target }
     if channel == "WHISPER" and target == "Bob Stone" then
-      if not deaf then deliver(function() Bob:Receive("Omny Bonk", text) end) end
+      local side = bobSide and text:match("^%d+|SG|(.*)$")
+      if side then
+        if not deaf then deliver(function() bobSide:Receive("Omny Bonk", bobNs.Protocol.Decode(text).fields) end) end
+      elseif not deaf then deliver(function() Bob:Receive("Omny Bonk", text) end) end
     elseif channel == "WHISPER" and target == "Omny Bonk" then
       deliver(function() fireEvent("CHAT_MSG_ADDON", prefix, text, "WHISPER", "Omny Bonk") end)
     elseif channel == "PARTY" then
@@ -212,6 +216,7 @@ local function run(seconds)
     Bob:Tick()
     if bobDrives then bobDriver:Tick(clock) end
     BobTables:Tick()
+    if bobSide then bobSide:Tick() end
     for _, text in ipairs(bobSays) do
       if inGroup then deliver(function() fireEvent("CHAT_MSG_ADDON", "OmnyArcade", text, "PARTY", "Bob Stone") end) end
     end
@@ -373,7 +378,7 @@ do -- the page at the smallest, a middle and a large size
             and nameWidth(p.name.text, font) <= p.sizeW - (font == "small" and 14 or 20) and zoom >= 1 and p.sprite.sizeW <= p.sizeW * 0.85
         end
       end
-      check(fits and n == ({ Night = 8, Challenge = 6, Solo = 9 })[view] and panel().w >= 286 and panel().h == h - top,
+      check(fits and n == ({ Night = 7, Challenge = 5, Solo = 8 })[view] and panel().w >= 286 and panel().h == h - top,
         size[1] .. "x" .. size[2] .. ", " .. view .. ": " .. n .. " posters inside the page with room for their names")
       texts[#texts + 1] = panel().w
     end
@@ -1713,7 +1718,7 @@ do
     and seat("Bob Stone").wins.text == "1" and seat("Bob Stone").crown:IsShown() and not seat("Omny Bonk").crown:IsShown(), "back in the tab: how it ended, a crown for Bob, everybody still there")
 
   -- A game for two: a match against Bob.
-  tile("tictactoe"):Click()
+  App.PickGame("tictactoe") -- no poster any more, but a night with an older client may still play it
   check(seen("SET UP THE GAME") and seen("Who plays") and inPanel("Winner stays").chosen, "three are here: a game for two asks who plays")
   inPanel("All at once"):Click()
   check(t:Table().who == "p", "all at once")
@@ -2111,6 +2116,164 @@ do
   UIParent.GetWidth, UIParent.GetHeight = nil, nil
 end
 tile("cards"):Click()
+
+-- The side games -----------------------------------------------------------------------------------------
+
+do
+  local friends = { { name = "Bob Stone", className = "Mage", connected = true }, { name = "Tim", className = "Mage", connected = true }, { name = "Off Line", className = "Mage", connected = false } }
+  _G.LOCALIZED_CLASS_NAMES_MALE = { MAGE = "Mage" }
+  _G.C_FriendList = { GetNumFriends = function() return #friends end, GetFriendInfoByIndex = function(i) return friends[i] end,
+    IsIgnored = function(name) return name == "Bad Guy" end }
+  _G.BNGetNumFriends = function() return 2 end
+  _G.C_BattleNet = { GetFriendAccountInfo = function(i)
+    return i == 1 and { gameAccountInfo = { isOnline = true, characterName = "Al", className = "Mage" } } or { gameAccountInfo = { isOnline = true, characterName = "Net Pal", className = "Mage" } } end }
+  local guildAsked = 0
+  _G.IsInGuild = function() return true end
+  _G.GetNumGuildMembers = function() return 1 end
+  _G.GetGuildRosterInfo = function() return "Gil Dee-Realm", "Member", 1, 60, "Mage", "", "", "", true, 0, "MAGE" end
+  _G.C_GuildInfo = { GuildRoster = function() guildAsked = guildAsked + 1 end }
+  local alt = false
+  _G.IsAltKeyDown = function() return alt end
+  local named = {}
+  for _, f in ipairs(ns.Game.Friends()) do named[#named + 1] = f.name .. (f.unreachable and "?" or "") .. (f.online and "+" or "") end
+  check(table.concat(named, ", ") == "Bob Stone+, Tim?+, Off Line, Al?+, Net Pal+" and ns.Game.Friends()[1].class == "MAGE", "friends of both kinds; a first name alone cannot be whispered to")
+
+  local bobResults, bobSaid = {}, {}
+  bobSide = bobNs.Side.New({ me = "Bob Stone", db = {}, now = function() return clock end, time = _G.time, random = rng(5),
+    cast = function(_, _, make) deliver(function()
+      local text = make()
+      if text then fireEvent("CHAT_MSG_ADDON", "OmnyArcade", text, "WHISPER", "Bob Stone") end
+    end) end,
+    notify = function(kind) bobSaid[kind] = true end, result = function(r) bobResults[#bobResults + 1] = r end })
+  inGroup = false
+  run(6)
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("VER", "0.7.0", "-"), "WHISPER", "Bob Stone")
+  local mark = #sent
+  oa("")
+  button(OmnyForeverHub, "Side games"):Click()
+  run(8)
+  local pinged = {}
+  for i = mark + 1, #sent do if sent[i].text:find("|PING", 1, true) then pinged[#pinged + 1] = tostring(sent[i].target) end end
+  table.sort(pinged)
+  check(table.concat(pinged, ", ") == "Net Pal", "only friends who are online, can be reached and have not answered yet are asked by themselves: " .. table.concat(pinged, ", "))
+  local tab = ns.SideTab
+  local function row(name)
+    for _, r in ipairs(tab.people.rows) do if r:IsVisible() and r.left.text:find(name, 1, true) then return r end end
+  end
+  local go = function() return tab.panel.button end
+  check(row("Bob Stone") and row("Tim") and not row("Off Line") and not row("Gil Dee") and guildAsked == 0, "the list: friends who are there; the guild only when it is wanted")
+  App.SetSetting("sideGuild", true)
+  run(3)
+  check(row("Gil Dee") and guildAsked >= 1, "with the setting its members show, read from the roster")
+  App.SetSetting("sideGuild", false)
+  check(go().look == "off", "nobody chosen: the big button waits")
+  row("Tim"):Click()
+  check(go().look == "off" and shows(OmnyForeverHub, "Type the whole one"), "a first name alone: type the rest")
+  row("Bob Stone"):Click()
+  check(go().label.text == "Invite Bob" and go().look == "go", "Bob can be invited")
+  go():Click()
+  local w = OmnyArcadeSideWindow
+  local side = App.side
+  local g = side.games[1]
+  check(w:IsShown() and shows(w, "Waiting for Bob") and g.game == "five", "the window opens and waits for Bob")
+  run(2)
+  local theirs = bobSide.games[1]
+  check(theirs and theirs.phase == "i" and theirs.id == g.id, "the invitation is there")
+  bobSide:Accept(theirs.id)
+  run(2)
+  check(g.phase == "p" and shows(w, "their move") and shows(w, "You are green") and ns.SideWindow.fields[121]:IsShown(), "he plays: the board, and he begins")
+  local before = #widgets
+  bobSide:Click(theirs.id, 61)
+  run(5)
+  check(#g.moves == 1 and shows(w, "your move"), "his stone")
+  ns.SideWindow.fields[62]:Click()
+  check(g.draft == 62 and shows(w, "Click again to send") and shows(w, "Undo"), "mine waits")
+  ns.SideWindow.fields[50]:Click()
+  run(2)
+  check(g.draft == 50 and #g.moves == 1, "a click elsewhere moves it and the time starts anew")
+  button(w, "Undo"):Click()
+  check(not g.draft, "Undo")
+  ns.SideWindow.fields[50]:Click()
+  ns.SideWindow.fields[50]:Click()
+  run(2)
+  check(#g.moves == 2 and #theirs.moves == 2 and shows(w, "their move"), "the same field again sends it")
+  ns.SideWindow.Hide()
+  bobSide:Click(theirs.id, 62)
+  run(5)
+  check(w:IsShown() and not shows(w, "Five in a Row") and shows(w, "your move") and not ns.SideWindow.IsOpen(), "closed: his move brings one line back")
+  local handle = w.shape
+  ns.SideWindow.Show()
+  check(ns.SideWindow.IsOpen() and handle:find("line"), "and it opens")
+
+  -- In a fight.
+  inCombat = true
+  ns.SideWindow.fields[51]:Click()
+  run(5)
+  check(g.draft == 51 and #g.moves == 3 and shows(w, "Sent after the fight"), "a fight keeps the draft")
+  inCombat = false
+  run(2)
+  check(g.draft == 51, "it has its time again afterwards")
+  run(4)
+  check(not g.draft and #g.moves == 4, "then it goes out")
+  ns.SideWindow.Hide()
+  inCombat = true
+  bobSide:Click(theirs.id, 63)
+  run(6)
+  check(#g.moves == 5 and not w:IsShown(), "nothing comes up in a fight")
+  inCombat = false
+  run(1)
+  check(w:IsShown(), "but afterwards")
+  ns.SideWindow.Show()
+
+  -- To the end: Bob makes five.
+  local total = App.stats:Of("five").l
+  for i, field in ipairs({ 52, 53 }) do
+    ns.SideWindow.fields[field]:Click()
+    run(5)
+    bobSide:Click(theirs.id, 63 + i)
+    run(5)
+  end
+  check(side:Result(g) == "loss" and shows(w, "they won") and button(w, "Play again") and App.stats:Of("five").l == total + 1 and #bobResults == 1, "five in a row: over, in the Stats once")
+  check(App.stats:Recent()[1].opponent == "Bob Stone" and App.stats:Recent()[1].game == "five", "and under Recent")
+  button(w, "Play again"):Click()
+  run(3)
+  check(#g.moves == 0 and side:MyMove(g) and shows(w, "0 : 1"), "Play again: an empty board, the other one begins, the series stays")
+  check(#widgets == before, "all of it made no frame or texture")
+
+  -- Tic-Tac-Toe, from Bob; do not disturb.
+  bobSide:Invite("Omny Bonk", "tictactoe")
+  run(2)
+  local t = side:With("Bob Stone", "tictactoe")
+  check(t and side:Waits(t) and said("Bob Stone invites you to Tic-Tac-Toe"), "an invitation: a line in the chat, and it waits")
+  button(OmnyForeverHub, "Play"):Click()
+  check(t.phase == "p" and shows(w, "You are O"), "accepted in the tab: the small board")
+  run(2)
+  ns.SideWindow.tabs[2]:Click("RightButton")
+  for _, e in ipairs(widgets) do if e.item and e.item.text == "Close the game" and e:IsVisible() then e:Click() break end end
+  run(3)
+  check(not side:With("Bob Stone", "tictactoe") and bobSaid.closed, "right-click on its tab closes it, and Bob hears of it")
+  App.SetSetting("dnd", true)
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "zzzzzzzz", "five", "i", 0, "-", 1, "1.0.0.0"), "WHISPER", "Some Body")
+  run(3)
+  check(#side.games == 1 and sent[#sent].target == "Some Body" and sent[#sent].text:find("|dnd", 1, true), "do not disturb: a stranger's invitation is declined")
+  App.SetSetting("dnd", false)
+  mark = #sent
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "yyyyyyyy", "five", "i", 0, "-", 1, "1.0.0.0"), "WHISPER", "Bad Guy")
+  run(3)
+  local word
+  for i = mark + 1, #sent do word = word or sent[i].target == "Bad Guy" end
+  check(#side.games == 1 and not word, "an ignored player gets no word")
+  oa("side")
+  oa("five Far Away")
+  check(side:With("Far Away", "five"), "/oa five <name>")
+  side:Close(side:With("Far Away", "five").id)
+  side:Close(g.id)
+  run(3)
+  check(not w:IsShown() and #side.games == 0 and OmnyArcadeDB.arcade["bob stone"].version == "0.7.0", "no game, no window; the version is remembered")
+  bobSide = nil
+  _G.C_FriendList, _G.C_BattleNet, _G.BNGetNumFriends = nil, nil, nil
+  button(OmnyForeverHub, "Challenge"):Click()
+end
 
 -- A start whose messages get lost -----------------------------------------------------------------
 

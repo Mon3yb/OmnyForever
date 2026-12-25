@@ -551,7 +551,7 @@ function Night.Build(parent)
   leave = Style.Button(view, "Leave", SIDE_W, 20, function() App().LeaveNight() end)
   leave:SetPoint("TOPRIGHT", 0, -26)
   shelf = Shelf.New(view, { large = { head = "For everybody, 2 to 5", posters = posters(Tables.ORDER) },
-    small = { head = "1v1, the others watch and wait their turn", posters = posters(Tables.PAIRS, true) }, click = click })
+    small = { head = "1v1, the others watch and wait their turn", posters = posters(ns.Games.Offered(Tables.PAIRS), true) }, click = click })
   shelf.frame:SetPoint("BOTTOMLEFT")
   panel = Panel.New(view)
   step = SetupStep.New(panel.body)
