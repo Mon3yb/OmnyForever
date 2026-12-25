@@ -2,7 +2,7 @@
 -- player does (a scan, the mailbox...), the Announcements, /ding.
 local _, ns = ...
 
-local Due, Book, Text, Game, Announce = ns.Due, ns.Book, ns.Text, ns.Game, ns.Announce
+local Due, Book, Text, Game, Announce, Cooldowns = ns.Due, ns.Book, ns.Text, ns.Game, ns.Announce, ns.Cooldowns
 
 local App = {}
 ns.App = App
@@ -38,6 +38,36 @@ function App.Progress(r) return Book.Progress(db, r, character, Game.Now()) end
 function App.Why(r)
   if not world then return "...", "", "wait" end
   return Text.Why(r, App.Progress(r), world, Game.Now(), opt, Game.Clock)
+end
+
+-- For a Reminder on a profession cooldown: the names of what is ready (at most
+-- `max` lines), the editor's line, and the Timers to choose from.
+function App.Ready(r, max) return Text.Ready(r, Game.Now(), opt, max) end
+function App.Next(r) return Text.Next(r, Game.Now(), opt) end
+function App.Timers(r)
+  local list, chosen = { Cooldowns.ANY }, r.timer
+  for _, key in ipairs(Cooldowns.Found(db.cooldowns)) do
+    list[#list + 1] = key
+    if key == chosen then chosen = nil end
+  end
+  if chosen and chosen ~= Cooldowns.ANY then list[#list + 1] = chosen end -- nobody has it now
+  return list
+end
+
+-- The client's profession cooldowns: looked at soon after an event, else once a
+-- minute, never in combat (the times are secret then). Until SETTLE seconds
+-- after a loading screen it may say 0 or "not there" (Cooldowns.Learn).
+local SETTLE, LOOK, SOON = 15, 60, 2
+local age, look = 0, 0
+local function readCooldowns() -- once a second
+  local before = age
+  age, look = age + 1, look - 1
+  if before < SETTLE and age >= SETTLE then look = 0 end
+  if look > 0 or world and world.combat then return end
+  look = LOOK
+  for _, def in ipairs(Cooldowns.LIST) do
+    Cooldowns.Learn(db.cooldowns, character, def.key, Game.ReadCooldown(def), Game.Now(), age >= SETTLE)
+  end
 end
 
 -- What is shown ------------------------------------------------------------------------------
@@ -90,10 +120,12 @@ end
 
 -- What the player answers ------------------------------------------------------------------
 
--- what: "Done", "Later" or "Away". A preview only goes away.
+-- what: "Done", "Later" or "Away". A preview only goes away. A profession
+-- cooldown is Done by using it alone, so there a click only puts it away.
 function App.Answer(id, what)
   local r = App.Get(id)
   if not r then return end
+  if what == "Done" and Due.OnTimer(r) then what = "Away" end
   if previews[id] then previews[id] = nil
   else Due[what](App.Progress(r), Game.Now(), opt) end
   App.Edited()
@@ -125,7 +157,7 @@ local function happened(kind)
     -- A scan needs an open auction house, so it covers "opened" as well.
     local fits = r.done == kind or kind == "ahscan" and r.done == "ahopen"
     if fits then previews[r.id] = nil end -- a Preview of it has shown enough
-    if r.on and fits and Due.IsDue(r, App.Progress(r), now, opt) then
+    if r.on and fits and not Due.OnTimer(r) and Due.IsDue(r, App.Progress(r), now, opt) then
       -- "Every visit" only counts during the visit.
       if r.every ~= "visit" or world and not Due.Failing(r, world, now, opt) then
         Due.Done(App.Progress(r), now)
@@ -200,6 +232,7 @@ local function login()
   db = DingDongDB
   App.db = db
   Book.Meet(db, character)
+  opt.cooldowns, opt.character = db.cooldowns, character
   readClock()
   missingEvents = Game.Watch(frame)
   scanEvents = Game.OnScan(function(event)
@@ -210,7 +243,9 @@ end
 
 frame:SetScript("OnEvent", function(_, event, isLogin)
   if event == "PLAYER_LOGIN" then login()
+  elseif Game.COOLDOWN_EVENTS[event] then look = math.min(look, SOON)
   elseif event == "PLAYER_ENTERING_WORLD" then
+    age, look = 0, 0
     -- After a login, not a reload or a loading screen: what was put away shows again.
     if isLogin == true and db then
       for _, r in ipairs(db.reminders) do Due.Login(App.Progress(r)) end
@@ -224,6 +259,7 @@ local wait, minute = 3, 60
 frame:SetScript("OnUpdate", function(_, elapsed)
   wait, minute = wait - elapsed, minute - elapsed
   if wait > 0 or not db then return end
+  readCooldowns()
   wait = 1
   if minute <= 0 then
     minute = 60
@@ -245,6 +281,14 @@ local function debugLines(print)
     .. ", this day began " .. Game.Clock(Due.StartOf(today, opt)) .. " and counts as " .. Text.DAYS[Due.Weekday(today, opt)])
   print("  Auctionator scan events = " .. scanEvents .. " (0: a scan ticks nothing off), last scan = " .. tostring(lastScan))
   print("  events the client does not know = " .. (#missingEvents > 0 and table.concat(missingEvents, ", ") or "none"))
+  for _, def in ipairs(Cooldowns.LIST) do
+    local said, e = Game.ReadCooldown(def) or {}, (db.cooldowns[character] or {})[def.key]
+    if said.has or e then
+      print("  cooldown " .. def.name .. ": client has = " .. tostring(said.has) .. ", sure = " .. tostring(said.sure)
+        .. ", left = " .. tostring(said.left) .. " of " .. tostring(said.duration)
+        .. "; saved = " .. (e and Game.Clock(e.readyAt) .. (e.gone and " (gone)" or "") or "nothing"))
+    end
+  end
   for _, r in ipairs(db.reminders) do
     local word, why = App.Why(r)
     print("  #" .. r.id .. " " .. r.name .. " [" .. r.show .. ", " .. r.done .. ", " .. r.scope .. "]: " .. word .. ". " .. why)

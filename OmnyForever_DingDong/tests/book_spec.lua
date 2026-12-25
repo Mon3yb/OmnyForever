@@ -19,7 +19,7 @@ H.test("every template is a whole Reminder", function()
   local db = empty()
   for _, t in ipairs(Book.Templates(CITY, { CITY })) do
     local r = Book.New(db, t)
-    for _, key in ipairs({ "name", "text", "icon", "every", "show", "hours", "done", "scope", "sound", "keep" }) do
+    for _, key in ipairs({ "name", "text", "icon", "every", "show", "hours", "timer", "done", "scope", "sound", "keep" }) do
       if t[key] ~= nil then H.eq(r[key], t[key], t.name .. ": " .. key) end
     end
   end

@@ -24,7 +24,7 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 8. As a player, I want nothing to pop up in combat (setting).
 9. As a player, I want to read a Reminder as one sentence, and why it shows or not right now.
 10. As a player, I want to start from templates.
-11. As a player, I want to move Notes, Toasts, Banner and List like every other frame, and choose their layer.
+11. As a player, I want to move Notes, Toasts, Banner and List like every other frame, and choose the layer of all but the List (0.2.3: that one always stays behind windows, on Low; Blizzard's AddOns window is on High, bags and most windows on Medium).
 12. As a player, I want to duplicate a Reminder from a right-click menu, and rename, switch or delete it there.
 13. As a player, I want to drag Reminders in the list into my own order.
 
@@ -47,6 +47,7 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 - Dragging (0.1.5, fork; `Book.Move`): the order is that of `reminders`, so it also decides which Announcement comes first. Moving keeps the ID and the Progress and leaves the editor alone; letting go outside the list, or closing the Hub, cancels.
 - Held still (0.1.6, fork): the client reports a drag only once the mouse moves, so after 0.2 s with the button down the Reminder gets a frame. Letting go then is still a click.
 - Arrow cross (0.1.7, fork): the cursor `UI_MOVE_CURSOR` from the moment the frame shows until the button is let go. Not when the mouse is only over a Reminder, the user's choice.
+- Profession cooldowns (0.2.0, fork): a Timer for the cooldown Rhythm, see [ticket 01](issues/01-profession-cooldowns.md). Saved as `timer` beside `every = "after"`, so a version without it falls back to the hours. The client is asked soon after `SPELL_UPDATE_COOLDOWN` / `BAG_UPDATE_COOLDOWN`, else once a minute, never in combat; a ready time never moves back. Choosing a Timer sets name and icon (0.2.1, the user's wish): at once over a default one, after a question with a look at both over the player's own. The editor has a switch Profession cooldown / Own timer (0.2.4): the hours were hidden at the end of the menu.
 - `DingDongDB` (per account): `reminders`, `progress`, `characters`, `settings` and the frames' places. The prototype's `DingDongPrototypeDB` is not read.
 - Accent `#4FA3FF`, sidebar group Character. `/ding` (`/dingdong`), `/ding settings|list|place|debug`.
 
