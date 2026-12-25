@@ -2,13 +2,16 @@
 -- it and the History). On top the You card: the logged-in character's
 -- Drops, Wins, Need/Greed/Pass Rate, Need Win Rate, Average Roll (next to the
 -- fair 50.5) and Dry Streak. Below, the table of every player in the History
--- (Player, Drops, Wins, Need %, Need Win %, Ø Roll), sorted by a click on a
--- column header, scrolled with the mouse wheel; the Pinned Players on top
--- (a pin in front of each name toggles one), a thin line below them, and a
--- "Pinned only" switch. The columns of both are laid out for BASE_W and
--- spread over the width the view gets; StatsView.Resize lays it out again
--- when the Hub's page is resized (wider columns, more rows when taller). Everything is worked out from the History
--- (Core/Stats.lua) each time it shows; the pins are kept by Core/Pins.lua.
+-- (Player, Drops, Wins, Fair share, Difference, Need %, Need Win %, Ø Roll),
+-- by the Difference until a click on a column header sorts it, scrolled with
+-- the mouse wheel; the Pinned Players on top (a pin in front of each name
+-- toggles one), a thin line below them, and an All | Regulars | Pinned filter.
+-- A click on a row puts UI/CompareView.lua in the table's place: you and that
+-- player side by side, until Back. The columns of both are laid out for BASE_W
+-- and spread over the width the view gets; StatsView.Resize lays it out again
+-- when the Hub's page is resized (wider columns, more rows when taller).
+-- Everything is worked out from the History (Core/Stats.lua, Core/Together.lua)
+-- each time it shows; the pins and the filter are kept by Core/Pins.lua.
 local _, ns = ...
 
 local Style = ns.Style
@@ -30,12 +33,18 @@ local HEADER_H, LINE_H = 16, 15
 -- header, x and width; numbers right-aligned. The pin stands in front of the
 -- Player column.
 local COLUMNS = {
-  { field = "name", title = "Player", x = 22, w = 170, left = true },
-  { field = "drops", title = "Drops", x = 200, w = 60 },
-  { field = "wins", title = "Wins", x = 270, w = 60 },
-  { field = "needRate", title = "Need %", x = 340, w = 70, percent = true },
-  { field = "needWinRate", title = "Need Win %", x = 420, w = 80, percent = true },
-  { field = "averageRoll", title = "Ø Roll", x = 510, w = 50, roll = true },
+  { field = "name", title = "Player", x = 22, w = 142, left = true },
+  { field = "drops", title = "Drops", x = 164, w = 44 },
+  { field = "wins", title = "Wins", x = 212, w = 42 },
+  { field = "fairShare", title = "Fair share", x = 258, w = 62, roll = true,
+    note = "The Wins they would have on average if only luck decided. Each Drop adds 1 / (players who rolled for it "
+      .. "with the winning Pick)." },
+  { field = "difference", title = "Difference", x = 324, w = 66, difference = true,
+    note = "Wins minus Fair share, on the Drops that count for the Fair share: above 0 is luckier than average. "
+      .. "Grey below " .. ns.Stats.FEW_ROLLS .. " of those Drops. A Win that luck did not decide is left out." },
+  { field = "needRate", title = "Need %", x = 394, w = 52, percent = true },
+  { field = "needWinRate", title = "Need Win %", x = 450, w = 62, percent = true },
+  { field = "averageRoll", title = "Ø Roll", x = 516, w = 44, roll = true },
 }
 -- The sorted column's arrow: down for most first, up for least first.
 local ARROW = { [true] = "|TInterface\\Buttons\\Arrow-Down-Up:10:10|t", [false] = "|TInterface\\Buttons\\Arrow-Up-Up:10:10|t" }
@@ -43,13 +52,14 @@ local ARROW = { [true] = "|TInterface\\Buttons\\Arrow-Down-Up:10:10|t", [false] 
 local PIN_SIZE = 14
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
-local view, you, tableFrame, headerButtons, emptyTable, pinnedOnlySwitch
+local view, you, tableFrame, headerButtons, emptyTable, filterRow, filterButtons, compareView
 local rows = {} -- reused row widgets
 local visibleRows = 0 -- how many rows fit below the header
 local sort = ns.Stats.DEFAULT_SORT -- for this session
-local cachedList, cachedCount, cachedOnly, bar, tableHeight
+local cachedList, cachedCount, cachedFilter, bar, tableHeight
 local fillTable
 local offset = 0 -- the first player shown
+local comparing -- the player shown side by side { name, class }, nil: the table (this session)
 local lastPlayers = 0 -- how many players the table had last time
 
 -- "Label value": the label dim, the value white.
@@ -127,14 +137,19 @@ end
 
 -- Player table ---------------------------------------------------------------------------
 
--- A cell's text: the number (a percent, a Roll or "–"), a percent grey for a
--- small sample (Stats.IsSmallSample).
+-- A cell's text: the number (a percent, a Roll, a Difference or "–"), a
+-- percent grey for a small sample (Stats.IsSmallSample), a Difference for few
+-- Drops rolled for (Stats.IsFewRolls).
 local function cellText(column, s)
   local Stats, v = ns.Stats, s[column.field]
   if column.field == "name" then return Style.PlayerName(v, s.class) end
   if column.percent then
     local text = Stats.PercentText(v)
     return Stats.IsSmallSample(s) and Style.Colored(text, C.faint) or text
+  end
+  if column.difference then
+    local text = Stats.DifferenceText(v)
+    return Stats.IsFewRolls(s.fairDrops) and Style.Colored(text, C.faint) or text
   end
   if column.roll then return Stats.RollText(v) end
   return tostring(v)
@@ -152,6 +167,15 @@ local function createHeader()
       sort = ns.Stats.SortBy(sort, column.field)
       StatsView.Refresh()
     end)
+    if column.note then
+      b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(column.title, 1, 1, 1)
+        GameTooltip:AddLine(column.note, 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
     b.column = column
     headerButtons[#headerButtons + 1] = b
   end
@@ -224,11 +248,31 @@ local function layoutRow(r)
   end
 end
 
--- The i-th row from the top (made the first time it is needed): its pin and one text per column.
+-- Whether s (Core/Stats.lua's player) is the logged-in character: nothing to compare with.
+local function isYou(s)
+  return s.name == ns.Stats.NamePart(ns.Game.Character())
+end
+
+-- The i-th row from the top (made the first time it is needed): its pin and
+-- one text per column. A click shows you and its player side by side.
 local function tableRow(i)
   if rows[i] then return rows[i] end
-  local r = CreateFrame("Frame", nil, tableFrame)
+  local r = CreateFrame("Button", nil, tableFrame)
   r:SetPoint("TOPLEFT", 0, -(HEADER_H + 3 + (i - 1) * LINE_H))
+  Style.Highlight(r, 0.08)
+  r:SetScript("OnClick", function()
+    if not r.player or isYou(r.player) then return end
+    comparing = { name = r.player.name, class = r.player.class }
+    GameTooltip:Hide()
+    StatsView.Refresh()
+  end)
+  r:SetScript("OnEnter", function(self)
+    if not r.player then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Click: you and " .. r.player.name .. " side by side", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
   r.pin = createPin(r)
   r.cells = {}
   for c, column in ipairs(COLUMNS) do
@@ -254,7 +298,7 @@ local function createTable()
   createHeader()
   local function seek(n)
     clampOffset(n)
-    if cachedList then fillTable(cachedList, cachedCount, cachedOnly) end
+    if cachedList then fillTable(cachedList, cachedCount, cachedFilter) end
   end
   bar = Style.ListBar(tableFrame, seek)
   bar:SetPoint("TOPLEFT", tableFrame, "TOPRIGHT", 3, -HEADER_H)
@@ -291,22 +335,50 @@ local function layoutTable(width, height)
   end
 end
 
--- "Pinned only" at the right end of row (the History | Stats switch's row), shown with the Stats.
-local PINNED_ONLY_LABEL_W = 62 -- the switch's label and the gap before it, right of the switch
-local function createPinnedOnly(row)
-  pinnedOnlySwitch = Style.Switch(view, "Pinned only", function(on)
-    if ns.App.pins then ns.App.pins:SetPinnedOnly(on) end
-    offset = 0
-    StatsView.Refresh()
-  end)
-  pinnedOnlySwitch:SetPoint("RIGHT", row, "RIGHT", -PINNED_ONLY_LABEL_W, 0)
-  -- Clickable up to the end of its label, not past the page's edge.
-  pinnedOnlySwitch:SetHitRectInsets(0, -PINNED_ONLY_LABEL_W, -3, -3)
+-- All | Regulars | Pinned at the right end of row (the History | Stats
+-- switch's row), shown with the table.
+local FILTER_W = { All = 40, Regulars = 64, Pinned = 56 }
+local FILTER_NOTE = {
+  All = "Everybody in the History.",
+  Regulars = "Players you were on Drops with on " .. ns.Together.REGULAR_DAYS .. " or more days, your own characters "
+    .. "and the Pinned Players.",
+  Pinned = "The Pinned Players only.",
+}
+local function createFilter(row)
+  filterRow, filterButtons = CreateFrame("Frame", nil, view), {}
+  filterRow:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  local x = 0
+  for _, filter in ipairs(ns.Pins.FILTERS) do
+    local b = Style.ViewButton(filterRow, filter, FILTER_W[filter], 18)
+    b:SetPoint("LEFT", x, 0)
+    b:SetScript("OnClick", function()
+      if ns.App.pins then ns.App.pins:SetFilter(filter) end
+      offset = 0
+      StatsView.Refresh()
+    end)
+    b:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine(filter, 1, 1, 1)
+      GameTooltip:AddLine(FILTER_NOTE[filter], 0.7, 0.7, 0.7, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    filterButtons[filter] = b
+    x = x + FILTER_W[filter] + 4
+  end
+  filterRow:SetSize(x - 4, 18)
 end
 
+-- What an empty table says, by filter.
+local EMPTY = {
+  All = "No players yet.",
+  Regulars = "No Regulars yet: players you were on Drops with on " .. ns.Together.REGULAR_DAYS .. " or more days.",
+  Pinned = "No Pinned Players yet. Pin one with the pin in front of the name.",
+}
+
 -- Fills the table with its rows (Stats.Table's), from offset + 1 on, the
--- line below the first pinnedCount; pinnedOnly: only Pinned Players asked for.
-fillTable = function(players, pinnedCount, pinnedOnly)
+-- line below the first pinnedCount; filter: the one of Pins.FILTERS chosen.
+fillTable = function(players, pinnedCount, filter)
   lastPlayers = #players
   clampOffset(offset)
   bar:SetView(offset, visibleRows, lastPlayers, tableHeight)
@@ -316,6 +388,7 @@ fillTable = function(players, pinnedCount, pinnedOnly)
     if s then
       local r = tableRow(i)
       r.player = s
+      r:EnableMouse(not isYou(s))
       showPin(r.pin, offset + i <= pinnedCount)
       for c, column in ipairs(COLUMNS) do r.cells[c]:SetText(cellText(column, s)) end
       r:Show()
@@ -332,8 +405,7 @@ fillTable = function(players, pinnedCount, pinnedOnly)
   line:SetPoint("TOPLEFT", 0, -(HEADER_H + 3 + below * LINE_H))
   line:SetPoint("TOPRIGHT", 0, -(HEADER_H + 3 + below * LINE_H))
   emptyTable:SetShown(#players == 0)
-  emptyTable:SetText(pinnedOnly and "No Pinned Players yet. Pin one with the pin in front of the name."
-    or "No players yet.")
+  emptyTable:SetText(EMPTY[filter])
 end
 
 -- View ---------------------------------------------------------------------------------
@@ -355,7 +427,7 @@ local function spread(width)
 end
 
 -- Builds the Stats view into a frame of `parent`, width x height at its top
--- left (x, y), its "Pinned only" switch at the right end of switchRow (the
+-- left (x, y), its All | Regulars | Pinned filter at the right end of switchRow (the
 -- frame of the History | Stats row); returns that frame (UI/Tab.lua shows
 -- and hides it).
 function StatsView.Build(parent, x, y, width, height, switchRow)
@@ -363,7 +435,11 @@ function StatsView.Build(parent, x, y, width, height, switchRow)
   view:SetPoint("TOPLEFT", x, y)
   createYou()
   createTable()
-  createPinnedOnly(switchRow)
+  createFilter(switchRow)
+  compareView = ns.CompareView.Build(view, TABLE_TOP, function()
+    comparing = nil
+    StatsView.Refresh()
+  end)
   StatsView.Resize(width, height)
   return view
 end
@@ -379,21 +455,40 @@ function StatsView.Resize(width, height)
   layoutYou(width)
   layoutTable(width, height)
   clampOffset(offset)
-  if view:IsVisible() and cachedList then fillTable(cachedList, cachedCount, cachedOnly) end
+  if view:IsVisible() and cachedList then fillTable(cachedList, cachedCount, cachedFilter) end
 end
 
--- Shows the Stats of the History as it is now.
+-- Who besides the Pinned Players the filter shows: isShown for Stats.Table, nil for everybody.
+local function shownBy(filter, drops, character)
+  if filter == "All" then return nil end
+  if filter == "Pinned" then return function() return false end end
+  local own, isOwn = ns.Pins.OwnCharacters(drops, character), {}
+  for _, name in ipairs(own) do isOwn[ns.Stats.NamePart(name) or name] = true end
+  local regulars = ns.Together.Regulars(drops, own, ns.Game.LocalDate)
+  return function(s) return regulars[s.name] or isOwn[s.name] end
+end
+
+-- Shows the Stats of the History as it is now: the You card, and below it the
+-- table or, after a click on a player, the two side by side.
 function StatsView.Refresh()
   if not view then return end
-  local players = ns.Stats.Players(ns.App.Drops())
+  local drops = ns.App.Drops()
+  local players = ns.Stats.Players(drops)
   local character = ns.Game.Character()
   local s = ns.Stats.You(players, character)
   fillYou(s, s and s.name or ns.Stats.NamePart(character) or ns.Drop.SECRET, s and s.class or ns.Game.Class())
+  tableFrame:SetShown(not comparing)
+  filterRow:SetShown(not comparing)
+  compareView:SetShown(comparing ~= nil)
+  if comparing then
+    ns.CompareView.Fill(ns.Together.Compare(drops, character, comparing.name, ns.Game.LocalDate), comparing.name, comparing.class)
+    return
+  end
   local pins = ns.App.pins
-  local pinnedOnly = pins ~= nil and pins:PinnedOnly()
-  pinnedOnlySwitch:SetOn(pinnedOnly)
+  local filter = pins and pins:Filter() or "All"
+  for name, b in pairs(filterButtons) do b:SetActive(name == filter) end
   local list, pinnedCount = ns.Stats.Table(players, sort, function(player) return pins ~= nil and pins:IsPinned(player.name) end,
-    pinnedOnly)
-  cachedList, cachedCount, cachedOnly = list, pinnedCount, pinnedOnly
-  fillTable(list, pinnedCount, pinnedOnly)
+    shownBy(filter, drops, character))
+  cachedList, cachedCount, cachedFilter = list, pinnedCount, filter
+  fillTable(list, pinnedCount, filter)
 end

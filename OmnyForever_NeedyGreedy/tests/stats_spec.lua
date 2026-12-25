@@ -147,8 +147,8 @@ local function names(list)
   return out
 end
 
-H.test("the table is sorted by Wins by default, most first; ties by name", function()
-  local players = { row("Cid", { wins = 1 }), row("Bob", { wins = 3 }), row("Ann", { wins = 1 }), row("Dee") }
+H.test("the table is sorted by the Difference by default, most first; ties by name, without one last", function()
+  local players = { row("Cid", { difference = -1 }), row("Bob", { difference = 3 }), row("Ann", { difference = -1 }), row("Dee", { wins = 9 }) }
   H.eq(names(Stats.Sort(players, Stats.DEFAULT_SORT)), { "Bob", "Ann", "Cid", "Dee" })
   H.eq(names(players), { "Cid", "Bob", "Ann", "Dee" }, "the list given stays as it was")
 end)
@@ -166,7 +166,7 @@ H.test("a click on a column header sorts by it (numbers most first, the Player A
   H.eq(Stats.SortBy(sort, "needRate"), { column = "needRate", descending = false })
   H.eq(Stats.SortBy(Stats.SortBy(sort, "needRate"), "needRate"), { column = "needRate", descending = true })
   H.eq(Stats.SortBy(sort, "name"), { column = "name", descending = false })
-  H.eq(Stats.SortBy(Stats.DEFAULT_SORT, "wins"), { column = "wins", descending = false })
+  H.eq(Stats.SortBy(Stats.DEFAULT_SORT, "difference"), { column = "difference", descending = false })
 end)
 
 H.test("a player with fewer than 5 Drops is a small sample (their percentages shown grey)", function()
@@ -176,18 +176,23 @@ end)
 
 -- Pinned Players in the table -----------------------------------------------------------
 
+local BY_WINS = { column = "wins", descending = true }
+
 H.test("Pinned Players stand on top, the sort applies within the pinned block and within the rest", function()
   local players = { row("Ann", { wins = 5 }), row("Bob", { wins = 1 }), row("Cid", { wins = 3 }), row("Dee", { wins = 4 }) }
   local pinned = { Bob = true, Cid = true }
   local function isPinned(s) return pinned[s.name] == true end
-  local rows, pinnedCount = Stats.Table(players, Stats.DEFAULT_SORT, isPinned, false)
+  local rows, pinnedCount = Stats.Table(players, BY_WINS, isPinned)
   H.eq({ names(rows), pinnedCount }, { { "Cid", "Bob", "Ann", "Dee" }, 2 })
-  rows = Stats.Table(players, { column = "wins", descending = false }, isPinned, false)
+  rows = Stats.Table(players, { column = "wins", descending = false }, isPinned)
   H.eq(names(rows), { "Bob", "Cid", "Dee", "Ann" })
 end)
 
-H.test("\"Pinned only\" leaves out everybody who is not pinned", function()
+H.test("a filter leaves out those of the rest it does not show; Pinned Players always stay", function()
   local players = { row("Ann", { wins = 5 }), row("Bob", { wins = 1 }), row("Cid", { wins = 3 }) }
-  local rows, pinnedCount = Stats.Table(players, Stats.DEFAULT_SORT, function(s) return s.name ~= "Ann" end, true)
-  H.eq({ names(rows), pinnedCount }, { { "Cid", "Bob" }, 2 })
+  local function isPinned(s) return s.name == "Bob" end
+  local rows, pinnedCount = Stats.Table(players, BY_WINS, isPinned, function(s) return s.name == "Cid" end)
+  H.eq({ names(rows), pinnedCount }, { { "Bob", "Cid" }, 1 })
+  rows, pinnedCount = Stats.Table(players, BY_WINS, isPinned, function() return false end)
+  H.eq({ names(rows), pinnedCount }, { { "Bob" }, 1 })
 end)

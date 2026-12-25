@@ -46,12 +46,26 @@ H.test("the own characters: every character that saw a stored Drop, and the logg
   H.eq(Pins.OwnCharacters(drops, nil), { "Omny-DieAldor", "Bonk-DieAldor" })
 end)
 
-H.test("\"Pinned only\" is off until switched on, and kept for the account", function()
+H.test("the filter is All until chosen, and kept for the account; an unknown one is All", function()
   local db = {}
   local pins = Pins.Open(db)
-  H.eq(pins:PinnedOnly(), false)
-  pins:SetPinnedOnly(true)
-  H.eq(Pins.Open(db):PinnedOnly(), true)
-  pins:SetPinnedOnly(false)
-  H.eq(Pins.Open(db):PinnedOnly(), false)
+  H.eq(pins:Filter(), "All")
+  pins:SetFilter("Regulars")
+  H.eq({ pins:Filter(), Pins.Open(db):Filter() }, { "Regulars", "Regulars" })
+  pins:SetFilter("Pinned")
+  H.eq(Pins.Open(db):Filter(), "Pinned")
+  pins:SetFilter("All")
+  H.eq({ Pins.Open(db):Filter(), db.pins.filter }, { "All" }, "the default is not stored")
+  pins:SetFilter("junk")
+  H.eq(pins:Filter(), "All")
+  db.pins.filter = "junk"
+  H.eq(pins:Filter(), "All")
+end)
+
+H.test("a stored \"Pinned only\" (up to 0.5.1) becomes the filter Pinned, once", function()
+  local db = { pins = { pinned = { Ann = true }, pinnedOnly = true } }
+  local pins = Pins.Open(db)
+  H.eq({ pins:Filter(), pins:IsPinned("Ann"), db.pins.pinnedOnly }, { "Pinned", true })
+  pins:SetFilter("All")
+  H.eq(Pins.Open(db):Filter(), "All")
 end)
