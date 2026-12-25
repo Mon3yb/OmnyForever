@@ -17,7 +17,7 @@ Play something **against another player who has Omny Forever**: v1 has one game,
 ## Hard constraints (user)
 
 - Every game works with **2 players**.
-- **No guild messages**, ever (neither AddOn messages over GUILD nor chat posts). Only whispers and PARTY/RAID for the lobby.
+- **Nothing in the guild chat**, ever. Invisible AddOn messages over GUILD are allowed (the user, 2026-12-25; before that this file ruled them out too), but nothing uses them yet: only whispers and PARTY/RAID.
 - **No gold stakes.**
 
 ## Class Duel rules
