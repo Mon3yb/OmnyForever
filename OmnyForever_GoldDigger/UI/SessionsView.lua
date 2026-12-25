@@ -444,14 +444,20 @@ end
 local KINDS = { mob = "Killed and looted", gather = "Skinned or gathered", object = "Node or chest", container = "Opened from the bags",
   fishing = "Fished", hidden = "In the instance", share = "The group's coins", roll = "Won by a roll", other = "From no known source" }
 
+-- Why an NPC has no name (Core/Names.lua).
+local NO_NAME = "The game hides names in instances. GoldDigger asks again outside."
+
 local function lootLines(s)
   if not ns.Breakdown.Recorded(s) then return NOT_RECORDED end
   local out = {}
   for _, r in ipairs(ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
     local label = ns.Breakdown.Label(r)
+    local tip = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or "") }
+    if r.each then tip[#tip + 1] = Style.Money(r.each) .. " each" end
+    if not r.name and r.id and (r.kind == "mob" or r.kind == "gather") then tip[#tip + 1] = NO_NAME end
     out[#out + 1] = { name = label .. (r.kind == "gather" and Style.Tinted(C.dim, " (skinned)") or ""),
       mid = r.looted > 0 and r.looted .. "x" or nil, value = worthText(r.value, r.unvalued), tipTitle = label,
-      tipLines = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or ""), r.each and Style.Money(r.each) .. " each" or nil },
+      tipLines = tip,
       click = r.kind == "mob" and r.id and function() toLoot(r.id) end or nil }
   end
   if #out == 0 then out[1] = { name = "No loot yet.", faint = true } end
@@ -476,7 +482,7 @@ local function mobLines(s)
   for _, r in ipairs(label and {} or ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
     if r.kind == "mob" and r.id == mob then label = ns.Breakdown.Label(r) end
   end
-  label = label or "NPC " .. mob
+  label = label or ns.Breakdown.Label({ kind = "mob", id = mob })
   local out = { { name = Style.Tinted(C.accent, "< Loot from"), click = function() toLoot(nil) end } }
   local function head(name, part, note)
     out[#out + 1] = { name = name, value = plural(part.corpses, "corpse"), tipTitle = name }
