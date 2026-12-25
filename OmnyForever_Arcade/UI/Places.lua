@@ -192,10 +192,11 @@ end
 
 function Places.Result(tables, hide)
   local m, T = tables:Match(), tables:Table()
-  local list, lines, first, mine = tables:Standings(), {}, 0, nil
+  local list, lines, first, mine, names = tables:Standings(), {}, 0, nil, {}
   lines[1] = why(tables, m)
   for _, x in ipairs(list) do
     lines[#lines + 1] = line(tables, m, x)
+    names[#names + 1] = m.names[x.seat]
     if x.place == 1 then first = first + 1 end
     if x.seat == m.me then mine = x.place end
   end
@@ -203,7 +204,8 @@ function Places.Result(tables, hide)
   local title = first > 1 and "DRAW" or "VICTORY"
   if not mine then title = first > 1 and "DRAW" or Places.Name(tables, list[1].seat):upper() .. " WINS" -- I only watched
   elseif mine ~= 1 then title = "PLACE " .. mine .. " OF " .. #list end
-  local card = { title = title, color = mine ~= 1 and C.amber or first > 1 and C.dim or C.hp, width = 440 }
+  local card = { title = title, color = mine ~= 1 and C.amber or first > 1 and C.dim or C.hp, width = 440,
+    faces = names, gain = ns.App.GainOf(m.id) }
   local text
   card.main, card.onMain, text = Places.Next(tables, hide)
   if T and T.id == m.table then

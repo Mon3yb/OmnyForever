@@ -1,4 +1,4 @@
--- Arcade: its Module Tab in the Omny Forever Hub, with five sub-tabs: Game night
+-- Arcade: its Module Tab in the Omny Forever Hub, with six sub-tabs: Game night
 -- (UI/Night.lua: with the group), Challenge (UI/Challenge.lua: one other player), Solo (UI/Solo.lua:
 -- Solitaire and Practice), Scores (UI/Scores.lua) and Settings. More of them, and more switches in the
 -- Settings, come from the wiring files (Tab.AddView, App.AddSetting).

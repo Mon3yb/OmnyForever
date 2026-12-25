@@ -3,7 +3,8 @@
 --   local t = ScoreTable.New(parent, onClick)   onClick(item) for items with click = true
 --   t:SetColumns(columns, sort)    columns: { title, share (of the width), text(item), and optional:
 --                                  get(item) (sorts by it; nil: comes last), up (the first click puts the small ones
---                                  first), left (aligned left), color(item) }; sort: the column sorted by at first
+--                                  first), left (aligned left), color(item), face(item) (whose icon stands before
+--                                  the text: Avatar.Of), short(item) (for a faced text without room) }; sort: the column sorted by at first
 --   t:Show(items)                  an item: whatever the columns read, and me (marked), click, name (for
 --                                  sorting), note (stands there instead of the numbers from the second column on)
 --   t:Resize(width, height), t.frame, t.list
@@ -12,11 +13,12 @@ local _, ns = ...
 local Style, List, Others = ns.Style, ns.List, ns.Others
 local C = Style.COLOR
 
-local ScoreTable = { ROW_H = 20, HEAD_H = 20 }
+local ScoreTable = { ROW_H = 22, HEAD_H = 20 }
 ScoreTable.__index = ScoreTable
 ns.ScoreTable = ScoreTable
 
 local PAD, BAR = 8, 8
+local FACE, FACE_W = 18, 24 -- a face, and the room it takes
 
 local function itemName(item) return item.name or "" end
 
@@ -35,12 +37,13 @@ local function newRow(self, row, n)
   end)
 end
 
-local function place(fs, column)
-  if fs.x == column.x and fs.w == column.w and fs.left == column.left then return end
-  fs.x, fs.w, fs.left = column.x, column.w, column.left
+local function place(fs, column, faced)
+  if fs.x == column.x and fs.w == column.w and fs.left == column.left and fs.faced == faced then return end
+  fs.x, fs.w, fs.left, fs.faced = column.x, column.w, column.left, faced
+  local room = faced and FACE_W or 0
   fs:ClearAllPoints()
-  fs:SetPoint("LEFT", column.x + PAD, 0)
-  fs:SetWidth(math.max(1, column.w - PAD))
+  fs:SetPoint("LEFT", column.x + PAD + room, 0)
+  fs:SetWidth(math.max(1, column.w - PAD - room))
   fs:SetJustifyH(column.left and "LEFT" or "RIGHT")
 end
 
@@ -48,6 +51,7 @@ local function showRow(self, row, i)
   local item = self.items[i]
   row:EnableMouse(item.click == true)
   row.wash:SetShown(item.me == true)
+  local faced = false
   for c, column in ipairs(self.columns) do
     local cell = row.cells[c]
     if not cell then
@@ -55,12 +59,21 @@ local function showRow(self, row, i)
       cell:SetWordWrap(false)
       row.cells[c] = cell
     end
-    place(cell, self.places[c])
-    cell:SetText((c == 1 or not item.note) and column.text(item) or "")
+    local face = column.face and column.face(item)
+    if face then
+      faced = true
+      row.face = row.face or ns.Avatar.New(row, FACE)
+      row.face:SetPoint("LEFT", self.places[c].x + PAD, 0)
+      row.face:Set(face)
+    end
+    place(cell, self.places[c], face ~= nil)
+    local text = (c == 1 or not item.note) and column.text(item) or ""
+    if face and column.short then ns.Avatar.Fit(cell, text, column.short(item), self.places[c].w - PAD - FACE_W) else cell:SetText(text) end
     local color = column.color and column.color(item) or c == 1 and C.text or C.dim
     cell:SetTextColor(color[1], color[2], color[3])
   end
   for c = #self.columns + 1, #row.cells do row.cells[c]:SetText("") end
+  if row.face then row.face:SetShown(faced) end
   row.note:SetText(item.note or "")
   if item.note then
     local x = self.places[2].x + PAD
@@ -230,13 +243,20 @@ function ScoreTable.Note(player) return NOTE[player.state] or "nothing heard yet
 
 -- A row about a player, for any of the tables.
 function ScoreTable.Item(player)
-  return { me = player.me, name = player.me and "You" or player.name, class = player.class, at = player.at, click = not player.me }
+  return { me = player.me, name = player.me and "You" or player.name, class = player.class, at = player.at, click = not player.me,
+    who = ns.Avatar.Of(player.me and ns.App.me or player.name, player.class) }
 end
 
 -- The columns every table of players has: the name, and how old the numbers are.
 function ScoreTable.NameColumn(share)
   return { title = "Player", share = share, left = true, up = true, get = function(item) return item.name:lower() end, text = ScoreTable.PlayerName,
-    color = function() return C.text end }
+    short = function(item) return item.me and "You" or Style.PlayerName(ScoreTable.FirstName(item.name), item.class) end,
+    color = function() return C.text end, face = function(item) return item.who end }
+end
+-- The level; with a "~" when it is only reckoned from the scores of somebody whose Arcade knows none.
+function ScoreTable.LevelColumn(share)
+  return { title = "Level", share = share, get = function(item) return item.who.level end,
+    text = function(item) return item.who.level and (item.who.guess and "~" or "") .. item.who.level or "-" end }
 end
 function ScoreTable.HeardColumn(share)
   return { title = "Heard", share = share, get = function(item) return item.at end, text = function(item) return item.me and "" or ScoreTable.Ago(item.at) end }

@@ -2,7 +2,7 @@
 -- the AddOn messages, the lobby, the Stats, sounds and emotes, /oa.
 -- (/arcade is Polestar Arcade's, so Omny Arcade uses /oa and /omnyarcade.)
 -- Whole parts of their own are wired in Wire/*.lua, loaded after this file, and hang themselves in here:
---   App.OnMessage(type, fn, opts)   reads a type of message      App.On(what, fn)   login, tick, logout
+--   App.OnMessage(type, fn, opts)   reads a type of message      App.On(what, fn)   login, tick, logout, said
 --   App.AddSetting(def)             a switch in the Settings     App.Commands       /oa <name>
 --   ns.Tab.AddView(def)             a sub-tab (UI/Tab.lua)
 local _, ns = ...
@@ -48,7 +48,8 @@ end
 
 -- fn is called at "login" (the saved data, the Session and the game night are there), ten times a second
 -- ("tick", with the time) and at "logout" (the last chance to write into OmnyArcadeDB, or to say something).
-local hooks = { login = {}, tick = {}, logout = {} }
+-- "said" (name, text): I have whispered that to a player: an answer to a PING, or a message of a match for two.
+local hooks = { login = {}, tick = {}, logout = {}, said = {} }
 function App.On(what, fn) table.insert(hooks[what], fn) end
 local function runHooks(what, ...) for _, fn in ipairs(hooks[what]) do fn(...) end end
 
@@ -144,6 +145,7 @@ local function sendFromPlayer(target, text)
     later(bot, App.me, text)
   else
     Comm.Whisper(target, text)
+    runHooks("said", target, text)
   end
 end
 
@@ -197,10 +199,12 @@ local function onEnded(data)
   local practice = data.opponent == Practice.BOT
   if data.result == "win" then App.Sound("win") elseif data.result == "loss" then App.Sound("loss") end
   if practice then return end
+  local gaveUp = data.reason ~= nil and ns.Duel.REASON[data.reason] ~= nil
   if App.stats then
     App.stats:Record({ result = data.result, game = data.game, opponent = data.opponent, myClass = data.myClass,
       theirClass = data.theirClass, rounds = data.rounds, time = Game.Time(), detail = data.detail,
-      home = data.home, theirHome = data.theirHome, secs = data.secs })
+      home = data.home, theirHome = data.theirHome, secs = data.secs, id = App.session.id,
+      early = ns.Level.Early({ gaveUp = gaveUp, rounds = data.rounds, secs = data.secs }) })
   end
   if App.Setting("emotes") then
     if data.result == "win" then Game.Emote("CHEER") elseif data.result == "loss" then Game.Emote("BOW") end
@@ -432,18 +436,21 @@ end
 -- round in pairs have had both already (onEnded).
 local function onRoundOver(m)
   if m.pairs or not m.me then return end
-  local others, first, place, count, names = false, nil, nil, 0, {}
+  local others, first, place, count, names, gone = false, nil, nil, 0, {}, m.quit
   for i, name in ipairs(m.names) do if i ~= m.me and not Tables.IsDummy(name) then others = true end end
   for i, x in ipairs(App.tables:Standings()) do
     names[i] = { name = x.name, place = x.place, me = x.seat == m.me or nil }
     if x.seat == m.me then place = x.place end
     if x.place == 1 then first, count = x, count + 1 end
+    gone = gone or x.gone or x.how == "g"
   end
   local result = place ~= 1 and "loss" or count > 1 and "draw" or "win"
   if not m.quit then App.Sound(result == "loss" and "loss" or "win") end
   if others and first and App.stats then
     local game = App.tables:Game()
-    App.stats:RecordTable(m.key, result, game.Detail and game.Detail(App.tables, m), { place = place, names = names })
+    App.stats:RecordTable(m.key, result, game.Detail and game.Detail(App.tables, m), { place = place, names = names, id = m.id,
+      -- A round somebody gave up in its first minute is worth nothing if it ended with that, and never to them.
+      early = ns.Level.Early({ gaveUp = gone, secs = (m.quitAt or m.overAt) - m.startAt }) })
   end
 end
 
@@ -661,7 +668,7 @@ local function newOthers()
   App.others = ns.Others.New({
     db = OmnyArcadeDB, now = Game.Now, time = Game.ServerTime, send = Comm.Quietly,
     today = function() return ns.Daily.Number(Game.ServerTime()) end,
-    mine = function() return ns.Others.Mine(App.stats, Game.Class()) end,
+    mine = function() return ns.Others.Mine(App.stats, Game.Class(), App.profile and App.profile:Text()) end,
     share = function() return App.Setting("share") end,
   })
 end
@@ -706,7 +713,9 @@ App.OnMessage("PING", function(from, _, channel)
   if Session.SameName(from, App.me) then
     if channel ~= "WHISPER" then return end -- our own group ping
   elseif not App.lobby:MayAnswer(from, Game.Now(), memberNamed(from) ~= nil) then return end
-  Comm.Whisper(from, Protocol.Encode("PONG", myStatus()))
+  local pong = Protocol.Encode("PONG", myStatus())
+  Comm.Whisper(from, pong)
+  runHooks("said", from, pong)
   App.others:SendVersion(from, Game.Version())
   -- My result in today's daily deal, once it is solved.
   local number, moves, secs = raceWindow("DailyResult")
@@ -894,7 +903,7 @@ local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", 
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
   .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, tictactoe, race, cards), "
-  .. "/oa night [game] - start a game night for two to five in your group (also murlocs, demon), /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa night [game] - start a game night for two to five in your group (also murlocs, demon), /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 

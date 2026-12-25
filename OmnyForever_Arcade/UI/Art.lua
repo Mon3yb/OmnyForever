@@ -29,6 +29,14 @@ add("Poster_daily", 23, 23, 32, 32)
 add("Poster_murlocs", 25, 24, 32, 32)
 add("Skyline", 80, 23, 128, 32)
 
+-- The gold icons no poster has a picture for (Core/Profile.lua).
+add("Icon_star", 23, 21, 32, 32)
+add("Icon_beer", 21, 20, 32, 32)
+add("Icon_hourglass", 15, 21, 32, 32)
+add("Icon_golf", 20, 22, 32, 32)
+add("Icon_cat", 21, 21, 32, 32)
+add("Icon_five", 23, 23, 32, 32)
+
 -- White masks for the rank strip and the large pip, in Solitaire suit order.
 Art.SUIT = { "Suit_heart", "Suit_diamond", "Suit_spade", "Suit_club" }
 add("Suit_heart", 26, 24, 32, 32, "LINEAR")

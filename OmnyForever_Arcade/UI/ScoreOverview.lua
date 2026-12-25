@@ -24,6 +24,7 @@ local GAMES = { named("Game", function(item) return item.name end), number("Won"
   number("Best run", "best", 11), PLAYED }
 local OPPONENTS = { named("Opponent", ScoreTable.PlayerName), number("Won", "w"), number("Lost", "l"), number("Drawn", "d"), RATE,
   number("Games", "games", 11), PLAYED }
+OPPONENTS[1].face = function(item) return item.who end
 
 function Overview.Build(parent)
   frame = CreateFrame("Frame", nil, parent)
@@ -67,7 +68,10 @@ function Overview.Refresh(_, everybody)
   end
   for _, player in ipairs(everybody) do if player.name then class[player.name:lower()] = player.class end end
   local list = stats:Opponents()
-  for _, r in ipairs(list) do r.click, r.class = true, class[r.name:lower()] end
+  for _, r in ipairs(list) do
+    r.click, r.class = true, class[r.name:lower()]
+    r.who = ns.Avatar.Of(r.name, r.class)
+  end
   empty:SetShown(#rows == 0)
   games:SetShown(#rows > 0)
   opponents:SetShown(#list > 0)

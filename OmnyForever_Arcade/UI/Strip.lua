@@ -10,7 +10,7 @@ local Strip = {}
 ns.Strip = Strip
 
 local W, H = 340, 32
-local frame, text, sit, open
+local frame, face, text, sit, open
 OmnyForever.RegisterWindowAnchor("Arcade", "strip", "Game night", C.accent,
   function() return OmnyArcadeDB end, function() return frame end, W, H, "TOP", -110)
 
@@ -36,8 +36,10 @@ local function build()
     Strip.Refresh()
   end)
   sit:SetPoint("RIGHT", open, "LEFT", -4, 0)
+  face = ns.Avatar.New(frame, 18) -- the host
+  face:SetPoint("LEFT", 11, 0)
   text = Style.Text(frame, "GameFontHighlightSmall", C.text)
-  text:SetPoint("LEFT", 12, 0)
+  text:SetPoint("LEFT", 36, 0)
   text:SetPoint("RIGHT", sit, "LEFT", -8, 0)
   text:SetJustifyH("LEFT")
   text:SetWordWrap(false)
@@ -69,6 +71,7 @@ function Strip.Refresh()
     return
   end
   if not frame then build() end
+  face:SetPlayer(T.host)
   text:SetText(words(T))
   sit.label:SetText(ns.App.tables:Out() and "I am back" or "Sit out")
   frame:Show()

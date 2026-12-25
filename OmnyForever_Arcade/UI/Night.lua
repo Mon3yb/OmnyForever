@@ -13,6 +13,7 @@ local Night = {}
 ns.Night = Night
 
 local SEAT_H, SEAT_GAP, SIDE_W, BELOW = 46, 8, 76, 12
+local FACE_X = 50 -- where the words of a seat start, beside the icon
 local GOLD = { 1, 0.808, 0.447 }
 local FREE = { 0.075, 0.090, 0.114, 1 }
 local MINE = { 0.161, 0.125, 0.224, 1 }
@@ -99,9 +100,11 @@ local function newSeat()
   b.stripe:SetPoint("BOTTOMLEFT")
   b.stripe:SetWidth(3)
   b.who = Style.Text(b, "GameFontHighlight", C.text)
-  b.who:SetPoint("TOPLEFT", 11, -8)
+  b.face = ns.Avatar.New(b, 32)
+  b.face:SetPoint("LEFT", 10, 0)
+  b.who:SetPoint("TOPLEFT", FACE_X, -8)
   b.state = Style.Text(b, "GameFontHighlightSmall", C.dim)
-  b.state:SetPoint("BOTTOMLEFT", 11, 8)
+  b.state:SetPoint("BOTTOMLEFT", FACE_X, 8)
   b.crown = b:CreateTexture(nil, "ARTWORK")
   ns.Art.Set(b.crown, "Crown")
   b.crown:SetSize(13, 10)
@@ -114,12 +117,26 @@ local function newSeat()
     fs:SetWordWrap(false)
   end
   b:SetScript("OnClick", seatMenu)
+  b:SetScript("OnEnter", function(self) if self.name then ns.Avatar.Tooltip(self, self.name) end end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   return b
 end
 
 local function fillSeat(b, def)
   b.name, b.night = def.name, def.night
-  b.who:SetText(def.name and named(def.name) or def.who or "Free seat")
+  b.face:SetShown(def.name ~= nil)
+  local x = def.name and FACE_X or 11
+  if b.x ~= x then
+    b.x = x
+    b.who:SetPoint("TOPLEFT", x, -8)
+    b.state:SetPoint("BOTTOMLEFT", x, 8)
+  end
+  if def.name then
+    b.face:SetPlayer(def.name)
+    b.face:SetAlpha(def.pale and 0.6 or 1)
+    ns.Avatar.Fit(b.who, named(def.name), named(def.name, true), b.w - x - 6)
+  else b.who:SetText(def.who or "Free seat") end
+  b.who:SetWidth(b.w - x - 6)
   local ink = def.name and not def.pale and C.text or C.faint
   b.who:SetTextColor(ink[1], ink[2], ink[3])
   b.who:SetAlpha(def.pale and 0.6 or 1)
@@ -138,18 +155,22 @@ local function fillSeat(b, def)
   b.crown:SetShown(wins > 0)
   b.wins:SetShown(wins > 0)
   b.wins:SetText(tostring(wins))
-  b.state:SetWidth(b.w - 20 - (wins > 0 and 34 or 0))
+  b.state:SetWidth(b.w - x - 8 - (wins > 0 and 34 or 0))
 end
 
-local function hostWord(T, name) return same(name, T.host) and Style.Colored("Host", C.accent) .. "  ·  " or "" end
+-- What stands below a name: there is room for one word beside the icon, and the host is the host first.
+local function seatWords(T, name, words, color)
+  if same(name, T.host) and (words == "In" or words == "Joined") then return "Host", C.accent end
+  return words, color
+end
 
 -- Before a night: who could join. Members with Omny Arcade first.
 local function candidates()
-  local list, now = { { name = App().me, state = "Has Omny Arcade" } }, ns.Game.Now()
+  local list, now = { { name = App().me, state = "Has Arcade" } }, ns.Game.Now()
   for _, member in ipairs(App().Members()) do
     local status = App().lobby:Status(member.name, now)
     if #list < Tables.SEATS and status ~= "none" and status ~= "asking" and status ~= "version" then
-      list[#list + 1] = { name = member.name, state = "Has Omny Arcade", pale = true }
+      list[#list + 1] = { name = member.name, state = "Has Arcade", pale = true }
     end
   end
   return list
@@ -161,7 +182,9 @@ local function refreshSeats(T, inNight)
     for i, seat in ipairs(T.seats) do
       local words, color = doing(T, i)
       if Tables.IsDummy(seat.name) and words == "In" then words, color = "Always in", C.dim end
-      list[i] = { name = seat.name, state = hostWord(T, seat.name) .. Style.Colored(inNight and words or "Joined", inNight and color or C.hp), wins = seat.wins }
+      if not inNight then words, color = "Joined", C.hp end
+      words, color = seatWords(T, seat.name, words, color)
+      list[i] = { name = seat.name, state = words, color = color, wins = seat.wins }
     end
     for i = #list + 1, Tables.SEATS do
       list[i] = { state = inNight and T.mine and "+ Training Dummy" or not inNight and "Click to join" or "", night = T.id }
@@ -184,7 +207,6 @@ local function placeSeats(w, inNight)
     b:SetSize(each, SEAT_H)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", (i - 1) * (each + SEAT_GAP), 0)
-    b.who:SetWidth(each - 20)
   end
 end
 
@@ -433,6 +455,13 @@ local function running(T, t, m)
   panel:Act("One moment...", m.pairs and m.key == "cards" and "Class Duel cannot be watched yet." or "You play in the next round.", "off")
 end
 
+-- What the round has brought me, in a line.
+local function gained(m)
+  local gain = App().GainOf(m.id) or m.pair and App().GainOf(Duels.Id(m))
+  if not gain or gain.early then return "" end
+  return "+" .. gain.xp .. " XP" .. (gain.up and "  ·  " .. Style.Colored("Level " .. gain.level, C.accent) or "")
+end
+
 local function ended(T, t, m)
   local list = t:Standings()
   local best = {}
@@ -440,7 +469,7 @@ local function ended(T, t, m)
   local several = m.pairs and #Duels.List(m) > 1
   local title = several and "All matches are over" or #best > 1 and "A draw" or best[1] and (best[1].seat == m.me and "You win" or short(best[1].name:gsub("[<>]", "")) .. " wins")
     or list[1] and list[1].result == "draw" and "A draw" or "Called off"
-  panel:Head("LAST ROUND  ·  " .. Tables.GameName(m.key):upper(), title, "", m.game)
+  panel:Head("LAST ROUND  ·  " .. Tables.GameName(m.key):upper(), title, gained(m), m.game)
   local lines = m.pairs and pairLines(m) or standingLines(t, m)
   for _, line in ipairs(lines) do line.click = nil end
   if T.mine then for _, line in ipairs(wishLines({})) do lines[#lines + 1] = line end end

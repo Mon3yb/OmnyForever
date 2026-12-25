@@ -30,7 +30,7 @@ local frame, roundText, surrenderBtn
 ns.Resize.Window("duelWindow", { label = "Duel", width = W, height = H, y = 40 })
 local panels = {} -- [1] = mine, [2] = theirs
 local stage, slots, slotLabels, banner, bannerSub, seconds, timerBar, stageBtns, confirmBtns
-local logFrame, logBox, logCount
+local logFrame, logBox, logCount, gain
 local lastTitle, lastText, classState, classSub, readyBtn
 local classTiles = {}
 local hand = {}
@@ -54,7 +54,9 @@ local function newInfo(parent)
   p.icon = iconHolder:CreateTexture(nil, "ARTWORK")
   p.icon:SetAllPoints()
   p.name = Style.Text(p, "GameFontHighlight", C.text)
-  p.name:SetPoint("TOPLEFT", 58, -7)
+  p.name:SetPoint("TOPLEFT", 81, -7)
+  p.face = ns.Avatar.New(p, 18)
+  p.face:SetPoint("TOPLEFT", 58, -4)
   p.hp = Style.Bar(p, 150, 14)
   p.hp:SetPoint("TOPLEFT", 58, -24)
   p.hpDelta = Style.Text(p, "GameFontNormal", C.low)
@@ -172,6 +174,8 @@ local function buildLog()
   logBox = CreateFrame("ScrollingMessageFrame", nil, logFrame)
   logBox:SetPoint("TOPLEFT", 6, -20)
   logBox:SetPoint("BOTTOMRIGHT", -6, 6)
+  gain = ns.Gain.New(logFrame) -- below the log once it is over
+  gain.frame:SetPoint("BOTTOMLEFT", 10, 6)
   logBox:SetFontObject(GameFontHighlightSmall)
   logBox:SetJustifyH("LEFT")
   logBox:SetFading(false)
@@ -283,7 +287,9 @@ local function fillInfo(info, player, name, seat, s)
   local class = player and player.class
   Style.SetClassIcon(info.icon, class)
   local classInfo = class and Rules.Class(class)
-  info.name:SetText(Style.PlayerName(name, class) .. (classInfo and Style.Colored("  " .. classInfo.name, C.dim) or ""))
+  info.face:SetPlayer(seat == s.seat and ns.App.me or s.opponent)
+  local called = Style.PlayerName(name, class)
+  ns.Avatar.Fit(info.name, called .. (classInfo and Style.Colored("  " .. classInfo.name, C.dim) or ""), called, 146)
   local chips = {}
   if player then
     info.hp:Show(); info.res:Show()
@@ -503,6 +509,8 @@ local function narrated(s, entry, withTimeouts)
 end
 
 local function fillLog(s)
+  local room = gain:Set(s.phase == "over" and ns.App.GainOf(s.id) or nil, LOG_W - 20)
+  logBox:SetPoint("BOTTOMRIGHT", -6, room > 0 and room + 12 or 6)
   if logCount == #s.log then return end
   if not logCount or logCount > #s.log then
     logBox:Clear()

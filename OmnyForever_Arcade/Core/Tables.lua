@@ -41,7 +41,7 @@
 --   out      why I sit out: "x" (I said so), "idle" (I did nothing for a whole round), nil
 --   match    the round played, watched or shown last:
 --            { id, table, round, game, key, set, names, me (my seat; nil: I only watch), host0 (whose client plays the
---              dummies), seed, startAt, over, overAt, quit (I gave up), acted (I did something),
+--              dummies), seed, startAt, over, overAt, quit (I gave up), quitAt, acted (I did something),
 --              hands = { [seat] = the cards of the seats this client plays: mine, and the dummies },
 --              heard = { [seat] = when } } and what its game adds
 --   tally    rounds won tonight by name;  hist: who has met whom (Duels.lua)
@@ -593,7 +593,7 @@ function Tables:Quit()
   if not self:Playing() then return end
   m.startAt = min(m.startAt, self.now())
   self:Act("quit")
-  m.quit = true
+  m.quit, m.quitAt = true, self.now()
   self.notify("changed")
 end
 

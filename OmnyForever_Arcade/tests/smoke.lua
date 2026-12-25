@@ -621,7 +621,7 @@ do -- Solo: Solitaire
   tableRow("Solitaire Race, 1v1"):Click()
   check(shows(OmnyForeverHub, "you 52, they 31 home  ·  4:12"), "a click on a game leads to it: how the last ones went")
   navRow("Boomtown Brawl"):Click()
-  check(shows(OmnyForeverHub, "9 turns") and tableRow("You").cells[2].text == "0" and shows(OmnyForeverHub, "Fewest turns"), "Boomtown Brawl: my numbers and my last results")
+  check(shows(OmnyForeverHub, "9 turns") and tableRow("You").cells[3].text == "0" and shows(OmnyForeverHub, "Fewest turns"), "Boomtown Brawl: my numbers and my last results")
   navRow("Class Duel"):Click()
   check(shows(OmnyForeverHub, "Mage vs Rogue  ·  Round 7"), "Class Duel tells the classes")
   button(OmnyForeverHub, "Your classes"):Click()
@@ -658,7 +658,7 @@ do -- Solo: Solitaire
   check(App.lobby:Version("Bob Stone") == "0.6.0" and App.others:Get("Bob Stone").games.boom.turns == 7, "Bob's version and scores arrive")
   check(tableRow("1.") and shows(OmnyForeverHub, "Bob Stone") and tableRow("1.").cells[3].text == "111", "Bob's daily stands before mine")
   navRow("Boomtown Brawl"):Click()
-  check(tableRow("Bob Stone").index == 1 and tableRow("Bob Stone").cells[7].text == "7", "compared, the most wins first")
+  check(tableRow("Bob Stone").index == 1 and tableRow("Bob Stone").cells[8].text == "7" and tableRow("Bob Stone").cells[2].text == "~1", "compared, the most wins first")
   tableRow("Bob Stone"):Click()
   check(navRow("Players").chosen and navRow("Bob Stone").chosen and shows(OmnyForeverHub, "your games for two against each other: 1 won, 1 lost") and tableRow("Boomtown Brawl").cells[4].text == "1 of 1  ·  100%",
     "a click on Bob: his numbers beside mine")
@@ -2134,6 +2134,61 @@ do
   run(1)
   ns.GameWindow.Leave()
   Bob:Close()
+end
+
+-- Profile and level ------------------------------------------------------------------------------
+
+do
+  local P = App.profile
+  local function cell(key)
+    for _, w in ipairs(widgets) do if w.def and w.def.key == key and w.scripts.OnClick then return w end end
+  end
+  button(OmnyForeverHub, "Profile"):Click()
+  local level = P.mine.level
+  check(shows(OmnyForeverHub, "Omny Bonk") and shows(OmnyForeverHub, "Arcade level " .. level) and shows(OmnyForeverHub, "EARNED") and shows(OmnyForeverHub, "GAME ICONS"), "the sub-tab Profile")
+  cell("a_boom"):Click()
+  cell("luck"):Click()
+  check(P:Own().icon == "a_boom" and shows(OmnyForeverHub, "Beginner's Luck") and OmnyArcadeDB.profile.icon == "a_boom", "a click takes an icon and a title")
+  cell("f_king"):Click()
+  check(P:Own().icon == "a_boom", "a gold icon not earned cannot be taken")
+  cell("f_king").scripts.OnEnter(cell("f_king"))
+  for _, w in ipairs(widgets) do if w.ticked and w:IsVisible() then w:Click() break end end
+  check(P:Own().level == nil and shows(OmnyForeverHub, "Level hidden"), "the level can be hidden")
+  oa("profile")
+
+  -- Bob says who he is; the popup shows it, and he hears of me once.
+  bobDrives = true
+  ns.GameWindow.Leave()
+  run(ns.Session.REMATCH_WINDOW + 1)
+  local from = #sent + 1
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PRO|15|i_blue|lag|3", "WHISPER", "Bob Stone")
+  Bob:Challenge("Omny Bonk", "cards")
+  run(1)
+  check(popup():IsShown() and shows(popup(), "Blames the Lag") and shows(popup(), "15"), "the Challenge popup shows his title and level")
+  button(popup(), "Accept"):Click()
+  run(2)
+  local pros = {}
+  for i = from, #sent do if sent[i].text:find("|PRO|", 1, true) then pros[#pros + 1] = sent[i].target .. " " .. sent[i].text end end
+  check(#pros <= 1 and (not pros[1] or pros[1] == "Bob Stone 2|PRO|-|a_boom|luck|" .. P:Own().frame), "he hears of my icon at most once: " .. (pros[1] or "later"))
+  playThrough(400)
+  local got = App.GainOf(s.id)
+  check(s.phase == "over" and got and got.xp >= 20 and got.xp <= 24 and shows(window(), "+" .. got.xp .. " XP"), "the result says what it has brought: +" .. (got and got.xp or "?") .. " XP")
+  run(5)
+  for i = from, #sent do if sent[i].text:find("|PRO|", 1, true) and not pros[1] then pros[1] = sent[i].target .. " " .. sent[i].text end end
+  check(pros[1] and pros[1]:find("^Bob Stone 2|PRO|%-|a_boom|luck|"), "and Bob knows my icon by now")
+  local before = P.mine.total
+  button(window(), "Rematch"):Click()
+  run(1.5)
+  button(window(), "Surrender"):Click()
+  if button(window(), "Yes, surrender") then button(window(), "Yes, surrender"):Click() end
+  run(1)
+  check(s.phase == "over" and P.mine.total == before, "given up at once: no XP")
+  button(window(), "Close"):Click()
+  P:Set("hideLevel", nil)
+
+  -- A deal of Solitaire solved by hand counts at once.
+  ns.Book.Played("k1") ns.Book.Solved("k1", 100, 200)
+  check(App.Solved().xp == 5, "a solved deal: 5 XP")
 end
 
 -- Logout during a Duel -------------------------------------------------------------------------

@@ -33,11 +33,12 @@
 --   STA|<rev>|<part>|<parts>|<list>   the answer, in as many parts as it takes (Others.lua)
 --   DYS|<list>                    with it: dailies solved, "number~moves~seconds,...", the newest first; one message each on its own
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
--- Reserved, nothing sends or reads them yet:
+-- A profile (Profile.lua), a whisper to who has just asked for me or plays with me; 0.6.0 ignores it:
+--   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title
+-- Reserved, nothing sends or reads it yet:
 --   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of a side game: phase i invited, p playing,
 --                                 d declined, c called off, r resigned, v version; want 1: answer me, 0: this is an
 --                                 answer; x "-"
---   PRO|<level>|<icon>|<title>|<frame>   a profile
 local _, ns = ...
 
 local Protocol = {}

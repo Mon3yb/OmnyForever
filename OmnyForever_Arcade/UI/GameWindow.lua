@@ -44,6 +44,7 @@ GameWindow.ME, GameWindow.THEM = ME, THEM
 GameWindow.FILL = { me = { 0.17, 0.42, 0.22 }, them = { 0.49, 0.18, 0.17 } }
 
 local frame, titleText, turnText, surrenderBtn, scores, canvas, board
+local faces -- of both, beside the score
 local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
 local card -- over the board: rules, question, result
 local v = { names = {} }
@@ -119,13 +120,16 @@ local function buildCard()
   card.body:SetSpacing(4)
   card.main = Style.PrimaryButton(card, "", 130, 24, function(self) if self.go then self.go() end end)
   card.other = Style.Button(card, "", 110, 24, function(self) self.go() end)
+  card.faces, card.gain = ns.Gain.Faces(card), ns.Gain.New(card)
   card:Hide()
 end
 
-local function showCard(title, color, text, width, main, onMain, other, onOther)
+-- names: of both, for their faces beside the title; gain: what the result has brought (App.GainOf). Both optional.
+local function showCard(title, color, text, width, main, onMain, other, onOther, names, gain)
   card.title:SetText(title)
   paint(card.title, color)
-  card.body:SetWidth(width - 48)
+  if names then card.faces:Pair(names[1], names[2]) else card.faces:Hide() end
+  card.body:SetWidth(width - (names and 144 or 48))
   card.body:SetJustifyH(width > 400 and "LEFT" or "CENTER")
   card.body:SetText(text)
   card.main.label:SetText(main)
@@ -139,18 +143,32 @@ local function showCard(title, color, text, width, main, onMain, other, onOther)
     card.other:ClearAllPoints()
     card.other:SetPoint("BOTTOM", 72, 14)
   end
-  card:SetSize(width, 48 + math.max(20, math.floor(card.body:GetStringHeight() or 20)) + 60)
+  local height = 48 + math.max(20, math.floor(card.body:GetStringHeight() or 20))
+  local more = card.gain:Set(gain, 290)
+  if more > 0 then
+    card.gain.frame:SetPoint("TOP", 0, -height - 12)
+    height = height + 12 + more
+  end
+  card:SetSize(width, height + 60)
   card:Show()
 end
 
+-- The names of the first and the second player shown, with the face of each.
+local function namesOf(s)
+  if not s.watching then return { ns.App.me, s.opponent } end
+  local w = ns.App.watch
+  local p = ns.Duels.List(w.match)[w.pair]
+  return { w.match.names[p[1]], w.match.names[p[2]] }
+end
+
 -- How a match of the game night ended, for its players and those who watched: the evening goes on.
-local function nightCard(title, color, lines, width)
+local function nightCard(s, title, color, lines, width)
   local label, go, text = ns.Places.Next(ns.App.tables, GameWindow.Leave)
   lines[#lines + 1] = text
   showCard(title, color, table.concat(lines, "\n"), width, label, go, "Game night", function()
     GameWindow.Leave()
     ns.App.OpenNight()
-  end)
+  end, namesOf(s), not s.watching and ns.App.GainOf(s.id) or nil)
 end
 
 local function refreshCard(s)
@@ -177,7 +195,7 @@ local function refreshCard(s)
     end)
   elseif s.phase == "over" and not v.play and s.watching then
     local winner = s:Winner()
-    return nightCard(winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
+    return nightCard(s, winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
       { s.duel and (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") or nil }, 380)
   elseif s.phase == "over" and not v.play then
     local them = Style.Short(s.opponent)
@@ -189,11 +207,15 @@ local function refreshCard(s)
     elseif s.endReason and ns.Duel.REASON[s.endReason] then
       lines[#lines + 1] = (s.result == "win" and them or "You") .. " " .. ns.Duel.REASON[s.endReason]
     end
-    if ns.App.InNightMatch() then return nightCard(r[1], C[r[2]], lines, 340) end
-    local theirs = s.incoming and s.incoming.rematch
+    if ns.App.InNightMatch() then return nightCard(s, r[1], C[r[2]], lines, 340) end
+    local theirs, gain = s.incoming and s.incoming.rematch, ns.App.GainOf(s.id)
+    local more = gain and (gain.up or gain.feats[1])
     return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340,
       s.opponent == ns.Practice.BOT and "Play again" or theirs and "Accept rematch" or "Rematch",
-      function() ns.App.Rematch() end, "Close", function() GameWindow.Leave() end)
+      function() ns.App.Rematch() end, more and "Open Profile" or "Close", function()
+        GameWindow.Leave()
+        if more then ns.App.OpenProfile() end
+      end, namesOf(s), gain)
   elseif s.phase == "challenging" then
     return showCard("WAITING", C.dim, "for " .. Style.Short(s.opponent) .. " to accept.", 340, "Cancel",
       function() s:CancelChallenge() end)
@@ -244,11 +266,16 @@ local function build()
   end)
   rules:SetPoint("RIGHT", surrenderBtn, "LEFT", -6, 0)
 
-  scores = {}
+  scores, faces = {}, {}
   for i, point in ipairs({ "TOPLEFT", "TOP", "TOPRIGHT" }) do
     local fs = Style.Text(frame, "GameFontHighlight", i == 1 and ME or i == 3 and THEM or C.dim)
-    fs:SetPoint(point, i == 1 and PAD + 2 or i == 3 and -PAD - 2 or 0, -TITLE_H - 6)
+    fs:SetPoint(point, i == 1 and PAD + 26 or i == 3 and -PAD - 26 or 0, -TITLE_H - 6)
     scores[i] = fs
+    if i ~= 2 then
+      local face = ns.Avatar.New(frame, 20)
+      face:SetPoint(point, i == 1 and PAD or -PAD, -TITLE_H - 2)
+      faces[#faces + 1] = face
+    end
   end
 
   canvas = ns.Canvas.New(frame, BOARD_W, BOARD_H)
@@ -359,6 +386,7 @@ local function refreshScores(s)
   local mine, middle, theirs = "", "", ""
   if v.state then mine, middle, theirs = board.Score(v) end
   scores[1]:SetText((s.watching and s.names[1] or Style.Short(ns.Game.Me() or "You")) .. "   " .. mine)
+  for i, name in ipairs(namesOf(s)) do faces[i]:SetPlayer(name) end
   scores[2]:SetText(middle)
   scores[3]:SetText(theirs .. "   " .. Style.Short(s.opponent))
 end

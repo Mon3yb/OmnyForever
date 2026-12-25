@@ -51,6 +51,7 @@ Adapter\Game.lua
 UI\Style.lua
 UI\Art.lua
 UI\Avatar.lua
+UI\Gain.lua
 UI\Resize.lua
 UI\Card.lua
 UI\Duel.lua
