@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Five in a Row and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -22,6 +22,18 @@ _Avoid_: Real-time game
 **Tic-Tac-Toe**:
 The game of three in a row. The players take turns; each mark is a **Round** in which the other player's **Pick** is empty and made by itself.
 _Avoid_: TTT, Noughts and Crosses
+
+**Side Game**:
+Five in a Row or Tic-Tac-Toe played a move now and then in a small window of its own, over days and logouts. It is a series of boards against one player, not a **Duel**.
+_Avoid_: Correspondence game, background game
+
+**Invitation**:
+Asks somebody to a **Side Game**. Unlike a **Challenge** it waits, for days if need be.
+_Avoid_: Request
+
+**Draft**:
+A move of a **Side Game** that is on the board but not sent: three seconds to undo it, longer in a fight.
+_Avoid_: Preview, pending move
 
 **Poster**:
 One game in the views of the Module Tab: a sky, the skyline, the game's pixel sprite, its name and a short line. Clicking it chooses the game; its panel appears on the right.

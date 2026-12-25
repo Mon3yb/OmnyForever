@@ -42,6 +42,7 @@ local ALONE = {
   klondike = function() return "Klondike", ns.Solitaire.RULES end,
   spider = function() return "Spider", ns.Spider.RULES end,
   daily = function() return "Daily Solitaire", ns.Daily.RULES end,
+  ["side:tictactoe"] = function() return Games.Get("tictactoe").name, Games.SIDE_WORDS.tictactoe.RULES end, -- a series without end
 }
 
 function Panel.Rules(text)
