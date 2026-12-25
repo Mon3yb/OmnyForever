@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.5**: Setups at the mailbox and the auction house, a Want for each Setup, and search and sort. Needs a full client restart once (new file).
+  - **Choose which Setup to mail**: on the **SnackBar** tab at the mailbox, a character with more than one Setup has a **Setup** button. Pick one and the mail is filled only with what the character misses of the Snacks in it. The menu says for each Setup how many are in your bags and to send. A click on the name still takes all Setups.
+  - A **SnackBar** button at the top right of the **auction house** window (needs Auctionator). Its menu lists your Setups, your other characters with theirs, and All characters, each with how many Snacks are to buy. A click puts them on the Auctionator shopping list "SnackBar", in place of the last one. It never searches or buys.
+  - A **Want of its own for a Setup**, for example 20 potions for Raid and 5 for World: pick the Setup in the menu of the Shopping page and type the number there. Grey numbers are those of All Setups, a number of the Setup's own is coloured; empty the box to go back. Your numbers stay as they are until you type another one. Under All Setups the highest number counts, not the sum, as you carry the same potions for each; a number typed there replaces those of the Setups (hover the box to see them first).
+  - **Search** under Add a Snack: type part of a name, a kind or **what an item does** and the icons below narrow down, in your bags or among the Common ones. "flask", "agility", "spell damage" and "fire res" work, and short forms such as **mp5**, **ap**, **sp**, **sta** and **hit** (English client). Several at once find what has all of them ("str, sta"). Enter or Add takes the only one left, or any item by its ID or full name as before; Escape empties the box. Hover it for tips.
+  - **Sort**: above the Snacks of a Setup, **By kind** and **By name** put them in order with one click, on the Bar too.
 - **Scroll bars can be dragged** (Core 0.4.4, InstaYoink 0.8.3, DingDong 0.1.3, Arcade 0.8.1, GoldDigger 0.18.1): grab the thumb, or click the bar and it jumps there. It lights up under the mouse. This works in the Overview, the layout editor's list, the Debug Window and the lists of these Modules. The mouse wheel scrolls as before.
 
 ## v0.9.0-beta21
