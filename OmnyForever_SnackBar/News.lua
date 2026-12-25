@@ -10,6 +10,9 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", {
+  { "0.3.7",
+    "Under [Add a Snack](search), Snacks already on the Setup show greyed out with a check mark.",
+  },
   { "0.3.5",
     "The [search](search) knows what an item does: try \"agility\", \"mp5\" or \"fire res\".",
   },
