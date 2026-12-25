@@ -1,16 +1,23 @@
 -- SnackBar: Presets (pure): a ready list of Snacks per class and spec, picked
 -- in the tab (Presets) to start a new Setup. Optional: nothing is set up by
--- default. Item IDs only, the first choice of each row of the "best
--- consumables" table of Icy Veins' WoW Forever consumables guide for the spec
--- (read Dec 2026); "dungeon" is that guide's cheap list where it has one,
--- else SnackBar's own cheap picks (OWN_DUNGEON below).
+-- default. Item IDs only, from the "best consumables" table of Icy Veins' WoW
+-- Forever consumables guide for the spec (read 2026-12-25). Those tables hold
+-- more than a Setup does (Snacks.MAX), so a Raid list is trimmed by one rule.
+-- Kept, in this order: flask, the main potion, the elixirs that stack (of
+-- "A or B" the first), Blasted Lands buff, weapon buff, food, chili, drink,
+-- rune, Sapper; ammo and poisons first. Left out: what is for one kind of
+-- enemy or fight (slaying, protection and AoE potions, Holy Water), elixirs
+-- the guide calls defensive or optional, second choices, bandages, grenades;
+-- then from the end of the elixirs until it fits.
+-- "dungeon" is that guide's cheap list where it has one, else SnackBar's own
+-- cheap picks (OWN_DUNGEON below).
 -- The guides change: the lists are a start to trim, not a rule.
 local _, ns = ...
 
 local Presets = {}
 ns.Presets = Presets
 
-Presets.SOURCE = "Icy Veins WoW Forever consumables guides (Dec 2026)"
+Presets.SOURCE = "Icy Veins WoW Forever consumables guides (25 Dec 2026)"
 
 -- Shared rows of many guides.
 local SAPPER, HOLY_WATER, MANA_POT, SPELLBLAST = 10646, 13180, 13444, 250937
@@ -20,46 +27,78 @@ Presets.LIST = {
   { class = "WARRIOR", spec = "Arms", raid = {
     274275, -- Flask of Natural Precision
     13442, -- Mighty Rage Potion
-    12404, -- Dense Sharpening Stone
+    13452, -- Elixir of the Mongoose
+    12451, -- Juju Power
+    12460, -- Juju Might
+    8412, -- Ground Scorpok Assay
+    18262, -- Elemental Sharpening Stone
     20452, -- Smoked Desert Dumplings
-    SAPPER, HOLY_WATER,
+    12217, -- Dragonbreath Chili
+    21151, -- Rumsey Rum Black Label
+    5052, -- Unconscious Dig Rat
+    SAPPER,
   } },
   { class = "WARRIOR", spec = "Fury", raid = {
     274275, -- Flask of Natural Precision
     13442, -- Mighty Rage Potion
-    12404, -- Dense Sharpening Stone
+    13452, -- Elixir of the Mongoose
+    12451, -- Juju Power
+    12460, -- Juju Might
+    8412, -- Ground Scorpok Assay
+    18262, -- Elemental Sharpening Stone
     20452, -- Smoked Desert Dumplings
-    SAPPER, HOLY_WATER,
+    12217, -- Dragonbreath Chili
+    21151, -- Rumsey Rum Black Label
+    5052, -- Unconscious Dig Rat
+    SAPPER,
   } },
   { class = "WARRIOR", spec = "Protection", raid = {
     13510, -- Flask of the Titans
     13455, -- Greater Stoneshield Potion
-    12404, -- Dense Sharpening Stone
+    250329, -- Elixir of the Phalanx
+    13452, -- Elixir of the Mongoose
+    12451, -- Juju Power
+    12460, -- Juju Might
+    9088, -- Gift of Arthas
+    8411, -- Lung Juice Cocktail
+    18262, -- Elemental Sharpening Stone
     250068, -- Savory Turtle Stew
-    SAPPER, HOLY_WATER,
+    12217, -- Dragonbreath Chili
+    SAPPER,
   } },
   { class = "PALADIN", spec = "Holy", raid = {
-    274274, -- Flask of Natural Aggression (as the guide lists it)
+    274274, -- Flask of Natural Aggression
     MANA_POT,
+    250341, -- Greater Mageblood Elixir
+    250333, -- Greater Cleric's Elixir
+    250337, -- Elixir of the Owl
     20747, -- Lesser Mana Oil
+    13928, -- Grilled Squid
     249870, -- Sage's Tea
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "PALADIN", spec = "Protection", raid = {
     13510, -- Flask of the Titans
     MANA_POT,
+    250329, -- Elixir of the Phalanx
     20750, -- Wizard Oil
     13935, -- Baked Salmon
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "PALADIN", spec = "Retribution", raid = {
     13512, -- Flask of Supreme Power
-    13452, -- Elixir of the Mongoose
     SPELLBLAST,
-    20520, -- Dark Rune
-    3824, -- Shadow Oil
-    12217, -- Dragonbreath Chili
+    13452, -- Elixir of the Mongoose
+    21546, -- Elixir of Holy Power
+    13454, -- Greater Arcane Elixir
+    9206, -- Elixir of Greater Strength
     8410, -- R.O.I.D.S.
+    3824, -- Shadow Oil
+    13933, -- Lobster Stew
+    12217, -- Dragonbreath Chili
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "HUNTER", spec = "Beast Mastery", raid = {
@@ -68,15 +107,19 @@ Presets.LIST = {
     250943, -- Major Frenzy Potion
     274274, -- Flask of Natural Aggression
     13452, -- Elixir of the Mongoose
+    250350, -- Elixir of Ferocity
     8412, -- Ground Scorpok Assay
     3824, -- Shadow Oil
     250072, -- Swiftstrike Steak
+    12217, -- Dragonbreath Chili
     12662, -- Demonic Rune
     SAPPER,
   }, dungeon = {
     18042, -- Thorium Headed Arrow
     6149, -- Greater Mana Potion
     9187, -- Elixir of Greater Agility
+    9179, -- Elixir of Greater Intellect
+    250340, -- Lesser Mageblood Elixir
     250072, -- Swiftstrike Steak
     3824, -- Shadow Oil
   } },
@@ -86,6 +129,8 @@ Presets.LIST = {
     250943, -- Major Frenzy Potion
     274274, -- Flask of Natural Aggression
     13452, -- Elixir of the Mongoose
+    250350, -- Elixir of Ferocity
+    9179, -- Elixir of Greater Intellect
     8412, -- Ground Scorpok Assay
     20748, -- Brilliant Mana Oil
     250072, -- Swiftstrike Steak
@@ -95,6 +140,8 @@ Presets.LIST = {
     18042, -- Thorium Headed Arrow
     6149, -- Greater Mana Potion
     9187, -- Elixir of Greater Agility
+    9179, -- Elixir of Greater Intellect
+    250340, -- Lesser Mageblood Elixir
     250072, -- Swiftstrike Steak
     12404, -- Dense Sharpening Stone
   } },
@@ -104,38 +151,48 @@ Presets.LIST = {
     250943, -- Major Frenzy Potion
     274276, -- Flask of Natural Swiftness
     13452, -- Elixir of the Mongoose
+    250350, -- Elixir of Ferocity
     8412, -- Ground Scorpok Assay
     3824, -- Shadow Oil
     250072, -- Swiftstrike Steak
+    12217, -- Dragonbreath Chili
     12662, -- Demonic Rune
     SAPPER,
   }, dungeon = {
     18042, -- Thorium Headed Arrow
     6149, -- Greater Mana Potion
     9187, -- Elixir of Greater Agility
+    9179, -- Elixir of Greater Intellect
+    250340, -- Lesser Mageblood Elixir
     250072, -- Swiftstrike Steak
     12404, -- Dense Sharpening Stone
   } },
   { class = "ROGUE", spec = "Assassination", raid = {
-    8928, -- Instant Poison VI
+    8928, -- Instant Poison VI (main hand)
+    8985, -- Deadly Poison IV (off hand, as the guide names it)
     274275, -- Flask of Natural Precision
-    13452, -- Elixir of the Mongoose
+    250943, -- Major Frenzy Potion
     7676, -- Thistle Tea
-    12404, -- Dense Sharpening Stone
-    250072, -- Swiftstrike Steak
+    13452, -- Elixir of the Mongoose
+    12451, -- Juju Power
+    12460, -- Juju Might
     8412, -- Ground Scorpok Assay
-    5052, -- Unconscious Dig Rat
+    18262, -- Elemental Sharpening Stone
+    250072, -- Swiftstrike Steak
     SAPPER,
   } },
   { class = "ROGUE", spec = "Combat", raid = {
-    8928, -- Instant Poison VI
+    8928, -- Instant Poison VI (main hand)
+    8985, -- Deadly Poison IV (off hand, as the guide names it)
     274275, -- Flask of Natural Precision
-    13452, -- Elixir of the Mongoose
+    250943, -- Major Frenzy Potion
     7676, -- Thistle Tea
-    12404, -- Dense Sharpening Stone
+    13452, -- Elixir of the Mongoose
+    12451, -- Juju Power
+    12460, -- Juju Might
+    8412, -- Ground Scorpok Assay
+    18262, -- Elemental Sharpening Stone
     250072, -- Swiftstrike Steak
-    8410, -- R.O.I.D.S.
-    5052, -- Unconscious Dig Rat
     SAPPER,
   } },
   { class = "ROGUE", spec = "Subtlety", raid = {
@@ -153,20 +210,32 @@ Presets.LIST = {
     SAPPER,
   } },
   { class = "PRIEST", spec = "Discipline", raid = {
-    250341, -- Greater Mageblood Elixir
+    13511, -- Flask of Distilled Wisdom
     MANA_POT,
+    250341, -- Greater Mageblood Elixir
+    250333, -- Greater Cleric's Elixir
+    250337, -- Elixir of the Owl
+    8424, -- Gizzard Gum
     20747, -- Lesser Mana Oil
     250075, -- Prehistoric Pulled Raptor
-    19440, -- Powerful Anti-Venom
+    249870, -- Sage's Tea
     20520, -- Dark Rune
+    18284, -- Kreeg's Stout Beatdown
+    19440, -- Powerful Anti-Venom
   } },
   { class = "PRIEST", spec = "Holy", raid = {
-    250341, -- Greater Mageblood Elixir
+    13511, -- Flask of Distilled Wisdom
     MANA_POT,
+    250341, -- Greater Mageblood Elixir
+    250333, -- Greater Cleric's Elixir
+    250337, -- Elixir of the Owl
+    8424, -- Gizzard Gum
     20747, -- Lesser Mana Oil
     250075, -- Prehistoric Pulled Raptor
-    19440, -- Powerful Anti-Venom
+    249870, -- Sage's Tea
     20520, -- Dark Rune
+    18284, -- Kreeg's Stout Beatdown
+    19440, -- Powerful Anti-Venom
   } },
   { class = "PRIEST", spec = "Shadow", raid = {
     SPELLBLAST, MANA_POT,
@@ -182,8 +251,15 @@ Presets.LIST = {
   { class = "SHAMAN", spec = "Elemental", raid = {
     13512, -- Flask of Supreme Power
     MANA_POT,
+    250343, -- Elixir of Nature Power
+    13454, -- Greater Arcane Elixir
+    250341, -- Greater Mageblood Elixir
+    250337, -- Elixir of the Owl
+    8423, -- Cerebral Cortex Compound
     20750, -- Wizard Oil
     13935, -- Baked Salmon
+    18284, -- Kreeg's Stout Beatdown
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "SHAMAN", spec = "Enhancement", raid = {
@@ -197,41 +273,53 @@ Presets.LIST = {
     12460, -- Juju Might
     8410, -- R.O.I.D.S.
     3824, -- Shadow Oil
-    13928, -- Grilled Squid
+    250075, -- Prehistoric Pulled Raptor
     12217, -- Dragonbreath Chili
   }, dungeon = {
     6149, -- Greater Mana Potion
     9206, -- Elixir of Greater Strength
+    13452, -- Elixir of the Mongoose
     250340, -- Lesser Mageblood Elixir
     13928, -- Grilled Squid
     3824, -- Shadow Oil
   } },
   { class = "SHAMAN", spec = "Restoration", raid = {
-    13511, -- Flask of Distilled Wisdom
+    274274, -- Flask of Natural Aggression
     MANA_POT,
+    250333, -- Greater Cleric's Elixir
+    250341, -- Greater Mageblood Elixir
+    250337, -- Elixir of the Owl
+    8423, -- Cerebral Cortex Compound
     20747, -- Lesser Mana Oil
     249870, -- Sage's Tea
+    18284, -- Kreeg's Stout Beatdown
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "MAGE", spec = "Arcane", raid = {
+    13512, -- Flask of Supreme Power
+    SPELLBLAST,
+    MANA_POT,
     250341, -- Greater Mageblood Elixir
     13454, -- Greater Arcane Elixir
-    13512, -- Flask of Supreme Power
-    SPELLBLAST, MANA_POT,
-    12662, -- Demonic Rune
+    6373, -- Elixir of Firepower (the guide has one table for Arcane and Fire)
+    250337, -- Elixir of the Owl
     20750, -- Wizard Oil
     13935, -- Baked Salmon
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "MAGE", spec = "Fire", raid = {
+    13512, -- Flask of Supreme Power
+    SPELLBLAST,
+    MANA_POT,
     250341, -- Greater Mageblood Elixir
     13454, -- Greater Arcane Elixir
     6373, -- Elixir of Firepower
-    13512, -- Flask of Supreme Power
-    SPELLBLAST, MANA_POT,
+    250337, -- Elixir of the Owl
     20750, -- Wizard Oil
-    277500, -- Scroll of Imbue Greater Flame
     13935, -- Baked Salmon
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "MAGE", spec = "Frost", raid = {
@@ -247,26 +335,42 @@ Presets.LIST = {
   { class = "WARLOCK", spec = "Affliction", raid = {
     13512, -- Flask of Supreme Power
     SPELLBLAST,
+    13454, -- Greater Arcane Elixir
+    9264, -- Elixir of Shadow Power
+    250337, -- Elixir of the Owl
+    250341, -- Greater Mageblood Elixir
     20750, -- Wizard Oil
     13935, -- Baked Salmon
     21151, -- Rumsey Rum Black Label
-    SAPPER, HOLY_WATER,
+    20520, -- Dark Rune
+    SAPPER,
   } },
   { class = "WARLOCK", spec = "Demonology", raid = {
     13512, -- Flask of Supreme Power
     SPELLBLAST,
+    13454, -- Greater Arcane Elixir
+    9264, -- Elixir of Shadow Power
+    250337, -- Elixir of the Owl
+    250341, -- Greater Mageblood Elixir
     20750, -- Wizard Oil
     13935, -- Baked Salmon
     21151, -- Rumsey Rum Black Label
-    SAPPER, HOLY_WATER,
+    20520, -- Dark Rune
+    SAPPER,
   } },
   { class = "WARLOCK", spec = "Destruction", raid = {
     13512, -- Flask of Supreme Power
     SPELLBLAST,
+    13454, -- Greater Arcane Elixir
+    6373, -- Elixir of Firepower
+    9264, -- Elixir of Shadow Power
+    250337, -- Elixir of the Owl
+    250341, -- Greater Mageblood Elixir
     20750, -- Wizard Oil
     13935, -- Baked Salmon
     21151, -- Rumsey Rum Black Label
-    SAPPER, HOLY_WATER,
+    20520, -- Dark Rune
+    SAPPER,
   } },
   { class = "DRUID", spec = "Balance", raid = {
     13512, -- Flask of Supreme Power
@@ -280,22 +384,29 @@ Presets.LIST = {
   } },
   { class = "DRUID", spec = "Feral DPS", raid = {
     274274, -- Flask of Natural Aggression
-    13452, -- Elixir of the Mongoose
     13442, -- Mighty Rage Potion
-    7676, -- Thistle Tea
+    13452, -- Elixir of the Mongoose
+    9206, -- Elixir of Greater Strength
+    246948, -- Distilled Firewater
+    250341, -- Greater Mageblood Elixir
+    8410, -- R.O.I.D.S.
     12404, -- Dense Sharpening Stone
     250072, -- Swiftstrike Steak
-    8410, -- R.O.I.D.S.
+    7676, -- Thistle Tea
+    20520, -- Dark Rune
     SAPPER,
   } },
   { class = "DRUID", spec = "Feral Tank", raid = {
     274275, -- Flask of Natural Precision
-    250329, -- Elixir of the Phalanx
     13455, -- Greater Stoneshield Potion
+    13452, -- Elixir of the Mongoose
+    250329, -- Elixir of the Phalanx
+    9206, -- Elixir of Greater Strength
+    246948, -- Distilled Firewater
     9088, -- Gift of Arthas
+    8410, -- R.O.I.D.S.
     18262, -- Elemental Sharpening Stone
     250070, -- Bear Bruscitti
-    8410, -- R.O.I.D.S.
     SAPPER,
   } },
   { class = "DRUID", spec = "Restoration", raid = {

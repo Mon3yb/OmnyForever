@@ -1091,10 +1091,10 @@ do
   for _, sp in ipairs(shaman.items) do if sp.text == "Enhancement" then enh = sp end end
   enh.items[2].fn() -- Dungeon (cheap)
   local s = setupOf(1)
-  check(s.name == "Enhancement Dungeon" and #s.snacks == 5 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
+  check(s.name == "Enhancement Dungeon" and #s.snacks == 6 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
     and visibleText("Enhancement Dungeon"), "picking Shaman > Enhancement > Dungeon starts that Setup and shows it")
   SlashCmdList.SNACKBAR("preset warrior fury")
-  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 6, "/snack preset warrior fury does the same")
+  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 12, "/snack preset warrior fury does the same")
   SlashCmdList.SNACKBAR("preset mage frost dungeon")
   check(setupOf(1).name == "Frost Dungeon", "/snack preset mage frost dungeon: every spec has a Dungeon list")
   _G.MenuUtil = nil
@@ -1661,7 +1661,7 @@ do
   check(#shownRows < #allIDs and shownRows[1] == allIDs[1] and visibleText((#allIDs - #shownRows) .. " more: scroll with the mouse wheel"),
     "the smallest page shows the first rows and says how many are below")
   for _, w in ipairs(widgets) do
-    if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, 9 do w.scripts.OnMouseWheel(w, -1) end end
+    if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, #allIDs do w.scripts.OnMouseWheel(w, -1) end end
   end
   shownRows = wantBoxes()
   check(shownRows[#shownRows] == allIDs[#allIDs], "the wheel scrolls to the last one")
@@ -1866,6 +1866,8 @@ do
       end
       return table.concat(parts, " ")
     end
+    -- The Fury Raid Preset picked above holds the Juju: take it off my Setups.
+    for i = 1, #App.Setups() do App.Remove(JUJU, i) end
     slots = { FLASK, FOOD, POTION, JUJU }
     bags[JUJU] = 20
     App.SetWant(JUJU, 18) -- kept from the time it was in a Setup: it is in none now
