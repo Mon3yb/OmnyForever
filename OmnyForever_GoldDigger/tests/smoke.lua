@@ -320,7 +320,7 @@ local function drag(bar, to)
   bar.scripts.OnMouseDown(bar, "LeftButton")
   y = to == "top" and 9999 or -9999
   bar.scripts.OnUpdate(bar)
-  bar.scripts.OnMouseUp(bar)
+  bar.scripts.OnMouseUp(bar, "LeftButton")
   _G.GetCursorPosition = saved
 end
 local function option(key) return theTab().pages.settings.options[key].control end

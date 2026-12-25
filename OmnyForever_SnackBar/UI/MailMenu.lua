@@ -1,9 +1,10 @@
 -- SnackBar: a tab next to Send Mail at the game's mail window. It opens a list
 -- of the characters something is to be sent to; a click on one fills the mail
--- for it (App.FillMail). It looks like the game's tabs and lights up in place
--- of Send Mail while its list is open, but is none of the window's own: the
--- page behind it stays Send Mail. Nothing here hooks the game's mail code: the
--- list is kept up to date from events while the mailbox is open.
+-- for it (App.FillMail), one on its Setup button only with the Snacks of one of
+-- its Setups. The tab looks like the game's and lights up in place of Send Mail
+-- while its list is open, but is none of the window's own: the page behind it
+-- stays Send Mail. Nothing here hooks the game's mail code: the list is kept up
+-- to date from events while the mailbox is open.
 local _, ns = ...
 
 local Style = ns.Style
@@ -12,7 +13,7 @@ local C = Style.COLOR
 local MailMenu = {}
 ns.MailMenu = MailMenu
 
-local WIDTH, ROW_H, TITLE_H, MAX_ROWS, TIP_LINES = 250, 24, 24, 10, 15
+local WIDTH, ROW_H, TITLE_H, MAX_ROWS, TIP_LINES = 280, 24, 24, 10, 15
 local EVENTS = { "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE", "BAG_UPDATE_DELAYED" }
 
 local tab, list, title, note
@@ -41,6 +42,25 @@ local function showItems(row)
   GameTooltip:Show()
 end
 
+local function fill(name, setup)
+  MailMenu.Close()
+  GameTooltip:Hide()
+  ns.App.FillMail({ all = true }, name, setup)
+end
+
+-- The Setups of the row's character, each with how many are in the bags and to send.
+local function openSetups(row)
+  local to = row.to
+  if not (to and to.setups and MenuUtil and MenuUtil.CreateContextMenu) then return end
+  MenuUtil.CreateContextMenu(row.setup, function(_, root)
+    root:CreateTitle("Only one Setup of " .. to.name)
+    for _, setup in ipairs(to.setups) do
+      root:CreateButton(setup.name .. (setup.amount > 0 and (" (" .. setup.inBags .. " / " .. setup.amount .. ")") or " (nothing to send)"),
+        function() fill(to.name, setup.name) end)
+    end
+  end)
+end
+
 local function rowAt(i)
   local row = rows[i]
   if row then return row end
@@ -53,16 +73,21 @@ local function rowAt(i)
   row.amount = Style.Text(row, "GameFontHighlightSmall", C.text)
   row.amount:SetPoint("RIGHT", -8, 0)
   row.amount:SetJustifyH("RIGHT")
+  row.setup = Style.Button(row, "Setup", 44, 18, function() openSetups(row) end)
+  row.setup:SetPoint("RIGHT", row.amount, "LEFT", -6, 0)
+  row.setup:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Only one Setup", 1, 1, 1)
+    GameTooltip:AddLine("Fills the mail only with what this character misses of one of its Setups. A click on the name takes all of them.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  row.setup:SetScript("OnLeave", function() GameTooltip:Hide() end)
   row.name = Style.Text(row, "GameFontHighlightSmall", C.text)
   row.name:SetPoint("LEFT", 8, 0)
-  row.name:SetPoint("RIGHT", row.amount, "LEFT", -6, 0)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
   row:SetScript("OnClick", function(self)
-    if not self.to then return end
-    MailMenu.Close()
-    GameTooltip:Hide()
-    ns.App.FillMail({ all = true }, self.to.name)
+    if self.to then fill(self.to.name) end
   end)
   row:SetScript("OnEnter", showItems)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -162,6 +187,8 @@ function MailMenu.Refresh()
     if to then
       row.name:SetText(to.name)
       row.amount:SetText(to.inBags .. " / " .. to.amount)
+      row.setup:SetShown(to.setups ~= nil)
+      row.name:SetPoint("RIGHT", to.setups and row.setup or row.amount, "LEFT", -6, 0)
       setColor(row.name, to.inBags > 0 and C.text or C.dim)
       setColor(row.amount, to.inBags > 0 and C.accent or C.dim)
     end
