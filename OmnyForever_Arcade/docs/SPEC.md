@@ -77,13 +77,14 @@ The suits are the Darkmoon suits: Elements, Warlords, Beasts, Portals (1 to 4). 
 
 ## Module Tab (0.4.0, 0.6.0: `UI/Tab.lua`, `Night.lua`, `Challenge.lua`, `Solo.lua`, `Poster.lua`, `Shelf.lua`, `Panel.lua`, `Opponents.lua`, `Scores.lua`)
 
-Five sub-tabs, one per question: **Game night | Challenge | Solo | Scores | Settings**. The page is the Core's (838x489 in the Hub) and works from that size upwards.
+Six sub-tabs, one per question: **Game night | Challenge | Solo | Scores | Profile | Settings**. The page is the Core's (838x489 in the Hub) and works from that size upwards.
 
 - The first three are built alike: **posters** on the left (two-colour sky, skyline, the game's pixel sprite, its name), the **panel** on the right (at least 286 px): caption, title, blurb, Rules (a tooltip), a body, one **big button** that says what a click does, a line below it and at most one second button above it.
 - **Game night**: see there. Its button carries a badge: how many are in mine, else who has one.
 - **Challenge**: the six games for two, **Who plays?** (group members with their status, then a name box; nobody is chosen at first), "Challenge Bob", then the options; "Accept Bob", "Cancel (28 s)", "Show the game".
 - **Solo**: Klondike, Spider and the Daily as large posters; below them **Practice** against the Training Dummy for each game for two, with the options in the panel. Klondike and Spider: the variants, my results, Play, or "Continue: 17 moves, 9 of 52 home". *Daily*: a gold ticket with the number, its state, par, the time to the next deal and, once solved, the group's results and **Share in chat**.
 - **Scores**: see "Scores" below.
+- **Profile**: see "Profile and level" below.
 - **Settings**: Do not disturb, the strip of the Game night, Sounds, Auto-emotes, Share my scores (on at first) and how Solitaire's cards look.
 
 ## Resizing (0.4.0, `UI/Resize.lua`)
@@ -137,6 +138,27 @@ A game for two in real time behind `Games.Get("race")` with `live = true`, playe
 - A `PING` of the same player is answered every 10 s at most, those of players outside the group one in 2 s in all (`Lobby:MayAnswer`): an answer is up to three messages, and a flood of questions must not use up what the own games may send.
 - What comes in is checked (known games, possible numbers) and never trusted to be true. Kept are 60 players in `OmnyArcadeDB.others`, the one heard longest ago goes first.
 - **Share my scores** off: no answer, no rev, no DAY; others forget what they had with the next VER.
+
+## Profile and level (after 0.6.0, `Core/Level.lua`, `Core/Profile.lua`; `UI/Avatar.lua`, `Gain.lua`, `Profile.lua`; `Wire/Profile.lua`)
+
+**A level says how much somebody has played**, nothing else. It opens frames only: no game, option or normal icon, and no table is ranked by it.
+
+- **XP**, lost or drawn / won: Tic-Tac-Toe 2 / 2; Five in a Row 15 / 18; Class Duel, Crazy Murlocs, Racing Demon 20 / 24; Boomtown Brawl, Air Hockey, Shove Off 25 / 30; Solitaire Race (both) 30 / 36. A solved Solitaire or Daily 5. Nothing for Practice and rounds with dummies alone, no limit a day. Nothing for either player when somebody gives up before turn 3 or in the first minute of a race; at a table for who gives up in the first minute, and for everybody if the round ends with that. The result stands in the scores all the same.
+- **Levels**: from n to n+1 it takes 50 + 30 (n-1) XP, from 20 on always 620 (5: 380, 10: 1530, 15: 3430, 20: 6080). **Frames**: Plain, Bronze 5, Silver 10, Gold 15, Midway 20; who has not chosen one gets the best.
+- **Feats**, each a gold icon and a title: All-Rounder (win each of the seven games for two), Lavaproof (Shove Off in 6 turns or fewer), Short Fuse (Boomtown in 3), Chicken Farmer (50 goals), Five Alive (Five in a Row with 12 stones or fewer), Cat's Game (25 drawn boards of Tic-Tac-Toe), Murloc King (10 rounds won), Mrgl... what? (Mrgl! forgotten 10 times), Demon Tamer (10 demons emptied), Quick Hands (a race's deal in under 4 minutes), Eight Legs (Spider, 4 suits), On Par (a Daily at par or better), Good Sport (50 games lost).
+- **All of it is a function of the scores** (`Level.Total`, `Level.Feats`). `xp` is one more number of a game's record, last in its `FIELDS` and `hidden` (`Stats.Shown` leaves it out). For the feats Five in a Row hands over `detail.stones`: my own stones, only for a win on the board (nil when lost or given up).
+- **Old results** are credited in full by `Stats.Open`. `stats.xpAt[game] = { w, l, d }` marks the results the XP covers; `stats.v` stays 2. 0.6.0 leaves the mark alone, so games played with it in between are credited on return and nothing counts twice. Dailies ever solved are a number that only grows (`Book.DailiesSolved`), because only 60 results are kept.
+
+**The profile** `OmnyArcadeDB.profile = { icon, title, frame, hideLevel, feats }`: an icon (14 of Arcade, 9 classes, 28 of the game, 13 gold ones), a title out of a list, a frame. The own class at first. A feat once earned stays.
+
+**How it travels.** `PRO|level|icon|title|frame`, a quiet whisper of some 30 bytes, after a PONG, CHAL or ACC of mine, only to somebody just heard, never while a game runs, to the same player only when changed or ten minutes old. `STA` has the same as `pro:icon.title.frame[.h]`. Icons and titles are keys: a client shows only what is in its own lists, never a text or path from a message. **Share my scores** off: neither goes out. 0.6.0 drops a PRO and skips the additional parts of STA; both are tested against its real Core out of git, as is going back to it.
+
+- Once somebody's scores are here, their level is reckoned from those; numbers that cannot be are capped (XP: every result in full; dailies: one a day; a frame: what the level opens). Players with 0.6.0 show their class and "~" before a reckoned level.
+- `OmnyArcadeDB.faces`: the profiles of 100 players, the one heard longest ago goes first.
+
+**Where it shows.** `ns.Avatar.New(parent, size)` is the one drawing: icon, frame, the level from 24 px on. Challenge popup, Who plays?, the seats of the Game night (32 px, a tooltip with the full name), the strip (the host), the tables of the Scores (with a column Level), Players, both sides of the windows for two, every result. A Dummy has a toy.
+
+**A result** has one dim line "+30 XP"; the bar, "Level 13" and what comes next only with a new level, a gold icon only when just earned. Then "Open Profile" stands instead of Close.
 
 ## Options before a game (0.5.0, `Core/Setup.lua`, `UI/SetupStep.lua`)
 
@@ -216,7 +238,7 @@ Everything goes out over one `Line` (`ns.Comm.line`), so that later parts can sa
 
 ## Parts of their own (`Wire/*.lua`)
 
-Loaded after `Main.lua`, one file for each later part (side games, profiles, the night without a group), so that `Main.lua` does not grow with them: `App.OnMessage(type, fn, opts)`, `App.On("login" | "tick" | "logout", fn)`, `App.AddSetting(def)`, `App.Commands`, `ns.Tab.AddView(def)`. The files are there and empty, as are those of the parts themselves (`Core/Five`, `Side`, `Level`, `Profile`; `UI/SideWindow`, `Side`, `Avatar`, `Profile`). The message types `SG` and `PRO` are reserved in `Core/Protocol.lua`; nothing sends them yet, and older clients ignore them. The protocol version stays 2.
+Loaded after `Main.lua`, one file for each later part (side games, profiles, the night without a group), so that `Main.lua` does not grow with them: `App.OnMessage(type, fn, opts)`, `App.On("login" | "tick" | "logout" | "said", fn)`, `App.AddSetting(def)`, `App.Commands`, `ns.Tab.AddView(def)`. Profiles and levels are there; the other files are empty, as are those of their parts (`Core/Five`, `Side`; `UI/SideWindow`, `Side`). The message type `SG` is reserved in `Core/Protocol.lua`; nothing sends it yet, and older clients ignore it. The protocol version stays 2.
 
 ## UI (designed with Fable; reworked after the first real Duel)
 
@@ -232,15 +254,15 @@ Original design:
 
 - **Duel window** 640×438 (scales 70 to 200 % since 0.4.0), movable (position per account), title bar "Class Duel", Round, Surrender, X. Top to bottom: opponent panel (class icon, name, health and resource bars, combo pips, up to 3 chips: STUNNED - OPEN PICK, STUN-IMMUNE, NEXT ATTACK x2, AFK n/3, … USED; their six cards as small chips for reference, dimmed when unaffordable), **stage** (my and their slot: "?", LOCKED, OPEN, the revealed cards; the keyword TRADE / BLOCKED / INTERRUPTED / EXPOSED / GUARD BROKEN / FIZZLED / CLASH / STANDOFF and the health changes) beside the **log** (every Round, mouse wheel), my panel (bars, chips, what to do now, seconds and timer bar), my **hand** (six cards 100×116: type stripe and label, icon, cost, name, text, the reason when unplayable; tooltip with the full card). Before Round 1 four class tiles replace stage and log (Ready button). After the Duel: VICTORY / DEFEAT / DRAW / CALLED OFF, Rounds, health left, the reason, Rematch (Accept rematch, Play again in Practice) and Close.
 - Card type colours: Attack red `#E5645A`, Control amber `#E8B64C`, Block steel `#9FB4C8`, Focus blue `#5AA9E6`; the type is always written too.
-- **Challenge popup** 260×96, top centre (movable): "Bob challenges you to Shove Off." (the game's name) / "wants a rematch.", Accept / Decline, countdown; a sound.
+- **Challenge popup** 260×112, top centre (movable): their icon and title, "Bob challenges you to Shove Off." (the game's name) / "wants a rematch.", Accept / Decline, countdown; a sound.
 - **Module Tab**: see "Module Tab" (rebuilt in 0.4.0 and 0.6.0).
 - **Game window** (0.2.0, `UI/GameWindow.lua`, 660×596 at 100 %, movable, scales 70 to 200 % since 0.4.0) for all three Physics Games and Tic-Tac-Toe (in code: the board games, `game.board`): title bar (turn and seconds, Rules, Surrender, X), the score, the board 640×470 (`UI/Canvas.lua`: pooled textures, drawn anew every frame), the tools with Replay and Lock in, two lines of text and the timer bar. The rules open by themselves the first time a game is played. Me green, the opponent red, seat 1 always left. A slow motion when a piece teeters on the edge.
 - **Sounds** of the Physics Games are sound kits of the client's own Cooldown Manager list (cow, chicken, thud, air horn; `Game.KITS`).
-- Violet accent `#B98CF5`. Slash: **`/oa`** (and `/omnyarcade`) because Polestar Arcade (installed) owns `/arcade`: `/oa`, `/oa duel [game] [name]` (or the target; games: shove, boom, hockey, tictactoe, race, cards), `/oa practice [game]`, `/oa solitaire`, `/oa night [game]` (`/oa table` still works), `/oa join [name]`, `/oa leave`, `/oa show`, `/oa ping [name]` (yourself by default: tests the line), `/oa debug`.
+- Violet accent `#B98CF5`. Slash: **`/oa`** (and `/omnyarcade`) because Polestar Arcade (installed) owns `/arcade`: `/oa`, `/oa duel [game] [name]` (or the target; games: shove, boom, hockey, tictactoe, race, cards), `/oa practice [game]`, `/oa solitaire`, `/oa night [game]` (`/oa table` still works), `/oa join [name]`, `/oa leave`, `/oa profile`, `/oa show`, `/oa ping [name]` (yourself by default: tests the line), `/oa debug`.
 
 ## Data
 
-`OmnyArcadeDB` (per account): `settings = { dnd, strip, sounds, emotes, share }`, `stats = { v, w, l, d, byGame, tables, byClass, byOpponent, recent }` (see "Scores"; results from before 0.2.0 count as Class Duels), `others` (the scores of up to 60 players), `share` (the rev of mine), `game` (the game chosen under Challenge), `solo` (what is chosen under Solo: `klondike`, `spider`, `daily` or a game for two), `knows` (games whose rules were shown), `setups` (per game the options chosen last), `table` (a seat over a reload, see "Game night"), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `demonWindow`, `murlocWindow`, `popup`, `strip`, and since 0.4.0 `sizes`.
+`OmnyArcadeDB` (per account): `settings = { dnd, strip, sounds, emotes, share }`, `stats = { v, w, l, d, byGame, tables, byClass, byOpponent, recent }` (see "Scores"; results from before 0.2.0 count as Class Duels), `others` (the scores of up to 60 players), `share` (the rev of mine), `profile` and `faces` (see "Profile and level"), `game` (the game chosen under Challenge), `solo` (what is chosen under Solo: `klondike`, `spider`, `daily` or a game for two), `knows` (games whose rules were shown), `setups` (per game the options chosen last), `table` (a seat over a reload, see "Game night"), `solitaire`, positions `duelWindow`, `gameWindow`, `solitaireWindow`, `demonWindow`, `murlocWindow`, `popup`, `strip`, and since 0.4.0 `sizes`.
 
 - `sizes[key]` is `{ scale }` for the Duel and game windows or `{ width, height }` for the Solitaire window; nil means the default. In UIParent units, like the positions.
 - `solitaire` is kept by `Core/Book.lua` (`v = 2`): `variant` (key), `options = { faces, clock }` (`solvable` and `safe` from before 0.5.0 move to `setups.klondike`), `saves = { [kind] = { variant, game, secs, counted, safe, number } }` (`game` is `Solitaire.Save` or `Spider.Save`, `number` the daily's), `results = { [variant] = { played, won, bestMoves, bestTime } }` and `daily = { [number] = { moves, secs } }` (the first solutions, the 60 newest; the dailies stay out of the variants' results). The old shape (one game, one line of results, a day) is taken over when it loads.
@@ -270,4 +292,5 @@ Original design:
   - That a 0.2 or 0.3 client declines the race with "version" and ignores DAY.
 - 0.6.0, Scores, between two real clients: VER after a PONG, the numbers of the group appearing one after another, a look-up by name outside the group, Share my scores off; that nobody's game stutters while somebody looks; saved data from 0.5 taken over.
 - 0.6.0, the Game night, between real clients: starting, joining by the button and by the [Join] link in the chat (`EventRegistry`, `SetItemRef`), the five seconds, sitting out in combat and with /afk (`UnitIsAFK`), the host leaving or reloading, a round of 1v1 matches with four, "Winner stays" with three, looking on at a match, the strip; that the group's messages keep up with five clients.
+- Profile and level: every one of the 28 game icons and the class icons load; the sprites at 18 px (shrunk, `LINEAR`) and the grey gold icons (`SetDesaturated`); the numbers of the level at UI scales below 1; PRO between two real clients (popup, group, after a Challenge) and with a 0.6.0 client; the XP of old results at the first login; that long names fit beside the icons in the client's font.
 - Crazy Murlocs, none of it seen in the client yet: the cards (gradients, outlined numbers, sprites when `SetScale` shows them smaller), cards gliding and their order over each other, hovering an overlapped hand, the murloc sound (kit 416), a round between real clients with the group's throttle, a reload and a player who goes in the middle of a hand.

@@ -228,6 +228,30 @@ _Avoid_: History, ladder, ranking
 The **Stats**, Solitaire results and dailies another player's client told on request; kept with the time they were heard. Only from players who **share** theirs (a setting).
 _Avoid_: Leaderboard, ranking, sync
 
+**Profile**:
+How a player shows themselves: icon, **Frame** and title, and whether the **Level** is seen. Only out of lists, never typed.
+_Avoid_: Account, character
+
+**Avatar**:
+The drawing of a **Profile** at any size: the icon in its **Frame**, with the **Level** where there is room.
+_Avoid_: Portrait (that is the game's)
+
+**XP**:
+What a result against people, or a solved Solitaire, is worth. It only grows.
+_Avoid_: Score, points (those are a game's own)
+
+**Level**:
+How much somebody has played, reckoned from the XP in their scores. "Arcade level" where a character's could be meant.
+_Avoid_: Rank, tier
+
+**Frame**:
+The edge around an icon; a **Level** opens it: Plain, Bronze, Silver, Gold, Midway.
+_Avoid_: Border, badge
+
+**Feat**:
+Something done once or often enough (win Shove Off in 6 turns), worth a gold icon and a title.
+_Avoid_: Achievement (that is the game's), badge, trophy
+
 **Rev**:
 The number that says how new somebody's scores are; a client asks for them only when it has an older one.
 _Avoid_: Version (that is the AddOn's)
