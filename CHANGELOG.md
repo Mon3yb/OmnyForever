@@ -1,10 +1,10 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta21
 
-- **Arcade 0.8.0** (experimental): **side games**, profiles with an icon and a level, and safer messages between players. Needs a full client restart once (new files).
+- **Arcade 0.8.0** (experimental): **game nights with anybody online**, side games to play beside something else, and profiles with an icon and a level. Needs a full client restart once (new files), and version 0.8.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.
   - **Game Night has a window of its own**: the seats on top, who you can invite on the left, the games and their options in the middle, and on the right what is on now, the wins and every round of tonight. The tab only opens it and lists the nights and invitations you can join. Escape hides it, your seat stays.
-  - **Game nights work without a group**: invite any player of your faction who is online, from the list (your group, friends, recent players), by name in the search box or with `/oa invite [name]`. They get one line in the chat with a **[Join]** link, no popup. Everybody needs 0.8.0.
+  - **Game nights work without a group**: invite any player of your faction who is online, from the list (your group, friends, recent players), by name in the search box or with `/oa invite [name]`. They get one line in the chat with a **[Join]** link, no popup.
   - **Who may come**: "Group & friends" (they see your night and can join) or "Only whom you invite".
   - The **first round starts by itself** a little after somebody has joined and a game is picked; one click cancels it or switches it off. Once a round is called, its game and players stay as they are, and whoever comes then plays the next one.
   - The host can leave (the window says who takes over) or **end the night for everyone**. Removing a player asks first. With **Winner stays** the host starts each match now.
