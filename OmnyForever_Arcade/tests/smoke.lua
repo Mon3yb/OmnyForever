@@ -2235,6 +2235,25 @@ do
   end
   check(side:Result(g) == "loss" and shows(w, "they won") and button(w, "Play again") and App.stats:Of("five").l == total + 1 and #bobResults == 1, "five in a row: over, in the Stats once")
   check(App.stats:Recent()[1].opponent == "Bob Stone" and App.stats:Recent()[1].game == "five", "and under Recent")
+  -- What the slices make of it together: XP once, seen in the small window, also when Bob says it all again and after a reload.
+  local gain, xp = App.GainOf(g.id .. ".1"), App.profile.mine.total
+  check(gain and gain.xp == 15 and shows(w, "+15 XP"), "the small window says what the board has brought")
+  local again = bobSide:Text(theirs.id)
+  for _ = 1, 3 do fireEvent("CHAT_MSG_ADDON", "OmnyArcade", again, "WHISPER", "Bob Stone") end
+  run(2)
+  check(App.stats:Of("five").l == total + 1 and App.profile.mine.total == xp, "said again: no second result, no more XP")
+  fireEvent("PLAYER_LOGOUT")
+  App.side, App.profile = nil, nil
+  OmnyArcadeDB.faces["bob stone"] = { name = "Bob Stone", level = 3, pro = "i_red.-.0", at = _G.time() + 1 }
+  local made = #widgets
+  fireEvent("PLAYER_LOGIN")
+  before = before + #widgets - made -- of the login itself
+  check(ns.SideWindow.tabs[1].face.def.icon == "i_red", "after a login the tab shows the other one's icon, although nothing was heard yet")
+  s, side = App.session, App.side
+  g = side.games[1]
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", again, "WHISPER", "Bob Stone")
+  run(4)
+  check(side:Result(g) == "loss" and App.stats:Of("five").l == total + 1 and App.profile.mine.total == xp and ns.SideWindow.IsOpen(), "after a reload neither")
   button(w, "Play again"):Click()
   run(3)
   check(#g.moves == 0 and side:MyMove(g) and shows(w, "0 : 1"), "Play again: an empty board, the other one begins, the series stays")
@@ -2270,6 +2289,73 @@ do
   side:Close(g.id)
   run(3)
   check(not w:IsShown() and #side.games == 0 and OmnyArcadeDB.arcade["bob stone"].version == "0.7.0", "no game, no window; the version is remembered")
+
+  -- Somebody outside the group who plays with me sees my icon, and I see theirs.
+  App.SetSetting("sideSounds", true)
+  mark = #sent
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "xxxxxxxx", "tictactoe", "i", 0, "-", 1, "1.0.0.0"), "WHISPER", "New Pal")
+  run(1)
+  local function told()
+    local n = 0
+    for i = mark + 1, #sent do if sent[i].target == "New Pal" and sent[i].text:find("|PRO|", 1, true) then n = n + 1 end end
+    return n
+  end
+  check(told() == 0, "who only invites hears nothing of me yet")
+  side:Accept("xxxxxxxx")
+  ns.SideWindow.Show("xxxxxxxx")
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "xxxxxxxx", "tictactoe", "p", 0, "-", 0, "1.0.0.0"), "WHISPER", "New Pal")
+  run(15)
+  check(told() == 1, "my profile goes to somebody I play with, once: " .. told())
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", "2|PRO|15|i_blue|lag|3", "WHISPER", "New Pal")
+  run(1)
+  check(ns.SideWindow.tabs[1].face.def.icon == "i_blue", "and theirs shows on the tab as soon as it is there")
+
+  -- Another character without games does not put the window of this one away; their windows are their own.
+  local me, mine = App.me, App.side
+  App.me, App.side = "Alt Two", ns.Side.New({ me = "Alt Two", db = OmnyArcadeDB, now = GetTime, time = _G.time, random = rng(3), cast = function() end })
+  ns.SideWindow.Restore()
+  check(not w:IsShown(), "another character without games: no window")
+  App.me, App.side = me, mine
+  ns.SideWindow.Restore()
+  check(ns.SideWindow.IsOpen(), "back again: the window is open as it was")
+
+  -- A fight that begins while the window is dragged waits for the end of that.
+  w.shown = true
+  local bar, touch
+  for _, x in ipairs(widgets) do if x.parent == w and x.scripts.OnDragStart then bar = x end end
+  bar.EnableMouse = function(_, on) touch = on end
+  bar.scripts.OnDragStart(bar)
+  inCombat = true
+  run(0.5)
+  check(touch == nil, "a drag goes on when a fight begins")
+  bar.scripts.OnDragStop(bar)
+  run(0.5)
+  check(touch == false, "then clicks go through")
+  inCombat = false
+  run(0.5)
+  check(touch == true, "after the fight no longer")
+  bar.scripts.OnDragStart(bar)
+  bar.scripts.OnHide(bar)
+  check(not bar.moving, "a window that goes in the middle of a drag ends it")
+
+  -- A drawn board has no sound of a loss.
+  local heard = #sounds
+  local all = { 1, 2, 3, 5, 4, 6, 8, 7, 9 }
+  local function sends(n) fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "xxxxxxxx", "tictactoe", "p", n, ns.Five.Pack({ unpack(all, 1, n) }), 0, "1.0.0.0"), "WHISPER", "New Pal") end
+  sends(8)
+  run(7)
+  for _ = 1, 2 do ns.SideWindow.squares[9]:Click() end
+  local cats = App.stats.data.byGame.tictactoe
+  cats.d = 24
+  sends(9)
+  run(1)
+  check(said("New: Cat's Game"), "a gold icon earned beside something else: a line in the chat")
+  local loss = 0
+  for i = heard + 1, #sounds do if sounds[i] == SOUNDKIT.IG_QUEST_FAILED then loss = loss + 1 end end
+  check(App.stats:Of("tictactoe").d >= 1 and loss == 0 and shows(w, "+2 XP"), "a drawn board: +2 XP, and not the sound of a loss")
+  App.SetSetting("sideSounds", false)
+  side:Close("xxxxxxxx")
+  run(1)
   bobSide = nil
   _G.C_FriendList, _G.C_BattleNet, _G.BNGetNumFriends = nil, nil, nil
   button(OmnyForeverHub, "Challenge"):Click()

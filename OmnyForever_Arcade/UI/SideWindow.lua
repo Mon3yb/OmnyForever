@@ -9,7 +9,7 @@
 --   SideWindow.Note(g, text)        a short note in the footer of that game
 --   SideWindow.Face(parent, size)   a player's icon: face:SetPlayer(name, class)
 --   SideWindow.Word(g)              what goes on in it, in two words: text, colour
--- Kept in OmnyArcadeDB.sideView: { state = "open", "folded" or "hidden", game = id }; the place under sideWindow.
+-- Kept in OmnyArcadeDB.sideView[my name]: { state = "open", "folded" or "hidden", game = id }; the place under sideWindow.
 local _, ns = ...
 
 local Style, Art, Resize, Five, Side = ns.Style, ns.Art, ns.Resize, ns.Five, ns.Side
@@ -44,9 +44,12 @@ local note -- { id, text, till }
 
 local function S() return ns.App.side end
 local function view()
-  if type(OmnyArcadeDB) ~= "table" then return {} end
+  local me = ns.App.me
+  if type(OmnyArcadeDB) ~= "table" or not me then return {} end
   if type(OmnyArcadeDB.sideView) ~= "table" then OmnyArcadeDB.sideView = {} end
-  return OmnyArcadeDB.sideView
+  local views = OmnyArcadeDB.sideView
+  if type(views[me]) ~= "table" then views[me] = {} end
+  return views[me]
 end
 local function first(name) return Style.Short(name):match("^%S+") or name end
 local function color(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
@@ -289,7 +292,7 @@ local function buildFoot()
   right:SetScript("OnClick", run)
 end
 
-local fit, layout, open
+local fit, layout, open, fade
 
 local function build()
   frame = CreateFrame("Frame", "OmnyArcadeSideWindow", UIParent)
@@ -329,7 +332,9 @@ local function build()
   handle:SetScript("OnDragStop", function(...)
     stop(...)
     handle.moving = false
+    fade()
   end)
+  handle:SetScript("OnHide", function() if handle.moving then handle:GetScript("OnDragStop")(handle) end end)
 end
 
 -- Sizes -------------------------------------------------------------------------------------------------------------
@@ -441,6 +446,14 @@ local function trouble(g)
   if line == "waiting" then return ns.Comm.line:State(g.who) == "offline" and name .. " is offline" or "No answer from " .. name end
 end
 
+-- What the finished board has brought (a new level says so instead: there is room for one of them), "" when nothing is known of it (any more).
+local function gained(g)
+  local gain = ns.App.GainOf(S():ResultId(g))
+  if not gain then return "" end
+  if gain.up then return Style.Colored("   Level " .. gain.level, C.accent) end
+  return Style.Colored("   " .. (gain.early and "No XP" or "+" .. gain.xp .. " XP"), C.dim)
+end
+
 -- The footer: left text and its colour, right text, and what a click on that does (nil: it is just text).
 local function footer(g)
   if g.phase ~= "p" then return "", C.dim, "" end
@@ -451,7 +464,7 @@ local function footer(g)
   end
   if side:Result(g) then
     local w, l, d = side:Series(g)
-    local text = Style.Colored(w, MINE) .. " : " .. l .. (d > 0 and Style.Colored("  " .. d .. " drawn", C.dim) or "")
+    local text = Style.Colored(w, MINE) .. " : " .. l .. (d > 0 and Style.Colored("  " .. d .. " drawn", C.dim) or "") .. gained(g)
     if small then return text, C.text, silent and first(g.who) .. " is away" or "Next board..." end
     if side:CanGoOn(g) then return text, C.text, "Play again", function() side:Again(g.id) end end
     return text, C.text, side:State(g) == "checking" and "One moment..." or first(g.who) .. " is away"
@@ -611,8 +624,10 @@ local function paintLine()
   frame.lineW = 35 + width(who) + 7 + width(state) + 28
 end
 
--- In a fight: pale, and clicks go through, unless Alt is held.
-local function fade()
+-- In a fight: pale, and clicks go through, unless Alt is held. Not in the middle of a drag: without the mouse the
+-- title bar might never hear of its end.
+function fade()
+  if handle.moving then return end
   local on = ns.App.Setting("sideFade") and ns.Game.InCombat() and not ns.Game.AltHeld()
   if on == faded then return end
   faded = on

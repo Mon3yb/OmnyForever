@@ -39,6 +39,7 @@ App.On("login", function()
     end,
     send = function(name, key, make) Comm.line:Cast({ name }, key, make, { quiet = true, ttl = 60 }) end })
   App.stats.onResult = onResult
+  ns.SideWindow.Refresh() -- it may stand there since a moment ago, without anybody's icon
 end)
 
 -- Whoever asks for me, is challenged by me or has challenged me sees my icon next.
@@ -63,6 +64,7 @@ App.On("tick", function(now)
   ns.Tab.Refresh()
   ns.GameWindow.Refresh()
   ns.Duel.Refresh()
+  ns.SideWindow.Refresh()
 end)
 
 function App.OpenProfile()

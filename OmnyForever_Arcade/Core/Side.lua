@@ -210,6 +210,9 @@ function Side:Series(g)
   return w + (result == "win" and 1 or 0), l + (result == "loss" and 1 or 0), d + (result == "draw" and 1 or 0)
 end
 
+-- What the running board is called in the Stats (the id of its result).
+function Side:ResultId(g) return g.id .. "." .. boardOf(g) end
+
 -- A finished board goes into the Stats: when both have it, or when the game goes. Never twice.
 function Side:_count(g)
   local result, board = self:Result(g), boardOf(g)
@@ -222,7 +225,7 @@ function Side:_count(g)
     elseif g.game == key then detail.stones = floor((#g.moves + (self:Board(g).first == g.seat and 1 or 0)) / 2) end
   end
   self.result({ game = key, text = g.game, opponent = g.who, result = result, rounds = #g.moves, detail = detail,
-    id = g.id .. "." .. board, gaveUp = g.resigned ~= nil or nil })
+    id = self:ResultId(g), gaveUp = g.resigned ~= nil or nil })
 end
 
 -- The seat's place in s that a finished board adds to.

@@ -91,11 +91,13 @@ local function notify(kind, g)
 end
 
 local function onResult(r)
-  sound(r.result == "win" and "win" or "loss")
+  if r.result ~= "draw" then sound(r.result) end
   if not App.stats then return end
   local early = ns.Level and ns.Level.Early and ns.Level.Early({ gaveUp = r.gaveUp, rounds = r.rounds }) or nil
   App.stats:Record({ result = r.result, game = r.game, opponent = r.opponent, rounds = r.rounds, time = Game.Time(), detail = r.detail,
     id = r.id, early = early })
+  local gain = App.GainOf(r.id)
+  for _, feat in ipairs(gain and gain.feats or {}) do App.Print("New: " .. feat.name .. ", a gold icon and a title under Profile.") end
 end
 
 local lockedNow, enteredAt = false, nil
@@ -107,7 +109,12 @@ local function start()
   App.lobby:Keep(db.arcade)
   App.side = Side.New({
     me = App.me, db = db, now = Game.Now, time = Game.ServerTime, random = Game.Random,
-    cast = function(name, key, make) Comm.line:Cast({ name }, key, make) end,
+    cast = function(name, key, make)
+      Comm.line:Cast({ name }, key, make)
+      -- Whom I play with, or have invited, sees my icon; whoever only wants something of me does not.
+      local g = App.side and App.side:Find(key:sub(3))
+      if g and App.profile and (g.phase == "p" or g.phase == "i" and g.seat == 1) then App.profile:Owe(name) end
+    end,
     forget = function(name, key) Comm.line:Forget({ name }, key) end,
     hold = function() return Game.InCombat() or lockedNow end,
     may = function(name)
