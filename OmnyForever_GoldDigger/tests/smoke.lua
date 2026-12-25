@@ -1294,40 +1294,23 @@ local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind
 check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
   and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
   "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
--- In an instance the target's GUID is secret, the loot window's GUIDs are not:
--- a dead target names the window's only corpse, unless the book knows it.
-local UKORZ, ZOMBIE = "Creature-0-3110-209-1234-7267-0000ABCDE2", "Creature-0-3110-209-1234-7286-0000ABCDE3"
-local targetDead, targetName = true, "Chief Ukorz Sandscalp"
-_G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
-_G.UnitIsDead = function(unit) return unit == "target" and targetDead end
-_G.UnitIsPlayer = function() return false end
-_G.UnitName = function(unit) if unit == "target" then return targetName end return characterName end
-lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
-lootItem(14047, 1)
-check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and sourceOf("mob") and s.sources[#s.sources].name == "Chief Ukorz Sandscalp",
-  "a dead target whose GUID is hidden names the only corpse of the loot window, and the book learns it")
-check(has(gd("debug"), "dead target = named"), "/gd debug says what the dead target gave")
-targetName = "Sandfury Shadowhunter"
-lootWindow({ { id = 14047, guid = UKORZ, q = 1 }, { id = 8170, guid = ZOMBIE, q = 1 } })
-lootItem(14047, 1)
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and GoldDiggerDB.names[7286] == nil,
-  "a window with two corpses names neither by the target")
-lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7267-0000ABCDE4", q = 1 } })
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp", "a name the book has is not overwritten by a dead target")
-targetDead = false
-lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = alive"), "a living target names nothing")
-targetName = SECRET
-targetDead = true
-lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = name secret"), "nor a target whose name is secret")
-_G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
-_G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
-_G.UnitIsDead, _G.UnitIsPlayer = nil, nil
+-- In an instance the target's GUID is secret: a dead target may be another
+-- corpse, so it names nothing (the client is asked outside).
+do
+  local UKORZ = "Creature-0-3110-209-1234-7267-0000ABCDE2"
+  _G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
+  _G.UnitIsDead = function(unit) return unit == "target" end
+  _G.UnitName = function(unit) if unit == "target" then return "Sandfury Shadowhunter" end return characterName end
+  lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
+  lootItem(14047, 1)
+  check(GoldDiggerDB.names[7267] == nil and s.sources[#s.sources].id == 7267 and s.sources[#s.sources].name == nil,
+    "a dead target whose GUID is hidden does not name the corpse of the loot window")
+  lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7286-0000ABCDE3", q = 1 } })
+  lootItem(8170, 1, "Unbekannt")
+  _G.UnitIsDead = nil
+  _G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+  _G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+end
 -- A roll: an item the group rolled on (START_LOOT_ROLL) or the player won
 -- ("You won: ..."), then received without a window of the player's own.
 KNOWN_EVENTS.START_LOOT_ROLL = true
@@ -1423,7 +1406,7 @@ do
   local n = #asks
   pass(60)
   check(#asks == n, "an NPC without an answer is given up until then")
-  check(has(gd("debug"), "Name Book = 3 names (deDE), shipped list not in this language, waiting = 0"), "/gd debug shows the Name Book")
+  check(has(gd("debug"), "Name Book = 3 names (deDE), waiting = 0"), "/gd debug shows the Name Book")
 
   -- A loot window: asked for at once, the open page shows the name when it comes.
   local saved = GoldDiggerDB.saved
@@ -1442,13 +1425,8 @@ do
   check(GoldDiggerDB.names[9097] == "Scarshield Legionnaire" and has(lootShown(), "Scarshield Legionnaire")
     and not has(lootShown(), "Unknown mob 9097"), "the open page shows the name once it came")
 
-  -- The shipped list, in a client of its language: also inside an instance.
   _G.GetLocale = function() return "enUS" end
-  instance = "party"
   GoldDiggerDB.names = {}
-  reload()
-  check(gdNs.App.NameOf("mob", 9019) == "Emperor Dagran Thaurissan" and has(gd("debug"), "shipped list in use"),
-    "the shipped list names an NPC inside an instance, without a question")
 
   -- A unit a player controls teaches the book nothing.
   KNOWN_EVENTS.PLAYER_TARGET_CHANGED = true
@@ -1730,6 +1708,12 @@ do
   check(hero():find("Net Worth", 1, true) == 1 and gold > 0 and net == math.floor((gold + 144091) / 10000) and goldShown == math.floor(gold / 10000)
     and stockShown == (net - goldShown) .. "g" and has(hubTexts(), "4 items") and dayCard():find("| 14g 40s first note |", 1, true) ~= nil,
     "the Dashboard's Net Worth is gold plus Stock, in whole gold adding up as shown; on its first day the Stock has no change")
+  -- An Item Exception while the Dashboard is open: no wait for the next look.
+  gdNs.App.SetException(14047, "ignore", itemLink(14047))
+  local less = select(3, owned())
+  check(keptHoard("Omny Bonk") < 142021 and less ~= stockShown and gdNs.App.Days()[#gdNs.App.Days()].gold == gold, "an ignored item leaves today's Net Worth at once")
+  gdNs.App.SetException(14047, nil)
+  check(keptHoard("Omny Bonk") == 142021 and select(3, owned()) == stockShown, "... and is back at once")
   wallClock = wallClock + 86400
   _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 3000 })[id] end
   OmnyForeverHub:Hide()
@@ -2235,11 +2219,25 @@ do
   local s = current()
   for _ = 1, 11 do corpse(14047, 2) end
   corpse(7074, 1)
+  -- The client's name for a rank it gives another ID: Skinning by its name.
+  _G.C_Spell = { GetSpellName = function(id) return ({ [8613] = "Kürschnerei", [99001] = "Kürschnerei", [99002] = "Blutung" })[id] end }
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", 99001)
   corpse(8170, 1) -- someone else emptied it: skinned
+  check(has(gd("debug"), "1 Sources, skinned"), "/gd debug says the last window was skinning")
+  check(s.sources[2].looted == 1, "(one skinned)")
+  corpse(8170, 1) -- the cast is taken: a mob that drops nothing but a scale
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 99002)
+  corpse(8170, 1) -- after another spell, too
+  check(s.sources[1].looted == 14 and s.sources[1].drops[8170] == 2 and s.sources[2].looted == 1,
+    "leather alone is no skinning without the cast: the mob dropped it")
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", SECRET)
+  corpse(8170, 1)
+  check(s.sources[2].looted == 2, "a cast the client hides: by the leather, as skinning")
+  _G.C_Spell = nil
   wallClock = wallClock + 600
   local e = s.sources[1]
-  check(e.kind == "mob" and e.looted == 12 and e.items[14047] == 22 and e.drops[14047] == 11 and s.sources[2].kind == "gather",
-    "a mob keeps on how many corpses an item was; a first window of nothing but leather is skinning")
+  check(e.kind == "mob" and e.looted == 14 and e.items[14047] == 22 and e.drops[14047] == 11 and s.sources[2].kind == "gather",
+    "a mob keeps on how many corpses an item was")
   gd("sessions")
   hub = OmnyForeverHub
   local before = gdNs.Session.Haul(s)
@@ -2252,7 +2250,7 @@ do
   check(choices[1].text == "Best price" and choices[2].text == "Always vendor price" and choices[3].isOn() and not choices[1].isOn(),
     "a right-click opens the menu, the choice it has is marked")
   local cell = cellOf(14047)
-  check(before - gdNs.Session.Haul(s) == 22 * 2000 and gdNs.Session.ItemCount(s) == 24 and plain(cell.value.text) == "ignored"
+  check(before - gdNs.Session.Haul(s) == 22 * 2000 and gdNs.Session.ItemCount(s) == 27 and plain(cell.value.text) == "ignored"
     and cell.alpha == 0.45 and itemsShown():match("(%d+) x%d+ ignored$") == "14047",
     "ignored: worth nothing at once in the running Session, still looted, dim and at the end")
   corpse(14047, 1)
@@ -2299,9 +2297,9 @@ do
   check(row ~= nil and row.wash:IsShown(), "a mob's row in Loot from can be clicked")
   row:Click()
   local lines = table.concat(detailLines(), "\n")
-  check(lines:find("< Loot from", 1, true) == 1 and lines:find("13 corpses", 1, true) and lines:find("looted alone, in all Sessions (13 in this one)", 1, true)
-    and lines:find("| 23 | ~177%", 1, true) and lines:find("| 1 | ~8%", 1, true) and not lines:find("8170", 1, true),
-    "its drops in percent of the corpses looted, unsure with few corpses; leather is none")
+  check(lines:find("< Loot from", 1, true) == 1 and lines:find("15 corpses", 1, true) and lines:find("looted alone, in all Sessions (15 in this one)", 1, true)
+    and lines:find("| 23 | ~153%", 1, true) and lines:find("| 1 | ~7%", 1, true) and lines:find("| 2 | ~13%", 1, true),
+    "its drops in percent of the corpses looted, unsure with few corpses; the scales it dropped, not the skinned leather")
   lineOf("< Loot from"):Click()
   check(not lineOf("< Loot from") and lineOf("Unknown mob") ~= nil, "and back to every Source")
 

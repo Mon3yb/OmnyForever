@@ -609,7 +609,7 @@ local function wantName(src)
 end
 
 local function openNames()
-  nameBook = ns.Names.Open(GoldDiggerDB, ns.Game.Locale(), ns.NPCNames)
+  nameBook = ns.Names.Open(GoldDiggerDB, ns.Game.Locale())
   for _, s in ipairs(sessions:All()) do
     for _, src in ipairs(type(s.sources) == "table" and s.sources or {}) do wantName(src) end
   end
@@ -629,15 +629,17 @@ local function askName(elapsed)
   if name and name ~= before then namesCame = true end
 end
 
--- The name of a Source the Session did not keep (Breakdown.LootFrom's
--- nameOf): the Name Book's, else QuestieDB's (asked once per NPC and load).
+-- The name of a Source known today and whether it is sure (Breakdown.LootFrom's
+-- nameOf): the Name Book's, else QuestieDB's (asked once per NPC and load; not sure).
 local known = {}
 function App.NameOf(kind, id)
   if kind ~= "mob" and kind ~= "gather" then return nil end
-  local name = nameBook and nameBook:Of(id)
-  if name then return name end
+  if nameBook then
+    local name, sure = nameBook:Of(id)
+    if name then return name, sure end
+  end
   if known[id] == nil then known[id] = ns.Game.KnownNPCName(id) or false end
-  return known[id] or nil
+  return known[id] or nil, false
 end
 
 -- Places, Away and Sources ---------------------------------------------------------
@@ -683,10 +685,10 @@ end
 -- (Source.Memory: each counts as looted once; a corpse emptied before is
 -- gathered: skinned, mined, ...).
 local pending, windowOpen, memory = {}, false, ns.Source.Memory()
-local lastWindow -- for /gd debug: { slots, fishing, sources, target }
+local lastWindow -- for /gd debug: { slots, fishing, sources, skinned }
 local rolls = {} -- the items rolled on, waiting for their loot message (Source.Rolled)
-local lastWindowTarget -- for /gd debug: what a dead target gave the last window (Game.HiddenDeadTarget)
 local lastCast -- for /gd debug: the player's last own cast { spellID, at }
+local skinCast -- the player's last cast that was, or may have been, Skinning (Source.Skinned); the next loot window takes it
 local lastUsed -- the bag item the player used last { id, at }: what a window from an item may have used up
 local bagHooked -- whether bag item uses are seen (Game.OnBagItemUsed)
 local lastConsumed -- for /gd debug: what the last window from an item used up (Used up) { id, how, taken }
@@ -704,24 +706,12 @@ local function onlyGUID(raw)
   return only
 end
 
--- The name of the NPC `src` (opened from `guid`, the window's only GUID or
--- not): the target or the unit under the mouse when its GUID is `guid`
--- (the book learns it); else, inside an instance, a dead target for the
--- window's only corpse, when the book has no name for it yet (the target
--- may be another corpse: a name the book has is the better one).
-local function nameSource(src, guid, only)
+-- The name of the NPC `src` (opened from `guid`): the target or the unit
+-- under the mouse when its GUID is `guid` (the book learns it).
+local function nameSource(src, guid)
   local name = ns.Game.NameOf(guid)
-  local npc = src.kind == "mob" or src.kind == "gather"
-  if name then
-    if npc then learnName(src.id, name) end
-    return name
-  end
-  if not npc or guid ~= only then return nil end
-  local guess, why = ns.Game.HiddenDeadTarget()
-  lastWindowTarget = why
-  if not guess or not nameBook or nameBook:Of(src.id) then return nil end
-  learnName(src.id, guess)
-  return guess
+  if name and (src.kind == "mob" or src.kind == "gather") then learnName(src.id, name) end
+  return name
 end
 
 -- A loot window opened: its slots wait for their messages, and every
@@ -733,8 +723,8 @@ local function lootOpened()
   local raw, fishing = ns.Game.LootSlots()
   local bySlot, sources, counting, consumed = {}, {}, {}, {}
   local only = onlyGUID(raw)
-  local onlyLeather = ns.Source.OnlyLeather(raw, ns.Game.IsLeather)
-  lastWindowTarget = nil
+  local skinned = ns.Source.Skinned(skinCast, now, only ~= nil, ns.Source.OnlyLeather(raw, ns.Game.IsLeather))
+  skinCast = nil
   for i, slot in ipairs(raw) do
     local from = {}
     for j, f in ipairs(slot.from) do
@@ -746,8 +736,8 @@ local function lootOpened()
         if f.hidden then
           src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
         else
-          src, counts = ns.Source.Open(memory, f.guid, fishing, onlyLeather)
-          src.name = nameSource(src, f.guid, only)
+          src, counts = ns.Source.Open(memory, f.guid, fishing, skinned)
+          src.name = nameSource(src, f.guid)
           if nameBook then wantName(src) end
         end
         sources[key] = src
@@ -770,7 +760,7 @@ local function lootOpened()
   -- No running Session yet (Auto-start begins one at this window's first
   -- loot message): its Sources are counted then (autoStart).
   uncounted = not credited and { at = now, sources = counting, group = group } or nil
-  lastWindow = { slots = #raw, fishing = fishing, sources = n, target = lastWindowTarget }
+  lastWindow = { slots = #raw, fishing = fishing, sources = n, skinned = skinned }
   -- A window from an item (disenchanting, a clam, a lockbox) used that item
   -- up: what comes out of it is counted, so the item leaves the Haul. Not
   -- again when the same item is opened once more for loot left in it.
@@ -1013,6 +1003,9 @@ function App.SetException(id, rule, link)
     local prices = itemPrices(id)
     sessions:Except(id, prices)
     ns.StockView.Stale()
+    -- The Net Worth is read from what the Hoard was worth last: value it now.
+    local _, kept = App.Hoard()
+    if not kept then hoardWait, hoardIn = HOARD_FIRST, 0 end -- an item not loaded: again at the next check
     refresh()
     return prices ~= nil
   end
@@ -1163,7 +1156,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if event ~= "UNIT_SPELLCAST_SUCCEEDED" then active()
     elseif not ns.Game.IsSecret(unit) and unit == "player" then
       active()
-      local spellID = select(3, ...) -- for /gd debug: which spell IDs gathering has on Forever
+      local spellID = select(3, ...)
+      local skinning = ns.Game.IsSkinning(spellID)
+      -- A spell the client hides does not replace a Skinning cast just before.
+      local now = ns.Game.Now()
+      local fresh = skinCast and skinCast.skinning and now - skinCast.at <= ns.Source.SKIN_AGE
+      if skinning or skinning == nil and not fresh then
+        skinCast = { at = now, skinning = skinning }
+      end
       lastCast = { spellID = not ns.Game.IsSecret(spellID) and spellID or nil, at = ns.Game.Now() }
     end
     return
@@ -1295,12 +1295,12 @@ local function debugLines(print)
     .. (awayRegistered and "" or " (NOT REGISTERED)") .. ", Away now = " .. tostring(ns.Game.IsAway()))
   print("  QuestieDB = " .. (ns.Game.HasNPCNames() and "NPC names" or "not there"))
   if nameBook then
-    print(string.format("  Name Book = %d names (%s), shipped list %s, waiting = %d; asked %d times: %d named, %d hidden, %d given up; may ask now = %s",
-      nameBook.count, tostring(GoldDiggerDB.namesLocale), next(nameBook.list) and "in use" or "not in this language",
-      nameBook:Waiting(), nameBook.asked, nameBook.named, nameBook.secret, nameBook.given, tostring(ns.Game.MayAskNames())))
+    print(string.format("  Name Book = %d names (%s), waiting = %d; asked %d times: %d named, %d hidden, %d given up; may ask now = %s",
+      nameBook.count, tostring(GoldDiggerDB.namesLocale), nameBook:Waiting(), nameBook.asked,
+      nameBook.named, nameBook.secret, nameBook.given, tostring(ns.Game.MayAskNames())))
   end
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
-    lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.target and (", dead target = " .. lastWindow.target) or "")
+    lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.skinned and ", skinned" or "")
     or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))

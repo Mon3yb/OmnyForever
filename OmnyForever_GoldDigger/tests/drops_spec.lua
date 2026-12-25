@@ -40,9 +40,18 @@ H.test("a group's corpses have counts of their own and no rate", function()
   H.eq({ d.group.corpses, d.group.rated, d.group.items[1].count, d.group.items[1].per100 }, { 80, false, 5 })
 end)
 
-H.test("skins are no drops; what was used up later is", function()
+H.test("skins in an old entry are no drops; what was used up later is", function()
   local d = of({ session({ corpses(40, { [LEATHER] = 40 }, { used = { [RING] = 2 } }) }) })
   H.eq({ #d.alone.items, d.alone.items[1].id, d.alone.items[1].count }, { 1, RING, 2 })
+end)
+
+H.test("leather in an entry that kept its drops is a real one, its rate from those corpses alone", function()
+  local old = session({ corpses(60, { [LEATHER] = 40, [CLOTH] = 30 }) })
+  local d = of({ old, session({ corpses(40, { [LEATHER] = 20, [CLOTH] = 20 }, { drops = { [LEATHER] = 20, [CLOTH] = 20 } }) }) }).alone
+  H.eq({ d.corpses, d.items[1].id, d.items[1].per100, d.items[2].id, d.items[2].per100, d.items[2].unsure, d.items[2].on, d.items[2].of },
+    { 100, CLOTH, 50, LEATHER, 50, false, 20, 40 })
+  d = of({ old, session({ corpses(9, { [LEATHER] = 9 }, { drops = { [LEATHER] = 9 } }) }) }).alone
+  H.eq({ d.rated, d.items[2].count, d.items[2].per100 }, { true, 9 }, "too few of those corpses: no rate")
 end)
 
 H.test("on how many corpses an item was is told only where it was kept", function()
@@ -96,12 +105,26 @@ H.test("an item used up stays with its mob as used", function()
   H.eq(of({ s }).alone.items[1].count, 1)
 end)
 
-H.test("a first window of nothing but leather is skinning, not the mob", function()
-  local GUID = "Creature-0-1-2-3-7246-AA"
+H.test("nothing but leather in a window", function()
   H.eq(Source.OnlyLeather({ { item = LEATHER } }, isLeather), true)
   H.eq(Source.OnlyLeather({ { item = LEATHER }, { money = true } }, isLeather), false)
   H.eq(Source.OnlyLeather({ { item = LEATHER }, { item = CLOTH } }, isLeather), false)
   H.eq(Source.OnlyLeather({}, isLeather), false)
-  local src, counts = Source.Open(Source.Memory(), GUID, false, true)
+end)
+
+H.test("a window is skinning after a Skinning cast, whatever it holds; not for leather alone", function()
+  local cast, hidden = { at = 10, skinning = true }, { at = 10 }
+  H.eq(Source.Skinned(nil, 11, true, true), false, "a murloc with nothing but a scale")
+  H.eq(Source.Skinned(cast, 11, true, false), true, "a scale the client does not call leather")
+  H.eq(Source.Skinned(cast, 10 + Source.SKIN_AGE + 1, true, true), false, "long ago")
+  H.eq({ Source.Skinned(cast, 11, false, false), Source.Skinned(cast, 11, false, true) }, { false, true }, "several corpses")
+  H.eq({ Source.Skinned(hidden, 11, true, false), Source.Skinned(hidden, 11, true, true) }, { false, true }, "a hidden spell: by the leather")
+end)
+
+H.test("a corpse being skinned is gathered, also when its window opens again", function()
+  local GUID, memory = "Creature-0-1-2-3-7246-AA", Source.Memory()
+  local src, counts = Source.Open(memory, GUID, false, true)
   H.eq({ src.kind, src.id, counts }, { "gather", 7246, true })
+  src, counts = Source.Open(memory, GUID, false, false)
+  H.eq({ src.kind, counts }, { "gather", false })
 end)

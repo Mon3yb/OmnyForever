@@ -27,27 +27,29 @@ local function itemOf(p, id)
   return item
 end
 
--- Adds a Source entry of a Session to the part `p`. Skins are left out: up
--- to 0.18.1 a corpse someone else had emptied counted as a mob when skinned.
+-- Adds a Source entry of a Session to the part `p`. An entry without `drops`
+-- (before 0.19.0) leaves its skins out: a corpse someone else had emptied
+-- counted as a mob then when skinned. In later ones leather is a real drop
+-- (the scales of a murloc).
 local function add(p, e, isHere, isLeather)
   local looted = number(e.looted)
+  local clean = type(e.drops) == "table"
   p.corpses, p.money = p.corpses + looted, p.money + number(e.money)
   if isHere then p.here = p.here + looted end
   for _, items in ipairs({ e.items or false, e.used or false }) do -- one disenchanted or opened later dropped, too
     for id, n in each(items) do
-      if not isLeather(id) then
+      local leather = isLeather(id)
+      if clean or not leather then
         local item = itemOf(p, id)
-        item.count = item.count + number(n)
+        item.count, item.leather = item.count + number(n), leather
       end
     end
   end
-  if type(e.drops) == "table" then -- kept since 0.19.0
+  if clean then
     p.known = (p.known or 0) + looted
     for id, n in pairs(e.drops) do
-      if not isLeather(id) then
-        local item = itemOf(p, id)
-        item.on = item.on + number(n)
-      end
+      local item = itemOf(p, id)
+      item.on = item.on + number(n)
     end
   end
 end
@@ -57,9 +59,10 @@ local function finish(p, links, rated)
   p.rated = rated and p.corpses >= Drops.MIN_CORPSES
   for _, item in ipairs(p.items) do
     item.link = links[item.id]
-    if p.rated then
-      item.per100 = item.count * 100 / p.corpses
-      item.unsure = p.corpses < Drops.SURE_CORPSES or item.count < Drops.SURE_COUNT
+    local corpses = item.leather and number(p.known) or p.corpses -- those its count is from
+    if rated and corpses >= Drops.MIN_CORPSES then
+      item.per100 = item.count * 100 / corpses
+      item.unsure = corpses < Drops.SURE_CORPSES or item.count < Drops.SURE_COUNT
     end
     if rated and item.on > 0 and number(p.known) > 0 then item.of = p.known else item.on, item.of = nil, nil end
   end
@@ -77,7 +80,7 @@ end
 -- rate), items = { { id, link, count, per100 (how many per 100 corpses; nil:
 -- not rated), unsure, on, of (on how many of how many corpses, where that
 -- was kept; else nil) } }, the most found first }.
--- `isLeather(id)`: the item is a skin or hide.
+-- `isLeather(id)`: the item is a skin, a hide or a scale.
 function Drops.Of(sessions, npc, chosen, isLeather)
   local alone, group, links = part(), part(), {}
   for _, s in ipairs(sessions) do

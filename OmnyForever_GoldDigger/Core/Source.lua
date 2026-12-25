@@ -131,10 +131,11 @@ local ONCE = { mob = true, gather = true, object = true }
 -- The Source of a loot slot's `guid` in a window (`fishing`: fishing loot),
 -- and whether it counts as one more looted now. A corpse emptied in an
 -- earlier window is gathered (skinned, mined, herbed): kind "gather"; so is
--- one whose window holds `onlyLeather` (Source.OnlyLeather): someone else
--- emptied it, or it was empty.
-function Source.Open(memory, guid, fishing, onlyLeather)
-  local src = Source.FromGUID(guid, fishing, onlyLeather == true or type(guid) == "string" and memory.emptied[guid] == true)
+-- one being `skinned` now (Source.Skinned: someone else emptied it, or it was
+-- empty), and one gathered before whose window opens again.
+function Source.Open(memory, guid, fishing, skinned)
+  local src = Source.FromGUID(guid, fishing, skinned == true
+    or type(guid) == "string" and (memory.emptied[guid] or memory.counted["gather:" .. guid]) == true)
   if src.kind == "container" then return src, not memory.unfinished[guid] end
   if not ONCE[src.kind] or type(guid) ~= "string" then return src, true end
   local key = src.kind .. ":" .. guid
@@ -144,12 +145,25 @@ function Source.Open(memory, guid, fishing, onlyLeather)
 end
 
 -- Whether a loot window's `slots` ({ { item, money } }) are nothing but skins
--- and hides (`isLeather(id)`): a corpse is being skinned.
+-- and hides (`isLeather(id)`). Some mobs drop such items too (the scales of
+-- murlocs and whelps), so this alone does not say that a corpse is skinned.
 function Source.OnlyLeather(slots, isLeather)
   for _, slot in ipairs(slots) do
     if slot.money or not slot.item or not isLeather(slot.item) then return false end
   end
   return #slots > 0
+end
+
+-- How long (seconds) after the player's Skinning cast its loot window opens at most.
+Source.SKIN_AGE = 5
+
+-- Whether a loot window opened at `now` is the skinning of a corpse. `cast`:
+-- the player's last cast no window took yet that was Skinning, or may have
+-- been ({ at, skinning = true, or nil: the client does not say which spell });
+-- `single`: all of the window is from one GUID; `onlyLeather`: Source.OnlyLeather.
+function Source.Skinned(cast, now, single, onlyLeather)
+  if type(cast) ~= "table" or now - cast.at > Source.SKIN_AGE then return false end
+  return onlyLeather == true or cast.skinning == true and single == true
 end
 
 -- A Source as stored in a Session (Session.Credit): kind, id and name, no GUID.

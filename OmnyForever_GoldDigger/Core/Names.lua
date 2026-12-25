@@ -1,6 +1,5 @@
 -- GoldDigger: the Name Book (pure): what an NPC is called, by its ID. From
--- the list GoldDigger ships (Core/NPCNames.lua, in a client of its language),
--- else from the book the account keeps (GoldDiggerDB.names), and the queue of
+-- the book the account keeps (GoldDiggerDB.names), and the queue of
 -- the NPCs the client is still to be asked for (Game.AskNPCName).
 local _, ns = ...
 
@@ -11,21 +10,17 @@ Names.__index = Names
 Names.MAX = 5000 -- NPCs in the book
 Names.AGAIN = { 5, 20 } -- seconds until an NPC without an answer is asked for again; then not in this load
 
--- The book in `db` for a client in the language `locale` (nil: unknown),
--- with the shipped `list` { locale, names } (or nil). A book of another
--- language, or from before 0.23.0 (then it also learned the names players
+-- The book in `db` for a client in the language `locale` (nil: unknown).
+-- A book of another language, or from before 0.23.0 (then it also learned the names players
 -- gave their pets), is asked for again: db.namesStale holds the NPCs still to
 -- be asked for; until its answer comes each keeps the name it has.
-function Names.Open(db, locale, list)
+function Names.Open(db, locale)
   if type(db.names) ~= "table" then db.names = {} end
   if type(db.namesStale) ~= "table" then db.namesStale = nil end
   local self = setmetatable({ db = db, max = Names.MAX, queue = {}, state = {}, asked = 0, named = 0, secret = 0, given = 0 }, Names)
-  self.list = list and locale and list.locale == locale and list.names or {}
   if locale and db.namesLocale ~= locale then
     db.namesLocale, db.namesStale = locale, {}
-    for id in pairs(db.names) do
-      if self.list[id] then db.names[id] = self.list[id] else db.namesStale[id] = true end
-    end
+    for id in pairs(db.names) do db.namesStale[id] = true end
   end
   self.count = 0
   for _ in pairs(db.names) do self.count = self.count + 1 end
@@ -39,9 +34,11 @@ function Names.Open(db, locale, list)
   return self
 end
 
--- The name of NPC `id`; nil when neither the list nor the book has one.
+-- The name of NPC `id` (nil: the book has none), and whether it is sure: not
+-- one still to be asked for again.
 function Names:Of(id)
-  return self.list[id] or self.db.names[id]
+  local name, stale = self.db.names[id], self.db.namesStale
+  return name, name ~= nil and not (stale and stale[id])
 end
 
 -- No longer to be asked for: NPC `id` (nil: only looks whether any is left).
@@ -99,7 +96,10 @@ function Names:Answer(id, name, now, why)
   if name then
     self.named = self.named + 1
     self:Learn(id, name)
-    if self.state[id] then self:Drop(id) end -- the book is full
+    if self.state[id] then -- the book is full: not again in this load
+      self:Drop(id)
+      self.state[id] = false
+    end
     return
   end
   if why == "secret" then self.secret = self.secret + 1 end

@@ -6,7 +6,7 @@ function H.loadCore()
   local ns = {}
   for _, f in ipairs({ "Core/ClientText.lua", "Core/Steps.lua", "Core/ItemValue.lua", "Core/Session.lua", "Core/Sessions.lua", "Core/Source.lua", "Core/MoneyText.lua",
     "Core/LootText.lua", "Core/Format.lua", "Core/Exceptions.lua", "Core/Ledger.lua", "Core/Split.lua", "Core/Breakdown.lua", "Core/Hoard.lua", "Core/DungeonReset.lua", "Core/Visit.lua", "Core/Bosses.lua", "Core/Farm.lua", "Core/Wealth.lua", "Core/Drops.lua",
-    "Core/NPCNames.lua", "Core/Names.lua" }) do
+    "Core/Names.lua" }) do
     local chunk = assert(loadfile(f))
     chunk("OmnyForever_GoldDigger", ns)
   end

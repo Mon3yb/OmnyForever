@@ -478,8 +478,8 @@ end
 -- What the mob's corpses held in all Sessions, seen from the Session `s`.
 local function mobLines(s)
   local d = ns.App.Drops(mob, s)
-  local label = ns.App.NameOf("mob", mob)
-  for _, r in ipairs(label and {} or ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
+  local label, sure = ns.App.NameOf("mob", mob)
+  for _, r in ipairs(sure and {} or ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
     if r.kind == "mob" and r.id == mob then label = ns.Breakdown.Label(r) end
   end
   label = label or ns.Breakdown.Label({ kind = "mob", id = mob })

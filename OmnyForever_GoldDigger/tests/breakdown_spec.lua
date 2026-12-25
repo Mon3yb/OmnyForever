@@ -59,6 +59,11 @@ H.test("a Source's name comes from the name book when the Session has none", fun
   H.eq(rows[2].name, "Jadefire Rogue")
 end)
 
+H.test("a sure name goes before the one the Session kept, an unsure one after it", function()
+  local function first(sure) return Breakdown.LootFrom(farmed(), function(_, id) return id == 7105 and "Teufelswaldsatyr" or nil, sure end)[1].name end
+  H.eq({ first(true), first(false) }, { "Teufelswaldsatyr", "Jadefire Satyr" })
+end)
+
 H.test("a Source's label: its name; an NPC without one by its ID and its most valuable item; an object by its item", function()
   H.eq(Breakdown.Label({ kind = "mob", id = 7105, name = "Jadefire Satyr", topLink = "[Runecloth]" }), "Jadefire Satyr")
   H.eq(Breakdown.Label({ kind = "mob", id = 7267, topLink = "[Embrace of the Lycan]" }), "Unknown boss 7267 \194\183 Embrace of the Lycan")

@@ -30,7 +30,6 @@ Core\Bosses.lua
 Core\Farm.lua
 Core\Wealth.lua
 Core\Drops.lua
-Core\NPCNames.lua
 Core\Names.lua
 Adapter\Game.lua
 Adapter\Auctionator.lua

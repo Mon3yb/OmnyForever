@@ -85,7 +85,7 @@ What a **Session**'s loot came from: an NPC's corpse, an object in the world (an
 _Avoid_: Mob, node, origin
 
 **Name Book**:
-What NPCs are called, by their ID, for **Sources** the client hid the name of (inside an instance it hides every name). It comes from the list GoldDigger ships, which counts only in a client of its language, and from what the account keeps: names of NPCs targeted, moused over or looted, and the client's answers when GoldDigger asks for the looted ones outside. Never a name a player gave a pet.
+What NPCs are called, by their ID, for **Sources** the client hid the name of (inside an instance it hides every name). It is what the account keeps: names of NPCs targeted, moused over or looted, and the client's answers when GoldDigger asks for the looted ones outside. Never a name a player gave a pet.
 _Avoid_: Mob database, NPC cache
 
 **Drop Rate**:
