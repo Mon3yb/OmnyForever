@@ -2,10 +2,11 @@
 -- Rate, a click shows that Farm alone (more than fit: the last tile turns
 -- the page). At the left the Sessions as a table, the running one on top; a
 -- click on a column's name sorts by it, a second click turns the order
--- round, the wheel scrolls. At the right the chosen Session: its Haul, its
+-- round, the wheel scrolls, a right-click on a row opens a menu of what can
+-- be done with that Session. At the right the chosen Session: its Haul, its
 -- Rate, what it is made of; its items as icons, its Places or its Sources
--- (Loot from); and what can be done with it. On a larger page the table
--- takes three fifths of the width, the loot the rest.
+-- (Loot from); and what can be done with it. A button puts the items in
+-- order by value or by rarity. On a larger page the table takes three fifths of the width, the loot the rest.
 local _, ns = ...
 
 local Style = ns.Style
@@ -30,6 +31,7 @@ local FARM_RIGHT = 306
 local VIEWS = { { key = "items", label = "Items" }, { key = "places", label = "Places" }, { key = "loot", label = "Loot from" } }
 local PARTS = { { key = "money", label = "Coins" }, { key = "vendor", label = "Vendor price" }, { key = "auction", label = "Auction price" } }
 local LINE_H, BUTTON_H = 17, 22
+local ORDER_W = 56
 local GRID_ROW = 50 -- the items: one row of icons with their worth
 
 local frame, tiles, head, list, bar, liveRow, emptyText, detail
@@ -42,6 +44,8 @@ local chosen -- the saved Session shown at the right; "live": the running one; n
 local goTo -- a Session to scroll to
 local offset, pageRows = 0, 1
 local view, lineOffset = "items", 0 -- what the right side lists (this load), and its lines scrolled away
+local mob -- the NPC whose drops "Loot from" shows; nil: every Source
+local function toLoot(npc) mob, lineOffset = npc, 0 end
 -- What the last Refresh read, for drawing it again in another size (Reflow).
 -- A new table each time: what was drawn from this one is still up to date.
 local read = {}
@@ -86,7 +90,7 @@ local function tileAt(i)
   if not tile then
     tile = Style.Area(tiles, function(self)
       if self.page then firstTile = self.page
-      else farmKey, offset, chosen = self.key, 0, nil end
+      else farmKey, offset, chosen = self.key, 0, nil; toLoot(nil) end
       ns.Game.HideTooltip()
       ns.Tab.Refresh()
     end, true)
@@ -193,10 +197,22 @@ local function onWheel(_, delta)
   ns.Tab.Refresh()
 end
 
+local openMenu -- defined below, with what its entries do
+
+local function choose(row)
+  chosen = row.session or "live"
+  toLoot(nil)
+  ns.Tab.Refresh()
+end
+
 local function newRow(height)
-  local row = Style.Area(list, function(self)
-    chosen, lineOffset = self.session or "live", 0
-    ns.Tab.Refresh()
+  local row = Style.Area(list, choose)
+  row:SetScript("OnMouseUp", function(self, button)
+    if button ~= "RightButton" then return end
+    local s = self.session or ns.App.Session()
+    if not s then return end
+    choose(self) -- the right side and what the menu opens are of the same Session
+    openMenu(self, s)
   end)
   row:SetHeight(height)
   row.stripe = Style.Rect(row, C.accent, "OVERLAY")
@@ -428,16 +444,62 @@ end
 local KINDS = { mob = "Killed and looted", gather = "Skinned or gathered", object = "Node or chest", container = "Opened from the bags",
   fishing = "Fished", hidden = "In the instance", share = "The group's coins", roll = "Won by a roll", other = "From no known source" }
 
+-- Why an NPC has no name (Core/Names.lua).
+local NO_NAME = "The game hides names in instances. GoldDigger asks again outside."
+
 local function lootLines(s)
   if not ns.Breakdown.Recorded(s) then return NOT_RECORDED end
   local out = {}
   for _, r in ipairs(ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
     local label = ns.Breakdown.Label(r)
+    local tip = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or "") }
+    if r.each then tip[#tip + 1] = Style.Money(r.each) .. " each" end
+    if not r.name and r.id and (r.kind == "mob" or r.kind == "gather") then tip[#tip + 1] = NO_NAME end
     out[#out + 1] = { name = label .. (r.kind == "gather" and Style.Tinted(C.dim, " (skinned)") or ""),
       mid = r.looted > 0 and r.looted .. "x" or nil, value = worthText(r.value, r.unvalued), tipTitle = label,
-      tipLines = { (KINDS[r.kind] or KINDS.other) .. (r.group and ", in a group" or ""), r.each and Style.Money(r.each) .. " each" or nil } }
+      tipLines = tip,
+      click = r.kind == "mob" and r.id and function() toLoot(r.id) end or nil }
   end
   if #out == 0 then out[1] = { name = "No loot yet.", faint = true } end
+  return out
+end
+
+-- The lines of one part (Core/Drops.lua) of a mob's drops.
+local function dropLines(out, part)
+  for _, item in ipairs(part.items) do
+    local name = ns.Format.LinkName(item.link) or "Item " .. item.id
+    out[#out + 1] = { name = name, mid = item.per100 and tostring(item.count) or nil, faint = item.unsure,
+      value = item.per100 and ns.Drops.RateText(item) or tostring(item.count), tipTitle = item.link and { link = item.link,
+        lines = item.on and { string.format("On %d of %d corpses", item.on, item.of) } or nil } or name }
+  end
+  if #part.items == 0 then out[#out + 1] = { name = "No items.", faint = true } end
+end
+
+-- What the mob's corpses held in all Sessions, seen from the Session `s`.
+local function mobLines(s)
+  local d = ns.App.Drops(mob, s)
+  local label, sure = ns.App.NameOf("mob", mob)
+  for _, r in ipairs(sure and {} or ns.Breakdown.LootFrom(s, ns.App.NameOf)) do
+    if r.kind == "mob" and r.id == mob then label = ns.Breakdown.Label(r) end
+  end
+  label = label or ns.Breakdown.Label({ kind = "mob", id = mob })
+  local out = { { name = Style.Tinted(C.accent, "< Loot from"), click = function() toLoot(nil) end } }
+  local function head(name, part, note)
+    out[#out + 1] = { name = name, value = plural(part.corpses, "corpse"), tipTitle = name }
+    out[#out + 1] = { name = note .. (part.here > 0 and " (" .. part.here .. " in this one)" or ""), faint = true, wide = true }
+  end
+  if d.alone then
+    head(label, d.alone, "looted alone, in all Sessions")
+    if not d.alone.rated then out[#out + 1] = { name = "Too few corpses for a rate", faint = true, wide = true } end
+    dropLines(out, d.alone)
+    if d.alone.rated and d.alone.money > 0 then
+      out[#out + 1] = { name = "Coins", value = Style.Short(d.alone.money / d.alone.corpses), tipTitle = "Coins per corpse" }
+    end
+  end
+  if d.group then
+    head(d.alone and "In a group" or label, d.group, d.alone and "what you got, in all Sessions" or "what you got in a group, in all Sessions")
+    dropLines(out, d.group)
+  end
   return out
 end
 
@@ -446,18 +508,20 @@ local USED = { disenchanted = "DE", opened = "opened" }
 
 local function itemCells(s)
   local out = {}
-  for i, e in ipairs(ns.Session.ItemRows(s)) do
+  for i, e in ipairs(ns.Session.ItemRows(s, ns.App.ItemSort())) do
     local line
     if USED[e.source] then
       line = (e.source == "opened" and "Opened" or "Disenchanted") .. ": what came out of it counts instead"
         .. (e.was and string.format(" (it was worth %s)", Style.Money(e.was)) or "")
+    elseif e.source == "ignored" then line = "Ignored"
     elseif e.value then
       line = Style.Money(e.value) .. (e.count > 1 and string.format(" (%d at %s)", e.count, Style.Money(e.value / e.count)) or "")
-        .. ", " .. (SOURCES[e.source] or "?")
+        .. ", " .. (SOURCES[e.source] or "?") .. (e.source == "vendor" and ns.App.Exception(e.id) == "vendor" and " (always)" or "")
     else
       line = "Not valued yet: the client does not know it."
     end
-    out[i] = { id = e.id, link = e.link, count = e.count, value = e.value, tag = USED[e.source], lines = { line } }
+    out[i] = { id = e.id, link = e.link, count = e.count, value = e.value, tag = USED[e.source] or e.source == "ignored" and "ignored" or nil,
+      dim = e.source == "ignored", lines = { line } }
   end
   return out
 end
@@ -468,8 +532,16 @@ end
 local function lineAt(i)
   local line = detail.lines[i]
   if not line then
-    line = CreateFrame("Frame", nil, detail)
+    line = CreateFrame("Button", nil, detail)
     line:SetHeight(LINE_H)
+    line.wash = Style.Rect(line, { C.accent[1], C.accent[2], C.accent[3], 0.08 }, "HIGHLIGHT") -- under the mouse: it can be clicked
+    line.wash:SetAllPoints()
+    line:SetScript("OnClick", function(self)
+      if not self.click then return end
+      self.click()
+      ns.Game.HideTooltip()
+      ns.Tab.Refresh()
+    end)
     line.name = Style.Line(line, "GameFontHighlightSmall", C.text, 0, 3)
     line.mid = Style.Line(line, "GameFontHighlightSmall", C.dim, 0, 3, 60, "RIGHT")
     line.value = Style.Line(line, "GameFontHighlightSmall", C.text, 0, 3, 76, "RIGHT")
@@ -485,7 +557,7 @@ local function lineAt(i)
   return line
 end
 
--- Draws `entries` ({ name, mid, value, faint, tipTitle, tipLines }) from `y`
+-- Draws `entries` ({ name, mid, value, faint, wide, click, tipTitle, tipLines }) from `y`
 -- on within `h` px, scrolled by lineOffset when it `scrolls`. Returns their height.
 local function drawLines(entries, y, h, scrolls)
   local fits = math.max(1, math.floor(h / LINE_H))
@@ -497,13 +569,14 @@ local function drawLines(entries, y, h, scrolls)
     line:ClearAllPoints()
     line:SetPoint("TOPLEFT", 0, -y - (i - 1) * LINE_H)
     line:SetWidth(detailW)
-    line.name:SetWidth(detailW - 140)
+    line.name:SetWidth(e.wide and detailW or detailW - 140)
     if outdated(line, e) then
       line.name:SetText(e.name)
       Style.Paint(line.name, e.faint and C.dim or C.text)
       line.mid:SetText(e.mid or "")
       line.value:SetText(e.value or "")
-      line.tipTitle, line.tipLines = e.tipTitle, e.tipLines
+      line.tipTitle, line.tipLines, line.click = e.tipTitle, e.tipLines, e.click
+      line.wash:SetShown(e.click ~= nil)
     end
     line:Show()
   end
@@ -596,6 +669,10 @@ local function refreshDetail(s, isLive, book)
     b:SetPoint("TOPLEFT", (i - 1) * 76, -y)
     b:SetActive(v.key == view)
   end
+  detail.order:SetShown(view == "items" and #s.items > 1)
+  detail.order:ClearAllPoints()
+  detail.order:SetPoint("TOPLEFT", detailW - ORDER_W, -y - 1)
+  detail.order.label:SetText("By " .. ns.App.ItemSort())
   y = y + 24
   local bottom = size.h - size.top - LIST_Y - PAD - BUTTON_H - 8
   local cells = view == "items" and once("cells", itemCells, s) or {}
@@ -609,7 +686,7 @@ local function refreshDetail(s, isLive, book)
     detail.grid:Set(cells, detailW, bottom - y, s)
     Style.Place(detail.none, 0, y + 2)
   else
-    drawLines(once("lines", view == "places" and placeLines or lootLines, s), y, bottom - y, true)
+    drawLines(once("lines", view == "places" and placeLines or mob and mobLines or lootLines, s), y, bottom - y, true)
   end
   refreshButtons(s, r, isLive)
 end
@@ -619,6 +696,37 @@ local function askDelete(s)
     type(s.character) == "string" and s.character or "?", ns.Game.DateText(s.startedAt or s.stoppedAt) or "no date",
     ns.Format.Duration(ns.Session.RunningTime(s, ns.Game.Now())), Style.Money(ns.Session.Haul(s))),
     "Delete", function() ns.App.Delete(s) end)
+end
+
+-- The menu of the Session `s` at its row. It goes by the Session: the row may
+-- show another one by the time an entry is clicked, and what was stopped,
+-- started or deleted meanwhile is left alone.
+function openMenu(owner, s)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  ns.Game.HideTooltip()
+  local function isLive() return ns.App.Session() == s end
+  local function isSaved()
+    for _, saved in ipairs(ns.App.Saved()) do
+      if saved == s then return true end
+    end
+    return false
+  end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    local function entry(text, holds, act)
+      root:CreateButton(text, function() if holds() then act(s) end end)
+    end
+    if isLive() then
+      root:CreateTitle(ns.App.LiveReading().name .. ", now")
+      if s.state == "paused" then entry("Resume", isLive, ns.App.Resume) else entry("Pause", isLive, ns.App.Pause) end
+      entry("Stop", isLive, ns.App.Stop)
+    elseif isSaved() then
+      local r = ns.App.Reading(s)
+      root:CreateTitle(r.name .. ", " .. dateOf(s))
+      if #r.legs == 1 then entry("Change farm", isSaved, ns.FarmPicker.Open) end
+      entry("Reprice", isSaved, ns.App.Reprice)
+      entry("Delete", isSaved, askDelete)
+    end
+  end)
 end
 
 local function buildDetail()
@@ -656,11 +764,23 @@ local function buildDetail()
   for _, v in ipairs(VIEWS) do
     local b = Style.ViewButton(detail, v.label, 74, 19)
     b:SetScript("OnClick", function()
-      view, lineOffset = v.key, 0
+      view = v.key
+      toLoot(nil)
       ns.Tab.Refresh()
     end)
     detail.views[v.key] = b
   end
+  -- The order of the items: named on the button, a click changes it.
+  detail.order = Style.Button(detail, "", ORDER_W, 16, function()
+    detail.grid.offset = 0 -- the new order from its top
+    ns.Game.HideTooltip()
+    ns.App.SwitchItemSort()
+  end)
+  Style.Paint(detail.order.label, C.dim)
+  Style.Tip(detail.order, function()
+    if ns.App.ItemSort() == "rarity" then return "Sorted by rarity", { "The most valuable first within a rarity. Click to sort by value." } end
+    return "Sorted by value", { "Click to sort by rarity." }
+  end)
   detail.lines = {}
   detail.bar = Style.ScrollBar(detail, 3, 100, function(n)
     lineOffset = n
@@ -710,13 +830,15 @@ SessionsView.Reflow = draw
 
 -- Opens the page on the saved Session `s`.
 function SessionsView.Open(s)
-  chosen, goTo, farmKey, lineOffset = s, s, nil, 0
+  chosen, goTo, farmKey = s, s, nil
+  toLoot(nil)
   ns.Tab.Show("sessions")
 end
 
 -- The page is come to anew: all Farms, on the running Session when there is one.
 function SessionsView.Forget()
-  chosen, farmKey, offset, lineOffset = nil, nil, 0, 0
+  chosen, farmKey, offset = nil, nil, 0
+  toLoot(nil)
 end
 
 function SessionsView.Layout(w, h, top)

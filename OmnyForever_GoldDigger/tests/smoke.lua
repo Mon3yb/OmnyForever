@@ -226,7 +226,7 @@ end
 -- the old UI is gone, GoldDiggerDB comes back as saved.
 local function leave()
   fireEvent("PLAYER_LOGOUT")
-  for _, w in ipairs(widgets) do w.events = {} end
+  for _, w in ipairs(widgets) do w.events, w.scripts.OnUpdate = {}, nil end
   GoldDiggerSessionWindow = nil
   GoldDiggerDB = copy(GoldDiggerDB)
 end
@@ -975,6 +975,30 @@ sessionRows[1]:Click()
 check(itemsShown() == "12803 x2 8g, 14047 x3 50s, 16802 x1 25s, 8170 x2 10s, 14047 x1 4s, 13463 x1 3s, 7074 x1 30c, 7074 x1 7c, 11078 x1 0c",
   "the same item at both price sources is there twice")
 
+-- The items by rarity: the button beside the views switches, for every Session, and it is kept.
+do
+  local links = {}
+  for _, e in ipairs(GoldDiggerDB.saved[3].items) do
+    links[e] = e.link
+    e.link = e.link:gsub("^|cffffffff", ({ [16802] = "|cnIQ4:", [8170] = "|cnIQ2:", [7074] = "|cnIQ0:" })[e.id] or "|cnIQ1:")
+  end
+  local order = detail().order
+  check(order:IsVisible() and order.label.text == "By value", "the Items view says how it is sorted: by value")
+  order:Click()
+  check(order.label.text == "By rarity" and itemsShown() == "16802 x1 25s, 8170 x2 10s, 12803 x2 8g, 14047 x3 50s, 14047 x1 4s, 13463 x1 3s, 11078 x1 0c, 7074 x1 30c, 7074 x1 7c",
+    "a click sorts by rarity, the most valuable first within one")
+  detail().views.places:Click()
+  check(not detail().order:IsVisible(), "Places has no such button")
+  reload()
+  gd("sessions")
+  hub = OmnyForeverHub
+  check(GoldDiggerDB.itemSort == "rarity" and detail().order.label.text == "By rarity" and itemsShown():find("^16802") ~= nil,
+    "the order is kept after a /reload")
+  detail().order:Click()
+  check(GoldDiggerDB.itemSort == "value" and itemsShown():find("^12803") ~= nil, "a second click is back to value")
+  for e, link in pairs(links) do e.link = link end
+end
+
 -- A tile shows one Farm alone.
 parts("sessions").tiles.list[3]:Click()
 check(tiles():find("*Felwood", 1, true) ~= nil and farmsOf(tableRows()) == "Felwood/32:00" and detail().name.text == "Felwood", "a click on a Farm shows its Sessions alone")
@@ -1270,40 +1294,23 @@ local function sourceOf(kind) for _, e in ipairs(s.sources) do if e.kind == kind
 check(sourceOf("hidden") and sourceOf("hidden").looted == 1 and sourceOf("hidden").items[14047] == 1
   and sourceOf("hidden").money == 50 and sourceOf("share") and sourceOf("share").money == 30,
   "loot from a hidden origin counts as \"hidden\", a share of money looted by someone else as \"share\"")
--- In an instance the target's GUID is secret, the loot window's GUIDs are not:
--- a dead target names the window's only corpse, unless the book knows it.
-local UKORZ, ZOMBIE = "Creature-0-3110-209-1234-7267-0000ABCDE2", "Creature-0-3110-209-1234-7286-0000ABCDE3"
-local targetDead, targetName = true, "Chief Ukorz Sandscalp"
-_G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
-_G.UnitIsDead = function(unit) return unit == "target" and targetDead end
-_G.UnitIsPlayer = function() return false end
-_G.UnitName = function(unit) if unit == "target" then return targetName end return characterName end
-lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
-lootItem(14047, 1)
-check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and sourceOf("mob") and s.sources[#s.sources].name == "Chief Ukorz Sandscalp",
-  "a dead target whose GUID is hidden names the only corpse of the loot window, and the book learns it")
-check(has(gd("debug"), "dead target = named"), "/gd debug says what the dead target gave")
-targetName = "Sandfury Shadowhunter"
-lootWindow({ { id = 14047, guid = UKORZ, q = 1 }, { id = 8170, guid = ZOMBIE, q = 1 } })
-lootItem(14047, 1)
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp" and GoldDiggerDB.names[7286] == nil,
-  "a window with two corpses names neither by the target")
-lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7267-0000ABCDE4", q = 1 } })
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7267] == "Chief Ukorz Sandscalp", "a name the book has is not overwritten by a dead target")
-targetDead = false
-lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = alive"), "a living target names nothing")
-targetName = SECRET
-targetDead = true
-lootWindow({ { id = 8170, guid = ZOMBIE, q = 1 } })
-lootItem(8170, 1, "Unbekannt")
-check(GoldDiggerDB.names[7286] == nil and has(gd("debug"), "dead target = name secret"), "nor a target whose name is secret")
-_G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
-_G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
-_G.UnitIsDead, _G.UnitIsPlayer = nil, nil
+-- In an instance the target's GUID is secret: a dead target may be another
+-- corpse, so it names nothing (the client is asked outside).
+do
+  local UKORZ = "Creature-0-3110-209-1234-7267-0000ABCDE2"
+  _G.UnitGUID = function(unit) return unit == "target" and SECRET or nil end
+  _G.UnitIsDead = function(unit) return unit == "target" end
+  _G.UnitName = function(unit) if unit == "target" then return "Sandfury Shadowhunter" end return characterName end
+  lootWindow({ { id = 14047, guid = UKORZ, q = 1 } })
+  lootItem(14047, 1)
+  check(GoldDiggerDB.names[7267] == nil and s.sources[#s.sources].id == 7267 and s.sources[#s.sources].name == nil,
+    "a dead target whose GUID is hidden does not name the corpse of the loot window")
+  lootWindow({ { id = 8170, guid = "Creature-0-3110-209-1234-7286-0000ABCDE3", q = 1 } })
+  lootItem(8170, 1, "Unbekannt")
+  _G.UnitIsDead = nil
+  _G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+  _G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+end
 -- A roll: an item the group rolled on (START_LOOT_ROLL) or the player won
 -- ("You won: ..."), then received without a window of the player's own.
 KNOWN_EVENTS.START_LOOT_ROLL = true
@@ -1359,6 +1366,100 @@ check(has(gd("debug"), "QuestieDB = NPC names"), "/gd debug says whether Questie
 _G.GetLibQuestieDB = function() error("broken") end
 check(has(gd("debug"), "QuestieDB = not there"), "a QuestieDB that errors names nothing, without an error")
 _G.GetLibQuestieDB = nil
+
+-- The client asked for names by NPC ID (its tooltip of a creature link), as
+-- tried in game: nothing at first, the name later, everything hidden in an
+-- instance.
+do
+  local instance, combat, asks, slow, broken = "none", false, {}, {}, false
+  local CLIENT = { [7286] = "Zul'Farrak Zombie", [417] = "Felhunter", [9097] = "Scarshield Legionnaire" }
+  _G.GetInstanceInfo = function() return "Somewhere", instance end
+  _G.InCombatLockdown = function() return combat end
+  _G.GetLocale = function() return "deDE" end
+  _G.C_TooltipInfo = { GetHyperlink = function(link)
+    local id = tonumber(link:match("^unit:Creature%-0%-0%-0%-0%-(%d+)%-0000000000$"))
+    asks[#asks + 1] = id
+    if broken then error("broken") end
+    if instance ~= "none" then return { lines = { { leftText = SECRET } } } end
+    if not slow[id] then slow[id] = true return nil end
+    return CLIENT[id] and { lines = { { leftText = CLIENT[id] } } } or nil
+  end }
+  local function pass(seconds)
+    for _ = 1, seconds * 2 do wallClock = wallClock + 0.5; tick(0.5) end
+  end
+  GoldDiggerDB.names, GoldDiggerDB.namesLocale = { [417] = "Fluffy", [7105] = "Jadefire Satyr" }, nil -- a book of 0.22.0, with a pet's name
+  instance = "party"
+  reload()
+  pass(10)
+  check(#asks == 0 and GoldDiggerDB.names[417] == "Fluffy", "inside an instance the client is not asked for names")
+  instance, combat = "none", true
+  pass(10)
+  check(#asks == 0, "nor in combat")
+  combat = false
+  pass(1)
+  check(#asks == 2, "outside it is asked for one NPC every half second")
+  pass(60)
+  check(GoldDiggerDB.names[7286] == "Zul'Farrak Zombie" and GoldDiggerDB.names[417] == "Felhunter",
+    "a looted NPC without a name gets the client's, an old book's pet name is put right")
+  check(GoldDiggerDB.names[7105] == "Jadefire Satyr" and GoldDiggerDB.namesLocale == "deDE" and GoldDiggerDB.namesStale[7105],
+    "a name the client does not answer for stays, to be asked for at the next login")
+  local n = #asks
+  pass(60)
+  check(#asks == n, "an NPC without an answer is given up until then")
+  check(has(gd("debug"), "Name Book = 3 names (deDE), waiting = 0"), "/gd debug shows the Name Book")
+
+  -- A loot window: asked for at once, the open page shows the name when it comes.
+  local saved = GoldDiggerDB.saved
+  gd("start")
+  _G.UnitGUID = nil
+  lootWindow({ { id = 14047, guid = "Creature-0-3110-1-1234-9097-0000ABCDF7", q = 1 } })
+  lootItem(14047, 1)
+  gd("stop")
+  gd("")
+  hub = OmnyForeverHub
+  gdNs.SessionsView.Open(saved[#saved])
+  detail().views.loot:Click()
+  local function lootShown() local t = {} for _, line in ipairs(detailLines()) do t[#t + 1] = line end return t end
+  check(has(lootShown(), "Unknown mob 9097"), "until the client answers it is an unknown mob with its ID")
+  pass(20)
+  check(GoldDiggerDB.names[9097] == "Scarshield Legionnaire" and has(lootShown(), "Scarshield Legionnaire")
+    and not has(lootShown(), "Unknown mob 9097"), "the open page shows the name once it came")
+
+  _G.GetLocale = function() return "enUS" end
+  GoldDiggerDB.names = {}
+
+  -- A unit a player controls teaches the book nothing.
+  KNOWN_EVENTS.PLAYER_TARGET_CHANGED = true
+  reload()
+  local controlled = true
+  _G.UnitGUID = function() return "Pet-0-3110-1-1234-9999901-0000ABCDF8" end
+  _G.UnitName = function(unit) if unit == "target" then return "Rex" end return characterName end
+  _G.UnitPlayerControlled = function() return controlled end
+  fireEvent("PLAYER_TARGET_CHANGED")
+  check(GoldDiggerDB.names[9999901] == nil, "a player's pet is not learned")
+  controlled = SECRET
+  fireEvent("PLAYER_TARGET_CHANGED")
+  check(GoldDiggerDB.names[9999901] == nil, "nor a unit whose controller is hidden")
+  controlled = false
+  fireEvent("PLAYER_TARGET_CHANGED")
+  check(GoldDiggerDB.names[9999901] == "Rex", "an NPC of its own is")
+
+  -- A client that errors, and one without the function.
+  instance, broken = "none", true
+  GoldDiggerDB.names, GoldDiggerDB.namesLocale = { [9999901] = "Rex" }, nil
+  reload()
+  pass(60)
+  _G.C_TooltipInfo = nil
+  reload()
+  pass(60)
+  check(GoldDiggerDB.names[9999901] == "Rex", "a client that errors or cannot be asked changes nothing")
+  _G.GetInstanceInfo, _G.InCombatLockdown, _G.GetLocale, _G.UnitPlayerControlled = nil, nil, nil, nil
+  _G.UnitGUID = function(unit) return unit == "target" and SATYR or nil end
+  _G.UnitName = function(unit) if unit == "target" then return "Jadefire Satyr" end return characterName end
+  reload()
+  gd("")
+  hub = OmnyForeverHub
+end
 _G.UnitIsAFK = nil
 
 -- Auto-start (off unless turned on): the first loot starts a Session, which
@@ -1607,6 +1708,12 @@ do
   check(hero():find("Net Worth", 1, true) == 1 and gold > 0 and net == math.floor((gold + 144091) / 10000) and goldShown == math.floor(gold / 10000)
     and stockShown == (net - goldShown) .. "g" and has(hubTexts(), "4 items") and dayCard():find("| 14g 40s first note |", 1, true) ~= nil,
     "the Dashboard's Net Worth is gold plus Stock, in whole gold adding up as shown; on its first day the Stock has no change")
+  -- An Item Exception while the Dashboard is open: no wait for the next look.
+  gdNs.App.SetException(14047, "ignore", itemLink(14047))
+  local less = select(3, owned())
+  check(keptHoard("Omny Bonk") < 142021 and less ~= stockShown and gdNs.App.Days()[#gdNs.App.Days()].gold == gold, "an ignored item leaves today's Net Worth at once")
+  gdNs.App.SetException(14047, nil)
+  check(keptHoard("Omny Bonk") == 142021 and select(3, owned()) == stockShown, "... and is back at once")
   wallClock = wallClock + 86400
   _G.Auctionator.API.v1.GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 3000 })[id] end
   OmnyForeverHub:Hide()
@@ -1647,6 +1754,72 @@ do
   check(items() == "14047 x1 20s, 7074 x10 70c", "a character shows all it holds")
   stockRows()[8]:Click()
   check(stockRows()[1].chosen, "a second click on the chosen line shows everything again")
+  -- The search.
+  local stock = parts("stock")
+  local function type(text)
+    stock.search:SetText(text)
+    stock.search.scripts.OnTextChanged(stock.search)
+  end
+  check(stock.search:IsVisible() and stock.search.hint:IsShown() and not stock.search.clear:IsShown() and plain(stock.totalNote.text) == "in 4 items",
+    "the Stock has a search box, empty at first")
+  type("DING neu")
+  check(items() == "4242 x2 2g" and plain(stock.total.text) == "14g 40s" and plain(stock.totalNote.text) == "1 of 4, worth 2g"
+    and stock.search.clear:IsShown() and not stock.search.hint:IsShown(), "it finds by name; the total stays, the matches and their worth are said")
+  stockRows()[8]:Click()
+  check(items() == "" and stock.none:IsVisible() and stock.none.text == "No match here." and stock.search:GetText() == "DING neu",
+    "it is kept for another character; no match is said")
+  stockRows()[8]:Click()
+  gdNs.App.SetException(4242, "ignore", itemLink(4242))
+  check(items() == "" and stock.none.text == "No match here. 1 in Ignored.", "a match in the other view is told")
+  stock.views.ignored:Click()
+  check(stock.grid.cells[1]:IsVisible() and stock.grid.cells[1].item.id == 4242 and plain(stock.totalNote.text) == "1 of 1" and not stock.none:IsVisible(),
+    "the search holds for the ignored items, too")
+  stock.views.items:Click()
+  gdNs.App.SetException(4242)
+  stock.search.clear:Click()
+  stock.search.scripts.OnTextChanged(stock.search)
+  check(stock.search:GetText() == "" and items():find("^14047") ~= nil and not stock.none:IsVisible(), "the x empties it")
+  type("ding")
+  stock.search.scripts.OnEscapePressed(stock.search)
+  stock.search.scripts.OnTextChanged(stock.search)
+  check(plain(stock.totalNote.text) == "in 4 items", "so does Escape")
+  type("ding")
+  openPage("dashboard")
+  openPage("stock")
+  check(stock.search:GetText() == "" and plain(stock.totalNote.text) == "in 4 items", "leaving the Stock empties it")
+  -- By rarity.
+  local links = {}
+  local grade = { [7074] = 0, [4242] = 3 }
+  local function regrade(of)
+    for _, bag in ipairs(of) do
+      for _, s in ipairs(bag.slots or bag) do
+        if s.itemLink then links[s] = s.itemLink; s.itemLink = s.itemLink:gsub("^|cffffffff", "|cnIQ" .. (grade[s.itemID] or 1) .. ":") end
+      end
+    end
+  end
+  regrade(synData["Omny Bonk-PvE"].bags); regrade(synData["Omny Bonk-PvE"].bankTabs); regrade(synData["Hunty Bonk-PvE"].bags)
+  regrade({ synData["Hunty Bonk-PvE"].mail })
+  callbacks.BagCacheUpdate()
+  tick(1)
+  local byValue = items()
+  check(stock.order:IsVisible() and stock.order.label.text == "By value" and byValue:find("^14047 x61") ~= nil, "the Stock names its order: by value at first")
+  stock.order:Click()
+  check(stock.order.label.text == "By rarity" and items() == "4242 x2 2g, 14047 x61 12g, 14047 x5 20s, 7074 x13 91c" and GoldDiggerDB.stockSort == "rarity"
+    and gdNs.App.ItemSort() == "value", "a click sorts by rarity, the most valuable first within one; the Sessions keep their own order")
+  type("ue")
+  check(items() == "4242 x2 2g, 7074 x13 91c", "the search keeps the order")
+  stock.search.clear:Click()
+  stock.search.scripts.OnTextChanged(stock.search)
+  stock.order:Click()
+  check(items() == byValue, "a second click is back to value")
+  gdNs.App.SetException(7074, "ignore", itemLink(7074))
+  stock.views.ignored:Click()
+  check(stock.order.label.text == "By name", "the ignored items are by name")
+  stock.views.items:Click()
+  gdNs.App.SetException(7074)
+  for s, link in pairs(links) do s.itemLink = link end
+  callbacks.BagCacheUpdate()
+  tick(1)
   stockRows()[8]:Click()
   synData["Hunty Bonk-PvE"] = nil
   callbacks.CharacterDeleted()
@@ -2017,6 +2190,201 @@ do
   gd("auto off"); go(OUTSIDE); pass(5)
   gd("reset 8")
   _G.GetInstanceInfo, _G.ResetInstances, _G.IsInGroup, _G.UnitIsDeadOrGhost = nil, nil, nil, nil
+end
+
+-- Item Exceptions and Drop Rates: from the loot window and a right-click to
+-- what is stored and what the tab shows.
+do
+  local MOB = "Creature-0-3110-1-1234-7246-"
+  local gnoll = 0
+  _G.C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, id == 8170 and 7 or 4, id == 8170 and 6 or 1 end }
+  _G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [14047] = 2000 })[id] end } } }
+  _G.IsInGroup = function() return false end
+  local choices
+  _G.MenuUtil = { CreateContextMenu = function(_, build)
+    choices = {}
+    build(nil, { CreateRadio = function(_, text, isOn, set) choices[#choices + 1] = { text = text, isOn = isOn, set = set } end })
+  end }
+  local function pick(cell, n) cell.slot:MouseUp("RightButton"); choices[n].set() end
+  local function cellOf(id)
+    for _, cell in ipairs(detail().grid.cells) do if cell:IsVisible() and cell.item.id == id then return cell end end
+  end
+  local function corpse(id, count)
+    gnoll = gnoll + 1
+    lootWindow({ { id = id, guid = MOB .. gnoll, q = count } })
+    lootItem(id, count)
+  end
+  reload()
+  gd("start")
+  local s = current()
+  for _ = 1, 11 do corpse(14047, 2) end
+  corpse(7074, 1)
+  -- The client's name for a rank it gives another ID: Skinning by its name.
+  _G.C_Spell = { GetSpellName = function(id) return ({ [8613] = "Kürschnerei", [99001] = "Kürschnerei", [99002] = "Blutung" })[id] end }
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-3", 99001)
+  corpse(8170, 1) -- someone else emptied it: skinned
+  check(has(gd("debug"), "1 Sources, skinned"), "/gd debug says the last window was skinning")
+  check(s.sources[2].looted == 1, "(one skinned)")
+  corpse(8170, 1) -- the cast is taken: a mob that drops nothing but a scale
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 99002)
+  corpse(8170, 1) -- after another spell, too
+  check(s.sources[1].looted == 14 and s.sources[1].drops[8170] == 2 and s.sources[2].looted == 1,
+    "leather alone is no skinning without the cast: the mob dropped it")
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", SECRET)
+  corpse(8170, 1)
+  check(s.sources[2].looted == 2, "a cast the client hides: by the leather, as skinning")
+  _G.C_Spell = nil
+  wallClock = wallClock + 600
+  local e = s.sources[1]
+  check(e.kind == "mob" and e.looted == 14 and e.items[14047] == 22 and e.drops[14047] == 11 and s.sources[2].kind == "gather",
+    "a mob keeps on how many corpses an item was")
+  gd("sessions")
+  hub = OmnyForeverHub
+  local before = gdNs.Session.Haul(s)
+  cellOf(14047).slot:MouseUp("LeftButton")
+  check(choices == nil, "a left click on an item opens no menu")
+  check(cellOf(14047).slot.lines[1]:find("auction price") ~= nil, "(the item is at its auction price)")
+  chat = {}
+  pick(cellOf(14047), 3)
+  check(#chat == 1 and plain(chat[1]):find("^GoldDigger: .+: Ignored$") ~= nil, "one short chat line says what was chosen")
+  check(choices[1].text == "Best price" and choices[2].text == "Always vendor price" and choices[3].isOn() and not choices[1].isOn(),
+    "a right-click opens the menu, the choice it has is marked")
+  local cell = cellOf(14047)
+  check(before - gdNs.Session.Haul(s) == 22 * 2000 and gdNs.Session.ItemCount(s) == 27 and plain(cell.value.text) == "ignored"
+    and cell.alpha == 0.45 and itemsShown():match("(%d+) x%d+ ignored$") == "14047",
+    "ignored: worth nothing at once in the running Session, still looted, dim and at the end")
+  corpse(14047, 1)
+  check(held(s, 14047).count == 23 and held(s, 14047).value == 0, "loot from now on goes by it, too")
+  pick(cellOf(14047), 2)
+  check(held(s, 14047).source == "vendor" and cellOf(14047).slot.lines[1]:find("vendor price %(always%)$") ~= nil,
+    "always vendor price: valued again, the tooltip says always")
+  reload()
+  gd("stop")
+  check(GoldDiggerDB.exceptions[14047].rule == "vendor", "an exception is kept per account over a /reload")
+  s = GoldDiggerDB.saved[#GoldDiggerDB.saved]
+  local kept = gdNs.Session.Haul(s)
+
+  -- The list in the Settings.
+  hub = OmnyForeverHub
+  gd("")
+  hub = OmnyForeverHub
+  openPage("settings")
+  check(plain(theTab().pages.settings.options.exceptions.label.text) == "Item exceptions  1 item", "the Settings say how many there are")
+  option("exceptions"):Click()
+  local list = theTab().exceptionList
+  check(list:IsVisible() and list.rows[1]:IsVisible() and not list.rows[2]:IsVisible() and list.views.vendor.mark:IsShown()
+    and list.views.vendor.label.text == "Vendor price 1" and list.views.ignore.label.text == "Ignored 0"
+    and list.note.text == "Saved Sessions keep their values until you reprice them.", "Show lists them, a view for each rule, on the one that has any")
+  list.views.ignore:Click()
+  check(not list.rows[1]:IsVisible() and list.views.ignore.mark:IsShown(), "the ignored ones are in the other view")
+  list.views.vendor:Click()
+  list.rows[1].remove:Click()
+  check(next(GoldDiggerDB.exceptions) == nil and not list.rows[1]:IsVisible() and gdNs.Session.Haul(s) == kept,
+    "Remove takes one back; a saved Session keeps its values")
+  list.close:Click()
+  check(not list:IsVisible(), "Close closes the list")
+  gdNs.App.Reprice(s)
+  check(gdNs.Session.Haul(s) > kept, "a Reprice brings the saved Session up to date")
+
+  -- The drops of a mob, from "Loot from".
+  gdNs.SessionsView.Open(s)
+  detail().views.loot:Click()
+  local function lineOf(text)
+    for _, line in ipairs(detail().lines) do if line:IsVisible() and plain(line.name.text):find(text, 1, true) then return line end end
+  end
+  local row
+  for _, line in ipairs(detail().lines) do if line:IsVisible() and line.click then row = row or line end end
+  check(row ~= nil and row.wash:IsShown(), "a mob's row in Loot from can be clicked")
+  row:Click()
+  local lines = table.concat(detailLines(), "\n")
+  check(lines:find("< Loot from", 1, true) == 1 and lines:find("15 corpses", 1, true) and lines:find("looted alone, in all Sessions (15 in this one)", 1, true)
+    and lines:find("| 23 | ~153%", 1, true) and lines:find("| 1 | ~7%", 1, true) and lines:find("| 2 | ~13%", 1, true),
+    "its drops in percent of the corpses looted, unsure with few corpses; the scales it dropped, not the skinned leather")
+  lineOf("< Loot from"):Click()
+  check(not lineOf("< Loot from") and lineOf("Unknown mob") ~= nil, "and back to every Source")
+
+  -- The Stock's last line.
+  _G.Syndicator = { API = { GetAllCharacters = function() return { "Omny Bonk-PvE" } end,
+    GetByCharacterFullName = function() return { details = { character = "Omny Bonk" }, bank = {}, bankTabs = {},
+      bags = { { { itemID = 14047, itemCount = 2, itemLink = itemLink(14047), quality = 1 }, { itemID = 7074, itemCount = 1, itemLink = itemLink(7074), quality = 1 } } } } end },
+    CallbackRegistry = { RegisterCallback = function() end } }
+  gd("stock")
+  local stock = parts("stock")
+  check(stock.grid.cells[1].item.id == 14047 and not stock.noteButton:IsVisible(), "(the Stock shows it)")
+  pick(stock.grid.cells[1], 3)
+  check(plain(stock.note.text) == "1 ignored item is not counted." and stock.grid.cells[1].item.id == 7074 and stock.noteButton:IsVisible(),
+    "ignored in the Stock: left out at once, the last line says so")
+  stock.noteButton:Click()
+  check(not theTab().exceptionList:IsVisible() and stock.views.ignored.mark:IsShown() and stock.views.ignored.label.text == "Ignored 1"
+    and plain(stock.total.text) == "1 ignored" and stock.grid.cells[1].item.id == 14047 and not stock.grid.cells[2]:IsVisible()
+    and stock.grid.cells[1].value.text == "" and stock.grid.cells[1].slot.lines[1] == "2 in bags" and not stock.noteButton:IsVisible(),
+    "a click on that line shows the ignored items in place of the others")
+  stock.views.items:Click()
+  check(stock.grid.cells[1].item.id == 7074 and stock.noteButton:IsVisible(), "Items is back to those with a price")
+  stock.views.ignored:Click()
+  pick(stock.grid.cells[1], 1)
+  check(not stock.grid.cells[1]:IsVisible() and plain(stock.total.text) == "0 ignored" and stock.views.items:IsVisible(),
+    "the last one taken back: the view is empty, Items still there")
+  stock.views.items:Click()
+  check(plain(stock.note.text) == "" and stock.grid.cells[1].item.id == 14047 and not stock.views.items:IsVisible(),
+    "it is in the Stock again; nothing ignored: no views")
+
+  -- The menu of a Session: a right-click on its row.
+  local menu
+  _G.MenuUtil = { CreateContextMenu = function(_, build)
+    menu = { texts = {}, run = {} }
+    build(nil, { CreateTitle = function(_, text) menu.title = text end, CreateButton = function(_, text, run)
+      menu.texts[#menu.texts + 1], menu.run[text] = text, run
+    end })
+  end }
+  gd("sessions")
+  local function rowOf(session)
+    for _, row in ipairs(tableRows()) do if row.session == session then return row end end
+  end
+  local other
+  for _, row in ipairs(tableRows()) do if row.session ~= s and #gdNs.App.Reading(row.session).legs == 1 then other = other or row.session end end
+  rowOf(other):Click()
+  rowOf(s):MouseUp("LeftButton")
+  check(menu == nil and detail().session == other, "a left button opens no menu")
+  rowOf(s):MouseUp("RightButton")
+  check(detail().session == s and rowOf(s).chosen and menu.title:find(gdNs.App.Reading(s).name, 1, true) == 1
+    and table.concat(menu.texts, ", ") == (#gdNs.App.Reading(s).legs == 1 and "Change farm, " or "") .. "Reprice, Delete",
+    "a right-click on a row chooses its Session and opens its menu")
+  rowOf(other):MouseUp("RightButton")
+  check(table.concat(menu.texts, ", ") == "Change farm, Reprice, Delete", "Change farm for a Session of one place")
+  menu.run["Change farm"]()
+  check(theTab().farmPicker:IsVisible(), "it asks what was farmed")
+  gdNs.FarmPicker.Hide()
+  chat = {}
+  menu.run.Reprice()
+  check(has(chat, "Repriced 1 Session") and other.repricedAt ~= nil, "Reprice reprices that one")
+  rowOf(s):MouseUp("RightButton")
+  local count, asked = #GoldDiggerDB.saved, menu
+  menu.run.Delete()
+  check(theTab().confirm:IsVisible() and #GoldDiggerDB.saved == count, "Delete asks first")
+  theTab().confirm.ok:Click()
+  check(#GoldDiggerDB.saved == count - 1 and rowOf(s) == nil, "then the Session is gone")
+  chat = {}
+  asked.run.Reprice(); asked.run.Delete()
+  check(#chat == 0 and not theTab().confirm:IsVisible() and #GoldDiggerDB.saved == count - 1, "the menu of a Session that is gone does nothing")
+  gd("start")
+  local live = current()
+  parts("sessions").live:MouseUp("RightButton")
+  check(menu.title:find(", now$") and table.concat(menu.texts, ", ") == "Pause, Stop", "the running Session has Pause and Stop")
+  menu.run.Pause()
+  check(live.state == "paused", "Pause pauses it")
+  parts("sessions").live:MouseUp("RightButton")
+  check(table.concat(menu.texts, ", ") == "Resume, Stop", "a paused one has Resume")
+  menu.run.Resume()
+  check(live.state == "running", "Resume goes on")
+  asked = menu
+  menu.run.Stop()
+  check(current() == nil, "Stop ends it")
+  gd("start")
+  asked.run.Stop()
+  check(current() ~= nil and current() ~= live, "its old menu does not stop the next one")
+  gd("stop")
+  _G.Syndicator, _G.Auctionator, _G.C_Item, _G.MenuUtil = nil, nil, nil, nil
 end
 
 -- A client that gives no name, and broken saved variables.
