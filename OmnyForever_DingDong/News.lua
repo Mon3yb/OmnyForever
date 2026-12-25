@@ -12,6 +12,21 @@ local function reminders(name)
 end
 
 OmnyForever.RegisterNews("DingDong", {
+  { "0.2.4",
+    "Cooldown now shows both kinds side by side: Profession cooldown, and Own timer for any number of hours.",
+    "Own timer is also a template under [+ New Reminder](new).",
+  },
+  { "0.2.3",
+    "The To do here list always stays behind other windows.",
+    "Layer on screen in the [Settings](settings) is now only for Notes, Toasts and the Banner.",
+  },
+  { "0.2.1",
+    "A profession cooldown gives its Reminder a name and an icon. Only using the cooldown ticks it off.",
+  },
+  { "0.2.0",
+    "Reminders can follow your real profession cooldowns, such as Transmute, Mooncloth or Salt Shaker.",
+    "They cover every character that has logged in once. Start with the template under [+ New Reminder](new).",
+  },
   { "0.1.7", quiet = true }, -- the arrow cross while a Reminder is held
   { "0.1.6", quiet = true }, -- a frame around the held Reminder
   { "0.1.5",
@@ -21,5 +36,7 @@ OmnyForever.RegisterNews("DingDong", {
     "Right-click a Reminder in the [list](list) to duplicate, rename, switch off or delete it.",
   },
 }, {
+  new = reminders("new"),
   list = reminders("side"),
+  settings = function() ns.Tab.Show("settings") end,
 })
