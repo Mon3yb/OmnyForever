@@ -176,12 +176,10 @@ Games.SIDE_WORDS = {
 list.five = {
   key = "five", name = "Five in a Row", genre = "Classic", side = true, sideOnly = true, board = true, experimental = true,
   blurb = "Five or more stones in a row win. A move now and then, over days.",
-  Rules = function(set) return {
-    set.drop == 1 and "Nine columns, eight high: a stone falls to the lowest free place. Click anywhere in a column."
-      or "Eleven by eleven: put a stone on any free place.",
+  RULES = {
+    "Nine columns, eight high. Click a column: your stone falls to the lowest free place.",
     "Five or more of your own in a row win: across, down or diagonally. A full board is a draw.",
     "Whoever was invited begins, then you begin in turns.",
-    "A click is a draft for three seconds. Undo takes it back, a click elsewhere moves it, a second click on it sends it at once.",
-  } end,
+    "A click is your move. It cannot be taken back.",
+  },
 }
-list.five.RULES = list.five.Rules(Setup.Usual("five"))

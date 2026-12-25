@@ -116,7 +116,7 @@ local function start()
       if g and App.profile and (g.phase == "p" or g.phase == "i" and g.seat == 1) then App.profile:Owe(name) end
     end,
     forget = function(name, key) Comm.line:Forget({ name }, key) end,
-    hold = function() return Game.InCombat() or lockedNow end,
+    hold = function() return lockedNow or Comm.Locked() end,
     may = function(name)
       if Game.IsIgnored(name) then return "ignored" end
       return App.Setting("dnd") and "dnd" or nil

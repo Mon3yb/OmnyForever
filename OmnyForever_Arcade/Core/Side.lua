@@ -3,10 +3,10 @@
 -- locks are injected, so two clients can play each other in a test over a server that loses things.
 --
 -- A game is a series of boards against one player (at most one for each game and player):
---   id, game (the text of Setup.lua: "five", "five;d1", "tictactoe"), who, class (of who, when known),
+--   id, game (the text of Setup.lua: "five", "tictactoe"), who, class (of who, when known),
 --   seat (mine: 1 invited, 2 was invited), phase, moves = { field, ... } of the running board, s = { boards seat 1 won,
 --   boards seat 2 won, drawn } before it, resigned (the seat that gave the board up), counted (so many boards are in
---   the Stats), at (the server's time of the last change), draft (a field: chosen, not sent), reason (why it ended),
+--   the Stats), at (the server's time of the last change), draft (a field: played here, but it cannot go out yet), reason (why it ended),
 --   news (something has happened that the player has not looked at)
 -- phase: "i" an invitation, mine (seat 1) or to me (seat 2)   "p" playing, also between two boards
 --        "o" somebody says we have a game I know nothing of   "d" they have declined   "c" they have closed it
@@ -32,12 +32,10 @@ local Side = {}
 Side.__index = Side
 ns.Side = Side
 
-Side.NEEDS = "0.7.0" -- the first version that has them
+Side.NEEDS = "0.8.0" -- the first version that has them as they are now
 Side.MAX = 4 -- games of mine at once
 Side.WAITING = 5 -- invitations to me at once
 Side.INVITE_EVERY = 60 -- seconds before the same player may invite to the same game again
-Side.DRAFT = 3 -- seconds a move can be undone
-Side.GRACE = 0.8 -- and before that begins anew after a fight
 Side.NEXT = 3 -- seconds a finished board of Tic-Tac-Toe stays
 Side.REPEAT = { 5, 30, 120 } -- then only when something happens
 Side.APART = 2 -- seconds between the first words of several games after a login
@@ -86,7 +84,7 @@ local function mended(g, time)
 end
 
 -- opts: me (my full name), db (OmnyArcadeDB; kept in it: side[me]), now() (seconds), time() (the server's),
---   random() ([0, 1)), cast(name, key, make) and forget(name, key) (Line.lua), hold() (a fight or a lock: drafts wait),
+--   random() ([0, 1)), cast(name, key, make) and forget(name, key) (Line.lua), hold() (messages are locked: moves wait as a draft),
 --   may(name) (nil, or why nobody may invite me now: "dnd", or "ignored": then nothing is said)
 --   notify(kind, game): "changed", "invited", "answered" (they have accepted), "refused", "moved" (their move, or how the
 --     board ended by it), "closed", "restored" (their copy knew more than mine)
@@ -126,7 +124,7 @@ function Side.New(opts)
 end
 
 -- What is not saved of a game: sure (they have what I have), ask (I want to hear that), at (when it is said again),
--- tries, since (when I first asked), answer (they want to hear), saidAt, draftAt (when the draft goes out),
+-- tries, since (when I first asked), answer (they want to hear), saidAt,
 -- nextAt (when the next board comes), st (the board as played)
 function Side:_run(g)
   local r = self.run[g.id] or {}
@@ -220,9 +218,9 @@ function Side:_count(g)
   g.counted = board
   local key, detail = Side.Key(g.game), {}
   if result == "win" and not g.resigned then
-    -- Tic-Tac-Toe counts the marks of both, as it does as a Duel; Five in a Row my stones, on the usual board.
+    -- Tic-Tac-Toe counts the marks of both, as it does as a Duel; Five in a Row my stones.
     if key == "tictactoe" then detail.turns = #g.moves
-    elseif g.game == key then detail.stones = floor((#g.moves + (self:Board(g).first == g.seat and 1 or 0)) / 2) end
+    else detail.stones = floor((#g.moves + (self:Board(g).first == g.seat and 1 or 0)) / 2) end
   end
   self.result({ game = key, text = g.game, opponent = g.who, result = result, rounds = #g.moves, detail = detail,
     id = self:ResultId(g), gaveUp = g.resigned ~= nil or nil })
@@ -241,7 +239,7 @@ function Side:_next(g)
   g.s[slot] = g.s[slot] + 1
   g.moves, g.resigned, g.draft, g.at = {}, nil, nil, self.time()
   local r = self:_run(g)
-  r.st, r.draftAt, r.nextAt = nil, nil, nil
+  r.st, r.nextAt = nil, nil
 end
 
 -- Games that go -------------------------------------------------------------------------------------------------
@@ -377,7 +375,6 @@ function Side:Resign(id)
   local g = self:Find(id)
   if not g or not self:CanResign(g) then return false end
   g.resigned, g.draft, g.news, g.at = g.seat, nil, nil, self.time()
-  self:_run(g).draftAt = nil
   self:_tell(g)
   self.notify("changed", g)
   return true
@@ -401,40 +398,21 @@ function Side:_commit(g)
   local r = self:_run(g)
   g.moves[#g.moves + 1] = g.draft
   g.draft, g.news, g.at = nil, nil, self.time()
-  r.st, r.draftAt, r.nextAt = nil, nil, nil
+  r.st, r.nextAt = nil, nil
   self:_tell(g)
   self.notify("changed", g)
 end
 
--- A click on a field: the draft goes there; on the draft itself: it is sent.
+-- A click on a field: the move is made, at once. Only while messages are locked, or until the other side has confirmed the
+-- state before it (after a login), it waits as a draft; until then a click elsewhere takes its place.
 function Side:Click(id, field)
   local g = self:Find(id)
   if not g or not self:MyMove(g) then return false end
   field = Five.Landing(self:Board(g), field)
   if not field then return false end
-  local r = self:_run(g)
-  if g.draft == field and r.sure then
-    self:_commit(g)
-    return true
-  end
   g.draft, g.news = field, nil
-  r.draftAt = r.sure and not self.held and self.now() + Side.DRAFT or nil
-  self.notify("changed", g)
+  if self:_run(g).sure and not self.hold() then self:_commit(g) else self.notify("changed", g) end
   return true
-end
-
-function Side:Undo(id)
-  local g = self:Find(id)
-  if not g or not g.draft then return false end
-  g.draft, self:_run(g).draftAt = nil, nil
-  self.notify("changed", g)
-  return true
-end
-
--- How much of the draft's time is left, 1 to 0; nil while it does not run.
-function Side:DraftLeft(g)
-  local at = self:_run(g).draftAt
-  return at and max(0, min(1, (at - self.now()) / Side.DRAFT)) or nil
 end
 
 function Side:Seen(id)
@@ -452,8 +430,7 @@ end
 -- Everything that is due: call it often.
 function Side:Tick()
   local now = self.now()
-  if self.hold() then self.held = now + Side.GRACE
-  elseif self.held and now >= self.held then self.held = nil end
+  self.held = self.hold() and true or nil
   if now >= (self.expireAt or 0) then
     self.expireAt = now + 60
     self:_expire()
@@ -467,13 +444,7 @@ function Side:Tick()
         self.notify("changed", g)
       end
     end
-    if g.draft then
-      if self.held or not r.sure then r.draftAt = nil
-      elseif not r.draftAt then
-        r.draftAt = now + Side.DRAFT
-        self.notify("changed", g)
-      elseif now >= r.draftAt then self:_commit(g) end
-    end
+    if g.draft and r.sure and not self.held then self:_commit(g) end
   end
   for _, list in ipairs({ self.games, self.gone }) do
     for _, g in ipairs(list) do
@@ -645,7 +616,7 @@ function Side:_ended(g, m)
   local refused, r = g.phase == "i", self:_run(g)
   self:_count(g)
   g.phase, g.reason, g.draft, g.news = refused and "d" or "c", m.phase == "v" and "version" or m.reason, nil, true
-  r.sure, r.ask, r.at, r.draftAt, r.answer = true, nil, nil, nil, m.want or nil
+  r.sure, r.ask, r.at, r.answer = true, nil, nil, m.want or nil
   self.notify(refused and "refused" or "closed", g)
 end
 
@@ -696,7 +667,7 @@ function Side:Receive(from, fields)
   if what then
     g.at, g.news = self.time(), true
     -- A draft that is no move any more goes.
-    if g.draft and (what == "restored" or not self:MyMove(g) or Five.Landing(self:Board(g), g.draft) ~= g.draft) then g.draft, r.draftAt = nil, nil end
+    if g.draft and (what == "restored" or not self:MyMove(g) or Five.Landing(self:Board(g), g.draft) ~= g.draft) then g.draft = nil end
   end
   self.notify(what or "changed", g)
 end

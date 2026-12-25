@@ -1,6 +1,8 @@
 local H = require("harness")
 local ns = H.loadAll()
 local Five = ns.Five
+-- The rules know boards where stones stay where they are put, too (Tic-Tac-Toe); a large one to test rows on.
+Five.KINDS["free"] = { w = 11, h = 11, need = 5 }
 
 print("Five in a Row")
 
@@ -17,42 +19,42 @@ local function play(text, first, mine, theirs)
 end
 local AWAY = { { 1, 11 }, { 3, 11 }, { 5, 11 }, { 7, 11 }, { 9, 11 }, { 11, 11 }, { 1, 9 }, { 3, 9 } }
 
-H.test("Place: five in a row win, across, down and both diagonals", function()
+H.test("five in a row win, across, down and both diagonals", function()
   for _, way in ipairs({ { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } }) do
     local mine = {}
     for i = 0, 4 do mine[i + 1] = { 3 + i * way[1], 6 + i * way[2] - (way[2] == 1 and 4 or 0) } end
-    local st = play("five", 2, mine, AWAY)
+    local st = play("free", 2, mine, AWAY)
     H.eq({ st.winner, #st.line, st.turn, #st.moves }, { 2, 5, nil, 9 })
     H.ok(not Five.Play(st, 121), "nobody moves on a won board")
   end
 end)
 
 H.test("four do not win, six do, and the row knows all of its stones", function()
-  local st = play("five", 1, { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 5, 1 }, { 6, 1 } }, AWAY)
+  local st = play("free", 1, { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 5, 1 }, { 6, 1 } }, AWAY)
   H.eq(st.winner, nil)
   H.ok(Five.Play(st, at(st, 4, 1)))
   H.eq({ st.winner, st.line }, { 1, { 1, 2, 3, 4, 5, 6 } })
 end)
 
 H.test("a row does not go around the edge", function()
-  local st = play("five", 1, { { 9, 1 }, { 10, 1 }, { 11, 1 }, { 1, 2 }, { 2, 2 } }, AWAY)
+  local st = play("free", 1, { { 9, 1 }, { 10, 1 }, { 11, 1 }, { 1, 2 }, { 2, 2 } }, AWAY)
   H.eq(st.winner, nil)
 end)
 
 H.test("no move: a taken field, beside the board, nothing", function()
-  local st = Five.New("five", 2)
+  local st = Five.New("free", 2)
   H.ok(Five.Play(st, 61))
   for _, field in ipairs({ 61, 0, 122, 1.5, -1, "5" }) do H.ok(not Five.Play(st, field), tostring(field)) end
   H.eq({ st.turn, #st.moves, st.last }, { 1, 1, 61 })
 end)
 
-H.test("Drop: a stone falls, a full column takes none, five win there too", function()
-  local st = Five.New("five;d1", 1)
+H.test("Five in a Row: a stone falls, a full column takes none, five win there too", function()
+  local st = Five.New("five", 1)
   H.eq({ #st.cells, Five.Landing(st, 3) }, { 72, 66 })
   H.ok(not Five.Play(st, 3), "only the field where it comes to lie is a move")
   for i = 1, 8 do H.ok(Five.Play(st, Five.Landing(st, 3)), i) end
   H.eq({ Five.Landing(st, 3), Five.Landing(st, 66), st.winner }, { nil, nil, nil })
-  st = Five.New("five;d1", 1)
+  st = Five.New("five", 1)
   for i = 1, 5 do
     Five.Play(st, Five.Landing(st, 2 + i))
     if i < 5 then Five.Play(st, Five.Landing(st, 2 + i)) end
@@ -73,7 +75,7 @@ local function drawn(text)
 end
 
 H.test("a full board without a row is a draw", function()
-  local seats = drawn("five")
+  local seats = drawn("free")
   -- The two get 60 and 61 fields: whoever begins has one more.
   local first = #seats[1] > #seats[2] and 1 or 2
   while math.abs(#seats[1] - #seats[2]) > 1 do -- as evenly as turns are
@@ -81,7 +83,7 @@ H.test("a full board without a row is a draw", function()
     table.insert(seats[3 - from], table.remove(seats[from], 1))
     first = #seats[1] > #seats[2] and 1 or 2
   end
-  local st = Five.New("five", first)
+  local st = Five.New("free", first)
   for i = 1, 121 do
     if st.winner then break end
     Five.Play(st, table.remove(seats[Five.Mover(first, i)], 1))
@@ -118,9 +120,9 @@ end)
 H.test("what is no such text is refused, and moves that are none are too", function()
   for _, text in ipairs({ "", "a", "--", "abc|", "zzzz", "0", "00 0", "\255\255", "01-", ("0"):rep(5) }) do
     local moves = Five.Unpack(text)
-    H.ok(moves == nil or Five.Replay("five", 2, moves) == nil, text)
+    H.ok(moves == nil or Five.Replay("free", 2, moves) == nil, text)
   end
-  H.eq(Five.Replay("five", 2, { 5, 5 }), nil)
+  H.eq(Five.Replay("free", 2, { 5, 5 }), nil)
   H.eq(Five.Replay("tictactoe", 2, { 10 }), nil)
-  H.eq(Five.Replay("five;d1", 2, { 1 }), nil)
+  H.eq(Five.Replay("five", 2, { 1 }), nil)
 end)

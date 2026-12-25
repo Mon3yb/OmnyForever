@@ -52,8 +52,8 @@ Setup.OPTIONS = {
     option("h", "health", "Health", 20, { 15, 20, 25 }, nil, function(v) return v .. " health" end),
     time(30, { 15, 30, 60 }),
   },
-  -- A side game (Side.lua); Tic-Tac-Toe has nothing to set there.
-  five = { option("d", "drop", "Board", 0, { 0, 1 }, function(v) return v == 1 and "Drop, 9 x 8" or "Place, 11 x 11" end, function() return "stones drop, 9 x 8" end) },
+  -- A side game (Side.lua) with nothing to set.
+  five = {},
   -- Klondike alone; its cards drawn are the variant (Book.lua).
   klondike = {
     option("s", "solvable", "Which deals", 1, { 1, 0 }, function(v) return v == 1 and "Can be solved" or "Any" end,

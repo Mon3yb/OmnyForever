@@ -32,7 +32,7 @@ Asks somebody to a **Side Game**. Unlike a **Challenge** it waits, for days if n
 _Avoid_: Request
 
 **Draft**:
-A move of a **Side Game** that is on the board but not sent: three seconds to undo it, longer in a fight.
+A move of a **Side Game** that is on the board but cannot be sent yet: messages are locked, or the other side has not confirmed the board after a login.
 _Avoid_: Preview, pending move
 
 **Poster**:

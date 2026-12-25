@@ -4,7 +4,7 @@
 --   SideTab.Choose(key)   the game chosen, kept in OmnyArcadeDB.sideGame
 local _, ns = ...
 
-local Style, Panel, List, Games, Setup, Side, Window = ns.Style, ns.Panel, ns.List, ns.Games, ns.Setup, ns.Side, ns.SideWindow
+local Style, Panel, List, Games, Side, Window = ns.Style, ns.Panel, ns.List, ns.Games, ns.Side, ns.SideWindow
 local C = Style.COLOR
 local floor, max, min = math.floor, math.max, math.min
 
@@ -12,10 +12,10 @@ local SideTab = {}
 ns.SideTab = SideTab
 
 local POSTER_GAP, POSTER_H = 10, 190
-local ROW_H, HEAD_H, BOX_H, BOARD_H = 24, 22, 24, 47
+local ROW_H, HEAD_H, BOX_H = 24, 22, 24
 local LINE = { five = "A row of five, over days", tictactoe = "One quick board after another" }
 
-local view, panel, posters, whoHead, people, box, step, gamesHead, games, none
+local view, panel, posters, whoHead, people, box, gamesHead, games, none
 local entries, running = {}, {}
 local chosen -- who is to be invited: an entry of App.People, or { name, typed = true }
 
@@ -32,8 +32,8 @@ function SideTab.Choose(key)
   ns.Tab.Refresh()
 end
 
--- The game as it is sent: Tic-Tac-Toe has nothing to set here.
-function SideTab.Text(key) return key == "five" and Setup.Next(key) or key end
+-- The game as it is sent: there is nothing to set.
+function SideTab.Text(key) return key end
 
 -- Who plays -------------------------------------------------------------------------------------------------
 
@@ -116,7 +116,6 @@ local function buildPeople()
     people.first = 0
     return true
   end)
-  step = ns.SetupStep.New(panel.body)
 end
 
 -- The big button: label, line, look, click.
@@ -233,20 +232,16 @@ function SideTab.Resize(width, height)
   panel.laid = nil
 end
 
-local function layBody(key)
-  local board = key == "five" and BOARD_H or 0
-  local laid = panel.inner .. " " .. panel.room .. " " .. board
+local function layBody()
+  local laid = panel.inner .. " " .. panel.room
   if panel.laid == laid then return end
   panel.laid = laid
-  local listH = panel.room - HEAD_H - BOX_H - 5 - (board > 0 and board + 6 or 0)
+  local listH = panel.room - HEAD_H - BOX_H - 5
   people:Resize(panel.inner, listH)
   none:SetWidth(panel.inner - 18)
   box:SetWidth(panel.inner)
   box:ClearAllPoints()
   box:SetPoint("TOPLEFT", 0, -HEAD_H - people.height - 5)
-  step:Resize(panel.inner, BOARD_H)
-  step.frame:ClearAllPoints()
-  step.frame:SetPoint("TOPLEFT", 0, -HEAD_H - people.height - 5 - BOX_H - 8)
 end
 
 function SideTab.Refresh()
@@ -255,9 +250,7 @@ function SideTab.Refresh()
   local game, words = Games.Get(key), Games.SIDE_WORDS[key]
   for _, poster in ipairs(posters) do poster:SetChosen(poster.key == key) end
   panel:Head("SIDE GAME  ·  1V1", game.name, (words or game).blurb, words and "side:" .. key or SideTab.Text(key))
-  layBody(key)
-  step.frame:SetShown(key == "five")
-  if key == "five" then step:Refresh(ns.SetupStep.Rows(key, ns.Tab.Refresh)) end
+  layBody()
   gather()
   people:Refresh(#entries)
   none:SetShown(#entries == 0)

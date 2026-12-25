@@ -1,6 +1,7 @@
 -- Arcade: the small window of the side games (OmnyArcadeSideWindow): a tab for each game, the board, whose move it
--- is and what goes on. It stands beside whatever else is played: a move waits three seconds as a pale stone
--- (Undo, or a click elsewhere), nothing in it ever moves by itself, and in a fight it steps back (Alt holds it).
+-- is and what goes on. It stands beside whatever else is played: a click is a move, only the stones ever move in
+-- it, and in a fight it steps back (Alt holds it). In Five in a Row the own stone hangs above the column under
+-- the mouse, a pale one shows where it comes to lie, and it falls behind the plate.
 -- Open, folded to one line, or hidden; hidden never gives a game up. When the other player has moved, the line
 -- comes back, outside of a fight.
 --   SideWindow.Show(id)    opens it (on that game)       SideWindow.IsOpen()
@@ -27,18 +28,22 @@ local FADED = 0.35
 local NOTE_FOR = 6 -- seconds a short note stays in the footer
 local MAX_TABS = 5
 
-local PLATE, HOLE, HOVER = { 0.149, 0.251, 0.486 }, { 0.059, 0.082, 0.133 }, { 0.176, 0.247, 0.400 }
+local PLATE, HOLE, HOVER = { 0.149, 0.251, 0.486 }, { 0.059, 0.082, 0.133 }, { 0.106, 0.150, 0.243 }
+local GHOST, WAITS = 0.3, 0.6 -- how solid a stone is that would come to lie there, and one that is not sent yet
+local FALL, BOUNCE, HOP = 0.13, 0.16, 0.22 -- seconds for the first field of a fall, those of the bounce, its height in fields
 local MINE, THEIRS, THEIR_DOT = { 0.345, 0.761, 0.490 }, { 0.878, 0.478, 0.298 }, { 0.541, 0.239, 0.110 }
 local WHITE, GOLD, CHOSEN = { 1, 1, 1 }, { 1, 0.808, 0.325 }, { 0.216, 0.173, 0.322 }
 
 Resize.Window("sideWindow", { label = "Side games", width = WIDTH, height = 312, min = { NARROW, 25 }, max = { WIDE, 2000 },
   at = { point = "TOPLEFT", relPoint = "RIGHT", x = -420, y = 160 } })
 
-local frame, sizer, handle, face, who, state, fold, plate, page, foot, left, right, menu, drain, plus
+local frame, sizer, handle, face, who, state, fold, plate, page, foot, left, right, menu, plus
+local well, glow, rim, hand, flyer
 local tabs, fields, squares, mouse = {}, {}, {}, {}
 local chosen -- the id of the game shown
 local boardShown -- the board as laid out last: its game and the size of its fields
 local hovered
+local seen = {} -- the board painted last: id, board, n (its moves), draft
 local faded, comeBack = false, false -- comeBack: the line has to come back after the fight
 local note -- { id, text, till }
 
@@ -160,9 +165,15 @@ local function field(i)
 end
 
 local function buildFields()
-  for i = 1, 121 do
+  for i = 1, Five.KINDS.five.w * Five.KINDS.five.h do
     local b = field(i)
-    b.stone, b.dot, b.ring = picture(b, "Stone", 1), picture(b, "Stone", 2), picture(b, "StoneRing", 3)
+    b.stone, b.dot = picture(b, "Stone", 1), picture(b, "Stone", 2)
+    b.front = b:CreateTexture(nil, "OVERLAY", nil, 1)
+    Art.Set(b.front, "Hole")
+    b.front:SetAllPoints()
+    tint(b.front, PLATE)
+    b.ring = picture(b, "StoneRing", 3)
+    b.ring:SetDrawLayer("OVERLAY", 2)
     fields[i] = b
   end
   for i = 1, 9 do
@@ -238,21 +249,77 @@ local function buildTitle()
   end)
 end
 
+-- A stone that moves by itself: with the dark middle of theirs.
+local function looseStone(level)
+  local f = CreateFrame("Frame", nil, plate)
+  f:SetFrameLevel(level)
+  f.stone, f.dot = picture(f, "Stone", 1), picture(f, "Stone", 2)
+  tint(f.dot, THEIR_DOT)
+  f:Hide()
+  function f:Own(mine)
+    tint(self.stone, mine and MINE or THEIRS)
+    self.dot:SetShown(not mine)
+  end
+  return f
+end
+
+-- The middle of a column, and of a row (0: above the board), from the plate's top left.
+local function spot(kind, cell, column, line)
+  return plate.x + (column - 0.5) * cell, line == 0 and cell / 2 or -PAD - (line - 0.5) * cell
+end
+
+-- The stone in my hand slides to the column the mouse is over.
+local function slide(self, passed)
+  local way = self.to - self.x
+  self.x = math.abs(way) < 0.5 and self.to or self.x + way * min(1, passed * 22)
+  self:SetPoint("CENTER", plate, "TOPLEFT", self.x, self.y)
+end
+
+-- Faster and faster, then one small hop.
+local function fall(self, passed)
+  self.t = self.t + passed
+  local y
+  if self.t < self.falls then
+    local share = self.t / self.falls
+    y = self.from + (self.to - self.from) * share * share
+  elseif self.t < self.falls + BOUNCE then
+    local share = (self.t - self.falls) / BOUNCE
+    y = self.to + self.hop * 4 * share * (1 - share)
+  else
+    self:Hide()
+    return
+  end
+  self:SetPoint("CENTER", plate, "TOPLEFT", self.x, y)
+end
+
+-- Behind the plate with its holes: the dark well, the light of a column, the stone that falls.
 local function buildPlate()
   plate = CreateFrame("Frame", nil, frame)
-  plate:SetPoint("TOPLEFT", MARGIN, -BOARD_TOP)
   Style.Fill(plate, PLATE)
-  buildFields()
-  drain = CreateFrame("Frame", nil, frame)
-  drain:SetPoint("TOPLEFT", plate, "BOTTOMLEFT")
-  drain:SetSize(1, 2)
-  Style.Rect(drain, MINE, "OVERLAY"):SetAllPoints()
-  drain:SetScript("OnUpdate", function(self)
-    local g = current()
-    local share = g and S():DraftLeft(g)
-    if share then self:SetWidth(max(1, (plate:GetWidth() or 1) * share)) else self:Hide() end
+  local level = plate:GetFrameLevel() or 1
+  well = CreateFrame("Frame", nil, plate)
+  well:SetFrameLevel(level + 1)
+  Style.Rect(well, HOLE, "BACKGROUND"):SetAllPoints()
+  glow = Style.Rect(well, HOVER, "BORDER")
+  flyer = looseStone(level + 2)
+  flyer:SetScript("OnUpdate", fall)
+  flyer:SetScript("OnHide", function(self)
+    if not self.field then return end
+    self.field = nil
+    self:Hide()
+    SideWindow.Paint()
   end)
-  drain:Hide()
+  buildFields()
+  for _, b in ipairs(fields) do b:SetFrameLevel(level + 3) end
+  rim = CreateFrame("Frame", nil, plate)
+  rim:SetFrameLevel(level + 3)
+  rim:SetPoint("TOPLEFT")
+  rim:SetPoint("TOPRIGHT")
+  rim:SetHeight(PAD)
+  Style.Rect(rim, PLATE, "ARTWORK"):SetAllPoints()
+  hand = looseStone(level + 4)
+  hand:Own(true)
+  hand:SetScript("OnUpdate", slide)
 end
 
 local function run(b) if b.click then b.click() end end
@@ -346,11 +413,14 @@ local function boardOf(g, w)
   return kind, floor((w - 2 * (MARGIN + PAD) - 2) / kind.w)
 end
 
+-- The room above a board stones fall into.
+local function above(kind, cell) return kind.drop and cell + 2 or 0 end
+
 -- The window's real width and height for a width.
 function fit(w)
   if view().state == "folded" then return frame.lineW or 180, TITLE_H end
   local kind, cell = boardOf(current(), w)
-  return w, BOARD_TOP + (kind and kind.h * cell + 2 * PAD or PAGE_H) + FOOT_H
+  return w, BOARD_TOP + (kind and kind.h * cell + 2 * PAD + above(kind, cell) or PAGE_H) + FOOT_H
 end
 
 local function place(list, kind, cell, x)
@@ -361,9 +431,10 @@ local function place(list, kind, cell, x)
       b:ClearAllPoints()
       b:SetPoint("TOPLEFT", x + (i - 1) % kind.w * cell, -PAD - floor((i - 1) / kind.w) * cell)
       if b.stone then
-        b.stone:SetSize(cell - 2, cell - 2)
-        b.ring:SetSize(cell + 1, cell + 1)
-        b.dot:SetSize(floor(cell * 0.36), floor(cell * 0.36))
+        b.stone:SetSize(cell, cell)
+        b.ring:SetSize(cell - 1, cell - 1)
+        b.dot:SetSize(floor(cell * 0.3), floor(cell * 0.3))
+        b:SetHitRectInsets(0, 0, i <= kind.w and -cell - PAD - 2 or 0, 0) -- the room above belongs to the column
       else
         for _, mark in pairs(b.marks) do mark:SetSize(floor(cell * 0.9), floor(cell * 0.9)) end
       end
@@ -390,21 +461,37 @@ function layout(w)
   local text = kind.w .. "x" .. kind.h .. " " .. cell .. " " .. w
   if text == boardShown then return end
   boardShown = text
+  plate:SetPoint("TOPLEFT", MARGIN, -BOARD_TOP - above(kind, cell))
   plate:SetSize(inner, kind.h * cell + 2 * PAD)
-  local x, small = floor((inner - kind.w * cell) / 2), kind.w == 3
-  place(fields, not small and kind or nil, cell, x)
-  place(squares, small and kind or nil, cell, x)
+  local x, drop = floor((inner - kind.w * cell) / 2), kind.drop
+  plate.x, plate.cell, plate.kind = x, cell, kind
+  place(fields, drop and kind or nil, cell, x)
+  place(squares, not drop and kind or nil, cell, x)
+  flyer:Hide()
+  hand:Hide()
+  well:SetShown(drop == true)
+  rim:SetShown(drop == true)
+  if not drop then return end
+  well:SetPoint("TOPLEFT", x, -PAD)
+  well:SetSize(kind.w * cell, kind.h * cell)
+  glow:SetSize(cell, kind.h * cell)
+  for _, f in ipairs({ flyer, hand }) do
+    f:SetSize(cell, cell)
+    f.stone:SetSize(cell - 2, cell - 2)
+    f.dot:SetSize(floor(cell * 0.3), floor(cell * 0.3))
+  end
 end
 
 -- What it shows -----------------------------------------------------------------------------------------------------
 
 local function paintSquare(b, g, seat, draft, over, isAt, isWon, isLast)
-  local mark = draft and markOf(g.seat) or seat ~= 0 and markOf(seat)
+  local mine = draft or isAt or seat == g.seat
+  local mark = (draft or isAt) and markOf(g.seat) or seat ~= 0 and markOf(seat)
   for name, tex in pairs(b.marks) do
     tex:SetShown(name == mark)
-    if name == mark then tint(tex, (draft or seat == g.seat) and MINE or THEIRS, draft and 0.5 or 1) end
+    if name == mark then tint(tex, mine and MINE or THEIRS, draft and WAITS or isAt and GHOST or 1) end
   end
-  tint(b.back, isAt and not mark and HOVER or HOLE)
+  tint(b.back, isAt and HOVER or HOLE)
   local edge = isWon and GOLD or isLast and not over and WHITE
   b.edge:SetShown(edge and true or false)
   if edge then b.edge.paint(edge[1], edge[2], edge[3], isWon and 1 or 0.55) end
@@ -412,26 +499,72 @@ end
 
 -- Theirs differ by more than the colour: they have a dark middle.
 local function paintField(b, g, seat, draft, over, isAt, isWon, isLast)
-  local c = (draft or seat == g.seat) and MINE or seat ~= 0 and THEIRS or isAt and HOVER or HOLE
-  tint(b.stone, c, draft and 0.5 or 1)
-  b.dot:SetShown(c == THEIRS)
+  local mine = draft or isAt or seat == g.seat
+  b.stone:SetShown(mine or seat ~= 0)
+  tint(b.stone, mine and MINE or THEIRS, draft and WAITS or isAt and GHOST or 1)
+  b.dot:SetShown(seat ~= 0 and not mine)
   tint(b.dot, THEIR_DOT)
   local ring = isWon and GOLD or isLast and not (over and g.resigned == nil) and WHITE
   b.ring:SetShown(ring and true or false)
   if ring then tint(b.ring, ring) end
 end
 
--- The board: stones or marks, the draft, the last move, the row that won.
+-- What is new on the board since it was painted last falls, when it is one stone.
+local function drops(g, st)
+  local board = S():ResultId(g)
+  local same, n = seen.board == board, #st.moves
+  local field
+  if same and g.draft ~= seen.draft and g.draft then field = g.draft
+  elseif same and n == seen.n + 1 and st.last ~= seen.draft then field = st.last end
+  if not same or n ~= seen.n then flyer.field = nil end
+  seen.board, seen.n, seen.draft = board, n, g.draft
+  if not st.kind.drop or faded then field = nil end
+  if not field then
+    if not flyer.field then flyer:Hide() end
+    return
+  end
+  local kind, cell = st.kind, plate.cell
+  local line = floor((field - 1) / kind.w) + 1
+  local _
+  flyer.x, flyer.from = spot(kind, cell, (field - 1) % kind.w + 1, 0)
+  _, flyer.to = spot(kind, cell, 1, line)
+  flyer.t, flyer.falls, flyer.hop, flyer.field = 0, FALL * math.sqrt(line), HOP * cell * min(1, line / 4), field
+  flyer:Own(g.draft == field or st.cells[field] == g.seat)
+  flyer:SetPoint("CENTER", plate, "TOPLEFT", flyer.x, flyer.from)
+  flyer:Show()
+end
+
+-- My stone above the column the mouse is over.
+local function hold(st, at)
+  local on = at ~= nil and st.kind.drop == true
+  glow:SetShown(on)
+  if on then
+    local column, was = (at - 1) % st.kind.w + 1, hand:IsShown()
+    glow:SetPoint("TOPLEFT", (column - 1) * plate.cell, 0)
+    hand.to, hand.y = spot(st.kind, plate.cell, column, 0)
+    if not was then
+      hand.x = hand.to
+      hand:SetPoint("CENTER", plate, "TOPLEFT", hand.x, hand.y)
+    end
+  end
+  hand:SetShown(on)
+end
+
+-- The board: stones or marks, the last move, the row that won, and what a click would do.
 function SideWindow.Paint()
   local g = current()
   if not frame or not g or g.phase ~= "p" or view().state ~= "open" then return end
   local side, won = S(), {}
   local st, over = side:Board(g), side:Result(g)
-  local at = hovered and side:MyMove(g) and Five.Landing(st, hovered) or nil
-  for _, i in ipairs(st.line or {}) do won[i] = true end
-  local list, paint = fields, paintField
-  if isTicTacToe(g) then list, paint = squares, paintSquare end
-  for i = 1, #st.cells do paint(list[i], g, st.cells[i], g.draft == i, over, at == i, won[i], i == st.last) end
+  drops(g, st)
+  local at = hovered and side:MyMove(g) and not g.draft and Five.Landing(st, hovered) or nil
+  hold(st, at)
+  for _, i in ipairs(not flyer.field and st.line or {}) do won[i] = true end
+  local list, paint = squares, paintSquare
+  if st.kind.drop then list, paint = fields, paintField end
+  for i = 1, #st.cells do
+    if i == flyer.field then paint(list[i], g, 0) else paint(list[i], g, st.cells[i], g.draft == i, over, at == i, won[i], i == st.last) end
+  end
 end
 
 local function score(g)
@@ -459,9 +592,7 @@ local function footer(g)
   if g.phase ~= "p" then return "", C.dim, "" end
   local side, silent, small = S(), trouble(g), isTicTacToe(g)
   if note and note.id == g.id and ns.Game.Now() < note.till then return note.text, C.amber, "" end
-  if g.draft then
-    return side.held and "Sent after the fight" or silent or "Click again to send", C.text, "Undo", function() side:Undo(g.id) end
-  end
+  if g.draft then return side.held and "Sent after the boss fight" or silent or "Being sent...", C.amber, "" end
   if side:Result(g) then
     local w, l, d = side:Series(g)
     local text = Style.Colored(w, MINE) .. " : " .. l .. (d > 0 and Style.Colored("  " .. d .. " drawn", C.dim) or "") .. gained(g)
@@ -647,7 +778,6 @@ function open(g)
   paintTabs(g, w)
   if g.phase == "p" then SideWindow.Paint() else paintPage(g) end
   paintFooter(g)
-  drain:SetShown(S():DraftLeft(g) ~= nil)
 end
 
 function SideWindow.Refresh()
@@ -667,7 +797,7 @@ function SideWindow.Refresh()
   if folded then paintLine() end
   for _, f in ipairs({ plus, foot, fold, sizer.grip }) do f:SetShown(not folded) end
   if folded then
-    for _, list in ipairs({ tabs, { plate, page, drain } }) do for _, f in ipairs(list) do f:Hide() end end
+    for _, list in ipairs({ tabs, { plate, page } }) do for _, f in ipairs(list) do f:Hide() end end
   end
   frame:Show()
   -- Another height, or the line: not while it is being dragged.

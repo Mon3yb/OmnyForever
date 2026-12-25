@@ -4,6 +4,11 @@ local Side, Five, Line, Protocol = ns.Side, ns.Five, ns.Line, ns.Protocol
 
 print("Side games (two clients, each with a real Line, over a server that loses things)")
 
+-- Most of what is tested here is not about the board: a large one where stones stay where they are put is easier to
+-- write down, a falling one stands beside it. The real board is five_spec.lua's.
+Five.KINDS["five"] = { w = 11, h = 11, need = 5 }
+Five.KINDS["five;d1"] = { w = 9, h = 8, need = 5, drop = true }
+
 local ANN, BOB = "Ann Reed", "Bob Stone"
 local RUNS = tonumber(os.getenv("ARCADE_RUNS")) or 6
 
@@ -36,7 +41,7 @@ local function world(o)
       state = function(who, s) if c.side and (s == "here" or s == "maybe") then c.side:Nudge(who) end end })
     c.side = Side.New({ me = name, db = db, now = function() return w.t end, time = function() return w.server + w.t end, random = w.rnd,
       cast = function(to, key, make) c.line:Cast({ to }, key, make) end, forget = function(to, key) c.line:Forget({ to }, key) end,
-      hold = function() return c.lock == true or c.fight == true end, may = function(who) return c.may and c.may(who) end,
+      hold = function() return c.lock == true end, may = function(who) return c.may and c.may(who) end,
       notify = function(kind) c.told[#c.told + 1] = kind end, result = function(r) c.results[#c.results + 1] = r end })
     w.c[name] = c
     return c
@@ -83,11 +88,11 @@ local function started(o, text)
   return w, a, b
 end
 
--- A move at once: draft and send.
+-- A move that goes out at once.
 local function move(c, field, n)
   local id = game(c, n).id
   assert(c.side:Click(id, field), "no move")
-  assert(c.side:Click(id, field), "not sent")
+  assert(not game(c, n).draft, "not sent")
 end
 
 local function state(c, n)
@@ -126,22 +131,12 @@ H.test("invited, accepted, the invited one begins; each has one game of the same
   H.eq(w.sent, before, "nothing more is said while nobody moves")
 end)
 
-H.test("a move: a draft for three seconds, Undo, moved, the same field sends it at once", function()
+H.test("one click is a move, and it is sent at once", function()
   local w, a, b = started()
   local id = game(b).id
-  H.ok(b.side:Click(id, 61))
-  H.eq({ game(b).draft, #game(b).moves, b.side:DraftLeft(game(b)) }, { 61, 0, 1 })
-  w.run(1.5)
-  H.ok(b.side:DraftLeft(game(b)) < 0.55)
-  H.ok(b.side:Click(id, 62))
-  H.eq({ game(b).draft, b.side:DraftLeft(game(b)) }, { 62, 1 }, "a click elsewhere moves it and starts the time anew")
-  H.ok(b.side:Undo(id))
-  w.run(5)
-  H.eq({ game(b).draft, #game(b).moves }, { nil, 0 })
-  b.side:Click(id, 60)
-  w.run(2.8)
-  H.eq(#game(a).moves, 0)
-  w.run(1)
+  H.ok(b.side:Click(id, 60))
+  H.eq({ game(b).draft, game(b).moves }, { nil, { 60 } })
+  w.run(0.6)
   H.eq({ game(a).moves, a.told[#a.told], a.side:MyMove(game(a)) }, { { 60 }, "moved", true })
   H.ok(not b.side:Click(id, 1), "not his turn")
   H.ok(not a.side:Click(id, 60), "taken")
@@ -151,24 +146,17 @@ H.test("a move: a draft for three seconds, Undo, moved, the same field sends it 
   agree(w)
 end)
 
-H.test("a fight or a lock keeps the draft; its time begins anew 0.8 s afterwards", function()
+H.test("while messages are locked a move waits and can still go elsewhere; then it is sent", function()
   local w, a, b = started()
-  b.side:Click(game(b).id, 61)
-  w.run(1)
-  b.fight = true
+  b.lock = true
+  H.ok(b.side:Click(game(b).id, 61))
   w.run(20)
-  H.eq({ game(b).draft, b.side:DraftLeft(game(b)), #game(b).moves }, { 61, nil, 0 })
-  b.fight = false
-  w.run(0.6)
-  H.eq(b.side:DraftLeft(game(b)), nil)
-  w.run(0.5)
-  H.ok(b.side:DraftLeft(game(b)) > 0.8)
-  w.run(3.5)
-  H.eq(game(a).moves, { 61 })
-  a.fight = true
-  move(a, 62) -- a second click sends it in a fight too
-  w.run(1)
-  H.eq(game(b).moves, { 61, 62 })
+  H.eq({ game(b).draft, #game(b).moves }, { 61, 0 })
+  H.ok(b.side:Click(game(b).id, 62))
+  b.lock = nil
+  w.run(2)
+  H.eq({ game(b).draft, game(a).moves }, { nil, { 62 } })
+  agree(w)
 end)
 
 H.test("five in a row: both have the result once, Play again swaps who begins and keeps the series", function()
@@ -313,9 +301,9 @@ H.test("a lock in the middle: moves wait, whatever was missed is asked for after
   agree(w)
   H.eq(#game(a).moves, 1)
   a.lock = true
-  move(a, 62)
+  a.side:Click(game(a).id, 62)
   w.run(60)
-  H.eq({ #game(a).moves, #game(b).moves }, { 2, 1 }, "the board is played on, the message waits")
+  H.eq({ game(a).draft, #game(b).moves }, { 62, 1 }, "the move waits")
   a.lock = nil
   w.run(3)
   agree(w)
@@ -348,7 +336,7 @@ H.test("a reload or a longer absence at every point of a game: nobody loses anyt
             w.on(who)
           end
         end)
-        w.run(200, function() for _, c in pairs(w.c) do if game(c) and game(c).draft then c.side:Undo(game(c).id) end end end)
+        w.run(200)
         local why = text .. ", point " .. point .. ", away " .. away
         agree(w, why)
         H.ok(#game(w.c[ANN]).moves + #w.c[ANN].results * 5 > (away > 60 and 0 or 5), why)
@@ -360,6 +348,7 @@ end)
 
 H.test("a draft survives a reload and waits until the other side has said what it has", function()
   local w, a, b = started()
+  b.lock = true
   b.side:Click(game(b).id, 61)
   w.off(BOB)
   a.off = true
@@ -368,14 +357,10 @@ H.test("a draft survives a reload and waits until the other side has said what i
   w.run(3)
   H.eq(b.side:State(game(b)), "checking")
   w.run(20)
-  H.eq({ game(b).draft, #game(b).moves, b.side:State(game(b)), b.side:DraftLeft(game(b)) }, { 61, 0, "waiting", nil })
-  H.ok(b.side:Click(game(b).id, 61))
-  H.eq({ game(b).draft, #game(b).moves }, { 61, 0 }, "not by a second click either")
+  H.eq({ game(b).draft, #game(b).moves, b.side:State(game(b)) }, { 61, 0, "waiting" })
   a.off = nil
   b.line:Seen(ANN)
-  w.run(2)
-  H.ok(b.side:DraftLeft(game(b)))
-  w.run(4)
+  w.run(3)
   H.eq(game(a).moves, { 61 })
 end)
 
@@ -756,6 +741,6 @@ H.test("few messages: two for each move", function()
 end)
 
 H.test("which versions have them", function()
-  H.eq({ Side.HasThem("0.6.0"), Side.HasThem("0.7.0"), Side.HasThem("0.10.1"), Side.HasThem("1.0"), Side.HasThem("0"), Side.HasThem(nil) == nil },
+  H.eq({ Side.HasThem("0.6.0"), Side.HasThem("0.8.0"), Side.HasThem("0.10.1"), Side.HasThem("1.0"), Side.HasThem("0"), Side.HasThem(nil) == nil },
     { false, true, true, true, false, true })
 end)

@@ -15,8 +15,7 @@ local Five = {}
 ns.Five = Five
 
 Five.KINDS = {
-  ["five"] = { w = 11, h = 11, need = 5 },
-  ["five;d1"] = { w = 9, h = 8, need = 5, drop = true },
+  ["five"] = { w = 9, h = 8, need = 5, drop = true },
   ["tictactoe"] = { w = 3, h = 3, need = 3 },
 }
 
@@ -83,7 +82,7 @@ function Five.Replay(text, first, moves)
 end
 
 -- Moves as text ------------------------------------------------------------------------------------------
--- Three moves are four characters, so the 121 of a full board are 162 and stay far below the 255 bytes of a
+-- Three moves are four characters, so the 72 of a full board are 96 and stay far below the 255 bytes of a
 -- message; only plain letters, digits, "_" and "." are used. No move at all: "-".
 
 local ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_."

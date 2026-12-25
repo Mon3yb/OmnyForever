@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- **Arcade 0.7.0** (experimental): **side games**, profiles with an icon and a level, and safer messages between players. Needs a full client restart once (new files).
-  - **Side games** (`/oa side`): Five in a Row (new) and Tic-Tac-Toe in a small window beside whatever else you do. Invite a friend, somebody from your group or anybody by name; play a move now and then, also over days, reloads and logouts. A move can be undone for three seconds. Both need 0.7.0.
-  - Five in a Row has two boards: place your stones anywhere on 11 x 11, or let them drop on 9 x 8.
+- **Arcade 0.8.0** (experimental): **side games**, profiles with an icon and a level, and safer messages between players. Needs a full client restart once (new files).
+  - **Side games** (`/oa side`): Five in a Row (new) and Tic-Tac-Toe in a small window beside whatever else you do. Invite a friend, somebody from your group or anybody by name; play a move now and then, also over days, reloads and logouts. One click is a move. Both need 0.8.0.
+  - In Five in a Row your stone hangs above the column under the mouse, a pale one shows where it will land, and it drops when you click.
   - In a fight the window turns pale and clicks go through it; hold Alt to play. Fold it to one line or close it: it comes back as a line when the other one has moved, never in a fight. Right-click a tab to resign or close a game.
   - **Who plays?** there lists your group, friends who are online, and who you played before; your guild only if you switch that on. Nothing is ever sent to the guild.
   - Tic-Tac-Toe has moved: Challenge, Practice and the game night no longer list it. Your scores stay.

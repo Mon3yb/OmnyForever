@@ -65,10 +65,11 @@ add("Gear", 14, 14, 16, 16)
 add("Check", 13, 10, 16, 16)
 add("Grip", 13, 13, 16, 16)
 
--- The side games: the small signs on the tabs; stones, rings and marks as white masks up to the edge of the file.
+-- The side games: the small signs on the tabs; stones, rings, marks and the plate around a hole as
+-- white masks up to the edge of the file.
 add("Glyph_five", 8, 8, 16, 16)
 add("Glyph_tictactoe", 8, 8, 16, 16)
-for name, size in pairs({ Stone = 32, StoneRing = 32, Nought = 64, Cross = 64 }) do
+for name, size in pairs({ Stone = 32, StoneRing = 32, Nought = 64, Cross = 64, Hole = 64 }) do
   Art.TEXTURE[name] = { file = MEDIA .. name, filter = "LINEAR", w = size, h = size, left = 0, right = 1, top = 0, bottom = 1 }
 end
 

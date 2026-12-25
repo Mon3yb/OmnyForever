@@ -2147,7 +2147,7 @@ do
     notify = function(kind) bobSaid[kind] = true end, result = function(r) bobResults[#bobResults + 1] = r end })
   inGroup = false
   run(6)
-  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("VER", "0.7.0", "-"), "WHISPER", "Bob Stone")
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("VER", "0.8.0", "-"), "WHISPER", "Bob Stone")
   local mark = #sent
   oa("")
   button(OmnyForeverHub, "Side games"):Click()
@@ -2181,43 +2181,39 @@ do
   check(theirs and theirs.phase == "i" and theirs.id == g.id, "the invitation is there")
   bobSide:Accept(theirs.id)
   run(2)
-  check(g.phase == "p" and shows(w, "their move") and shows(w, "You are green") and ns.SideWindow.fields[121]:IsShown(), "he plays: the board, and he begins")
+  check(g.phase == "p" and shows(w, "their move") and shows(w, "You are green") and ns.SideWindow.fields[72]:IsShown(), "he plays: the board, and he begins")
   local before = #widgets
-  bobSide:Click(theirs.id, 61)
+  local fields = ns.SideWindow.fields
+  bobSide:Click(theirs.id, 1)
   run(5)
-  check(#g.moves == 1 and shows(w, "your move"), "his stone")
-  ns.SideWindow.fields[62]:Click()
-  check(g.draft == 62 and shows(w, "Click again to send") and shows(w, "Undo"), "mine waits")
-  ns.SideWindow.fields[50]:Click()
+  check(#g.moves == 1 and g.moves[1] == 64 and shows(w, "your move") and fields[64].stone:IsShown(), "his stone lies at the bottom of its column")
+  fields[5].scripts.OnEnter(fields[5])
+  check(fields[68].stone:IsShown() and #g.moves == 1, "under the mouse: a pale stone where mine would come to lie")
+  fields[5]:Click()
+  check(not g.draft and #g.moves == 2 and g.moves[2] == 68 and not shows(w, "Undo") and shows(w, "their move"), "one click anywhere in the column is the move")
+  fields[5].scripts.OnLeave(fields[5])
   run(2)
-  check(g.draft == 50 and #g.moves == 1, "a click elsewhere moves it and the time starts anew")
-  button(w, "Undo"):Click()
-  check(not g.draft, "Undo")
-  ns.SideWindow.fields[50]:Click()
-  ns.SideWindow.fields[50]:Click()
-  run(2)
-  check(#g.moves == 2 and #theirs.moves == 2 and shows(w, "their move"), "the same field again sends it")
+  check(#theirs.moves == 2 and fields[68].stone:IsShown() and not fields[59].stone:IsShown(), "it is there, and nothing hangs in the air")
   ns.SideWindow.Hide()
-  bobSide:Click(theirs.id, 62)
+  bobSide:Click(theirs.id, 1)
   run(5)
   check(w:IsShown() and not shows(w, "Five in a Row") and shows(w, "your move") and not ns.SideWindow.IsOpen(), "closed: his move brings one line back")
   local handle = w.shape
   ns.SideWindow.Show()
   check(ns.SideWindow.IsOpen() and handle:find("line"), "and it opens")
 
-  -- In a fight.
-  inCombat = true
-  ns.SideWindow.fields[51]:Click()
-  run(5)
-  check(g.draft == 51 and #g.moves == 3 and shows(w, "Sent after the fight"), "a fight keeps the draft")
-  inCombat = false
+  -- In a boss fight that locks the messages.
+  _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
   run(2)
-  check(g.draft == 51, "it has its time again afterwards")
-  run(4)
+  fields[6]:Click()
+  run(5)
+  check(g.draft == 69 and #g.moves == 3 and shows(w, "Sent after the boss fight"), "while messages are locked the move waits")
+  _G.C_ChatInfo.InChatMessagingLockdown = function() return false end
+  run(3)
   check(not g.draft and #g.moves == 4, "then it goes out")
   ns.SideWindow.Hide()
   inCombat = true
-  bobSide:Click(theirs.id, 63)
+  bobSide:Click(theirs.id, 1)
   run(6)
   check(#g.moves == 5 and not w:IsShown(), "nothing comes up in a fight")
   inCombat = false
@@ -2227,10 +2223,10 @@ do
 
   -- To the end: Bob makes five.
   local total = App.stats:Of("five").l
-  for i, field in ipairs({ 52, 53 }) do
-    ns.SideWindow.fields[field]:Click()
+  for _, field in ipairs({ 7, 9 }) do
+    fields[field]:Click()
     run(5)
-    bobSide:Click(theirs.id, 63 + i)
+    bobSide:Click(theirs.id, 1)
     run(5)
   end
   check(side:Result(g) == "loss" and shows(w, "they won") and button(w, "Play again") and App.stats:Of("five").l == total + 1 and #bobResults == 1, "five in a row: over, in the Stats once")
@@ -2288,7 +2284,7 @@ do
   side:Close(side:With("Far Away", "five").id)
   side:Close(g.id)
   run(3)
-  check(not w:IsShown() and #side.games == 0 and OmnyArcadeDB.arcade["bob stone"].version == "0.7.0", "no game, no window; the version is remembered")
+  check(not w:IsShown() and #side.games == 0 and OmnyArcadeDB.arcade["bob stone"].version == "0.8.0", "no game, no window; the version is remembered")
 
   -- Somebody outside the group who plays with me sees my icon, and I see theirs.
   App.SetSetting("sideSounds", true)
@@ -2344,7 +2340,7 @@ do
   local function sends(n) fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "xxxxxxxx", "tictactoe", "p", n, ns.Five.Pack({ unpack(all, 1, n) }), 0, "1.0.0.0"), "WHISPER", "New Pal") end
   sends(8)
   run(7)
-  for _ = 1, 2 do ns.SideWindow.squares[9]:Click() end
+  ns.SideWindow.squares[9]:Click()
   local cats = App.stats.data.byGame.tictactoe
   cats.d = 24
   sends(9)
