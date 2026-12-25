@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **GoldDigger 0.22.2** (fork): **right-click a Session**. A right-click on a row of the Sessions table opens a menu: **Change farm**, **Reprice** and **Delete** (it still asks first), or **Pause** and **Stop** for the running one. The buttons beside the table stay.
 - **GoldDigger 0.22.1** (fork): **the Stock by rarity**. The button **By value** beside the search puts the items of the Stock in order by rarity, the most valuable first within each, and back. The ignored items go by name or by rarity. Your choice is kept, and the Sessions keep their own.
 - **GoldDigger 0.22.0** (fork): **search in the Stock**. Type part of a name in the box at the top right, and only the items that match stay, with how many they are and what they are worth together. It keeps your text while you switch between characters, bags, bank, mail, Items and Ignored; Escape or the x empties it.
 - **GoldDigger 0.21.0** (fork): **ignored items in the Stock**. When you ignore items, the page Stock has two views at the top right: **Items** and **Ignored**. The second shows what you ignore as icons, for everyone or for the character, bags, bank or mail chosen at the left; right-click one to take it back. The "20 ignored" in the last line leads there, too. The list in the Settings is split into **Ignored** and **Vendor price**, so each is shorter.

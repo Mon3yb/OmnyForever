@@ -19,6 +19,9 @@ local function itemOrder()
 end
 
 OmnyForever.RegisterNews("GoldDigger", {
+  { "0.22.2",
+    "Right-click a row in [Sessions](sessions) to change its farm, reprice it or delete it.",
+  },
   { "0.22.1",
     "The [Stock](order) can be sorted by rarity: click By value beside the search.",
   },
