@@ -40,7 +40,7 @@ local function columns(key)
   if Games.Get(key) then list[#list + 1] = column("Drawn", "d", 8, tostring) end
   list[#list + 1] = rate("Won %", "w", "games")
   list[#list + 1] = column("Best run", "best", 11, tostring)
-  for _, f in ipairs(Stats.FIELDS[key] or {}) do
+  for _, f in ipairs(Stats.Shown(key)) do
     list[#list + 1] = column(f.head, f.key, 10, function(n) return Field(f, n) end, f.keep == "min")
   end
   list[#list + 1] = ScoreTable.HeardColumn(11)
@@ -146,7 +146,7 @@ local function boxesOf(key, r)
   end
   local list = { { r and Of(r.w, r.games) or "-", "Won" .. (r and "  ·  " .. Percent(r.w, r.games) or "") },
     { r and r.run .. " (best " .. r.best .. ")" or "-", "Wins in a row" } }
-  for _, f in ipairs(Stats.FIELDS[key] or {}) do list[#list + 1] = { Field(f, r and r[f.key]), f.name } end
+  for _, f in ipairs(Stats.Shown(key)) do list[#list + 1] = { Field(f, r and r[f.key]), f.name } end
   return list
 end
 

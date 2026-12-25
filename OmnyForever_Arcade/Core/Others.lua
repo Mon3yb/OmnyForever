@@ -6,8 +6,10 @@
 --   class     "MAGE", nil when unknown
 --   games     { [game] = a record of Stats.lua: w, l, d, games, run, best, last and the game's FIELDS }
 --   solo      { [Solitaire variant] = { played, won, bestMoves, bestTime } } (Book.Record)
---   daily     { solved, moves, par (sums), best (moves against par), secs (the best time) }, nil: none solved
+--   daily     { solved, moves, par (sums), best (moves against par), secs (the best time), all (ever solved, where
+--             that is more than the results kept) }, nil: none solved
 --   dailies   { [number] = { moves, secs } }
+--   pro       the profile as its text (Profile.lua), nil when none is known
 -- What others say is kept in db.others, by their names in small letters: the same with name, at (the
 -- server's time they were heard, or known to have nothing new) and rev (0: only a daily is known).
 --
@@ -19,6 +21,7 @@
 local _, ns = ...
 
 local Book, Deals, Hash, Protocol, Stats = ns.Book, ns.Deals, ns.Hash, ns.Protocol, ns.Stats
+local Level = ns.Level
 local floor, max, min = math.floor, math.max, math.min
 
 local Others = {}
@@ -38,7 +41,7 @@ local PARTS = 9
 
 local GAME = { "w", "l", "d", "run", "best", "last" }
 local SOLO = { "played", "won", "bestMoves", "bestTime" }
-local DAILY = { "solved", "moves", "par", "best", "secs" }
+local DAILY = { "solved", "moves", "par", "best", "secs", "all" }
 
 local solo = {}
 for _, v in ipairs(Book.VARIANTS) do solo[v.key] = true end
@@ -91,6 +94,7 @@ end
 -- Scores as the lists of STA (without the dailies one by one), at least one.
 function Others.Pack(scores)
   local texts = { "me:" .. (scores.class or "") }
+  if scores.pro then texts[2] = "pro:" .. scores.pro end
   for _, part in ipairs({ scores.games, scores.solo, { daily = scores.daily } }) do
     local keys = {}
     for key in pairs(part) do if columns(key) then keys[#keys + 1] = key end end
@@ -109,18 +113,20 @@ function Others.PackDailies(dailies)
   return lists(texts)
 end
 
--- Whether the numbers read can belong together; puts in what follows from them.
-local function sound(r, kind, time)
+-- Whether the numbers read can belong together; puts in what follows from them, and caps what cannot be.
+local function sound(r, kind, time, key)
   for name, n in pairs(r) do if n < 0 and not (kind == "daily" and name == "best") then return false end end
   if kind == "solo" then
     r.played, r.won = r.played or 0, r.won or 0
     return r.played > 0 and r.won <= r.played
   elseif kind == "daily" then
+    if r.all then r.all = max(r.solved or 0, min(r.all, ns.Daily.Number(time))) end -- one a day
     return (r.solved or 0) > 0 and r.moves ~= nil and r.par ~= nil and r.best ~= nil and r.secs ~= nil
   end
   r.w, r.l, r.d, r.run, r.best = r.w or 0, r.l or 0, r.d or 0, r.run or 0, r.best or 0
   r.games = r.w + r.l + r.d
   r.last = r.last and min(r.last, time)
+  r.xp = r.xp and min(r.xp, Level.Credit(key, r))
   return r.games > 0
 end
 
@@ -131,6 +137,7 @@ function Others.Unpack(parts, time)
     local key, rest = text:match("^(%w+):(.*)$")
     local names, kind = nil, nil
     if key == "me" then scores.class = rest:match("^%u+$") and #rest <= 12 and rest or nil
+    elseif key == "pro" then scores.pro = ns.Profile.Read(rest) and rest or nil
     elseif key then names, kind = columns(key) end
     if names then
       local r, i, whole = {}, 0, true
@@ -141,7 +148,7 @@ function Others.Unpack(parts, time)
           whole = whole and r[names[i]] ~= nil
         end
       end
-      if whole and sound(r, kind, time) then
+      if whole and sound(r, kind, time, key) then
         if kind == "daily" then scores.daily = r else scores[kind][key] = r end
       end
     end
@@ -179,9 +186,9 @@ function Others.DailyTotals(dailies)
   return t.solved > 0 and t or nil
 end
 
--- My scores: the Stats, and Solitaire's results out of the Book.
-function Others.Mine(stats, class)
-  local s = { class = class, games = {}, solo = {}, dailies = Book.Dailies() }
+-- My scores: the Stats, and Solitaire's results out of the Book. pro: my profile as its text (optional).
+function Others.Mine(stats, class, pro)
+  local s = { class = class, pro = pro, games = {}, solo = {}, dailies = Book.Dailies() }
   for _, key in ipairs(stats:Keys()) do
     local r = stats:Of(key)
     if r.games > 0 then s.games[key] = r end
@@ -191,6 +198,8 @@ function Others.Mine(stats, class)
     if r.played > 0 then s.solo[v.key] = r end
   end
   s.daily = Others.DailyTotals(s.dailies)
+  local all = Book.DailiesSolved()
+  if s.daily and all > s.daily.solved then s.daily.all = all end
   return s
 end
 
@@ -203,6 +212,7 @@ local function kept(db)
       or type(e.games) ~= "table" or type(e.solo) ~= "table" or type(e.dailies) ~= "table" then
       db.others[key] = nil
     else
+      if e.pro ~= nil and (type(e.pro) ~= "string" or not ns.Profile.Read(e.pro)) then e.pro = nil end
       for game, r in pairs(e.games) do if type(r) ~= "table" or not r.w or not r.games then e.games[game] = nil end end
     end
   end
@@ -339,7 +349,7 @@ function receive.STA(self, from, f)
   got.lists[part] = f[4]
   for i = 1, parts do if not got.lists[i] then return end end
   local e, scores = self:_entry(from), Others.Unpack(got.lists, self.time())
-  e.name, e.rev, e.at, e.class, e.games, e.solo, e.daily = from, rev, self.time(), scores.class or e.class, scores.games, scores.solo, scores.daily
+  e.name, e.rev, e.at, e.class, e.games, e.solo, e.daily, e.pro = from, rev, self.time(), scores.class or e.class, scores.games, scores.solo, scores.daily, scores.pro
   self.asked[key].done, self.parts[key] = true, nil
 end
 
@@ -450,7 +460,7 @@ function Others.Versus(mine, theirs, keys)
     local a, b = mine.games[key], theirs.games[key]
     both(key, "Won", a, b, share("w", "games"), "of", "max")
     both(key, "Most wins in a row", a, b, number("best"), nil, "max")
-    for _, f in ipairs(Stats.FIELDS[key] or {}) do both(key, f.name, a, b, number(f.key), f.clock and "clock" or nil, f.keep) end
+    for _, f in ipairs(Stats.Shown(key)) do both(key, f.name, a, b, number(f.key), f.clock and "clock" or nil, f.keep) end
   end
   for _, v in ipairs(Book.VARIANTS) do
     local a, b = mine.solo[v.key], theirs.solo[v.key]
