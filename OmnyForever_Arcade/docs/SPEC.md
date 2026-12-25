@@ -133,7 +133,8 @@ A game for two in real time behind `Games.Get("race")` with `live = true`, playe
 **How scores travel.** Whispers only, to who asks; the protocol version stays 2, older clients ignore them.
 
 - `VER` follows a PONG: the AddOn's version and `rev`, the time my scores changed last ("-": not shared). While somebody looks at Scores, their client asks (`ASK`) those with a newer rev than it knows: one after another, one every 2 s at most, somebody silent again after 60 s. The answer is `STA` in parts and `DYS` (the dailies), each below 255 bytes, numbers to the base 36.
-- The answers wait in a lane of their own (`Comm.Quietly`): one goes out only when no other message waits and the line has room, so a running game does not notice them. The same player gets one every 20 s at most.
+- The answers are **quiet** (`Comm.Quietly`, see "The Line"): one goes out only when no other message waits and the line has room, so a running game does not notice them. The same player gets one every 20 s at most.
+- A `PING` of the same player is answered every 10 s at most, those of players outside the group one in 2 s in all (`Lobby:MayAnswer`): an answer is up to three messages, and a flood of questions must not use up what the own games may send.
 - What comes in is checked (known games, possible numbers) and never trusted to be true. Kept are 60 players in `OmnyArcadeDB.others`, the one heard longest ago goes first.
 - **Share my scores** off: no answer, no rev, no DAY; others forget what they had with the next VER.
 
@@ -153,12 +154,13 @@ Two to five players of a party or raid come together **first** and then decide w
 - **Start and join**: anybody starts one without choosing a game. The group gets one line in the chat with a **[Join]** link (none with Do not disturb; **no popup**). One click joins. Whoever is in plays every round without being asked again.
 - **The host** picks the games (a click on a poster, options in the panel) and starts. The others may **suggest** one: their name stands on its poster. While a round runs the host can pick the next game. The host can hand the evening over, take seats away and seat Training Dummies (a click on a free seat); the host's client plays them, so a night also works alone, and then nothing is sent and a round starts at once.
 - **Before each round five seconds** to say "Sit out"; the window then opens by itself (not in combat: after it). In combat, away (/afk) or in a Challenge a player sits out by itself and is back by itself. Who did nothing for a whole round sits out until "I am back".
-- **Leaving host**: the next seat is host. The same after 25 s of silence; an epoch number decides when two think they are it.
+- **Leaving host**: the next seat is host. The same after 25 s of silence; an epoch number decides when two think they are it. A higher epoch is believed only of the last host or of somebody with a seat, however long the host was not heard (until 0.6.0 anybody who knew the id could take a quiet night over, also the host's own).
+- **What strangers may put on the screen**: a night's message counts only when every name in it can be a character's (letters, bytes from 128 up, an apostrophe, one space, 50 bytes: `Protocol.IsName`) or a dummy's as `AddDummy` makes it, none twice, and a dummy is no host. One night is kept for each host, of others at most 20 (`Tables.KEPT`); the one not heard of for the longest goes first.
 - **Games for two** (`Duels.lua`): the round is played in pairs, each an ordinary Duel without a Challenge (`Session:Join`, id `n<round>.<pair>`), counted in the Stats as one. **All at once** (default from four): everybody meets somebody, whoever has met least, and with an odd number the one with the fewest breaks so far has a break. **Winner stays** (default with three): one match, whoever has waited longest plays the winner (after three wins in a row the winner makes room as well), the next match follows after nine seconds by itself until the host stops it.
 - **Looking on** (`Watch.lua`): the players of a match say their revealed Picks to the group (`WAT`), and whoever watches replays them in the same window. A lost one is asked for (`WNT`). Not for Class Duel yet. Nobody watches a hidden Pick before it is revealed.
 - **The strip** (`UI/Strip.lua`): with the tab closed a line of 340x32 px says what comes next, with Sit out and Open. Not in combat, not over a game that is being played; a setting switches it off.
 - **Wins tonight** stand as a crown on the seat.
-- **Messages** go to PARTY or RAID, never GUILD. Every one is a full state, never a change: a newer one replaces an unsent older one of the same key (`Comm.Say`), a lost one is made good by the next. `Comm.Pump` keeps to 10 at once, then one a second (retail's numbers; Forever is not measured); a throttle answer empties that estimate. Types `NIT`, `NIS`, `NIU`, `RES`, `WAT`, `WNT`, `TRN`, `PUT`, `MID`, `CRZ`; 0.5.0 had others (`TBL`, `SIT`, `UP`), so a night needs 0.6.0 for everybody, and older clients ignore it.
+- **Messages** go to PARTY or RAID, never GUILD. Every one is a full state, never a change: a newer one replaces an unsent older one of the same key (`Comm.Say`), a lost one is made good by the next. How they go out: see "The Line". Types `NIT`, `NIS`, `NIU`, `RES`, `WAT`, `WNT`, `TRN`, `PUT`, `MID`, `CRZ`; 0.5.0 had others (`TBL`, `SIT`, `UP`), so a night needs 0.6.0 for everybody, and older clients ignore it.
 - **Who is believed**: a new host only when somebody seated says so; how a match for two ended only from its players (from others once those are silent). A client that hung (a loading screen) counts nobody as silent for that time.
 - **Fair deal**: the host lays the hash of a secret open, every seat adds a number, the secret comes with the start; the deal is their sum.
 - **Group Race**: nobody is the host of it. Every client says where its own seats stand; a Final never changes and is repeated, also on behalf of somebody who went silent, until all have it. Solvers first by time, then more cards home, fewer face down; who gave up or is gone comes last. After the first solution a **last call** (0, 60 or 120 s). Unlike in the race for two a solution is believed, not replayed.
@@ -167,7 +169,7 @@ Two to five players of a party or raid come together **first** and then decide w
 - **A reload** keeps the seat for 60 s (`OmnyArcadeDB.table`, plain data) and the round; a match for two is called off by it.
 - **One thing at a time**: during a round Challenges are declined as busy and Practice is refused. A Duel of one's own in between keeps the seat: it sits out meanwhile.
 - **Scores**: won or not first, per game, only when another player took part; not in the totals for two (see "Scores").
-- **Tests** (`tests/tables_spec.lua`): up to five clients on a channel with latency, loss and throttle, whole rounds, with a player, the host or a reload dropping out: all remaining clients end and agree; every card is accounted for. `ARCADE_RUNS=20` runs more of them.
+- **Tests** (`tests/tables_spec.lua`): up to five clients, each with a real `Line`, on a channel with latency, loss and throttle, whole rounds, with a player, the host or a reload dropping out: all remaining clients end and agree; every card is accounted for. `ARCADE_RUNS=20` runs more of them.
 
 ## Crazy Murlocs (0.6.0, `Core/MurlocCards.lua`, `Murlocs.lua`; `UI/MurlocCard.lua`, `MurlocTable.lua`, `Murlocs.lua`)
 
@@ -187,7 +189,7 @@ The card game for two to five in a Game night (game key `murlocs`): get rid of y
 
 ## Flow (protocol, `Core/Session.lua`, `Core/Protocol.lua`)
 
-- AddOn messages with prefix `OmnyArcade`, format `<version>|<TYPE>|<fields>` (version 2 since 0.2.0: `CHAL` names the game; a game the client does not know is declined with "version"). Sends go out strictly in order, a throttled one holds back the next. The version and type come first in every version, so another version is answered with `DEC …|version`; the lobby shows "Other Omny Arcade version".
+- AddOn messages with prefix `OmnyArcade`, format `<version>|<TYPE>|<fields>` (version 2 since 0.2.0: `CHAL` names the game; a game the client does not know is declined with "version"). What one player whispers another goes out strictly in order (see "The Line"). The version and type come first in every version, so another version is answered with `DEC …|version`; the lobby shows "Other Omny Arcade version".
 - **Challenge** (`CHAL`, whisper): the challenger takes seat 1. The challenged gets a popup (Accept / Decline, 30 s, then declined as timeout). Declined at once: already in a Duel or asked by someone else (busy), Do not disturb (dnd), in combat, in an instance; a second Challenge from the same player within 60 s of one that was declined, withdrawn or unanswered ("wait", rematches too). The challenger stops waiting after 35 s (no answer). Withdraw: `CAN`. Both challenging each other at once: the smaller id wins on both sides, one Duel.
 - **Commit-reveal** for every hidden Pick (class = Round 0, then each Round): `LOCK` carries a hash of choice + secret salt and a checksum of the Duel so far; once both Locks are in, both `SHOW` choice + salt; each client checks the hash (mismatch or unplayable card: called off as **cheat**) and the checksum (mismatch: called off as **desync**). An open Pick is shown at once; the other side answers after seeing it.
 - **Lost messages** (0.4.1): who waits for a Pick says the own `LOCK` (and `SHOW`, and in Round 0 the `ACC`) again: every 3 s when the other's is due at once (both Locks are in, or the start of a game without a class pick), else every 10 s. A `LOCK` or `SHOW` for a Round that is over is answered with the own Pick of it (the last two Rounds are kept), or with the `GG`/`BYE` that ended the Duel; one of an unknown Duel with `BYE left`. A start without a class pick that gets no answer is called off after 35 s. The protocol version stays 2: older clients ignore what they have already.
@@ -196,6 +198,25 @@ The card game for two to five in a Game night (game key `murlocs`): get rid of y
 - **Surrender** (button, asks first; also closing the window during a Duel): the opponent wins (`GG`). Giving up during the class pick, a reload or logout (`PLAYER_LOGOUT`): **called off** without a result (`BYE`); a Challenge sent is withdrawn, one waiting for an answer declined.
 - **Rematch** after the Duel: a new Challenge to the same opponent, within 5 min of the end not declined for Do not disturb, combat or an instance (even after the window was closed); clicking Rematch while theirs waits accepts it; a declined rematch goes back to the result.
 - **Practice vs Bot**: the **Training Dummy** is a second Session in the same client on a local line (0.15 s delay), so Practice plays the real protocol. It accepts, picks a class at random and thinks 1–3 s per Pick (`Core/Bot.lua`: rules of thumb + chance; counters an open Pick). Practice is never recorded.
+
+## The Line (after 0.6.0, `Core/Line.lua`, `Adapter/Comm.lua`)
+
+Everything goes out over one `Line` (`ns.Comm.line`), so that later parts can say things to players without a common group. Pure and tested against a fake server; `Comm` holds the client's functions.
+
+- **A lane per receiver**, served in turn: whoever cannot be reached holds nobody else up. The party or raid as a whole is one more lane (`Line.GROUP`).
+- `line:Send(to, text)`: goes out once, in order per receiver, at once if it can (a Duel's messages). `line:Cast(names, key, make, opts)`: the newest state per receiver and key; `make(name)` gives the text when it goes out. `opts`: `urgent`, `quiet`, `ttl`, `route`. Urgent goes before normal, that before quiet.
+- **Budget**: 10 at once, then 1 a second (`Line.BURST`, `Line.RATE`), whispers count. **Not measured on Forever.** Two are kept for what is urgent; quiet ones leave six.
+- **Results**: 3 and 8 (throttled): kept, half the rate, doubled again after 30 s without a refusal. 9 or an error: again after 1, 2 and 4 s, then dropped. 11 (locked): everything is kept and no try counts. 12 (offline): casts wait, one-shots and quiet ones are dropped. 5 (no such group): whispers where the names are known. The rest: dropped. 0 means gone, never arrived.
+- **Lockdown** (boss fights): `C_ChatInfo.InChatMessagingLockdown` is asked before sending, the event `ADDON_RESTRICTION_STATE_CHANGED` opens the gate again, else a question every second does. Until 0.6.0 a message refused with 11 was lost. A client without these functions works on result 11 alone.
+- **Offline**: result 12, or the chat's "No player named ... is currently playing." for a name we have whispered in the last 10 s; only that line is hidden. What went out in the last 10 s waits again. One try a minute, five times, or as soon as they are heard or seen online.
+- `line:State(name)`: `here` (heard within a minute), `maybe` (a list shows them online), `locked`, `offline`, `unknown`.
+- `line:Route(names, public)`: whether the group's channel saves messages without telling anybody whom it does not concern. Chosen once per round, for PARTY and whispers may overtake each other.
+- Before a logout `Comm.Flush` lets the last whispers out whatever the budget says.
+- **Tests**: `tests/line_spec.lua` (loss, throttle, lockdown, offline, one bad receiver, order), `tests/comm_spec.lua` (clients that lack functions).
+
+## Parts of their own (`Wire/*.lua`)
+
+Loaded after `Main.lua`, one file for each later part (side games, profiles, the night without a group), so that `Main.lua` does not grow with them: `App.OnMessage(type, fn, opts)`, `App.On("login" | "tick" | "logout", fn)`, `App.AddSetting(def)`, `App.Commands`, `ns.Tab.AddView(def)`. The files are there and empty, as are those of the parts themselves (`Core/Five`, `Side`, `Level`, `Profile`; `UI/SideWindow`, `Side`, `Avatar`, `Profile`). The message types `SG` and `PRO` are reserved in `Core/Protocol.lua`; nothing sends them yet, and older clients ignore them. The protocol version stays 2.
 
 ## UI (designed with Fable; reworked after the first real Duel)
 
@@ -233,7 +254,8 @@ Original design:
 
 ## To verify in game (Forever 16001)
 
-- AddOn whispers arrive (`/oa ping` to yourself, then to a friend), also across factions? Message size and the throttle results (3/8/9 are retried).
+- AddOn whispers arrive (`/oa ping` to yourself, then to a friend), also across factions? Message size and the throttle results.
+- The Line: `/oa debug` in a dungeon, in a boss fight and after it ("messages open/locked", the results in the log); how many messages the server lets through, whispers and PARTY, outdoors and in a dungeon; the result for somebody offline, and that the "No player named" line is hidden only for ours.
 - `/oa debug`: prefix registered, which SOUNDKIT keys exist, `DoEmote`.
 - Spell icon paths of the cards and the class icon atlas (`CLASS_ICON_TCOORDS`).
 - Card texts fit on 100×116 at the client's font size.

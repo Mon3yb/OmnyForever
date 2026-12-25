@@ -1,5 +1,14 @@
 # Omny Forever
 
+## Unreleased
+
+- **Arcade** (experimental): safer messages between players. Needs a full client restart once (new files).
+  - **Fix**: what Arcade says during a boss fight is no longer lost. The game lets no AddOn message out then; it goes out as soon as the fight is over.
+  - **Fix**: somebody without a seat could take over a game night when its host had not been heard for 25 seconds, and even the host's own. Only the host and players with a seat can hand it on now.
+  - **Fix**: a manipulated message could put any text on a seat, or fill the list with thousands of game nights. Names that no character can have are refused, and the list has a limit.
+  - One player who cannot be reached no longer holds up the messages to everybody else, and many questions at once no longer slow your game down.
+  - The chat's "No player named ... is currently playing." is hidden when it was only Arcade asking.
+
 ## v0.9.0-beta20
 
 - **Arcade 0.6.0** (experimental): **game nights**, a new card game and scores for every game. Needs a full client restart once (new files), and version 0.6.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.

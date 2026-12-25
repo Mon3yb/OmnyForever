@@ -45,6 +45,20 @@ One of the two places in a Duel; the challenger takes seat 1, which is always sh
 Two to five players of a party or raid who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
 _Avoid_: Table (in UI text), lobby (that is who has Omny Arcade), room, party (that is the game's own)
 
+**Line**:
+What everything Omny Arcade says to other clients goes over: a **Lane** for each receiver, one budget for all. (In Practice, "local line" means the one to the **Training Dummy** in the own client.)
+_Avoid_: Queue, connection, channel (that is the game's own)
+
+**Lane**:
+What waits for one receiver on the **Line**, or for the whole group.
+
+**Cast**:
+A state said to several players: the newest one counts, an older one that has not gone out is replaced. A **one-shot** is the opposite: it goes out once, in order.
+_Avoid_: Broadcast
+
+**Lockdown**:
+The time in which the game lets no AddOn message out (a boss fight). The **Line** keeps everything until it is over.
+
 **Sit out**:
 To keep the **Seat** but not play the next rounds: said by the player, or by itself in combat, away, in a **Challenge** or after a round without doing anything.
 
