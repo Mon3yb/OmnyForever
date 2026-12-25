@@ -81,6 +81,7 @@ local function mendPlaces(s)
   for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
     if type(e) == "table" and type(e.kind) == "string" and type(e.items) == "table" and type(e.money) == "number"
       and type(e.looted) == "number" then
+      if type(e.used) ~= "table" then e.used = nil end
       sources[#sources + 1] = e
     end
   end
@@ -216,6 +217,13 @@ function Sessions:Reprice(pricesOf, now, session)
     end
   end
   return result
+end
+
+-- The Item Exception of item `id` changed: every current Session (running or
+-- paused) values it again at `prices` (Session.Except). The saved ones keep
+-- what they had until they are repriced.
+function Sessions:Except(id, prices)
+  for _, s in pairs(self.db.current) do Session.Except(s, id, prices) end
 end
 
 -- The IDs of the items some Session holds without a value, as { [id] = true }.

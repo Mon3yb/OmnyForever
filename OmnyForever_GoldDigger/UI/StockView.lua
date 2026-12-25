@@ -16,7 +16,7 @@ local PAD, LIST_W, ROW_H, GROUP_GAP, GAP = 16, 230, 24, 10, 24
 local HEAD_H, NOTE_H = 40, 18
 local PLACES = { { key = "bags", label = "Bags" }, { key = "bank", label = "Bank" }, { key = "mail", label = "Mail" } }
 
-local frame, list, grid, bar, total, totalNote, note, missing
+local frame, list, grid, bar, total, totalNote, note, noteButton, missing
 local rows = {}
 local size = { w = OmnyForever.PAGE_W, h = OmnyForever.PAGE_H, top = 0 }
 local hoard, stale = nil, true -- what is shown (App.Hoard; nil: no Syndicator), whether it is out of date
@@ -129,7 +129,8 @@ local function itemLines(item)
     if item[p[1]] > 0 then places[#places + 1] = item[p[1]] .. " " .. p[2] end
   end
   return { table.concat(places, ", "), Style.Money(item.value)
-    .. (item.count > 1 and " (" .. item.count .. " at " .. Style.Money(item.each) .. ")" or "") .. ", " .. SOURCES[item.source] }
+    .. (item.count > 1 and " (" .. item.count .. " at " .. Style.Money(item.each) .. ")" or "") .. ", " .. SOURCES[item.source]
+    .. (item.source == "vendor" and ns.App.Exception(item.id) == "vendor" and " (always)" or "") }
 end
 
 local function drawItems()
@@ -138,13 +139,24 @@ local function drawItems()
   grid:Set(hoard.items, w, h, (character or "") .. "|" .. (place or ""))
 end
 
+-- The last line: what the numbers leave out.
+local function leftOut()
+  local n, ignored = hoard.worthless, hoard.ignored
+  local tinted = Style.Tinted(C.accent, ignored .. " ignored")
+  if n == 0 and ignored == 0 then return "" end
+  if n == 0 then return string.format("%s item%s not counted.", tinted, ignored == 1 and " is" or "s are") end
+  local without = string.format("%d item%s without a price", n, n == 1 and "" or "s")
+  if ignored > 0 then return without .. " and " .. tinted .. " are not counted." end
+  return without .. (n == 1 and " is" or " are") .. " not counted."
+end
+
 local function refreshItems()
   for _, item in ipairs(hoard.items) do item.lines = item.lines or itemLines(item) end
   total:SetText(Style.Short(hoard.shown))
   totalNote:SetText(#hoard.items == 0 and "Nothing with a price here." or string.format("in %d item%s, the most valuable first%s", #hoard.items, #hoard.items == 1 and "" or "s",
     hoard.loading and ", loading prices..." or ""))
-  note:SetText(hoard.worthless > 0 and string.format("%d item%s without a price %s not counted.", hoard.worthless,
-    hoard.worthless == 1 and "" or "s", hoard.worthless == 1 and "is" or "are") or "")
+  note:SetText(leftOut())
+  noteButton:SetShown(hoard.ignored > 0)
   drawItems()
 end
 
@@ -170,6 +182,7 @@ function StockView.Refresh()
   local full = hoard ~= nil and #hoard.characters > 0
   for _, part in ipairs({ list, grid.frame, total, totalNote, note }) do part:SetShown(full) end
   missing:SetShown(not full)
+  noteButton:SetShown(full)
   if full then
     all = lines()
     drawList(true)
@@ -220,6 +233,9 @@ function StockView.Build(parent)
   total = Style.Sized(frame, 22, C.text)
   totalNote = Style.Text(frame, "GameFontHighlightSmall", C.dim)
   note = Style.Text(frame, "GameFontHighlightSmall", C.dim)
+  noteButton = CreateFrame("Button", nil, frame) -- over the note: the ignored items
+  noteButton:SetAllPoints(note)
+  noteButton:SetScript("OnClick", function() ns.ExceptionList.Open() end)
   missing = Style.Card(frame)
   missing:SetPoint("TOPLEFT", PAD, -44)
   missing:SetSize(500, 84)
@@ -228,5 +244,5 @@ function StockView.Build(parent)
   missing.text:SetPoint("TOPLEFT", 16, -38)
   missing.text:SetWidth(468)
   missing.text:SetJustifyH("LEFT")
-  frame.parts = { list = list, bar = bar, rows = rows, grid = grid, total = total, note = note, missing = missing }
+  frame.parts = { list = list, bar = bar, rows = rows, grid = grid, total = total, note = note, noteButton = noteButton, missing = missing }
 end

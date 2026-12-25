@@ -30,6 +30,7 @@ OmnyForever.RegisterModule({
 -- Set at login (open, below): the Sessions kept in GoldDiggerDB and the player's character
 -- (a Session belongs to one character; "?" when the client gives no name).
 local sessions, character
+local exceptions -- set at login too: the Item Exceptions (Core/Exceptions.lua)
 
 local function refresh()
   ns.SessionWindow.Refresh()
@@ -699,6 +700,7 @@ local function lootOpened()
   local raw, fishing = ns.Game.LootSlots()
   local bySlot, sources, counting, consumed = {}, {}, {}, {}
   local only = onlyGUID(raw)
+  local onlyLeather = ns.Source.OnlyLeather(raw, ns.Game.IsLeather)
   lastWindowTarget = nil
   for i, slot in ipairs(raw) do
     local from = {}
@@ -711,7 +713,7 @@ local function lootOpened()
         if f.hidden then
           src = fishing and ns.Source.FromGUID(nil, true) or { kind = ns.Source.HIDDEN.kind }
         else
-          src, counts = ns.Source.Open(memory, f.guid, fishing)
+          src, counts = ns.Source.Open(memory, f.guid, fishing, onlyLeather)
           src.name = nameSource(src, f.guid, only)
         end
         sources[key] = src
@@ -762,10 +764,10 @@ end
 -- explains: the current ones).
 local function creditItem(id, count)
   local group = ns.Game.InGroup()
-  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls)) do
+  for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls, memory)) do
     local g = part.group
     if g == nil then g = group end
-    sessions:Credit(character, part.source, g, { item = id, count = part.count }, part.place)
+    sessions:Credit(character, part.source, g, { item = id, count = part.count, drops = part.drops }, part.place)
   end
 end
 
@@ -789,10 +791,14 @@ local waiting = {}
 -- house price, when Auctionator has one (third result: why it has none).
 -- `prices.lastAuction`: Auctionator's last price when it was a Lone Listing
 -- far above the usual price (Auction.Price), for /gd debug.
+-- `prices.exception`: its Item Exception; an ignored item needs no price.
 local function itemPrices(id)
   local prices, noPrice = ns.Game.ItemPrices(id)
   local noAuction
   if prices then prices.auction, noAuction, prices.lastAuction = ns.Auction.Price(id) end
+  local rule = App.Exception(id)
+  if rule == "ignore" then prices = prices or {} end
+  if prices then prices.exception = rule end
   return prices, noPrice, noAuction
 end
 
@@ -848,7 +854,7 @@ local function lootItem(message)
   -- Own loot no Session counted still takes its slots of the waiting
   -- windows, so they cannot take (or keep Auto-start from) later loot.
   if not read.counted and read.kind == "loot" and read.id and type(read.count) == "number" then
-    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls)
+    ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls, memory)
   end
   return read
 end
@@ -947,6 +953,44 @@ function App.Reprice(session)
   end)
 end
 
+-- Item Exceptions ---------------------------------------------------------------
+
+-- The rule of item `id` ("ignore", "vendor"; nil: the best price), and all
+-- of them (Exceptions:List).
+function App.Exception(id)
+  return exceptions and exceptions:Rule(id)
+end
+
+function App.Exceptions()
+  return exceptions and exceptions:List() or {}
+end
+
+local SAID = { ignore = "Ignored", vendor = "Always vendor price" }
+
+-- Gives item `id` the `rule` (nil: the best price again). It holds for loot
+-- from now on, for the current Sessions and the Stock at once; the saved
+-- Sessions follow when they are repriced.
+function App.SetException(id, rule, link)
+  if not exceptions then return end
+  link = link or (GoldDiggerDB.exceptions[id] or {}).link
+  if not exceptions:Set(id, rule, link) then return end
+  App.Print((ns.Format.LinkName(link) or "Item " .. id) .. ": " .. (SAID[rule] or "Best price"))
+  local function value()
+    local prices = itemPrices(id)
+    sessions:Except(id, prices)
+    ns.StockView.Stale()
+    refresh()
+    return prices ~= nil
+  end
+  if not value() then ns.Game.After(REPRICE_AGAIN, value) end -- asking made the client load it
+end
+
+-- What the corpses of NPC `npc` held in every Session (Drops.Of); `chosen`:
+-- the Session it is looked at from.
+function App.Drops(npc, chosen)
+  return ns.Drops.Of(sessions and sessions:All() or {}, npc, chosen, ns.Game.IsLeather)
+end
+
 -- Per account: the Sessions (Core/Sessions.lua), the Ledger (Core/Ledger.lua)
 -- and the window's position (UI/SessionWindow.lua). Opened once, at the first event of a load.
 local function open()
@@ -955,6 +999,7 @@ local function open()
   sessions = ns.Sessions.Open(GoldDiggerDB)
   ledger = ns.Ledger.Open(GoldDiggerDB)
   hoardLedger = ns.Ledger.Open(GoldDiggerDB, "hoard")
+  exceptions = ns.Exceptions.Open(GoldDiggerDB)
   local name, firstName = ns.Game.Character()
   character = name or "?"
   -- Up to 0.5.0 a character was kept under its first name alone.
