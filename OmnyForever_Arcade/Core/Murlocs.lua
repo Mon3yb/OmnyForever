@@ -21,7 +21,9 @@
 --
 -- The match adds: log (numbers, see below), st (the round), agreed = { [seat] = so many moves they have like me },
 -- quits (who said so), away, missed, calling ("Mrgl!" goes with my next card), and when things happened.
--- Actions: "play", card, colour; "draw"; "pass"; "call"; "back" (I am here again); "quit".
+-- With the house rule "jump in" there may be two moves for one place in the log: the one of whose turn it is, and a card
+-- thrown in from another seat. The jump has the greater number, so it counts, and the other move is taken back.
+-- Actions: "play", card, pick (Cards.Choice); "jump", card, pick; "draw"; "pass"; "call"; "back" (I am here again); "quit".
 local _, ns = ...
 
 local Cards, Protocol, Setup, Tables = ns.MurlocCards, ns.Protocol, ns.Setup, ns.Tables
@@ -33,6 +35,7 @@ Tables.GAMES.murlocs = Murlocs
 
 Murlocs.TURN = 25 -- seconds for a turn
 Murlocs.CALL = 3 -- and for the call after the last but one card
+Murlocs.JUMP = 1.2 -- so much longer a dummy thinks when others may jump in
 Murlocs.PAUSE = 6 -- between two hands
 Murlocs.AWAY = 2 -- so many turns missed in a row: my client plays for me
 Murlocs.BEAT = 5 -- a sign of life
@@ -41,24 +44,41 @@ Murlocs.FORGET = 0.12 -- how often a dummy forgets to call
 
 function Murlocs.Rules(set)
   local w = Cards.WORDS
-  return {
-    "Get rid of your cards. Play the same colour, number or sign as the card on top. Cannot or do not want to? Draw one; if it fits you may play it at once.",
+  local rules = {
+    "Get rid of your cards. Play the same colour, number or sign as the card on top. Cannot or do not want to? "
+      .. (set.draw == 1 and "Draw until a card fits; you may play it at once." or "Draw one; if it fits you may play it at once."),
     w.skip .. ": the next player misses a turn. " .. w.back .. ": play runs the other way (with two players like " .. w.skip .. ").",
     w.two .. ": the next player draws two and misses the turn. " .. w.four .. ": draws four, and you pick the colour."
-      .. (set.stack == 1 and " Unless they answer with a draw card that fits: then it adds up for the one after." or ""),
+      .. (set.stack == 2 and " Unless they answer with the same sign, " .. w.two .. " on " .. w.two .. " or " .. w.four .. " on " .. w.four .. ": then it adds up for the one after."
+        or set.stack == 3 and " Unless they answer with any " .. w.two .. " or " .. w.four .. ", whatever its colour: then it adds up for the one after." or ""),
     w.wild .. ": fits everything, and you pick the colour.",
     "One card left: call Mrgl!, before you play the last but one or within " .. Murlocs.CALL .. " seconds after. Forgot? Two more cards.",
     set.points == 0 and "First with no cards left wins. The others rank by what they still hold: numbers count as printed, " .. w.skip .. ", " .. w.back .. " and " .. w.two .. " 20, wild ones 40."
       or "First with no cards left gets what the others still hold: numbers as printed, " .. w.skip .. ", " .. w.back .. " and " .. w.two .. " 20, wild ones 40. First to " .. set.points .. " points wins.",
   }
+  if set.jump == 1 then
+    rules[#rules + 1] = "Jump in: you hold the very same card as the one on top, colour and number or sign? Play it at any time, also out of turn. Play goes on from you. Not with wild ones."
+  end
+  if set.swap > 0 then
+    rules[#rules + 1] = "A 7 swaps your hand with a player of your choice." .. (set.swap == 2 and " A 1 passes all hands on to the next player." or "") .. " With a single card out of a swap you need not call."
+  end
+  if set.last == 1 then rules[#rules + 1] = "The last card has to be a number." end
+  return rules
 end
 
 -- The log ----------------------------------------------------------------------------------------
--- A move is a number: a card played (which, the colour, whether called with it), DRAW, PASS, CALL, FORGOT or
--- QUIT + seat; MARK on top when somebody else's client made it.
-local DRAW, PASS, CALL, FORGOT, QUIT, MARK = 832, 833, 834, 835, 835, 2048
+-- A move is a number: a card played (which, the pick, whether called with it), DRAW, PASS, CALL, FORGOT,
+-- QUIT + seat or JUMP + a card (which, the pick); MARK on top when somebody else's client made it.
+local DRAW, PASS, CALL, FORGOT, QUIT, JUMP, MARK = 832, 833, 834, 835, 835, 1024, 2048
 
-local function playCode(id, color, call) return (id - 1) * 8 + (color and color - 1 or 0) * 2 + (call and 1 or 0) end
+local function playCode(id, pick, call) return (id - 1) * 8 + (pick and pick - 1 or 0) * 2 + (call and 1 or 0) end
+local function jumpCode(id, pick) return JUMP + (id - 1) * 4 + (pick and pick - 1 or 0) end
+
+-- The pick out of a move's two bits; false when there is one with a card that has none.
+local function pickOf(st, seat, id, bits)
+  if Cards.ALL[id] and Cards.Choice(st, seat, id) then return bits + 1 end
+  if bits > 0 then return false end
+end
 
 -- Makes a move of the log in a round; false when it is none now.
 local function apply(st, code)
@@ -68,9 +88,15 @@ local function apply(st, code)
   local ok
   if what < DRAW then
     local id = floor(what / 8) + 1
-    local color = floor(what / 2) % 4 + 1
-    if not Cards.IsWild(id) and color ~= 1 then return false end
-    ok = Cards.Play(st, id, Cards.IsWild(id) and color or nil, what % 2 == 1)
+    local pick = pickOf(st, seat, id, floor(what / 2) % 4)
+    if pick == false then return false end
+    ok = Cards.Play(st, id, pick, what % 2 == 1)
+  elseif what >= JUMP then
+    local id = floor((what - JUMP) / 4) + 1
+    seat = Cards.Jumper(st)
+    local pick = seat and pickOf(st, seat, id, what % 4)
+    if not seat or pick == false then return false end
+    ok = Cards.Jump(st, id, pick)
   elseif what == DRAW then ok = Cards.Draw(st)
   elseif what == PASS then ok = Cards.Pass(st)
   elseif what == CALL then ok = Cards.Call(st)
@@ -83,7 +109,8 @@ end
 local function replay(m, n)
   local human = {}
   for i, name in ipairs(m.names) do human[i] = not Tables.IsDummy(name) end
-  local st = Cards.New({ seed = m.seed, human = human, size = m.set.hand, stack = m.set.stack == 1, goal = m.set.points })
+  local st = Cards.New({ seed = m.seed, human = human, size = m.set.hand, goal = m.set.points,
+    stack = m.set.stack, jump = m.set.jump, draw = m.set.draw, swap = m.set.swap, last = m.set.last })
   for i = 1, n do apply(st, m.log[i]) end
   return st
 end
@@ -145,10 +172,10 @@ local function changed(c, m)
   c.notify("changed")
 end
 
--- A move of this client for the seat that is due.
-local function make(c, m, code)
-  local seat = Cards.Due(m.st)
-  if code <= QUIT and owner(m, seat) ~= m.me then code = code + MARK end
+-- A move of this client for the seat that is due, or for one that jumps in.
+local function make(c, m, code, jumper)
+  local seat = jumper or Cards.Due(m.st)
+  if (code <= QUIT or jumper) and owner(m, seat) ~= m.me then code = code + MARK end
   if not apply(m.st, code) then return false end
   m.log[#m.log + 1] = code
   m.dirty = true
@@ -164,12 +191,37 @@ function Murlocs.CanCall(m)
   return st.owes == m.me or (#st.hands[m.me] == 2 and not m.calling)
 end
 
+-- With three or more others every beat may cost as many whispers.
+local function beat(c) return c:Listeners() > 2 and 2 * Murlocs.BEAT or Murlocs.BEAT end
+
+-- The card I may play out of turn now, or nil. Not while I hear nobody: the others may be further on, and all
+-- they did since would be taken back.
+function Murlocs.CanJump(c, m)
+  if not m.me or m.away or m.quits[m.me] then return nil end
+  local seat, id = Cards.Jumper(m.st)
+  if seat ~= m.me then return nil end
+  if not m.company then return id end
+  for other, at in pairs(m.heard) do
+    if other ~= m.me and not Tables.IsDummy(m.names[other]) and c.now() - at <= beat(c) + 3 then return id end
+  end
+end
+
 local act = {}
 
-function act.play(c, m, id, color)
+local function validPick(st, seat, id, pick)
+  local choice = Cards.Choice(st, seat, id)
+  if choice == "color" then return Cards.COLORS[pick] ~= nil end
+  return not choice or Cards.Other(st, seat, pick) ~= nil
+end
+
+function act.play(c, m, id, pick)
   local st = m.st
-  if st.owes > 0 or not Cards.ALL[id] then return false end
-  return make(c, m, playCode(id, Cards.IsWild(id) and color or nil, m.calling and #st.hands[m.me] == 2))
+  if st.owes > 0 or not Cards.ALL[id] or not validPick(st, m.me, id, pick) then return false end
+  return make(c, m, playCode(id, Cards.Choice(st, m.me, id) and pick or nil, m.calling and #st.hands[m.me] == 2))
+end
+function act.jump(c, m, id, pick)
+  if not id or Murlocs.CanJump(c, m) ~= id or not validPick(m.st, m.me, id, pick) then return false end
+  return make(c, m, jumpCode(id, Cards.Choice(m.st, m.me, id) and pick or nil), m.me)
 end
 function act.draw(c, m) return make(c, m, DRAW) end
 function act.pass(c, m) return make(c, m, PASS) end
@@ -190,7 +242,7 @@ function Murlocs.Act(c, m, seat, action, ...)
     m.away, m.missed, m.turnAt = nil, 0, c.now()
     return true
   end
-  if m.away or Cards.Due(m.st) ~= seat or not act[action](c, m, ...) then return false end
+  if m.away or (Cards.Due(m.st) ~= seat and action ~= "jump") or not act[action](c, m, ...) then return false end
   m.missed = 0
   return true
 end
@@ -242,6 +294,7 @@ end
 -- Goes over to another log that is the same as mine up to n - 1. false when mine goes on.
 local function switch(c, m, n, moves, at)
   local st, fresh = replay(m, n - 1), {}
+  local mine = m.me and Cards.Due(st) == m.me -- the move that may go was mine
   for i = at, #moves do
     if not apply(st, moves[i]) then break end
     fresh[#fresh + 1] = moves[i]
@@ -255,6 +308,7 @@ local function switch(c, m, n, moves, at)
   for _, code in ipairs(fresh) do m.log[#m.log + 1] = code end
   for seat, has in pairs(m.agreed) do m.agreed[seat] = min(has, n - 1) end
   m.st, m.turnKey, m.calling = st, nil, nil
+  if mine and fresh[1] >= JUMP and fresh[1] < MARK then c:Tell("Somebody has jumped in first: your move is taken back.") end
   if m.me and st.kept[m.me] and not kept then c:Tell("Nobody heard you for a while: somebody else's client played for you.", true) end
   return true
 end
@@ -297,9 +351,6 @@ function Murlocs.Receive(c, m, seat, msgType, f)
   if grown then changed(c, m) end
 end
 
--- With three or more others every beat may cost as many whispers.
-local function beat(c) return c:Listeners() > 2 and 2 * Murlocs.BEAT or Murlocs.BEAT end
-
 local function talk(c, m, now)
   if not m.me or not m.company or (m.over and now - m.overAt > 40) then return end
   local since, lack = now - m.said, common(c, m) < #m.log
@@ -332,8 +383,16 @@ local function timeout(c, m)
 end
 
 local function think(c, m)
-  local what, id, color = Cards.Think(m.st, c.random)
-  make(c, m, what == "play" and playCode(id, color) or what == "draw" and DRAW or PASS)
+  local what, id, pick = Cards.Think(m.st, c.random)
+  make(c, m, what == "play" and playCode(id, pick) or what == "draw" and DRAW or PASS)
+end
+
+-- A dummy that holds the twin of the top card throws it in, most of the time. True when one did.
+local function jumpIn(c, m, now)
+  local st = m.st
+  local seat, id = Cards.Jumper(st)
+  if not seat or st.human[seat] or not m.jumpAt or now < m.jumpAt or author(c, m, seat) ~= m.me then return false end
+  return make(c, m, jumpCode(id, Cards.Pick(st, seat, id)), seat)
 end
 
 local function play(c, m, now)
@@ -354,7 +413,14 @@ local function play(c, m, now)
     end
   else
     m.owedAt = nil
-    if key ~= m.turnKey then m.turnKey, m.turnAt, m.botAt = key, now, now + 1.1 + c.random() * 1.3 end
+    if key ~= m.turnKey then
+      m.turnKey, m.turnAt, m.botAt = key, now, now + 1.1 + c.random() * 1.3
+      if st.jump == 1 then -- a dummy leaves the others time to jump in
+        m.botAt = m.botAt + Murlocs.JUMP
+        m.jumpAt = c.random() < 0.7 and now + 1 + c.random() * 1.5 or nil
+      end
+      if seat ~= m.me then m.calling = nil end -- somebody has jumped in
+    end
   end
   if not m.me then return end
   if m.quits[m.me] then
@@ -364,6 +430,7 @@ local function play(c, m, now)
     for other = 1, #m.names do if m.quits[other] and not st.quit[other] then return make(c, m, QUIT + other) end end
     return
   end
+  if jumpIn(c, m, now) then return end
   if author(c, m, seat) ~= m.me then return end
   for other in pairs(m.quits) do if not st.quit[other] then return make(c, m, QUIT + other) end end
   local own = seat == m.me and not m.away

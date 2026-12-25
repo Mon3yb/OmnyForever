@@ -239,7 +239,7 @@ local function sayTable(self, T, names)
 end
 
 -- Whether one more seat for name still fits into a message, whatever is played.
-local LONGEST = "murlocs;p200;h5;s1;x99"
+local LONGEST = "murlocs;p200;h5;x71"
 local function fits(T, name)
   local seats = {}
   for i, seat in ipairs(T.seats) do seats[i] = { name = seat.name, num = "9999", wins = 99 } end

@@ -4,11 +4,17 @@
 --
 -- A card is its number, 1 to 104; Cards.ALL[id] = { s (colour 1 to 4, 0: a wild one), k (kind), r (number) }.
 -- A round (st) is one hand, or with points hand after hand until somebody has them:
---   n, size (cards dealt), stack (draw cards may be answered), goal (points, 0: a single hand), human = { [seat] = true or false },
+--   n, size (cards dealt), goal (points, 0: a single hand), the house rules (see below), human = { [seat] = true or false },
 --   no (which hand), points, forgot, hit (the most taken at once), quit, kept (see Murlocs.lua), turns, done (all is over),
 --   stock, pile, hands (lists of cards, the top one last), turn, dir (1 or -1), color, pending (cards to be taken), drawn (the card just
 --   drawn and not kept yet, 0: none), called, owes (who has one card left and has to call or take two, 0: nobody), over (this hand), winner,
 --   won (points of this hand), out (cards that left the game with their player), events (the last ones: { seat, what, n, card, color }) and said (how many there were in all)
+-- House rules, 0 is the usual:
+--   stack   answering a draw card: 0 no, 2 with its like (a Pair on a Pair, a Swarm on a Swarm), 3 with any draw card, whatever its colour
+--   jump    1: who holds the very same card as the one on top (colour and number or sign) may play it out of turn; play goes on from there
+--   draw    1: who cannot play draws until a card fits
+--   swap    1: a 7 swaps hands with a player of one's choice; 2: a 1 also passes all hands on, the way play runs
+--   last    1: the last card has to be a number
 local _, ns = ...
 
 local Int = ns.Sim.Int
@@ -74,10 +80,11 @@ function Cards.Deal(st)
   st.pending, st.drawn, st.owes, st.over, st.winner, st.won = 0, 0, 0, false, 0, 0
 end
 
--- opts: seed, human (true or false by seat), size, stack, goal.
+-- opts: seed, human (true or false by seat), size, goal, and the house rules.
 function Cards.New(opts)
   local n = #opts.human
-  local st = { n = n, size = opts.size, stack = opts.stack, goal = opts.goal, human = {}, rng = { s = opts.seed % 2147483646 + 1 },
+  local st = { n = n, size = opts.size, goal = opts.goal, stack = opts.stack or 0, jump = opts.jump or 0, draw = opts.draw or 0,
+    swap = opts.swap or 0, last = opts.last or 0, human = {}, rng = { s = opts.seed % 2147483646 + 1 },
     no = 0, points = {}, forgot = {}, hit = {}, quit = {}, kept = {}, turns = 0, done = false, events = {}, said = 0 }
   for seat = 1, n do
     st.human[seat] = opts.human[seat]
@@ -109,10 +116,14 @@ function Cards.Players(st)
   return n
 end
 
+-- Whether seat may put this card down as the last one.
+local function mayEnd(st, seat, id) return st.last == 0 or #st.hands[seat] > 1 or ALL[id].r ~= nil end
+
 local function fits(st, id)
   local card, top = ALL[id], ALL[st.pile[#st.pile]]
+  if not mayEnd(st, st.turn, id) then return false end
   if st.drawn > 0 and id ~= st.drawn then return false end
-  if st.pending > 0 and not DRAWS[card.k] then return false end
+  if st.pending > 0 then return DRAWS[card.k] ~= nil and (st.stack == 3 or card.k == top.k) end
   return card.s == 0 or card.s == st.color or (top.s > 0 and card.k == top.k and card.r == top.r)
 end
 
@@ -122,6 +133,31 @@ function Cards.Playable(st)
   if st.over or st.done then return list end
   for _, id in ipairs(st.hands[st.turn]) do if fits(st, id) then list[#list + 1] = id end end
   return list
+end
+
+-- Who may play out of turn now, and which card: the twin of the one on top. nil when nobody may.
+function Cards.Jumper(st)
+  if st.jump == 0 or not Cards.Due(st) or st.owes > 0 then return nil end
+  local top = st.pile[#st.pile]
+  if Cards.IsWild(top) then return nil end
+  local twin = top + ((top - 1) % 24 < 12 and 12 or -12)
+  for seat, hand in ipairs(st.hands) do
+    if seat ~= st.turn then
+      for _, id in ipairs(hand) do if id == twin and mayEnd(st, seat, id) then return seat, id end end
+    end
+  end
+end
+
+-- What seat has to choose with this card: "color", "player" (whose hand it takes: so many seats further on), or nil.
+function Cards.Choice(st, seat, id)
+  if ALL[id].s == 0 then return "color" end
+  return st.swap > 0 and ALL[id].r == 7 and #st.hands[seat] > 1 and "player" or nil
+end
+
+-- The seat so many further on; nil when there is nobody to swap with.
+function Cards.Other(st, seat, by)
+  local other = by and by >= 1 and by < st.n and (seat + by - 1) % st.n + 1
+  return other and not st.quit[other] and other or nil
 end
 
 local function take(st, seat, n)
@@ -150,7 +186,7 @@ end
 local function step(st, by)
   for _ = 1, by do st.turn = Cards.Next(st) end
   st.drawn, st.turns = 0, st.turns + 1
-  if st.pending > 0 and not (st.stack and #Cards.Playable(st) > 0) then -- nothing to answer with
+  if st.pending > 0 and not (st.stack > 0 and #Cards.Playable(st) > 0) then -- nothing to answer with
     hit(st)
     st.turn, st.turns = Cards.Next(st), st.turns + 1
   end
@@ -165,16 +201,37 @@ end
 
 -- The moves of whoever is due. Each says whether it was allowed, and changes nothing when not --------
 
--- color: for a wild card (nil for any other); call: "Mrgl!" with the last but one.
-function Cards.Play(st, id, color, call)
-  if Cards.Due(st) ~= st.turn or st.owes > 0 or not ALL[id] then return false end
-  local seat, card, hand, at = st.turn, ALL[id], st.hands[st.turn], nil
-  for i, held in ipairs(hand) do if held == id then at = i end end
-  if not at or not fits(st, id) or (card.s == 0) ~= (Cards.COLORS[color] ~= nil) or (call and #hand ~= 2) then return false end
-  table.remove(hand, at)
+-- Other hands for some: whoever has a single card now has not chosen that, and need not call.
+local function swapped(st)
+  for seat, hand in ipairs(st.hands) do st.called[seat] = #hand == 1 end
+end
+
+-- Hands go round: everybody gets the one of the player before.
+local function passOn(st)
+  local hands, seat = {}, st.turn
+  repeat
+    local next = Cards.Next({ turn = seat, dir = st.dir, n = st.n, quit = st.quit })
+    hands[next], seat = st.hands[seat], next
+  until seat == st.turn
+  for other, hand in pairs(hands) do st.hands[other] = hand end
+end
+
+-- Whether pick is what the choice asks for.
+local function chosen(st, seat, id, pick)
+  local choice = Cards.Choice(st, seat, id)
+  if choice == "color" then return Cards.COLORS[pick] ~= nil end
+  if choice == "player" then return Cards.Other(st, seat, pick) ~= nil end
+  return pick == nil
+end
+
+-- Whoever's turn it is puts a card down, and what comes of it.
+local function put(st, id, pick, call, what)
+  local seat, card, hand = st.turn, ALL[id], st.hands[st.turn]
+  local choice = Cards.Choice(st, seat, id)
+  for i, held in ipairs(hand) do if held == id then table.remove(hand, i) break end end
   st.pile[#st.pile + 1] = id
-  st.color = color or card.s
-  say(st, seat, "play", 0, id)
+  st.color = choice == "color" and pick or card.s
+  say(st, seat, what, 0, id)
   if #hand == 0 then
     win(st, seat)
     return true
@@ -185,11 +242,43 @@ function Cards.Play(st, id, color, call)
       say(st, seat, "call")
     else st.owes = seat end
   end
+  local other = choice == "player" and Cards.Other(st, seat, pick)
+  if other then
+    st.hands[seat], st.hands[other] = st.hands[other], st.hands[seat]
+    say(st, seat, "swap", other)
+  elseif st.swap == 2 and card.r == 1 then
+    passOn(st)
+    say(st, seat, "round")
+  end
+  if other or (st.swap == 2 and card.r == 1) then
+    st.owes = 0
+    swapped(st)
+  end
   if card.k == "back" then st.dir = -st.dir end
   st.pending = st.pending + (DRAWS[card.k] or 0)
   local skip = card.k == "skip" or (card.k == "back" and Cards.Players(st) == 2)
   if skip then say(st, Cards.Next(st), "skipped") end
   step(st, skip and 2 or 1)
+  return true
+end
+
+-- pick: the colour for a wild card, whose hand for a 7 that swaps (Cards.Choice; nil for any other); call: "Mrgl!" with
+-- the last but one.
+function Cards.Play(st, id, pick, call)
+  if Cards.Due(st) ~= st.turn or st.owes > 0 or not ALL[id] then return false end
+  local held = false
+  for _, mine in ipairs(st.hands[st.turn]) do held = held or mine == id end
+  if not held or not fits(st, id) or not chosen(st, st.turn, id, pick) or (call and #st.hands[st.turn] ~= 2) then return false end
+  put(st, id, pick, call, "play")
+  return true
+end
+
+-- Whoever holds the twin of the top card plays it, out of turn. Whoever's turn it was keeps a card just drawn.
+function Cards.Jump(st, id, pick)
+  local seat, twin = Cards.Jumper(st)
+  if not seat or twin ~= id or not chosen(st, seat, id, pick) then return false end
+  st.turn, st.drawn = seat, 0
+  put(st, id, pick, false, "jump")
   return true
 end
 
@@ -202,9 +291,12 @@ function Cards.Draw(st)
     return true
   end
   local seat = st.turn
-  local got = take(st, seat, 1)
+  local got, new = 0, nil
+  repeat
+    local more = take(st, seat, 1)
+    got, new = got + more, more > 0 and st.hands[seat][#st.hands[seat]]
+  until st.draw == 0 or not new or fits(st, new)
   say(st, seat, "draw", got)
-  local new = got > 0 and st.hands[seat][#st.hands[seat]]
   if new and fits(st, new) then st.drawn = new else step(st, 1) end
   return true
 end
@@ -252,7 +344,22 @@ function Cards.Quit(st, seat)
 end
 
 -- What a Training Dummy does on the turn: gets rid of the colour it holds most of, keeps the wild cards,
--- hits whoever is nearly out. "draw", "pass" or "play", card, color.
+-- hits whoever is nearly out, swaps when others hold less. "draw", "pass" or "play", card, pick.
+local function fewest(st, seat) -- whose hand to take with a 7, and how many cards that is
+  local by, least
+  for i = 1, st.n - 1 do
+    local other = Cards.Other(st, seat, i)
+    if other and (not least or #st.hands[other] < least) then by, least = i, #st.hands[other] end
+  end
+  return by, least
+end
+
+-- What a dummy picks with a card it plays (color: the one it would like).
+function Cards.Pick(st, seat, id, color)
+  local choice = Cards.Choice(st, seat, id)
+  return choice == "color" and color or choice == "player" and fewest(st, seat) or nil
+end
+
 function Cards.Think(st, random)
   local can, count = Cards.Playable(st), { 0, 0, 0, 0 }
   if #can == 0 then return st.drawn > 0 and "pass" or "draw" end
@@ -266,9 +373,13 @@ function Cards.Think(st, random)
     local card = ALL[id]
     local value = (card.s == 0 and -6 or count[card.s] * 1.5) + (danger and card.k ~= "n" and card.k ~= "wild" and 9 or 0)
       + (card.r and card.r / 10 or 0.5) + random() * 2
+    if Cards.Choice(st, st.turn, id) == "player" then
+      local _, least = fewest(st, st.turn)
+      value = value + 2 * (#st.hands[st.turn] - 1 - least)
+    end
     if not top or value > top then best, top = id, value end
   end
-  return "play", best, ALL[best].s == 0 and color or nil
+  return "play", best, Cards.Pick(st, st.turn, best, color)
 end
 
 -- A hand as it is shown: by colour, the numbers first, the wild ones last.

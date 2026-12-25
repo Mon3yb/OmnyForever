@@ -23,7 +23,7 @@ local function newRound(n, seed, set)
   set = set or {}
   local human = {}
   for i = 1, n do human[i] = not (set.dummies and i > n - set.dummies) end
-  return Cards.New({ seed = seed, human = human, size = set.size or 7, stack = set.stack == true, goal = set.goal or 0 })
+  return Cards.New({ seed = seed, human = human, size = set.size or 7, goal = set.goal or 0, stack = set.stack, jump = set.jump, draw = set.draw, swap = set.swap, last = set.last })
 end
 
 -- All 104 cards are somewhere, each once.
@@ -131,7 +131,7 @@ H.test("Sap, Fear, Murloc Pair and Swarm", function()
   H.ok(Cards.Play(st, give(st, 1, function(c) return c.s == 1 and c.k == "two" end)))
   H.eq({ st.turn, #st.hands[2], st.hit[2], st.pending }, { 3, n + 2, 2, 0 })
   -- Stacking: the next one may answer, the one after takes it all.
-  st = start(4, { stack = true })
+  st = start(4, { stack = 3 })
   local two = give(st, 1, function(c) return c.s == 1 and c.k == "two" end)
   local four = give(st, 2, function(c) return c.k == "four" end)
   keepOnly(st, 3, { give(st, 3, function(c) return c.k == "n" end), give(st, 3, function(c) return c.k == "skip" end) })
@@ -142,12 +142,115 @@ H.test("Sap, Fear, Murloc Pair and Swarm", function()
   H.ok(Cards.Play(st, four, 4))
   H.eq({ st.turn, #st.hands[3], st.hit[3], st.color }, { 4, n + 6, 6, 4 })
   -- Or takes what is pending instead.
-  st = start(3, { stack = true })
+  st = start(3, { stack = 3 })
   give(st, 2, function(c) return c.k == "two" end)
   H.ok(Cards.Play(st, give(st, 1, function(c) return c.s == 1 and c.k == "two" end)))
   H.ok(Cards.Draw(st))
   H.eq({ st.turn, st.hit[2] }, { 3, 2 })
   whole(st)
+end)
+
+-- The first card of this colour, kind and number.
+local function one(s, k, r) for id, card in ipairs(ALL) do if card.s == s and card.k == k and card.r == r then return id end end end
+-- A round with just these hands; top lies on the pile, seat 1 is due. What is left over is the stock.
+local function deal(set, top, hands)
+  local st = newRound(#hands, 9, set)
+  local used = { [top] = true }
+  st.stock, st.pile, st.hands = {}, { top }, hands
+  for _, hand in ipairs(hands) do for _, id in ipairs(hand) do used[id] = true end end
+  for id = 1, #ALL do if not used[id] then st.stock[#st.stock + 1] = id end end
+  st.turn, st.color = 1, ALL[top].s
+  whole(st)
+  return st
+end
+
+H.test("answering draw cards: its like, or any draw card whatever its colour", function()
+  local two, four = one(1, "two"), one(0, "four")
+  local function answers(stack, top, color)
+    local st = deal({ stack = stack }, top, { { one(2, "two"), four == top and four + 2 or four, one(1, "skip"), 1 }, { 2, 3 } })
+    st.pending, st.color = 2, color
+    local out = {}
+    for _, id in ipairs(Cards.Playable(st)) do out[#out + 1] = ALL[id].k end
+    return table.concat(out, " ")
+  end
+  H.eq({ answers(2, two, 1), answers(3, two, 1) }, { "two", "two four" })
+  H.eq({ answers(2, four, 1), answers(2, four, 2), answers(3, four, 1) }, { "four", "four", "two four" })
+end)
+
+H.test("jump in: the twin of the top card, out of turn; play goes on from there", function()
+  H.eq(Cards.Jumper(deal({}, 5, { { 1, 2 }, { 3, 4 }, { 17, 6 } })), nil) -- without the rule
+  local st = deal({ jump = 1 }, 5, { { 1, 2 }, { 3, 4 }, { 17, 6, 7 } }) -- 5 and 17: Fire 5
+  H.eq({ Cards.Jumper(st) }, { 3, 17 })
+  H.eq({ Cards.Jump(st, 6), Cards.Jump(st, 17, 2) }, { false, false })
+  st.drawn = 2
+  H.ok(Cards.Jump(st, 17))
+  H.eq({ st.turn, st.drawn, #st.hands[3], st.pile[2], st.events[#st.events].what }, { 1, 0, 2, 17, "jump" })
+  H.eq({ Cards.Jumper(st) }, {})
+  -- Not one's own turn, not a wild one, not while a call is due.
+  H.eq(Cards.Jumper(deal({ jump = 1 }, 5, { { 17, 2 }, { 3, 4 } })), nil)
+  H.eq(Cards.Jumper(deal({ jump = 1 }, one(0, "wild"), { { 1, 2 }, { one(0, "wild") + 2, 4 } })), nil)
+  -- The last but one: the call is due; the last one wins.
+  st = deal({ jump = 1 }, 5, { { 1, 2 }, { 17, 4 } })
+  H.ok(Cards.Jump(st, 17))
+  H.eq({ st.owes, st.turn }, { 2, 1 })
+  st = deal({ jump = 1 }, 5, { { 1, 2 }, { 17 } })
+  H.ok(Cards.Jump(st, 17))
+  H.eq({ st.done, st.winner }, { true, 2 })
+  -- A Pair on a Pair adds up when it may, and somebody else has to take it.
+  local pair = one(1, "two")
+  st = deal({ jump = 1, stack = 2 }, pair, { { one(2, "two"), 2 }, { 3, 4 }, { pair + 12, 6, 7 } })
+  st.pending = 2
+  H.ok(Cards.Jump(st, pair + 12))
+  H.eq({ st.turn, st.pending }, { 1, 4 })
+  -- Sap: the one after the jumper misses the turn.
+  local sap = one(1, "skip")
+  st = deal({ jump = 1 }, sap, { { 1, 2 }, { sap + 12, 3, 4 }, { 6, 7 } })
+  H.ok(Cards.Jump(st, sap + 12))
+  H.eq(st.turn, 1)
+end)
+
+H.test("draw until a card fits", function()
+  local st = deal({ draw = 1 }, 5, { { 30, 31 }, { 3, 4 } })
+  local fire = table.remove(st.stock, 1)
+  H.eq(ALL[fire].s, 1)
+  local rest = {}
+  for i, id in ipairs(st.stock) do if ALL[id].s == 3 and ALL[id].r ~= 5 then rest[#rest + 1] = table.remove(st.stock, i) break end end
+  st.stock[#st.stock + 1], st.stock[#st.stock + 2] = fire, rest[1]
+  H.ok(Cards.Draw(st))
+  H.eq({ st.turn, st.drawn, #st.hands[1], st.events[#st.events].n }, { 1, fire, 4, 2 })
+  whole(st)
+  st = deal({ draw = 1 }, 5, { { 30, 31 }, { 3, 4 } }) -- nothing left that fits
+  st.out, st.stock = st.stock, {}
+  H.ok(Cards.Draw(st))
+  H.eq({ st.turn, #st.hands[1] }, { 2, 2 })
+end)
+
+H.test("a 7 swaps two hands, a 1 passes all of them on", function()
+  local st = deal({ swap = 1 }, 5, { { 7, 1, 2 }, { 3, 4, 6 }, { 8 } })
+  H.eq({ Cards.Choice(st, 1, 7), Cards.Choice(st, 1, 1), Cards.Play(st, 7), Cards.Play(st, 7, 3), Cards.Play(st, 1, 1) }, { "player", nil, false, false, false })
+  H.ok(Cards.Play(st, 7, 2))
+  H.eq({ st.hands, st.owes, st.called, st.turn }, { { { 8 }, { 3, 4, 6 }, { 1, 2 } }, 0, { true, false, false }, 2 })
+  whole(st)
+  st = deal({ swap = 1 }, 5, { { 7, 1 }, { 3, 4, 6 } }) -- the last but one: the other one has it now, and nobody has to call
+  H.ok(Cards.Play(st, 7, 1))
+  H.eq({ st.hands, st.owes, Cards.Due(st) }, { { { 3, 4, 6 }, { 1 } }, 0, 2 })
+  st = deal({ swap = 1 }, 5, { { 7 }, { 3, 4, 6 } }) -- the last one wins and swaps nothing
+  H.ok(Cards.Play(st, 7))
+  H.eq({ st.done, st.winner }, { true, 1 })
+  st = deal({ swap = 2 }, 5, { { 1, 2, 3 }, { 4, 6 }, { 7 }, { 8, 9 } })
+  st.quit[4], st.out, st.hands[4], st.dir = true, st.hands[4], {}, -1
+  H.ok(Cards.Play(st, 1))
+  H.eq({ st.hands, st.turn }, { { { 4, 6 }, { 7 }, { 2, 3 }, {} }, 3 })
+  whole(st)
+  H.eq(Cards.Other(st, 3, 1), nil) -- who has quit has no hand to take
+end)
+
+H.test("the last card has to be a number", function()
+  local st = deal({ last = 1 }, 5, { { one(1, "skip") }, { 3, 4 } })
+  H.eq({ Cards.Playable(st), Cards.Play(st, one(1, "skip")) }, { {}, false })
+  H.ok(Cards.Draw(st))
+  st = deal({ last = 1, jump = 1 }, one(1, "skip"), { { 1, 2 }, { one(1, "skip") + 12 } })
+  H.eq(Cards.Jumper(st), nil)
 end)
 
 H.test("a drawn card that fits may be played or kept, no other one", function()
@@ -205,10 +308,10 @@ H.test("whoever quits: the others play on without them, their cards leave the ga
 end)
 
 H.test("hundreds of whole rounds between dummies: every card stays, somebody wins", function()
-  local random, turns = H.rng(3), 0
+  local random, turns, jumps = H.rng(3), 0, 0
   for seed = 1, 240 do
     local n, goal = seed % 4 + 2, seed % 5 == 0 and 100 or 0
-    local st = newRound(n, seed * 991, { stack = seed % 2 == 0, size = seed % 3 == 0 and 5 or 7, goal = goal })
+    local st = newRound(n, seed * 991, { stack = ({ 0, 2, 3 })[seed % 3 + 1], draw = seed % 11 % 2, swap = seed % 13 % 3, last = seed % 17 % 2, jump = seed % 2, size = seed % 3 == 0 and 5 or 7, goal = goal })
     local moves = 0
     while not st.done do
       if st.over then
@@ -219,7 +322,11 @@ H.test("hundreds of whole rounds between dummies: every card stays, somebody win
         H.eq(st.turn, winner)
       end
       if n > 2 and seed % 7 == 0 and moves == 20 then H.ok(Cards.Quit(st, 1)) end
-      H.ok(botMove(st, random))
+      local seat, twin = Cards.Jumper(st)
+      if seat and random() < 0.5 then
+        jumps = jumps + 1
+        H.ok(Cards.Jump(st, twin, Cards.Pick(st, seat, twin, 1)))
+      else H.ok(botMove(st, random)) end
       moves = moves + 1
       if moves % 10 == 0 or st.over then whole(st) end
       H.ok(moves < 5000)
@@ -227,6 +334,7 @@ H.test("hundreds of whole rounds between dummies: every card stays, somebody win
     if goal > 0 then H.ok(st.points[st.winner] >= goal) else H.eq(#st.hands[st.winner], 0) end
     turns = turns + st.turns
   end
+  H.ok(jumps > 100, jumps)
   print(string.format("       %.0f turns a round", turns / 240))
 end)
 
@@ -262,7 +370,14 @@ local function table_(opts)
   local function own(T) -- the player's own moves
     local m = T.c:Match()
     local st = m.st
-    if not m.me or T.idle or m.over or m.quit or m.away or w.t < m.startAt or Cards.Due(st) ~= m.me or w.t < (T.nextAt or 0) then return end
+    if not m.me or T.idle or m.over or m.quit or m.away or w.t < m.startAt then return end
+    local twin = Murlocs.CanJump(T.c, m)
+    if twin and w.t >= (T.nextAt or 0) - 1 and w.rnd() < 0.1 then
+      w.jumps = (w.jumps or 0) + 1
+      H.ok(T.c:Act("jump", twin, Cards.Pick(st, m.me, twin, 1)), "my own jump")
+      return
+    end
+    if Cards.Due(st) ~= m.me or w.t < (T.nextAt or 0) then return end
     T.nextAt = w.t + 0.4 + w.rnd() * 2
     if st.owes > 0 then
       if w.rnd() < 0.8 then T.c:Act("call") end
@@ -348,7 +463,7 @@ local function table_(opts)
 end
 
 H.test("alone with dummies: a whole match, and nobody to talk to", function()
-  local w = table_({ n = 1, dummies = 3, seed = 4, set = { stack = 1, points = 100 } })
+  local w = table_({ n = 1, dummies = 3, seed = 4, set = { stack = 3, points = 100 } })
   w.finish()
   local m = w.agree()
   H.eq({ w.sent, m.st.no > 1, m.st.points[m.st.winner] >= 100 }, { 0, true, true })
@@ -464,6 +579,48 @@ H.test("two logs that part: the marked move goes on, whoever hears whom first", 
   w.agree()
 end)
 
+H.test("somebody jumps in while the next one plays: the jump counts, the other move is taken back", function()
+  local w = table_({ n = 3, seed = 8, lat = 0.3, set = { jump = 1 } })
+  for _, T in ipairs(w.clients) do T.idle = true end
+  w.run(4)
+  local turn = w.clients[1].c:Match().st.turn
+  local jumper = turn % 3 + 1
+  local twin
+  for _, T in ipairs(w.clients) do -- the same everywhere: the jumper holds the twin of the top card
+    local st = T.c:Match().st
+    local top = st.pile[1]
+    twin = top + ((top - 1) % 24 < 12 and 12 or -12)
+    for _, list in ipairs({ st.stock, st.hands[1], st.hands[2], st.hands[3] }) do
+      for i, id in ipairs(list) do if id == twin then list[i], st.hands[jumper][1] = st.hands[jumper][1], twin end end
+    end
+  end
+  local on, off = w.clients[turn], w.clients[jumper]
+  H.eq({ Murlocs.CanJump(on.c, on.c:Match()), Murlocs.CanJump(off.c, off.c:Match()) }, { nil, twin })
+  H.eq({ on.c:Act("jump", twin), off.c:Act("jump", 104), off.c:Act("jump") }, { false, false, false })
+  -- Nobody heard for a while: the others may be further on.
+  local m = off.c:Match()
+  local heard = m.heard
+  m.heard = { w.t - 20, w.t - 20, w.t - 20 }
+  H.eq(off.c:Act("jump", twin), false)
+  m.heard = heard
+  H.ok(off.c:Act("jump", twin))
+  H.eq({ #m.log, m.st.pile[2], #m.st.hands[jumper] }, { 1, twin, 6 })
+end)
+
+H.test("two moves for one place: whoever hears whom first, all come to the jump", function()
+  local parted, back = 0, 0
+  for seed = 1, 40 do
+    local w = table_({ n = 4, seed = seed, lat = 0.8, loss = 0.1, set = { jump = 1, hand = 7, stack = 3, swap = 2, draw = 1 } })
+    w.finish()
+    local m = w.agree()
+    parted = parted + (w.jumps or 0)
+    for _, T in ipairs(w.clients) do for _, note in ipairs(T.notes) do if note:find("jumped in") then back = back + 1 end end end
+    H.ok(m.st.done)
+  end
+  H.ok(parted > 20 and back > 3, parted .. " jumps, taken back " .. back)
+  print("       " .. parted .. " jumps, " .. back .. " times a move was taken back")
+end)
+
 H.test("quit: its cards leave, it comes last, the others go on", function()
   local w = table_({ n = 3, seed = 31, loss = 0.2 })
   w.run(12)
@@ -546,7 +703,7 @@ for _, t in ipairs({ { 0, 0.15 }, { 0.1, 0.3 }, { 0.3, 0.7 }, { 0.1, 0.3, "gone"
     for i = 1, RUNS do
       for n = 2, 5 do
         local w = table_({ n = n, dummies = i % 2 == 0 and 5 - n or 0, loss = t[1], lat = t[2], twice = true, seed = i * 77 + n,
-          set = { points = i % 3 == 0 and 100 or 0, stack = i % 2, hand = i % 3 == 1 and 5 or 7 } })
+          set = { points = i % 3 == 0 and 100 or 0, stack = ({ 0, 2, 3 })[i % 3 + 1], jump = (i + n) % 2, swap = (i + n) % 3, draw = i % 2, last = n % 2, hand = i % 3 == 1 and 5 or 7 } })
         if t[3] then
           w.run(14)
           TROUBLE[t[3]](w)

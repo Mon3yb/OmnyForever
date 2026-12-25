@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Arcade 0.9.0** (experimental): **house rules for Crazy Murlocs**, and Mrgl! is easy to find. The host sets them under the game in the Game Night window; hover one to read what it does. All are off at first. As soon as one is on, everybody in the night needs this version.
+  - **Stack +2 and +4**: "Same" lets you answer +2 with +2 and +4 with +4, "Any" also +4 with +2 and the other way round, whatever the colour. If you had stacking on before, it is "Any" now.
+  - **Jump in**: hold the very same card as the one on top, colour and number or sign, and play it at any time, also when it is not your turn. It lights up in your hand when you can. If two are at it at once, the one who jumps in is first and the other card goes back.
+  - **Draw until it fits**, instead of one card.
+  - **Swap hands**: a 7 swaps your hand with a player of your choice; with "7 and 1" a 1 passes all hands on to the next player.
+  - **Last card a number**: nobody finishes with Sap, Fear, a draw card or Polymorph.
+  - **Mrgl! is a murloc in the middle of the table now**, not a button in the corner: it shows as soon as you can call, and gets large and blinks while you have to.
 - **GoldDigger 0.23.0**: drop rates, items to ignore, sorting and searching, and **mob names without Questie**. Needs a full client restart once (new files).
   - **Drop rates**: on the page Sessions, under **Loot from**, click a mob to see what its corpses held in all your Sessions: how many of each item, and in percent of the corpses you looted. Over 100% means that a corpse often holds several, as with cloth. A `~` marks a rate from too few corpses or finds; under 10 corpses there is none. Only corpses you looted alone count for a rate. For those looted in a group you see what you got, as others loot and roll there, too.
   - **Item exceptions**: right-click an item in Sessions or Stock to **ignore** it (still counted as looted, worth nothing) or to **always use its vendor price**. It works at once for the running Session, the Stock and the Net Worth, and for saved Sessions when you reprice them. The ignored ones have a view of their own in the Stock, and Settings lists all exceptions, to take them back.

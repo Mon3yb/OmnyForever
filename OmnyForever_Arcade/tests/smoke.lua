@@ -2267,15 +2267,36 @@ do
   check(#m.st.hands[m.me] == 4, "a click on the stock draws")
   if m.st.drawn > 0 then button(window, "Keep it"):Click() end
   rig("Fire 6", { "Fire 2", "Nature 5" })
-  button(window, "Mrgl!"):Click()
-  check(button(window, "Called!") and m.calling, "the call before the last but one card")
+  check(T.call:IsVisible() and T.calling == "can", "two cards left: a murloc in the middle to call with")
+  T.call:Click()
+  check(m.calling and not T.call:IsShown() and shows(window, "Mrgl! is called."), "the call before the last but one card")
   card("Fire 2"):Click()
   check(m.st.called[m.me] and m.st.owes == 0 and shows(window, "Mrgl!"), "goes along with it")
   rig("Fire 6", { "Fire 2", "Nature 5" })
   card("Fire 2"):Click()
-  check(m.st.owes == m.me and shows(window, "call Mrgl! now"), "without it: three seconds to call")
-  button(window, "Mrgl!"):Click()
-  check(m.st.called[m.me] and #m.st.hands[m.me] == 1, "in time")
+  check(m.st.owes == m.me and shows(window, "click the murloc") and T.call:IsVisible() and T.calling == "must", "without it: three seconds to call, the murloc large")
+  T.call:Click()
+  check(m.st.called[m.me] and #m.st.hands[m.me] == 1 and not T.call:IsShown(), "in time")
+  rig("Fire 6", { "Frost 2", "Nature 5" })
+  check(not T.call:IsShown(), "nothing to play: no call in the way of the stock")
+
+  -- House rules: jump in, and a 7 that swaps.
+  for _, side in ipairs({ t, BobTables }) do side:Match().st.jump, side:Match().st.swap = 1, 1 end
+  m.set.jump, m.set.swap = 1, 1
+  rig("Fire 6", { "Fire 6", "Fire 7", "Nature 5", "Arcane 9", "Frost 1" })
+  card("Fire 7"):Click()
+  check(T.chooser:IsShown() and shows(window, "Whose hand do you take?") and shows(T.chooser, "Dummy 1") and T.chooser.buttons[2]:IsShown() and not T.chooser.buttons[3]:IsShown(), "a 7 asks whose hand")
+  card("Fire 7"):Click()
+  for _, st in ipairs({ m.st, BobTables:Match().st }) do st.turn = m.me % 3 + 1 end
+  M.Refresh()
+  check(not T.myTurn and T.jump == card("Fire 6").id and shows(window, "click it to jump in!"), "out of turn: the same card may go")
+  moves = #m.log
+  card("Nature 5"):Click()
+  check(#m.log == moves, "no other one")
+  card("Fire 6"):Click()
+  check(#m.log == moves + 1 and shows(window, "jump in with Fire 6."), "jumped in")
+  for _, side in ipairs({ t, BobTables }) do side:Match().st.jump, side:Match().st.swap = 0, 0 end
+  m.set.jump, m.set.swap = 0, 0
 
   -- Away: my client plays for me until I say that I am back.
   rig("Fire 6", { "Fire 2", "Nature 5", "Arcane 9", "Frost 1", "Frost 2" })
@@ -2306,7 +2327,7 @@ do
   check(m.over and shows(window, "VICTORY") and shows(window, "no cards left") and shows(window, "worth"), "the last card: the result")
 
   -- Whoever only watches sees everybody around the table and no hand.
-  m.me, m.hands, m.over, m.st = nil, {}, false, Cards.New({ seed = 5, human = { true, true, false }, size = 7, stack = true, goal = 0 })
+  m.me, m.hands, m.over, m.st = nil, {}, false, Cards.New({ seed = 5, human = { true, true, false }, size = 7, stack = 3, goal = 0 })
   m.log = {}
   T:SetGame(t, m)
   M.Refresh()

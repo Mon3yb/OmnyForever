@@ -4,7 +4,8 @@
 --
 -- On the wire a game is its key, followed by the options that differ from the usual, in the
 -- order below: "hockey" or "hockey;g5;t30". A client from before 0.5.0 knows the plain keys only
--- and declines any other with "version", so the usual game still works with it.
+-- and declines any other with "version", so the usual game still works with it. House rules (option.house) travel
+-- together as one number, ";x17", because a game night's message is short of room.
 -- What was chosen last is kept in OmnyArcadeDB.setups[key] = { [field] = value }. Pure over that table.
 local _, ns = ...
 
@@ -16,9 +17,9 @@ local function minutes(v) return v / 60 .. " min" end
 local function onOff(v) return v == 1 and "On" or "Off" end
 
 -- An option: key (one letter, on the wire), field (in the values), name, values (whole
--- numbers), usual, label(v) on its button, words(v) in a sentence of what is set.
-local function option(key, field, name, usual, values, label, words)
-  return { key = key, field = field, name = name, usual = usual, values = values, label = label or tostring, words = words }
+-- numbers), usual, label(v) on its button, words(v) in a sentence of what is set, tip: what it means (optional).
+local function option(key, field, name, usual, values, label, words, tip)
+  return { key = key, field = field, name = name, usual = usual, values = values, label = label or tostring, words = words, tip = tip }
 end
 local function time(usual, values)
   return option("t", "time", "Time per turn", usual, values, seconds, function(v) return v .. " s per turn" end)
@@ -28,6 +29,13 @@ local function draw(usual)
 end
 local SAFE = option("a", "safe", "Auto-play safe cards", 0, { 0, 1 }, onOff, function() return "safe cards go home by themselves" end)
 local function limit(usual, values) return option("l", "limit", "Time limit", usual, values, minutes, function(v) return minutes(v) end) end
+
+-- A house rule: its values from 0 on, the first one the usual.
+local function house(...)
+  local o = option(...)
+  o.house = true
+  return o
+end
 
 Setup.OPTIONS = {
   shove = {
@@ -65,7 +73,19 @@ Setup.OPTIONS = {
   murlocs = {
     option("p", "points", "Points", 0, { 0, 100, 200 }, function(v) return v == 0 and "1 hand" or v .. " pts" end, function(v) return "first to " .. v .. " points" end),
     option("h", "hand", "Starting hand", 7, { 5, 7 }, nil, function(v) return v .. " cards to start with" end),
-    option("s", "stack", "Stack draw cards", 0, { 0, 1 }, onOff, function() return "draw cards stack" end),
+    -- Up to 0.8 there was also 1: any draw card that fits.
+    house("s", "stack", "Stack +2 and +4", 0, { 0, 2, 3 }, function(v) return ({ [0] = "Off", [2] = "Same", [3] = "Any" })[v] end,
+      function(v) return v == 2 and "+2 on +2 and +4 on +4" or "+2 and +4 on each other" end,
+      "Answer a draw card with another one, and the next player takes them all.\nSame: +2 on +2, +4 on +4.\nAny: also +4 on +2 and +2 on +4, whatever the colour."),
+    house("j", "jump", "Jump in", 0, { 0, 1 }, onOff, function() return "jump in with the same card" end,
+      "Hold the very same card as the one on top (colour and number or sign)? Play it at any time, also out of turn. Play goes on from you."),
+    house("d", "draw", "Cannot play: draw", 0, { 0, 1 }, function(v) return v == 1 and "Until it fits" or "One" end, function() return "draw until it fits" end,
+      "One card, or as many as it takes until one fits."),
+    house("w", "swap", "Swap hands", 0, { 0, 1, 2 }, function(v) return ({ [0] = "Off", "On 7", "7 and 1" })[v] end,
+      function(v) return v == 1 and "a 7 swaps hands" or "7 and 1 swap hands" end,
+      "7: swap hands with a player of your choice.\n1: everybody passes the hand on to the next player."),
+    house("e", "last", "Last card", 0, { 0, 1 }, function(v) return v == 1 and "Number" or "Any" end, function() return "last card a number" end,
+      "Number: nobody can finish with Sap, Fear, a draw card or Polymorph."),
   },
   group = {
     draw(1), limit(600, { 300, 600, 900 }),
@@ -93,11 +113,15 @@ end
 
 -- The game as it is sent: key and what differs from the usual.
 function Setup.Text(key, set)
-  local out = { key }
+  local out, rules, base = { key }, 0, 1
   for _, o in ipairs(Setup.OPTIONS[key] or {}) do
     local value = set and set[o.field]
-    if value ~= nil and value ~= o.usual then out[#out + 1] = o.key .. value end
+    if o.house then
+      for at, v in ipairs(o.values) do if v == value then rules = rules + (at - 1) * base end end
+      base = base * #o.values
+    elseif value ~= nil and value ~= o.usual then out[#out + 1] = o.key .. value end
   end
+  if rules > 0 then out[#out + 1] = "x" .. rules end
   return table.concat(out, ";")
 end
 
@@ -111,8 +135,12 @@ function Setup.Read(text)
   for part in text:sub(#key + 1):gmatch("[^;]+") do
     local letter, digits = part:match("^(%l)(%d%d?%d?%d?)$")
     local value = tonumber(digits)
+    local rest = letter == "x" and value or 0
     for _, o in ipairs(Setup.OPTIONS[key]) do
-      if o.key == letter and allowed(o, value) then set[o.field] = value end
+      if o.house then
+        if rest > 0 then set[o.field] = o.values[rest % #o.values + 1] end
+        rest = math.floor(rest / #o.values)
+      elseif o.key == letter and allowed(o, value) then set[o.field] = value end
     end
   end
   if Setup.Text(key, set) ~= text then return nil end
@@ -136,6 +164,7 @@ local function kept(key)
   if type(OmnyArcadeDB.setups) ~= "table" then OmnyArcadeDB.setups = {} end
   local all = OmnyArcadeDB.setups
   if type(all[key]) ~= "table" then all[key] = {} end
+  if key == "murlocs" and all[key].stack == 1 then all[key].stack = 3 end -- up to 0.8
   return all[key]
 end
 
