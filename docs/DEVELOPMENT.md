@@ -27,11 +27,12 @@ A family of WoW Forever AddOns: the **Core** `OmnyForever` and the **Modules** `
 - `OmnyForever_DingDong/` – Module (own GLOSSARY, tests), new: Reminders the player puts together from a Rhythm, Conditions, what makes them Done (a click, or by itself after an Auctionator scan, at the auction house, a mailbox, the bank) and how they show (Note, Toast, Banner or the To do here List, chosen per Reminder). The tab has two sub-tabs: Reminders (the list and the editor in cards) and Settings; the Minimap Button tooltip shows what is Due here (`/ding`, `/ding settings|list|place|debug`).
   - `Core/` (pure: `Due.lua` when a Reminder is Due and what it does right now, `Book.lua` `DingDongDB`, templates and every edit, `Icons.lua` the icon picker's search over `IconData.lua`, which `docs/icon-data.py` writes from the client's data, `Text.lua` the sentence and why it shows or not), `Adapter/Game.lua` (every client call guarded; Auctionator's scan events), `UI/` (Style, Announce: the Announcements on screen, Widgets, IconPicker, Editor, Tab), `Main.lua` (a look at the world once a second, the answers, `/ding`). Spec: `.scratch/dingdong/spec.md`.
 - `tests/tocs.lua` – checks the TOCs of the Core and every Module against the spec.
+- `tests/news.lua` – checks each `News.lua` (the What's New texts): an entry for the TOC's version, links with a target, short lines, the version in `CHANGELOG.md`. A new version needs its entry in the same commit.
 
 ## Tests (Lua 5.1 / LuaJIT)
     powershell -ExecutionPolicy Bypass -File test.ps1
 
-Runs the TOC check and, for the Core and each Module, `tests/run.lua` (pure Lua, test-first) and `tests/smoke.lua` (whole AddOn against a stubbed WoW API). LuaJIT path is a parameter (`-LuaJIT`).
+Runs the TOC check, the What's New check and, for the Core and each Module, `tests/run.lua` (pure Lua, test-first) and `tests/smoke.lua` (whole AddOn against a stubbed WoW API). LuaJIT path is a parameter (`-LuaJIT`).
 
 For each module, `tests/module_resize.lua` runs the smoke test and then drives the Hub grip across several window sizes. Run it from a module folder with `luajit ../tests/module_resize.lua`. A builder assigns `page.OmnyResize = function(width, height) ... end`. The Hub supplies the available page area after the first build, during a drag and when switching back to a page that changed size while hidden. The minimum is 838 × 489. Reuse existing widgets and keep the current selection when the size changes.
 

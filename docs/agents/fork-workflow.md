@@ -34,6 +34,9 @@ The user's preference (Dec 2026): name branches by what they are for, not by ses
 - If upstream later ships the same number for something else, renumber the fork commit while
   rebasing (TOC `## Version`, CHANGELOG, Module GLOSSARY/SPEC if they name it).
 
+- After rebasing onto an upstream release, run `luajit tests/news.lua`: a Module with a `News.lua` whose
+  version upstream raised needs an entry for it in the What's New window.
+
 ## Sending a change upstream
 Upstream takes PRs into **`dev`**; `dev` goes to `master` only as a release.
 Sessions can't open PRs on Omnyseus/OmnyForever (the token only reaches the fork). Instead:

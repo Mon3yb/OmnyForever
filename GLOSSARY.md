@@ -41,6 +41,16 @@ _Avoid_: Settings page, panel
 **Minimap Button**:
 The single Omny Forever button at the minimap. It opens the **Hub**; its tooltip shows a status section per **Loaded Module**.
 
+**What's New**:
+The Core's window with the **News** of the Core and the **Loaded Modules**. It opens by itself once after an update (unless "Show after updates" is unticked), never in combat or in an instance; `/omny news` and the **Overview** open it by hand.
+_Avoid_: Changelog (that is `CHANGELOG.md`), release notes, patch notes
+
+**News**:
+What a **Module** (or the Core) tells the player about its versions, a few short lines each. A coloured word in a line is a link to a **News Target**.
+
+**News Target**:
+A place in a **Module Tab** or the **Overview** that a link in the **News** opens and highlights; each Module names its own.
+
 **Debug Window**:
 The Core's window that every debug command (`/omny debug`, `/gd debug`, `/snack debug`, ...) fills instead of chat: a header line (Module, version, client, time) and the command's lines as plain text, selected when it opens so Ctrl+C copies it whole. Chat gets one line saying so.
 _Avoid_: Debug popup, copy box, log window

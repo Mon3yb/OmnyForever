@@ -355,7 +355,11 @@ local function buildList()
   liveRow = newRow(LIVE_H)
   liveRow:SetPoint("TOPLEFT", 0, -HEAD_H)
   Style.Fill(liveRow, { C.accent[1], C.accent[2], C.accent[3], 0.07 })
-  bar = Style.ScrollBar(list, 3, 100)
+  bar = Style.ScrollBar(list, 3, 100, function(n)
+    offset = n
+    ns.Game.HideTooltip()
+    ns.Tab.Refresh()
+  end)
   emptyText = Style.Text(list, "GameFontHighlightSmall", C.dim)
   emptyText:SetText("No saved Sessions yet. Stop a Session and it is listed here.")
 end
@@ -658,7 +662,11 @@ local function buildDetail()
     detail.views[v.key] = b
   end
   detail.lines = {}
-  detail.bar = Style.ScrollBar(detail, 3, 100)
+  detail.bar = Style.ScrollBar(detail, 3, 100, function(n)
+    lineOffset = n
+    ns.Game.HideTooltip()
+    ns.Tab.Refresh()
+  end)
   function detail.Wheel(delta)
     if view == "items" then return end
     lineOffset = lineOffset + (delta > 0 and -WHEEL or WHEEL)
@@ -735,5 +743,5 @@ function SessionsView.Build(parent)
   tiles.list = {}
   buildList()
   buildDetail()
-  frame.parts = { tiles = tiles, rows = rows, headers = headers, live = liveRow, detail = detail, list = list, empty = emptyText }
+  frame.parts = { tiles = tiles, rows = rows, headers = headers, live = liveRow, detail = detail, list = list, bar = bar, empty = emptyText }
 end

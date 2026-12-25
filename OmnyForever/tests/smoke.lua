@@ -44,12 +44,16 @@ local function widget()
   end })
 end
 
-local events, tooltip
+local events, tooltip, timers, inCombat, inInstance
 local function resetClient()
-  frames, events = {}, {}
+  frames, events, timers, inCombat, inInstance = {}, {}, {}, false, false
+  _G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+  _G.InCombatLockdown = function() return inCombat end
+  _G.IsInInstance = function() return inInstance, inInstance and "party" or "none" end
   _G.CreateFrame = function(_, name)
     local f = widget()
     f.RegisterEvent = function(self, e) events[e] = self end
+    f.UnregisterAllEvents = function(self) for e, owner in pairs(events) do if owner == self then events[e] = nil end end end
     frames[#frames + 1] = f
     if name then _G[name] = f end
     return f
@@ -103,7 +107,10 @@ local function serveAddOns(list, characterFirst)
     EnableAddOn = function(name, char) calls[#calls + 1] = "enable " .. name .. (char and " " .. char or "") end,
     DisableAddOn = function(name, char) calls[#calls + 1] = "disable " .. name .. (char and " " .. char or "") end,
     GetAddOnDependencies = function(name) return unpack(find(name).deps or {}) end,
-    GetAddOnMetadata = function(name, field) return field == "Group" and name:match("^OmnyForever") and "OmnyForever" or nil end,
+    GetAddOnMetadata = function(name, field)
+      if field == "Version" then return find(name).version end
+      return field == "Group" and name:match("^OmnyForever") and "OmnyForever" or nil
+    end,
     SaveAddOns = function() calls[#calls + 1] = "save" end,
   }
   -- As on WoW Forever: C_UI.Reload is blocked for AddOns; ReloadUI works when
@@ -425,6 +432,25 @@ local labels = {}
 for _, r in ipairs(overviewRows()) do labels[#labels + 1] = r.label.text end
 check(#labels == 7 and has(labels, "M10") and not has(labels, "M03") and has(labels, "M04"),
   "the mouse wheel scrolls to the last rows, and stops there")
+do -- the thumb is dragged to the top and back down
+  local bar, saved, y = wheel.scrollBar, GetCursorPosition, 0
+  bar.GetTop = function() return 400 end
+  bar.GetEffectiveScale = function() return 2 end
+  _G.GetCursorPosition = function() return 0, y end
+  y = (400 - bar.h + 1) * 2 -- on the thumb's last pixel
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  check(overviewRows()[1].label.text == "M04", "grabbing the scroll bar's thumb moves nothing yet")
+  y = 800
+  bar.scripts.OnUpdate(bar)
+  check(overviewRows()[1].label.text == "M01", "dragging it up shows the first rows")
+  y = 0
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar)
+  check(overviewRows()[1].label.text == "M04" and not bar.scripts.OnUpdate, "dragging it down the last ones, until it is let go")
+  bar.scripts.OnMouseDown(bar, "RightButton")
+  check(not bar.scripts.OnUpdate, "only the left button drags")
+  _G.GetCursorPosition = saved
+end
 local corner = OmnyForeverHubResize
 corner.scripts.OnMouseDown(corner, "LeftButton")
 OmnyForeverHub:SetSize(1120, 760)
@@ -460,8 +486,6 @@ OmnyForever.RegisterAnchor("Test.Bar", {
   read = function() return saved end, save = function(p) saved = p end,
   default = function() return { point="CENTER", relPoint="CENTER", x=0, y=0 } end,
 })
-local inCombat = false
-_G.InCombatLockdown = function() return inCombat end
 OmnyForever.OpenEditor("Test.Bar")
 check(OmnyForever.IsEditing() and not OmnyForeverHub.shown, "the editor hides the Hub")
 local function key(k) OmnyForeverEditor.scripts.OnKeyDown(OmnyForeverEditor, k) end
@@ -504,5 +528,130 @@ OmnyForever.OpenHub()
 check(OmnyForeverHub.w == 1150 and OmnyForeverHub.h == 760, "drag resize persists across opens")
 grip.scripts.OnMouseDown(grip, "RightButton")
 check(OmnyForeverHub.w == 1016 and OmnyForeverHub.h == 560, "right click restores the default size")
+
+-- What's New ------------------------------------------------------------------
+
+local SNACK = { { "0.3.0", "Third, see [Shop](shop) or [Gone](gone)." }, { "0.2.0", "Second." }, { "0.1.0", "First." } }
+local snackVersion, shopFrame, shopError
+-- A login with the Core and one Module that has news; db = the saved variables.
+local function newsLogin(db)
+  resetClient()
+  _G.OmnyForeverDB = db
+  local coreAddOn = core()
+  coreAddOn.version = "0.5.0"
+  serveAddOns({ coreAddOn, { name = "OmnyForever_Snack", title = "[Snack]", loaded = true, enabled = true, version = snackVersion } })
+  H.loadAddOn()
+  OmnyForever.RegisterModule({ key = "Snack", name = "Snack", accent = { 0, 1, 0 }, tab = function(page)
+    shopFrame = CreateFrame("Frame", nil, page)
+    shopFrame.IsVisible = shopFrame.IsShown
+  end })
+  OmnyForever.RegisterNews("Snack", SNACK, { shop = function()
+    if shopError then error("no shop") end
+    return shopFrame
+  end })
+  login()
+end
+local function runTimers()
+  local due = timers
+  timers = {}
+  for _, fn in ipairs(due) do fn() end
+end
+local function newsShown() return rawget(_G, "OmnyForeverWhatsNew") ~= nil and OmnyForeverWhatsNew.shown end
+local function newsText()
+  local parts = {}
+  for _, f in ipairs(frames) do
+    if f.parent == OmnyForeverWhatsNew.content and f.shown and f.text then parts[#parts + 1] = f.text end
+  end
+  return table.concat(parts, "\n")
+end
+local function forget() _G.OmnyForeverWhatsNew = nil end
+
+forget()
+snackVersion = "0.2.0"
+newsLogin(nil)
+runTimers()
+check(not newsShown() and OmnyForeverDB.whatsNew.auto and OmnyForeverDB.whatsNew.seen.Snack == "0.2.0",
+  "a first install shows no news, it only remembers the versions")
+
+local saved = OmnyForeverDB
+snackVersion = "0.3.0"
+newsLogin(saved)
+check(not newsShown(), "after an update nothing opens during the login itself")
+inCombat = true
+runTimers()
+check(not newsShown() and events.PLAYER_REGEN_ENABLED, "in combat What's New waits")
+inCombat, inInstance = false, true
+local waiter = events.PLAYER_REGEN_ENABLED
+waiter.scripts.OnEvent(waiter, "PLAYER_REGEN_ENABLED")
+runTimers()
+check(not newsShown(), "in an instance it waits on")
+inInstance = false
+waiter.scripts.OnEvent(waiter, "PLAYER_ENTERING_WORLD")
+runTimers()
+check(newsShown() and not events.PLAYER_REGEN_ENABLED, "outside it opens, and stops waiting")
+local shown = newsText()
+check(shown:find("|Haddon:OmnyForever:Snack:shop|hShop|h", 1, true) and shown:find("or Gone.", 1, true)
+  and not shown:find("Second", 1, true) and not shown:find("Omny Forever", 1, true),
+  "it shows only the update's news; a link without a target is plain text")
+check(OmnyForeverDB.whatsNew.seen.Snack == "0.3.0", "opened once, the news is seen")
+OmnyForeverWhatsNew.older.scripts.OnClick(OmnyForeverWhatsNew.older)
+check(newsText():find("First.", 1, true) and newsText():find("Omny Forever", 1, true), "Older news shows every entry, the Core's too")
+
+local content = OmnyForeverWhatsNew.content
+content.scripts.OnHyperlinkClick(content, "addon:OmnyForever:Snack:shop", "Shop", "LeftButton")
+check(OmnyForeverHub.shown and shopFrame and shopFrame.shown, "a click on a link opens the Hub on the Module's page")
+local glow
+for _, f in ipairs(frames) do if rawget(f, "time") then glow = f end end
+check(glow and glow.shown and glow.points[1][2] == shopFrame, "and highlights what its target returns")
+glow.scripts.OnUpdate(glow, 1)
+check(glow.shown, "the highlight pulses")
+glow.scripts.OnUpdate(glow, 5)
+check(not glow.shown, "and goes")
+shopError = true
+OmnyForever.ToggleHub()
+content.scripts.OnHyperlinkClick(content, "addon:OmnyForever:Snack:shop")
+check(OmnyForeverHub.shown and not glow.shown, "a target that fails still opens the Module's page")
+shopError = false
+OmnyForever.ToggleHub()
+content.scripts.OnHyperlinkClick(content, "item:2589")
+check(not OmnyForeverHub.shown, "a foreign link does nothing")
+
+OmnyForever.OpenHub("Overview")
+local ticks = {}
+for _, f in ipairs(frames) do
+  if rawget(f, "text") == "Show after updates" then ticks[#ticks + 1] = f.parent end
+end
+check(#ticks == 2 and ticks[1].ticked and ticks[2].ticked, "the window and the Overview both have the tick box, ticked")
+ticks[1].scripts.OnClick(ticks[1])
+check(OmnyForeverDB.whatsNew.auto == false and not ticks[2].ticked, "unticking one unticks the other: one setting")
+
+saved = OmnyForeverDB
+saved.whatsNew.seen.Snack = "0.1.0"
+forget()
+newsLogin(saved)
+runTimers()
+check(not newsShown(), "switched off, nothing opens after an update")
+OmnyForever.OpenHub("Overview")
+check(buttonLabelled("What's New"), "the Overview has a What's New button")
+local dot
+for _, f in ipairs(frames) do dot = dot or rawget(f, "dot") end
+check(dot and dot.shown, "the Overview's button has a dot while there is unread news")
+slash("news")
+check(newsShown() and not dot.shown, "/omny news opens it all the same, and the dot goes")
+check(newsText():find("Third", 1, true) and newsText():find("Second", 1, true) and not newsText():find("First", 1, true),
+  "every skipped version is there")
+slash("debug")
+local seen
+for _, f in ipairs(frames) do if type(f.text) == "string" and f.text:find("Snack 0.3.0, seen 0.3.0, at login 0.1.0", 1, true) then seen = true end end
+check(seen, "/omny debug lists the versions seen")
+
+saved = OmnyForeverDB
+forget()
+newsLogin(saved)
+runTimers()
+check(not newsShown(), "seen news does not open again")
+slash("news")
+check(newsShown() and newsText():find("First", 1, true) and not OmnyForeverWhatsNew.older.shown,
+  "without news of its own a session shows all of it")
 
 io.write("\nsmoke passed\n")

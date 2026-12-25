@@ -1,0 +1,24 @@
+-- SnackBar's news for the What's New window, newest first (the format is in
+-- the Core's Logic/News.lua). Every new version gets an entry: tests/news.lua.
+local _, ns = ...
+
+if not OmnyForever.RegisterNews then return end -- a Core from before What's New
+
+local function shopping()
+  ns.Tab.Show("shop")
+  return ns.Shop.Picker()
+end
+
+OmnyForever.RegisterNews("SnackBar", {
+  { "0.3.3",
+    "A Setup can have its own number to buy: pick the Setup on the [Shopping](shopping) page and type it there.",
+  },
+  { "0.3.2",
+    "A SnackBar button at the auction house puts what a Setup misses on the Auctionator shopping list.",
+  },
+  { "0.3.1",
+    "At the mailbox you can choose which Setup of a character to fill the mail for.",
+  },
+}, {
+  shopping = shopping,
+})
