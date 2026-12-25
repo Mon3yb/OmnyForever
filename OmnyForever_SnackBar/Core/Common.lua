@@ -304,6 +304,85 @@ function Common.Offer(first, tracked)
   return list
 end
 
+-- An effect's text with other ways to say the same: the game writes "mana per
+-- 5 sec", "mana every 5 sec" and "mana to the caster every 5 seconds".
+function Common.EffectWords(text)
+  if text:lower():find("every 5 sec") or text:lower():find("per 5 sec") then text = text .. " per 5 every" end
+  return text
+end
+
+local function has(...)
+  local patterns = { ... }
+  return function(text)
+    for _, p in ipairs(patterns) do if text:find(p) then return true end end
+    return false
+  end
+end
+
+-- Whether the effect protects from a school of magic: more resistance, or
+-- damage of it absorbed (the Protection Potions), not a target's resistance reduced.
+local SCHOOLS = { fire = true, frost = true, nature = true, shadow = true, arcane = true, holy = true }
+local function resists(text)
+  if text:find("resistance") and not text:find("reducing[%a' ]- resistance") then return true end
+  local school = text:match("absorbs[%d%s,%.%-to]- (%a+) damage")
+  return school ~= nil and SCHOOLS[school] == true
+end
+
+-- Whether the item gives a stat: one it only takes away does not count
+-- ("increases Spirit by 25, but decreases Intelligence by 5").
+local function gives(...)
+  local named = has(...)
+  return function(text) return named((text:gsub("decreases [%a ]-by", ""))) end
+end
+
+local spellDamage, stamina = has("spell damage", "spell %a+ damage", "damage done by magical", "damage done %a+ [%a ]-spells"), gives("stamina")
+
+-- Abbreviations (English): a typed word that is one of these means only what
+-- is written here, as its letters are in too many other words ("ap" in
+-- "applied", "agi" in "magic"). Each is asked with the lower-case words of an
+-- item and its ID.
+Common.SHORT = {
+  hp5 = has("health[%w%s,%.]- every 5 sec", "health[%w%s,%.]- per 5 sec"),
+  mp5 = has("mana[%a%s]- every 5 sec", "mana per 5 sec"),
+  ap = has("attack power"),
+  sp = spellDamage, sd = spellDamage,
+  hp = has("%f[%a]health%f[%A]"),
+  mp = has("%f[%a]mana%f[%A]"),
+  agi = gives("agility"), str = gives("strength"), sta = stamina, stam = stamina,
+  int = gives("intellect", "intelligence"), spi = gives("spirit"),
+  hit = has("hit chance", "chance to hit"), -- not "critical hit"
+  fap = function(_, id) return id == 5634 end, -- Free Action Potion
+  res = resists, resist = resists, resistance = resists, resistances = resists,
+}
+
+-- The item IDs in list that match a typed text, in their order: every word of
+-- it, in any order and case, is part of wordsOf(id) (its name, kind and effect); an
+-- item ID or link matches that item only. Commas part words as spaces do. A word of Common.SHORT goes by its
+-- meaning; beside "res" a school also finds what protects from all schools.
+function Common.Search(list, text, wordsOf)
+  local found = {}
+  local wanted, words = Common.ParseID(text), {}
+  local resisting = false
+  for word in text:lower():gmatch("[^%s,]+") do
+    words[#words + 1] = word
+    if Common.SHORT[word] == resists then resisting = true end
+  end
+  for _, id in ipairs(list) do
+    local ok = true
+    if wanted then ok = id == wanted
+    else
+      local its = wordsOf(id):lower()
+      for _, word in ipairs(words) do
+        local short = Common.SHORT[word]
+        if short then ok = ok and short(its, id)
+        else ok = ok and (its:find(word, 1, true) ~= nil or resisting and SCHOOLS[word] and its:find("all schools", 1, true) ~= nil) end
+      end
+    end
+    if ok then found[#found + 1] = id end
+  end
+  return found
+end
+
 -- The item ID in a text the player typed or pasted: an item link or
 -- "item:123", a bare number; nil for anything else (a name is looked up by
 -- the client).
