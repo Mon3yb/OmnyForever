@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **Scroll bars can be dragged** (Core 0.4.4, InstaYoink 0.8.3, DingDong 0.1.3, Arcade 0.8.1, GoldDigger 0.18.1): grab the thumb, or click the bar and it jumps there. It lights up under the mouse. This works in the Overview, the layout editor's list, the Debug Window and the lists of these Modules. The mouse wheel scrolls as before.
+
 ## v0.9.0-beta21
 
 - **Arcade 0.8.0** (experimental): **game nights with anybody online**, side games to play beside something else, and profiles with an icon and a level. Needs a full client restart once (new files), and version 0.8.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.

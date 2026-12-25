@@ -559,7 +559,7 @@ tab = visibleTexts(hub)
 check(has(tab, "Test Bar 01") and has(tab, "Test Bar 12") and not has(tab, "Test Bar 13")
   and has(tab, "1-12 of 15  -  scroll for more"), "a list longer than the page shows its first 12 rows and says so")
 local list
-for _, w in ipairs(widgets) do if w.scripts.OnMouseWheel and isInside(w, hub) then list = w end end
+for _, w in ipairs(widgets) do if w.scripts.OnMouseWheel and not rawget(w, "thumb") and isInside(w, hub) then list = w end end
 for _ = 1, 5 do list.scripts.OnMouseWheel(list, -1) end
 tab = visibleTexts(hub)
 check(has(tab, "Test Bar 15") and has(tab, "Test Bar 04") and not has(tab, "Test Bar 03")

@@ -39,6 +39,14 @@ function Core.ScrollThumb(first, visible, total, length, minLen)
   return math.floor((length - size) * first / range + 0.5), size
 end
 
+-- The reverse (pure): the first line shown when the thumb (`size` long) is
+-- dragged so that its top is `offset` below the top of the bar.
+function Core.ScrollLine(offset, size, visible, total, length)
+  local travel, range = length - size, total - visible
+  if travel <= 0 or range <= 0 then return 0 end
+  return math.floor(math.max(0, math.min(1, offset / travel)) * range + 0.5)
+end
+
 -- A Style: COLOR = BASE with `overrides` (a Module's accent, extra colours)
 -- on top, and the building blocks drawn in those colours.
 function Core.NewStyle(overrides)
@@ -199,10 +207,13 @@ function Core.NewStyle(overrides)
   -- A thin scroll bar: a track with a thumb in the accent showing which part
   -- of a list is on screen (Core.ScrollThumb). width x length; place it with
   -- SetPoint. bar:SetView(first, visible, total) moves the thumb and hides
-  -- the bar when everything fits. It only shows: the list scrolls by the
-  -- mouse wheel.
-  function Style.ScrollBar(parent, width, length)
+  -- the bar when everything fits. seek(first) (optional) makes it draggable:
+  -- called with the line to show first while the thumb is dragged, or when
+  -- the track is clicked (the thumb jumps there). Without it the bar only
+  -- shows, and the list scrolls by the mouse wheel.
+  function Style.ScrollBar(parent, width, length, seek)
     local bar = CreateFrame("Frame", nil, parent)
+    local now -- the view last set: { first, offset, size (of the thumb), visible, total, length }
     bar:SetSize(width, length)
     Style.Fill(bar, C.line)
     local thumb = Style.Rect(bar, C.accent, "ARTWORK")
@@ -213,11 +224,64 @@ function Core.NewStyle(overrides)
         self:SetSize(width, length)
       end
       local offset, size = Core.ScrollThumb(first, visible, total, length)
+      now = offset and { first = first, offset = offset, size = size, visible = visible, total = total, length = length }
       if not offset then self:Hide() return end
       thumb:ClearAllPoints()
       thumb:SetPoint("TOPLEFT", 0, -offset)
       thumb:SetSize(width, size)
       self:Show()
+    end
+    if seek then
+      local hovered, dragging = false, false
+      local function paint()
+        local color = (hovered or dragging) and C.text or C.accent
+        thumb:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+      end
+      local function cursor()
+        return bar:GetTop() - select(2, GetCursorPosition()) / bar:GetEffectiveScale()
+      end
+      local function stop(self)
+        self:SetScript("OnUpdate", nil)
+        dragging = false
+        paint()
+      end
+      bar:EnableMouse(true)
+      bar:SetHitRectInsets(-4, -6, 0, 0) -- easier to grab than it is wide
+      bar:SetFrameLevel((parent:GetFrameLevel() or 0) + Style.LIFT) -- above the rows it stands beside
+      -- The bar reaches out of its list, where the wheel finds nothing else: it
+      -- scrolls as its parent does, or by a tenth of what is on screen.
+      bar:EnableMouseWheel(true)
+      bar:SetScript("OnMouseWheel", function(_, delta)
+        local wheel = parent:GetScript("OnMouseWheel")
+        if wheel then return wheel(parent, delta) end
+        if not now then return end
+        local step = math.max(1, math.floor(now.visible / 10 + 0.5))
+        seek(math.max(0, math.min(now.first - delta * step, now.total - now.visible)))
+      end)
+      bar:SetScript("OnEnter", function() hovered = true; paint() end)
+      bar:SetScript("OnLeave", function() hovered = false; paint() end)
+      bar:SetScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or not now then return end
+        local v, at = now, cursor() -- the view as grabbed: it must not change under the drag
+        local grab = at >= v.offset and at <= v.offset + v.size and at - v.offset or v.size / 2
+        local last
+        local function move()
+          local line = Core.ScrollLine(cursor() - grab, v.size, v.visible, v.total, v.length)
+          if line ~= last then last = line; seek(line) end
+        end
+        dragging = true
+        paint()
+        self:SetScript("OnUpdate", function()
+          -- Let go where the client did not tell (e.g. Alt-Tab during the drag).
+          if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return stop(self) end
+          move()
+        end)
+        move()
+      end)
+      bar:SetScript("OnMouseUp", function(self, button)
+        if button == "LeftButton" then stop(self) end
+      end)
+      bar:SetScript("OnHide", function(self) hovered = false; stop(self) end)
     end
     bar:Hide()
     return bar
@@ -296,6 +360,10 @@ function Core.NewStyle(overrides)
   -- Page chrome (docs/UI-Overhaul.md: 16 margin, 12 between groups, 8 in a
   -- group, 4 between a text and its explanation) ---------------------------
   Style.PAD, Style.GROUP_GAP, Style.GAP, Style.NOTE_GAP, Style.ROW_H = 16, 12, 8, 4, 32
+  -- How many frame levels a scroll bar stands above its parent. The rows beside
+  -- one and what is in them reach 4 at most. It must stay far below 20: a
+  -- Module's popups lie 20 above their page, and a list can be nested in it.
+  Style.LIFT = 5
 
   -- The primary action: an ice-blue (accent) button with a dark label.
   function Style.PrimaryButton(parent, label, width, height, onClick)
