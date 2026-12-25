@@ -225,6 +225,8 @@ local function solved(g)
   end
   Book.Put(g.kind, nil)
   g.slot = nil
+  local gain = ns.App.Solved()
+  g.gain = gain.xp > 0 and gain or nil -- a daily once more is practice
   ns.App.Sound("win")
 end
 
@@ -619,10 +621,14 @@ local function raceCard()
     end
   elseif s.phase == "over" then
     local title, color, text = Rail.Result(s)
-    local theirs = s.incoming and s.incoming.rematch
-    return over:Card({ title = title, color = color, text = text,
+    local theirs, gain = s.incoming and s.incoming.rematch, ns.App.GainOf(s.id)
+    local more = gain and (gain.up or gain.feats[1])
+    return over:Card({ title = title, color = color, text = text, width = 420, faces = { ns.App.me, s.opponent }, gain = gain,
       main = s.opponent == ns.Practice.BOT and "Play again" or theirs and "Accept rematch" or "Rematch", onMain = function() ns.App.Rematch() end,
-      other = "Close", onOther = function() Window.AskClose() end })
+      other = more and "Open Profile" or "Close", onOther = function()
+        Window.AskClose()
+        if more then ns.App.OpenProfile() end
+      end })
   elseif s.phase == "challenging" then
     return over:Card({ title = "WAITING", color = C.dim, text = "for " .. them .. " to accept.", main = "Cancel", onMain = function() s:CancelChallenge() end })
   end
@@ -666,7 +672,7 @@ local function dailyCard()
   local old = cur.number ~= today
   nextShown = nextIn()
   lines[#lines + 1] = old and "A new daily is out." or "The next daily comes in " .. nextShown .. "."
-  over:Card({ title = "DAILY #" .. cur.number .. " SOLVED", color = C.hp, text = table.concat(lines, "\n"), width = 420,
+  over:Card({ title = "DAILY #" .. cur.number .. " SOLVED", color = C.hp, text = table.concat(lines, "\n"), width = 420, gain = cur.gain,
     main = "Share", onMain = function() Window.Share() end, other = old and "Today's daily" or "Play again", onOther = function()
       if cur.number ~= number() then openDaily() else dealDaily(cur.number) end
     end, close = true })
@@ -678,7 +684,7 @@ local function solvedCard()
     lines[2] = cur.fewer and cur.faster and "Your fewest moves and your best time." or cur.fewer and "Your fewest moves so far."
       or "Your best time so far."
   end
-  over:Card({ title = "SOLVED", color = C.hp, text = table.concat(lines, "\n"), main = "New deal", onMain = function() deal(cur.variant) end,
+  over:Card({ title = "SOLVED", color = C.hp, text = table.concat(lines, "\n"), gain = cur.gain, main = "New deal", onMain = function() deal(cur.variant) end,
     other = "Close", onOther = function() Window.Hide() end })
 end
 

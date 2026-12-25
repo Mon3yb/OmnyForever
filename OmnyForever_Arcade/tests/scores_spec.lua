@@ -144,7 +144,7 @@ end)
 
 H.test("what a later version adds is skipped, what is nonsense too", function()
   local s = Others.Unpack({ "shove:3.2.0.1.2.1.9.77.88,chess:1.2.3,k9:1.1,ship.x:4", "boom:1.!.0,hockey:-4.1,cards:zzzzzzzzz,demon,:,me:mage,k1:5.4" }, 100)
-  H.eq(s.games, { shove = { w = 3, l = 2, d = 0, games = 5, run = 1, best = 2, last = 1, turns = 9 } })
+  H.eq(s.games, { shove = { w = 3, l = 2, d = 0, games = 5, run = 1, best = 2, last = 1, turns = 9, xp = 140 } }) -- capped: no more than these results can bring
   H.eq({ s.class, s.solo.k1 }, { nil, { played = 5, won = 4 } })
   H.eq(Others.Unpack({ "shove:1.0.0.0.0.zzzzz" }, 100).games.shove.last, 100) -- nobody played in the future
   H.eq(Others.Unpack({ "shove:0.0.0" }, 100).games, {})

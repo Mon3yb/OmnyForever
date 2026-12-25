@@ -2,9 +2,10 @@
 -- Game night): every option of it (Core/Setup.lua) with its few choices, the last ones chosen
 -- already, so a second click plays as the last time. Nothing of it can be changed later.
 --   local step = SetupStep.New(parent)
---   step:Resize(w, h), step:Refresh(rows)
---       rows: { { name, hint, choices = { { label, chosen, pick() } } } }
---   SetupStep.Rows(key, changed)   the rows of a game's options; changed() after every choice
+--   step:Resize(w, h, columns (1), rowH), step:Refresh(rows)
+--       rows: { { name, hint, choices = { { label, chosen, pick() (nil: only to read) } } } }
+--   SetupStep.Rows(key, changed, set)   the rows of a game's options; changed() after every choice, nil: only to
+--       read, with the values of set
 local _, ns = ...
 
 local Style, Setup = ns.Style, ns.Setup
@@ -16,7 +17,7 @@ SetupStep.__index = SetupStep
 ns.SetupStep = SetupStep
 
 local ROWS, CHOICES = 5, 3 -- the most a game has
-local ROW_H, BUTTON_H = 47, 24
+local ROW_H, BUTTON_H, COLUMN_GAP = 47, 24, 16
 SetupStep.HEIGHT = ROWS * ROW_H
 
 function SetupStep.New(parent)
@@ -46,10 +47,15 @@ function SetupStep.New(parent)
   return self
 end
 
-function SetupStep:Resize(w, h)
-  self.w = w
+function SetupStep:Resize(w, h, columns, rowH)
+  columns, rowH = columns or 1, rowH or ROW_H
+  self.w = floor((w - (columns - 1) * COLUMN_GAP) / columns)
   self.frame:SetSize(w, h)
-  for _, row in ipairs(self.rows) do row:SetSize(w, ROW_H) end
+  for i, row in ipairs(self.rows) do
+    row:SetSize(self.w, rowH)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", (i - 1) % columns * (self.w + COLUMN_GAP), -floor((i - 1) / columns) * rowH)
+  end
 end
 
 local function paint(b, on)
@@ -77,6 +83,7 @@ function SetupStep:Refresh(rows)
           b:SetPoint("TOPLEFT", (n - 1) * (each + 4), -16)
           b.label:SetText(choice.label)
           b.pick = choice.pick
+          b:EnableMouse(choice.pick ~= nil)
           paint(b, choice.chosen)
         end
       end
@@ -84,16 +91,17 @@ function SetupStep:Refresh(rows)
   end
 end
 
-function SetupStep.Rows(key, changed)
-  local rows, set = {}, Setup.Chosen(key)
+function SetupStep.Rows(key, changed, set)
+  local rows = {}
+  set = not changed and set or Setup.Chosen(key)
   for i, o in ipairs(Setup.OPTIONS[key]) do
     local row = { name = o.name, hint = set[o.field] ~= o.usual and "usually " .. o.label(o.usual) or nil, choices = {} }
     for n, value in ipairs(o.values) do
-      row.choices[n] = { label = o.label(value), chosen = set[o.field] == value, pick = function()
+      row.choices[n] = { label = o.label(value), chosen = set[o.field] == value, pick = changed and function()
         Setup.Choose(key, o.field, value)
         ns.App.Sound("pick")
         changed()
-      end }
+      end or nil }
     end
     rows[i] = row
   end

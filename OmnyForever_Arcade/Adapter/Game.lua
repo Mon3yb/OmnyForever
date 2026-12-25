@@ -97,6 +97,82 @@ function Game.GroupMembers()
   return list
 end
 
+-- Friends, the guild, who is ignored ------------------------------------------------------------------
+
+-- "MAGE" for the class as the client writes it ("Mage", "Magierin").
+local tokens
+local function classToken(word)
+  if not tokens then
+    tokens = {}
+    for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {} }) do
+      for token, name in pairs(names) do tokens[name] = token end
+    end
+  end
+  return type(word) == "string" and tokens[word] or nil
+end
+
+local function plain(name)
+  return type(name) == "string" and not isSecret(name) and name ~= "" and (name:match("^([^%-]+)") or name) or nil
+end
+
+-- Whether a name has no surname: every character of Forever has one, and a whisper needs it. The client may tell
+-- of a friend (above all one by Battle.net) the first name alone.
+local function firstOnly(name) return name ~= nil and not name:find(separator(), 1, true) or nil end
+
+-- The friends: { name, class, online, unreachable (firstOnly) }.
+function Game.Friends()
+  local list, has = {}, {}
+  local function add(name, class, online)
+    if name and not has[name:lower()] then
+      has[name:lower()] = true
+      list[#list + 1] = { name = name, class = class, online = online, unreachable = firstOnly(name) }
+    end
+  end
+  local api = C_FriendList
+  if type(api) == "table" then
+    for i = 1, tonumber((call(api.GetNumFriends))) or 0 do
+      local f = call(api.GetFriendInfoByIndex, i)
+      if type(f) == "table" then add(plain(f.name), classToken(f.className), f.connected == true) end
+    end
+  end
+  local faction = call(UnitFactionGroup, "player")
+  if type(C_BattleNet) == "table" then
+    for i = 1, tonumber((call(BNGetNumFriends))) or 0 do
+      local f = call(C_BattleNet.GetFriendAccountInfo, i)
+      local g = type(f) == "table" and f.gameAccountInfo
+      -- Only characters of this game and my faction can be whispered to.
+      if type(g) == "table" and g.isOnline == true and (WOW_PROJECT_ID == nil or g.wowProjectID == WOW_PROJECT_ID) and (g.factionName == nil or g.factionName == faction) then
+        local name = plain(g.characterName)
+        add(name, classToken(g.className), true)
+      end
+    end
+  end
+  return list
+end
+
+-- The guild's members as the roster has them: read, never spoken to.
+function Game.GuildMembers()
+  local list = {}
+  if call(IsInGuild) ~= true then return list end
+  for i = 1, tonumber((call(GetNumGuildMembers))) or 0 do
+    local ok, name, _, _, _, _, _, _, _, online, _, class = pcall(GetGuildRosterInfo, i)
+    name = ok and plain(name)
+    if name then list[#list + 1] = { name = name, class = class, online = online == true, unreachable = firstOnly(name) } end
+  end
+  return list
+end
+
+-- Asks the client for a new roster (no message to anybody).
+function Game.AskGuildRoster() call(type(C_GuildInfo) == "table" and C_GuildInfo.GuildRoster or GuildRoster) end
+
+function Game.IsIgnored(name)
+  local api = C_FriendList
+  return (call(type(api) == "table" and api.IsIgnored or IsIgnored, name)) == true
+end
+
+-- Whether Alt is held.
+function Game.AltHeld() return call(IsAltKeyDown) == true end
+
 -- The name of the target when it is another player, else nil.
 function Game.TargetPlayer()
   if not isOtherPlayer("target") or call(UnitIsPlayer, "target") ~= true then return nil end

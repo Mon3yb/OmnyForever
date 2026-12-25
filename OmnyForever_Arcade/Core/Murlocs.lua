@@ -297,13 +297,16 @@ function Murlocs.Receive(c, m, seat, msgType, f)
   if grown then changed(c, m) end
 end
 
+-- With three or more others every beat may cost as many whispers.
+local function beat(c) return c:Listeners() > 2 and 2 * Murlocs.BEAT or Murlocs.BEAT end
+
 local function talk(c, m, now)
   if not m.me or not m.company or (m.over and now - m.overAt > 40) then return end
   local since, lack = now - m.said, common(c, m) < #m.log
-  local due = (m.dirty and (c.room() > 4 or since >= 1)) or (m.askAt and now >= m.askAt)
-  if m.over then due = due or since >= (lack and 3 or listeners(c, m)[1] and math.huge or Murlocs.BEAT)
+  local due = (m.dirty and (c:Room() > 3 or since >= 1)) or (m.askAt and now >= m.askAt)
+  if m.over then due = due or since >= (lack and 3 or listeners(c, m)[1] and math.huge or beat(c))
   else
-    due = due or since >= Murlocs.BEAT
+    due = due or since >= beat(c)
     local seat = Cards.Due(m.st)
     local next = seat and author(c, m, seat)
     -- My move was the last one, and whoever is next has not shown that they know: once more.
@@ -313,7 +316,7 @@ local function talk(c, m, now)
     if m.dirty then m.mine = #m.log end
     say(c, m)
   end
-  if #m.log > room(m) and now - (m.oldAt or m.startAt) >= Murlocs.OLD and c.room() > 5 and now - (m.overAt or now) < 15 then sayOld(c, m) end
+  if #m.log > room(m) and now - (m.oldAt or m.startAt) >= Murlocs.OLD and c:Room() > 3 and now - (m.overAt or now) < 15 then sayOld(c, m) end
 end
 
 -- Time --------------------------------------------------------------------------------------------------

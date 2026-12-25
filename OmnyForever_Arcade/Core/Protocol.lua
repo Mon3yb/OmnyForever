@@ -21,8 +21,9 @@
 --                                 up) after time/100 seconds; so many MOV follow; repeated until GOT
 --   MOV|<id>|<part>|<parts>|<moves>   a piece of a solver's own moves (Race.Pack)
 --   GOT|<id>|<how>|<mine>         your FIN <how> is here (and its moves are right); mine: the sender's own, "-" none yet
--- A game night, to the party or raid (an older client ignores them): NIT, NIS, NIU see Tables.lua; RES, WAT, WNT
---   Duels.lua; TRN GroupRace.lua, PUT and MID Middle.lua
+-- A game night, to everybody with a seat, by whisper or the party (an older client ignores them): NIT, NIS, NIU, NIQ
+--   see Tables.lua; RES, WAT, WNT Duels.lua; TRN GroupRace.lua, PUT and MID Middle.lua; invitations: INV, INR, INC
+--   Invites.lua
 -- The daily deal:
 --   DAY|<number>|<moves>|<seconds>   follows a PONG when the sender has solved that daily. A message of its own:
 --                                 0.2 and 0.3 drop a PONG with more fields, one they do not know they ignore.
@@ -33,6 +34,13 @@
 --   STA|<rev>|<part>|<parts>|<list>   the answer, in as many parts as it takes (Others.lua)
 --   DYS|<list>                    with it: dailies solved, "number~moves~seconds,...", the newest first; one message each on its own
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
+-- A profile (Profile.lua), a whisper to who has just asked for me or plays with me; 0.6.0 ignores it:
+--   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title
+-- Side games (Side.lua), whispers an older client ignores:
+--   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of one: phase i invited, p playing, r1 or r2 (that
+--                                 seat has given the board up), d declined, c closed, v version; n moves, packed (Five.Pack);
+--                                 want 1: answer me, 0: this is an answer; x: the sender's seat and the series so far (boards
+--                                 won by seat 1, by seat 2, drawn: "2.1.0.4"), after d, c and v the reason or "-"
 local _, ns = ...
 
 local Protocol = {}
@@ -45,8 +53,17 @@ Protocol.VERSION = "2" -- 2: CHAL names the game
 local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2,
   RUN = 4, FIN = 6, MOV = 4, GOT = 3, DAY = 3,
   VER = 2, ASK = 1, STA = 4, DYS = 1, CRZ = 4,
-  NIT = 12, NIS = 4, NIU = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
+  SG = 7, PRO = 4,
+  NIT = 14, NIS = 5, NIU = 1, NIQ = 2, INV = 4, INR = 2, INC = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
 Protocol.FIELDS = FIELDS
+
+-- Whether text can be a character's name: letters (bytes from 128 up are parts of one), an apostrophe and at
+-- most one space, at most 50 bytes. A message may only name somebody after this has been asked: what is shown
+-- of it would else be anybody's text.
+function Protocol.IsName(text)
+  return type(text) == "string" and #text <= 50 and text:find("^[%a\128-\255'%s]+$") ~= nil
+    and (text:find("^[^%s]+$") or text:find("^[^%s]+ [^%s]+$")) ~= nil and text:find("[%a\128-\255]") ~= nil
+end
 
 -- The message text for type and its fields (strings or numbers without "|").
 function Protocol.Encode(msgType, ...)

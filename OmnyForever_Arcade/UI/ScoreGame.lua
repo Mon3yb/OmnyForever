@@ -28,7 +28,7 @@ local function rate(head, part, whole)
     text = function(item) return item.r and Percent(item.r[part], item.r[whole]) or "-" end }
 end
 
-local SOLO = { ScoreTable.NameColumn(24), column("Solved", "won", 9, tostring), column("Played", "played", 9, tostring), rate("Solved %", "won", "played"),
+local SOLO = { ScoreTable.NameColumn(26), ScoreTable.LevelColumn(8), column("Solved", "won", 9, tostring), column("Played", "played", 9, tostring), rate("Solved %", "won", "played"),
   column("Fewest moves", "bestMoves", 14, tostring, true), column("Best time", "bestTime", 11, Clock, true), ScoreTable.HeardColumn(11) }
 
 local columnsOf = {} -- by game, made once
@@ -36,11 +36,11 @@ local columnsOf = {} -- by game, made once
 local function columns(key)
   if Book.Get(key) then return SOLO end
   if columnsOf[key] then return columnsOf[key] end
-  local list = { ScoreTable.NameColumn(24), column("Won", "w", 7, tostring), column("Lost", "l", 7, tostring) }
+  local list = { ScoreTable.NameColumn(26), ScoreTable.LevelColumn(8), column("Won", "w", 7, tostring), column("Lost", "l", 7, tostring) }
   if Games.Get(key) then list[#list + 1] = column("Drawn", "d", 8, tostring) end
   list[#list + 1] = rate("Won %", "w", "games")
   list[#list + 1] = column("Best run", "best", 11, tostring)
-  for _, f in ipairs(Stats.FIELDS[key] or {}) do
+  for _, f in ipairs(Stats.Shown(key)) do
     list[#list + 1] = column(f.head, f.key, 10, function(n) return Field(f, n) end, f.keep == "min")
   end
   list[#list + 1] = ScoreTable.HeardColumn(11)
@@ -146,7 +146,7 @@ local function boxesOf(key, r)
   end
   local list = { { r and Of(r.w, r.games) or "-", "Won" .. (r and "  ·  " .. Percent(r.w, r.games) or "") },
     { r and r.run .. " (best " .. r.best .. ")" or "-", "Wins in a row" } }
-  for _, f in ipairs(Stats.FIELDS[key] or {}) do list[#list + 1] = { Field(f, r and r[f.key]), f.name } end
+  for _, f in ipairs(Stats.Shown(key)) do list[#list + 1] = { Field(f, r and r[f.key]), f.name } end
   return list
 end
 
@@ -160,7 +160,7 @@ function GamePage.Refresh(key, everybody)
   local variant = Book.Get(key)
   if shownKey ~= key then
     shownKey, last.table.list.first = key, 0
-    compare.table:SetColumns(columns(key), 2)
+    compare.table:SetColumns(columns(key), 3)
     layout()
   end
   local part = variant and "solo" or "games"
@@ -177,6 +177,13 @@ function GamePage.Refresh(key, everybody)
       item.r = r
       if not r then item.note = (player.me or player.state == "known") and "not played yet" or ScoreTable.Note(player) end
       rows[#rows + 1] = item
+    end
+  end
+  for _, item in ipairs(rows) do
+    if item.who.guess then
+      local said = line:GetText() or ""
+      line:SetText(said .. (said == "" and "" or "   ") .. "~ a level reckoned from the scores of an older Arcade")
+      break
     end
   end
   compare.table:Show(rows)

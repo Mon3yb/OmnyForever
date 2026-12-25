@@ -15,7 +15,7 @@ end
 function H.loadCore()
   local ns = {}
   for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Solitaire", "Setup", "Games", "Hash", "Protocol", "Session",
-    "Practice", "Stats", "Lobby", "Narrate" }) do
+    "Practice", "Level", "Stats", "Lobby", "Narrate" }) do
     local chunk = assert(loadfile("Core/" .. f .. ".lua"))
     chunk("OmnyForever_Arcade", ns)
   end

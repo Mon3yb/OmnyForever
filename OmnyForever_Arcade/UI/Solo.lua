@@ -16,7 +16,7 @@ local RULES_ROOM = 150 -- so much free height, and the rules stand below the res
 local GOLD = { 1, 0.808, 0.447 }
 local TICKET, TICKET_EDGE = { 0.180, 0.157, 0.129 }, { 0.396, 0.310, 0.192 }
 local ALONE = { klondike = true, spider = true, daily = true }
-local PRACTICE = { "boom", "hockey", "shove", "tictactoe", "cards", "race" }
+local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "tictactoe", "cards", "race" })
 local BLURB = { klondike = "All 52 cards home, Ace to King.", spider = "Eight runs of one suit, King to Ace.", daily = "The same deal for everyone." }
 
 local view, shelf, panel, step
@@ -30,7 +30,8 @@ local function window() return ns.SolitaireWindow end
 -- What is chosen, kept in OmnyArcadeDB.solo: "klondike", "spider", "daily" or the game of a Practice.
 function Solo.Chosen()
   local key = type(OmnyArcadeDB) == "table" and OmnyArcadeDB.solo
-  return (ALONE[key] or Games.Get(key)) and key or "klondike"
+  local game = Games.Get(key)
+  return (ALONE[key] or game and not game.side) and key or "klondike"
 end
 
 function Solo.Choose(key)
@@ -308,7 +309,7 @@ function Solo.Build(parent)
   view = CreateFrame("Frame", nil, parent)
   local small = {}
   for i, key in ipairs(PRACTICE) do
-    small[i] = { key = key, name = key == "race" and "Race" or ns.Night.SHORT[key], art = key == "race" and "solitaire" or nil }
+    small[i] = { key = key, name = key == "race" and "Race" or ns.NightWindow.SHORT[key], art = key == "race" and "solitaire" or nil }
   end
   shelf = Shelf.New(view, { large = { head = "Alone", posters = { { key = "klondike", name = "Klondike", line = "Draw 1 or 3", art = "solitaire" },
     { key = "spider", name = "Spider", line = "1, 2 or 4 suits" }, { key = "daily", name = "Daily", line = "One deal a day" } } },

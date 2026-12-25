@@ -3,13 +3,14 @@
 -- big button says what comes of it.
 local _, ns = ...
 
-local Style, List = ns.Style, ns.List
+local Style, List, Avatar = ns.Style, ns.List, ns.Avatar
 local C = Style.COLOR
 
 local Opponents = {}
 ns.Opponents = Opponents
 
 local ROW_H, HEAD_H, BOX_H = 24, 22, 24
+local LEVEL_AT = 100 -- px from the right edge: beside the longest status
 
 -- What a status looks like, and where it stands in the list.
 local STATUS = {
@@ -17,6 +18,8 @@ local STATUS = {
   dnd = { "Do not disturb", C.dim, 2 }, version = { "Other version", C.low, 2 }, none = { "No Omny Arcade", C.faint, 3 },
 }
 Opponents.STATUS = STATUS
+
+local function first(name) return name:match("^%S+") or name end
 
 local OUTSIDER = {} -- the row of a chosen player who is no group member
 local entries, statusOf = {}, {}
@@ -45,6 +48,28 @@ local function gather(outside)
   return #members
 end
 
+-- A box for a name; onName(text) with Enter, true when it was one. The caller places it and gives it a width.
+function Opponents.Box(parent, hint, onName)
+  local box = CreateFrame("EditBox", nil, parent)
+  box:SetHeight(BOX_H)
+  box:SetAutoFocus(false)
+  box:SetFontObject(GameFontHighlightSmall)
+  box:SetTextInsets(8, 8, 0, 0)
+  box:SetMaxLetters(48)
+  Style.Fill(box, C.bg)
+  Style.Border(box, C.line)
+  local placeholder = Style.Text(box, "GameFontDisableSmall", C.faint)
+  placeholder:SetPoint("LEFT", 8, 0)
+  placeholder:SetText(hint)
+  box:SetScript("OnTextChanged", function(self) placeholder:SetShown((self:GetText() or "") == "") end)
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  box:SetScript("OnEnterPressed", function(self)
+    if onName(self:GetText() or "") then self:SetText("") end
+    self:ClearFocus()
+  end)
+  return box
+end
+
 function Opponents.New(parent)
   local frame = CreateFrame("Frame", nil, parent)
   local chosen, chosenMember -- App.Opponent()
@@ -56,19 +81,31 @@ function Opponents.New(parent)
 
   local list = List.New(frame, ROW_H, function(row, n)
     List.Choice(row, n)
+    row.face = Avatar.New(row, 18)
+    row.face:SetPoint("LEFT", 9, 0)
+    row.level = Style.Text(row, "GameFontHighlightSmall", C.dim)
+    row.level:SetPoint("RIGHT", -LEVEL_AT, 0)
+    row.left:ClearAllPoints()
+    row.left:SetPoint("LEFT", 34, 0)
+    row.left:SetPoint("RIGHT", -LEVEL_AT - 26, 0)
     row:SetScript("OnClick", function(self)
       local entry = entries[self.index]
       if entry and entry ~= OUTSIDER then ns.App.ChooseOpponent(entry.name) end
     end)
   end, function(row, i)
     local entry = entries[i]
+    local who = Avatar.Of(entry == OUTSIDER and chosen or entry.name, entry.class)
+    local room = (row.width or 0) - 34 - LEVEL_AT - 26
+    row.face:Set(who)
+    row.level:SetText(who.level and (who.guess and "~" or "") .. who.level or "")
     if entry == OUTSIDER then
-      row.left:SetText(chosen)
+      Avatar.Fit(row.left, chosen, first(chosen), room)
       row:SetRight("Not in your group", C.dim)
       row:SetChosen(true)
     else
       local status = STATUS[statusOf[entry]]
-      row.left:SetText(Style.PlayerName(Style.Short(entry.name), entry.class))
+      local name = Style.Short(entry.name)
+      Avatar.Fit(row.left, Style.PlayerName(name, entry.class), Style.PlayerName(first(name), entry.class), room)
       row:SetRight(status[1], status[2])
       row:SetChosen(entry == chosenMember)
     end
@@ -78,29 +115,14 @@ function Opponents.New(parent)
   alone:SetJustifyH("LEFT")
   alone:SetText("Join a party or raid to see players here.")
 
-  local box = CreateFrame("EditBox", nil, frame)
-  box:SetHeight(BOX_H)
+  local box = Opponents.Box(frame, "Somebody else: name, then Enter", function(name)
+    if not ns.App.ChooseOpponent(name) then return false end
+    list.first = 0
+    list:Refresh(list.count)
+    return true
+  end)
   box:SetPoint("BOTTOMLEFT")
   box:SetPoint("BOTTOMRIGHT")
-  box:SetAutoFocus(false)
-  box:SetFontObject(GameFontHighlightSmall)
-  box:SetTextInsets(8, 8, 0, 0)
-  box:SetMaxLetters(48)
-  Style.Fill(box, C.bg)
-  Style.Border(box, C.line)
-  local placeholder = Style.Text(box, "GameFontDisableSmall", C.faint)
-  placeholder:SetPoint("LEFT", 8, 0)
-  placeholder:SetText("Somebody else: name, then Enter")
-  box:SetScript("OnTextChanged", function(self) placeholder:SetShown((self:GetText() or "") == "") end)
-  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  box:SetScript("OnEnterPressed", function(self)
-    if ns.App.ChooseOpponent(self:GetText() or "") then
-      self:SetText("")
-      list.first = 0
-      list:Refresh(list.count)
-    end
-    self:ClearFocus()
-  end)
   frame.box, frame.list = box, list
 
   function frame:Refresh()
