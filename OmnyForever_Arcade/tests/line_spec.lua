@@ -1,6 +1,7 @@
 local H = require("harness")
 local ns = H.loadAll()
 local Line = ns.Line
+Line.WHISPERS_FREE = false -- one bucket for everything, as in an instance; two of them have tests of their own below
 
 print("The Line (against a fake server)")
 
@@ -121,16 +122,16 @@ end)
 H.test("throttled (3, 8): nothing is lost, the rate halves and comes back", function()
   local w = world({ burst = 3, rate = 1 / 3 })
   for i = 1, 9 do w.L:Send("Ann", "m" .. i) end
-  H.eq({ #w.got, w.posted, w.L.rate }, { 3, 4, 0.5 })
+  H.eq({ #w.got, w.posted, w.L.shared.rate }, { 3, 4, 0.5 })
   w.run(60)
   H.eq(w.texts(), { "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9" })
   H.ok(w.posted <= 9 + 5, "few refusals: " .. w.posted - 9)
   w.burst, w.rate = 10, 1
   w.run(70)
-  H.eq(w.L.rate, 1)
+  H.eq(w.L.shared.rate, 1)
   w.answer = 8
   w.L:Send("Ann", "x")
-  H.eq({ w.L.rate, w.L:Waiting() }, { 0.5, 1 })
+  H.eq({ w.L.shared.rate, w.L:Waiting() }, { 0.5, 1 })
 end)
 
 H.test("an error: again after 1, 2 and 4 seconds, then dropped; the others do not wait for it", function()
@@ -162,7 +163,7 @@ H.test("locked: everything is kept, no try counts, and it goes on by the event o
       w.L:Cast({ "Ann" }, "k", say("s" .. i))
       w.run(10)
     end
-    H.eq({ #w.got, w.L:Waiting(), w.L.rate }, { 0, 3, 1 })
+    H.eq({ #w.got, w.L:Waiting(), w.L.shared.rate }, { 0, 3, 1 })
     H.ok(asks and w.posted == 0 or w.posted <= 302, w.posted)
     w.lock = false
     w.run(1.1)
@@ -313,6 +314,36 @@ H.test("the group: one message; none without a group; whispers where that fails"
   H.eq(w.L:Route(seats, true), "whisper")
   w.inside = true
   H.eq(w.L:Route(seats, true), "group")
+  Line.WHISPERS_FREE = false
+end)
+
+H.test("outside of instances whispers have a bucket of their own, inside they share the party's", function()
+  Line.WHISPERS_FREE = true
+  local w = world({ burst = 1000 })
+  w.group = { Ann = true, Bob = true }
+  local n = 0
+  w.run(60, function()
+    n = n + 1
+    w.L:Cast(Line.GROUP, "g", say("g" .. n))
+    w.L:Cast({ "Ann", "Bob" }, "w", say("w" .. n))
+  end)
+  local party, whispers = #w.texts("PARTY"), #w.texts("Ann") + #w.texts("Bob")
+  H.ok(party >= 66 and party <= 69, party)
+  H.ok(whispers >= 190 and whispers <= 200, whispers)
+  H.ok(w.L:Room() < 1.2 and w.L:Room(1) < 1.2, "both are used up")
+  w.inside = true
+  w.run(30)
+  w.got = {}
+  w.run(60, function()
+    n = n + 1
+    w.L:Cast(Line.GROUP, "g", say("g" .. n))
+    w.L:Cast({ "Ann", "Bob" }, "w", say("w" .. n))
+  end)
+  H.ok(#w.got >= 66 and #w.got <= 69, #w.got)
+  -- A refusal slows only the bucket it was for.
+  w.inside, w.answer = false, 3
+  w.L:Send("Ann", "x")
+  H.eq({ w.L.free.rate, w.L.shared.rate }, { 1.5, 1 })
   Line.WHISPERS_FREE = false
 end)
 

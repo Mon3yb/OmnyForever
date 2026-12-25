@@ -13,7 +13,8 @@
 --   3, 8          throttled: kept, nothing goes out until there is room again, at half the rate; that eases off
 --   9, an error   kept, again after 1, 2 and 4 s, then this one is dropped
 --   11            messages are locked (a boss fight): everything is kept until the lock is off
---   12            the receiver is offline: casts wait for a sign of them, a one-shot is dropped
+--   12            the receiver is offline: casts wait for a sign of them, a one-shot is dropped (Forever says 0 and
+--                 lets the chat say it 0.2 s later, also for the other faction: Line:Offline)
 --   5             not in that group: whispers instead where the names are known
 --   the rest      a mistake of ours: dropped
 local _, ns = ...
@@ -26,11 +27,16 @@ ns.Line = Line
 
 Line.GROUP = "*" -- instead of names: the party or raid the player is in
 
--- What the client lets through per prefix: so many at once, then so many a second. The numbers of the newer
--- clients, NOT MEASURED on Forever; all kinds count, whispers too, until somebody has measured that outside
--- of instances they do not (then WHISPERS_FREE, and a budget of their own).
+-- What the client lets through per prefix: so many at once, then so many a second. Measured on Forever between two
+-- players (2026-12-25, build 71619), outside of instances:
+--   to the party    10 of 30 at once, the rest refused with 3 (that it is one a second then is the newer clients' number)
+--   whispers        30 of 30 at once, 180 of 180 at 3 a second, 298 of 300 at 5 (the two during a loading screen): no
+--                   limit met, so they have a bucket of their own, below what is known to work
+-- In an instance a burst was not measured: whispers count into the party's bucket there. Many whispers in the same
+-- moment arrive in another order (23 of 30), so a state has to say itself how new it is.
 Line.BURST, Line.RATE = 10, 1
-Line.WHISPERS_FREE = false
+Line.WHISPER_BURST, Line.WHISPER_RATE = 20, 3
+Line.WHISPERS_FREE = true
 
 Line.RESERVE = 2 -- so many are kept for what is urgent
 Line.SPARE = 6 -- what is quiet leaves so many: more than a running game uses at once
@@ -50,7 +56,9 @@ local NEAR = 1e-6 -- a tenth of a second ten times is not quite one
 function Line.New(opts)
   local function no() end
   return setmetatable({ now = opts.now, post = opts.post, locked = opts.locked or no, inInstance = opts.inInstance or no,
-    group = opts.group or no, told = opts.state or no, lanes = {}, order = {}, turn = 0, tokens = Line.BURST, rate = Line.RATE }, Line)
+    group = opts.group or no, told = opts.state or no, lanes = {}, order = {}, turn = 0,
+    shared = { tokens = Line.BURST, rate = Line.RATE, burst = Line.BURST, full = Line.RATE },
+    free = { tokens = Line.WHISPER_BURST, rate = Line.WHISPER_RATE, burst = Line.WHISPER_BURST, full = Line.WHISPER_RATE } }, Line)
 end
 
 -- Lanes ----------------------------------------------------------------------------------------
@@ -110,15 +118,21 @@ local function isOpen(self, asking)
   return self.closedAt == nil
 end
 
-local function refill(self)
-  local now = self.now()
-  if self.refusedAt and now - self.refusedAt >= Line.EASE then
-    self.rate = min(Line.RATE, self.rate * 2)
-    self.refusedAt = self.rate < Line.RATE and now or nil
+-- A bucket: tokens (what may go out at once now), rate (a second, less after refusals), burst and full (its limits),
+-- at, refusedAt. How much is in it.
+local function refill(b, now)
+  if b.refusedAt and now - b.refusedAt >= Line.EASE then
+    b.rate = min(b.full, b.rate * 2)
+    b.refusedAt = b.rate < b.full and now or nil
   end
-  self.tokens = min(Line.BURST, self.tokens + max(0, now - (self.tokensAt or now)) * self.rate)
-  self.tokensAt = now
-  return self.tokens + NEAR
+  b.tokens = min(b.burst, b.tokens + max(0, now - (b.at or now)) * b.rate)
+  b.at = now
+  return b.tokens + NEAR
+end
+
+-- The bucket a lane's messages come out of.
+local function bucketOf(self, lane)
+  return lane.key ~= Line.GROUP and Line.WHISPERS_FREE and not self.inInstance() and self.free or self.shared
 end
 
 -- The next one of a lane. Casts wait while the receiver is offline; what goes out once, and what is quiet
@@ -130,11 +144,14 @@ local function due(lane, class, now)
   end
 end
 
--- The lane whose turn it is: the one served the longest ago.
+-- The lane whose turn it is: the one served the longest ago whose bucket leaves room for class.
+local NEED = { urgent = 1, normal = Line.RESERVE + 1, quiet = Line.SPARE + 1 }
 local function pick(self, class, now)
   local best, at
+  local whispers, party = refill(self.free, now), refill(self.shared, now)
+  if not Line.WHISPERS_FREE or self.inInstance() then whispers = party end
   for _, lane in ipairs(self.order) do
-    if not best or lane.turn < best.turn then
+    if (not best or lane.turn < best.turn) and (lane.key == Line.GROUP and party or whispers) >= NEED[class] then
       local i = due(lane, class, now)
       if i then best, at = lane, i end
     end
@@ -165,7 +182,7 @@ local function try(self, lane, class, i)
       return spread(self, class, m)
     end
   end
-  local text = m.text
+  local text, bucket = m.text, bucketOf(self, lane)
   if not text then
     local ok, made = pcall(m.make, target)
     text = ok and made or nil
@@ -176,13 +193,13 @@ local function try(self, lane, class, i)
   lane.turn = self.turn
   local result = self.post(text, channel, target)
   if result == 3 or result == 8 then
-    self.tokens, self.rate, self.refusedAt = 0, max(Line.RATE_MIN, self.rate / 2), now
+    bucket.tokens, bucket.rate, bucket.refusedAt = 0, max(Line.RATE_MIN, bucket.rate / 2), now
     return
   elseif result == 11 then
     self.closedAt, self.askedAt = now, now
     return
   end
-  self.tokens = max(0, self.tokens - 1)
+  bucket.tokens = max(0, bucket.tokens - 1)
   if result == 9 or result == false or result == "error" then
     m.tries = (m.tries or 0) + 1
     lane.restAt = Line.RETRY[m.tries] and now + Line.RETRY[m.tries]
@@ -204,18 +221,14 @@ local function pump(self, urgentOnly)
   if not isOpen(self) then return end
   local quieted = false
   while not self.closedAt do
-    local now, room, class = self.now(), refill(self), "urgent"
+    local now, class = self.now(), "urgent"
     local lane, i = pick(self, class, now)
-    if lane then
-      if room < 1 then return end
-    elseif urgentOnly then return
-    else
+    if not lane then
+      if urgentOnly then return end
       class = "normal"
       lane, i = pick(self, class, now)
-      if lane then
-        if room < Line.RESERVE + 1 then return end
-      else -- one at a time, when nothing else has anything to say
-        if quieted or room < Line.SPARE + 1 then return end
+      if not lane then -- one at a time, when nothing else has anything to say
+        if quieted then return end
         quieted, class = true, "quiet"
         lane, i = pick(self, class, now)
         if not lane then return end
@@ -286,8 +299,11 @@ function Line:Forget(names, prefix)
   for _, name in ipairs(names) do forget(self.lanes[name:lower()]) end
 end
 
--- How many casts to n receivers (1; the group is one) may go out at once now.
-function Line:Room(n) return max(0, refill(self) - NEAR - Line.RESERVE) / max(1, n or 1) end
+-- How many casts to n receivers may go out at once now; without n: to the group, which is one.
+function Line:Room(n)
+  local free = n and Line.WHISPERS_FREE and not self.inInstance()
+  return max(0, refill(free and self.free or self.shared, self.now()) - NEAR - Line.RESERVE) / max(1, n or 1)
+end
 
 local function tell(self, lane, change)
   local before = self:State(lane.name)
@@ -358,7 +374,7 @@ end
 
 -- What goes out once goes out now, whatever the budget says: the last chance before a logout.
 function Line:Flush()
-  self.tokens = Line.BURST
+  self.shared.tokens, self.free.tokens = Line.BURST, Line.WHISPER_BURST
   pump(self, true)
 end
 

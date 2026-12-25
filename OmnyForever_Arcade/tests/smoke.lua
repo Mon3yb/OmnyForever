@@ -2268,9 +2268,12 @@ do
   run(3)
   check(not side:With("Bob Stone", "tictactoe") and bobSaid.closed, "right-click on its tab closes it, and Bob hears of it")
   App.SetSetting("dnd", true)
+  mark = #sent
   fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "zzzzzzzz", "five", "i", 0, "-", 1, "1.0.0.0"), "WHISPER", "Some Body")
   run(3)
-  check(#side.games == 1 and sent[#sent].target == "Some Body" and sent[#sent].text:find("|dnd", 1, true), "do not disturb: a stranger's invitation is declined")
+  local declined
+  for i = mark + 1, #sent do declined = declined or sent[i].target == "Some Body" and sent[i].text:find("|dnd", 1, true) end
+  check(#side.games == 1 and declined, "do not disturb: a stranger's invitation is declined")
   App.SetSetting("dnd", false)
   mark = #sent
   fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "yyyyyyyy", "five", "i", 0, "-", 1, "1.0.0.0"), "WHISPER", "Bad Guy")

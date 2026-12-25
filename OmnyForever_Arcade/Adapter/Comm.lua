@@ -154,6 +154,6 @@ end
 -- For /oa debug.
 function Comm.Describe()
   return string.format("messages %s, %d waiting, room for %.1f, %.2f a second; lockdown known = %s, its event = %s, system lines = %s, fault = %s",
-    line.closedAt and "locked" or "open", line:Waiting(), line:Room(), line.rate, tostring(C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil),
+    line.closedAt and "locked" or "open", line:Waiting(), line:Room(), line.shared.rate, tostring(C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil),
     tostring(Comm.restrictions), tostring(Comm.watching), tostring(line.fault))
 end
