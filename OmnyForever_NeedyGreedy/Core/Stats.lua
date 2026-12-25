@@ -33,22 +33,46 @@ function Stats.NamePart(name)
   return type(name) == "string" and name:match("^[^-]+") or nil
 end
 
+-- The players who could win stored Drop d by luck, as { [stored player] =
+-- true } and how many they are: those with a known Roll and the winning kind
+-- of Pick (Need, or Greed when nobody picked Need). nil when d does not count
+-- for the Fair share: no Winner, or one who is not among them.
+local function rollersOf(d)
+  local kind = "Greed"
+  for _, sp in ipairs(d.players or {}) do
+    if sp.pick == "Need" then kind = "Need" end
+  end
+  local rollers, count, won = {}, 0, false
+  for _, sp in ipairs(d.players or {}) do
+    if sp.pick == kind and type(sp.roll) == "number" then
+      rollers[sp], count = true, count + 1
+      won = won or sp.isWinner == true
+    end
+  end
+  if won then return rollers, count end
+end
+
 -- Every player of the stored Drops (oldest first, as History's Drops), one
 -- per name (the name part: the same name with or without a realm is the same
 -- player), each { name, class, drops, wins, picks = { Need, Greed, Pass }, needRate,
 -- greedRate, passRate, needWins, needWinRate } (no Rates without Drops, no
 -- Need Win Rate without a Need Pick), rolls (how many) and averageRoll (their
 -- mean, none without a Roll), dryStreak (the Dry Streak now) and
--- longestDryStreak, counted in the order of the Drops' time.
+-- longestDryStreak, counted in the order of the Drops' time; fairDrops (the
+-- Drops that count for the Fair share: a Winner among the rollers, see
+-- rollersOf), fairWins (the Wins on those), fairShare (1 / rollers for each)
+-- and difference (fairWins - fairShare, none without such a Drop).
 function Stats.Players(drops)
   local list, byName = {}, {}
   for _, d in ipairs(inTimeOrder(drops)) do
+    local rollers, rollerCount = rollersOf(d)
     for _, sp in ipairs(d.players or {}) do
       local name = Stats.NamePart(sp.name)
       if name then
         local s = byName[name]
         if not s then
           s = { name = name, drops = 0, wins = 0, needWins = 0, rolls = 0, rollSum = 0, dryStreak = 0, longestDryStreak = 0,
+            fairDrops = 0, fairWins = 0, fairShare = 0,
             picks = { Need = 0, Greed = 0, Pass = 0 } }
           byName[name] = s
           list[#list + 1] = s
@@ -65,6 +89,10 @@ function Stats.Players(drops)
         if type(sp.roll) == "number" then
           s.rolls, s.rollSum = s.rolls + 1, s.rollSum + sp.roll
         end
+        if rollers and rollers[sp] then
+          s.fairDrops, s.fairShare = s.fairDrops + 1, s.fairShare + 1 / rollerCount
+          if sp.isWinner then s.fairWins = s.fairWins + 1 end
+        end
         if sp.isWinner then
           s.dryStreak = 0
           s.wins = s.wins + 1
@@ -78,6 +106,7 @@ function Stats.Players(drops)
       share(s.picks.Need, s.drops), share(s.picks.Greed, s.drops), share(s.picks.Pass, s.drops)
     s.needWinRate = share(s.needWins, s.picks.Need)
     s.averageRoll = share(s.rollSum, s.rolls)
+    if s.fairDrops > 0 then s.difference = s.fairWins - s.fairShare end
   end
   return list
 end
@@ -102,16 +131,25 @@ function Stats.PercentText(rate)
   return string.format("%d%%", math.floor(rate * 100 + 0.5))
 end
 
--- An Average Roll as "52.5", Stats.NONE without one.
+-- An Average Roll or a Fair share as "52.5", Stats.NONE without one.
 function Stats.RollText(average)
   if type(average) ~= "number" then return Stats.NONE end
   return string.format("%.1f", average)
 end
 
+-- A Difference as "+16.5" or "-2.2" ("0.0" when nothing is left after
+-- rounding), Stats.NONE without one.
+function Stats.DifferenceText(difference)
+  if type(difference) ~= "number" then return Stats.NONE end
+  local text = string.format("%+.1f", difference)
+  return (text == "+0.0" or text == "-0.0") and "0.0" or text
+end
+
 -- The player table ------------------------------------------------------------------
 
--- How the table is sorted until the player clicks a column header: most Wins first.
-Stats.DEFAULT_SORT = { column = "wins", descending = true }
+-- How the table is sorted until the player clicks a column header: the highest
+-- Difference first (by Wins, whoever was at every Drop is on top).
+Stats.DEFAULT_SORT = { column = "difference", descending = true }
 
 -- A copy of players sorted by sort { column (a field of Stats.Players'), descending };
 -- a player without a value there last either way, ties by name.
@@ -146,13 +184,22 @@ function Stats.IsSmallSample(s)
   return s.drops < Stats.SMALL_SAMPLE
 end
 
+-- Fewer Rolls than this say little about luck (the Difference, two players side by side).
+Stats.FEW_ROLLS = 20
+
+function Stats.IsFewRolls(count)
+  return count < Stats.FEW_ROLLS
+end
+
 -- The table's rows: the Pinned Players (isPinned(player) true) on top, then
--- the rest, each block sorted by sort; pinnedOnly leaves the rest out.
+-- the rest (those isShown(player) is true for; without isShown everybody),
+-- each block sorted by sort.
 -- Returns the rows and how many of them, from the top, are pinned.
-function Stats.Table(players, sort, isPinned, pinnedOnly)
+function Stats.Table(players, sort, isPinned, isShown)
   local pinned, rest = {}, {}
   for _, s in ipairs(players) do
-    if isPinned(s) then pinned[#pinned + 1] = s elseif not pinnedOnly then rest[#rest + 1] = s end
+    if isPinned(s) then pinned[#pinned + 1] = s
+    elseif not isShown or isShown(s) then rest[#rest + 1] = s end
   end
   local rows = Stats.Sort(pinned, sort)
   for _, s in ipairs(Stats.Sort(rest, sort)) do rows[#rows + 1] = s end

@@ -84,6 +84,22 @@ _Avoid_: Bad luck streak, losing streak
 A player the account keeps at the top of the **Stats**: the account's own characters by default, and friends pinned by hand.
 _Avoid_: Favourite, friend, starred player
 
+**Fair share**:
+The **Wins** a player would have on average if only luck decided: each **Drop** adds 1 / (number of players who rolled for it with the winning kind of **Pick**). A **Drop** without a **Winner** among those players counts for nobody.
+_Avoid_: Expected wins, quota
+
+**Difference**:
+**Wins** minus **Fair share**, both on the **Drops** that count for the **Fair share**; above 0 is luckier than average.
+_Avoid_: Luck, score, balance
+
+**Regular**:
+A player who was on **Drops** with one of the account's characters on 3 or more days, whatever the **Picks**; a day starts at 06:00. Found by itself, never a **Pinned Player** because of it.
+_Avoid_: Friend, main raider, buddy
+
+**Shared Drop**:
+A **Drop** on which the logged-in character and the other player both picked **Need**, **Greed** or **Pass**.
+_Avoid_: Common drop, joint roll
+
 ## Where it is shown
 
 **Board**:
