@@ -19,6 +19,7 @@ _G.GameTooltip = {
   AddLine = function() end,
   Show = function(self) self.shown = true end,
   Hide = function(self) self.shown = false end,
+  IsOwned = function(self, frame) return self.shown == true and self.owner == frame end,
 }
 -- The game's clock (GetTime), moved on by the test, and the wall clock (time()).
 local clock = 1000
@@ -1055,7 +1056,7 @@ check(tabShows("Drops 4") and tabShows("Wins 1") and tabShows("Need 75%") and ta
 check(tabShows("Need Win Rate 33%") and tabShows("Average Roll 44.3 (fair 50.5)") and tabShows("Dry Streak 2 (longest 2)"),
   "the You card: Need Win Rate, Average Roll next to the fair 50.5, the Dry Streak now and the longest")
 
--- The player table: its rows top first, each "name|Drops|Wins|Need %|Need Win %|Ø Roll" (raw text).
+-- The player table: its rows top first, each "name|Drops|Wins|Fair share|Difference|Need %|Need Win %|Ø Roll" (raw text).
 local function tableRows()
   local list = {}
   for _, w in ipairs(widgets) do
@@ -1124,23 +1125,24 @@ check(NeedyGreedyDB.pins.pinned["Omny Bonk"] == nil and not rowOf("Omny Bonk").p
   "a click on the pin unpins the own character; without Pinned Players there is no line")
 
 check(tableNames() == "Ann Dee Omny Bonk",
-  "the table lists every player of the History, most Wins first, ties by name")
-check(tableRows()[1] == "|cff3fc7ebAnn|r|3|2|" .. GREY .. "33%|r|" .. GREY .. "100%|r|58.3",
-  "a row: the name in class colour, Drops, Wins, Need %, Need Win % (grey under 5 Drops) and Ø Roll")
-check(columnHeader("Wins").label.text:find("Arrow-Down", 1, true) ~= nil and columnHeader("Drops").label.text == "Drops",
-  "the Wins header carries the sort arrow")
+  "the table lists every player of the History, the highest Difference first, ties by name")
+check(tableRows()[1] == "|cff3fc7ebAnn|r|3|2|1.5|" .. GREY .. "+0.5|r|" .. GREY .. "33%|r|" .. GREY .. "100%|r|58.3",
+  "a row: the name in class colour, Drops, Wins, Fair share, Difference (grey under 20 Drops rolled for), Need %, "
+  .. "Need Win % (grey under 5 Drops) and Ø Roll")
+check(columnHeader("Difference").label.text:find("Arrow-Down", 1, true) ~= nil and columnHeader("Wins").label.text == "Wins",
+  "the Difference header carries the sort arrow")
 
 -- Cid only passes: no Need Win % and no Ø Roll.
 table.insert(DROPS[950], finished(5, { won("Omny Bonk", "PALADIN", S.Greed, 61), roller("Cid", "ROGUE", S.Pass) },
   won("Omny Bonk", "PALADIN", S.Greed, 61)))
 update(950, 5)
-check(tableNames() == "Ann Omny Bonk Dee Cid" and tableRows()[4] == "|cfffff468Cid|r|1|0|" .. GREY .. "0%|r|" .. GREY .. "–|r|–",
-  "the open table follows a new Drop; a player who never rolled shows \"–\" as Ø Roll")
-check(tableRows()[2] == "|cfff48cbaOmny Bonk|r|5|2|60%|33%|48.5", "from 5 Drops on the percentages are not grey")
+check(tableNames() == "Ann Dee Omny Bonk Cid" and tableRows()[4] == "|cfffff468Cid|r|1|0|0.0|" .. GREY .. "–|r|" .. GREY .. "0%|r|" .. GREY .. "–|r|–",
+  "the open table follows a new Drop; a player who never rolled shows \"–\" as Difference and Ø Roll")
+check(tableRows()[3] == "|cfff48cbaOmny Bonk|r|5|2|3.0|" .. GREY .. "-1.0|r|60%|33%|48.5", "from 5 Drops on the percentages are not grey")
 
 columnHeader("Drops"):Click()
 check(tableNames() == "Omny Bonk Ann Cid Dee" and columnHeader("Drops").label.text:find("Arrow-Down", 1, true)
-  and columnHeader("Wins").label.text == "Wins", "a click on a header sorts by that column, most first")
+  and columnHeader("Difference").label.text == "Difference", "a click on a header sorts by that column, most first")
 columnHeader("Drops"):Click()
 check(tableNames() == "Cid Dee Ann Omny Bonk" and columnHeader("Drops").label.text:find("Arrow-Up", 1, true),
   "a second click reverses it")
@@ -1165,32 +1167,83 @@ check(tableNames():find("Zed24$") and #tableRows() == rowsShown, "down to the la
 for _ = 1, 30 do tableFrame.scripts.OnMouseWheel(tableFrame, 1) end
 check(tableNames():find("^Ann Cid"), "and back up to the first")
 
--- Pinning friends by hand; "Pinned only".
+-- Pinning friends by hand; the All | Regulars | Pinned filter.
+local function filterIs(name)
+  local on
+  for _, f in ipairs({ "All", "Regulars", "Pinned" }) do
+    local b = button(f)
+    if b and b.mark:IsShown() then on = on and "several" or f end
+  end
+  return on == name
+end
 rowOf("Zed03").pin:Click()
 rowOf("Dee").pin:Click()
 check(tableNames():find("^Dee Zed03 Ann Cid Omny Bonk Zed01 Zed02 Zed04") and NeedyGreedyDB.pins.pinned.Dee
   and tableFrame.pinnedLine.points[1][3] == rowOf("Ann").points[1][3],
   "pinned by hand: Dee and Zed03 on top, sorted by Player within the pinned block and within the rest")
-check(button("Pinned only") and not button("Pinned only").on, "\"Pinned only\" is off at first")
-button("Pinned only"):Click()
-check(tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.pinnedOnly == true and not tableFrame.pinnedLine:IsVisible(),
-  "\"Pinned only\" hides everybody else")
+check(filterIs("All") and not button("Pinned only"), "the filter is All at first; \"Pinned only\" is gone")
+button("Pinned"):Click()
+check(filterIs("Pinned") and tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.filter == "Pinned"
+  and not tableFrame.pinnedLine:IsVisible(), "Pinned hides everybody else")
+button("Regulars"):Click()
+check(filterIs("Regulars") and tableNames() == "Dee Zed03 Omny Bonk" and tableFrame.pinnedLine:IsVisible(),
+  "Regulars after one day: the Pinned Players on top and the own character, unpinned as it is")
 
--- After a /reload: the pins and "Pinned only" are still there; the unpinned own character is not pinned again.
+-- After a /reload: the pins and the filter are still there; the unpinned own character is not pinned again.
 reload()
 ng("")
 tableFrame = columnHeader("Player").parent
-check(button("Pinned only").on and tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.pinned["Omny Bonk"] == nil,
-  "after a /reload the pins and \"Pinned only\" stay, the own character the player unpinned stays unpinned")
-button("Pinned only"):Click()
-check(tableNames():find("^Dee Zed03 Ann Omny Bonk Cid") and NeedyGreedyDB.pins.pinnedOnly == nil,
-  "\"Pinned only\" off shows everybody again, sorted by Wins after the reload")
+check(filterIs("Regulars") and tableNames() == "Dee Zed03 Omny Bonk" and NeedyGreedyDB.pins.pinned["Omny Bonk"] == nil,
+  "after a /reload the pins and the filter stay, the own character the player unpinned stays unpinned")
+-- "Pinned only" as versions up to 0.5.1 stored it.
+NeedyGreedyDB.pins.filter, NeedyGreedyDB.pins.pinnedOnly = nil, true
+reload()
+ng("")
+tableFrame = columnHeader("Player").parent
+check(filterIs("Pinned") and tableNames() == "Dee Zed03" and NeedyGreedyDB.pins.pinnedOnly == nil,
+  "a stored \"Pinned only\" is taken over as Pinned")
+button("All"):Click()
+check(filterIs("All") and tableNames():find("^Dee Zed03 Ann Omny Bonk Cid") and NeedyGreedyDB.pins.filter == nil,
+  "All shows everybody again, sorted by the Difference after the reload")
+
+-- Side by side: a click on a player's row, and Back.
 rowOf("Dee").pin:Click()
 rowOf("Zed03").pin:Click()
-button("Pinned only"):Click()
+columnHeader("Player"):Click()
+-- The tooltip follows the row under the mouse while the table scrolls: the row's and its pin's.
+do
+  local row = rowOf("Ann")
+  row.scripts.OnEnter(row)
+  local before = GameTooltip.text
+  tableFrame.scripts.OnMouseWheel(tableFrame, -1)
+  check(before == "Click: you and Ann side by side" and GameTooltip.shown and row.player.name ~= "Ann"
+    and GameTooltip.text == "Click: you and " .. row.player.name .. " side by side", "scrolled, the row's tooltip names its new player")
+  row.pin.scripts.OnEnter(row.pin)
+  tableFrame.scripts.OnMouseWheel(tableFrame, -1)
+  check(GameTooltip.shown and GameTooltip.text == "Pin " .. row.player.name, "and so does its pin's")
+  GameTooltip:Hide()
+end
+local leftAt = tableNames()
+rowOf("Dee"):Click()
+check(tabShows("You and Dee") and tabShows("1 day · 1 kill · 1 Shared Drop") and not tableFrame:IsVisible()
+  and not button("Regulars") and tabShows("YOU"), "a click on a player shows you side by side in the table's place, below the You card")
+check(tabShows("Higher Roll (same Pick)") and tabHas(GREY .. "30.0|r") and tabHas(GREY .. "70.0|r") and tabHas(GREY .. "0 ties|r")
+  and tabShows("Both rolled Need: 1 time (too few to compare)"), "few Rolls for the same Pick: the numbers are grey, too few Needs to compare")
+table.insert(DROPS[950], finished(7, { won("Omny Bonk", "PALADIN", S.Greed, 44), roller("Dee", "PRIEST", S.Greed, 44) },
+  won("Omny Bonk", "PALADIN", S.Greed, 44)))
+update(950, 7)
+check(tabShows("2 Shared Drops") and tabHas(GREY .. "1 tie|r") and tabHas(GREY .. "37.0|r"), "it follows a new Drop")
+button("< Back"):Click()
+check(tableFrame:IsVisible() and tableNames() == leftAt and filterIs("All") and not tabShows("You and Dee"),
+  "Back: the table where it was left, scrolled and sorted as before")
+rowOf("Omny Bonk"):Click()
+check(tableFrame:IsVisible(), "a click on the own row does nothing")
+for _ = 1, 2 do tableFrame.scripts.OnMouseWheel(tableFrame, 1) end
+
+button("Pinned"):Click()
 check(tableNames() == "" and tabHas("No Pinned Players yet. Pin one with the pin in front of the name."),
-  "\"Pinned only\" without Pinned Players says how to pin one")
-button("Pinned only"):Click()
+  "Pinned without Pinned Players says how to pin one")
+button("All"):Click()
 
 button("Clear History"):Click()
 button("Clear"):Click()
@@ -1220,6 +1273,52 @@ do
   button("Stats"):Click()
   check(tabShows("Drops 1") and tabShows("Wins 1") and not tabShows("No Drops yet"),
     "the You card has the Drops of the logged-in character")
+end
+
+-- Three evenings with Ann, two with Bob: who is a Regular, and enough Rolls to compare.
+do
+  local saved = NeedyGreedyDB
+  local history = {}
+  for i = 1, 24 do
+    local evening = i % 3
+    local mine, hers = i <= 20 and 80 or 10, i <= 20 and 20 or 60
+    local players = { { name = "Omny Bonk", class = "PALADIN", pick = "Need", roll = mine, isWinner = mine > hers or nil },
+      { name = "Ann Lee", class = "MAGE", pick = "Need", roll = hers, isWinner = hers > mine or nil } }
+    if evening < 2 then players[3] = { name = "Bob", class = "ROGUE", pick = "Pass" } end
+    history[i] = { key = tostring(i), boss = "Garr", encounterID = 1, encounterStart = evening + 1, time = 1766404800 + evening * 86400,
+      character = "Omny Bonk", itemLink = BINDINGS, itemID = 18563, players = players }
+  end
+  NeedyGreedyDB = { version = 1, history = history, seen = {}, view = "Stats", pins = { filter = "Regulars" } }
+  reload()
+  ng("")
+  check(tableNames() == "Omny Bonk Ann Lee", "Regulars: Ann, met on three days, but not Bob, met on two")
+  check(tableRows()[1]:find("|24|20|12.0|+8.0|", 1, true) and tableRows()[2]:find("|24|4|12.0|-8.0|", 1, true),
+    "from 20 Drops rolled for on the Difference is not grey")
+  -- An own character that is not logged in: shown, but nothing to compare with.
+  table.insert(NeedyGreedyDB.history, { key = "alt", time = 1766404800, character = "Omny Snack", itemLink = BINDINGS, itemID = 18563,
+    players = { { name = "Omny Snack", class = "MAGE", pick = "Pass" } } })
+  columnHeader("Player"):Click()
+  check(tableNames() == "Omny Bonk Ann Lee Omny Snack", "Regulars shows the other own character too")
+  rowOf("Omny Snack"):Click()
+  check(not tabShows("You and Omny Snack") and rowOf("Omny Snack"), "a click on it does nothing")
+  local row = rowOf("Ann Lee")
+  row.scripts.OnEnter(row)
+  columnHeader("Player"):Click()
+  check(row.player.name == "Omny Snack" and not GameTooltip.shown, "sorted, the tooltip goes when its row gets an own character")
+  table.remove(NeedyGreedyDB.history)
+  columnHeader("Difference"):Click()
+  rowOf("Ann Lee"):Click()
+  check(tabShows("You and Ann Lee") and tabHas("|cff3fc7ebAnn|r") and tabHas("3 days · 3 kills · 24 Shared Drops")
+    and tabHas("68.3") and tabHas("26.7") and not tabHas(GREY .. "68.3") and tabHas("0 ties")
+    and tabHas("Both rolled Need: 24 times, you won 20, Ann won 4"), "from 20 Rolls on: the numbers in white, and who won with Need")
+  button("Clear History"):Click()
+  button("Clear"):Click()
+  check(tabShows("0 days · 0 kills · 0 Shared Drops"), "Clear History empties the side by side too")
+  button("< Back"):Click()
+  check(tabHas("No Regulars yet"), "Regulars without anybody says what a Regular is")
+  NeedyGreedyDB = saved
+  reload()
+  ng("")
 end
 
 -- Edit layout: the Board as an anchor of the Core's layout editor.

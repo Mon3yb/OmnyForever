@@ -9,6 +9,10 @@
   - **Swap hands**: a 7 swaps your hand with a player of your choice; with "7 and 1" a 1 passes all hands on to the next player.
   - **Last card a number**: nobody finishes with Sap, Fear, a draw card or Polymorph.
   - **Mrgl! is a murloc in the middle of the table now**, not a button in the corner: it shows as soon as you can call, and gets large and blinks while you have to.
+- **NeedyGreedy 0.6.0**: the Stats compare you with the people you play with. Needs a full client restart once (new files). It works on every Drop already in your History.
+  - The table has two new columns. **Fair share** is how many Wins a player would have on average if only luck decided, and **Difference** is how far their Wins are above or below that. The table is sorted by the Difference now, so being at every Drop no longer puts you on top. It is grey below 20 Drops rolled for.
+  - **All | Regulars | Pinned** replaces the "Pinned only" switch (yours is taken over). **Regulars** are players you were on Drops with on 3 or more days; an evening past midnight counts as one day. Pinning stays by hand.
+  - **Click a player** to see the two of you side by side on the Drops you both picked on: who had the higher Roll with the same Pick, who got the Drop, both average Rolls, and how often you both rolled Need. **Back** returns to the table as you left it.
 - **DingDong 0.2.4**: Reminders on your **real profession cooldowns**, and more to do in the list. Needs a full client restart once (new file). Your saved Reminders stay as they are.
   - Under Cooldown there are two kinds side by side now: **Profession cooldown** and **Own timer** (a number of hours after you did it, as before). For the first, choose any profession cooldown (Transmute, Mooncloth, Salt Shaker), or one of those your characters have (also Dedicated Study and the two one-hour transmutes).
   - DingDong keeps the time each one is ready for every character that has logged in once, and reminds you on all of them, by name. **Using the cooldown ticks the Reminder off by itself**; there is no Done for it. A click on its Toast or Note puts it away until the next visit or login.
