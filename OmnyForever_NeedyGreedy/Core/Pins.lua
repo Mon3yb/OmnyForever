@@ -1,20 +1,29 @@
 -- NeedyGreedy: the Pinned Players. Pure Lua, no WoW API: the players the
--- account keeps at the top of the Stats, saved in NeedyGreedyDB.pins.
+-- account keeps at the top of the Stats, and which players the Stats' table
+-- shows (All, Regulars or Pinned), saved in NeedyGreedyDB.pins.
 local _, ns = ...
 
 local Pins = {}
 ns.Pins = Pins
+
+-- What the Stats' table shows besides the Pinned Players: everybody, the
+-- Regulars (Core/Together.lua), or nobody else.
+Pins.FILTERS = { "All", "Regulars", "Pinned" }
 
 local Store = {}
 Store.__index = Store
 
 -- The Pinned Players kept in db (NeedyGreedyDB, per account): db.pins =
 -- { pinned = { [name] = true }, autoPinned = { [name] = true } (the own
--- characters pinned by themselves once) }, by the name without a realm.
+-- characters pinned by themselves once), filter = "Regulars" or "Pinned" (nil:
+-- All) }, by the name without a realm. The switch "Pinned only" of versions up
+-- to 0.5.1 (pinnedOnly) becomes the filter Pinned.
 function Pins.Open(db)
   db.pins = db.pins or {}
   db.pins.pinned = db.pins.pinned or {}
   db.pins.autoPinned = db.pins.autoPinned or {}
+  if db.pins.pinnedOnly then db.pins.filter = db.pins.filter or "Pinned" end
+  db.pins.pinnedOnly = nil
   return setmetatable({ db = db.pins }, Store)
 end
 
@@ -63,12 +72,16 @@ function Pins.OwnCharacters(drops, current)
   return list
 end
 
--- "Pinned only": the Stats' table shows the Pinned Players only (db.pins.pinnedOnly).
-function Store:PinnedOnly()
-  return self.db.pinnedOnly == true
+-- The filter chosen for the account, one of Pins.FILTERS; "All" when none was.
+function Store:Filter()
+  for _, filter in ipairs(Pins.FILTERS) do
+    if self.db.filter == filter then return filter end
+  end
+  return "All"
 end
 
--- Switches "Pinned only" on or off for the account.
-function Store:SetPinnedOnly(on)
-  self.db.pinnedOnly = on == true or nil
+function Store:SetFilter(filter)
+  self.db.filter = filter
+  local known = self:Filter() -- "All" for an unknown one
+  self.db.filter = known ~= "All" and known or nil
 end

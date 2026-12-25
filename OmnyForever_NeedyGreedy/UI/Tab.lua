@@ -326,7 +326,7 @@ local function createSwitch()
   rule:SetPoint("TOPLEFT", PAD, -46)
   rule:SetPoint("TOPRIGHT", -PAD, -46)
   rule:SetHeight(1)
-  -- The row the switch stands in, across the page (the Stats put "Pinned only" at its right end).
+  -- The row the switch stands in, across the page (the Stats put their All | Regulars | Pinned filter at its right end).
   switchRow = CreateFrame("Frame", nil, page)
   switchRow:SetPoint("TOPLEFT", PAD, -50)
   switchRow:SetPoint("TOPRIGHT", -PAD, -50)
