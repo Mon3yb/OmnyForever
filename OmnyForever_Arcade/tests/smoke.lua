@@ -919,9 +919,9 @@ throttled = 1
 button(gameWindow(), "Rematch"):Click()
 check(shows(gameWindow(), "WAITING"), "Rematch waits for the answer")
 run(1)
-run(1)
+run(7) -- a refused message goes out two seconds later, the next ones at half the rate
 check(s.game == "shove" and s.phase == "round" and s.seat == 1, "a rematch keeps the game, also when the client throttles a message first")
-run(59)
+run(53)
 check(s.missed == 0 or s.missed == 1, "no plan: the Pick time runs out")
 AIM.shove(s.duel, 1)
 button(gameWindow(), "Surrender"):Click()
@@ -1712,6 +1712,7 @@ do
   button(gameWindow(), "Game night"):Click()
 
   -- Against a dummy, while Bob sits out.
+  run(3) -- two matches in a few seconds have used up the messages
   BobTables:SitOut(true)
   free():Click()
   run(1)

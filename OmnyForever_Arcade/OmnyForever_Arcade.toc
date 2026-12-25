@@ -25,6 +25,7 @@ Core\Setup.lua
 Core\Games.lua
 Core\Hash.lua
 Core\Protocol.lua
+Core\Line.lua
 Core\Race.lua
 Core\Session.lua
 Core\Practice.lua

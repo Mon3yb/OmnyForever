@@ -9,17 +9,22 @@ local CALL = Tables.CALL
 local NAMES = { "Omny Bonk", "Bob Stone", "Marigold Quickfoot", "Un Ravell", "Thunderhoof Longstrider" }
 
 -- A group channel with latency, lost messages and a throttle (ten at once, then one a second): opts
--- { loss, lat, seed }. w.add(name) -> a client { T = Tables, online, tokens, ... }.
+-- { loss, lat, seed }. w.add(name) -> a client { T = Tables, line (Line.lua, as on the client), online, tokens
+-- (what the server lets through), ... }.
 local function world(opts)
   opts = opts or {}
   local w = { t = 1000, clients = {}, wire = {}, sent = 0, longest = 0, waited = 0, rnd = H.rng(opts.seed or 5) }
   local lat, loss = opts.lat or 0.15, opts.loss or 0
   function w.add(name)
-    local c = { name = name, online = true, tokens = 10, out = {}, lastFrom = {}, notes = {}, events = {}, late = 0 }
-    c.T = Tables.New({ me = name, now = function() return w.t end, random = w.rnd, room = function() return c.tokens end,
+    local c = { name = name, online = true, tokens = 10, lastFrom = {}, notes = {}, events = {}, late = 0 }
+    c.line = ns.Line.New({ now = function() return w.t end, group = function() return "PARTY" end, post = function(text) return w.post(c, text) end })
+    c.T = Tables.New({ me = name, now = function() return w.t end, random = w.rnd, room = function() return c.line:Room() end,
       say = function(key, text)
-        for _, m in ipairs(c.out) do if m.key == key then m.text = text return end end
-        c.out[#c.out + 1] = { key = key, text = text, at = w.t }
+        local at = w.t
+        c.line:Cast(ns.Line.GROUP, key, function()
+          w.waited = math.max(w.waited, w.t - at)
+          return text
+        end)
       end,
       status = function() return c.why end, member = function(who) return not (w.strangers and w.strangers[who]) end,
       notify = function(kind, data)
@@ -30,19 +35,21 @@ local function world(opts)
     w.clients[#w.clients + 1] = c
     return c
   end
-  local function pump(c)
-    while c.out[1] and c.tokens >= 1 do
-      local m = table.remove(c.out, 1)
-      c.tokens = c.tokens - 1
-      w.sent, w.longest, w.waited = w.sent + 1, math.max(w.longest, #m.text), math.max(w.waited, w.t - m.at)
-      for _, o in ipairs(w.clients) do
-        if o ~= c and o.online and w.rnd() >= loss then
-          local at = math.max(o.lastFrom[c.name] or 0, w.t + lat * (0.6 + w.rnd() * 0.8))
-          o.lastFrom[c.name] = at
-          w.wire[#w.wire + 1] = { at = at, to = o, from = c.name, text = m.text }
-        end
+  function w.post(c, text)
+    if c.tokens < 1 - 1e-6 then
+      w.refused = (w.refused or 0) + 1
+      return 3
+    end
+    c.tokens = c.tokens - 1
+    w.sent, w.longest = w.sent + 1, math.max(w.longest, #text)
+    for _, o in ipairs(w.clients) do
+      if o ~= c and o.online and w.rnd() >= loss then
+        local at = math.max(o.lastFrom[c.name] or 0, w.t + lat * (0.6 + w.rnd() * 0.8))
+        o.lastFrom[c.name] = at
+        w.wire[#w.wire + 1] = { at = at, to = o, from = c.name, text = text }
       end
     end
+    return 0
   end
   function w.step(dt)
     w.t = w.t + dt
@@ -63,7 +70,7 @@ local function world(opts)
         c.T:Tick()
         for _ = 1, 3 do Dummies.Think(c.T) end
         if w.drive then w.drive(c) end
-        pump(c)
+        c.line:Tick()
       end
     end
   end
@@ -72,7 +79,7 @@ local function world(opts)
   function w.reload(c, away)
     local saved = c.T:Export(w.t)
     c.online, c.back, c.saved = false, w.t + away, saved
-    c.out = {}
+    c.line:Forget() -- what waits is gone with it
   end
   return w
 end
