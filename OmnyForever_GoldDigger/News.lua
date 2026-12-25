@@ -12,7 +12,25 @@ local function part(key, name)
   return parts and parts[name]
 end
 
+-- The button that sorts a Session's items.
+local function itemOrder()
+  local detail = part("sessions", "detail")
+  return detail and detail.order
+end
+
 OmnyForever.RegisterNews("GoldDigger", {
+  { "0.22.1",
+    "The [Stock](order) can be sorted by rarity: click By value beside the search.",
+  },
+  { "0.22.0",
+    "[Search](search) in the Stock: type part of a name to see how many you have and what they are worth.",
+  },
+  { "0.21.0",
+    "Items you ignore have their own view in the [Stock](order). Right-click one there to take it back.",
+  },
+  { "0.20.0",
+    "The items of a [Session](items) can be sorted by rarity: click By value above them.",
+  },
   { "0.19.1",
     "Drop rates are percentages. Over 100% means that a corpse often holds several, as with cloth.",
   },
@@ -22,5 +40,8 @@ OmnyForever.RegisterNews("GoldDigger", {
   },
 }, {
   sessions = function() ns.Tab.Show("sessions") end,
+  items = itemOrder,
+  search = function() return part("stock", "search") end,
+  order = function() return part("stock", "order") end,
   exceptions = function() return part("settings", "exceptions") end,
 })

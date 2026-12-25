@@ -648,14 +648,23 @@ end
 -- The looted items as rows for a list, the most valuable first: copies of
 -- the entries ({ id, link, count, value, source, was }). Rows of equal value keep
 -- the order first looted; an item waiting for its prices (no value) comes
--- after them, an ignored one (Item Exception) last.
-function Session.ItemRows(s)
+-- after them, an ignored one (Item Exception) last. `by` "rarity": the
+-- highest quality first, within one quality as above; an item whose link
+-- names no quality comes after the poor ones, an ignored one still last.
+function Session.ItemRows(s, by)
   local rows, order = {}, {}
   for i, e in ipairs(s.items) do
     local row = { id = e.id, link = e.link, count = e.count, value = e.value, source = e.source, was = e.was }
     rows[i], order[row] = row, i
   end
+  local function rarity(row)
+    return row.source == "ignored" and -2 or ns.Format.LinkQuality(row.link) or -1
+  end
   table.sort(rows, function(a, b)
+    if by == "rarity" then
+      local qa, qb = rarity(a), rarity(b)
+      if qa ~= qb then return qa > qb end
+    end
     local va = a.source == "ignored" and -2 or a.value or -1
     local vb = b.source == "ignored" and -2 or b.value or -1
     if va ~= vb then return va > vb end

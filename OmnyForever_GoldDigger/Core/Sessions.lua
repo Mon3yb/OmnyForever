@@ -389,6 +389,17 @@ function Sessions:SortBy(by)
   self.db.sort = { by = by, reversed = current == by and not reversed }
 end
 
+-- How the items of a Session are sorted (Session.ItemRows): by "value" (at
+-- first) or by "rarity". Kept in GoldDiggerDB.itemSort, for all Sessions.
+function Sessions:ItemSort()
+  return self.db.itemSort == "rarity" and "rarity" or "value"
+end
+
+-- Changes from the one order to the other.
+function Sessions:SwitchItemSort()
+  self.db.itemSort = self:ItemSort() == "value" and "rarity" or "value"
+end
+
 -- The Hauls of the saved Sessions added up, in copper (the tab's heading).
 function Sessions:TotalHaul()
   local total = 0

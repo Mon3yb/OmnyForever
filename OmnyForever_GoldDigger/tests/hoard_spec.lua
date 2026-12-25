@@ -115,3 +115,32 @@ H.test("nobody holds anything: all zero", function()
   local v = Hoard.View({}, pricesOf)
   H.eq({ v.total, v.bags, v.bank, #v.items, #v.characters }, { 0, 0, 0, 0, 0 })
 end)
+
+H.test("a search finds items by any part of their name, every word of it, in any order and case", function()
+  local items = { { name = "Bolt of Runecloth", value = 300 }, { name = "Runecloth", value = 200 }, { name = "Überwurf (rot)", value = 50 }, { name = "" } }
+  local function names(text)
+    local found, worth = Hoard.Search(items, text)
+    local list = {}
+    for i, item in ipairs(found) do list[i] = item.name end
+    return { list, worth }
+  end
+  H.eq(names("rune"), { { "Bolt of Runecloth", "Runecloth" }, 500 })
+  H.eq(names("  CLOTH bolt "), { { "Bolt of Runecloth" }, 300 })
+  H.eq(names("über"), { { "Überwurf (rot)" }, 50 }, "accented letters in either case")
+  H.eq(names("ÜBER"), { { "Überwurf (rot)" }, 50 })
+  H.eq(names("(r"), { { "Überwurf (rot)" }, 50 }, "no pattern")
+  H.eq(names("linen"), { {}, 0 })
+  H.eq({ #Hoard.Search(items, " "), #Hoard.Search(items, nil) }, { 4, 4 }, "nothing typed: all of them")
+end)
+
+H.test("sorted by rarity: the highest quality first, within one as they were; no quality comes last", function()
+  local function item(name, link) return { name = name, link = link } end
+  local items = { item("a", "|cnIQ1:|H"), item("b", "[plain]"), item("c", "|cnIQ3:|H"), item("d", "|cnIQ0:|H"), item("e", "|cnIQ3:|H"), item("f") }
+  local function names(by)
+    local list = {}
+    for i, row in ipairs(Hoard.Sorted(items, by)) do list[i] = row.name end
+    return table.concat(list)
+  end
+  H.eq({ names("rarity"), names("value"), names() }, { "ceadbf", "abcdef", "abcdef" })
+  H.eq(items[1].name, "a", "the list itself stays")
+end)
