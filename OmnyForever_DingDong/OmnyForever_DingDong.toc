@@ -23,4 +23,5 @@ UI\Widgets.lua
 UI\IconPicker.lua
 UI\Editor.lua
 UI\Tab.lua
+News.lua
 Main.lua

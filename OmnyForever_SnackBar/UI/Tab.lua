@@ -1974,6 +1974,13 @@ function Tab.Show(key)
   Tab.Refresh()
 end
 
+-- The search box under Add a Snack, brought on screen (What's New links to it).
+function Tab.ShowSearch()
+  pane = "items"
+  Tab.Show("setups")
+  return input
+end
+
 -- "Shopping: 3 to buy" when Snacks are missing, else "": the end of the status.
 local function shoppingState()
   local missing = ns.App.ShoppingCount()

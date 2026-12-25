@@ -33,7 +33,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 
 | Folder | Title | Dependencies | SavedVariables |
 |---|---|---|---|
-| `OmnyForever` | `Omny Forever [Core]` | – | `OmnyForeverDB` (per account: minimap angle, Hub position) |
+| `OmnyForever` | `Omny Forever [Core]` | – | `OmnyForeverDB` (per account: minimap angle, Hub position, What's New setting and seen versions) |
 | `OmnyForever_BetaCarrot` | `Omny Forever [BetaCarrot]` | `OmnyForever` | `BetaCarrotDB` (per character, unchanged) |
 | `OmnyForever_UwUnravelator` | `Omny Forever [UwUnravelator]` | `OmnyForever, AtlasLootClassic, Auctionator` | `UwUnravelatorDB` (per account, unchanged) |
 | `OmnyForever_NeedyGreedy` | `Omny Forever [NeedyGreedy]` (gold `#FFD24A`) | `OmnyForever` | `NeedyGreedyDB` (per account: History, Board position, close delay, Board look, Roll effects) |
@@ -63,13 +63,24 @@ The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`.
 | `OmnyForever.Debug(title, addOn, Print, fill, ...)` | A Module's debug command: runs `fill(print, ...)` and shows its lines in the **Debug Window** (`Logic/Debug.lua` the text, `UI/DebugWindow.lua` the window), below a header with the version of the AddOn folder `addOn`; `Print` says so in chat. If the window can't open, or its files are not loaded yet (an update without a client restart), the lines go to chat. |
 | `OmnyForever.Style`, `OmnyForever.NewStyle(overrides)` | Shared flat dark UI blocks (`Fill`, `Border`, `Text`, `Button`, `Switch`, `Check`, `Icon`, `Coins`, `ScrollBar` (a thin track with a thumb: `bar:SetView(first, visible, total)`; with `seek(first)` as fourth argument the thumb can be dragged; it stands `Style.LIFT` = 5 frame levels above its parent, below a page's popups at 20), …) in the Omny accent or a Module's; `OmnyForever.ScrollThumb` and `OmnyForever.ScrollLine` are its pure math. |
 | `OmnyForever.RegisterModule{ key, name, accent, tab?, tooltip? }` | Called once by a Loaded Module at load. `key` = folder name without `OmnyForever_`; `accent` = `{ r, g, b }`. `tab(page)` builds the Module Tab into an empty frame below the tab row, once, the first time the tab is shown (no `tab` = no Module Tab). `tooltip(GameTooltip)` adds the Module's lines to the Minimap Button tooltip; the Core writes the heading (the Module's name in its accent). A key registered twice or a missing key/name/accent is an error. |
+| `OmnyForever.RegisterNews(key, entries, targets?)` | A Module's news for the **What's New** window, called once at load from its `News.lua` (the Core's own under `"OmnyForever"`). `entries`: newest first, `{ "0.3.5", "line", ... }` or `{ "0.3.4", quiet = true }` for a version with nothing to tell; `[label](target)` in a line is a link. `targets[name]()` is called with the Hub on the Module's page; it shows the right sub-page and may return the frame to highlight. |
+| `OmnyForever.News(key)`, `OmnyForever.OpenNewsTarget(key, target)` | The news registered for `key`; open a target as a click on its link does (missing or failing: the Module's page). |
 | `OmnyForever.Modules()` | The registered Modules in registration order (a copy). |
 | `OmnyForever.PAGE_W`, `OmnyForever.PAGE_H` | The size of a Module Tab's page: 838×489 (the 840×560 Hub minus its 1 px border, the 40 px title bar and the 30 px tab row). Module Tabs read it instead of hard-coding a size. |
 | `OmnyForever.PageArea(page, w, h)` | A `w`×`h` frame centred on a Module Tab's page, for a Module Tab whose layout is built for a smaller page (the 598×333 of the old 600×404 Hub). Unused since 2026-12-06 (all five Module Tabs fill the page); kept for a Module that may need it. |
 | `OmnyForever.OpenHub(key)` | Opens the Hub on Module `key`'s tab (`nil`/unknown: the Overview). |
 | `OmnyForever.ToggleHub()` | Shows the Hub on the tab it last showed, or hides it (the Minimap Button click). |
 
-`OmnyForeverDB` (per account): `minimap.angle` (degrees, default 225), `hub = { point, relPoint, x, y }`. When the Hub is built, the saved position is clamped so the whole Hub lies on screen (pure `Logic/Position.lua`, tested; a position saved for the old 600×404 Hub must not push the bigger one off screen). The saved value itself changes only when the Hub is dragged.
+`OmnyForeverDB` (per account): `minimap.angle` (degrees, default 225), `hub = { point, relPoint, x, y }`, `whatsNew = { auto, seen = { [Module key] = version } }`. When the Hub is built, the saved position is clamped so the whole Hub lies on screen (pure `Logic/Position.lua`, tested; a position saved for the old 600×404 Hub must not push the bigger one off screen). The saved value itself changes only when the Hub is dragged.
+
+### What's New
+
+- One window for the suite (`Logic/News.lua` what to show, `UI/WhatsNew.lua` the window), grouped by Module, Loaded Modules only, the Core last. Built 2026-12-25.
+- The suite's own version cannot be read in game, so each Module's TOC version is compared with the version last seen. Several skipped versions are all shown. A first install and a Module ticked for the first time start without news. An older version put over a newer one is quiet; the newer entries come back with the newer version. The update that brings What's New shows each Module's newest entry that is not quiet.
+- It opens 5 seconds after login if there is unread news and "Show after updates" is ticked. In combat or in an instance it tries again on leaving. Opening it, by itself or by hand, marks the news as seen.
+- "Show after updates" is `OmnyForeverDB.whatsNew.auto`, shown in the window and the Overview. When it is off, only a dot on the Overview's button tells of unread news.
+- Links are `|Haddon:OmnyForever:<key>:<target>|h` in the text of one plain Frame (`SetHyperlinksEnabled`, `OnHyperlinkClick`), as in Blizzard's own settings pages (client 1.60.1, build 71619). The Hub opens in front of the window.
+- Whoever raises a version writes its entry in the same commit; `tests/news.lua` fails otherwise. It skips Modules without a `News.lua`.
 
 ### Look (winter / snowman)
 
