@@ -460,6 +460,20 @@ function Game.CastSpell(unit, _, spellID)
   return plain(spellID, "number")
 end
 
+-- The arrow cross as the mouse cursor, or the usual one again. Call it on every
+-- frame while it should stay: the client changes the cursor by itself.
+local crossed = false
+function Game.MoveCursor(on)
+  if on then
+    crossed = true
+    local ok, set = call({ "SetCursor" }, "UI_MOVE_CURSOR")
+    if ok and set == false then call({ "SetCursor" }, "Interface\\CURSOR\\UI-Cursor-Move") end
+  elseif crossed then
+    crossed = false
+    call({ "SetCursor" }, nil)
+  end
+end
+
 -- Registers EVENTS on frame; returns { [event] = true } for those the client
 -- knows (registering an unknown event is an error).
 function Game.Watch(frame)
