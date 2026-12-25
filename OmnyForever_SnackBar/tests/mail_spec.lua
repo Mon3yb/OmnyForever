@@ -48,5 +48,15 @@ H.test("what is at hand is counted for one receiver only", function()
   H.eq(has({ [1] = 2 }, { [1] = 8 }, "B"), { 2, 8 })
   H.eq(has({}, { [1] = 10 }, "Someone Else"), { 0, 0 })
   local b = Mail.Cover(receivers, { [1] = 12, [2] = 9 })[2]
-  H.eq({ b.amount, b.items[1], b.items[2] }, { 13, { name = "Potion", amount = 10, inBags = 2 }, { name = "item 2", amount = 3, inBags = 3 } })
+  H.eq({ b.amount, b.items[1], b.items[2] }, { 13, { itemID = 1, name = "Potion", amount = 10, inBags = 2 }, { itemID = 2, name = "item 2", amount = 3, inBags = 3 } })
+end)
+
+H.test("one Setup takes only its Snacks; one of two Setups counts in both", function()
+  local receivers = { { name = "A", needs = { { itemID = 1, name = "Potion", amount = 10 }, { itemID = 2, name = "Food", amount = 3 }, { itemID = 3, name = "Oil", amount = 1 } } } }
+  local entry = Mail.Cover(receivers, { [1] = 4, [2] = 9 })[1]
+  local parts = Mail.BySetup(entry, { { name = "Raid", missing = { [1] = 10, [2] = 9, [7] = 1 } }, { name = "World", missing = { [1] = 2 } }, { name = "Default", missing = { [1] = 0 } } })
+  local got = {}
+  for i, p in ipairs(parts) do got[i] = { p.name, p.inBags, p.amount, #p.items } end
+  H.eq(got, { { "Raid", 7, 13, 2 }, { "World", 2, 2, 1 }, { "Default", 0, 0, 0 } })
+  H.eq(Mail.Only(receivers[1].needs, { [3] = 1, [1] = 99 }), { receivers[1].needs[1], receivers[1].needs[3] })
 end)

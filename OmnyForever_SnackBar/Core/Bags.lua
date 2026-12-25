@@ -75,6 +75,13 @@ function Bags.Kind(item)
   return OF_SUBCLASS[item.subclassID] or "Other"
 end
 
+-- The KINDS entry of any Snack and its place in their order: one a player
+-- picked need not be a consumable in the bags (else "Other").
+function Bags.KindOf(itemID, classID, subclassID)
+  local rank = RANK[Bags.Kind({ itemID = itemID, classID = classID, subclassID = subclassID, usable = true }) or "Other"]
+  return Bags.KINDS[rank], rank
+end
+
 -- The Snacks among items (a list of Bags.Kind's items): their item IDs, each
 -- once, by kind and within a kind by item ID; and { [itemID] = its KINDS
 -- entry }. There is no limit: the bags are it.

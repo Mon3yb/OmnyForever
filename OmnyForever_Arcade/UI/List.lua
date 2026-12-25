@@ -1,6 +1,6 @@
 -- Arcade: a scrolled list for the Module Tab ("Who plays?", the group's daily
 -- results, the scores). The rows are pooled: they are made when the list gets
--- higher, never while it refreshes. The mouse wheel scrolls.
+-- higher, never while it refreshes. The mouse wheel or dragging the bar scrolls.
 local _, ns = ...
 
 local Style = ns.Style
@@ -15,7 +15,10 @@ local BAR_W, BAR_GAP = 3, 4
 function List.New(parent, rowH, build, show)
   local frame = CreateFrame("Frame", nil, parent)
   local list = { frame = frame, rows = {}, first = 0, fits = 0, width = 0, height = 0, count = 0 }
-  local bar = Style.ScrollBar(frame, BAR_W, 10)
+  local bar = Style.ScrollBar(frame, BAR_W, 10, function(n)
+    list.first = n
+    list:Refresh(list.count)
+  end)
   bar:SetPoint("TOPRIGHT")
 
   -- Shows items 1 .. count (from the one scrolled to on).

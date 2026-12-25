@@ -414,3 +414,14 @@ H.test("a switch kept in a Setup (the first 0.2.0) becomes the setting, on any c
   -- A Setup that had it off does not switch it on.
   H.eq(ns.Snacks.Open({ characters = { Omny = { setups = { { name = "Default", default = true, bags = false } } } } }):BagMode(), false)
 end)
+
+H.test("Sort puts one Setup in order by rank, then name; alike ones keep their order", function()
+  local store = ns.Snacks.Open({})
+  for _, id in ipairs({ 5, 4, 3, 2, 1 }) do store:Add("Omny", id) end
+  local keys = { [1] = { 1, "b" }, [2] = { 2, "x" }, [3] = { 1, "A" }, [4] = { 2, "x" }, [5] = { 3, "a" } }
+  local function key(id) return keys[id][1], keys[id][2] end
+  H.eq(store:Sort("Omny", 1, key), true)
+  H.eq(store:List("Omny"), { 3, 1, 4, 2, 5 })
+  H.eq(store:Sort("Omny", 1, key), false)
+  H.eq(store:Sort("Omny", 7, key), false)
+end)

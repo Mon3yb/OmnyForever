@@ -1,7 +1,7 @@
 -- GoldDigger: the page Stock (the Hoard, Core/Hoard.lua): at the left what
 -- everyone and each character holds, in all and in bags, bank and mail; each
 -- line is a filter for the items at the right, icons with what they are worth, the most
--- valuable first. The wheel scrolls both. The valuing is done again only
+-- valuable first. The wheel or a drag of the bar scrolls both. The valuing is done again only
 -- when something changed (StockView.Stale) or while the client does not know
 -- every item yet.
 local _, ns = ...
@@ -95,10 +95,11 @@ local function drawList(again)
     end
     return n
   end
-  offset = math.max(0, math.min(offset, #all - 1))
-  while offset > 0 and offset - 1 + heightFrom(offset) >= #all do offset = offset - 1 end -- the last line is in view: no further
+  local most = math.max(0, #all - 1)
+  while most > 0 and most - 1 + heightFrom(most) >= #all do most = most - 1 end -- the last line is in view: no further
+  offset = math.max(0, math.min(offset, most))
   local fits, y = heightFrom(offset + 1), 0
-  bar:SetView(offset, fits, #all, h)
+  bar:SetView(offset, #all - most, #all, h) -- by the last page: the gaps make `fits` vary, and a drag must reach the end
   if not again and offset == drawnFrom and fits == drawnLines then return end
   drawnFrom, drawnLines = offset, fits
   for i = 1, fits do
@@ -209,7 +210,11 @@ function StockView.Build(parent)
   list = CreateFrame("Frame", nil, frame)
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", onWheel)
-  bar = Style.ScrollBar(list, 3, 100)
+  bar = Style.ScrollBar(list, 3, 100, function(n)
+    offset = n
+    ns.Game.HideTooltip()
+    StockView.Refresh()
+  end)
   bar:SetPoint("TOPRIGHT", 8, 0)
   grid = ns.ItemGrid.New(frame, 38, 49, 58)
   total = Style.Sized(frame, 22, C.text)
@@ -223,5 +228,5 @@ function StockView.Build(parent)
   missing.text:SetPoint("TOPLEFT", 16, -38)
   missing.text:SetWidth(468)
   missing.text:SetJustifyH("LEFT")
-  frame.parts = { list = list, rows = rows, grid = grid, total = total, note = note, missing = missing }
+  frame.parts = { list = list, bar = bar, rows = rows, grid = grid, total = total, note = note, missing = missing }
 end
