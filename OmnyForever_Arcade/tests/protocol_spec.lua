@@ -24,6 +24,12 @@ H.test("a message of another version still shows its version and type", function
   H.eq(P.Decode("3|CHAL|99|extra|stuff"), { version = "3", type = "CHAL", fields = { "99", "extra", "stuff" } })
 end)
 
+H.test("reserved: a side game's whole state fits, 0.6.0 ignores both types", function()
+  H.eq(#P.Decode(P.Encode("SG", "12345678", "five", "p", 72, string.rep("a", 72), 1, "-")).fields, 7)
+  H.ok(#P.Encode("SG", "12345678", "five;s11", "p", 121, string.rep("ab", 90), 1, "-") <= 255)
+  H.eq(P.Decode(P.Encode("PRO", 12, 3, 4, 5)).fields, { "12", "3", "4", "5" })
+end)
+
 H.test("the hash is stable and tells texts apart", function()
   H.eq(Hash.Of("frostbolt:1234"), Hash.Of("frostbolt:1234"))
   H.ok(Hash.Of("frostbolt:1234") ~= Hash.Of("frostbolt:1235"))

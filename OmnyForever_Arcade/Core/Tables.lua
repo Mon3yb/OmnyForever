@@ -68,6 +68,7 @@ Tables.STRANGER = 10 -- a guest who left the group loses it after so long
 Tables.GONE = 25 -- a player without a word for so long is out of the round
 Tables.KEEP = 60 -- a reload may take so many seconds
 Tables.MAX = 255 -- bytes of a message
+Tables.KEPT = 20 -- so many nights of others are known at most
 local JOIN_WAIT = 12 -- seconds without a seat before I give up
 local HANG = 5 -- so long without a tick: the client itself was away
 local IDLE = 20 -- a round shorter than that says nothing about who is away
@@ -111,6 +112,8 @@ local function number(self) return string.format("%d", floor(self.random() * 100
 local function plain(name) return (name:gsub("[<>]", "")) end
 
 function Tables.IsDummy(name) return name:sub(1, 1) == "<" end
+-- Whether text can stand on a seat: a player's name, or a dummy's as AddDummy makes it.
+local function isSeatName(text) return Protocol.IsName(text) or text:find("^<Dummy [1-9]>$") ~= nil end
 function Tables.SeatOf(T, name)
   for i, seat in ipairs(T and T.seats or {}) do if same(seat.name, name) then return i end end
 end
@@ -624,7 +627,8 @@ local function readSeats(roster)
   local seats = {}
   for part in (roster .. ","):gmatch("([^,]*),") do
     local name, num, wins = part:match("^([^~]+)~([^~]+)~([^~]+)$")
-    if not name or #seats == Tables.SEATS or not (num:match("^%d%d?%d?%d?$") or num == "-" or OUT[num]) or not (wins == "-" or whole(wins, 99)) then return nil end
+    if not name or #seats == Tables.SEATS or not (num:match("^%d%d?%d?%d?$") or num == "-" or OUT[num]) or not (wins == "-" or whole(wins, 99))
+      or not isSeatName(name) or Tables.SeatOf({ seats = seats }, name) then return nil end
     seats[#seats + 1] = { name = name, num = num, wins = tonumber(wins) or 0, left = wins == "-" or nil }
   end
   return seats
@@ -635,7 +639,7 @@ local function read(self, f)
   local now, state, seats = self.now(), STATE_OF[f[7]], readSeats(f[12])
   local T = { id = f[1], epoch = whole(f[2], 999999), round = whole(f[4], 999999), state = state, hash = f[8], secret = f[9], at = now, seats = seats }
   local host, secs = seats and seats[whole(f[3], Tables.SEATS) or 0], whole(f[10], 99)
-  if not T.id:match("^%d%d%d%d$") or not T.epoch or not T.round or not state or not host or not secs then return nil end
+  if not T.id:match("^%d%d%d%d$") or not T.epoch or not T.round or not state or not host or Tables.IsDummy(host.name) or not secs then return nil end
   T.host = host.name
   if f[5] ~= "-" then
     T.game, T.key, T.set = f[5], Setup.Read(f[5])
@@ -657,6 +661,23 @@ local function read(self, f)
   return T
 end
 
+-- Room for one more night of from, who is its host. A client hosts one at a time, so an older one has ended
+-- without my hearing it; true when there was one. Beyond Tables.KEPT the one not heard of for the longest goes.
+local function makeRoom(self, from)
+  local s, others, replaced, last = self.s, 0, false, nil
+  for id, T in pairs(s.tables) do
+    if not T.mine and s.at ~= id then
+      if same(T.host, from) then s.tables[id], replaced = nil, true
+      else
+        others = others + 1
+        if not last or T.at < last.at or (T.at == last.at and id < last.id) then last = T end
+      end
+    end
+  end
+  if others >= Tables.KEPT then s.tables[last.id] = nil end
+  return replaced
+end
+
 function receive.NIT(self, from, f)
   local T, s = read(self, f), self.s
   if not T then return end
@@ -666,8 +687,9 @@ function receive.NIT(self, from, f)
   elseif T.epoch < old.epoch then -- an old host who does not know it yet
     if old.mine and self.now() - old.saidAt > 1 then sayTable(self, old) end
     return
-  elseif T.epoch > old.epoch then -- another host: only somebody of the night can say so
-    if not Tables.SeatOf(old, from) and self.now() - old.at < Tables.TAKE_OVER then return end
+  elseif T.epoch > old.epoch then -- another host: only the last one or somebody with a seat can say so, however long it was quiet
+    local seat = seatNamed(old, from)
+    if not same(from, old.host) and (not seat or seat.left) then return end
   else
     if not same(from, old.host) then -- two took over at the same moment: the seat further ahead is it
       local theirs, known = Tables.SeatOf(old, from), Tables.SeatOf(old, old.host)
@@ -692,8 +714,9 @@ function receive.NIT(self, from, f)
     self:Tell("You pick the games now.")
     return reign(self, T)
   end
+  local again = not old and makeRoom(self, from)
   s.tables[id] = T
-  if not old then self.notify("opened", T) end
+  if not old and not again then self.notify("opened", T) end
   if s.at == id then
     if old and not same(old.host, T.host) then self:Tell(plain(T.host) .. " picks the games now.") end
     self:_myTable(T, old)

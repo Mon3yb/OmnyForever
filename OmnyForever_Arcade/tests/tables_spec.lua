@@ -479,6 +479,69 @@ H.test("a deal changed after the start is refused; a night of the same number an
   for _, t in ipairs({ "MID", "PUT", "RES", "WAT", "WNT" }) do b.T:Receive("Omny Bonk", t, { m.id, "1", "1", "1", "1", "1", "1", "1", "1", "1", "1" }) end
 end)
 
+-- What a client says that is not played by the rules.
+local HASH = ns.Hash.Of("12345678")
+local function nit(o)
+  return { o.id or "1234", o.epoch or "1", o.host or "1", o.round or "1", "-", "-", o.state or "o", HASH, "-", "0", "-", o.seats }
+end
+
+H.test("somebody without a seat never takes over a night, however long its host was not heard", function()
+  Tables.CALL = CALL
+  local w, cs = night(2)
+  w.run(30)
+  local a, b, id = cs[1].T, cs[2].T, cs[1].T.s.at
+  for _, state in ipairs({ "o", "g" }) do
+    a:Receive("Un Ravell", "NIT", nit({ id = id, epoch = "9", state = state, seats = "Un Ravell~1~0,Bob Stone~1~0" }))
+  end
+  H.eq({ a:Table() and a:Table().host, a:Table() and a:Table().mine, a:Table() and a:Table().epoch }, { NAMES[1], true, 1 }, "the host's own")
+  cs[1].online = false
+  w.run(1)
+  b.s.tables[id].at = w.t - Tables.TAKE_OVER - 1
+  b:Receive("Un Ravell", "NIT", nit({ id = id, epoch = "9", seats = "Un Ravell~1~0,Bob Stone~1~0" }))
+  H.eq({ b:Table().host, b:Table().epoch }, { NAMES[1], 1 }, "a guest's")
+  -- Who has a seat may: my client was away, and the next seat has become host.
+  a:Receive(NAMES[2], "NIT", nit({ id = id, epoch = "2", seats = "Bob Stone~1~0,Omny Bonk~1~0" }))
+  H.eq({ a:Table().host, a:Table().mine }, { NAMES[2], nil })
+end)
+
+H.test("names out of messages: only what can be one, each once, dummies as they are made", function()
+  local w = world()
+  local b = w.add(NAMES[2])
+  local function takes(seats)
+    b.T.s.tables = {}
+    b.T:Receive("Omny Bonk", "NIT", nit({ seats = "Omny Bonk~1~0," .. seats }))
+    return #b.T:List() == 1
+  end
+  for _, name in ipairs({ "Un Ravell", "D'arc Oak", "Ändrä Öl", "Zed", "<Dummy 1>", "<Dummy 5>", string.rep("a", 24) .. " " .. string.rep("b", 25) }) do
+    H.ok(takes(name .. "~1~0"), name)
+  end
+  for _, name in ipairs({ "BUY GOLD at www.spam.example", "Gold.example", "A  B", " Ab", "Ab ", "A b c", "Ab1", "<Dummy 0>", "<Dummy 12>", "<Dummy>", "<Training Dummy>", "<b>",
+    "Omny Bonk", "omny bonk", "A\nB", "'", string.rep("a", 51) }) do
+    H.ok(not takes(name .. "~1~0"), "refused: " .. name)
+  end
+  H.ok(not takes("<Dummy 1>~1~0,<Dummy 1>~1~0"))
+  b.T.s.tables = {}
+  b.T:Receive("Omny Bonk", "NIT", nit({ seats = "Omny Bonk~1~0,<Dummy 1>~1~0" }))
+  b.T:Receive("Omny Bonk", "NIT", nit({ epoch = "2", host = "2", seats = "Omny Bonk~1~0,<Dummy 1>~1~0" }))
+  H.eq(b.T:List()[1].host, "Omny Bonk", "a dummy is no host")
+end)
+
+H.test("the nights of others: one for each host, and not more than a list can hold", function()
+  local w = world()
+  local b = w.add(NAMES[2])
+  for i = 1000, 3999 do b.T:Receive("Omny Bonk", "NIT", nit({ id = tostring(i), seats = "Omny Bonk~1~0" })) end
+  H.eq({ #b.T:List(), b.T:List()[1].id, b.events.opened }, { 1, "3999", 1 })
+  H.ok(b.T:Sit("3999"))
+  -- Handed on to names that come from nowhere, a new one each time.
+  for i = 1, 200 do
+    w.t = w.t + 0.01
+    local name = "Fake " .. string.char(97 + i % 26) .. string.char(97 + math.floor(i / 26))
+    b.T:Receive(name, "NIT", nit({ id = tostring(4000 + i), seats = name .. "~1~0" }))
+  end
+  H.eq(#b.T:List(), Tables.KEPT + 1)
+  H.eq({ b.T:Table().id, b.T.s.tables["4200"] ~= nil, b.T.s.tables["4001"] }, { "3999", true, nil })
+end)
+
 -- The games for two ---------------------------------------------------------------------------
 
 H.test("pairs: everybody meets everybody, breaks go round, players before dummies", function()
@@ -773,7 +836,7 @@ end)
 
 H.test("a night of five long names fits into a message, and so do the fullest middles", function()
   local names = {}
-  for i = 1, 5 do names[i] = string.rep("Ä", 11) .. i .. " " .. string.rep("ö", 11) .. i end
+  for i = 1, 5 do names[i] = string.rep("Ä", 11) .. ("abcde"):sub(i, i) .. " " .. string.rep("ö", 11) .. "x" end
   local w = world()
   local cs = {}
   for i = 1, 5 do cs[i] = w.add(names[i]) end

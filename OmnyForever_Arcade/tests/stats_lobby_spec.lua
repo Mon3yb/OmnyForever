@@ -32,6 +32,24 @@ H.test("broken saved Stats are repaired", function()
   H.eq(Stats.Open(db):Totals(), { w = 0, l = 0, d = 0, games = 0 })
 end)
 
+H.test("Lobby: a flood of questions gets few answers", function()
+  local l = Lobby.New()
+  local function asks(name, from, to, member)
+    local n = 0
+    for t = from, to - 0.05, 0.1 do if l:MayAnswer(name, t, member) then n = n + 1 end end
+    return n
+  end
+  H.eq(asks("Bob", 0, 100, true), 10) -- once in ten seconds
+  H.eq({ asks("Ann", 200, 201, true), asks("Cid", 200, 201, true) }, { 1, 1 }) -- the group does not wait for each other
+  local n = 0
+  for i = 0, 199 do if l:MayAnswer("Stranger " .. i, 300 + i * 0.1, false) then n = n + 1 end end
+  H.eq(n, 10) -- strangers in all: one in two seconds
+  H.eq({ l:MayAnswer("Bob", 319.95, true), l:MayAnswer("bob", 320, true) }, { true, false })
+  local kept = 0
+  for _ in pairs(l.answered) do kept = kept + 1 end
+  H.ok(kept <= 7, kept)
+end)
+
 H.test("Lobby: asking, answers, other versions, forgetting", function()
   local l = Lobby.New()
   H.eq(l:Status("Bob", 100), "none")

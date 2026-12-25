@@ -12,11 +12,24 @@ ns.Lobby = Lobby
 
 Lobby.ANSWER_TIME = 3 -- seconds after asking before "no answer" means no Omny Arcade
 Lobby.FORGET_AFTER = 120 -- an answer older than this no longer counts
+Lobby.ANSWER_EVERY = 10 -- seconds before the same player's PING is answered again
+Lobby.STRANGERS_EVERY = 2 -- and between two answers to players outside my group, whoever they are
 
-function Lobby.New() return setmetatable({ answers = {}, dailies = {}, versions = {}, askedAt = nil }, Lobby) end
+function Lobby.New() return setmetatable({ answers = {}, dailies = {}, versions = {}, answered = {}, askedAt = nil }, Lobby) end
 
 -- The group was asked at now.
 function Lobby:Asked(now) self.askedAt = now end
+
+-- Whether a PING of name is answered (member: in my group): an answer is up to three messages, and a flood
+-- of questions must not use up what my own games may send.
+function Lobby:MayAnswer(name, now, member)
+  for key, at in pairs(self.answered) do if now - at >= Lobby.ANSWER_EVERY then self.answered[key] = nil end end
+  local key = name:lower()
+  if self.answered[key] or (not member and now - (self.strangerAt or -100) < Lobby.STRANGERS_EVERY) then return false end
+  self.answered[key] = now
+  if not member then self.strangerAt = now end
+  return true
+end
 
 -- name answered status ("ready", "busy", "dnd") with protocol version at now.
 function Lobby:Heard(name, status, version, now)

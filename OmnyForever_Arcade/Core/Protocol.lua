@@ -33,6 +33,11 @@
 --   STA|<rev>|<part>|<parts>|<list>   the answer, in as many parts as it takes (Others.lua)
 --   DYS|<list>                    with it: dailies solved, "number~moves~seconds,...", the newest first; one message each on its own
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
+-- Reserved, nothing sends or reads them yet:
+--   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of a side game: phase i invited, p playing,
+--                                 d declined, c called off, r resigned, v version; want 1: answer me, 0: this is an
+--                                 answer; x "-"
+--   PRO|<level>|<icon>|<title>|<frame>   a profile
 local _, ns = ...
 
 local Protocol = {}
@@ -45,8 +50,17 @@ Protocol.VERSION = "2" -- 2: CHAL names the game
 local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK = 4, SHOW = 5, GG = 2, BYE = 2,
   RUN = 4, FIN = 6, MOV = 4, GOT = 3, DAY = 3,
   VER = 2, ASK = 1, STA = 4, DYS = 1, CRZ = 4,
+  SG = 7, PRO = 4,
   NIT = 12, NIS = 4, NIU = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
 Protocol.FIELDS = FIELDS
+
+-- Whether text can be a character's name: letters (bytes from 128 up are parts of one), an apostrophe and at
+-- most one space, at most 50 bytes. A message may only name somebody after this has been asked: what is shown
+-- of it would else be anybody's text.
+function Protocol.IsName(text)
+  return type(text) == "string" and #text <= 50 and text:find("^[%a\128-\255'%s]+$") ~= nil
+    and (text:find("^[^%s]+$") or text:find("^[^%s]+ [^%s]+$")) ~= nil and text:find("[%a\128-\255]") ~= nil
+end
 
 -- The message text for type and its fields (strings or numbers without "|").
 function Protocol.Encode(msgType, ...)
