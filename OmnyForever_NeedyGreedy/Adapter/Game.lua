@@ -31,11 +31,16 @@ function Game.Time()
   if ok and type(now) == "number" and not ns.LootHistory.IsSecret(now) then return now end
 end
 
--- A stored Drop's time (seconds since 1970) as "05.12. 21:14" in local time;
--- nil when the client cannot write it.
-function Game.DateText(t)
-  local ok, v = pcall(date, "%d.%m. %H:%M", t)
+-- time (seconds since 1970) in local time as `format` says (date()); nil when
+-- the client cannot write it.
+function Game.LocalDate(format, t)
+  local ok, v = pcall(date, format, t)
   if ok and type(v) == "string" then return v end
+end
+
+-- A stored Drop's time as "05.12. 21:14" in local time; nil when the client cannot write it.
+function Game.DateText(t)
+  return Game.LocalDate("%d.%m. %H:%M", t)
 end
 
 -- Between a first name and its surname, as the game writes both together.
