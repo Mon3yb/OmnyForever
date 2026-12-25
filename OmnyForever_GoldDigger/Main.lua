@@ -111,6 +111,28 @@ function App.SortBy(by)
   ns.Tab.Refresh()
 end
 
+-- How the items of a Session are sorted ("value" or "rarity"), and the
+-- tab's button that changes it.
+function App.ItemSort() return sessions and sessions:ItemSort() or "value" end
+
+function App.SwitchItemSort()
+  if not sessions then return end
+  sessions:SwitchItemSort()
+  ns.Tab.Refresh()
+end
+
+-- How the items of the Stock are sorted: "value" (at first; the ignored ones
+-- by name) or "rarity" (GoldDiggerDB.stockSort), and the button that changes it.
+function App.StockSort()
+  return type(GoldDiggerDB) == "table" and GoldDiggerDB.stockSort == "rarity" and "rarity" or "value"
+end
+
+function App.SwitchStockSort()
+  if type(GoldDiggerDB) ~= "table" then return end
+  GoldDiggerDB.stockSort = App.StockSort() == "value" and "rarity" or "value"
+  ns.Tab.Refresh()
+end
+
 -- The saved Sessions, the one stopped last first, and that one alone.
 function App.NewestFirst()
   return sessions and sessions:Newest() or {}
@@ -956,13 +978,13 @@ end
 -- Item Exceptions ---------------------------------------------------------------
 
 -- The rule of item `id` ("ignore", "vendor"; nil: the best price), and all
--- of them (Exceptions:List).
+-- of them or those of one `rule` (Exceptions:List).
 function App.Exception(id)
   return exceptions and exceptions:Rule(id)
 end
 
-function App.Exceptions()
-  return exceptions and exceptions:List() or {}
+function App.Exceptions(rule)
+  return exceptions and exceptions:List(rule) or {}
 end
 
 local SAID = { ignore = "Ignored", vendor = "Always vendor price" }

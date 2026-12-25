@@ -137,6 +137,7 @@ end
 
 -- Shows the page `key`, now or when the tab opens.
 function Tab.Show(key)
+  if key ~= "stock" then ns.StockView.Forget() end
   shown = key
   ns.Game.HideTooltip()
   ns.StockView.Stale()
@@ -205,6 +206,7 @@ function Tab.Build(p)
   end)
   page:SetScript("OnShow", function() -- the Hub shows the page right after building it
     hidePopups()
+    ns.StockView.Forget()
     ns.StockView.Stale()
     Tab.Refresh()
   end)

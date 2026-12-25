@@ -36,11 +36,13 @@ function Exceptions:Set(id, rule, link)
   return true
 end
 
--- Every exception as { id, rule, link, name }, by name.
-function Exceptions:List()
+-- Every exception (only those of `rule` when given) as { id, rule, link, name }, by name.
+function Exceptions:List(rule)
   local list = {}
   for id, e in pairs(self.kept) do
-    list[#list + 1] = { id = id, rule = e.rule, link = e.link, name = ns.Format.LinkName(e.link) or "Item " .. id }
+    if rule == nil or e.rule == rule then
+      list[#list + 1] = { id = id, rule = e.rule, link = e.link, name = ns.Format.LinkName(e.link) or "Item " .. id }
+    end
   end
   table.sort(list, function(a, b)
     if a.name ~= b.name then return a.name < b.name end

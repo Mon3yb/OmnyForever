@@ -975,6 +975,30 @@ sessionRows[1]:Click()
 check(itemsShown() == "12803 x2 8g, 14047 x3 50s, 16802 x1 25s, 8170 x2 10s, 14047 x1 4s, 13463 x1 3s, 7074 x1 30c, 7074 x1 7c, 11078 x1 0c",
   "the same item at both price sources is there twice")
 
+-- The items by rarity: the button beside the views switches, for every Session, and it is kept.
+do
+  local links = {}
+  for _, e in ipairs(GoldDiggerDB.saved[3].items) do
+    links[e] = e.link
+    e.link = e.link:gsub("^|cffffffff", ({ [16802] = "|cnIQ4:", [8170] = "|cnIQ2:", [7074] = "|cnIQ0:" })[e.id] or "|cnIQ1:")
+  end
+  local order = detail().order
+  check(order:IsVisible() and order.label.text == "By value", "the Items view says how it is sorted: by value")
+  order:Click()
+  check(order.label.text == "By rarity" and itemsShown() == "16802 x1 25s, 8170 x2 10s, 12803 x2 8g, 14047 x3 50s, 14047 x1 4s, 13463 x1 3s, 11078 x1 0c, 7074 x1 30c, 7074 x1 7c",
+    "a click sorts by rarity, the most valuable first within one")
+  detail().views.places:Click()
+  check(not detail().order:IsVisible(), "Places has no such button")
+  reload()
+  gd("sessions")
+  hub = OmnyForeverHub
+  check(GoldDiggerDB.itemSort == "rarity" and detail().order.label.text == "By rarity" and itemsShown():find("^16802") ~= nil,
+    "the order is kept after a /reload")
+  detail().order:Click()
+  check(GoldDiggerDB.itemSort == "value" and itemsShown():find("^12803") ~= nil, "a second click is back to value")
+  for e, link in pairs(links) do e.link = link end
+end
+
 -- A tile shows one Farm alone.
 parts("sessions").tiles.list[3]:Click()
 check(tiles():find("*Felwood", 1, true) ~= nil and farmsOf(tableRows()) == "Felwood/32:00" and detail().name.text == "Felwood", "a click on a Farm shows its Sessions alone")
@@ -1647,6 +1671,72 @@ do
   check(items() == "14047 x1 20s, 7074 x10 70c", "a character shows all it holds")
   stockRows()[8]:Click()
   check(stockRows()[1].chosen, "a second click on the chosen line shows everything again")
+  -- The search.
+  local stock = parts("stock")
+  local function type(text)
+    stock.search:SetText(text)
+    stock.search.scripts.OnTextChanged(stock.search)
+  end
+  check(stock.search:IsVisible() and stock.search.hint:IsShown() and not stock.search.clear:IsShown() and plain(stock.totalNote.text) == "in 4 items",
+    "the Stock has a search box, empty at first")
+  type("DING neu")
+  check(items() == "4242 x2 2g" and plain(stock.total.text) == "14g 40s" and plain(stock.totalNote.text) == "1 of 4, worth 2g"
+    and stock.search.clear:IsShown() and not stock.search.hint:IsShown(), "it finds by name; the total stays, the matches and their worth are said")
+  stockRows()[8]:Click()
+  check(items() == "" and stock.none:IsVisible() and stock.none.text == "No match here." and stock.search:GetText() == "DING neu",
+    "it is kept for another character; no match is said")
+  stockRows()[8]:Click()
+  gdNs.App.SetException(4242, "ignore", itemLink(4242))
+  check(items() == "" and stock.none.text == "No match here. 1 in Ignored.", "a match in the other view is told")
+  stock.views.ignored:Click()
+  check(stock.grid.cells[1]:IsVisible() and stock.grid.cells[1].item.id == 4242 and plain(stock.totalNote.text) == "1 of 1" and not stock.none:IsVisible(),
+    "the search holds for the ignored items, too")
+  stock.views.items:Click()
+  gdNs.App.SetException(4242)
+  stock.search.clear:Click()
+  stock.search.scripts.OnTextChanged(stock.search)
+  check(stock.search:GetText() == "" and items():find("^14047") ~= nil and not stock.none:IsVisible(), "the x empties it")
+  type("ding")
+  stock.search.scripts.OnEscapePressed(stock.search)
+  stock.search.scripts.OnTextChanged(stock.search)
+  check(plain(stock.totalNote.text) == "in 4 items", "so does Escape")
+  type("ding")
+  openPage("dashboard")
+  openPage("stock")
+  check(stock.search:GetText() == "" and plain(stock.totalNote.text) == "in 4 items", "leaving the Stock empties it")
+  -- By rarity.
+  local links = {}
+  local grade = { [7074] = 0, [4242] = 3 }
+  local function regrade(of)
+    for _, bag in ipairs(of) do
+      for _, s in ipairs(bag.slots or bag) do
+        if s.itemLink then links[s] = s.itemLink; s.itemLink = s.itemLink:gsub("^|cffffffff", "|cnIQ" .. (grade[s.itemID] or 1) .. ":") end
+      end
+    end
+  end
+  regrade(synData["Omny Bonk-PvE"].bags); regrade(synData["Omny Bonk-PvE"].bankTabs); regrade(synData["Hunty Bonk-PvE"].bags)
+  regrade({ synData["Hunty Bonk-PvE"].mail })
+  callbacks.BagCacheUpdate()
+  tick(1)
+  local byValue = items()
+  check(stock.order:IsVisible() and stock.order.label.text == "By value" and byValue:find("^14047 x61") ~= nil, "the Stock names its order: by value at first")
+  stock.order:Click()
+  check(stock.order.label.text == "By rarity" and items() == "4242 x2 2g, 14047 x61 12g, 14047 x5 20s, 7074 x13 91c" and GoldDiggerDB.stockSort == "rarity"
+    and gdNs.App.ItemSort() == "value", "a click sorts by rarity, the most valuable first within one; the Sessions keep their own order")
+  type("ue")
+  check(items() == "4242 x2 2g, 7074 x13 91c", "the search keeps the order")
+  stock.search.clear:Click()
+  stock.search.scripts.OnTextChanged(stock.search)
+  stock.order:Click()
+  check(items() == byValue, "a second click is back to value")
+  gdNs.App.SetException(7074, "ignore", itemLink(7074))
+  stock.views.ignored:Click()
+  check(stock.order.label.text == "By name", "the ignored items are by name")
+  stock.views.items:Click()
+  gdNs.App.SetException(7074)
+  for s, link in pairs(links) do s.itemLink = link end
+  callbacks.BagCacheUpdate()
+  tick(1)
   stockRows()[8]:Click()
   synData["Hunty Bonk-PvE"] = nil
   callbacks.CharacterDeleted()
@@ -2085,8 +2175,12 @@ do
   check(plain(theTab().pages.settings.options.exceptions.label.text) == "Item exceptions  1 item", "the Settings say how many there are")
   option("exceptions"):Click()
   local list = theTab().exceptionList
-  check(list:IsVisible() and list.rows[1]:IsVisible() and not list.rows[2]:IsVisible() and list.rows[1].rule.text == "vendor price"
-    and list.note.text == "Saved Sessions keep their values until you reprice them.", "Show lists them with what they do")
+  check(list:IsVisible() and list.rows[1]:IsVisible() and not list.rows[2]:IsVisible() and list.views.vendor.mark:IsShown()
+    and list.views.vendor.label.text == "Vendor price 1" and list.views.ignore.label.text == "Ignored 0"
+    and list.note.text == "Saved Sessions keep their values until you reprice them.", "Show lists them, a view for each rule, on the one that has any")
+  list.views.ignore:Click()
+  check(not list.rows[1]:IsVisible() and list.views.ignore.mark:IsShown(), "the ignored ones are in the other view")
+  list.views.vendor:Click()
   list.rows[1].remove:Click()
   check(next(GoldDiggerDB.exceptions) == nil and not list.rows[1]:IsVisible() and gdNs.Session.Haul(s) == kept,
     "Remove takes one back; a saved Session keeps its values")
@@ -2124,10 +2218,19 @@ do
   check(plain(stock.note.text) == "1 ignored item is not counted." and stock.grid.cells[1].item.id == 7074 and stock.noteButton:IsVisible(),
     "ignored in the Stock: left out at once, the last line says so")
   stock.noteButton:Click()
-  check(theTab().exceptionList:IsVisible(), "a click on that line opens the list")
-  theTab().exceptionList.rows[1].remove:Click()
-  check(plain(stock.note.text) == "" and stock.grid.cells[1].item.id == 14047, "taken back there, it is in the Stock again")
-  theTab().exceptionList.close:Click()
+  check(not theTab().exceptionList:IsVisible() and stock.views.ignored.mark:IsShown() and stock.views.ignored.label.text == "Ignored 1"
+    and plain(stock.total.text) == "1 ignored" and stock.grid.cells[1].item.id == 14047 and not stock.grid.cells[2]:IsVisible()
+    and stock.grid.cells[1].value.text == "" and stock.grid.cells[1].slot.lines[1] == "2 in bags" and not stock.noteButton:IsVisible(),
+    "a click on that line shows the ignored items in place of the others")
+  stock.views.items:Click()
+  check(stock.grid.cells[1].item.id == 7074 and stock.noteButton:IsVisible(), "Items is back to those with a price")
+  stock.views.ignored:Click()
+  pick(stock.grid.cells[1], 1)
+  check(not stock.grid.cells[1]:IsVisible() and plain(stock.total.text) == "0 ignored" and stock.views.items:IsVisible(),
+    "the last one taken back: the view is empty, Items still there")
+  stock.views.items:Click()
+  check(plain(stock.note.text) == "" and stock.grid.cells[1].item.id == 14047 and not stock.views.items:IsVisible(),
+    "it is in the Stock again; nothing ignored: no views")
   gdNs.App.Delete(s)
   _G.Syndicator, _G.Auctionator, _G.C_Item, _G.MenuUtil = nil, nil, nil, nil
 end

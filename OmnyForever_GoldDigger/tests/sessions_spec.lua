@@ -258,6 +258,17 @@ H.test("a second click on the same header turns the order round, a third back", 
   H.eq({ sessions:Sort() }, { "haul", false })
 end)
 
+H.test("the items' order is by value at first, switched and kept in GoldDiggerDB; a broken one is by value", function()
+  local db = {}
+  local sessions = Sessions.Open(db)
+  H.eq(sessions:ItemSort(), "value")
+  sessions:SwitchItemSort()
+  H.eq(Sessions.Open(db):ItemSort(), "rarity")
+  sessions:SwitchItemSort()
+  H.eq(Sessions.Open(db):ItemSort(), "value")
+  H.eq(Sessions.Open({ itemSort = "name" }):ItemSort(), "value")
+end)
+
 H.test("the order is kept in GoldDiggerDB; an unknown or broken one is the date's", function()
   local db = {}
   local sessions = Sessions.Open(db)
