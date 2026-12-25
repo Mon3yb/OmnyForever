@@ -36,7 +36,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
   "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
-  "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
+  "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -2031,6 +2031,73 @@ do
     MailFrameTab_OnClick(nil, 1)
     wait(0.1)
     check(not mailRow() and lit() == "Inbox ", "so does one on the Inbox")
+
+    -- One Setup of the receiver: MATE misses 3 potions (Default) and 5 food (Raid).
+    check(#buttons("Setup") == 0, "no choice of a Setup for a character with one")
+    do
+      local function run() for _ = 1, 12 do wait(0.1) end end
+      local raid = store:NewSetupWith(MATE, "Raid", { FOOD })
+      local foodBefore, wantBefore, bankBefore = bags[FOOD], App.Want(FOOD), mate.bankTabs
+      mate.bankTabs = nil
+      bags[FOOD] = 60
+      App.SetWant(FOOD, 6)
+      store:Remove(MATE, FOOD, store:DefaultIndex(MATE))
+      bag, mail = { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }, {}
+      SendMailNameEditBox:SetText("")
+      fireEvent("BAG_UPDATE_DELAYED")
+      click(tab)
+      local function mateRow() for _, w in ipairs(widgets) do if w.mailRow and w:IsVisible() and w.name.text == MATE then return w end end end
+      local all = mateRow().amount.text
+      check(all == "8 / 8" and mateRow().setup:IsVisible(), "a character with two Setups has a Setup button, its line counts both")
+      click(mateRow().setup)
+      check(root.items[2].text == "Raid (5 / 5)" and root.items[3].text == "Default (3 / 3)" and #root.items == 3, "its menu says how many for each Setup")
+      chat = {}
+      pick("Raid (5 / 5)")
+      run()
+      check(SendMailNameEditBox:GetText() == MATE and inMail(FOOD) == 5 and inMail(POTION) == 0 and sent == 0 and not mateRow()
+        and chatHas("Mail to " .. MATE .. " (Raid): 5 items put in."), "one Setup fills in only its Snacks")
+      click(tab)
+      click(mateRow().setup)
+      pick("Default (3 / 3)")
+      run()
+      check(inMail(FOOD) == 5 and inMail(POTION) == 3 and sent == 0, "a second Setup joins the first in the same mail")
+      click(tab)
+      click(mateRow().setup)
+      chat = {}
+      pick("Raid (5 / 5)")
+      run()
+      check(inMail(FOOD) == 5 and chatHas("in the mail already"), "the same Setup again adds nothing")
+      -- Another Want in each Setup: Raid wants 5 food, Default 2 of the same.
+      store:Add(MATE, FOOD, store:DefaultIndex(MATE))
+      store:SetWant(MATE, FOOD, 2, "Default")
+      mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
+      SendMailNameEditBox:SetText("")
+      fireEvent("BAG_UPDATE_DELAYED")
+      click(tab)
+      check(mateRow().amount.text == "8 / 8", "all Setups together: the highest Want, not the sum")
+      click(mateRow().setup)
+      pick("Default (5 / 5)")
+      run()
+      check(inMail(FOOD) == 2 and inMail(POTION) == 3, "a Setup is mailed up to its own Want")
+      click(tab)
+      click(mateRow().setup)
+      pick("Raid (5 / 5)")
+      run()
+      check(inMail(FOOD) == 5, "another one then adds only what it wants more")
+      store:Remove(MATE, FOOD, store:DefaultIndex(MATE))
+      -- The Shopping page's menu: Fill mail goes by its Setup too.
+      mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
+      SendMailNameEditBox:SetText("")
+      snackNs.Shop.Choose(MATE, "Raid")
+      fill()
+      check(inMail(FOOD) == 5 and inMail(POTION) == 0, "Fill mail on the Shopping page takes the Setup picked there")
+      snackNs.Shop.Choose(nil, nil, true)
+      store:Add(MATE, FOOD, store:DefaultIndex(MATE))
+      store:DeleteSetup(MATE, raid)
+      bags[FOOD], mate.bankTabs = foodBefore, bankBefore
+      App.SetWant(FOOD, wantBefore)
+      SendMailNameEditBox:SetText("")
+    end
     click(tab)
     bag, mail = {}, {}
     fireEvent("BAG_UPDATE_DELAYED")
@@ -2050,6 +2117,76 @@ do
     _G.PanelTemplates_SelectTab, _G.PanelTemplates_DeselectTab = nil, nil
     _G.SendMailFrame, _G.SendMailNameEditBox, _G.SendMailSubjectEditBox = nil, nil, nil
     _G.ClickSendMailItemButton, _G.GetSendMailItem, _G.SendMail = nil, nil, nil
+  end
+
+  -- A Want of its own for one Setup, typed on the Shopping page.
+  do
+    local i = store:NewSetupWith(me, "Dive", { POTION })
+    local before = App.Want(POTION)
+    local function type_(text)
+      local box = wantBox(POTION)
+      box.scripts.OnEditFocusGained(box)
+      box:SetText(text)
+      box.scripts.OnEditFocusLost(box)
+    end
+    snackNs.Shop.Choose(nil, "Dive")
+    check(wantBox(POTION):GetText() == tostring(before), "a Setup shows the Want for all Setups at first")
+    type_(tostring(before))
+    check(not App.SetupWants(POTION)[1].own, "a box only clicked into sets nothing")
+    type_("33")
+    check(App.Want(POTION, nil, "Dive") == 33 and App.Want(POTION) == 33 and App.Want(POTION, nil, App.Setups()[#App.Setups()].name) == before
+      and wantBox(POTION):GetText() == "33", "a number typed for one Setup is for it alone")
+    local box = wantBox(POTION)
+    box.scripts.OnEnter(box)
+    check(tip("Dive: 33"), "its tooltip says the number of each Setup")
+    type_("0")
+    check(App.Want(POTION, nil, "Dive") == 0 and wantBox(POTION):GetText() == "0" and App.Want(POTION) == before, "0 is a number too")
+    type_("")
+    check(App.Want(POTION, nil, "Dive") == before and wantBox(POTION):GetText() == tostring(before), "emptied it goes back to the one for all")
+    type_("33")
+    snackNs.Shop.Choose()
+    check(wantBox(POTION):GetText() == "33", "All Setups shows the highest")
+    type_("7")
+    check(App.Want(POTION, nil, "Dive") == 7 and App.Want(POTION) == 7, "a number typed there is for every Setup")
+    App.SetWant(POTION, 33, nil, "Dive")
+    Tab.Refresh()
+    box = wantBox(POTION)
+    box.scripts.OnEditFocusGained(box)
+    box.scripts.OnTextChanged(box, true) -- the same number typed again
+    box.scripts.OnEditFocusLost(box)
+    check(App.Want(POTION, nil, App.Setups()[#App.Setups()].name) == 33 and not App.SetupWants(POTION)[1].own,
+      "the highest number typed again under All Setups is for every Setup too")
+    App.SetWant(POTION, before)
+    store:DeleteSetup(me, i)
+    snackNs.Shop.Choose(nil, nil, true)
+  end
+
+  -- The button at the auction house.
+  do
+    local function ahButton() for _, w in ipairs(widgets) do if rawget(w, "auctionButton") and w:IsVisible() then return w end end end
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    check(not ahButton(), "no auction house window, no button")
+    CreateFrame("Frame", "AuctionHouseFrame")
+    local v1 = Auctionator.API.v1
+    Auctionator.API.v1 = nil
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    check(not ahButton(), "nor without Auctionator")
+    Auctionator.API.v1 = v1
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    local ah = ahButton()
+    check(ah and ah.parent ~= AuctionHouseFrame, "a button at the auction house, on a frame of our own")
+    click(ah)
+    local n = snackNs.Shopping.Total((App.ShoppingRows({ who = MATE }))).buy
+    check(n > 0 and root.items[2].text:find("^All Setups %(") ~= nil, "its menu says how much is to buy")
+    chat, lists.SnackBar = {}, nil
+    pick(MATE, "All Setups (" .. n .. " to buy)")
+    check(#lists.SnackBar == n and #chat == 1 and chatHas("on the Auctionator list"), "a click writes the list for that character")
+    check(#buttons("All characters") == 1, "the Shopping page stays on what it showed")
+    AuctionHouseFrame:Hide()
+    _G.AuctionHouseFrame = nil
   end
 
   click(buttons("All characters")[1])

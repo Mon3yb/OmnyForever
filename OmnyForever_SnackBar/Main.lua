@@ -606,12 +606,16 @@ end
 -- { all = true }: every character of the account, the one you play included.
 local OWN = {}
 
--- How many of the Snack the character (nil: yours) wants to carry (0 = none set).
-function App.Want(itemID, who) return App.store and App.store:Want(who or Game.Character(), itemID) or 0 end
+-- How many of the Snack the character (nil: yours) wants to carry (0 = none
+-- set), in one Setup (its name) or for all of them (Store:Want).
+function App.Want(itemID, who, setup) return App.store and App.store:Want(who or Game.Character(), itemID, setup) or 0 end
 
-function App.SetWant(itemID, amount, who)
-  return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount)
+function App.SetWant(itemID, amount, who, setup)
+  return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount, setup)
 end
+
+-- The Want of the Snack in each Setup that holds it (Store:SetupWants).
+function App.SetupWants(itemID, who) return App.store and App.store:SetupWants(who or Game.Character(), itemID) or {} end
 
 -- Whom one can shop for: setups = the names of your own Setups, others = {
 -- { name, setups, known = whether Syndicator saw the character } }, all =
@@ -701,7 +705,7 @@ function App.ShoppingRows(target)
   end
   for i, id in ipairs(shopSnacks(target)) do
     local row, owned = shopRow(id), Game.Owned(id)
-    row.want = App.Want(id, who)
+    row.want = App.Want(id, who, target.setup)
     if who then
       row.bags, row.bank = stock.bags[id] or 0, stock.away[id] or 0
       row.spare = stock.reached and math.max(0, owned - (mine[id] and App.Want(id) or 0)) or 0
@@ -765,19 +769,40 @@ function App.WriteShoppingList(target)
   end
 end
 
+-- What another character misses of the Snacks in one of its Setups: item ID ->
+-- how many. `stock` is what it owns (Stock.Of).
+local function setupMissing(who, setup, stock)
+  local missing = {}
+  for _, id in ipairs(shopSnacks({ who = who, setup = setup })) do
+    missing[id] = math.max(0, App.Want(id, who, setup) - (stock.bags[id] or 0) - (stock.away[id] or 0))
+  end
+  return missing
+end
+
 -- Everyone something is to be sent to, for the tab at the mailbox (see
--- Mail.Cover for what each has).
+-- Mail.Cover for what each has). One with more than one Setup has setups too:
+-- the same for each of them (Mail.BySetup).
 function App.MailReceivers()
   local counts, attached, to = {}, nil, nil
   for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
   if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
-  return ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+  local list = ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+  for _, receiver in ipairs(list) do
+    local setups = App.store:Setups(receiver.name)
+    local stock = #setups > 1 and ns.Stock.Of(receiver.name)
+    if stock then
+      for _, s in ipairs(setups) do s.missing = setupMissing(receiver.name, s.name, stock) end
+      receiver.setups = ns.Mail.BySetup(receiver, setups)
+    end
+  end
+  return list
 end
 
 -- Fills the open mail with what is to send to the target, or for all
 -- characters to the first one something in the bags is for, or to `only` (a
--- name). Never sends it.
-function App.FillMail(target, only)
+-- name), of which `setup` (the name of one of its Setups) takes only what is
+-- missing for that Setup. Never sends it.
+function App.FillMail(target, only, setup)
   local Mailbox = ns.Mailbox
   if Mailbox.IsBusy() then return end
   if not Mailbox.IsOpen() then return App.Print("Open a mailbox and its Send Mail page first.") end
@@ -787,7 +812,13 @@ function App.FillMail(target, only)
   local receivers = ns.Mail.Receivers((App.ShoppingRows(target)), target.who)
   if only then
     local one = {}
-    for _, to in ipairs(receivers) do if to.name == only then one[1] = to end end
+    for _, to in ipairs(receivers) do
+      if to.name == only then
+        local stock = setup and ns.Stock.Of(only)
+        if setup then to.needs = stock and ns.Mail.Only(to.needs, setupMissing(only, setup, stock)) or {} end
+        if #to.needs > 0 then one[1] = to end
+      end
+    end
     receivers = one
   end
   local attached, items, free = Mailbox.Attached()
@@ -804,7 +835,7 @@ function App.FillMail(target, only)
     if #plan.picks > 0 then
       Mailbox.Fill(to.name, plan.picks, function(put, problem)
         if problem == "closed" then return App.Print("The mail was closed or its receiver changed: check what is in it.") end
-        local line = "Mail to " .. to.name .. ": " .. put .. (put == 1 and " item" or " items") .. " put in."
+        local line = "Mail to " .. to.name .. (setup and " (" .. setup .. ")" or "") .. ": " .. put .. (put == 1 and " item" or " items") .. " put in."
         if put > 0 then line = line .. " Check it, then click Send." end
         if problem == "full" then line = line .. " Splitting a stack needs a free bag slot."
         elseif put < plan.items then line = line .. " " .. (plan.items - put) .. " could not be put in." end
@@ -930,6 +961,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Bar.Create()
     ns.Replace.Create()
     ns.MailMenu.Create()
+    ns.AuctionMenu.Create()
     ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
