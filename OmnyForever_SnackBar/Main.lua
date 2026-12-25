@@ -603,25 +603,31 @@ function App.Forget(itemID)
   end
 end
 
--- The consumables in the bags that are not tracked yet, weapon Snacks
--- (Core/Weapons.lua) of any item class among them.
-function App.BagCandidates(i)
-  local tracked, list = {}, {}
+-- The Snacks of Setup i as a set: { [itemID] = true }.
+local function trackedOn(i)
+  local tracked = {}
   for _, id in ipairs(App.List(i)) do tracked[id] = true end
+  return tracked
+end
+
+-- The consumables in the bags, weapon Snacks (Core/Weapons.lua) of any item
+-- class among them, and which of them are on the Setup already ({ [id] = true }):
+-- the picker shows those greyed out.
+function App.BagCandidates(i)
+  local tracked, list = trackedOn(i), {}
   for _, entry in ipairs(Game.BagItems()) do
     local id = entry.itemID
-    if not tracked[id] and (entry.consumable or ns.Weapons.Info(id)) then list[#list + 1] = id end
+    if entry.consumable or ns.Weapons.Info(id) then list[#list + 1] = id end
   end
-  return list
+  return list, tracked
 end
 
 -- Consumables to add without owning one: the Snacks of the account's other
--- characters, then the Common Snacks (Core/Common.lua), none tracked yet.
+-- characters, then the Common Snacks (Core/Common.lua), and which of them are
+-- on the Setup already.
 function App.CommonCandidates(i)
-  local tracked = {}
-  for _, id in ipairs(App.List(i)) do tracked[id] = true end
   local others = App.store and App.store:Others(Game.Character()) or {}
-  return ns.Common.Offer(others, tracked)
+  return ns.Common.Offer(others, {}), trackedOn(i)
 end
 
 -- The item ID a typed text names: an item link (shift-click), an item ID, or

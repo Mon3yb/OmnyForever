@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.7** (fork): under Add a Snack, the icons in your bags and among the Common ones now also show what is **already on the Setup**: greyed out, with a green check mark, and "Already on this Setup" in the tooltip. Before, such an item was left out, so a search for "spell damage" seemed to miss the Flask of Supreme Power you were tracking. A click on a greyed icon does nothing, and Enter or Add still take the only one left that you can add.
 - **GoldDigger 0.23.0** (fork): **mob names without Questie**. Loot from and the drop rates now name the mobs you looted in dungeons, bosses and trash alike, in old Sessions too. New files.
   - The game hides these names inside a dungeon. GoldDigger asks it for them once you are outside and out of combat, one mob at a time, and keeps them.
   - It also brings a list of over 880 names for the English client, so most show at once, even inside. In other languages the names come as you play.

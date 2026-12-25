@@ -728,11 +728,21 @@ local function searched()
   return text:find("%S") and text or nil
 end
 
--- What the source offers, only what matches the box while something is typed.
+-- What the source offers, only what matches the box while something is typed,
+-- and which of it is on the Setup already ({ [id] = true }): shown greyed out.
 local function candidates()
-  local list = source == "common" and ns.App.CommonCandidates(Tab.Selected()) or ns.App.BagCandidates(Tab.Selected())
+  local list, onSetup
+  if source == "common" then list, onSetup = ns.App.CommonCandidates(Tab.Selected())
+  else list, onSetup = ns.App.BagCandidates(Tab.Selected()) end
   local text = searched()
-  return text and ns.Common.Search(list, text, ns.App.SearchWords) or list
+  return text and ns.Common.Search(list, text, ns.App.SearchWords) or list, onSetup
+end
+
+-- Those of the list that can still be added.
+local function addable(list, onSetup)
+  local free = {}
+  for _, id in ipairs(list) do if not onSetup[id] then free[#free + 1] = id end end
+  return free
 end
 
 -- The i-th icon of the grid (created on first use: a bigger page has more).
@@ -743,10 +753,14 @@ local function bagButton(i)
   b:SetSize(CELL, CELL)
   b.holder = Style.Icon(b, CELL)
   b.holder:SetAllPoints()
+  b.check = b.holder:CreateTexture(nil, "OVERLAY")
+  b.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+  b.check:SetSize(14, 14)
+  b.check:SetPoint("BOTTOMRIGHT", 1, -1)
   Style.Highlight(b, 0.3)
-  b:SetScript("OnClick", function(self) ns.App.Add(self.itemID) end)
+  b:SetScript("OnClick", function(self) if not self.onSetup then ns.App.Add(self.itemID) end end)
   b:SetScript("OnEnter", function(self)
-    itemTooltip(self, "ANCHOR_BOTTOMRIGHT", self.itemID, "Click to add it to this Setup.")
+    itemTooltip(self, "ANCHOR_BOTTOMRIGHT", self.itemID, self.onSetup and "Already on this Setup." or "Click to add it to this Setup.")
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   b:Hide()
@@ -755,20 +769,23 @@ local function bagButton(i)
 end
 
 -- The one item the box stands for: the one its ID or full name says (once the
--- client knows it), else the only icon left. nil: none, several, or on the
--- Setup already.
-local function toAdd(list)
+-- client knows it), else the only icon left that is not on the Setup. nil:
+-- none, several, or on the Setup already.
+local function toAdd(list, onSetup)
   local text = searched()
   if not text then return nil end
   local id = ns.App.FindText(text)
-  if not id then return #list == 1 and list[1] or nil end
+  if not id then
+    local free = addable(list, onSetup)
+    return #free == 1 and free[1] or nil
+  end
   for _, tracked in ipairs(ns.App.List(Tab.Selected())) do if tracked == id then return nil end end
   return ns.App.Item(id).name and id or nil
 end
 
 -- Add shows only while it would add something, with that item's icon.
-local function showAdd(list)
-  local id = toAdd(list)
+local function showAdd(list, onSetup)
+  local id = toAdd(list, onSetup)
   addButton.itemID = id
   if id then addButton.holder.icon:SetTexture(ns.App.Item(id).icon or QUESTION_MARK) end
   addButton:SetShown(id ~= nil)
@@ -776,7 +793,7 @@ local function showAdd(list)
 end
 
 local function showBags()
-  local list = candidates()
+  local list, onSetup = candidates()
   local cells = gridCols * gridRows
   local maxOffset = math.max(0, math.ceil((#list - cells) / gridCols) * gridCols)
   offset = math.max(0, math.min(offset, maxOffset))
@@ -789,19 +806,23 @@ local function showBags()
       b:ClearAllPoints()
       b:SetPoint("TOPLEFT", ((i - 1) % gridCols) * step, -math.floor((i - 1) / gridCols) * step)
       b.itemID = id
+      b.onSetup = onSetup[id] == true
       b.holder.icon:SetTexture(ns.App.Item(id).icon or QUESTION_MARK)
+      b.holder.icon:SetDesaturated(b.onSetup)
+      b.holder.icon:SetAlpha(b.onSetup and 0.45 or 1)
+      b.check:SetShown(b.onSetup)
     end
   end
   bagsEmpty:SetText(searched() and ((source == "common" and "No Common Snack matches." or "Nothing in your bags matches. Try Common.")
       .. " For any other item type its ID or full name.")
-    or source == "common" and "Every Common Snack is tracked already."
-    or "No other consumables in your bags. Try Common, or type an item above.")
+    or source == "common" and "No Common Snacks."
+    or "No consumables in your bags. Try Common, or type an item above.")
   bagsEmpty:SetShown(#list == 0)
   local below = #list - offset - cells
   bagsMore:SetText(below > 0 and (below .. " more: scroll with the mouse wheel") or "")
   bagsBar:SetView(offset / gridCols, gridRows, math.ceil(#list / gridCols), gridRows * (CELL + CELL_GAP) - CELL_GAP)
   for key, b in pairs(sourceButtons) do setChosen(b, key == source) end
-  showAdd(list)
+  showAdd(list, onSetup)
 end
 
 local function setSource(key)
@@ -879,7 +900,7 @@ local function createAdd()
   local function submit()
     local text = input:GetText()
     if searched() and not ns.App.FindText(text) then
-      local found = candidates()
+      local found = addable(candidates())
       if #found > 1 then return end -- still a choice: click one or type on
       if found[1] then
         ns.App.Add(found[1])
