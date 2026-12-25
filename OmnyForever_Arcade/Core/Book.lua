@@ -4,6 +4,7 @@
 --   saves = { [kind] = { variant, game (Solitaire.Save or Spider.Save), secs, counted, safe (safe cards go home by themselves), number (daily) } },
 --   results = { [variant] = { played, won, bestMoves, bestTime } },
 --   daily = { [number] = { moves, secs } } (the first solution of each, the 60 newest)
+--   dailies = { n (all ever solved), seen = { [number] = true } (which of daily are among them) }
 -- Before 0.4.0 there was one game (game, secs, counted, day) and one line of results; that game
 -- becomes the Klondike save, its results those of k1. The results of the dailies stay out of the
 -- variants' results. What is saved is cleaned once, when the table is seen for the first time
@@ -213,11 +214,27 @@ function Book.Dailies()
   return all
 end
 
+-- How many dailies were ever solved: only grows, though only the newest results are kept. Counts those it has not
+-- seen yet, so what a version without this number has added is among them.
+function Book.DailiesSolved()
+  local d = data()
+  local kept, count = tableIn(d, "daily"), tableIn(d, "dailies")
+  local seen, now = tableIn(count, "seen"), {}
+  count.n = wholeOf(count.n) or 0
+  for number in pairs(kept) do
+    if not seen[number] then count.n = count.n + 1 end
+    now[number] = true
+  end
+  count.seen = now
+  return count.n
+end
+
 -- A daily was solved. true when it is the result: the first solution, no later one.
 function Book.DailySolved(number, moves, secs)
   local daily = tableIn(data(), "daily")
   if daily[number] then return false end
   daily[number] = { moves = moves, secs = math.floor(secs) }
+  Book.DailiesSolved()
   local numbers = {}
   for n in pairs(daily) do numbers[#numbers + 1] = n end
   table.sort(numbers, function(a, b) return a > b end)

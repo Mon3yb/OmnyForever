@@ -515,7 +515,7 @@ H.test("somebody only watches, also from the middle of a long match on: never a 
   w = table_({ n = 2, watchers = 1, seed = 12 })
   w.run(10)
   w.clients[1].online, w.clients[2].online = false, false
-  w.run(30)
+  w.run(45)
   H.eq(w.clients[3].finished, 1)
   Murlocs.Standings(w.clients[3].c, w.clients[3].c:Match())
 end)

@@ -1,6 +1,7 @@
--- Arcade: its Module Tab in the Omny Forever Hub, with five sub-tabs: Game night
--- (UI/Night.lua: with the group), Challenge (UI/Challenge.lua: one other player), Solo (UI/Solo.lua:
--- Solitaire and Practice), Scores (UI/Scores.lua) and Settings.
+-- Arcade: its Module Tab in the Omny Forever Hub, with six sub-tabs: Game night
+-- (UI/Night.lua: the door to its window), Challenge (UI/Challenge.lua: one other player), Solo (UI/Solo.lua:
+-- Solitaire and Practice), Scores (UI/Scores.lua) and Settings. More of them, and more switches in the
+-- Settings, come from the wiring files (Tab.AddView, App.AddSetting).
 local _, ns = ...
 
 local Style = ns.Style
@@ -17,10 +18,14 @@ local TICK = 0.5 -- seconds between two refreshes
 local ASK_EVERY, ASK_RAID_EVERY = 30, 60 -- seconds: who is ready does not go stale while the tab is open
 
 local BUTTON_W = 104
-local VIEWS = { { "night", "Game night" }, { "challenge", "Challenge" }, { "solo", "Solo" }, { "scores", "Scores" }, { "settings", "Settings" } }
+-- { key, name, view = what has Build(page), Refresh(ticking) and Resize(w, h), still (not refreshed with every tick) }
+local SETTINGS = {}
+local VIEWS = { { key = "night", name = "Game night", view = ns.Night }, { key = "challenge", name = "Challenge", view = ns.Challenge },
+  { key = "solo", name = "Solo", view = ns.Solo }, { key = "scores", name = "Scores", view = ns.Scores, still = true },
+  { key = "settings", name = "Settings", view = SETTINGS, still = true } }
 local SWITCHES = {
-  { "dnd", "Do not disturb", "Declines every Challenge at once and tells you nothing of game nights. You can still challenge others." },
-  { "strip", "Small strip for the game night", "While you are in one and this window is closed: what comes next, and Sit out." },
+  { "dnd", "Do not disturb", "Declines every Challenge and invitation at once and tells you nothing of game nights. You can still challenge others." },
+  { "strip", "Small strip for the game night", "While you are in one and its window is closed: what comes next, and Sit out." },
   { "sounds", "Sounds", "Sounds of the games, and one when somebody challenges you." },
   { "emotes", "Auto-emotes", "Your character cheers after a win and bows after a loss. Not in Practice." },
   { "share", "Share my scores", "Others with Omny Arcade can see your scores and your results in the daily." },
@@ -35,7 +40,10 @@ local badge -- on the button of the game night: how many there are in mine, else
 
 -- Settings ------------------------------------------------------------------------------------
 
-local function buildSettings()
+-- One more switch in the Settings; App.AddSetting calls it.
+function Tab.AddSwitch(key, name, text) SWITCHES[#SWITCHES + 1] = { key, name, text } end
+
+function SETTINGS.Build()
   local frame = CreateFrame("Frame", nil, page)
   local function heading(text)
     local fs = Style.Heading(frame, text)
@@ -59,10 +67,12 @@ local function buildSettings()
   return frame
 end
 
-local function refreshSettings()
+function SETTINGS.Refresh()
   for key, switch in pairs(switches) do switch:SetOn(ns.App.Setting(key)) end
   options:Refresh()
 end
+
+function SETTINGS.Resize(w, h) views.settings:SetSize(w, h) end
 
 -- The page ---------------------------------------------------------------------------------------
 
@@ -72,10 +82,10 @@ local function buildHeader()
   rule:SetPoint("TOPRIGHT", -PAD, -38)
   rule:SetHeight(1)
   for i, def in ipairs(VIEWS) do
-    local b = Style.ViewButton(page, def[2], BUTTON_W, 20)
+    local b = Style.ViewButton(page, def.name, BUTTON_W, 20)
     b:SetPoint("TOPLEFT", PAD + (i - 1) * (BUTTON_W + 4), -14)
-    b:SetScript("OnClick", function() Tab.Show(def[1]) end)
-    buttons[def[1]] = b
+    b:SetScript("OnClick", function() Tab.Show(def.key) end)
+    buttons[def.key] = b
   end
   badge = CreateFrame("Frame", nil, buttons.night)
   badge:SetHeight(14)
@@ -102,11 +112,8 @@ end
 local function refresh(ticking)
   if not page or not page:IsVisible() then return end
   refreshBadge()
-  if view == "night" then ns.Night.Refresh(ticking)
-  elseif view == "challenge" then ns.Challenge.Refresh(ticking)
-  elseif view == "solo" then ns.Solo.Refresh(ticking)
-  elseif not ticking then
-    if view == "scores" then ns.Scores.Refresh() else refreshSettings() end
+  for _, def in ipairs(VIEWS) do
+    if def.key == view and not (ticking and def.still) then def.view.Refresh(ticking) end
   end
   local now = ns.App.Status()
   if now ~= status then
@@ -115,10 +122,22 @@ local function refresh(ticking)
   end
 end
 
--- Something the tab shows has changed.
-function Tab.Refresh() refresh(false) end
+-- One more sub-tab, before the page is built: { key, name, view, still } as in VIEWS; before: the key of the one it
+-- stands in front of ("scores").
+function Tab.AddView(def)
+  assert(not page, "the tab is built already")
+  local at = #VIEWS + 1
+  for i, other in ipairs(VIEWS) do if other.key == (def.before or "scores") then at = i end end
+  table.insert(VIEWS, at, def)
+end
 
--- Shows sub-tab key ("night", "challenge", "solo", "scores" or "settings").
+-- Something the tab shows has changed.
+function Tab.Refresh()
+  refresh(false)
+  ns.NightWindow.Refresh() -- it shows the same things
+end
+
+-- Shows the sub-tab of key ("night" for one there is not).
 function Tab.Show(key)
   view = views[key] and key or "night"
   for name, frame in pairs(views) do
@@ -130,11 +149,7 @@ end
 
 local function resize(w, h)
   w, h = math.max(PAGE_W, w) - 2 * PAD, math.max(PAGE_H, h) - TOP - PAD
-  ns.Night.Resize(w, h)
-  ns.Challenge.Resize(w, h)
-  ns.Solo.Resize(w, h)
-  ns.Scores.Resize(w, h)
-  views.settings:SetSize(w, h)
+  for _, def in ipairs(VIEWS) do def.view.Resize(w, h) end
   Tab.Refresh()
 end
 
@@ -147,9 +162,10 @@ function Tab.Build(p)
   page = p
   p.OmnyResize = resize
   buildHeader()
-  views.night, views.challenge, views.solo = ns.Night.Build(p), ns.Challenge.Build(p), ns.Solo.Build(p)
-  views.scores, views.settings = ns.Scores.Build(p), buildSettings()
-  for _, frame in pairs(views) do frame:SetPoint("TOPLEFT", PAD, -TOP) end
+  for _, def in ipairs(VIEWS) do
+    views[def.key] = def.view.Build(p)
+    views[def.key]:SetPoint("TOPLEFT", PAD, -TOP)
+  end
   local elapsed = 0
   p:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt

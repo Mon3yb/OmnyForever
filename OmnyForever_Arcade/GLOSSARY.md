@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Tic-Tac-Toe** and the **Race** of Darkmoon Solitaire. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Five in a Row and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -23,12 +23,24 @@ _Avoid_: Real-time game
 The game of three in a row. The players take turns; each mark is a **Round** in which the other player's **Pick** is empty and made by itself.
 _Avoid_: TTT, Noughts and Crosses
 
+**Side Game**:
+Five in a Row or Tic-Tac-Toe played a move now and then in a small window of its own, over days and logouts. It is a series of boards against one player, not a **Duel**.
+_Avoid_: Correspondence game, background game
+
+**Invitation**:
+Asks somebody to a **Side Game** or a **Game night**. Unlike a **Challenge** it waits: for days to a Side Game, ten minutes to a Game night.
+_Avoid_: Request
+
+**Draft**:
+A move of a **Side Game** that is on the board but cannot be sent yet: messages are locked, or the other side has not confirmed the board after a login.
+_Avoid_: Preview, pending move
+
 **Poster**:
 One game in the views of the Module Tab: a sky, the skyline, the game's pixel sprite, its name and a short line. Clicking it chooses the game; its panel appears on the right.
 _Avoid_: Tile, card (a Card is a Class Duel card)
 
 **Panel**:
-The right side of the views Game night, Challenge and Solo: what is on, and one big button that says what a click does. Before a Challenge with **Options** it turns into the **Setup**.
+The right side of the views Challenge and Solo: what is on, and one big button that says what a click does. Before a Challenge with **Options** it turns into the **Setup**.
 
 **Setup**:
 The step between the click on the big button and the game: every **Option** of it, the last choice preselected.
@@ -42,8 +54,27 @@ _Avoid_: Setting, rule
 One of the two places in a Duel; the challenger takes seat 1, which is always shown left. Also one of the up to five places of a **Game night**; it outlasts the games.
 
 **Game night**:
-Two to five players of a party or raid who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
-_Avoid_: Table (in UI text), lobby (that is who has Omny Arcade), room, party (that is the game's own)
+Two to five players, of one group or not, who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
+It has a window of its own; the sub-tab only opens it.
+_Avoid_: Table (in UI text, except "At the table" for who has a seat), lobby (that is who has Omny Arcade), room, party (that is the game's own)
+
+**Access**:
+Who may come to a **Game night** without an **Invitation**: the **Host**'s group and friends, or nobody.
+_Avoid_: Privacy, public, private
+
+**Line**:
+What everything Omny Arcade says to other clients goes over: a **Lane** for each receiver, one budget for all. (In Practice, "local line" means the one to the **Training Dummy** in the own client.)
+_Avoid_: Queue, connection, channel (that is the game's own)
+
+**Lane**:
+What waits for one receiver on the **Line**, or for the whole group.
+
+**Cast**:
+A state said to several players: the newest one counts, an older one that has not gone out is replaced. A **one-shot** is the opposite: it goes out once, in order.
+_Avoid_: Broadcast
+
+**Lockdown**:
+The time in which the game lets no AddOn message out (a boss fight). The **Line** keeps everything until it is over.
 
 **Sit out**:
 To keep the **Seat** but not play the next rounds: said by the player, or by itself in combat, away, in a **Challenge** or after a round without doing anything.
@@ -51,7 +82,7 @@ To keep the **Seat** but not play the next rounds: said by the player, or by its
 **Suggest**:
 What a player who is not the **Host** does with a poster: the name stands on it, the host decides.
 
-**All at once** / **Winner stays**:
+**Play in pairs** / **Winner stays**:
 How a game for two is played in a **Game night**: every pair at the same time, or one match whose loser makes room for the next in line.
 
 **Break**:
@@ -61,7 +92,7 @@ In a round of pairs: the player left over with an odd number.
 To watch a match of others in a **Game night**, turn by turn after each reveal.
 
 **Strip**:
-The small line on the screen while the Module Tab is closed: what the **Game night** does next.
+The small line on the screen while neither the window of the **Game night** nor a game is open: what the **Game night** does next.
 
 **Host**:
 Who started the **Game night**, or got it handed over: picks the games, seats Training Dummies and starts. When the host goes, the next seat is host; a running round does not need one.
@@ -213,6 +244,30 @@ _Avoid_: History, ladder, ranking
 **Others' scores**:
 The **Stats**, Solitaire results and dailies another player's client told on request; kept with the time they were heard. Only from players who **share** theirs (a setting).
 _Avoid_: Leaderboard, ranking, sync
+
+**Profile**:
+How a player shows themselves: icon, **Frame** and title, and whether the **Level** is seen. Only out of lists, never typed.
+_Avoid_: Account, character
+
+**Avatar**:
+The drawing of a **Profile** at any size: the icon in its **Frame**, with the **Level** where there is room.
+_Avoid_: Portrait (that is the game's)
+
+**XP**:
+What a result against people, or a solved Solitaire, is worth. It only grows.
+_Avoid_: Score, points (those are a game's own)
+
+**Level**:
+How much somebody has played, reckoned from the XP in their scores. "Arcade level" where a character's could be meant.
+_Avoid_: Rank, tier
+
+**Frame**:
+The edge around an icon; a **Level** opens it: Plain, Bronze, Silver, Gold, Midway.
+_Avoid_: Border, badge
+
+**Feat**:
+Something done once or often enough (win Shove Off in 6 turns), worth a gold icon and a title.
+_Avoid_: Achievement (that is the game's), badge, trophy
 
 **Rev**:
 The number that says how new somebody's scores are; a client asks for them only when it has an older one.

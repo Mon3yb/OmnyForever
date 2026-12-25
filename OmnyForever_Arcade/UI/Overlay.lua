@@ -5,7 +5,8 @@
 --   local o = Overlay.New(parent, onClose)   onClose: what the card's Close button does
 --   o:Big(text, sub), o:Card(card), o:Hide(), o:IsShown()
 --       card: { title, color, text, width, main, onMain, other, onOther, close (also a Close button) };
---       main without onMain is a dead button that says what is waited for
+--       main without onMain is a dead button that says what is waited for; faces { names }: two of them stand beside the
+--       title, more in a row below it; gain (App.GainOf): what it has brought, below the text
 --   o:Rules(name, rules, onMain)             the card with a game's rules
 --   o:Say(text, bad), o:Quiet(), o:Tick(now) the toast
 --   o:SetLevel(level)                        frame level of the veil; the toast is 5 above
@@ -42,6 +43,7 @@ function Overlay.New(parent, onClose)
   card.body = Style.Text(card, "GameFontHighlight", C.text)
   card.body:SetPoint("TOP", 0, -52)
   card.body:SetSpacing(4)
+  card.faces, card.gain = ns.Gain.Faces(card), ns.Gain.New(card)
   local function run(self) if self.go then self.go() end end
   card.main = Style.PrimaryButton(card, "", 140, 26, run)
   card.other = Style.Button(card, "", 120, 26, run)
@@ -90,9 +92,13 @@ end
 
 function Overlay:Card(def)
   local card, width, aside = self.card, def.width or 340, def.close and 48 or 0
+  local names = def.faces or {}
+  local pair, top = #names == 2, #names > 2 and 52 + ns.Gain.SMALL + 14 or 52
+  if pair then card.faces:Pair(names[1], names[2]) elseif names[1] then card.faces:Row(names, 50) else card.faces:Hide() end
   card.title:SetText(def.title)
   card.title:SetTextColor(def.color[1], def.color[2], def.color[3])
-  card.body:SetWidth(width - 48)
+  card.body:SetPoint("TOP", 0, -top)
+  card.body:SetWidth(width - (pair and 144 or 48))
   card.body:SetJustifyH(width >= 480 and "LEFT" or "CENTER")
   card.body:SetText(def.text)
   place(card.main, def.main, def.onMain, def.other and -66 - aside or 0)
@@ -103,7 +109,13 @@ function Overlay:Card(def)
   card.close:SetShown(def.close == true)
   card.close:ClearAllPoints()
   card.close:SetPoint("BOTTOM", 143, 16)
-  card:SetSize(width, 52 + max(16, floor(card.body:GetStringHeight() or 16)) + (def.main and 62 or 22))
+  local height = top + max(16, floor(card.body:GetStringHeight() or 16))
+  local more = card.gain:Set(def.gain, math.min(290, width - 48))
+  if more > 0 then
+    card.gain.frame:SetPoint("TOP", 0, -height - 14)
+    height = height + 14 + more
+  end
+  card:SetSize(width, height + (def.main and 62 or 22))
   card:Show()
   show(self, 0.55)
 end

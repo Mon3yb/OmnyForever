@@ -49,6 +49,7 @@ function Rail.New(parent)
     lane.count = Style.Text(f, "GameFontHighlightSmall", C.text)
     lane.name:SetJustifyH(side)
     lane.name:SetWordWrap(false)
+    lane.face = ns.Avatar.New(f, 18)
     for j = 1, 2 do
       local bar = { track = Style.Rect(f, { 0.188, 0.220, 0.282, 1 }, "BORDER"), fill = Style.Rect(f, color, "ARTWORK") }
       if j == 2 then bar.fill:SetVertexColor(color[1], color[2], color[3], 0.55) end
@@ -68,8 +69,10 @@ function Rail:Resize(w)
     local sign = i == 1 and 1 or -1
     local outer, inner = "TOP" .. lane.side, "TOP" .. (i == 1 and "RIGHT" or "LEFT")
     lane.name:ClearAllPoints()
-    lane.name:SetPoint(outer, sign * PAD, below and -4 or -7)
-    lane.name:SetWidth(below and width or width - 180)
+    lane.face:ClearAllPoints()
+    lane.face:SetPoint(outer, sign * PAD, below and -1 or -5)
+    lane.name:SetPoint(outer, sign * (PAD + 23), below and -4 or -7)
+    lane.name:SetWidth((below and width or width - 180) - 23)
     lane.count:ClearAllPoints()
     if below then lane.count:SetPoint(outer, sign * PAD, -19)
     else lane.count:SetPoint(inner, self.frame, outer, sign * (PAD + width), -9) end
@@ -99,6 +102,7 @@ function Rail:Refresh(session)
     local count = counts[i] or { home = 0, down = DOWN }
     local state = STATE[count.ended]
     lane.name:SetText(i == 1 and "You" or Rail.Name(session))
+    lane.face:SetPlayer(i == 1 and ns.App.me or session.opponent)
     lane.count:SetText((state and state .. " · " or "") .. text(count, self.short))
     fill(self, lane.bars[1], count.home / 52)
     fill(self, lane.bars[2], (DOWN - count.down) / DOWN)

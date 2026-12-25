@@ -166,8 +166,8 @@ function GroupRace.Tick(c, m)
   for seat, k in ipairs(m.known) do
     local since = now - (m.said[seat] or -100)
     if m.hands[seat] then
-      if (m.dirty[seat] and since >= GroupRace.SAY_EVERY) or (k.how and since >= GroupRace.REPEAT and lacks(c, m, seat))
-        or (since >= GroupRace.SIGN_EVERY and not m.over and (seat == m.me or not k.how)) then say(c, m, seat) end
+      if (m.dirty[seat] and since >= GroupRace.SAY_EVERY * (c:Listeners() > 2 and 2 or 1)) or (k.how and since >= GroupRace.REPEAT and lacks(c, m, seat))
+        or (since >= GroupRace.SIGN_EVERY * (c:Listeners() > 2 and 2 or 1) and not m.over and (seat == m.me or not k.how)) then say(c, m, seat) end
     elseif k.how and c:Silent(m, seat) > 4 and since >= GroupRace.REPEAT + seat and lacks(c, m, seat) then
       say(c, m, seat) -- they went silent: I hand their Final on
     end

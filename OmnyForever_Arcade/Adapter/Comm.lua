@@ -1,24 +1,18 @@
--- Arcade: the AddOn messages (C_ChatInfo) on the client. Whispers to one
--- player, PARTY/RAID for the lobby (never GUILD). A send the client throttles
--- (result 3 AddonMessageThrottle, 8 ChannelThrottle, 9 GeneralError, as
--- LibKeystone reads them on Forever) is tried again a second later, up to 5
--- times; what comes after it waits, so messages arrive in the order they were sent.
--- The tables (Core/Tables.lua) say whole states to the group (Say): one that has not gone
--- out yet is replaced by a newer one of the same key. They keep to what the client is known
--- to let through (BURST at once, then one a second; every message counts), so nothing they
--- send can hold up a Duel's whispers for long.
--- The scores (Core/Others.lua) can wait (Quietly): they go out one at a time when nothing else waits
--- and more than SPARE messages are left, so a running game never notices them.
+-- Arcade: the AddOn messages (C_ChatInfo) on the client: whispers to one player, PARTY/RAID for the
+-- lobby and the game night (never GUILD). What goes out when, to whom again and what waits is Core/Line.lua's;
+-- here are the client's functions behind it, each guarded, for Forever may lack any of them:
+--   SendAddonMessage and its result; InChatMessagingLockdown and ADDON_RESTRICTION_STATE_CHANGED (messages are
+--   locked in a boss fight); the chat's "No player named ... is currently playing.", which says that a whisper of
+--   ours reached nobody: noticed, and hidden when it is about one of ours.
 local _, ns = ...
 
-local Protocol = ns.Protocol
+local Line, Protocol = ns.Line, ns.Protocol
 
 local Comm = {}
 ns.Comm = Comm
 
-local RETRY = { [3] = true, [8] = true, [9] = true }
-local MAX_TRIES, RETRY_AFTER = 5, 1
 local LOG_SIZE = 30
+local OURS = 10 -- seconds the client's "No player named ..." may take after a whisper of ours
 
 -- For /oa debug: whether the prefix registered, and the last messages.
 Comm.registered = nil
@@ -41,113 +35,92 @@ function Comm.Short(name)
   return name:match("^([^%-]+)") or name
 end
 
--- How many messages may go out at once now, as far as is known (Forever: not measured; these
--- are the numbers of the newer clients).
-local BURST = 10
-local tokens, tokensAt = BURST, 0
-function Comm.Room()
-  local now = ns.Game.Now()
-  tokens, tokensAt = math.min(BURST, tokens + math.max(0, now - tokensAt)), now
-  return tokens
-end
+local whispered = {} -- [name in small letters] = when I last did
 
--- One try; true when the message should be tried again.
-local function try(text, channel, target)
+-- One message to the client; its result, "error" when it threw one.
+local function post(text, channel, target)
   local api = C_ChatInfo and C_ChatInfo.SendAddonMessage
-  if not api then return false end
-  tokens = math.max(0, Comm.Room() - 1)
-  local ok, result = pcall(api, Protocol.PREFIX, text, channel, target)
-  local failed = not ok or result == false or (type(result) == "number" and result ~= 0)
-  remember(string.format("out %s%s: %s%s", channel, target and (" " .. target) or "", text,
-    failed and (" (result " .. tostring(ok and result or "error") .. ")") or ""))
-  if failed then tokens = 0 end
-  return failed and (not ok or result == false or RETRY[result]) and true or false
-end
-
-local queue, waiting = {}, false -- { text, channel, target, tries }, oldest first
-
-local function pump()
-  waiting = false
-  while queue[1] do
-    local m = queue[1]
-    m.tries = m.tries + 1
-    if try(m.text, m.channel, m.target) and m.tries < MAX_TRIES and C_Timer then
-      waiting = true
-      C_Timer.After(RETRY_AFTER, pump)
-      return
-    end
-    table.remove(queue, 1)
+  if not api then return 1 end
+  if target then
+    local now = ns.Game.Now()
+    for name, at in pairs(whispered) do if now - at > OURS then whispered[name] = nil end end
+    whispered[target:lower()] = now
   end
+  local ok, result = pcall(api, Protocol.PREFIX, text, channel, target)
+  if not ok then result = "error" end
+  local failed = result == "error" or result == false or (type(result) == "number" and result ~= 0)
+  remember(string.format("out %s%s: %s%s", channel, target and (" " .. target) or "", text, failed and " (result " .. tostring(result) .. ")" or ""))
+  return result
 end
 
-local function send(text, channel, target)
-  queue[#queue + 1] = { text = text, channel = channel, target = target, tries = 0 }
-  if not waiting then pump() end
+local function locked()
+  local ask = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+  if type(ask) ~= "function" then return false end
+  local ok, on = pcall(ask)
+  return ok and on == true
 end
-
-function Comm.Whisper(target, text) send(text, "WHISPER", target) end
 
 local function groupChannel()
   return (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
 end
 
--- The states for the group waiting to go out: { key, text }, the oldest first.
-local states = {}
-
-function Comm.Say(key, text)
-  for _, m in ipairs(states) do
-    if m.key == key then
-      m.text = text
-      return
-    end
-  end
-  states[#states + 1] = { key = key, text = text }
+local function group()
+  local channel, members = groupChannel(), {}
+  if not channel then return nil end
+  for _, member in ipairs(ns.App and ns.App.Members and ns.App.Members() or {}) do members[member.name] = true end
+  return channel, members
 end
 
--- What can wait: { key, target, text, tries }, the oldest first. SPARE: more than a running game uses at
--- once; at rest there are BURST.
-local SPARE = 6
-local quiet = {}
+-- The Line everything goes over. Later parts of Arcade use it directly: Line:Cast, Forget, State ...
+Comm.line = Line.New({ now = function() return ns.Game.Now() end, post = post, locked = locked,
+  inInstance = function() return ns.Game.InInstance() end, group = group,
+  state = function(name, state) if Comm.onState then Comm.onState(name, state) end end })
+local line = Comm.line
 
+-- A text for one player that goes out once, in order.
+function Comm.Whisper(target, text) line:Send(target, text) end
+
+-- The same to the raid or party the player is in. false when there is none.
+function Comm.Group(text) return line:Send(Line.GROUP, text) end
+
+local function saying(text) return function() return text end end
+
+-- The newest state of key for the players of these names, wherever they are; public: my group may hear it, all: the
+-- whole group shall. And how many such messages may go out at once now.
+function Comm.Reach(key, text, names, public, all) line:Reach(names, key, saying(text), public, all) end
+function Comm.RoomFor(names, public) return line:RoomFor(names, public) end
+
+local QUIET = { quiet = true }
 -- A whisper for when the line is free; an unsent one of the same key is replaced.
-function Comm.Quietly(target, key, text)
-  for _, m in ipairs(quiet) do
-    if m.key == key then
-      m.text = text
-      return
-    end
+function Comm.Quietly(target, key, text) line:Cast({ target }, key, saying(text), QUIET) end
+
+-- Whether messages are locked now (a boss fight).
+function Comm.Locked() return line.closedAt ~= nil or locked() end
+
+-- Comm.onState(name, state) is called when a player becomes "here", "maybe", "locked" or "offline" (Line:State).
+
+function Comm.Room() return line:Room() end
+function Comm.Pump() line:Tick() end
+function Comm.Flush() line:Flush() end
+
+-- "No player named ..." ----------------------------------------------------------------------------
+
+local missing -- a pattern of that line with the name in it, false: this client has no such text
+local function nobodyNamed(text)
+  if missing == nil then
+    local words = ERR_CHAT_PLAYER_NOT_FOUND_S
+    missing = type(words) == "string" and words:find("%s", 1, true)
+      and "^" .. words:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.-)") .. "$" or false
   end
-  quiet[#quiet + 1] = { key = key, target = target, text = text, tries = 0 }
+  if type(issecretvalue) == "function" and issecretvalue(text) then return nil end
+  local name = missing and type(text) == "string" and text:match(missing)
+  local at = name and whispered[Comm.Short(name):lower()]
+  return at and ns.Game.Now() - at <= OURS and Comm.Short(name) or nil
 end
 
-local function pumpQuiet()
-  local m = quiet[1]
-  if not m or waiting or states[1] or Comm.Room() < SPARE + 1 then return end
-  m.tries = m.tries + 1
-  if try(m.text, "WHISPER", m.target) and m.tries < MAX_TRIES then return end -- throttled: when there is room again
-  table.remove(quiet, 1)
-end
-
--- Sends what may go out now: call it often. In no group there is nobody to hear the states.
-function Comm.Pump()
-  local channel = groupChannel()
-  while states[1] do
-    if channel and (waiting or Comm.Room() < 1) then return end
-    local m = table.remove(states, 1)
-    if channel and try(m.text, channel) then
-      table.insert(states, 1, m) -- throttled: again when there is room, unless a newer one has come
-      return
-    end
-  end
-  pumpQuiet()
-end
-
--- To the raid or party the player is in (nothing when alone). true when sent.
-function Comm.Group(text)
-  local channel = groupChannel()
-  if not channel then return false end
-  send(text, channel)
-  return true
+local function hideOurs(_, _, text)
+  local ok, name = pcall(nobodyNamed, text)
+  return ok and name ~= nil
 end
 
 -- Registers the prefix and calls onMessage(channel, sender, text) for every
@@ -161,10 +134,28 @@ function Comm.Init(onMessage)
   end
   local frame = CreateFrame("Frame")
   frame:RegisterEvent("CHAT_MSG_ADDON")
-  frame:SetScript("OnEvent", function(_, _, prefix, text, channel, sender)
-    if prefix ~= Protocol.PREFIX then return end
-    local from = Comm.Short(sender)
-    remember(string.format("in  %s %s: %s", tostring(channel), tostring(from), tostring(text)))
-    onMessage(channel, from, text)
+  Comm.watching = pcall(frame.RegisterEvent, frame, "CHAT_MSG_SYSTEM")
+  Comm.restrictions = pcall(frame.RegisterEvent, frame, "ADDON_RESTRICTION_STATE_CHANGED") -- else the Line asks once a second
+  frame:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
+    if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+      line:Gate()
+    elseif event == "CHAT_MSG_SYSTEM" then
+      local ok, name = pcall(nobodyNamed, prefix)
+      if ok and name then line:Offline(name) end
+    elseif prefix == Protocol.PREFIX then
+      local from = Comm.Short(sender)
+      remember(string.format("in  %s %s: %s", tostring(channel), tostring(from), tostring(text)))
+      if type(from) == "string" then line:Heard(from) end
+      onMessage(channel, from, text)
+    end
   end)
+  local filter = type(ChatFrameUtil) == "table" and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
+  if type(filter) == "function" then pcall(filter, "CHAT_MSG_SYSTEM", hideOurs) end
+end
+
+-- For /oa debug.
+function Comm.Describe()
+  return string.format("messages %s, %d waiting, room for %.1f, %.2f a second; lockdown known = %s, its event = %s, system lines = %s, fault = %s",
+    line.closedAt and "locked" or "open", line:Waiting(), line:Room(), line.shared.rate, tostring(C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil),
+    tostring(Comm.restrictions), tostring(Comm.watching), tostring(line.fault))
 end

@@ -8,20 +8,35 @@ local CALL = Tables.CALL
 
 local NAMES = { "Omny Bonk", "Bob Stone", "Marigold Quickfoot", "Un Ravell", "Thunderhoof Longstrider" }
 
--- A group channel with latency, lost messages and a throttle (ten at once, then one a second): opts
--- { loss, lat, seed }. w.add(name) -> a client { T = Tables, online, tokens, ... }.
+-- Whispers and a group channel with latency, lost messages and a throttle (the channel: ten at once, then one a second;
+-- whispers: thirty, then five): opts { loss, lat, seed, groups ({ [name] = a group's number, false: none }; nobody
+-- named there is in 1), inside (all in dungeons: one throttle for both), mix (whispers overtake each other) }.
+-- w.add(name) -> a client { T = Tables, line (Line.lua, as on the client), online, tokens
+-- (what the server lets through), ... }.
 local function world(opts)
   opts = opts or {}
   local w = { t = 1000, clients = {}, wire = {}, sent = 0, longest = 0, waited = 0, rnd = H.rng(opts.seed or 5) }
   local lat, loss = opts.lat or 0.15, opts.loss or 0
+  w.groups = opts.groups or {}
+  local function groupOf(name) if w.groups[name] == nil then return 1 end return w.groups[name] end
+  function w.together(a, b) return groupOf(a) ~= false and groupOf(a) == groupOf(b) end
   function w.add(name)
-    local c = { name = name, online = true, tokens = 10, out = {}, lastFrom = {}, notes = {}, events = {}, late = 0 }
-    c.T = Tables.New({ me = name, now = function() return w.t end, random = w.rnd, room = function() return c.tokens end,
-      say = function(key, text)
-        for _, m in ipairs(c.out) do if m.key == key then m.text = text return end end
-        c.out[#c.out + 1] = { key = key, text = text, at = w.t }
+    local c = { name = name, online = true, tokens = 10, whispers = 30, lastFrom = {}, notes = {}, events = {}, late = 0 }
+    c.line = ns.Line.New({ now = function() return w.t end, inInstance = function() return opts.inside end, group = function()
+      local members = {}
+      for _, o in ipairs(w.clients) do if o ~= c and w.together(o.name, name) then members[o.name] = true end end
+      if next(members) then return "PARTY", members end
+    end, post = function(text, channel, target) return w.post(c, text, target) end })
+    c.T = Tables.New({ me = name, now = function() return w.t end, random = w.rnd, room = function(names, public) return c.line:RoomFor(names, public) end,
+      say = function(key, text, names, public, all)
+        local at = w.t
+        c.line:Reach(names, key, function()
+          w.waited = math.max(w.waited, w.t - at)
+          return text
+        end, public, all)
       end,
-      status = function() return c.why end, member = function(who) return not (w.strangers and w.strangers[who]) end,
+      status = function() return c.why end, member = function(who) return w.together(name, who) end,
+      friend = function(who) return c.friends ~= nil and c.friends[who] or false end, locked = function() return c.locked end, hold = function() return c.hold end,
       notify = function(kind, data)
         c.events[kind] = (c.events[kind] or 0) + 1
         if kind == "note" then c.notes[#c.notes + 1] = data.text elseif kind == "late" then c.late = c.late + 1
@@ -30,19 +45,24 @@ local function world(opts)
     w.clients[#w.clients + 1] = c
     return c
   end
-  local function pump(c)
-    while c.out[1] and c.tokens >= 1 do
-      local m = table.remove(c.out, 1)
-      c.tokens = c.tokens - 1
-      w.sent, w.longest, w.waited = w.sent + 1, math.max(w.longest, #m.text), math.max(w.waited, w.t - m.at)
-      for _, o in ipairs(w.clients) do
-        if o ~= c and o.online and w.rnd() >= loss then
-          local at = math.max(o.lastFrom[c.name] or 0, w.t + lat * (0.6 + w.rnd() * 0.8))
-          o.lastFrom[c.name] = at
-          w.wire[#w.wire + 1] = { at = at, to = o, from = c.name, text = m.text }
-        end
+  function w.post(c, text, target)
+    if c.locked then return 11 end
+    local bucket = target and not opts.inside and "whispers" or "tokens"
+    if c[bucket] < 1 - 1e-6 then
+      w.refused = (w.refused or 0) + 1
+      return 3
+    end
+    c[bucket] = c[bucket] - 1
+    w[target and "whispered" or "said"] = (w[target and "whispered" or "said"] or 0) + 1
+    w.sent, w.longest = w.sent + 1, math.max(w.longest, #text)
+    for _, o in ipairs(w.clients) do
+      if o ~= c and o.online and (target and o.name == target or not target and w.together(c.name, o.name)) and w.rnd() >= loss then
+        local at = math.max(not opts.mix and o.lastFrom[c.name] or 0, w.t + lat * (0.6 + w.rnd() * 0.8))
+        o.lastFrom[c.name] = at
+        w.wire[#w.wire + 1] = { at = at, to = o, from = c.name, text = text, private = target ~= nil }
       end
     end
+    return 0
   end
   function w.step(dt)
     w.t = w.t + dt
@@ -53,17 +73,18 @@ local function world(opts)
       elseif m.to.online then
         local msg = Protocol.Decode(m.text)
         H.ok(msg, "no message: " .. m.text)
+        if m.to.T:Table() == nil then w.outside = (w.outside or 0) + 1 end
         m.to.T:Receive(m.from, msg.type, msg.fields)
       end
     end
     w.wire = rest
     for _, c in ipairs(w.clients) do
-      c.tokens = math.min(10, c.tokens + dt)
+      c.tokens, c.whispers = math.min(10, c.tokens + dt), math.min(30, c.whispers + 5 * dt)
       if c.online then
         c.T:Tick()
         for _ = 1, 3 do Dummies.Think(c.T) end
         if w.drive then w.drive(c) end
-        pump(c)
+        c.line:Tick()
       end
     end
   end
@@ -72,7 +93,7 @@ local function world(opts)
   function w.reload(c, away)
     local saved = c.T:Export(w.t)
     c.online, c.back, c.saved = false, w.t + away, saved
-    c.out = {}
+    c.line:Forget() -- what waits is gone with it
   end
   return w
 end
@@ -112,12 +133,14 @@ local function playOwn(w, c)
 end
 
 -- One whole round of n players; trouble: what happens to somebody after 40 seconds.
-local function round(game, n, loss, lat, seed, trouble)
+local function round(game, n, loss, lat, seed, trouble, groups, inside)
   Tables.CALL = 0
-  local w = world({ loss = loss, lat = lat, seed = seed })
+  local w = world({ loss = loss, lat = lat, seed = seed, groups = groups, inside = inside, mix = groups ~= nil })
   local cs = {}
   for i = 1, n do cs[i] = w.add(NAMES[i]) end
   H.ok(cs[1].T:Open(game))
+  for i = 2, n do cs[1].T:Admit(NAMES[i], true) end
+  local id = cs[1].T.s.at
   local want = n
   if trouble == "dummies" then
     for _ = n + 1, 5 do cs[1].T:AddDummy() end
@@ -128,8 +151,7 @@ local function round(game, n, loss, lat, seed, trouble)
     local T = c.T:Table()
     if not c.T:Match() then
       if not T and c ~= cs[1] then
-        local list = c.T:List()
-        if list[1] then c.T:Sit(list[1].id) end
+        if groups then c.T:Await(id, NAMES[1], game) elseif c.T:List()[1] then c.T:Sit(c.T:List()[1].id) end
       elseif c == cs[1] and Tables.Ready(T) == want then c.T:Start() end
     end
     playOwn(w, c)
@@ -139,7 +161,7 @@ local function round(game, n, loss, lat, seed, trouble)
     for _, c in ipairs(cs) do
       if c.back and w.t >= c.back then
         c.back, c.online = nil, true
-        c.T = Tables.New({ me = c.T.me, now = c.T.now, random = c.T.random, room = c.T.room, say = c.T.send, notify = c.T.notify, status = c.T.status })
+        c.T = Tables.New({ me = c.T.me, now = c.T.now, random = c.T.random, room = c.T.room, say = c.T.send, notify = c.T.notify, status = c.T.status, member = c.T.member, friend = c.T.friend })
         H.ok(c.T:Restore(copy(c.saved), w.t), "restored")
       end
     end
@@ -209,7 +231,7 @@ H.test("coming together before any game; a full night, leaving, ending it", func
   local extra = w.add("Zed Late")
   local id = cs[1].T.s.at
   H.eq({ cs[1].T:Open(), cs[1].T:Table().game, cs[1].T:Start(), cs[2].events.opened, #cs[5].T:Table().seats }, { false, nil, false, 1, 5 })
-  w.run(7)
+  w.run(11)
   H.eq({ extra.T:Sit(id) }, { false, "full" })
   H.eq({ cs[2].T:Pick("group"), cs[2].T:Start(), cs[2].T:AddDummy(), cs[2].T:MakeHost(NAMES[3]) }, { false, false, false, false })
   cs[3].T:Leave()
@@ -318,7 +340,7 @@ H.test("somebody comes during a round: a seat at once, plays from the next one o
   cs[1].T:Start()
   w.run(8)
   local late = w.add("Zed Late")
-  w.run(7)
+  w.run(11)
   H.eq({ late.T:Sit(cs[1].T.s.at) }, { true })
   w.run(2)
   H.eq({ nums(cs[2]), late.T:Match().me, late.T:Match().over, #late.T:Match().names }, { "in in -", nil, false, 2 })
@@ -352,7 +374,7 @@ H.test("the host is silent: the next seat takes over; the old host comes back as
   cs[1].online = false
   w.run(17)
   H.eq(cs[2].T:Table().host, NAMES[1])
-  w.run(20)
+  w.run(30)
   for i = 2, 4 do H.eq(cs[i].T:Table().host, NAMES[2]) end
   cs[1].online = true
   w.run(20)
@@ -360,8 +382,9 @@ H.test("the host is silent: the next seat takes over; the old host comes back as
   -- Two are gone at once: the one after them.
   cs[2].online, cs[1].online = false, false
   w.run(70)
-  H.eq({ cs[3].T:Table().mine, cs[4].T:Table().host }, { true, NAMES[3] })
-  w.run(130)
+  local three, four = cs[3].T:Table(), cs[4].T:Table() -- which of them depends on who heard the last one longer
+  H.eq({ three.host == four.host, (three.mine or four.mine) and not (three.mine and four.mine) }, { true, true })
+  w.run(200)
   H.eq(#cs[4].T:Table().seats, 2)
 end)
 
@@ -414,19 +437,22 @@ H.test("who does nothing for a whole round sits out until back", function()
   H.eq({ nums(cs[1]), cs[1].T:Start() }, { "in in", true })
 end)
 
-H.test("whoever leaves the group, or says nothing any more, loses the seat", function()
+H.test("whoever says nothing any more loses the seat, later when a fight was on; who leaves the group keeps it", function()
   Tables.CALL = CALL
-  local w, cs = night(4)
-  w.strangers = { [NAMES[2]] = true }
+  local w, cs = night(5)
+  cs[2].why = "c"
+  w.run(1)
   cs[2].online, cs[3].online = false, false
-  w.run(12)
-  H.eq(#cs[1].T:Table().seats, 3)
-  w.run(40)
-  H.eq(nums(cs[1]), "in - in")
-  w.run(80)
-  H.eq(#cs[4].T:Table().seats, 2)
+  w.groups[NAMES[4]] = false
   cs[4].T:GroupLeft()
-  H.eq({ cs[4].T:Table(), #cs[4].T:List() }, { nil, 0 })
+  w.run(52)
+  H.eq({ nums(cs[1]), cs[4].T:Table() ~= nil }, { "in c - in in", true })
+  w.run(150)
+  H.eq({ nums(cs[4]), w.whispered > 10 }, { "in c in in", true })
+  cs[4].T:Leave()
+  cs[5].T:Leave()
+  cs[4].T:GroupLeft()
+  H.eq({ #cs[4].T:List(), #cs[5].T:List() }, { 0, 1 })
 end)
 
 H.test("a deal changed after the start is refused; a night of the same number and strange messages change nothing", function()
@@ -435,7 +461,7 @@ H.test("a deal changed after the start is refused; a night of the same number an
   local hash = ns.Hash.Of("12345678")
   local function nit(from, state, secret, seats, game, more)
     more = more or {}
-    b.T:Receive(from, "NIT", { "1234", more.epoch or "1", more.host or "1", "1", game or "group", "-", state, state == "r" and "-" or hash, secret, more.secs or "0", more.pairs or "-", seats })
+    b.T:Receive(from, "NIT", { "12345678", more.epoch or "1", more.host or "1", "1", game or "group", "-", state, state == "r" and "-" or hash, secret, more.secs or "0", more.pairs or "-", seats, more.rev or "1", "g" })
   end
   nit("Omny Bonk", "o", "-", "Omny Bonk~1~0", "group;z9")
   nit("Omny Bonk", "o", "-", "Omny Bonk")
@@ -448,18 +474,18 @@ H.test("a deal changed after the start is refused; a night of the same number an
   nit("Un Ravell", "g", "-", "Un Ravell~1~0")
   nit("Un Ravell", "g", "-", "Un Ravell~1~0", nil, { epoch = "5" })
   nit("Un Ravell", "o", "-", "Un Ravell~1~0", nil, { epoch = "5" }) -- not one of them
-  b.T:Receive("Omny Bonk", "NIT", { "1234", "1", "1", "1", "-", "-", "c", hash, "-", "5", "-", "Omny Bonk~1~0" }) -- a call without a game
+  b.T:Receive("Omny Bonk", "NIT", { "12345678", "1", "1", "1", "-", "-", "c", hash, "-", "5", "-", "Omny Bonk~1~0", "1", "g" }) -- a call without a game
   H.eq({ #b.T:List(), b.T:List()[1].host, b.T:List()[1].state }, { 1, "Omny Bonk", "open" })
-  b.T:Sit("1234")
+  b.T:Sit("12345678")
   local num = b.T.s.num.num
   nit("Omny Bonk", "r", "87654321", "Omny Bonk~1~0,Bob Stone~" .. num .. "~0")
   H.eq({ b.T:Match(), b.T.note.bad }, { nil, true })
   nit("Omny Bonk", "o", "-", "Omny Bonk~1~0")
-  b.T:Sit("1234")
+  b.T:Sit("12345678")
   num = b.T.s.num.num
   nit("Omny Bonk", "r", "12345678", "Omny Bonk~1~0,Bob Stone~" .. (num + 1) % 10000 .. "~0")
   H.eq({ b.T:Match(), b.T:Table() }, { nil, nil })
-  b.T:Sit("1234")
+  b.T:Sit("12345678")
   nit("Omny Bonk", "r", "12345678", "Omny Bonk~1~0,Bob Stone~" .. num .. "~0", nil, { secs = "3" })
   local m = b.T:Match()
   H.eq({ m.me, m.host0, m.seed, m.startAt - w.t }, { 2, 1, 12345679 + num, 3 })
@@ -470,6 +496,205 @@ H.test("a deal changed after the start is refused; a night of the same number an
   b.T:Receive("Un Ravell", "TRN", { m.id, "1", "5", "5", "-", "0", "00" })
   H.eq(H.show(m.known), before)
   for _, t in ipairs({ "MID", "PUT", "RES", "WAT", "WNT" }) do b.T:Receive("Omny Bonk", t, { m.id, "1", "1", "1", "1", "1", "1", "1", "1", "1", "1" }) end
+end)
+
+-- What a client says that is not played by the rules.
+local HASH = ns.Hash.Of("12345678")
+local function nit(o)
+  return { o.id or "12345678", o.epoch or "1", o.host or "1", o.round or "1", "-", "-", o.state or "o", HASH, "-", "0", "-", o.seats, o.rev or "1", "g" }
+end
+
+H.test("somebody without a seat never takes over a night, however long its host was not heard", function()
+  Tables.CALL = CALL
+  local w, cs = night(2)
+  w.run(30)
+  local a, b, id = cs[1].T, cs[2].T, cs[1].T.s.at
+  for _, state in ipairs({ "o", "g" }) do
+    a:Receive("Un Ravell", "NIT", nit({ id = id, epoch = "9", state = state, seats = "Un Ravell~1~0,Bob Stone~1~0" }))
+  end
+  H.eq({ a:Table() and a:Table().host, a:Table() and a:Table().mine, a:Table() and a:Table().epoch }, { NAMES[1], true, 1 }, "the host's own")
+  cs[1].online = false
+  w.run(1)
+  b.s.tables[id].at = w.t - Tables.TAKE_OVER - 1
+  b:Receive("Un Ravell", "NIT", nit({ id = id, epoch = "9", seats = "Un Ravell~1~0,Bob Stone~1~0" }))
+  H.eq({ b:Table().host, b:Table().epoch }, { NAMES[1], 1 }, "a guest's")
+  -- Who has a seat may: my client was away, and the next seat has become host.
+  a:Receive(NAMES[2], "NIT", nit({ id = id, epoch = "2", seats = "Bob Stone~1~0,Omny Bonk~1~0" }))
+  H.eq({ a:Table().host, a:Table().mine }, { NAMES[2], nil })
+end)
+
+H.test("names out of messages: only what can be one, each once, dummies as they are made", function()
+  local w = world()
+  local b = w.add(NAMES[2])
+  local function takes(seats)
+    b.T.s.tables = {}
+    b.T:Receive("Omny Bonk", "NIT", nit({ seats = "Omny Bonk~1~0," .. seats }))
+    return #b.T:List() == 1
+  end
+  for _, name in ipairs({ "Un Ravell", "D'arc Oak", "Ändrä Öl", "Zed", "<Dummy 1>", "<Dummy 5>", string.rep("a", 24) .. " " .. string.rep("b", 25) }) do
+    H.ok(takes(name .. "~1~0"), name)
+  end
+  for _, name in ipairs({ "BUY GOLD at www.spam.example", "Gold.example", "A  B", " Ab", "Ab ", "A b c", "Ab1", "<Dummy 0>", "<Dummy 12>", "<Dummy>", "<Training Dummy>", "<b>",
+    "Omny Bonk", "omny bonk", "A\nB", "'", string.rep("a", 51) }) do
+    H.ok(not takes(name .. "~1~0"), "refused: " .. name)
+  end
+  H.ok(not takes("<Dummy 1>~1~0,<Dummy 1>~1~0"))
+  b.T.s.tables = {}
+  b.T:Receive("Omny Bonk", "NIT", nit({ seats = "Omny Bonk~1~0,<Dummy 1>~1~0" }))
+  b.T:Receive("Omny Bonk", "NIT", nit({ epoch = "2", host = "2", seats = "Omny Bonk~1~0,<Dummy 1>~1~0" }))
+  H.eq(b.T:List()[1].host, "Omny Bonk", "a dummy is no host")
+end)
+
+H.test("the nights of others: one for each host, and not more than a list can hold", function()
+  local w = world()
+  local b = w.add(NAMES[2])
+  for i = 10001000, 10003999 do b.T:Receive("Omny Bonk", "NIT", nit({ id = tostring(i), seats = "Omny Bonk~1~0" })) end
+  H.eq({ #b.T:List(), b.T:List()[1].id, b.events.opened }, { 1, "10003999", 1 })
+  H.ok(b.T:Sit("10003999"))
+  -- Handed on to names that come from nowhere, a new one each time.
+  for i = 1, 200 do
+    w.t = w.t + 0.01
+    local name = "Fake " .. string.char(97 + i % 26) .. string.char(97 + math.floor(i / 26))
+    b.T:Receive(name, "NIT", nit({ id = tostring(10004000 + i), seats = name .. "~1~0" }))
+  end
+  H.eq(#b.T:List(), Tables.KEPT + 1)
+  H.eq({ b.T:Table().id, b.T.s.tables["10004200"] ~= nil, b.T.s.tables["10004001"] }, { "10003999", true, nil })
+end)
+
+-- Without a common group ------------------------------------------------------------------------
+
+local NOBODY = {}
+for _, name in ipairs(NAMES) do NOBODY[name] = false end
+
+H.test("invited to a night of somebody elsewhere: a seat, a round, out again; all by whisper", function()
+  Tables.CALL = CALL
+  local w = world({ groups = NOBODY, mix = true, lat = 0.3 })
+  local a, b, c = w.add(NAMES[1]), w.add(NAMES[2]), w.add(NAMES[3])
+  a.T:Open("murlocs")
+  w.run(12)
+  local id = a.T.s.at
+  H.eq({ #id, #b.T:List(), (b.T:Sit(id)) }, { 8, 0, false })
+  H.eq({ a.T:Admits(NAMES[2]), a.T:Admit(NAMES[2], true), a.T:Admits(NAMES[2]) }, { false, true, true })
+  H.eq({ b.T:Await(id, NAMES[1], "murlocs"), b.T:Table().key, #b.T:List() }, { true, "murlocs", 0 })
+  c.T:Await(id, NAMES[1]) -- not invited
+  w.run(3)
+  H.eq({ nums(b), b.events.opened, c.T:Table(), c.notes[1] }, { "in in", nil, nil, "Omny Bonk's game night is only for players who are invited." })
+  a.T:Start()
+  w.run(9)
+  H.eq({ b.T:Match().names, b.T:Match().seed == a.T:Match().seed }, { { NAMES[1], NAMES[2] }, true })
+  H.ok(a.T:Match().agreed[2] ~= nil and b.T:Match().agreed[1] ~= nil, "they hear each other")
+  H.eq({ w.said, a.T:Match().id }, { nil, id .. ".1" })
+  b.T:Leave()
+  w.run(3)
+  H.eq(#b.T:List(), 1)
+  H.ok(b.T:Sit(id), "who had a seat may come back")
+  w.run(2)
+  a.T:Remove(NAMES[2])
+  w.run(4)
+  H.eq(b.T:Table(), nil)
+  b.T:Sit(id)
+  w.run(3)
+  H.eq({ b.T:Table(), #a.T:Table().seats }, { nil, 1 }) -- taken out is taken out
+end)
+
+H.test("who left before the host's first answer came is told once more to be out", function()
+  local w = world({ groups = NOBODY })
+  local a, b = w.add(NAMES[1]), w.add(NAMES[2])
+  a.T:Open("murlocs")
+  a.T:Admit(NAMES[2], true)
+  b.T:Await(a.T.s.at, NAMES[1], "murlocs")
+  while #a.T:Table().seats < 2 do w.step(0.1) end
+  H.eq(b.T:Table().blank, true)
+  b.T:Leave()
+  b.line:Forget() -- the goodbye is lost
+  w.run(4)
+  H.eq({ #a.T:Table().seats, #b.T:List() }, { 1, 0 })
+end)
+
+H.test("the door: my group and my friends walk in, only the invited when it is closed", function()
+  Tables.CALL = CALL
+  local w = world({ groups = { [NAMES[3]] = false, [NAMES[4]] = false } })
+  local a, member, friend, stranger = w.add(NAMES[1]), w.add(NAMES[2]), w.add(NAMES[3]), w.add(NAMES[4])
+  a.friends, friend.friends = { [NAMES[3]] = true }, { [NAMES[1]] = true }
+  a.T:Open(nil, "i")
+  w.run(11)
+  H.eq({ #member.T:List(), a.T:Admits(NAMES[2]), a.T:Admits(NAMES[3]) }, { 0, false, false })
+  a.T:SetAccess("g")
+  a.T:ShowTo(NAMES[3]); a.T:ShowTo(NAMES[4])
+  w.run(1)
+  H.eq({ #member.T:List(), #friend.T:List(), #stranger.T:List(), friend.events.opened }, { 1, 1, 0, nil })
+  friend.T:Sit(a.T.s.at); member.T:Sit(a.T.s.at)
+  w.run(1)
+  H.eq(#a.T:Table().seats, 3)
+  a.T:SetAccess("i") -- who sits stays
+  member.T:Leave()
+  w.run(1)
+  w.outside = 0
+  w.run(30)
+  H.eq({ w.outside, friend.T:Table().access }, { 0, "i" }) -- nobody else in the group hears a word
+  member.T:Sit(a.T.s.at)
+  w.run(1)
+  H.eq(nums(friend), "in in in")
+end)
+
+H.test("a night that two groups and somebody alone sit in, with whispers that overtake each other", function()
+  Tables.CALL = CALL
+  local w = world({ groups = { [NAMES[3]] = 2, [NAMES[4]] = 2, [NAMES[5]] = false }, mix = true, lat = 0.5, loss = 0.1, seed = 4 })
+  local cs = {}
+  for i = 1, 5 do cs[i] = w.add(NAMES[i]) end
+  cs[1].T:Open("boom")
+  for i = 2, 5 do cs[1].T:Admit(NAMES[i], true) cs[i].T:Await(cs[1].T.s.at, NAMES[1]) end
+  w.run(12)
+  for i = 1, 5 do H.eq(nums(cs[i]), "in in in in in") end
+  for step = 1, 40 do -- a restless host: what was picked last is what everybody has
+    cs[1].T:Pick(step % 2 == 0 and "boom" or "murlocs")
+    w.run(0.3)
+  end
+  w.run(12)
+  for i = 2, 5 do H.eq({ cs[i].T:Table().game, cs[i].T:Table().rev }, { "boom", cs[1].T:Table().rev }) end
+  -- The host is gone; somebody else takes over, and all agree on whom.
+  cs[1].online = false
+  w.run(75)
+  for i = 3, 5 do H.eq(cs[i].T:Table().host, cs[2].T:Table().host) end
+  H.eq(w.refused, nil)
+end)
+
+H.test("my own line is dead: I do not make myself the host of the others", function()
+  Tables.CALL = CALL
+  local w, cs = night(3)
+  cs[3].online = false
+  w.run(1)
+  local T, at = cs[3].T:Table(), w.t
+  for _ = 1, 800 do -- the client goes on, nothing comes in
+    w.step(0.1)
+    cs[3].T:Tick()
+    if w.t - at < Tables.TAKE_OVER + Tables.PATIENCE - 1 then H.ok(not cs[3].T:Table().mine, "after " .. w.t - at) end
+  end
+  H.eq(T.id, cs[3].T.s.at)
+end)
+
+H.test("a boss fight locks my line: nobody counts as silent for that", function()
+  Tables.CALL = CALL
+  local w, cs = night(3)
+  cs[1].locked, cs[1].why = true, "c"
+  cs[2].T:Table().seats[1].num = "c" -- said when the fight began
+  cs[3].T:Table().seats[1].num = "c"
+  w.run(80)
+  cs[1].locked, cs[1].why = nil, nil
+  w.run(4)
+  H.eq({ cs[1].T:Table().mine, cs[2].T:Table().host, cs[3].T:Table().host, nums(cs[1]) }, { true, NAMES[1], NAMES[1], "in in in" })
+end)
+
+H.test("the first round waits for who has not answered the invitation yet", function()
+  Tables.CALL = CALL
+  local w, cs = night(2, nil, "murlocs")
+  local a = cs[1]
+  a.T.auto, a.hold = function() return true end, 9
+  w.run(Tables.AUTO + 5)
+  H.eq({ a.T:Table().state, a.T:AutoLeft() }, { "open", 9 })
+  a.hold = nil
+  w.run(0.5)
+  H.eq(a.T:Table().state, "call")
 end)
 
 -- The games for two ---------------------------------------------------------------------------
@@ -547,7 +772,7 @@ H.test("a round in pairs: everybody knows how each match ended, the winners get 
   end
 end)
 
-H.test("three players: the winner stays and the next match follows by itself, until the host stops it", function()
+H.test("three players: the winner stays, and every match waits for the host", function()
   Tables.CALL = CALL
   local w, cs = night(3, nil, "boom")
   w.drive = function(c)
@@ -563,13 +788,71 @@ H.test("three players: the winner stays and the next match follows by itself, un
   H.eq(cs[3].T:Match().pairs, "12")
   while not cs[3].T:Match().over do w.step(0.1) end
   w.run(2)
-  H.eq({ cs[3].T:Table().state, cs[3].T:Table().round, cs[3].T:Out() }, { "call", 2, nil })
-  w.run(9)
+  H.eq({ cs[3].T:Table().state, cs[3].T:Table().round, cs[3].T:Out() }, { "open", 2, nil })
+  w.run(20)
+  H.eq(cs[3].T:Table().round, 2)
+  cs[1].T:Start()
+  w.run(8)
   H.eq(cs[3].T:Match().pairs, "13")
   while not cs[1].T:Match().over do w.step(0.1) end
-  cs[1].T:StopCall()
   w.run(20)
+  for _, c in ipairs(cs) do H.eq(c.T.s.rounds, { { round = 2, key = "boom", winners = { NAMES[1] } }, { round = 1, key = "boom", winners = { NAMES[1] } } }) end
   H.eq({ cs[2].T:Table().state, cs[2].T:Table().round }, { "open", 3 })
+end)
+
+H.test("the first round starts by itself: a game, a second player, and nothing changed for a while", function()
+  Tables.CALL = CALL
+  local w = world()
+  local a, b, c = w.add(NAMES[1]), w.add(NAMES[2]), w.add(NAMES[3])
+  a.T.auto = function() return true end
+  a.T:Open("murlocs")
+  a.T:AddDummy()
+  w.run(40)
+  H.eq({ a.T:Table().state, a.T:AutoLeft() }, { "open", nil }) -- never for dummies alone
+  b.T:Sit(a.T:Table().id)
+  w.run(8)
+  H.ok(a.T:AutoLeft() < 6 and a.T:Table().state == "open")
+  a.T:Pick("murlocs;h5") -- the host is still at it
+  w.run(1)
+  H.ok(a.T:AutoLeft() > 10)
+  w.run(8)
+  c.T:Sit(a.T:Table().id)
+  w.run(1)
+  H.ok(a.T:AutoLeft() > 10) -- somebody more
+  w.run(12)
+  H.eq(a.T:Table().state, "call")
+  a.T:StopCall()
+  w.run(40)
+  H.eq({ a.T:Table().state, a.T:Auto() }, { "open", false }) -- cancelled is cancelled
+  a.T:SetAuto(true)
+  w.run(20)
+  H.eq(b.T:Match().names, { NAMES[1], "<Dummy 1>", NAMES[2], NAMES[3] })
+end)
+
+H.test("a called round keeps its game, its options and its players; who comes then plays the next one", function()
+  Tables.CALL = CALL
+  local w, cs = night(2, nil, "murlocs")
+  local late, T = w.add(NAMES[3]), cs[1].T:Table()
+  cs[1].T:Start()
+  w.run(0.5)
+  H.eq({ cs[1].T:Pick("demon"), cs[1].T:AddDummy() }, { false, false })
+  cs[1].T:Remove(NAMES[2])
+  w.run(1)
+  late.T:Sit(T.id)
+  w.run(8)
+  H.eq({ cs[1].T:Match().key, cs[1].T:Match().names, late.T:Match().me }, { "murlocs", { NAMES[1], NAMES[2] }, nil })
+  H.eq({ #cs[1].T:Table().seats, late.T:Table().id }, { 3, T.id })
+end)
+
+H.test("the host ends the night for everybody, or leaves it to the next one", function()
+  local w, cs = night(3, nil, "murlocs")
+  H.eq({ cs[1].T:Heir(), cs[2].T:Heir() }, { NAMES[2], nil })
+  cs[2].T:End() -- not theirs
+  w.run(2)
+  H.ok(cs[1].T:Table())
+  cs[1].T:End()
+  w.run(5)
+  for _, c in ipairs(cs) do H.eq({ c.T:Table(), #c.T:List() }, { nil, 0 }) end
 end)
 
 H.test("who has a break is not away; who did nothing in a match is", function()
@@ -683,7 +966,7 @@ H.test("two want the same card: the first one has it, the other gets it back", f
   local cs = {}
   for i = 1, 3 do cs[i] = w.add(NAMES[i]) end
   cs[1].T:Open("demon"); w.run(1)
-  cs[2].T:Sit(cs[1].T.s.at); cs[3].T:Sit(cs[1].T.s.at); w.run(2)
+  cs[2].T:Sit(cs[1].T.s.at); w.run(1); cs[3].T:Sit(cs[1].T.s.at); w.run(2)
   cs[1].T:Start(); w.run(5)
   for i = 2, 3 do -- both have the Ace of hearts on the waste; two piles of hearts are taken already
     local h = cs[i].T:Match().hands[i]
@@ -766,7 +1049,7 @@ end)
 
 H.test("a night of five long names fits into a message, and so do the fullest middles", function()
   local names = {}
-  for i = 1, 5 do names[i] = string.rep("Ä", 11) .. i .. " " .. string.rep("ö", 11) .. i end
+  for i = 1, 5 do names[i] = string.rep("Ä", 11) .. ("abcde"):sub(i, i) .. " " .. string.rep("ö", 11) .. "x" end
   local w = world()
   local cs = {}
   for i = 1, 5 do cs[i] = w.add(names[i]) end
@@ -785,6 +1068,21 @@ H.test("a night of five long names fits into a message, and so do the fullest mi
   w.run(1)
   H.ok(w.longest <= 255, w.longest)
 end)
+
+for _, how in ipairs({ { "nobody in a group", NOBODY }, { "two and three", { [NAMES[3]] = 2, [NAMES[4]] = 2, [NAMES[5]] = 2 } }, { "elsewhere, all in dungeons", NOBODY, true } }) do
+  for _, game in ipairs({ "group", "demon" }) do
+    if not (how[3] and game == "demon") then
+      for _, trouble in ipairs({ "none", "hostgone", "reload" }) do
+        H.test(string.format("%s, %s, %s: all agree", how[1], game, trouble), function()
+          for n = 3, 5, 2 do
+            local r = round(game, n, 0.03, 0.3, 40 + n, trouble ~= "none" and trouble or nil, how[2], how[3])
+            print(string.format("       %d players: %.0f s, %.2f a second each, waited %.1f s, %d refused", n, r.secs, r.rate, r.w.waited, r.w.refused or 0))
+          end
+        end)
+      end
+    end
+  end
+end
 
 local RUNS = tonumber(os.getenv("ARCADE_RUNS")) or 2
 for _, game in ipairs({ "group", "demon" }) do

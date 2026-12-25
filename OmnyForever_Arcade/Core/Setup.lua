@@ -26,7 +26,7 @@ end
 local function draw(usual)
   return option("d", "draw", "Cards drawn at a time", usual, { 1, 3 }, nil, function(v) return "drawing " .. (v == 1 and "one card" or "three cards") end)
 end
-local SAFE = option("a", "safe", "Safe cards go home by themselves", 0, { 0, 1 }, onOff, function() return "safe cards go home by themselves" end)
+local SAFE = option("a", "safe", "Auto-play safe cards", 0, { 0, 1 }, onOff, function() return "safe cards go home by themselves" end)
 local function limit(usual, values) return option("l", "limit", "Time limit", usual, values, minutes, function(v) return minutes(v) end) end
 
 Setup.OPTIONS = {
@@ -52,6 +52,8 @@ Setup.OPTIONS = {
     option("h", "health", "Health", 20, { 15, 20, 25 }, nil, function(v) return v .. " health" end),
     time(30, { 15, 30, 60 }),
   },
+  -- A side game (Side.lua) with nothing to set.
+  five = {},
   -- Klondike alone; its cards drawn are the variant (Book.lua).
   klondike = {
     option("s", "solvable", "Which deals", 1, { 1, 0 }, function(v) return v == 1 and "Can be solved" or "Any" end,
@@ -61,13 +63,13 @@ Setup.OPTIONS = {
   race = { draw(1), limit(600, { 300, 600, 900 }), SAFE },
   -- The games at a table (Tables.lua).
   murlocs = {
-    option("p", "points", "Points", 0, { 0, 100, 200 }, function(v) return v == 0 and "Single round" or "First to " .. v end, function(v) return "first to " .. v .. " points" end),
-    option("h", "hand", "Start hand", 7, { 5, 7 }, nil, function(v) return v .. " cards to start with" end),
+    option("p", "points", "Points", 0, { 0, 100, 200 }, function(v) return v == 0 and "1 hand" or v .. " pts" end, function(v) return "first to " .. v .. " points" end),
+    option("h", "hand", "Starting hand", 7, { 5, 7 }, nil, function(v) return v .. " cards to start with" end),
     option("s", "stack", "Stack draw cards", 0, { 0, 1 }, onOff, function() return "draw cards stack" end),
   },
   group = {
     draw(1), limit(600, { 300, 600, 900 }),
-    option("c", "call", "After the first solved it", 60, { 0, 60, 120 }, function(v) return v == 0 and "Over" or "+" .. v .. " s" end,
+    option("c", "call", "After first finish", 60, { 0, 60, 120 }, function(v) return v == 0 and "End" or "+" .. v .. " s" end,
       function(v) return v == 0 and "over with the first solution" or v .. " s last call" end),
     SAFE,
   },

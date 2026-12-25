@@ -4,11 +4,14 @@
 --   byGame, tables   by game (for two, at a table): { w, l, d, run (wins in a row now), best (the most
 --                 ever), last (when it was last played) } and what is worth knowing of it (FIELDS)
 --   byClass, byOpponent   { w, l, d }; an opponent also last
+--                 their xp (Level.lua) is among it
+--   xpAt          { [game] = { w, l, d } }: the results the xp of a game covers. 0.6.0 records without xp and
+--                 leaves this alone, so what it added is found and credited when it is opened again
 --   recent        the last results, newest first. A Duel as Record gets it; a round at a table:
 --                 { game, result, place, names = { { name, place, me } }, detail, time }
 local _, ns = ...
 
-local Rules, Games = ns.Rules, ns.Games
+local Rules, Games, Level = ns.Rules, ns.Games, ns.Level
 
 local Stats = {}
 Stats.__index = Stats
@@ -24,23 +27,29 @@ Stats.RECENT_GAME = 10 -- so many of each game
 --   keep     "min", "max" or "sum"
 --   clock    seconds, shown as a time
 --   of       optional: function(result, detail), the number when the detail itself does not have it
+--   hidden   no page shows it (Stats.Shown)
 -- They travel in this order (Others.lua): add new ones at the end only.
+local XP = { key = "xp", name = "XP", head = "XP", keep = "sum", hidden = true } -- no number of a detail: add() has it
 local TURNS = { key = "turns", name = "Fewest turns", head = "Turns", keep = "min" }
 local RACE = {
   { key = "solved", name = "Deals solved", head = "Solved", keep = "sum" },
   { key = "secs", name = "Best time", head = "Time", keep = "min", clock = true },
   { key = "home", name = "Most cards home", head = "Home", keep = "max" },
+  XP,
 }
 Stats.FIELDS = {
-  shove = { TURNS }, boom = { TURNS }, cards = { TURNS }, tictactoe = { TURNS },
+  shove = { TURNS, XP }, boom = { TURNS, XP }, cards = { TURNS, XP }, tictactoe = { TURNS, XP },
+  five = { { key = "stones", name = "Fewest stones of a win", head = "Stones", keep = "min" }, XP },
   hockey = {
     { key = "goals", name = "Goals scored", head = "Goals", keep = "sum" },
     { key = "margin", name = "Highest win, by", head = "Won by", keep = "max" },
+    XP,
   },
   race = RACE, group = RACE,
   demon = {
     { key = "points", name = "Most points", head = "Points", keep = "max" },
     { key = "emptied", name = "Demons emptied", head = "Emptied", keep = "sum" },
+    XP,
   },
   murlocs = {
     { key = "matches", name = "Matches won", head = "Matches", keep = "sum", of = function(result, detail) -- only a match has points
@@ -49,10 +58,22 @@ Stats.FIELDS = {
     { key = "points", name = "Most points", head = "Points", keep = "max" },
     { key = "forgot", name = "Forgot Mrgl!", head = "Mrgl!", keep = "sum" },
     { key = "hit", name = "Most taken at once", head = "Taken", keep = "max" },
+    XP,
   },
 }
 
-local NAMES = { murlocs = "Crazy Murlocs", race = "Solitaire Race, 1v1", group = "Solitaire Race, group" }
+-- The fields of a game that are for the pages.
+local shown = {}
+function Stats.Shown(game)
+  if not shown[game] then
+    local list = {}
+    for _, f in ipairs(Stats.FIELDS[game] or {}) do if not f.hidden then list[#list + 1] = f end end
+    shown[game] = list
+  end
+  return shown[game]
+end
+
+local NAMES = { five = "Five in a Row", murlocs = "Crazy Murlocs", race = "Solitaire Race, 1v1", group = "Solitaire Race, group" }
 
 -- A game as the scores call it.
 function Stats.Name(key)
@@ -79,7 +100,28 @@ local function runOn(r, result)
   r.best = math.max(r.best or 0, r.run)
 end
 
+-- Brings the XP of every game up to its results: all of them the first time, later what a version without XP has
+-- added. Without a sound mark a game's XP is reckoned anew, so nothing can count twice. true: there was no mark yet.
+local function settle(s)
+  local marks, first, any = type(s.xpAt) == "table" and s.xpAt or {}, type(s.xpAt) ~= "table", false
+  s.xpAt = {}
+  for _, records in ipairs({ s.byGame, s.tables }) do
+    for game, r in pairs(records) do
+      if Level.WORTH[game] then
+        local mark = r.xp and cleaned(marks[game])
+        if not mark then r.xp, mark = 0, record() end
+        r.xp = r.xp + Level.Credit(game, { w = math.max(0, r.w - mark.w), l = math.max(0, r.l - mark.l), d = math.max(0, r.d - mark.d) })
+        s.xpAt[game] = { w = r.w, l = r.l, d = r.d }
+        any = any or r.xp > 0
+      end
+    end
+  end
+  return first and any
+end
+
 -- The Stats kept in db (db.stats is created or repaired). time(): now, for results that come without theirs.
+-- .credited: results from before there was XP have just got theirs; .onResult(game, xp, id): set it to hear of
+-- every result recorded.
 function Stats.Open(db, time)
   local s = type(db.stats) == "table" and db.stats or {}
   s.w, s.l, s.d = tonumber(s.w) or 0, tonumber(s.l) or 0, tonumber(s.d) or 0
@@ -101,13 +143,15 @@ function Stats.Open(db, time)
     end
     s.v = 2
   end
+  local credited = settle(s)
   db.stats = s
-  return setmetatable({ data = s, time = time or function() return nil end }, Stats)
+  return setmetatable({ data = s, time = time or function() return nil end, credited = credited }, Stats)
 end
 
 local KEY = { win = "w", loss = "l", draw = "d" }
 
-local function add(records, game, result, detail, time)
+-- Returns the XP it was worth. early: nothing (Level.Early).
+local function add(s, records, game, result, detail, time, early)
   local r = records[game] or record()
   records[game] = r
   r[KEY[result]] = r[KEY[result]] + 1
@@ -121,6 +165,11 @@ local function add(records, game, result, detail, time)
       r[f.key] = not old and n or f.keep == "sum" and old + n or f.keep == "min" and math.min(old, n) or f.keep == "max" and math.max(old, n)
     end
   end
+  if not Level.WORTH[game] then return 0 end
+  local xp = early and 0 or Level.Worth(game, result)
+  r.xp = (r.xp or 0) + xp
+  s.xpAt[game] = { w = r.w, l = r.l, d = r.d }
+  return xp
 end
 
 -- Puts a result into Recent. One is dropped when it is neither among the last of all nor of its game.
@@ -139,24 +188,27 @@ end
 
 -- Adds a round at a table (Tables.lua): "win", "loss" or "draw". It counts for its game alone, not in
 -- the totals of the games for two. detail: the game's numbers (optional); round: { place (mine),
--- names = { { name, place, me } }, time } (optional).
+-- names = { { name, place, me } }, time, id, early (somebody gave up too early for XP) } (optional). Returns its XP.
 function Stats:RecordTable(game, result, detail, round)
   local s = self.data
   detail, round = detail or {}, round or {}
   local time = round.time or self.time()
-  add(Games.Get(game) and s.byGame or s.tables, game, result, detail, time)
+  local xp = add(s, Games.Get(game) and s.byGame or s.tables, game, result, detail, time, round.early)
   remember(s, { game = game, result = result, place = round.place, names = round.names or {}, detail = detail, time = time })
+  if self.onResult then self.onResult(game, xp, round.id) end
+  return xp
 end
 
 -- Adds a finished Duel: { result = "win"/"loss"/"draw", game, opponent, myClass, theirClass, rounds, time,
--- detail (the game's numbers); a Solitaire Race: home, theirHome (cards), secs }. Any other result is ignored.
+-- detail (the game's numbers); a Solitaire Race: home, theirHome (cards), secs; id, early (as for
+-- a round) }. Any other result is ignored: false; else true and its XP.
 function Stats:Record(duel)
   local key = KEY[duel.result]
   if not key then return false end
   local s = self.data
   local game, time = duel.game or Games.DEFAULT, duel.time or self.time()
   s[key] = s[key] + 1
-  add(s.byGame, game, duel.result, duel.detail or {}, time)
+  local xp = add(s, s.byGame, game, duel.result, duel.detail or {}, time, duel.early)
   if duel.myClass then
     s.byClass[duel.myClass] = s.byClass[duel.myClass] or record()
     s.byClass[duel.myClass][key] = s.byClass[duel.myClass][key] + 1
@@ -169,7 +221,8 @@ function Stats:Record(duel)
   remember(s, { result = duel.result, game = game, opponent = duel.opponent, myClass = duel.myClass,
     theirClass = duel.theirClass, rounds = duel.rounds, time = time, detail = duel.detail,
     home = duel.home, theirHome = duel.theirHome, secs = duel.secs })
-  return true
+  if self.onResult then self.onResult(game, xp, duel.id) end
+  return true, xp
 end
 
 function Stats:Totals()
@@ -207,9 +260,12 @@ function Stats:Keys()
     if not has[key] then keys[#keys + 1], has[key] = key, true end
   end
   for _, key in ipairs(Games.ORDER) do take(key) end
+  for _, key in ipairs(Games.SIDE) do take(key) end
   for _, key in ipairs(ns.Tables.ORDER) do take(key) end
   local others = {}
-  for key in pairs(self.data.tables) do others[#others + 1] = key end
+  for _, records in ipairs({ self.data.tables, self.data.byGame }) do
+    for key in pairs(records) do others[#others + 1] = key end
+  end
   table.sort(others)
   for _, key in ipairs(others) do take(key) end
   return keys

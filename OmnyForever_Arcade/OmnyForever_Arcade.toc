@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r
-## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; game nights for two to five in your group with Crazy Murlocs, a Solitaire Race and Racing Demon; and Darkmoon Solitaire with Spider and a daily deal (/oa).
+## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; game nights for two to five, in your group or invited from anywhere, with Crazy Murlocs, a Solitaire Race and Racing Demon; and Darkmoon Solitaire with Spider and a daily deal (/oa).
 ## Author: Omny
-## Version: 0.6.0
+## Version: 0.8.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -16,6 +16,7 @@ Core\Shove.lua
 Core\Boom.lua
 Core\Hockey.lua
 Core\TicTacToe.lua
+Core\Five.lua
 Core\Solitaire.lua
 Core\Spider.lua
 Core\Deals.lua
@@ -25,10 +26,12 @@ Core\Setup.lua
 Core\Games.lua
 Core\Hash.lua
 Core\Protocol.lua
+Core\Line.lua
 Core\Race.lua
 Core\Session.lua
 Core\Practice.lua
 Core\Tables.lua
+Core\Invites.lua
 Core\Duels.lua
 Core\Watch.lua
 Core\GroupRace.lua
@@ -37,14 +40,19 @@ Core\Middle.lua
 Core\MurlocCards.lua
 Core\Murlocs.lua
 Core\Dummies.lua
+Core\Level.lua
 Core\Stats.lua
 Core\Others.lua
+Core\Profile.lua
 Core\Lobby.lua
+Core\Side.lua
 Core\Narrate.lua
 Adapter\Comm.lua
 Adapter\Game.lua
 UI\Style.lua
 UI\Art.lua
+UI\Avatar.lua
+UI\Gain.lua
 UI\Resize.lua
 UI\Card.lua
 UI\Duel.lua
@@ -72,6 +80,7 @@ UI\Opponents.lua
 UI\SetupStep.lua
 UI\Panel.lua
 UI\Shelf.lua
+UI\NightWindow.lua
 UI\Night.lua
 UI\Challenge.lua
 UI\Solo.lua
@@ -82,5 +91,11 @@ UI\ScoreGame.lua
 UI\ScoreDaily.lua
 UI\ScorePlayers.lua
 UI\Scores.lua
+UI\Profile.lua
+UI\SideWindow.lua
+UI\Side.lua
 UI\Tab.lua
 Main.lua
+Wire\Side.lua
+Wire\Profile.lua
+Wire\Night.lua

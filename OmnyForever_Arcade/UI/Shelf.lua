@@ -1,4 +1,4 @@
--- Arcade: the posters of the views Game night and Solo: a heading and a row of large ones, a heading
+-- Arcade: the posters of the view Solo and of the game night's window: a heading and a row of large ones, a heading
 -- and a row of small ones.
 --   local shelf = Shelf.New(parent, { large = { head, posters }, small = { head, posters }, click(key), share (of the height for the large ones) })
 --       a poster: { key, name, line (large ones), art, share (of the row's width, 1) }
