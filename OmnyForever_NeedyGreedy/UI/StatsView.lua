@@ -248,9 +248,11 @@ local function layoutRow(r)
   end
 end
 
--- Whether s (Core/Stats.lua's player) is the logged-in character: nothing to compare with.
-local function isYou(s)
-  return s.name == ns.Stats.NamePart(ns.Game.Character())
+-- Whether s (Core/Stats.lua's player) is one of the account's own characters
+-- (StatsView.Refresh): nothing to compare with, two of them never share a Drop.
+local ownNames = {}
+local function isOwn(s)
+  return ownNames[s.name] == true
 end
 
 -- The i-th row from the top (made the first time it is needed): its pin and
@@ -261,13 +263,13 @@ local function tableRow(i)
   r:SetPoint("TOPLEFT", 0, -(HEADER_H + 3 + (i - 1) * LINE_H))
   Style.Highlight(r, 0.08)
   r:SetScript("OnClick", function()
-    if not r.player or isYou(r.player) then return end
+    if not r.player or isOwn(r.player) then return end
     comparing = { name = r.player.name, class = r.player.class }
     GameTooltip:Hide()
     StatsView.Refresh()
   end)
   r:SetScript("OnEnter", function(self)
-    if not r.player then return end
+    if not r.player or isOwn(r.player) then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Click: you and " .. r.player.name .. " side by side", 1, 1, 1)
     GameTooltip:Show()
@@ -376,6 +378,17 @@ local EMPTY = {
   Pinned = "No Pinned Players yet. Pin one with the pin in front of the name.",
 }
 
+-- The tooltip of row r or its pin, while it shows, after the row got another
+-- player (scrolled, sorted, pinned): that player's, none where there is none to show.
+local function followTooltip(r)
+  for _, w in ipairs({ r, r.pin }) do
+    if GameTooltip:IsOwned(w) then
+      GameTooltip:Hide()
+      w:GetScript("OnEnter")(w)
+    end
+  end
+end
+
 -- Fills the table with its rows (Stats.Table's), from offset + 1 on, the
 -- line below the first pinnedCount; filter: the one of Pins.FILTERS chosen.
 fillTable = function(players, pinnedCount, filter)
@@ -388,10 +401,11 @@ fillTable = function(players, pinnedCount, filter)
     if s then
       local r = tableRow(i)
       r.player = s
-      r:EnableMouse(not isYou(s))
+      r:EnableMouse(not isOwn(s))
       showPin(r.pin, offset + i <= pinnedCount)
       for c, column in ipairs(COLUMNS) do r.cells[c]:SetText(cellText(column, s)) end
       r:Show()
+      followTooltip(r)
     elseif rows[i] then
       rows[i].player = nil
       rows[i]:Hide()
@@ -459,13 +473,11 @@ function StatsView.Resize(width, height)
 end
 
 -- Who besides the Pinned Players the filter shows: isShown for Stats.Table, nil for everybody.
-local function shownBy(filter, drops, character)
+local function shownBy(filter, drops, own)
   if filter == "All" then return nil end
   if filter == "Pinned" then return function() return false end end
-  local own, isOwn = ns.Pins.OwnCharacters(drops, character), {}
-  for _, name in ipairs(own) do isOwn[ns.Stats.NamePart(name) or name] = true end
   local regulars = ns.Together.Regulars(drops, own, ns.Game.LocalDate)
-  return function(s) return regulars[s.name] or isOwn[s.name] end
+  return function(s) return regulars[s.name] or isOwn(s) end
 end
 
 -- Shows the Stats of the History as it is now: the You card, and below it the
@@ -484,11 +496,14 @@ function StatsView.Refresh()
     ns.CompareView.Fill(ns.Together.Compare(drops, character, comparing.name, ns.Game.LocalDate), comparing.name, comparing.class)
     return
   end
+  local own = ns.Pins.OwnCharacters(drops, character)
+  ownNames = {}
+  for _, name in ipairs(own) do ownNames[ns.Stats.NamePart(name) or name] = true end
   local pins = ns.App.pins
   local filter = pins and pins:Filter() or "All"
   for name, b in pairs(filterButtons) do b:SetActive(name == filter) end
   local list, pinnedCount = ns.Stats.Table(players, sort, function(player) return pins ~= nil and pins:IsPinned(player.name) end,
-    shownBy(filter, drops, character))
+    shownBy(filter, drops, own))
   cachedList, cachedCount, cachedFilter = list, pinnedCount, filter
   fillTable(list, pinnedCount, filter)
 end

@@ -19,6 +19,7 @@ _G.GameTooltip = {
   AddLine = function() end,
   Show = function(self) self.shown = true end,
   Hide = function(self) self.shown = false end,
+  IsOwned = function(self, frame) return self.shown == true and self.owner == frame end,
 }
 -- The game's clock (GetTime), moved on by the test, and the wall clock (time()).
 local clock = 1000
@@ -1209,7 +1210,19 @@ check(filterIs("All") and tableNames():find("^Dee Zed03 Ann Omny Bonk Cid") and 
 rowOf("Dee").pin:Click()
 rowOf("Zed03").pin:Click()
 columnHeader("Player"):Click()
-for _ = 1, 2 do tableFrame.scripts.OnMouseWheel(tableFrame, -1) end
+-- The tooltip follows the row under the mouse while the table scrolls: the row's and its pin's.
+do
+  local row = rowOf("Ann")
+  row.scripts.OnEnter(row)
+  local before = GameTooltip.text
+  tableFrame.scripts.OnMouseWheel(tableFrame, -1)
+  check(before == "Click: you and Ann side by side" and GameTooltip.shown and row.player.name ~= "Ann"
+    and GameTooltip.text == "Click: you and " .. row.player.name .. " side by side", "scrolled, the row's tooltip names its new player")
+  row.pin.scripts.OnEnter(row.pin)
+  tableFrame.scripts.OnMouseWheel(tableFrame, -1)
+  check(GameTooltip.shown and GameTooltip.text == "Pin " .. row.player.name, "and so does its pin's")
+  GameTooltip:Hide()
+end
 local leftAt = tableNames()
 rowOf("Dee"):Click()
 check(tabShows("You and Dee") and tabShows("1 day · 1 kill · 1 Shared Drop") and not tableFrame:IsVisible()
@@ -1281,6 +1294,19 @@ do
   check(tableNames() == "Omny Bonk Ann Lee", "Regulars: Ann, met on three days, but not Bob, met on two")
   check(tableRows()[1]:find("|24|20|12.0|+8.0|", 1, true) and tableRows()[2]:find("|24|4|12.0|-8.0|", 1, true),
     "from 20 Drops rolled for on the Difference is not grey")
+  -- An own character that is not logged in: shown, but nothing to compare with.
+  table.insert(NeedyGreedyDB.history, { key = "alt", time = 1766404800, character = "Omny Snack", itemLink = BINDINGS, itemID = 18563,
+    players = { { name = "Omny Snack", class = "MAGE", pick = "Pass" } } })
+  columnHeader("Player"):Click()
+  check(tableNames() == "Omny Bonk Ann Lee Omny Snack", "Regulars shows the other own character too")
+  rowOf("Omny Snack"):Click()
+  check(not tabShows("You and Omny Snack") and rowOf("Omny Snack"), "a click on it does nothing")
+  local row = rowOf("Ann Lee")
+  row.scripts.OnEnter(row)
+  columnHeader("Player"):Click()
+  check(row.player.name == "Omny Snack" and not GameTooltip.shown, "sorted, the tooltip goes when its row gets an own character")
+  table.remove(NeedyGreedyDB.history)
+  columnHeader("Difference"):Click()
   rowOf("Ann Lee"):Click()
   check(tabShows("You and Ann Lee") and tabHas("|cff3fc7ebAnn|r") and tabHas("3 days · 3 kills · 24 Shared Drops")
     and tabHas("68.3") and tabHas("26.7") and not tabHas(GREY .. "68.3") and tabHas("0 ties")
