@@ -137,3 +137,18 @@ function Game.Sound(kind)
   if kind == "alarm" then pcall(PlaySound, kit.RAID_WARNING or 8959, "Master")
   elseif kind == "soft" then pcall(PlaySound, kit.TELL_MESSAGE or 3081) end
 end
+
+-- The arrow cross as the mouse cursor, or the usual one again. Call it on every
+-- frame while it should stay: the client changes the cursor by itself.
+local crossed = false
+function Game.MoveCursor(on)
+  if on then
+    crossed = true
+    if get("boolean", "SetCursor", "UI_MOVE_CURSOR") == false then
+      get("boolean", "SetCursor", "Interface\\CURSOR\\UI-Cursor-Move")
+    end
+  elseif crossed then
+    crossed = false
+    get("boolean", "SetCursor", nil)
+  end
+end

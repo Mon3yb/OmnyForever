@@ -147,10 +147,28 @@ function App.Create(template)
   return r
 end
 
+-- Its copy (Book.Duplicate), or nil.
+function App.Duplicate(id)
+  local r = Book.Duplicate(db, id)
+  update()
+  return r
+end
+
+-- Moves it in the list (Book.Move); the editor keeps its Reminder.
+function App.Move(id, gap)
+  local chosen = App.Selected()
+  selected = chosen and chosen.id
+  if Book.Move(db, id, gap) then update() end
+  ns.Tab.Refresh()
+end
+
+-- The Reminder in the editor stays there, unless it is the deleted one.
 function App.Delete(r)
   if not r then return end
+  local chosen = App.Selected()
   previews[r.id], announced[r.id] = nil, nil
   local next = Book.Delete(db, r.id)
+  if chosen ~= r then next = chosen end
   ns.Tab.Select(next and next.id)
   update()
 end
