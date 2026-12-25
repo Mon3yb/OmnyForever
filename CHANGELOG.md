@@ -1,5 +1,12 @@
 # Omny Forever
 
+## Unreleased
+
+- **NeedyGreedy 0.6.0** (fork): the Stats compare you with the people you play with. New files. It works on every Drop already in your History.
+  - The table has two new columns. **Fair share** is how many Wins a player would have on average if only luck decided, and **Difference** is how far their Wins are above or below that. The table is sorted by the Difference now, so being at every Drop no longer puts you on top. It is grey below 20 Drops rolled for.
+  - **All | Regulars | Pinned** replaces the "Pinned only" switch (yours is taken over). **Regulars** are players you were on Drops with on 3 or more days; an evening past midnight counts as one day. Pinning stays by hand.
+  - **Click a player** to see the two of you side by side on the Drops you both picked on: who had the higher Roll with the same Pick, who got the Drop, both average Rolls, and how often you both rolled Need. **Back** returns to the table as you left it.
+
 ## v0.9.0-beta20
 
 - **Arcade 0.6.0** (experimental): **game nights**, a new card game and scores for every game. Needs a full client restart once (new files), and version 0.6.0 for everybody in a game night; a Challenge still works with older versions as long as you leave the usual options.
