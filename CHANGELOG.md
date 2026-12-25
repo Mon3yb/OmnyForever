@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.6** (fork): the **Presets** follow Icy Veins' guides as of 25 December. 22 of the 27 Raid lists are new, as the guides now name far more consumables: the elixirs that stack (Mongoose, Juju Power and Might, Greater Arcane, Mageblood, Owl, Greater Cleric's), a Blasted Lands buff, a rune, the chili. Melee and tanks get the Elemental Sharpening Stone, rogues Deadly Poison for the off hand. A Setup holds 12 Snacks, so a list leaves out what is for one kind of enemy or fight, second choices and what the guide calls optional. The Dungeon lists of the hunters and of Enhancement grew, too. Setups you made from a Preset stay as they are.
 - **GoldDigger 0.23.0** (fork): **mob names without Questie**. Loot from and the drop rates now name the mobs you looted in dungeons, bosses and trash alike, in old Sessions too. New files.
   - The game hides these names inside a dungeon. GoldDigger asks it for them once you are outside and out of combat, one mob at a time, and keeps them.
   - It also brings a list of over 880 names for the English client, so most show at once, even inside. In other languages the names come as you play.

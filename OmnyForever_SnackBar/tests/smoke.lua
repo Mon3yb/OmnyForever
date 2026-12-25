@@ -1076,10 +1076,10 @@ do
   for _, sp in ipairs(shaman.items) do if sp.text == "Enhancement" then enh = sp end end
   enh.items[2].fn() -- Dungeon (cheap)
   local s = setupOf(1)
-  check(s.name == "Enhancement Dungeon" and #s.snacks == 5 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
+  check(s.name == "Enhancement Dungeon" and #s.snacks == 6 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
     and visibleText("Enhancement Dungeon"), "picking Shaman > Enhancement > Dungeon starts that Setup and shows it")
   SlashCmdList.SNACKBAR("preset warrior fury")
-  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 6, "/snack preset warrior fury does the same")
+  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 12, "/snack preset warrior fury does the same")
   SlashCmdList.SNACKBAR("preset mage frost dungeon")
   check(setupOf(1).name == "Frost Dungeon", "/snack preset mage frost dungeon: every spec has a Dungeon list")
   _G.MenuUtil = nil
