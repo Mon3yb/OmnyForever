@@ -81,6 +81,22 @@ H.test("an oil costs one charge, a stone the whole item; neither is lost to a wi
   H.eq(work({ itemID = STONE, price = 800 }).lines[1], { itemID = STONE, part = "kept", price = 800, stats = { wdmg = 8 } })
 end)
 
+H.test("weapon Snacks count one for each weapon held that takes them", function()
+  local INSTANT, DEADLY, CRIPPLING = 8928, 8985, 3776
+  local r = work({ itemID = INSTANT, price = 100, hands = 2 }, { itemID = DEADLY, price = 60, hands = 2 }, { itemID = CRIPPLING, hands = 2 },
+    { itemID = STONE, hands = 2 })
+  H.eq({ parts(r), r.lines[3].why, r.full.cost, r.wipe.count }, { { "kept", "kept", "off", "kept" }, "one imbue on a weapon", 160, 0 })
+  H.eq(parts(work({ itemID = INSTANT, hands = 1 }, { itemID = DEADLY, hands = 1 })), { "kept", "off" })
+  H.eq(parts(work({ itemID = INSTANT, hands = 0 }, DEADLY)), { "kept", "off" })
+end)
+
+H.test("a potion with a Buff of a few minutes counts for neither", function()
+  local STONESHIELD = 13455
+  local r = work({ itemID = STONESHIELD, price = 500, buff = true }, { itemID = MONGOOSE, price = 300 })
+  H.eq({ parts(r), r.wipe.cost, r.full.cost, r.stats }, { { "none", "wipe" }, 300, 300, { Agi = 25, crit = 2 } })
+  H.eq(r.lines[1].stats, { armor = 2000 })
+end)
+
 H.test("an empty Setup is worth nothing", function()
   local r = work()
   H.eq({ r.wipe.count, r.full.count, Gains.Text(r.stats) }, { 0, 0, "" })

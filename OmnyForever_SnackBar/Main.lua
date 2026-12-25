@@ -226,7 +226,8 @@ end
 function App.Worth(i)
   local rows = {}
   for n, id in ipairs(App.List(i)) do
-    rows[n] = { itemID = id, price = ns.Auction.Price(id), buff = App.KnownBuff(id) }
+    local weapon = ns.Weapons.State(id, App.WeaponSlots())
+    rows[n] = { itemID = id, price = ns.Auction.Price(id), buff = App.KnownBuff(id), hands = weapon and #weapon.eligible or nil }
   end
   return ns.Gains.Work(rows)
 end

@@ -323,6 +323,11 @@ Gains.BUFFS = {
   [289087] = { crit = 4 }, -- Elixir of Endless Opportunity
 }
 
+-- Potions whose Buff is longer than a minute (so the data above lists them):
+-- they are drunk in the fight, on the potion cooldown, not to buff up, and so
+-- count for neither sum nor for the Gains. Kept by hand, not generated.
+Gains.POTIONS = { [3384] = true, [4623] = true, [9036] = true, [13455] = true }
+
 -- The order stats are named in, and their names ("%": the amount is in %).
 Gains.ORDER = { "Str", "Agi", "Sta", "Int", "Spi", "ap", "crit", "hit", "wdmg", "sp", "holy", "fire", "nature", "frost",
   "shadow", "arcane", "heal", "spcrit", "sphit", "hp", "mana", "mp5", "hp5", "armor", "res",
@@ -398,8 +403,10 @@ local function slotOf(itemID)
 end
 
 -- Works out the Snacks of a Setup, in their order: rows = { { itemID, price =
--- of one in copper (nil unknown), buff = true when it is known to give a Buff
--- } }. Returns {
+-- of one in copper (nil unknown), buff = true when it is known to give a Buff,
+-- hands = how many of the weapons held it fits (nil: one) } }. A weapon takes
+-- one enchant of a layer, so `hands` weapon Snacks of a layer count: a poison
+-- for each hand of a rogue, one oil for a staff. Returns {
 --   lines = one per row: { itemID, stats, price = of one use (an oil's charge),
 --     part = "wipe" (its Buff ends when you die), "kept" (it stays through
 --     death: flasks, Well Fed, weapon enchants), "off" (it does not count:
@@ -424,10 +431,11 @@ function Gains.Work(rows)
     local line = { itemID = id, stats = Gains.Of(id) }
     line.price = row.price and row.price / (weapon and weapon.charges or 1) or nil
     local slot, why = slotOf(id)
-    if not (weapon or row.buff or line.stats or Gains.BUFFS[id]) then line.part = "none"
-    elseif slot and taken[slot] then line.part, line.why = "off", why
+    local room = weapon and math.max(1, row.hands or 1) or 1
+    if Gains.POTIONS[id] or not (weapon or row.buff or line.stats or Gains.BUFFS[id]) then line.part = "none"
+    elseif slot and (taken[slot] or 0) >= room then line.part, line.why = "off", why
     else
-      if slot then taken[slot] = true end
+      if slot then taken[slot] = (taken[slot] or 0) + 1 end
       line.part = (weapon or Gains.Keeps(id)) and "kept" or "wipe"
       if line.part == "wipe" then add(result.wipe, line) end
       add(result.full, line)
