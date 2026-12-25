@@ -1,0 +1,3 @@
+-- Arcade: wiring of profiles and levels: messages, sub-tab, settings and commands go in through the
+-- hooks at the top of Main.lua. Nothing yet.
+local _, ns = ...

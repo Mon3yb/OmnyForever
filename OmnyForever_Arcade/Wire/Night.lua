@@ -1,0 +1,3 @@
+-- Arcade: wiring of the game night of people without a common group, and invitations: messages, sub-tab, settings and commands go in through the
+-- hooks at the top of Main.lua. Nothing yet.
+local _, ns = ...

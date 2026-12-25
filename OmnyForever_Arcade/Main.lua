@@ -1,6 +1,10 @@
 -- Arcade: wiring. OmnyArcadeDB, the player's Session and the Training Dummy's,
 -- the AddOn messages, the lobby, the Stats, sounds and emotes, /oa.
 -- (/arcade is Polestar Arcade's, so Omny Arcade uses /oa and /omnyarcade.)
+-- Whole parts of their own are wired in Wire/*.lua, loaded after this file, and hang themselves in here:
+--   App.OnMessage(type, fn, opts)   reads a type of message      App.On(what, fn)   login, tick, logout
+--   App.AddSetting(def)             a switch in the Settings     App.Commands       /oa <name>
+--   ns.Tab.AddView(def)             a sub-tab (UI/Tab.lua)
 local _, ns = ...
 
 local Rules, Session, Practice, Protocol, Games = ns.Rules, ns.Session, ns.Practice, ns.Protocol, ns.Games
@@ -34,6 +38,19 @@ function App.SetSetting(key, on)
   if type(OmnyArcadeDB.settings) ~= "table" then OmnyArcadeDB.settings = {} end
   OmnyArcadeDB.settings[key] = on == true
 end
+
+-- One more switch: { key, name, text, default }. Read it with App.Setting(key).
+function App.AddSetting(def)
+  assert(DEFAULTS[def.key] == nil, def.key .. " is a setting already")
+  DEFAULTS[def.key] = def.default == true
+  ns.Tab.AddSwitch(def.key, def.name, def.text)
+end
+
+-- fn is called at "login" (the saved data, the Session and the game night are there), ten times a second
+-- ("tick", with the time) and at "logout" (the last chance to write into OmnyArcadeDB, or to say something).
+local hooks = { login = {}, tick = {}, logout = {} }
+function App.On(what, fn) table.insert(hooks[what], fn) end
+local function runHooks(what, ...) for _, fn in ipairs(hooks[what]) do fn(...) end end
 
 function App.Sound(what)
   if App.Setting("sounds") then Game.Sound(what) end
@@ -599,6 +616,7 @@ local function tickTables()
   App.tables:Tick()
   tickWatch()
   ns.Strip.Refresh()
+  runHooks("tick", Game.Now())
   Comm.Pump()
 end
 
@@ -659,44 +677,74 @@ end
 -- /oa ping: the time a ping went to each name.
 local pings = {}
 
+-- Who reads which message: { [type] = { fn, any, via } }.
+local handlers = {}
+
+-- fn(from, fields, channel, msg) gets every message of msgType (Protocol.lua). Only those of my own protocol
+-- version and never my own ones, unless opts.any; opts.via: only what came as a "WHISPER" or over the "GROUP".
+-- What nobody reads and was whispered is the Session's.
+function App.OnMessage(msgType, fn, opts)
+  assert(Protocol.FIELDS[msgType], "unknown message type " .. tostring(msgType))
+  assert(not handlers[msgType], msgType .. " has a reader already")
+  handlers[msgType] = { fn = fn, any = opts and opts.any, via = opts and opts.via }
+end
+
 local function onMessage(channel, from, text)
   local msg = Protocol.Decode(text)
   if not msg then return end
-  if msg.type == "PING" then
-    if Session.SameName(from, App.me) and channel ~= "WHISPER" then return end -- our own group ping
-    Comm.Whisper(from, Protocol.Encode("PONG", myStatus()))
-    App.others:SendVersion(from, Game.Version())
-    -- My result in today's daily deal, once it is solved.
-    local number, moves, secs = raceWindow("DailyResult")
-    if number and App.Setting("share") then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
-  elseif msg.type == "PONG" then
-    local now = Game.Now()
-    App.lobby:Heard(from, msg.fields[1], msg.version, now)
-    App.others:HeardPong(from)
-    if pings[from] then
-      App.Print(string.format("Pong from %s after %.2f s (status %s, version %s).", short(from), now - pings[from],
-        tostring(msg.fields[1]), tostring(msg.version)))
-      pings[from] = nil
-    end
-    ns.Tab.Refresh()
-  elseif msg.type == "DAY" then
-    App.lobby:HeardDaily(from, msg.fields[1], msg.fields[2], msg.fields[3])
-    if not Session.SameName(from, App.me) then App.others:HeardDaily(from, msg.fields[1], msg.fields[2], msg.fields[3]) end
-    ns.Tab.Refresh()
-  elseif msg.type == "VER" or msg.type == "ASK" or msg.type == "STA" or msg.type == "DYS" then
-    if channel ~= "WHISPER" or msg.version ~= Protocol.VERSION or Session.SameName(from, App.me) then return end -- /oa ping to myself
-    if msg.type == "VER" then
-      App.lobby:HeardVersion(from, msg.fields[1])
-      App.others:HeardVersion(from, msg.fields[2])
-    else
-      App.others:Receive(from, msg.type, msg.fields)
-    end
-    ns.Tab.Refresh()
-  elseif Tables.TYPES[msg.type] then
-    if channel == "PARTY" or channel == "RAID" then App.tables:Receive(from, msg.type, msg.fields) end
-  elseif channel == "WHISPER" then
-    App.session:Receive(from, text)
+  local h = handlers[msg.type]
+  if not h then
+    if channel == "WHISPER" then App.session:Receive(from, text) end
+    return
   end
+  if not h.any and (msg.version ~= Protocol.VERSION or Session.SameName(from, App.me)) then return end -- /oa ping to myself
+  if h.via and h.via ~= ((channel == "PARTY" or channel == "RAID") and "GROUP" or channel) then return end
+  h.fn(from, msg.fields, channel, msg)
+end
+
+App.OnMessage("PING", function(from, _, channel)
+  if Session.SameName(from, App.me) then
+    if channel ~= "WHISPER" then return end -- our own group ping
+  elseif not App.lobby:MayAnswer(from, Game.Now(), memberNamed(from) ~= nil) then return end
+  Comm.Whisper(from, Protocol.Encode("PONG", myStatus()))
+  App.others:SendVersion(from, Game.Version())
+  -- My result in today's daily deal, once it is solved.
+  local number, moves, secs = raceWindow("DailyResult")
+  if number and App.Setting("share") then Comm.Whisper(from, Protocol.Encode("DAY", number, moves, math.floor(secs))) end
+end, { any = true })
+
+App.OnMessage("PONG", function(from, f, _, msg)
+  local now = Game.Now()
+  App.lobby:Heard(from, f[1], msg.version, now)
+  App.others:HeardPong(from)
+  if pings[from] then
+    App.Print(string.format("Pong from %s after %.2f s (status %s, version %s).", short(from), now - pings[from], tostring(f[1]), tostring(msg.version)))
+    pings[from] = nil
+  end
+  ns.Tab.Refresh()
+end, { any = true })
+
+App.OnMessage("DAY", function(from, f)
+  App.lobby:HeardDaily(from, f[1], f[2], f[3])
+  if not Session.SameName(from, App.me) then App.others:HeardDaily(from, f[1], f[2], f[3]) end
+  ns.Tab.Refresh()
+end, { any = true })
+
+App.OnMessage("VER", function(from, f)
+  App.lobby:HeardVersion(from, f[1])
+  App.others:HeardVersion(from, f[2])
+  ns.Tab.Refresh()
+end, { via = "WHISPER" })
+
+for _, msgType in ipairs({ "ASK", "STA", "DYS" }) do
+  App.OnMessage(msgType, function(from, f)
+    App.others:Receive(from, msgType, f)
+    ns.Tab.Refresh()
+  end, { via = "WHISPER" })
+end
+
+for msgType in pairs(Tables.TYPES) do
+  App.OnMessage(msgType, function(from, f) App.tables:Receive(from, msgType, f) end, { via = "GROUP" })
 end
 
 -- Events and timers -----------------------------------------------------------------------------
@@ -750,6 +798,7 @@ events:SetScript("OnEvent", function(_, event)
     newPlayerSession()
     newTables()
     Comm.Init(onMessage)
+    runHooks("login")
   elseif event == "PLAYER_LOGOUT" then
     -- A reload or logout ends a running Duel without a result and answers
     -- what waits for an answer. A seat in a game night outlasts a reload.
@@ -759,6 +808,8 @@ events:SetScript("OnEvent", function(_, event)
     if s:InDuel() then s:CallOff("left") end
     s:CancelChallenge()
     s:DeclineChallenge("declined")
+    runHooks("logout")
+    Comm.Flush()
   elseif event == "GROUP_ROSTER_UPDATE" then
     App.GroupChanged()
   elseif event == "PLAYER_REGEN_ENABLED" and waiting then
@@ -771,6 +822,7 @@ end)
 -- Commands ----------------------------------------------------------------------------------------
 
 local command = {}
+App.Commands = command -- name -> fn(rest)
 
 -- Opens my night, with a game or without; also as /oa table, as it was called before.
 function command.night(rest)
@@ -816,11 +868,12 @@ local function debugLines(print)
     tostring(mine.shown == true), tostring(theirs.lock ~= nil), tostring(theirs.choice ~= nil),
     s.heard and string.format("%.0f", Game.Now() - s.heard) or "-"))
   print(string.format("  busy reason = %s, in group = %s", tostring((busyReason())), tostring(Game.InGroup())))
+  print("  " .. Comm.Describe())
   local t = App.tables
   local T, m = t:Table(), t:Match()
-  print(string.format("  game nights = %d, mine = %s (%s, %s, host %s, epoch %s, round %s, %d seats, %d ready, out %s), room for %.1f messages, links = %s", #t:List(), T and T.id or "-",
+  print(string.format("  game nights = %d, mine = %s (%s, %s, host %s, epoch %s, round %s, %d seats, %d ready, out %s), links = %s", #t:List(), T and T.id or "-",
     T and T.game or "-", T and T.state or "-", T and T.host or "-", T and T.epoch or "-", T and T.round or "-", T and #T.seats or 0, T and Tables.Ready(T) or 0, tostring(t:Out()),
-    Comm.Room(), tostring(App.links)))
+    tostring(App.links)))
   if m then
     local seats = {}
     for i, name in ipairs(m.names) do seats[i] = string.format("%s %.0f s ago", name, t:Silent(m, i)) end

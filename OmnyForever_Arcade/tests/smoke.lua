@@ -234,8 +234,20 @@ loadAddOn("../OmnyForever/", "OmnyForever")
 -- The Debug Window's lines go to chat, so the checks below read them there.
 OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
 local ns = loadAddOn("", "OmnyForever_Arcade")
-fireEvent("PLAYER_LOGIN")
 local App = ns.App
+-- A part of its own, wired in as the files of Wire/ are.
+local part = { got = {}, ticks = 0, refreshed = 0 }
+ns.Protocol.FIELDS.ZZZ = 1
+App.OnMessage("ZZZ", function(from, f, channel) part.got[#part.got + 1] = from .. " " .. f[1] .. " " .. channel end, { via = "WHISPER" })
+App.On("login", function() part.login = App.session ~= nil and App.tables ~= nil end)
+App.On("tick", function(now) part.ticks, part.now = part.ticks + 1, now end)
+App.On("logout", function() part.logout = true end)
+App.AddSetting({ key = "zzz", name = "A new switch", text = "What it does.", default = true })
+App.Commands.zzz = function(rest) part.said = rest end
+ns.Tab.AddView({ key = "zzz", name = "A new view", view = {
+  Build = function(p) part.frame = CreateFrame("Frame", nil, p) return part.frame end,
+  Refresh = function() part.refreshed = part.refreshed + 1 end, Resize = function(w, h) part.w, part.h = w, h end } })
+fireEvent("PLAYER_LOGIN")
 
 local function isInside(w, root)
   while w do if w == root then return true end; w = w.parent end
@@ -682,12 +694,34 @@ do -- Solo: Solitaire
   run(20)
   for i = from, #sent do check(sent[i].target ~= "Cid Moss" or sent[i].text:find("|PONG|", 1, true) or sent[i].text:find("|VER|[^|]+|%-$"), "Share my scores off: " .. sent[i].text) end
   App.SetSetting("share", true)
+  -- A flood of questions: one answer for Cid of the group, one for all the strangers.
+  run(11)
+  from = #sent + 1
+  for i = 1, 40 do
+    fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PING", "WHISPER", "Cid Moss")
+    fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PING", "WHISPER", "Fake " .. string.char(64 + i))
+  end
+  local pongs = 0
+  for i = from, #sent do if sent[i].text:find("|PONG|", 1, true) then pongs = pongs + 1 end end
+  check(pongs == 2, "80 questions at once: two answers, not " .. pongs)
   App.stats = empty
 
   -- Settings.
   button(OmnyForeverHub, "Settings"):Click()
-  check(shows(OmnyForeverHub, "Do not disturb") and shows(OmnyForeverHub, "Declines every Challenge") and shows(OmnyForeverHub, "Auto-emotes") and shows(OmnyForeverHub, "Share my scores") and shows(OmnyForeverHub, "Show moves and time") and not shows(OmnyForeverHub, "Only solvable deals")
+  check(shows(OmnyForeverHub, "A new switch") and App.Setting("zzz") and shows(OmnyForeverHub, "Do not disturb") and shows(OmnyForeverHub, "Declines every Challenge") and shows(OmnyForeverHub, "Auto-emotes") and shows(OmnyForeverHub, "Share my scores") and shows(OmnyForeverHub, "Show moves and time") and not shows(OmnyForeverHub, "Only solvable deals")
     and not shows(OmnyForeverHub, "Solitaire Race"), "Settings: every switch with its explanation")
+  button(OmnyForeverHub, "Challenge"):Click()
+  oa("zzz some words")
+  button(OmnyForeverHub, "A new view"):Click()
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|ZZZ|7", "WHISPER", "Cid Moss")
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|ZZZ|8", "PARTY", "Cid Moss")
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", "9|ZZZ|9", "WHISPER", "Cid Moss")
+  fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|ZZZ|6", "WHISPER", "Omny Bonk")
+  local ticks, refreshed = part.ticks, part.refreshed
+  run(1)
+  check(part.login and part.ticks >= ticks + 9 and part.now == clock and part.refreshed > refreshed and part.said == "some words" and part.frame:IsVisible() and part.w > 0
+    and #part.got == 1 and part.got[1] == "Cid Moss 7 WHISPER" and not pcall(App.OnMessage, "ZZZ", print) and not pcall(App.AddSetting, { key = "dnd" }),
+    "a part of its own: login, tick, a message, a command, a switch, a sub-tab")
   button(OmnyForeverHub, "Challenge"):Click()
   window.Show, window.New, window.Share = realShow, realNew, realShare
   ns.Game.GroupMembers = realMembers
@@ -697,6 +731,7 @@ do -- Solo: Solitaire
 end
 
 do -- broken saved data: the tab opens, a PING is answered, the first real solution counts
+  run(11) -- the same player is answered every ten seconds at most
   OmnyArcadeDB.solitaire = { v = 2, daily = { { moves = 123 }, true, old = { moves = 1, secs = 1 } }, results = { k1 = { played = "7" } }, saves = { daily = 3 } }
   fireEvent("CHAT_MSG_ADDON", "OmnyArcade", ns.Protocol.VERSION .. "|PING", "PARTY", "Cid Moss")
   button(OmnyForeverHub, "Solo"):Click()
@@ -1729,7 +1764,7 @@ do
   -- I sit out and watch Bob against the dummy.
   BobTables:SitOut(false)
   ns.Night.sit:Click()
-  run(1)
+  run(3)
   check(t:Out() == "x" and big() == "Again with 2" and seat("Omny Bonk").state.text:find("Sits out"), "now I sit out")
   press()
   run(6)
@@ -2109,6 +2144,6 @@ run(ns.Session.REMATCH_WINDOW)
 oa("duel")
 run(1)
 fireEvent("PLAYER_LOGOUT")
-check(sent[#sent].text:find("|BYE|", 1, true) and sent[#sent].text:find("left", 1, true), "a logout or reload calls the Duel off")
+check(part.logout and sent[#sent].text:find("|BYE|", 1, true) and sent[#sent].text:find("left", 1, true), "a logout or reload calls the Duel off")
 
 io.write("\nsmoke passed\n")
