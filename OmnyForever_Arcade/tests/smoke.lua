@@ -821,6 +821,32 @@ check(said("Pong from Omny Bonk"), "/oa ping whispers oneself (full name) and he
 oa("debug")
 check(said("registered = true") and said("last messages"), "/oa debug lists the prefix and the last messages")
 
+-- /oa sprites (debug, Gadget Gauntlet ticket 01; goes with ticket 05) ----------------------------------
+
+do
+  local function shapes(kind)
+    local n = 0
+    for _, w in ipairs(widgets) do
+      if w.kind == kind and w:IsVisible() and isInside(w, OmnyArcadeSpriteCheck) then n = n + 1 end
+    end
+    return n
+  end
+  oa("sprites lots")
+  check(said("/oa sprites [discs]") and not OmnyArcadeSpriteCheck, "/oa sprites with no number says how it is used")
+  oa("sprites 100 30")
+  check(OmnyArcadeSpriteCheck:IsShown() and ns.SpriteCheck.IsRunning() and shows(OmnyArcadeSpriteCheck, "Empty canvas first"), "/oa sprites 100 30 opens its window on an empty canvas")
+  run(5)
+  check(shapes("Texture") >= 300 and shapes("Line") >= 3, "100 discs with health bars and the shots are on the canvas")
+  run(18)
+  check(not ns.SpriteCheck.IsRunning() and said("100 discs, 30 shots per second (6") and said("average 100.0 ms (10 fps), worst 100.0 ms")
+    and said("Empty canvas before: average 100.0 ms") and shapes("Line") == 0, "after 20 s it prints the number drawn and the frame times, and clears the canvas")
+  oa("sprites 150 0 icons")
+  run(4)
+  check(shapes("Mask") == 150 and shapes("Texture") >= 600, "150 discs as icons in rings")
+  button(OmnyArcadeSpriteCheck, "X"):Click()
+  check(not OmnyArcadeSpriteCheck:IsShown() and not ns.SpriteCheck.IsRunning() and said("stopped, nothing measured"), "closing the window stops the check")
+end
+
 -- The board games -------------------------------------------------------------------------
 
 local function gameWindow() return OmnyArcadeGameWindow end

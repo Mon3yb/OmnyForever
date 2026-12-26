@@ -803,6 +803,9 @@ function command.stats(rest)
   if rest == "" then ns.Scores.Show("overview") else ns.Scores.LookUp(rest) end
 end
 
+-- DEBUG ONLY, Gadget Gauntlet ticket 01 (goes with ticket 05): /oa sprites [discs] [shots per second] [icons].
+function command.sprites(rest) ns.SpriteCheck.Run(rest) end
+
 -- /oa debug -----------------------------------------------------------------------------------------
 
 local function debugLines(print)

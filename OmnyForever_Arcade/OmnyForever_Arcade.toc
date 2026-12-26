@@ -50,6 +50,7 @@ UI\Card.lua
 UI\Duel.lua
 UI\Canvas.lua
 UI\GameWindow.lua
+UI\SpriteCheck.lua
 UI\BoardShove.lua
 UI\BoardBoom.lua
 UI\BoardHockey.lua
