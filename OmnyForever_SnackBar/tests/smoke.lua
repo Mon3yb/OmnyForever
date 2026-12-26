@@ -2648,4 +2648,15 @@ do
   Tab.Select(nil)
 end
 
+do -- What's New: each link of SnackBar's news lands on something on screen
+  local news = OmnyForever.News("SnackBar")
+  local count = 0
+  for target in pairs(news.targets) do
+    count = count + 1
+    check(OmnyForever.OpenNewsTarget("SnackBar", target), "the news link '" .. target .. "' opens its place on the page")
+  end
+  check(count == 2, "SnackBar's news has two targets")
+  OmnyForever.OpenHub("SnackBar")
+end
+
 io.write("\nsmoke passed\n")

@@ -985,6 +985,24 @@ for _, key in ipairs({ "shove", "boom", "hockey" }) do
   check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "Close closes; Practice does not count")
 end
 
+do -- The last turn blew my cannon to the edge of the island; the plan still holds that turn's roll.
+  local st = ns.Boom.Start("5", "9")
+  st.guns[2].col, st.guns[2].hp, st.winner = ns.Boom.COLS - 1, 0, 1
+  local cannons = {} -- where the cannons are drawn
+  local pen = setmetatable({ Disc = function(_, x) cannons[#cannons + 1] = x end }, { __index = function() return function() end end })
+  local view = { state = st, seat = 2, planned = {}, plan = { ammo = "mole", roll = 2, x = -76, y = -104 }, Colors = function() return {}, {} end }
+  check(pcall(ns.Boards.boom.Draw, view, pen), "Boomtown Brawl draws a finished Duel with a roll left in the plan")
+  st.winner, st.guns[2].hp, view.planned = nil, 50, st
+  check(pcall(ns.Boards.boom.Draw, view, pen), "and a roll off the island while it runs")
+  -- Called off while the last turn was still shown: no winner, and the plan is not for this state.
+  st.guns[2].col, view.planned, cannons = 100, {}, {}
+  ns.Boards.boom.Draw(view, pen)
+  check(cannons[2] == 100 * 4 + 2, "a Duel called off during the reveal shows the cannon where it stands, without the old roll")
+  view.planned, cannons = st, {}
+  ns.Boards.boom.Draw(view, pen)
+  check(cannons[2] == 102 * 4 + 2, "a roll planned for this turn moves it")
+end
+
 tile("boom"):Click()
 Bob:Challenge("Omny Bonk", "shove")
 run(0.5)

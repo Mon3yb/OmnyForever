@@ -105,3 +105,26 @@ function Core.Modules()
   for i, m in ipairs(modules) do list[i] = m end
   return list
 end
+
+-- News ------------------------------------------------------------------------
+
+local news = {}
+
+-- A Module's news for the What's New window, once at load, from its News.lua:
+--   key      the key it registers with (the Core's own: "OmnyForever")
+--   icon     its picture in the window: a file name in Interface\Icons, or a path
+--   entries  its versions, newest first (the format: Logic/News.lua)
+--   targets  optional: what a [label](target) in a line opens, by name. The
+--            Hub is already on the Module's page when target() is called; it
+--            shows the right sub-page and may return the frame to highlight.
+function Core.RegisterNews(key, icon, entries, targets)
+  assert(type(key) == "string" and type(icon) == "string" and type(entries) == "table",
+    "OmnyForever.RegisterNews: key, icon or entries missing")
+  assert(not news[key], "OmnyForever.RegisterNews: " .. tostring(key) .. " is already registered")
+  news[key] = {
+    icon = icon:find("\\", 1, true) and icon or "Interface\\Icons\\" .. icon, entries = entries, targets = targets or {},
+  }
+end
+
+-- The news registered for `key` ({ icon, entries, targets }), or nil.
+function Core.News(key) return news[key] end

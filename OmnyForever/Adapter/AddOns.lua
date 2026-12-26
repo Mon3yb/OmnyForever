@@ -65,6 +65,12 @@ local function metadata(name, field)
   return ok and value or nil
 end
 
+-- The version in the TOC of `name`, or nil.
+function AddOns.Version(name)
+  local version = metadata(name, "Version")
+  return type(version) == "string" and version ~= "" and version or nil
+end
+
 -- Every installed AddOn (also unticked ones) as Logic/Status.lua takes it:
 --   { name, title, notes, group, loaded, enabled, loadable, reason, deps }
 function AddOns.Installed()

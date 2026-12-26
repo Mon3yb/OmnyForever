@@ -24,6 +24,8 @@ Drag the lower-right corner to resize the Hub. Right-click that corner to restor
 
 Open the Hub with `/omny`. Choose **Edit layout** or right-click the Minimap Button to position windows, including alerts that are currently hidden. You can also use `/omny edit`. Save layout applies the changes. Cancel discards them. The Minimap Button itself follows the minimap rim when dragged. The UwUnravelator panel stays attached to the auction house. Its module page controls the side and gap.
 
+After an update the What's New window shows once what changed; `/omny news` opens it any time, and its tick box switches it off.
+
 ## Install
 
 Unpack the ZIP into `World of Warcraft\_forever_\Interface\AddOns\`. You get one folder per AddOn: `OmnyForever` and one `OmnyForever_<Module>` each. Switch off the Modules you do not want in the AddOn list (they are grouped under "Omny Forever"); only the Core has to stay on.
