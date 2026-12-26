@@ -78,6 +78,8 @@ local SAY = {
   answered = function(g) return short(g.who) .. " plays " .. gameName(g) .. " with you." end,
   refused = function(g) return short(g.who) .. (g.reason == "version" and " has an Omny Arcade without " .. gameName(g) .. "." or " does not want to play " .. gameName(g) .. " now.") end,
   closed = function(g) return short(g.who) .. " has closed " .. gameName(g) .. "." end,
+  cheated = function(g) return gameName(g) .. " with " .. short(g.who) .. " is called off: the map does not fit the answers. The board counts for nobody." end,
+  lost = function(g) return gameName(g) .. " with " .. short(g.who) .. " is called off: one of the maps is lost, as after a crash. The board counts for nobody." end,
 }
 local SOUND = { invited = "challenge", answered = "reveal", moved = "pick" }
 
@@ -194,7 +196,7 @@ function App.SideStatus()
   local mine, waiting = App.side:MyMoves(), nil
   for _, g in ipairs(App.side.games) do if App.side:Waits(g) then waiting = waiting or g end end
   if waiting then return short(waiting.who) .. " invites you to " .. gameName(waiting) end
-  if #mine == 1 then return "Your move: " .. gameName(mine[1]) .. " with " .. short(mine[1].who) end
+  if #mine == 1 then return (App.side:Placing(mine[1]) and "Your fleet waits: " or "Your move: ") .. gameName(mine[1]) .. " with " .. short(mine[1].who) end
   if #mine > 1 then return "Your move in " .. #mine .. " side games" end
 end
 

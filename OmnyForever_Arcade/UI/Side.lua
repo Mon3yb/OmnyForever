@@ -16,7 +16,7 @@ ns.SideTab = SideTab
 
 local POSTER_GAP, POSTER_H = 10, 190
 local ROW_H, HEAD_H, BOX_H = 24, 22, 24
-local LINE = { five = "A row of five, over days", zeppelins = "Three shots into the clouds", tictactoe = "One quick board after another" }
+local LINE = { five = "Four or five stones in a row", zeppelins = "Three shots into the clouds", tictactoe = "One quick board after another" }
 
 local view, panel, posters, whoHead, people, box, gamesHead, games, none, step
 local entries, running = {}, {}
@@ -55,7 +55,7 @@ SideTab.SetUp = setUp
 local function statusOf(p)
   if S() and S():With(p.name, SideTab.Chosen()) then return "Plays with you", C.accent end
   if p.unreachable then return "First name only", C.faint end
-  if Side.HasThem(p.version) == false then return "Older version", C.low end
+  if Side.HasThem(p.version, SideTab.Text(SideTab.Chosen())) == false then return "Older version", C.low end
   if p.status == "ready" then return "Ready", C.hp elseif p.status == "busy" then return "Playing", C.amber
   elseif p.status == "dnd" then return "Do not disturb", C.dim elseif p.status == "version" then return "Other version", C.low
   elseif p.status == "asking" then return "Asking...", C.dim end
@@ -134,6 +134,13 @@ local function buildPeople()
   end)
 end
 
+-- Why the version of the one chosen cannot play the game as it is set, nil when it can (or is not known).
+local function tooOld(key)
+  local text = SideTab.Text(key)
+  if Side.HasThem(chosen.version, text) ~= false then return nil end
+  return string.format("%s has version %s, %s needs %s.", first(chosen.name), chosen.version, text ~= key and "this board" or "this", Side.Since(text))
+end
+
 -- The big button: label, line, look, click.
 local function action()
   local key = SideTab.Chosen()
@@ -146,13 +153,14 @@ local function action()
   if g and side:Waits(g) then
     return "Play with " .. name, name .. (g.phase == "o" and " is still playing with you." or " has invited you."), "go", function() SideTab.Accept(g) end
   elseif g and g.phase ~= "d" and g.phase ~= "c" then
-    local text = g.phase == "i" and "Your invitation waits for " .. name .. "." or side:MyMove(g) and "It is your move." or "It is their move."
+    local text = g.phase == "i" and "Your invitation waits for " .. name .. "." or side:Placing(g) and "Your fleet waits for you." or side:MyMove(g) and "It is your move." or "It is their move."
     if side:Result(g) then text = "The board is over." end
     return "Open the game", text, "go", function() Window.Show(g.id) end
   end
   if side:Mine(chosen.name) then return label, "That is one of your own characters.", "off" end
   if not side:HasRoom() then return label, "You have " .. Side.MAX .. " side games already. Close one first.", "off" end
-  if Side.HasThem(chosen.version) == false then return label, string.format("%s has version %s, this needs %s.", name, chosen.version, Side.NEEDS), "off" end
+  local old = tooOld(key)
+  if old and not Games.Get(key).sideOptions then return label, old, "off" end -- with other options it may do
   local text = "Play it beside whatever else you do."
   if chosen.status == "dnd" then text = name .. " does not want to be disturbed."
   elseif chosen.online == false then text = name .. " is offline. The invitation waits seven days."
@@ -296,6 +304,9 @@ function SideTab.Refresh()
   games:Refresh(#running)
   games.none:SetShown(#running == 0)
   panel:Beside(setting and "Cancel" or nil, function() setUp(nil) end)
-  if setting then return panel:Act(setting.label, setting.text, "go", finishSetting) end
+  if setting then
+    local old = tooOld(key)
+    return panel:Act(setting.label, old or setting.text, old and "off" or "go", finishSetting)
+  end
   panel:Act(action())
 end

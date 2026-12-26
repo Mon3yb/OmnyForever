@@ -124,7 +124,7 @@ function Five.Replay(text, first, moves)
 end
 
 -- Moves as text ------------------------------------------------------------------------------------------
--- Three moves are four characters, so the 72 of a full board are 96 and stay far below the 255 bytes of a
+-- Three moves are four characters, so the 110 of the largest board are 147 and stay below the 255 bytes of a
 -- message; only plain letters, digits, "_" and "." are used. No move at all: "-".
 
 local ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_."

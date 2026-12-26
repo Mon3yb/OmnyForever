@@ -243,3 +243,24 @@ H.test("a zeppelin is down when its every part is hit", function()
   shot[ship[2]] = true
   H.eq(Z.Sunk(ONE, shot), { [ship[1]] = true, [ship[2]] = true })
 end)
+
+H.test("no two zeppelins lie side by side, so the answers alone say which are down", function()
+  for n = 1, 300 do
+    local fleet, ship, shots = Z.Fleet("side" .. n), {}, {}
+    for i, list in ipairs(fleet) do
+      for _, cell in ipairs(list) do ship[cell], shots[#shots + 1] = i, cell end
+    end
+    for cell, i in pairs(ship) do
+      if cell % 8 ~= 0 then H.ok(not ship[cell + 1] or ship[cell + 1] == i, n .. ": beside") end
+      H.ok(not ship[cell + 8] or ship[cell + 8] == i, n .. ": below")
+    end
+    local count = 0
+    for cell, list in pairs(Z.Downed(shots, Z.Answers(fleet, shots))) do
+      count = count + 1
+      H.eq(#list, #fleet[ship[cell]], n .. ": the whole zeppelin")
+    end
+    H.eq(count, 12)
+  end
+  H.eq(Z.Downed({ ONE[4][1] }, "h"), {})
+  H.eq(Z.Downed({ 1, 2 }, ""), {}, "nothing is known before the answers are there")
+end)

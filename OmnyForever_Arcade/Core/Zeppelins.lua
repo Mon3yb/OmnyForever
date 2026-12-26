@@ -66,8 +66,18 @@ local function stream(salt)
   end
 end
 
--- Every place a zeppelin of that length still has: across or down, never over one that lies already
--- (they may touch).
+-- The fields right beside one: left, right, above, below.
+local function beside(field)
+  local out, col = {}, (field - 1) % W
+  if col > 0 then out[1] = field - 1 end
+  if col < W - 1 then out[#out + 1] = field + 1 end
+  if field > W then out[#out + 1] = field - W end
+  if field <= FIELDS - W then out[#out + 1] = field + W end
+  return out
+end
+
+-- Every place a zeppelin of that length still has: across or down, never over or right beside one that lies
+-- already (corner to corner they may). So hits side by side are always one zeppelin, and Downed needs no map.
 local function places(used, len)
   local out = {}
   for row = 0, H - 1 do
@@ -87,7 +97,7 @@ local function places(used, len)
   return out
 end
 
--- Four zeppelins in a row along the top, for the one salt in a thousand million that finds no place.
+-- Four zeppelins at the left edge, for the one salt in a thousand million that finds no place.
 local PLAIN = { { 1, 2, 3, 4 }, { 17, 18, 19 }, { 33, 34, 35 }, { 49, 50 } }
 
 -- The map of that salt: { { field, ... }, ... }, one list of fields for each zeppelin. Always the same.
@@ -102,7 +112,10 @@ function Zeppelins.Fleet(salt)
         break
       end
       local cells = list[rnd(#list) + 1]
-      for _, cell in ipairs(cells) do used[cell] = true end
+      for _, cell in ipairs(cells) do
+        used[cell] = true
+        for _, near in ipairs(beside(cell)) do used[near] = true end
+      end
       fleet[#fleet + 1] = cells
     end
     if ok then return fleet end
@@ -135,7 +148,7 @@ function Zeppelins.Answers(fleet, shots)
   return table.concat(out)
 end
 
--- Whether the zeppelins of the fleet are all down after those shots (for painting the other's strip).
+-- The fields of the zeppelins that are down after those shots ({ [field] = true }), for a fleet I know.
 function Zeppelins.Sunk(fleet, shot)
   local sunk = {}
   for _, cells in ipairs(fleet or {}) do
@@ -144,6 +157,27 @@ function Zeppelins.Sunk(fleet, shot)
     if whole then for _, cell in ipairs(cells) do sunk[cell] = true end end
   end
   return sunk
+end
+
+-- The same from the answers alone, for theirs: { [field] = the fields of its zeppelin }, where it is down.
+function Zeppelins.Downed(shots, told)
+  local hit, out = {}, {}
+  for i = 1, min(#shots, #told) do if told:sub(i, i) ~= "m" then hit[shots[i]] = true end end
+  for i = 1, min(#shots, #told) do
+    if told:sub(i, i) == "s" and not out[shots[i]] then
+      local cells, n = { shots[i] }, 1
+      out[shots[i]] = cells
+      while cells[n] do
+        for _, near in ipairs(beside(cells[n])) do
+          if hit[near] and not out[near] then
+            cells[#cells + 1], out[near] = near, cells
+          end
+        end
+        n = n + 1
+      end
+    end
+  end
+  return out
 end
 
 -- Whether salt is the one that was locked in, and whether told fits the fleet it draws. true, or false and

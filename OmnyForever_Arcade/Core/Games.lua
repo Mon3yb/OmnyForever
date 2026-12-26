@@ -204,8 +204,10 @@ list.zeppelins = {
   blurb = "Three shots a turn into the clouds. Find the other one's fleet first.",
   RULES = {
     "Four zeppelins hide in an 8 x 8 sky: one of four parts, two of three, one of two.",
-    "Three shots a turn. A hit is red, a miss a grey dash; a zeppelin whose every part is hit goes dark.",
+    "They lie across or down, never side by side. Shuffle yours until you like it, then click Ready.",
+    "Three shots a turn. A cross is a hit, a grey dot a miss; a zeppelin whose every part is hit goes dark.",
+    "The salvo goes out with the third shot. Until then a click on a shot takes it back.",
     "Whoever was invited shoots first. All twelve parts hit wins, but the other one still gets one last salvo: both done is a draw.",
-    "Nobody can see or move the other's fleet: the map is locked in before the first shot and opened at the end, and every answer is checked.",
+    "The maps are locked in before the first shot and opened at the end: then every answer is checked.",
   },
 }

@@ -1,7 +1,8 @@
 -- Arcade: the small window of the side games (OmnyArcadeSideWindow): a tab for each game, the board, whose move it
 -- is and what goes on. It stands beside whatever else is played: a click is a move, only the stones ever move in
 -- it, and in a fight it steps back (Alt holds it). In Five in a Row the own stone hangs above the column under
--- the mouse, a pale one shows where it comes to lie, and it falls behind the plate.
+-- the mouse, a pale one shows where it comes to lie, and it falls behind the plate. The sky of Zeppelin Hunt is
+-- UI/SideSky.lua's.
 -- Open, folded to one line, or hidden; hidden never gives a game up. When the other player has moved, the line
 -- comes back, outside of a fight.
 --   SideWindow.Show(id)    opens it (on that game)       SideWindow.IsOpen()
@@ -13,7 +14,7 @@
 -- Kept in OmnyArcadeDB.sideView[my name]: { state = "open", "folded" or "hidden", game = id }; the place under sideWindow.
 local _, ns = ...
 
-local Style, Art, Resize, Five, Side = ns.Style, ns.Art, ns.Resize, ns.Five, ns.Side
+local Style, Art, Resize, Five, Side, Sky = ns.Style, ns.Art, ns.Resize, ns.Five, ns.Side, ns.SideSky
 local C = Style.COLOR
 local floor, max, min = math.floor, math.max, math.min
 
@@ -39,6 +40,7 @@ Resize.Window("sideWindow", { label = "Side games", width = WIDTH, height = 312,
 
 local frame, sizer, handle, face, who, state, fold, plate, page, foot, left, right, menu, plus
 local well, glow, rim, hand, flyer
+local sky -- made with the first Zeppelin Hunt
 local tabs, fields, squares, mouse = {}, {}, {}, {}
 local chosen -- the id of the game shown
 local boardShown -- the board as laid out last: its game and the size of its fields
@@ -63,6 +65,7 @@ local function width(fs) return math.ceil(fs:GetStringWidth() or 40) end
 
 local function current() return S() and (chosen and S():Find(chosen) or S().games[1]) end
 local function isTicTacToe(g) return Side.Key(g.game) == "tictactoe" end
+local function isHunt(g) return Side.Key(g.game) == "zeppelins" end
 local function gameName(g) return ns.Games.Get(g.game).name end
 
 -- Who has which mark in Tic-Tac-Toe: the same on both screens.
@@ -92,6 +95,7 @@ function SideWindow.Word(g)
   local result = side:Result(g)
   if result then return result == "win" and "you won" or result == "loss" and "they won" or "draw", result == "win" and C.hp or C.dim end
   if side:MyMove(g) then return "your move", C.hp end
+  if side:Placing(g) then return "your fleet", C.hp elseif side:Waits4Map(g) then return "their fleet", C.dim end
   return "their move", C.dim
 end
 
@@ -99,6 +103,7 @@ end
 
 local function click(i)
   local g = current()
+  if g and isHunt(g) and sky.own then return end -- my own fleet is what is shown
   if g and S():Click(g.id, i) and ns.App.Setting("sideSounds") and not ns.Game.InCombat() then ns.Game.Sound("card") end
 end
 
@@ -126,6 +131,7 @@ end
 local function button(parent)
   local b = CreateFrame("Button", nil, parent)
   mouse[#mouse + 1] = b
+  if faded then b:EnableMouse(false) end
   return b
 end
 
@@ -149,17 +155,17 @@ local function picture(parent, name, sub)
   return tex
 end
 
+-- The mouse is over a field, or (nil, left) has left that one.
+local function over(i, left)
+  if i then hovered = i elseif hovered == left then hovered = nil end
+  SideWindow.Paint()
+end
+
 local function field(i)
   local b = button(plate)
   b:SetScript("OnClick", function() click(i) end)
-  b:SetScript("OnEnter", function()
-    hovered = i
-    SideWindow.Paint()
-  end)
-  b:SetScript("OnLeave", function()
-    if hovered == i then hovered = nil end
-    SideWindow.Paint()
-  end)
+  b:SetScript("OnEnter", function() over(i) end)
+  b:SetScript("OnLeave", function() over(nil, i) end)
   b:Hide()
   return b
 end
@@ -409,18 +415,21 @@ end
 -- The board of g and the size of its fields, nil when a page of words stands there.
 local function boardOf(g, w)
   if not g or g.phase ~= "p" then return nil end
-  local kind = Five.Kind(g.game)
+  local kind = Side.KindOf(g.game)
   return kind, floor((w - 2 * (MARGIN + PAD) - 2) / kind.w)
 end
 
 -- The room above a board stones fall into.
 local function above(kind, cell) return kind.drop and cell + 2 or 0 end
 
+-- The height of the plate: the fields, and the strip of Zeppelin Hunt.
+local function plateH(kind, cell) return kind.h * cell + 2 * PAD + (kind.shoot and Sky.STRIP or 0) end
+
 -- The window's real width and height for a width.
 function fit(w)
   if view().state == "folded" then return frame.lineW or 180, TITLE_H end
   local kind, cell = boardOf(current(), w)
-  return w, BOARD_TOP + (kind and kind.h * cell + 2 * PAD + above(kind, cell) or PAGE_H) + FOOT_H
+  return w, BOARD_TOP + (kind and plateH(kind, cell) + above(kind, cell) or PAGE_H) + FOOT_H
 end
 
 local function place(list, kind, cell, x)
@@ -462,13 +471,20 @@ function layout(w)
   if text == boardShown then return end
   boardShown = text
   plate:SetPoint("TOPLEFT", MARGIN, -BOARD_TOP - above(kind, cell))
-  plate:SetSize(inner, kind.h * cell + 2 * PAD)
+  plate:SetSize(inner, plateH(kind, cell))
   local x, drop = floor((inner - kind.w * cell) / 2), kind.drop
   plate.x, plate.cell, plate.kind = x, cell, kind
   place(fields, drop and kind or nil, cell, x)
-  place(squares, not drop and kind or nil, cell, x)
+  place(squares, not drop and not kind.shoot and kind or nil, cell, x)
   flyer:Hide()
   hand:Hide()
+  hovered = nil
+  if kind.shoot and not sky then
+    sky = Sky.New(plate, button, click, over, { MINE, THEIRS })
+    SideWindow.sky = sky
+  end
+  if sky then sky:SetShown(kind.shoot == true) end
+  if kind.shoot then sky:Layout(cell, x) end
   well:SetShown(drop == true)
   rim:SetShown(drop == true)
   if not drop then return end
@@ -556,6 +572,10 @@ function SideWindow.Paint()
   if not frame or not g or g.phase ~= "p" or view().state ~= "open" then return end
   local side, won = S(), {}
   local st, over = side:Board(g), side:Result(g)
+  if st.kind.shoot then
+    seen.board = nil
+    return sky:Paint(g, hovered, side:MyMove(g))
+  end
   drops(g, st)
   local at = hovered and side:MyMove(g) and not g.draft and Five.Landing(st, hovered) or nil
   hold(st, at)
@@ -592,7 +612,7 @@ local function footer(g)
   if g.phase ~= "p" then return "", C.dim, "" end
   local side, silent, small = S(), trouble(g), isTicTacToe(g)
   if note and note.id == g.id and ns.Game.Now() < note.till then return note.text, C.amber, "" end
-  if g.draft then return side.held and "Sent after the boss fight" or silent or "Being sent...", C.amber, "" end
+  if g.draft and (not isHunt(g) or #g.draft >= ns.Zeppelins.SALVO) then return side.held and "Sent after the boss fight" or silent or "Being sent...", C.amber, "" end
   if side:Result(g) then
     local w, l, d = side:Series(g)
     local text = Style.Colored(w, MINE) .. " : " .. l .. (d > 0 and Style.Colored("  " .. d .. " drawn", C.dim) or "") .. gained(g)
@@ -600,7 +620,11 @@ local function footer(g)
     if side:CanGoOn(g) then return text, C.text, "Play again", function() side:Again(g.id) end end
     return text, C.text, side:State(g) == "checking" and "One moment..." or first(g.who) .. " is away"
   end
-  if silent and side:State(g) == "waiting" then return silent, C.dim, score(g) or "" end
+  if silent and side:State(g) == "waiting" and not g.draft then return silent, C.dim, score(g) or "" end
+  if isHunt(g) then
+    local text, how = Sky.Line(side, g, first(g.who))
+    return text, how == "act" and MINE or how == "warn" and C.amber or C.dim, #g.moves > 0 and Sky.Score(side, g) or score(g) or ""
+  end
   return small and "You are " .. markOf(g.seat) or "You are green", MINE, score(g) or gameName(g)
 end
 
@@ -636,10 +660,15 @@ local PAGES = {
       "Go on", function() if not S():Accept(g.id) then ns.App.SideFull() end end, "Drop it"
   end,
   d = function(g, name)
-    return name .. " does not play", g.reason == "version" and name .. " needs Omny Arcade " .. Side.NEEDS .. " or later for " .. gameName(g) .. "."
+    return name .. " does not play", g.reason == "version" and name .. " needs Omny Arcade " .. Side.Since(g.game) .. " or later for " .. gameName(g) .. "."
       or g.reason == "dnd" and name .. " does not want to be disturbed now." or "Perhaps another time.", nil, nil, "Remove"
   end,
   c = function(g, name)
+    if g.reason == "lost" or g.reason == "cheat" then
+      return "The game is called off", g.reason == "lost" and "One of the maps is lost, as after a crash. The board counts for nobody."
+        or "The map does not fit the answers. The board counts for nobody.",
+        "Invite again", function() ns.App.InviteAside(g.who, g.game, g.class) end, "Remove"
+    end
     local result = score(g)
     return name .. " has closed the game", gameName(g) .. (result and ", " .. result or "") .. ".",
       "Invite again", function() ns.App.InviteAside(g.who, g.game, g.class) end, "Remove"
@@ -671,7 +700,7 @@ local function tabbed()
 end
 
 -- The dot on a tab: green, my move; amber, something else that waits for me.
-local function dotOf(g) return S():MyMove(g) and MINE or (S():Waits(g) or g.news) and C.amber or nil end
+local function dotOf(g) return S():Due(g) and MINE or (S():Waits(g) or g.news) and C.amber or nil end
 
 local FACE, GAP, ENOUGH = 15 + 3, 3, 95 -- ENOUGH: a tab with room for a name
 local function paintTab(b, g, on, w, bare, glyph)
@@ -740,7 +769,7 @@ local function calling()
   local side, list = S(), {}
   for _, g in ipairs(side.games) do if side:Waits(g) then list[#list + 1] = g end end
   for _, g in ipairs(side:MyMoves()) do list[#list + 1] = g end
-  for _, g in ipairs(side.games) do if g.news and not side:Waits(g) and not side:MyMove(g) then list[#list + 1] = g end end
+  for _, g in ipairs(side.games) do if g.news and not side:Waits(g) and not side:Due(g) then list[#list + 1] = g end end
   return list[1] or current(), max(0, #list - 1)
 end
 

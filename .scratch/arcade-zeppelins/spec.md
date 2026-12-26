@@ -30,12 +30,14 @@ What the list does not say is what a shot hit: only the one who was shot at know
 The fleet is drawn when the game begins here (invite or accept) and can be shuffled until **Ready**:
 until then the lock is "-" and nobody shoots. The board shows my own map meanwhile, with Shuffle and
 Ready. Clicking the strip below the board turns to my own map at any time and back.
+Zeppelins never lie side by side, so hits side by side are one zeppelin and the answers alone say which are down.
 
 ### On the wire
 The message stays `SG` with its seven fields (an older client reads the game it does not know and
-answers "version", as it does today). Field 5 carries `<shots>~<answers>~<lock>[~<salt>]`;
+answers "version", as it does today). Field 5 carries `<shots>~<answers>~<lock>~<salt>~<has>`;
 a shot is one base-64 character, as the board has exactly 64 fields. Worst case (both shoot every
-field): 128 + 22 + 16 + 12 + 3 = 181 characters, below the 255 of a message.
+field): 241 bytes for the whole message, below its 255. `<has>` is what the sender has of the receiver (the first
+four signs of the lock, "+" when the salt is there): without it a lost lock left both waiting for each other.
 
 ## 2 Four or Five in a Row: options before the game
 
