@@ -18,7 +18,9 @@
 --   Concede(state, seat) -> state      seat gives up
 --   Idle(state, seat)                  optional, games with alternating turns: the Pick of the seat whose
 --                                      turn it is not (locked by itself), nil for the other
---   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
+--   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice(). With BOT_KEEPS it gets a
+--                                      fourth value: a table that is its own through a match (Practice.lua)
+--   THINK_MAX                          optional: seconds its search may take, if not Practice.THINK_MAX
 --   Detail(state, seat, how) -> table  what the scores keep of a finished one (Stats.FIELDS), seat's numbers.
 --                                      how: { gaveUp (either did), usual (no other options than the usual), run (in real time) }
 -- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
@@ -164,8 +166,8 @@ onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You t
 } end)
 list.tictactoe.side = true
 
--- Gadget Gauntlet has its board (UI/BoardGauntlet.lua) but no bot or scores yet and is not offered anywhere
--- (not in ORDER): it can be challenged and played by hand, no more.
+-- Gadget Gauntlet has its board (UI/BoardGauntlet.lua) and its bot (Core/GauntletBot.lua) but no scores yet
+-- and is not offered anywhere (not in ORDER): it can be challenged, and practised by /oa practice gauntlet.
 do
   local N = ns.Gauntlet.N
   onBoard("gauntlet", "Gadget Gauntlet", N.PICK_TIME, ns.Gauntlet, "Build Towers on your Lane, send Creeps down the other one's. Both plan in secret, then both Waves run.", function(set) return {

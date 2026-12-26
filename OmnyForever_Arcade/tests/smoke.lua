@@ -993,6 +993,12 @@ do -- Gadget Gauntlet: the board while a Round is planned and while its Waves ar
     while not (s.phase == "round" and s.duel.round == n) and s.phase ~= "over" and clock < stop do run(0.5) end
     return s.phase == "round" and s.duel.round == n
   end
+  -- The board is tried against a Dummy that builds nothing and sends three Runners every Round; the real
+  -- bot comes after it.
+  local realBot = G.NewBot
+  G.NewBot = function()
+    return { Step = function() end, Done = function() return true end, Choice = function() return "/rrr" end }
+  end
   oa("gauntlet")
   run(1)
   check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and shows(gameWindow(), "Got it") and s.phase == "round",
@@ -1089,6 +1095,34 @@ do -- Gadget Gauntlet: the board while a Round is planned and while its Waves ar
   check(s.result == "loss" and shows(gameWindow(), "DEFEAT") and shows(gameWindow(), "3 Rounds"), "surrendered; the card counts Rounds")
   button(gameWindow(), "Close"):Click()
   check(not gameWindow():IsShown() and s.phase == "idle", "closed")
+  G.NewBot = realBot
+
+  -- /oa practice gauntlet: the Training Dummy plans with the game's bot. A frame is one step of its planning
+  -- here, so a step is made the whole of it.
+  do
+    local chunk, before = G.Bot.CHUNK, App.stats:Totals().games
+    G.Bot.CHUNK = 1e9
+    oa("practice gauntlet")
+    run(1)
+    check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and s.phase == "round" and s.opponent == ns.Practice.BOT,
+      "/oa practice gauntlet starts a match against the Training Dummy")
+    click(B.Spot(1, 3))
+    click(B.Row(1))
+    button(gameWindow(), "Lock in"):Click()
+    local first = s.duel
+    check(untilRound(2, 60), "the Dummy locks in by itself: Round 1 is played")
+    local pick = s.last and s.last.picks and s.last.picks[3 - s.seat]
+    check(pick and pick ~= "/" and G.CanPlay(first, 3 - s.seat, pick) == true and s.last.auto[3 - s.seat] == false,
+      "its Pick is the bot's and a legal one: " .. tostring(pick))
+    button(gameWindow(), "Lock in"):Click()
+    check(untilRound(3, 60) and s.last.picks[3 - s.seat] ~= "/", "and so in Round 2: " .. tostring(s.last.picks[3 - s.seat]))
+    button(gameWindow(), "Surrender"):Click()
+    button(gameWindow(), "Yes, surrender"):Click()
+    run(0.3)
+    button(gameWindow(), "Close"):Click()
+    check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "closed; Practice does not count")
+    G.Bot.CHUNK = chunk
+  end
 
   -- Drawn for somebody who only watches, while a Round is shown and once the match is over. The pen counts
   -- what is drawn, by kind, and keeps the texts.
