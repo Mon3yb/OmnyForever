@@ -16,7 +16,7 @@ OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
       .. "Two and four different ones of a Gang give the whole Gang a bonus." },
     { "Mok'gora", "Set the last Round before the game: 10, 15, 20, or Mok'gora, until one of you has no Life left." },
     { "Read the rules in peace", "In every game with a board your time stands still while the rules are open." },
-    { "Both need 0.12.0", "Somebody with an older Arcade cannot be challenged to it. The other games still work with them." },
+    { "Both need 0.12.0", "Somebody with an older Arcade cannot be challenged to it, and a Game Night with them cannot pick it. The other games still work." },
   },
   { "0.11.1",
     { "Crazy Murlocs fixed", "The table no longer breaks when a new round has fewer players than the one before." },

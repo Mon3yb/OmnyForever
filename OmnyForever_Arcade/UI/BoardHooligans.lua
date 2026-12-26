@@ -8,7 +8,7 @@ local Hooligans, Battle = ns.Hooligans, ns.Battle
 local KIND, GANG = Battle.KIND, Battle.GANG
 local floor, abs = math.floor, math.abs
 
-local Board = {}
+local Board = { TURN = "Round" }
 ns.Boards = ns.Boards or {}
 ns.Boards.hooligans = Board
 
@@ -60,6 +60,11 @@ local function shopAt(x, y)
   for i = 1, Hooligans.SHOP do
     if x >= cardX(i) and x < cardX(i) + CARD_W then return i, y >= SHOP_Y + CARD_H - STRIP end
   end
+end
+
+-- The whole Shop, with the gaps: where a Hooligan is sold. Not what lies below the board, like the Lock in button.
+local function onShop(x, y)
+  return x >= SHOP_X and x < cardX(Hooligans.SHOP) + CARD_W and y >= SHOP_Y and y < SHOP_Y + CARD_H
 end
 
 -- The Hooligans on the Bench, in their order: slot -> number in the draft.
@@ -385,7 +390,7 @@ end
 -- The mouse ---------------------------------------------------------------------------------
 
 local function did(v, ok, why)
-  v.plan.note = not ok and why or nil
+  v.plan.note = why
   if ok then v.Sound("pick") end
   return ok
 end
@@ -437,7 +442,7 @@ function Board.Up(v, x, y)
   elseif drag.moved then
     if at then did(v, Hooligans.Place(d, drag.unit, at))
     elseif slot then did(v, Hooligans.Place(d, drag.unit, nil))
-    elseif y >= SHOP_Y then did(v, Hooligans.Sell(d, drag.unit))
+    elseif onShop(x, y) then did(v, Hooligans.Sell(d, drag.unit))
     elseif onFields then did(v, false, "That is not your half.") end
   end
 end
@@ -535,7 +540,7 @@ function Board.Over(v)
   local w = b.winner
   if w == 0 then
     v.canvas:Float("DRAW", 320, 150, AMBER)
-    v.Say("Nobody is left standing: a draw. Both lose " .. loss[1] .. " Life.")
+    v.Say((b.timeUp and "The time is up" or "Nobody is left standing") .. ": a draw. Both lose " .. loss[1] .. " Life.")
     return
   end
   v.canvas:Float(not v.me and v.names[w]:upper() .. " WINS" or w == v.me and "BATTLE WON" or "BATTLE LOST", 320, 150, w == v.seat and GREEN or RED)

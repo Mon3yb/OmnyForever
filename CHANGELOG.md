@@ -11,7 +11,7 @@
   - Hooligans **walk around** whoever stands in their way.
   - The **Headhunter's spear** flies on along the row to the next enemy behind its target, however far away, for half the damage.
   - **Lock in asks first** when your army has room left and somebody sits on the Bench or your Gold would buy an offer. When the time runs out nothing is asked.
-  - Against another player with Arcade 0.12.0, against the Training Dummy, and in pairs in a Game night. Somebody with an older Arcade cannot be challenged to it; the other games still work with them.
+  - Against another player with Arcade 0.12.0, against the Training Dummy, and in pairs in a Game night. Somebody with an older Arcade cannot be challenged to it; the other games still work with them. While somebody with an older Arcade sits in your Game night, it cannot be picked, and the list says who that is.
   - **In every game on the game window** (also Shove Off, Boomtown Brawl and Tauren Air Hockey): your time does not run while you read the rules. Against the Training Dummy it waits as long as they are open, against a player for up to 45 seconds a turn.
   - The Challenge view shows its six posters three above three; a won or lost Duel gives as much XP as Shove Off.
 - **Arcade 0.11.1** (experimental): **Crazy Murlocs** no longer fails with a Lua error when a new round has fewer players than the one before.

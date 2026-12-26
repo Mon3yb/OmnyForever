@@ -63,8 +63,9 @@ H.test("mirrored armies give the mirrored Battle: the Seat does not matter", fun
     if one.winner ~= 0 then decided = decided + 1 end
   end
   H.ok(decided > 120, "only " .. decided .. " of 150 decided")
-  for i = 1, 20 do -- an army against itself: nobody wins
+  for i = 1, 400 do -- an army against itself: nobody wins, also with VanCleef, who leaps
     local a = randomArmy(rnd, 2 + i % 6)
+    if i > 20 then a[1].k = "vancleef" end
     local res = Battle.Run({ a, a })
     H.eq({ res.winner, res.left[1] }, { 0, res.left[2] })
   end
@@ -273,6 +274,21 @@ H.test("the recording has every tick, the units and what happened in order", fun
   H.eq(Battle.Run({ army({ { "golem", 1, 3, 3 } }), army({ { "grunt", 1, 3, 3 } }) }).snaps, nil)
 end)
 
+H.test("nobody lands on a field another VanCleef has just left", function()
+  local own = { { "footman", 1, 0, 0 }, { "vancleef", 1, 0, 1 } }
+  local s = fight(own, own).snaps[1]
+  H.eq({ s[5], s[6], s[13], s[14] }, { 7 - s[13], s[14], 7 - s[5], s[6] })
+end)
+
+H.test("a draw says whether the time ran out or nobody is left", function()
+  H.eq(fight({ { "footman", 1, 3, 3 } }, { { "footman", 1, 3, 3 } }).timeUp, false)
+  local ticks = Battle.TICKS
+  Battle.TICKS = 20
+  local res = fight({ { "footman", 1, 3, 3 } }, { { "footman", 1, 3, 3 } })
+  Battle.TICKS = ticks
+  H.eq({ res.winner, res.timeUp }, { 0, true })
+end)
+
 print("Hogger's Hooligans: the Round, the Shop and the Pick")
 
 local Hooligans, Games = ns.Hooligans, ns.Games
@@ -372,7 +388,7 @@ end)
 H.test("the third copy merges all three into one with two Stars; the one on the board stays", function()
   local d = Hooligans.Draft(duel(5, FIVE, { { "footman", 1 }, { "grunt", 1, 5 }, { "footman", 1, 9 } }), 1)
   H.eq({ Hooligans.Buy(d, 1) }, { true })
-  H.eq({ #d.units, d.units[1].k, d.units[2].k, d.units[2].s, d.units[2].at }, { 2, "grunt", "footman", 2, 9 })
+  H.eq({ #d.units, d.units[2].k, d.units[1].k, d.units[1].s, d.units[1].at }, { 2, "grunt", "footman", 2, 9 })
   Hooligans.Buy(d, 2) -- a copy beside the one with two Stars stays a plain Footman
   H.eq({ #d.units, d.units[3].s, d.gold }, { 3, 1, 3 })
   -- A full Bench and a full board still take the copy that merges.
@@ -387,14 +403,14 @@ H.test("three with two Stars become one with three, and that is the most", funct
   -- Two Footmen with two Stars and two plain ones: the copy bought makes the third with two, and all three merge.
   local d = Hooligans.Draft(duel(5, FIVE, { { "footman", 2 }, { "footman", 1 }, { "grunt", 1, 5 }, { "footman", 2, 9 }, { "footman", 1 } }), 1)
   H.eq({ Hooligans.Buy(d, 1) }, { true })
-  H.eq({ #d.units, d.units[1].k, d.units[2].k, d.units[2].s, d.units[2].at, d.gold }, { 2, "grunt", "footman", 3, 9, 4 })
-  H.eq({ Hooligans.Worth(d.units[2]), Battle.Numbers("footman", 3) }, { 9, 1760, 128 })
+  H.eq({ #d.units, d.units[2].k, d.units[1].k, d.units[1].s, d.units[1].at, d.gold }, { 2, "grunt", "footman", 3, 9, 4 })
+  H.eq({ Hooligans.Worth(d.units[1]), Battle.Numbers("footman", 3) }, { 9, 1760, 128 })
   -- The Pick leads another client to the same draft, and the one with three Stars fights.
   local st = duel(5, FIVE, { { "footman", 2 }, { "footman", 1 }, { "grunt", 1, 5 }, { "footman", 2, 9 }, { "footman", 1 } })
   local again = Hooligans.Read(st, 1, Hooligans.Encode(d))
-  H.eq({ #again.units, again.units[2].s, again.units[2].at }, { 2, 3, 9 })
+  H.eq({ #again.units, again.units[1].s, again.units[1].at }, { 2, 3, 9 })
   local after = Hooligans.Resolve(st, { Hooligans.Encode(d), "/" })
-  H.eq({ after.armies[1][2].s, after.players[1].units[2].s }, { 3, 3 })
+  H.eq({ after.armies[1][1].s, after.players[1].units[1].s }, { 3, 3 })
   -- None on the board: the first of the list stays. Sold, it gives back all nine copies.
   d = Hooligans.Draft(duel(5, FIVE, { { "footman", 2 }, { "footman", 2 }, { "footman", 1 }, { "footman", 1 } }), 1)
   Hooligans.Buy(d, 2)
@@ -405,6 +421,59 @@ H.test("three with two Stars become one with three, and that is the most", funct
   H.eq({ #d.units, d.units[1].s, d.units[1].at, d.units[2].s, d.units[2].at }, { 2, 3, 9, 3 })
   Hooligans.Sell(d, 1)
   H.eq(d.gold, 6 + 9)
+end)
+
+H.test("the merged one stands where the copy was dropped: on a twin, else with the twin on the board, else on the free field", function()
+  local function drop(units, at, gold)
+    local d = Hooligans.Draft(duel(gold or 5, FIVE, units, 1), 1)
+    local ok, note = Hooligans.Buy(d, 1, at)
+    return { ok, d.units[1].s, d.units[1].at, note ~= nil }
+  end
+  H.eq(drop({ { "footman", 1, 5 }, { "footman", 1, 9 } }, 9), { true, 2, 9, false })
+  H.eq(drop({ { "footman", 1, 5 }, { "footman", 1, 9 } }, 20), { true, 2, 5, true })
+  H.eq(drop({ { "footman", 1 }, { "footman", 1 } }, 20), { true, 2, 20, false })
+  local d = Hooligans.Draft(duel(5, FIVE, { { "footman", 1 }, { "footman", 1 }, { "grunt", 1, 20 } }), 1)
+  H.eq({ Hooligans.Buy(d, 1, 20) }, { true, "Footman: three became one, on the Bench." }) -- taken
+  H.eq({ d.units[1].s, d.units[1].at == nil, d.units[2].at }, { 2, true, 20 })
+  d = Hooligans.Draft(duel(5, FIVE, { { "footman", 1 }, { "footman", 1 }, { "grunt", 1, 20 }, { "ghoul", 1, 21 } }), 1)
+  Hooligans.Buy(d, 1, 3) -- the army is full
+  H.eq(d.units[1].at, nil)
+end)
+
+H.test("whatever is bought, placed, reserved, rerolled and sold in whatever order: the Pick leads to the very same draft", function()
+  local rnd = H.rng(3)
+  local function int(n) return math.floor(rnd() * n) end
+  local function field() return rnd() < 0.7 and int(28) or nil end
+  local function text(d)
+    local out = { d.gold, d.res, tostring(d.hold) }
+    for _, u in ipairs(d.units) do out[#out + 1] = u.k .. u.s .. "@" .. tostring(u.at) end
+    return table.concat(out, " ")
+  end
+  local merged = 0
+  for g = 1, 60 do
+    local st = Hooligans.Start(tostring(g * 7919), tostring(g * 31))
+    while not st.winner do
+      local picks = {}
+      for seat = 1, 2 do
+        local d = Hooligans.Draft(st, seat)
+        for _ = 1, 16 do
+          local what = int(12)
+          if what < 6 then Hooligans.Buy(d, int(5) + 1, field())
+          elseif what == 6 then Hooligans.Reroll(d)
+          elseif what == 7 then Hooligans.Reserve(d, int(5) + 1)
+          elseif what == 8 and rnd() < 0.4 then Hooligans.Sell(d, int(#d.units) + 1)
+          elseif what > 8 then Hooligans.Place(d, int(#d.units) + 1, field()) end
+        end
+        picks[seat] = Hooligans.Encode(d)
+        local read, why = Hooligans.Read(st, seat, picks[seat])
+        H.ok(read, picks[seat] .. ": " .. tostring(why))
+        H.eq(text(read), text(d), picks[seat])
+        for _, u in ipairs(d.units) do if u.s > 1 then merged = merged + 1 end end
+      end
+      st = Hooligans.Resolve(st, picks)
+    end
+  end
+  H.ok(merged > 200, "only " .. merged .. " with more than one Star")
 end)
 
 H.test("the army grows by one a Round up to seven; the Bench holds six", function()

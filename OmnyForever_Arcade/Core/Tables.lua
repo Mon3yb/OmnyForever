@@ -47,7 +47,7 @@
 --            seat and know nothing of the night yet); the host's: guests { [name] = true } (may come), kicked { [name] =
 --            true }, out { [name] = times } (told that they have no seat any more) } }
 --   at       the id of the night I am in, nil: none; joinAt, had (I have had a seat); num { id, round, num }
---            my number; said: my last NIS; wish: the game I suggest; wishes { [name] = game }
+--            my number; said: my last NIS; wish: the game I suggest; wishes { [name] = game }; levels { [name] = Tables.LEVEL of their client }
 --   out      why I sit out: "x" (I said so), "idle" (I did nothing for a whole round), nil
 --   match    the round played, watched or shown last:
 --            { id, table, round, game, key, set, names, me (my seat; nil: I only watch), host0 (whose client plays the
@@ -69,7 +69,8 @@ ns.Tables = Tables
 
 Tables.SEATS = 10 -- in a night
 Tables.ROOM = 5 -- and in a round of a game for everybody
-Tables.LEVEL = 11
+Tables.LEVEL = 12 -- what this Arcade's nights know, said with every NIS
+Tables.NEEDS = { hooligans = 12 } -- key -> the level a game needs; the others need none
 Tables.CALL = 5 -- seconds to say "a break" before a round
 Tables.ROUNDS = 20 -- so many rounds of tonight are remembered
 Tables.COUNTDOWN = 3 -- seconds from the start to the first card
@@ -110,7 +111,7 @@ function Tables.New(opts)
   return setmetatable({ me = opts.me, now = opts.now, random = opts.random, send = opts.say, room = opts.room or function() return 10 end,
     status = opts.status or function() end, member = opts.member or function() end,
     friend = opts.friend or function() end, locked = opts.locked or function() end,
-    notify = opts.notify or function() end, heardAt = {}, parts = {}, s = { tables = {}, tally = {}, wishes = {}, hist = {}, rounds = {}, waits = {} } }, Tables)
+    notify = opts.notify or function() end, heardAt = {}, parts = {}, s = { tables = {}, tally = {}, wishes = {}, levels = {}, hist = {}, rounds = {}, waits = {} } }, Tables)
 end
 
 local same = Session.SameName
@@ -296,7 +297,7 @@ function Tables:Open(game, access)
   local T = { id = id, epoch = 1, host = self.me, mine = true, game = game, key = key, set = set, state = "open", round = 1,
     access = access == "i" and "i" or "g", guests = {}, kicked = {}, out = {}, seats = { { name = self.me, num = "-", wins = 0 } }, at = self.now() }
   s.tables[id], s.at, s.had, s.match, s.out, s.wish = T, id, true, nil, nil, nil
-  s.tally, s.hist, s.wishes, s.rounds, s.waits, self.note = {}, {}, {}, {}, {}, nil
+  s.tally, s.hist, s.wishes, s.levels, s.rounds, s.waits, self.note = {}, {}, {}, {}, {}, {}, nil
   fresh(self, T)
   sayTable(self, T)
   self.notify("changed")
@@ -309,12 +310,38 @@ local function mine(self, pausing, open)
   return T and T.mine and T.state ~= "gone" and not (pausing and T.state == "run") and not (open and T.state == "call") and T or nil
 end
 
+-- Who in my night keeps the game of key from being picked: the names whose Arcade is too old for it, and those whose
+-- answer has not come yet. An older client takes no NIT that names a game it does not know: it would go deaf, and
+-- take the night over because it hears nothing of the host.
+function Tables:Lacking(key)
+  local old, unheard, T, needs = {}, {}, self:Table(), Tables.NEEDS[key]
+  for _, seat in ipairs(needs and T and T.seats or {}) do
+    if not seat.left and not Tables.IsDummy(seat.name) and not same(seat.name, self.me) then
+      local level = self.s.levels[seat.name:lower()]
+      if not level then unheard[#unheard + 1] = seat.name elseif level < needs then old[#old + 1] = seat.name end
+    end
+  end
+  return old, unheard
+end
+
+local function tooOld(self, key, name)
+  self:Tell(plain(name) .. " has an older Arcade, without " .. Tables.GameName(key) .. ".", true)
+end
+
 -- The next game with its options (a text of Setup.lua). It is only picked, not started. Once a round is called
 -- its game, options and players stay as they are.
 function Tables:Pick(game)
   local T, key, set = mine(self, true, true), Setup.Read(game)
   if not T or not key or not Tables.GameOf(key) then return false end
   if game == T.game then return true end
+  local old, unheard = self:Lacking(key)
+  if old[1] then
+    tooOld(self, key, old[1])
+    return false
+  elseif unheard[1] then
+    self:Tell("No answer from " .. plain(unheard[1]) .. " yet. Try again in a moment.", true)
+    return false
+  end
   for name, wish in pairs(self.s.wishes) do if wish == key then self.s.wishes[name] = nil end end
   T.game, T.key, T.set = game, key, set
   sayTable(self, T)
@@ -574,7 +601,7 @@ function Tables:Sit(id)
   for _, other in ipairs(T.seats) do dummy = dummy or Tables.IsDummy(other.name) end
   if not seat and not dummy and #T.seats >= Tables.SEATS then return false, "full" end
   s.at, s.joinAt, s.had, s.out, s.said, s.wish, s.passing = id, self.now(), seat ~= nil and not seat.left, nil, nil, nil, nil
-  s.wishes, s.hist, s.rounds, s.waits, self.note = {}, {}, {}, {}, nil
+  s.wishes, s.levels, s.hist, s.rounds, s.waits, self.note = {}, {}, {}, {}, {}, nil
   setTally(self, T)
   self:_answer(T)
   self.notify("changed")
@@ -950,6 +977,7 @@ end
 function receive.NIS(self, from, f)
   local T, s, num, wish, rev = self.s.tables[f[1]], self.s, f[3], f[4], whole(f[5], 999999)
   if not T or T.state == "gone" or not (num:match("^%d%d?%d?%d?$") or OUT[num]) then return end
+  if s.at == T.id then s.levels[from:lower()] = whole(f[6], 999) end
   if s.at == T.id and Tables.SeatOf(T, from) then
     wish = wish:match("^%l+$") and Tables.GameOf(wish) and wish or nil
     if s.wishes[from:lower()] ~= wish then
@@ -960,11 +988,17 @@ function receive.NIS(self, from, f)
   if not T.mine then return end
   local seat = seatNamed(T, from)
   if not seat or seat.left then
-    local why = not self:Admits(from) and "private" or not seat and not makeSeat(T) and "full"
+    -- Too old for the game picked: it makes way while nothing has begun, else they are told the night is full, a word they know.
+    local lacks = T.key and (s.levels[from:lower()] or 0) < (Tables.NEEDS[T.key] or 0)
+    local why = not self:Admits(from) and "private" or (lacks and T.state ~= "open" or not seat and not makeSeat(T)) and "full"
     if why then
       if T.out[from] or self.now() - (T.refusedAt or -100) < 1 then return end
       T.refusedAt = self.now()
       return self.send("NIQ", Protocol.Encode("NIQ", T.id, why), { from })
+    end
+    if lacks then
+      tooOld(self, T.key, from)
+      T.game, T.key, T.set = nil, nil, nil
     end
     T.guests[from:lower()], T.out[from], T.dirty = true, nil, true
     if seat then seat.left = nil -- back before the round they left is over: they look on, and play the next one
@@ -1137,6 +1171,7 @@ function Tables:Restore(saved, at)
     or type(saved.at) ~= "number" or at - saved.at > Tables.KEEP or at < saved.at or type(saved.clock) ~= "number" or saved.clock > self.now() then return false end
   self.s = saved.s
   local s, now, m = self.s, self.now(), saved.s.match
+  s.levels = s.levels or {}
   s.tally, s.wishes, s.hist, s.rounds, s.waits = s.tally or {}, s.wishes or {}, s.hist or {}, s.rounds or {}, s.waits or {}
   s.said = nil -- tell everybody: there may be another host by now
   nobodySilent(self)

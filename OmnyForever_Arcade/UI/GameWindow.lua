@@ -24,6 +24,7 @@
 --   Event(v, e)         something happened in the turn being shown
 --   Over(v)             that turn has come to rest (optional)
 --   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
+--   TURN                what a turn is called, "Turn" when it does not say (optional)
 --   Wait(v)             DIRECT games: the text while the other player is to act
 local _, ns = ...
 
@@ -174,6 +175,8 @@ local function nightCard(s, title, color, lines, width)
   end, namesOf(s), not s.watching and ns.App.GainOf(s.id) or nil)
 end
 
+local function turnsWords(n) return n .. " " .. (board.TURN or "turn"):lower() .. (n == 1 and "" or "s") end
+
 local lockIn
 
 local function refreshCard(s)
@@ -210,12 +213,12 @@ local function refreshCard(s)
   elseif s.phase == "over" and not v.play and s.watching then
     local winner = s:Winner()
     return nightCard(s, winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
-      { s.duel and (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") or nil }, 380)
+      { s.duel and turnsWords(s.duel.round - 1) or nil }, 380)
   elseif s.phase == "over" and not v.play then
     local them = Style.Short(s.opponent)
     local r = ns.Duel.RESULT[s.result] or ns.Duel.RESULT.calledoff
     local lines = {}
-    if s.duel then lines[1] = (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") end
+    if s.duel then lines[1] = turnsWords(s.duel.round - 1) end
     if s.result == "calledoff" then
       lines[#lines + 1] = "Called off: " .. (ns.Duel.CALLED_OFF[s.endReason] or tostring(s.endReason))
     elseif s.endReason and ns.Duel.REASON[s.endReason] then
@@ -376,7 +379,7 @@ function GameWindow.Texts()
   tipText:SetText(tip)
   local left = s.phase == "round" and not s.mine.lock and s.deadline and math.max(0, s.deadline - ns.Game.Now())
   timerBar:SetShown(left and true or false)
-  local turn = v.state and ("Turn " .. v.state.round) or ""
+  local turn = v.state and ((board.TURN or "Turn") .. " " .. v.state.round) or ""
   if left then
     timerBar:SetValue(left, s:Game().PICK_TIME)
     timerBar:SetColor(left < 10 and C.low or C.accent)

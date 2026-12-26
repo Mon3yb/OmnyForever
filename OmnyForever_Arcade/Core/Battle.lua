@@ -86,7 +86,7 @@ local function before(a, b)
 end
 
 -- Fights it out. record: keep what the playback needs. Returns { winner (1, 2, 0: a draw), left =
--- { n, n } (bought Hooligans still standing), ticks } and with record: units (by id: kind, star, team,
+-- { n, n } (bought Hooligans still standing), ticks, timeUp (a draw because the time ran out: both still have somebody) } and with record: units (by id: kind, star, team,
 -- max, raised), snaps (one per tick, the first before anything happened: x, y, health and a mark
 -- per unit, flat; .hits = { from x, y, to x, y, ranged } flat), events ({ k, t (tick), x, y, ... }).
 function Battle.Run(armies, record)
@@ -128,7 +128,9 @@ function Battle.Run(armies, record)
     return list
   end
 
-  -- VanCleef leaps before anything else: all of them at once, from where everybody started.
+  -- VanCleef leaps before anything else: all of them at once, from where everybody started. For that nobody lands on
+  -- a field that was taken then, also when its Hooligan has just leapt away, and nobody lands on his own half: so the
+  -- leaps of one side never get in the way of the other's.
   do
     local leaps = {}
     for _, u in ipairs(living()) do
@@ -144,11 +146,14 @@ function Battle.Run(armies, record)
       end
     end
     local SPOTS = { { 1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 0 }, { -1, 1 }, { -1, -1 } }
+    local start = {}
+    for field in pairs(occ) do start[field] = true end
     for _, l in ipairs(leaps) do
       local u, dir = l[1], l[1].team == 1 and 1 or -1
       for _, s in ipairs(SPOTS) do
         local x, y = l[2] + s[1] * dir, l[3] + s[2]
-        if x >= 0 and x <= 7 and y >= 0 and y <= 6 and not at(x, y) then
+        local theirs = x >= 0 and x <= 7 and (x >= Battle.DEPTH) == (u.team == 1)
+        if theirs and y >= 0 and y <= 6 and not start[x * 7 + y] and not at(x, y) then
           occ[u.x * 7 + u.y] = nil
           u.x, u.y = x, y
           occ[x * 7 + y] = u
@@ -404,8 +409,9 @@ function Battle.Run(armies, record)
     end
   end
 
-  local out = { winner = winner, left = { 0, 0 }, ticks = tick }
+  local out = { winner = winner, left = { 0, 0 }, ticks = tick, timeUp = false }
   for _, u in ipairs(U) do
+    if winner == 0 and u.alive then out.timeUp = true end
     if u.alive and not u.raised then out.left[u.team] = out.left[u.team] + 1 end
   end
   if record then

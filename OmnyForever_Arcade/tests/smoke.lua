@@ -1046,6 +1046,7 @@ do -- Hogger's Hooligans by mouse: buy, place, bench, reserve, reroll, sell, loc
   local d = ns.Hooligans.Read(s.duel, seat, s.draft)
   check(s.draft == "1BBCBr/o" and d.shop[2] == kept and d.res == 2 and shows(gameWindow(), "Reserves left: 2"), "the reroll keeps the reserved offer and uses a Reserve")
   local sx, sy = field(2, 0)
+  check(onto(sx, sy, 600, 490) == "1BBCBr/o", "let go below the board, over the Lock in button, it is not sold")
   check(onto(sx, sy, 300, 420) == "1BBCBra/" and ns.Hooligans.Read(s.duel, seat, s.draft).gold == 4, "dragged onto the Shop it is sold for what it cost")
   check(onto(x2, 372 + 30, x2, 372 + 30) == "1BBCBra2/-", "a click on an offer buys it to the Bench")
   check(onto(220, 344, fx, fy) == "1BBCBra2/y" and shows(gameWindow(), "ARMY  1 / 2"), "the army limit stands over the board")

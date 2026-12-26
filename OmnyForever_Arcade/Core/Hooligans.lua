@@ -103,59 +103,60 @@ end
 local function room(d) return #d.acts + #d.units + 3 <= Hooligans.PICK_MAX end
 local LONG = "That is all one Round can hold."
 
--- Three Hooligans of a kind with that many Stars become one with a Star more, and so on up to three
--- Stars. The first of them on the board stays where it is, else the first of the list.
-local function merge(d, kind, star)
+-- The third Hooligan of a kind with that many Stars makes one of all three, with a Star more; and so on up to
+-- three Stars. The first of the list is the one that stays: who stands where must not decide that, because
+-- another client learns the fields from the end of the Pick only, and its list has to be the same as mine.
+-- It stands where one of the three stood: on field `at` when one is there, else where the first on the board
+-- is, else on the Bench. Returns it, nil when there are no three.
+local function merge(d, kind, star, at)
   if star >= Battle.STARS then return end
-  local same, keep = {}, nil
-  for _, u in ipairs(d.units) do
+  local same, field = {}, nil
+  for n, u in ipairs(d.units) do
     if u.k == kind and u.s == star then
-      same[#same + 1] = u
-      if u.at and not keep then keep = u end
+      same[#same + 1] = n
+      if u.at and (not field or u.at == at) then field = u.at end
     end
   end
   if #same < 3 then return end
-  keep = keep or same[1]
-  keep.s = star + 1
-  for n = #d.units, 1, -1 do
-    local u = d.units[n]
-    if u ~= keep and (u == same[1] or u == same[2] or u == same[3]) then table.remove(d.units, n) end
-  end
-  merge(d, kind, star + 1)
+  local one = d.units[same[1]]
+  one.s, one.at = star + 1, field
+  table.remove(d.units, same[3])
+  table.remove(d.units, same[2])
+  return merge(d, kind, star + 1, at) or one
 end
 
--- Buys the offer at Shop place i; at: the field it goes to (nil: the Bench). The third copy of a
--- Hooligan with one Star merges all three into one with two, and three of those into one with three.
+-- Buys the offer at Shop place i; at: the field it goes to (nil: the Bench). The third copy of a Hooligan with
+-- one Star merges all three into one with two (merge above). With none of them on the board it goes to `at`,
+-- when there is room. true, and a text when it does not stand where it was put; or false and why not.
 function Hooligans.Buy(d, i, at)
   local kind = d.shop[i]
   if not kind then return false, "Nothing there." end
   if d.gold < KIND[kind].cost then return false, "Not enough Gold." end
   if not room(d) then return false, LONG end
-  local twins = {}
-  for n, u in ipairs(d.units) do
-    if u.k == kind and u.s == 1 then twins[#twins + 1] = n end
+  local twins, field = 0, nil
+  for _, u in ipairs(d.units) do
+    if u.k == kind and u.s == 1 then twins, field = twins + 1, field or u.at end
   end
-  local first, second = twins[1], twins[2]
-  if second and not d.units[first].at and d.units[second].at then first, second = second, first end -- the one on the board stays
-  if second then
-    d.units[first].s = 2
-    table.remove(d.units, second)
-    merge(d, kind, 2)
-  else
-    local board, bench = Hooligans.Count(d)
-    if d.replay then -- where it went is in the Pick's second half
-      if #d.units >= d.cap + Hooligans.BENCH then return false, "No room for another Hooligan." end
-    elseif at then
-      if unitAt(d, at) then return false, "That field is taken." end
-      if board >= d.cap then return false, "Your army is full this Round." end
-    elseif bench >= Hooligans.BENCH then
-      return false, "The Bench is full."
-    end
-    d.units[#d.units + 1] = { k = kind, s = 1, at = at }
+  local board, bench = Hooligans.Count(d)
+  local new = { k = kind, s = 1, at = at }
+  if twins >= 2 then
+    if at and (field or unitAt(d, at) or board >= d.cap) then new.at = nil end
+  elseif d.replay then -- where it went is in the Pick's second half
+    if #d.units >= d.cap + Hooligans.BENCH then return false, "No room for another Hooligan." end
+  elseif at then
+    if unitAt(d, at) then return false, "That field is taken." end
+    if board >= d.cap then return false, "Your army is full this Round." end
+  elseif bench >= Hooligans.BENCH then
+    return false, "The Bench is full."
   end
+  d.units[#d.units + 1] = new
+  local one = merge(d, kind, 1, at)
   d.gold, d.shop[i] = d.gold - KIND[kind].cost, false
   if d.hold == i then d.hold = false end
   d.acts = d.acts .. i
+  if one and at and one.at ~= at then
+    return true, KIND[kind].name .. ": three became one, " .. (one.at and "where one of them stood." or "on the Bench.")
+  end
   return true
 end
 
