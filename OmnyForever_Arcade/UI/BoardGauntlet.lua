@@ -362,7 +362,7 @@ local function workshop(g, i)
   end
   rect(g, i, ex - 34, ey - 9, 8, 18, DOOR, 6) -- the door, facing the path
   local px, py = at(i, ex - 13, ey - 6)
-  g:Image("Gear", px, py, 12, GOLD, 1, 7)
+  g:File("Gear", px, py, 12, GOLD, 1, 7)
 end
 
 function Board.Back(_, g)
@@ -500,7 +500,7 @@ local function header(v, g, i, seat, p, round)
     -- Short: beside "<Training Dummy>'s Lane" a longer line ran into the name.
     text(g, v.Whose(3 - seat, "Creeps"), x + LANE_W - 2, 10, 11, DIM, 1, "RIGHT")
   end
-  g:Image(HEART, x + 10, 28, 15, HEART_RED, 1, 16)
+  g:File(HEART, x + 10, 28, 15, HEART_RED, 1, 16)
   text(g, tostring(p.lives > cost and p.lives - cost or 0), x + 21, 28, 14, cost > 0 and RED or WHITE)
   g:Icon(COIN, x + 62, 28, 14, 16, ROUND)
   text(g, tostring(p.gold), x + 73, 28, 14, GOLD)

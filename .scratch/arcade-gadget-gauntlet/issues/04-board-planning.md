@@ -82,3 +82,8 @@ Unclear or wrong in the ticket, the spec or the base:
 6. **Rules card with the board showing at its sides and through it.** Not changed: it is the window's card for every board game, 500 px wide on a 640 px board and 95 % opaque, so each game shows 70 px of its board left and right and a faint rest through it. Hiding the board under it would be a change for all games.
 
 `tests/run.lua` 559 passed, `tests/smoke.lua` passes (two checks more: the title bar and the card count Rounds, the line over a Lane is short).
+
+**2026-12-26, later.**
+
+- **Point 3 above is settled without a change: it was show-through.** The last still of Marco's recording, taken after the window closed, shows another player's nameplate ("Tomasz Goldnadel") in the game world at exactly that spot. The dark "Tom..." was that nameplate behind the window, whose background is 97 % opaque (`bg` of the Core's Style); nothing in the window draws there. The background stays as it is. The line over a Lane stays short ("Your Creeps"), which does no harm.
+- **`Group:Image` of note 2 under "Changed outside the board" is now `Group:File`**, with a texture pool of its own ("file"). Branch `feature/arcade-hooligans` has its own `Group:Image` that draws by art name; in a build with both games the later definition won without a word, and both would have shared one pool of textures.

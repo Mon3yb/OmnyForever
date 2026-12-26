@@ -137,9 +137,11 @@ function Group:Icon(name, x, y, size, z, opts)
   centre(t, self.frame, x, y, size, size)
 end
 
--- One of the Module's own white pictures (Media/), tinted, size px wide and high.
-function Group:Image(name, x, y, size, color, alpha, z)
-  local t = take(self, "image", z, newTexture)
+-- One of the Module's own white pictures by its file name in Media/, tinted, size px wide and high. Not called
+-- Image, and with a pool of its own: another game's branch (Hogger's Hooligans) has a Group:Image that draws by
+-- art name and keeps its own mark on the texture.
+function Group:File(name, x, y, size, color, alpha, z)
+  local t = take(self, "file", z, newTexture)
   image(t, MEDIA .. name)
   t:SetVertexColor(color[1], color[2], color[3], alpha or 1)
   centre(t, self.frame, x, y, size, size)
