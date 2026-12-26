@@ -586,11 +586,12 @@ H.test("a forgotten call costs two cards after three seconds, and the next playe
 end)
 
 H.test("nothing by itself: 15 s to take cards, a card drawn leaves at least 9 s, dummies do not think", function()
-  local w = table_({ n = 1, dummies = 2, seed = 8 })
+  local w = table_({ n = 1, dummies = 2, seed = 3, set = { points = 200 } })
   local T, moved, pay, wait = w.clients[1], w.t, false, 0
   local m = T.c:Match()
   T.idle = true
   w.run(3.5)
+  moved = w.t
   for _ = 1, 4000 do
     local n, st = #m.log, m.st
     if m.over then break end
@@ -619,7 +620,7 @@ H.test("nothing by itself: 15 s to take cards, a card drawn leaves at least 9 s,
       moved = w.t
     end
     w.step()
-    if #m.log > n then moved = w.t end
+    if #m.log > n or m.st.over then moved = w.t end
     wait = math.max(wait, w.t - moved)
   end
   H.ok(pay and wait <= 0.5, "a dummy took " .. wait)

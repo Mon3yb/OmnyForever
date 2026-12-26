@@ -10,9 +10,9 @@
 --   news (something has happened that the player has not looked at)
 -- In Zeppelin Hunt a turn is three shots, so the draft is a list of up to three fields and the whole salvo goes
 -- out at once; a click on a field of the draft takes that shot back. A half salvo does not survive a reload.
--- Zeppelin Hunt has six more, all of them for the running board (Core/Zeppelins.lua): salt (mine, secret),
---   ready (my map is locked in and may not be shuffled any more), lock (theirs, "-" until they are ready),
---   told (their answers to my shots), open (their salt, once their board is over), cheat (why it did not fit)
+-- Zeppelin Hunt has seven more, all of them for the running board (Core/Zeppelins.lua): salt (my map, secret),
+--   ready (it is locked in and may not be changed any more), lock (theirs, "-" until they are ready),
+--   told (their answers to my shots), down (those of their zeppelins that I have shot down), open (their salt, once their board is over), cheat (why it did not fit)
 -- phase: "i" an invitation, mine (seat 1) or to me (seat 2)   "p" playing, also between two boards
 --        "o" somebody says we have a game I know nothing of   "d" they have declined   "c" they have closed it
 -- Of a game that is gone a tombstone stays ({ id, who, phase "d" or "c", reason, at, told }): it answers whoever
@@ -21,9 +21,9 @@
 -- One message, always the whole of it (Protocol.lua): SG|id|game|phase|n|moves|want|x
 --   phase i, p, r1, r2 (that seat has given the board up), d, c, v (I do not know this game); n moves;
 --   want 1: tell me what you have, 0: this is the answer; x: the sender's seat and s ("2.1.0.4"), of d, c, v the reason
---   In Zeppelin Hunt the moves are "<shots>~<answers>~<lock>~<salt>~<has>": both players' shots in one list, the
---   sender's answers to the receiver's shots, the lock on the sender's map ("-" while it is not locked in) and,
---   once the board is over, the salt the map was drawn from ("-" before). has: what the sender has of the
+--   In Zeppelin Hunt the moves are "<shots>~<answers>~<lock>~<salt>~<has>~<down>": both players' shots in one list, the
+--   sender's answers to the receiver's shots, and at the end the zeppelins that are down by them ("-" none), the lock on the sender's map ("-" while it is not locked in) and,
+--   once the board is over, the salt with the map in it ("-" before). has: what the sender has of the
 --   receiver, the first four signs of their lock, with a "+" behind them when their salt is there too, else "-".
 --   Without it nobody would know whether a lock or a salt has arrived; and a lock that is not mine tells me that
 --   I have lost my map. An older client does not know the game and answers "version", as for any other.
@@ -44,7 +44,9 @@ Side.__index = Side
 ns.Side = Side
 
 Side.NEEDS = "0.8.0" -- the first version that has them as they are now
-Side.LATER = "0.10.0" -- and the first with Zeppelin Hunt and with options for Five in a Row
+Side.LATER = "0.10.0" -- and the first with options for Five in a Row
+Side.PLACED = "0.11.0" -- and with fleets that everybody places
+Side.HUNT = "zeppelins;v2" -- the text of Zeppelin Hunt; without the end it was the one of 0.10.0, which drew the maps
 Side.MAX = 4 -- games of mine at once
 Side.WAITING = 5 -- invitations to me at once
 Side.INVITE_EVERY = 60 -- seconds before the same player may invite to the same game again
@@ -66,15 +68,15 @@ local function hunt(game) return Side.Key(game) == "zeppelins" end
 -- The board of a game's text, nil for one this version has not got.
 function Side.KindOf(text)
   if type(text) ~= "string" then return nil end
-  if hunt(text) then return text == "zeppelins" and Zeppelins.KIND or nil end
+  if hunt(text) then return (text == Side.HUNT or text == "zeppelins") and Zeppelins.KIND or nil end
   return Five.Kind(text)
 end
 
 -- Whether text names a side game this version knows.
-function Side.Knows(text) return Side.KindOf(text) ~= nil end
+function Side.Knows(text) return Side.KindOf(text) ~= nil and text ~= "zeppelins" end
 
 -- The first version that can play that game.
-function Side.Since(text) return (hunt(text) or text:find(";", 1, true)) and Side.LATER or Side.NEEDS end
+function Side.Since(text) return hunt(text) and Side.PLACED or text:find(";", 1, true) and Side.LATER or Side.NEEDS end
 
 -- Whether version ("0.7.1") has the side games, or the one of that text; nil when the version is unknown.
 function Side.HasThem(version, text)
@@ -137,8 +139,8 @@ local function mended(g, time)
     or not (whole(g.s[1]) and whole(g.s[2]) and whole(g.s[3])) then return nil end
   if hunt(g.game) then
     g.draft = nil -- a salvo that is only half clicked is not worth saving
-    if type(g.salt) ~= "string" or #g.salt == 0 then g.salt, g.ready = nil, nil end
-    if type(g.told) ~= "string" then g.told = "" end
+    if not Zeppelins.Fleet(g.salt) then g.salt, g.ready = nil, nil end
+    if type(g.told) ~= "string" or type(g.down) ~= "string" then g.told, g.down = "", "" end
     if type(g.lock) ~= "string" then g.lock = nil end
     if type(g.open) ~= "string" then g.open = nil end
     g.ready, g.cheat = g.salt ~= nil and g.ready == true or nil, nil
@@ -239,10 +241,11 @@ end
 function Side:_moves(g)
   if not hunt(g.game) then return Five.Pack(g.moves) end
   local st = self:Board(g)
-  local answers = g.salt and Zeppelins.Answers(Zeppelins.Fleet(g.salt), st.shots[3 - g.seat]) or ""
+  local fleet, shots = g.salt and Zeppelins.Fleet(g.salt), st.shots[3 - g.seat]
+  local answers, down = fleet and Zeppelins.Answers(fleet, shots) or "", fleet and Zeppelins.Down(fleet, shots) or ""
   return table.concat({ Zeppelins.Pack(g.moves), Zeppelins.PackAnswers(answers),
     g.ready and Zeppelins.Lock(g.salt) or "-", self:Result(g) and g.salt or "-",
-    g.lock and g.lock ~= "-" and g.lock:sub(1, 4) .. (g.open and "+" or "") or "-" }, "~")
+    g.lock and g.lock ~= "-" and g.lock:sub(1, 4) .. (g.open and "+" or "") or "-", down == "" and "-" or down }, "~")
 end
 
 -- Zeppelin Hunt: what they say they have of me (has) when everything I have said is there.
@@ -293,7 +296,7 @@ end
 -- Whether something has to be done by me: a move, or a map to lock in.
 function Side:Due(g) return self:MyMove(g) or self:Placing(g) end
 
--- Zeppelin Hunt before the first shot: my map is drawn but not locked in, so it can still be shuffled.
+-- Zeppelin Hunt before the first shot: my map is drawn but not locked in, so it can still be changed.
 function Side:Placing(g) return hunt(g.game) and g.phase == "p" and not g.ready and self:Result(g) == nil end
 
 -- My map is in and theirs is not: nobody shoots yet.
@@ -301,11 +304,11 @@ function Side:Waits4Map(g)
   return hunt(g.game) and g.phase == "p" and g.ready == true and (g.lock == nil or g.lock == "-") and self:Result(g) == nil
 end
 
--- A map of my own, drawn afresh: only before it is locked in.
-function Side:Shuffle(id)
+-- A map of my own, drawn afresh, or the fleet I have placed: only before it is locked in.
+function Side:Shuffle(id, fleet)
   local g = self:Find(id)
   if not g or not self:Placing(g) then return false end
-  g.salt, self:_run(g).st = Zeppelins.Salt(self.random), nil
+  g.salt, self:_run(g).st = fleet and Zeppelins.SaltOf(fleet, self.random) or Zeppelins.Salt(self.random), nil
   self.notify("changed", g)
   return true
 end
@@ -362,7 +365,7 @@ end
 -- Zeppelin Hunt: a map of my own for the board that begins, not locked in yet.
 function Side:_map(g)
   if not hunt(g.game) then return end
-  g.salt, g.ready, g.lock, g.told, g.open, g.cheat = Zeppelins.Salt(self.random), nil, nil, "", nil, nil
+  g.salt, g.ready, g.lock, g.told, g.down, g.open, g.cheat = Zeppelins.Salt(self.random), nil, nil, "", "", nil, nil
 end
 
 -- The board of the series after this one.
@@ -458,6 +461,7 @@ end
 -- Invites name to a game (its text). The game; nil and why: "self", "full", or "exists" and the game there is.
 function Side:Invite(name, text, class)
   if self:Mine(name) then return nil, "self" end
+  if text == "zeppelins" then text = Side.HUNT end
   local g = self:With(name, Side.Key(text))
   if g and ended(g) then
     self:_bury(g, g.phase, nil, true)
@@ -660,7 +664,7 @@ local ENDS = { d = true, c = true, v = true }
 -- The moves field of Zeppelin Hunt: the shots, the sender's answers to mine, their lock, at the end their
 -- salt, and what they have of mine. How many answers there are follows from the shots: they answer every one of mine they know of.
 local function readHunt(m, field, n)
-  local shots, answers, lock, salt, has = field:match("^([^~]*)~([^~]*)~([^~]*)~([^~]*)~([^~]*)$")
+  local shots, answers, lock, salt, has, down = field:match("^([^~]*)~([^~]*)~([^~]*)~([^~]*)~([^~]*)~([^~]*)$")
   if not shots then return false end
   m.moves = Zeppelins.Unpack(shots)
   if not m.moves or tostring(#m.moves) ~= n or boardOf(m) > BOARDS then return false end
@@ -670,6 +674,9 @@ local function readHunt(m, field, n)
   if lock ~= "-" and not (#lock == 16 and lock:match("^%x+$")) then return false end
   if salt ~= "-" and not (#salt == Zeppelins.SALT and salt:match("^[a-z0-9]+$")) then return false end
   if has ~= "-" and not has:match("^%x%x%x%x%+?$") then return false end
+  if not m.told then return false end
+  m.down = down ~= "-" and down or ""
+  if not Zeppelins.IsDown(m.down, select(2, m.told:gsub("s", ""))) then return false end
   m.has, m.lock, m.salt = has, lock, salt ~= "-" and salt or nil
   return m.told ~= nil
 end
@@ -706,7 +713,7 @@ local function equal(a, b)
   if a.s[1] ~= b.s[1] or a.s[2] ~= b.s[2] or a.s[3] ~= b.s[3] or a.resigned ~= b.resigned or #a.moves ~= #b.moves then return false end
   for i = 1, #a.moves do if a.moves[i] ~= b.moves[i] then return false end end
   -- Zeppelin Hunt: and everything of theirs I keep is what they have just said.
-  if hunt(a.game) and ((a.told or "") ~= (b.told or "") or (a.lock or "-") ~= (b.lock or "-") or a.open ~= b.salt) then return false end
+  if hunt(a.game) and ((a.told or "") ~= (b.told or "") or (a.down or "") ~= (b.down or "") or (a.lock or "-") ~= (b.lock or "-") or a.open ~= b.salt) then return false end
   return true
 end
 
@@ -720,7 +727,7 @@ function Side:_merge(g, m)
   local function take()
     g.moves, g.resigned, self:_run(g).st = copy(m.moves), m.resigned, nil
     -- Their answers belong to their list of shots; without a map of my own there are no shots of theirs to take.
-    if hunt(g.game) then g.told = g.ready and m.told or "" end
+    if hunt(g.game) then g.told, g.down = g.ready and m.told or "", g.ready and m.down or "" end
     if hunt(g.game) and not g.ready then g.moves = {} end
   end
   if theirs == mine + 1 and self:Result(g) and m.s[self:_slot(g)] == g.s[self:_slot(g)] + 1 then
@@ -766,13 +773,15 @@ function Side:_hunted(g, m)
   if g.ready then
     local told, more = g.told or "", m.told
     local n = min(#told, #more)
-    if told:sub(1, n) ~= more:sub(1, n) then return false, "answers" end
-    if #more > n then g.told, r.st = more, nil end
+    local down, fell = g.down or "", m.down
+    local k = min(#down, #fell)
+    if told:sub(1, n) ~= more:sub(1, n) or down:sub(1, k) ~= fell:sub(1, k) then return false, "answers" end
+    if #more > n then g.told, g.down, r.st = more, fell, nil end
   end
   local st = self:Board(g)
   if not st then return false, "answers" end -- shots after the end
   if m.salt and not g.open then
-    local ok, why = Zeppelins.Checks(g.lock or "-", m.salt, st.shots[g.seat], g.told or "")
+    local ok, why = Zeppelins.Checks(g.lock or "-", m.salt, st.shots[g.seat], g.told or "", g.down)
     if not ok then return false, why end
     g.open = m.salt
   end
