@@ -33,7 +33,7 @@ Battle.KIND = {
   uther = { name = "Uther", gang = "A", cost = 2, hp = 750, dmg = 45, at = 10, range = 1, rage = 60, text = "Holy Light: heals the ally with the least health." },
   jaina = { name = "Jaina", gang = "A", cost = 3, hp = 600, dmg = 70, at = 12, range = 3, rage = 50, text = "Blizzard: hurts and slows every enemy around her target." },
   grunt = { name = "Grunt", gang = "H", cost = 1, hp = 600, dmg = 45, at = 10, range = 1, text = "Hits harder the less health he has." },
-  headhunter = { name = "Headhunter", gang = "H", cost = 1, hp = 420, dmg = 60, at = 12, range = 3, text = "The spear goes through to the enemy behind." },
+  headhunter = { name = "Headhunter", gang = "H", cost = 1, hp = 420, dmg = 55, at = 12, range = 3, text = "The spear flies on to the next enemy in the row." },
   witchdoctor = { name = "Witch Doctor", gang = "H", cost = 2, hp = 520, dmg = 52, at = 12, range = 3, rage = 50, text = "Hex: turns the strongest enemy into a frog for a moment." },
   cairne = { name = "Cairne", gang = "H", cost = 3, hp = 960, dmg = 62, at = 11, range = 1, rage = 60, text = "War Stomp: hurts and stuns every enemy next to him." },
   ghoul = { name = "Ghoul", gang = "S", cost = 1, hp = 500, dmg = 42, at = 9, range = 1, text = "Heals when someone next to it dies." },
@@ -306,9 +306,14 @@ function Battle.Run(armies, record)
               local h = gang(u, "H")
               if h > 0 then d = floor(d * GANG.H.pct[h] / 100) end
               hit(u, tg, d, u.range > 1)
-              if u.kind == "headhunter" then
-                local behind = at(tg.x + (u.team == 1 and 1 or -1), tg.y)
-                if behind and behind.team ~= u.team then hit(u, behind, floor(d / 2), true) end
+              if u.kind == "headhunter" then -- the spear flies on along the row to the next enemy, however far
+                local dir = u.team == 1 and 1 or -1
+                local x = tg.x + dir
+                while x >= 0 and x <= 7 do
+                  local behind = at(x, tg.y)
+                  if behind and behind.team ~= u.team then hit(u, behind, floor(d / 2), true) break end
+                  x = x + dir
+                end
               end
               u.rage = u.rage + 10
             end
