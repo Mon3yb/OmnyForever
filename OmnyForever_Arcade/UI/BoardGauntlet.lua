@@ -22,6 +22,7 @@ local Board = {}
 ns.Boards = ns.Boards or {}
 ns.Boards.gauntlet = Board
 
+Board.TURN = "Round" -- what the window calls a turn of this game
 Board.TOOLS_ALWAYS = true -- the speed buttons, against the Training Dummy, also while a Wave runs
 
 -- Where things are, in the canvas's px. A Lane is drawn at S of the rules' size.
@@ -86,7 +87,7 @@ end
 
 -- For the smoke test and whoever wants to click: the middle of a Spot of Lane i, of a row of the Spot's
 -- panel (an empty Spot: the four Towers; a Tower: 2 upgrade, 3 sell), of a send button and of a queued Creep.
-local function rowBox(n) return PX + 4, PY + 22 + (n - 1) * 40, PW - 8, 38 end
+local function rowBox(n) return PX + 4, PY + 22 + (n - 1) * 37, PW - 8, 35 end -- four end 21 px above the panel's edge
 local function sendBox(n) return QX + 4 + (n - 1) * 95, PY + 22, 91, 80 end
 local function chipBox(n) return QX + 6 + (n - 1) * 31, PY + 108, 26, 26 end
 local function middle(x, y, w, h) return x + w / 2, y + h / 2 end
@@ -260,10 +261,11 @@ local function lost(v, last)
   return "Round " .. last.round .. ": " .. part(v.seat, "no Lives") .. ", " .. part(3 - v.seat, "none") .. "."
 end
 
-function Board.Hint() return "Click a Spot on your Lane to build. Send Creeps to hurt the other Lane and to raise your Income." end
+-- Short: the window adds "<name> has locked in." to it on the same line.
+function Board.Hint() return "Build on your Spots, send Creeps down the other Lane." end
 function Board.Tip(v)
   if v.last and v.last.after == v.state then return lost(v, v.last) end
-  return "Both plans stay hidden until both are locked in. Gold you do not spend is kept."
+  return "Each Creep sent raises your Income. Plans stay hidden until both lock in. Unspent gold is kept."
 end
 
 function Board.Score(v)
@@ -495,7 +497,8 @@ local function header(v, g, i, seat, p, round)
   if cost > 0 then
     text(g, "-" .. cost .. (cost == 1 and " Life" or " Lives"), x + LANE_W - 2, 10, 13, RED, 1, "RIGHT")
   else
-    text(g, v.Whose(3 - seat, "Creeps walk here"), x + LANE_W - 2, 10, 11, DIM, 1, "RIGHT")
+    -- Short: beside "<Training Dummy>'s Lane" a longer line ran into the name.
+    text(g, v.Whose(3 - seat, "Creeps"), x + LANE_W - 2, 10, 11, DIM, 1, "RIGHT")
   end
   g:Image(HEART, x + 10, 28, 15, HEART_RED, 1, 16)
   text(g, tostring(p.lives > cost and p.lives - cost or 0), x + 21, 28, 14, cost > 0 and RED or WHITE)
@@ -543,30 +546,31 @@ local function panels(v, g, p)
     if c.what == "build" then
       local look = TOWER[c.kind]
       box(g, c, hover)
-      g:Icon(look.icon, c.x + 19, c.y + 19, 26, 16, c.off and FADED or ROUND)
-      text(g, look.name, c.x + 38, c.y + 11, 13, look.color, a)
-      text(g, look.text, c.x + 38, c.y + 27, 10, DIM, a)
-      text(g, tostring(c.cost), c.x + c.w - 8, c.y + 11, 13, GOLD, a, "RIGHT")
+      g:Icon(look.icon, c.x + 18, c.y + 17.5, 26, 16, c.off and FADED or ROUND)
+      text(g, look.name, c.x + 38, c.y + 10, 13, look.color, a)
+      text(g, look.text, c.x + 38, c.y + 25, 10, DIM, a)
+      text(g, tostring(c.cost), c.x + c.w - 8, c.y + 10, 13, GOLD, a, "RIGHT")
     elseif c.what == "up" then
       box(g, c, hover)
-      text(g, "Upgrade to level " .. tower.level + 1, c.x + 10, c.y + 19, 13, CREAM, a)
-      text(g, tostring(c.cost), c.x + c.w - 8, c.y + 19, 13, GOLD, a, "RIGHT")
+      text(g, "Upgrade to level " .. tower.level + 1, c.x + 10, c.y + 17.5, 13, CREAM, a)
+      text(g, tostring(c.cost), c.x + c.w - 8, c.y + 17.5, 13, GOLD, a, "RIGHT")
     elseif c.what == "sell" then
       box(g, c, hover)
-      text(g, "Sell", c.x + 10, c.y + 19, 13, CREAM, a)
-      text(g, "+" .. c.gain, c.x + c.w - 8, c.y + 19, 13, GOLD, a, "RIGHT")
+      text(g, "Sell", c.x + 10, c.y + 17.5, 13, CREAM, a)
+      text(g, "+" .. c.gain, c.x + c.w - 8, c.y + 17.5, 13, GOLD, a, "RIGHT")
     elseif c.what == "send" then
       local def, look = N.CREEPS[c.kind], CREEP[c.kind]
       box(g, c, hover)
       g:Icon(look.icon, c.x + 14, c.y + 14, 20, 16, c.off and FADED or ROUND)
       text(g, look.name .. (def.count and " x" .. def.count or ""), c.x + 28, c.y + 14, 12, look.color, a)
-      text(g, def.cost .. " gold", c.x + 6, c.y + 34, 11, GOLD, a)
-      text(g, "+" .. def.income .. " Income", c.x + 6, c.y + 48, 11, GREEN, a)
-      -- The Lives it costs the defender are its damage, so a sword; armour is a breastplate.
-      g:Icon(SWORD, c.x + 12, c.y + 66, 13, 16, c.off and FADED or ROUND)
-      text(g, leak(def), c.x + 21, c.y + 66, 11, CREAM, a)
-      g:Icon(PLATE, c.x + 75, c.y + 66, 13, 16, c.off and FADED or ROUND)
-      text(g, tostring(def.armour), c.x + 83, c.y + 66, 11, CREAM, a)
+      text(g, def.cost .. " gold", c.x + 6, c.y + 31, 11, GOLD, a)
+      text(g, "+" .. def.income .. " Income", c.x + 6, c.y + 44, 11, GREEN, a)
+      -- The Lives it costs the defender are its damage, so a sword; armour is a breastplate. Each on a line
+      -- of its own: "1/2 each" beside the breastplate ran into it.
+      g:Icon(SWORD, c.x + 12, c.y + 58, 12, 16, c.off and FADED or ROUND)
+      text(g, leak(def), c.x + 21, c.y + 58, 11, CREAM, a)
+      g:Icon(PLATE, c.x + 12, c.y + 71, 12, 16, c.off and FADED or ROUND)
+      text(g, tostring(def.armour), c.x + 21, c.y + 71, 11, CREAM, a)
     else -- a queued Creep
       local look = CREEP[c.kind]
       local x, y = middle(c.x, c.y, c.w, c.h)

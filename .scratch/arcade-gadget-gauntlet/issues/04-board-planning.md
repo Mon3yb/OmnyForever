@@ -71,3 +71,14 @@ Unclear or wrong in the ticket, the spec or the base:
 3. **The title bar says "Turn 3"** (the window's own text for every board game) next to the board's "Round 3 of 10". Left as it is; ticket 06 could let a game name its turns.
 4. **The ticket asks for "both players' Lives, gold and next Income on top"**: read as a line over each Lane, inside the board, since the window's own score line is plain text and cannot show a heart.
 5. **The new terms are not in the Arcade GLOSSARY yet** (the spec says "when the game is built"); no ticket names it. Suggested for 06.
+
+**2026-12-26, seen in game by Marco, fixed on `feature/arcade-gadget-gauntlet-wave`.** Window at about 880 x 795. Build, upgrade, sell, queue, take back, Lock in, the result line and all icons (also `INV_Chest_Plate01`) worked and drew. Six things overlapped or read wrong; the fixes were not seen in game yet.
+
+1. **Send buttons, "1/2 each" ran into the breastplate.** Sword and breastplate now stand on lines of their own (sword with the Lives, under it the breastplate with the armour), so they cannot meet whatever the text. The gold and Income lines moved up 3 and 4 px to make room.
+2. **Spot panel, the fourth Tower row ran over the panel's lower edge.** A row is 35 px high every 37 px (was 38 every 40): the fourth row ends 21 px above the edge, its description 31 px above.
+3. **A dim text behind "<Training Dummy>" at the top right.** Read as the line over the right Lane: "<Training Dummy>'s Lane" and the dim "Your Creeps walk here" stand on one line of 310 px and met in the middle. The dim text is now "Your Creeps" (over my Lane "<Training Dummy>'s Creeps"). This reading comes from the code, not from the screenshot: the window's own score row has nothing under the name for this game. If the screenshot shows the text in the row above the board, it is something else.
+4. **A clipped "<Tr..." after the hint.** The window adds "<name> has locked in." to the hint on the same line, and the hint filled the line alone. The hint is now "Build on your Spots, send Creeps down the other Lane."; what it lost (Creeps raise the Income) went into the second line.
+5. **"Turn 4" in the title bar.** A board can now name its turns (`TURN`, here "Round"): the title bar says "Round 4" and the result card "3 Rounds". Three lines in `UI/GameWindow.lua`; the other games have no `TURN` and read as before. Not changed: after the last Round the title bar counts one further ("Round 11"), as it does for every game ("Turn N+1").
+6. **Rules card with the board showing at its sides and through it.** Not changed: it is the window's card for every board game, 500 px wide on a 640 px board and 95 % opaque, so each game shows 70 px of its board left and right and a faint rest through it. Hiding the board under it would be a change for all games.
+
+`tests/run.lua` 559 passed, `tests/smoke.lua` passes (two checks more: the title bar and the card count Rounds, the line over a Lane is short).

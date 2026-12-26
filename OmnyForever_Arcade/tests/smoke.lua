@@ -1066,6 +1066,8 @@ do -- Gadget Gauntlet: the board while a Round is planned and while its Waves ar
   run(0.3)
   check(shows(gameWindow(), "Round 1: You lost") and shows(gameWindow(), "Round 2 of 10") and shows(gameWindow(), "Sent to you last Round:"),
     "a line says what each side lost in Round 1")
+  check(not shows(gameWindow(), "Turn 2") and shows(gameWindow(), "Round 2   ") and not shows(gameWindow(), "Creeps walk here"),
+    "the title bar counts Rounds, not turns; the line over a Lane is short")
   click(B.Spot(1, 3))
   click(B.Row(3))
   check(s.draft == "3s/", "a Tower of an earlier Round is sold by the Pick")
@@ -1084,7 +1086,7 @@ do -- Gadget Gauntlet: the board while a Round is planned and while its Waves ar
   button(gameWindow(), "Surrender"):Click()
   button(gameWindow(), "Yes, surrender"):Click()
   run(0.3)
-  check(s.result == "loss" and shows(gameWindow(), "DEFEAT"), "surrendered")
+  check(s.result == "loss" and shows(gameWindow(), "DEFEAT") and shows(gameWindow(), "3 Rounds"), "surrendered; the card counts Rounds")
   button(gameWindow(), "Close"):Click()
   check(not gameWindow():IsShown() and s.phase == "idle", "closed")
 

@@ -27,6 +27,8 @@
 --   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
 --   Playback(v, last)   a turn of a game without frames: what Sim.Playback gives (:Advance(dt), .last, .index,
 --                       .started, .over, .done), made by the board itself (optional)
+--   TURN                what a turn is called in the title bar and on the result card, if not "Turn" (optional;
+--                       Gadget Gauntlet: "Round")
 --   TOOLS_ALWAYS        true: Tools(v) is also asked while I cannot plan (optional; Gadget Gauntlet: the speed
 --                       of the Waves against the Training Dummy)
 -- and may use, besides what stands in v: v.Colors, v.Whose, v.Name, v.Say, v.Sound, v.Changed, v.practice (the
@@ -167,6 +169,11 @@ local function showCard(title, color, text, width, main, onMain, other, onOther,
   card:Show()
 end
 
+-- "9 turns", or by the board's own word: "9 Rounds".
+local function turnsText(n)
+  return n .. " " .. (board.TURN or "turn") .. (n == 1 and "" or "s")
+end
+
 -- The names of the first and the second player shown, with the face of each.
 local function namesOf(s)
   if not s.watching then return { ns.App.me, s.opponent } end
@@ -210,12 +217,12 @@ local function refreshCard(s)
   elseif s.phase == "over" and not v.play and s.watching then
     local winner = s:Winner()
     return nightCard(s, winner == "draw" and "DRAW" or winner and (s.names[winner] .. " wins"):upper() or "CALLED OFF", winner and C.text or C.dim,
-      { s.duel and (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") or nil }, 380)
+      { s.duel and turnsText(s.duel.round - 1) or nil }, 380)
   elseif s.phase == "over" and not v.play then
     local them = Style.Short(s.opponent)
     local r = ns.Duel.RESULT[s.result] or ns.Duel.RESULT.calledoff
     local lines = {}
-    if s.duel then lines[1] = (s.duel.round - 1) .. (s.duel.round == 2 and " turn" or " turns") end
+    if s.duel then lines[1] = turnsText(s.duel.round - 1) end
     if s.result == "calledoff" then
       lines[#lines + 1] = "Called off: " .. (ns.Duel.CALLED_OFF[s.endReason] or tostring(s.endReason))
     elseif s.endReason and ns.Duel.REASON[s.endReason] then
@@ -364,7 +371,7 @@ function GameWindow.Texts()
   tipText:SetText(tip)
   local left = s.phase == "round" and not s.mine.lock and s.deadline and math.max(0, s.deadline - ns.Game.Now())
   timerBar:SetShown(left and true or false)
-  local turn = v.state and ("Turn " .. v.state.round) or ""
+  local turn = v.state and ((board.TURN or "Turn") .. " " .. v.state.round) or ""
   if left then
     timerBar:SetValue(left, s:Game().PICK_TIME)
     timerBar:SetColor(left < 10 and C.low or C.accent)
