@@ -145,6 +145,9 @@ function Tab.Show(key)
   Tab.Refresh()
 end
 
+-- The frame of the page `key`, nil before the tab was built (News.lua points at its parts).
+function Tab.Page(key) return frames[key] end
+
 -- Lays the tab out for a page `w` x `h` px (the Hub calls p.OmnyResize after
 -- building it and when it is resized; never smaller than the Core's page).
 function Tab.Resize(w, h)

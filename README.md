@@ -16,13 +16,15 @@ A suite of small AddOns for **WoW Forever** (Interface 16001). One Core, several
 | **DingDong** | Reminders you put together yourself, such as "every day, in Stormwind City, until the auction house is scanned". Choose how often (every day, weekdays, a cooldown (also your characters' real profession cooldowns), every visit, once), under which Conditions (place, instance, group, character, time of day), what ticks it off (a click, an Auctionator scan, the auction house, a mailbox, the bank) and how it shows: a Note, a Toast, a Banner or a line on the To do here list. | `/ding` (`/dingdong`), `/ding settings`, `/ding list`, `/ding place`, `/ding debug` |
 | **LockedOut** | Counts the new instances you entered this hour against the Limit of 5, so you know before the game refuses you at the portal. | `/lo` |
 | **UwUnravelator** | Unravels a Crafted Item into its Reagents and shows what they cost at the auction house. Needs AtlasLootClassic and Auctionator. | `/uwu` |
-| **Arcade** *(experimental)* | Games against another player who has Arcade, or a bot: Shove Off (shove the other team into the lava), Boomtown Brawl (two cannons, one crumbling island), Tauren Air Hockey (the puck is a chicken), Class Duel (cards) and a Solitaire Race. Beside whatever else you do: Four or Five in a Row, Zeppelin Hunt and Tic-Tac-Toe, a move now and then, also over days. For two to five, in your group or invited from anywhere: a game night with Crazy Murlocs (a card game), a Solitaire Race, Racing Demon and all the games for two. On your own: Darkmoon Solitaire (Klondike, Spider, a daily deal). | `/oa`, `/oa duel [game] [name]`, `/oa practice [game]`, `/oa night`, `/oa invite [name]`, `/oa side`, `/oa profile`, `/oa solitaire` |
+| **Arcade** *(experimental)* | Games against another player who has Arcade, or a bot: Shove Off (shove the other team into the lava), Boomtown Brawl (two cannons, one crumbling island), Tauren Air Hockey (the puck is a chicken), Class Duel (cards) and a Solitaire Race. Beside whatever else you do: Four or Five in a Row, Zeppelin Hunt and Tic-Tac-Toe, a move now and then, also over days. For two to ten, in your group or invited from anywhere: a game night with Crazy Murlocs (a card game), a Solitaire Race, Racing Demon and all the games for two. On your own: Darkmoon Solitaire (Klondike, Spider, a daily deal). | `/oa`, `/oa duel [game] [name]`, `/oa practice [game]`, `/oa night`, `/oa invite [name]`, `/oa side`, `/oa profile`, `/oa solitaire` |
 
 ## Layout preview
 
 Drag the lower-right corner to resize the Hub. Right-click that corner to restore the default size. Module pages use the extra space for wider columns and longer lists. Narrow the window to fold the sidebar into the Modules menu. Drag the title bar to move the Hub. Only module windows appear in Edit layout.
 
 Open the Hub with `/omny`. Choose **Edit layout** or right-click the Minimap Button to position windows, including alerts that are currently hidden. You can also use `/omny edit`. Save layout applies the changes. Cancel discards them. The Minimap Button itself follows the minimap rim when dragged. The UwUnravelator panel stays attached to the auction house. Its module page controls the side and gap.
+
+After an update the What's New window shows once what changed; `/omny news` opens it any time, and its tick box switches it off.
 
 ## Install
 

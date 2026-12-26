@@ -22,7 +22,6 @@ ns.Invites = Invites
 
 Invites.AGAIN, Invites.TRIES = 6, 3 -- seconds without a word until it is said again, and how often in all
 Invites.LIFE = 600 -- seconds an invitation holds
-Invites.HOLD = 20 -- so long the first round waits for an answer
 Invites.KEPT = 5 -- invitations of others at most
 Invites.APART = 60 -- seconds between two new ones of the same player
 Invites.MUTE = 900 -- after a no, the same player's do not show for so long
@@ -103,16 +102,6 @@ function Invites:Tick(T)
     end
   end
   if changed then self.notify("changed") end
-end
-
--- Seconds the first round should still wait for an answer, and whose; nil: for none.
-function Invites:Waiting()
-  local left, whose
-  for _, i in ipairs(self.sent) do
-    local wait = Invites.HOLD - (self.now() - i.at)
-    if (i.state == "sent" or i.state == "there") and wait > max(0, left or 0) then left, whose = wait, i.name end
-  end
-  return left, whose
 end
 
 -- The ones I have been sent --------------------------------------------------------------------------

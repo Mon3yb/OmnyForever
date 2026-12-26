@@ -2,7 +2,8 @@
 -- number or a sprite. Always 88 x 126 units; the table shows it larger or smaller with SetScale.
 --   local f = Card.New(parent)     a Button
 --   f:Dress(id, dim)               card id (MurlocCards.ALL), nil: its back; dim: cannot be played now (darker, never
---                                  see-through: cards overlap)
+--                                  see-through: cards overlap), or how bright it is, 0 to 1
+--   f:New(on)                      a mark above it: just drawn
 --   f:Glow(color)                  a frame around it, nil: none
 local _, ns = ...
 
@@ -71,7 +72,7 @@ local function paint(tex, colors, light) Gradient(tex, shade(colors[2], light), 
 local function dress(f, id, dim)
   if f.id == id and f.dim == dim and f.dressed then return end
   f.id, f.dim, f.dressed = id, dim, true
-  local card, light = id and Cards.ALL[id], dim and DIM or 1
+  local card, light = id and Cards.ALL[id], dim == true and DIM or dim or 1
   local wild = card and card.s == 0
   local school = card and Art.SCHOOL[card.s]
   f.sky:SetShown(not wild)
@@ -135,6 +136,11 @@ function Card.New(parent)
   local edge = box(glow, "OVERLAY", 0, 3)
   function f.Glow(_, color) edge(color ~= nil, color) end
   f:Glow(nil)
+  local mark = Style.Rect(glow, WHITE, "OVERLAY")
+  mark:SetSize(32, 6)
+  mark:SetPoint("BOTTOM", glow, "TOP", 0, -7)
+  mark:Hide()
+  function f.New(_, on) mark:SetShown(on == true) end
   f.Dress = dress
   return f
 end

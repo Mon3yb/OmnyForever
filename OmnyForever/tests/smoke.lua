@@ -44,12 +44,17 @@ local function widget()
   end })
 end
 
-local events, tooltip
+local events, tooltip, timers, inCombat, inInstance
 local function resetClient()
-  frames, events = {}, {}
-  _G.CreateFrame = function(_, name)
+  frames, events, timers, inCombat, inInstance = {}, {}, {}, false, false
+  _G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+  _G.InCombatLockdown = function() return inCombat end
+  _G.IsInInstance = function() return inInstance, inInstance and "party" or "none" end
+  _G.CreateFrame = function(_, name, parent)
     local f = widget()
+    f.parent = parent
     f.RegisterEvent = function(self, e) events[e] = self end
+    f.UnregisterAllEvents = function(self) for e, owner in pairs(events) do if owner == self then events[e] = nil end end end
     frames[#frames + 1] = f
     if name then _G[name] = f end
     return f
@@ -103,7 +108,10 @@ local function serveAddOns(list, characterFirst)
     EnableAddOn = function(name, char) calls[#calls + 1] = "enable " .. name .. (char and " " .. char or "") end,
     DisableAddOn = function(name, char) calls[#calls + 1] = "disable " .. name .. (char and " " .. char or "") end,
     GetAddOnDependencies = function(name) return unpack(find(name).deps or {}) end,
-    GetAddOnMetadata = function(name, field) return field == "Group" and name:match("^OmnyForever") and "OmnyForever" or nil end,
+    GetAddOnMetadata = function(name, field)
+      if field == "Version" then return find(name).version end
+      return field == "Group" and name:match("^OmnyForever") and "OmnyForever" or nil
+    end,
     SaveAddOns = function() calls[#calls + 1] = "save" end,
   }
   -- As on WoW Forever: C_UI.Reload is blocked for AddOns; ReloadUI works when
@@ -502,8 +510,6 @@ OmnyForever.RegisterAnchor("Test.Bar", {
   read = function() return saved end, save = function(p) saved = p end,
   default = function() return { point="CENTER", relPoint="CENTER", x=0, y=0 } end,
 })
-local inCombat = false
-_G.InCombatLockdown = function() return inCombat end
 OmnyForever.OpenEditor("Test.Bar")
 check(OmnyForever.IsEditing() and not OmnyForeverHub.shown, "the editor hides the Hub")
 local function key(k) OmnyForeverEditor.scripts.OnKeyDown(OmnyForeverEditor, k) end
@@ -546,5 +552,172 @@ OmnyForever.OpenHub()
 check(OmnyForeverHub.w == 1150 and OmnyForeverHub.h == 760, "drag resize persists across opens")
 grip.scripts.OnMouseDown(grip, "RightButton")
 check(OmnyForeverHub.w == 1016 and OmnyForeverHub.h == 560, "right click restores the default size")
+
+-- What's New ------------------------------------------------------------------
+
+local SNACK = {
+  { "0.3.0", { "Newest", "Third, see [Shop](shop) or [Gone](gone)." }, { "Also", "In the [shop](shop)." } },
+  { "0.2.0", { "Middle", "Second." } }, { "0.1.0", { "Oldest", "First." } },
+}
+local snackVersion, shopFrame, shopError
+-- A login with the Core and one Module that has news; db = the saved variables.
+local function newsLogin(db)
+  resetClient()
+  _G.OmnyForeverDB = db
+  local coreAddOn = core()
+  coreAddOn.version = "0.5.0"
+  serveAddOns({ coreAddOn, { name = "OmnyForever_Snack", title = "[Snack]", loaded = true, enabled = true, version = snackVersion } })
+  H.loadAddOn()
+  OmnyForever.RegisterModule({ key = "Snack", name = "Snack", accent = { 0, 1, 0 }, tab = function(page)
+    shopFrame = CreateFrame("Frame", nil, page)
+    shopFrame.IsVisible = shopFrame.IsShown
+  end })
+  OmnyForever.RegisterNews("Snack", "INV_Potion_76", SNACK, { shop = function()
+    if shopError then error("no shop") end
+    return shopFrame
+  end })
+  login()
+end
+local function runTimers()
+  local due = timers
+  timers = {}
+  for _, fn in ipairs(due) do fn() end
+end
+local function newsShown() return rawget(_G, "OmnyForeverWhatsNew") ~= nil and OmnyForeverWhatsNew.shown end
+local function newsText()
+  local parts = {}
+  for _, f in ipairs(frames) do
+    local at, visible = f, type(rawget(f, "text")) == "string"
+    while visible and at and at ~= OmnyForeverWhatsNew.content do visible, at = at.shown, rawget(at, "parent") end
+    if visible and at then parts[#parts + 1] = f.text end
+  end
+  return table.concat(parts, "\n")
+end
+local function forget() _G.OmnyForeverWhatsNew = nil end
+
+forget()
+snackVersion = "0.2.0"
+newsLogin(nil)
+runTimers()
+check(not newsShown() and OmnyForeverDB.whatsNew.auto and OmnyForeverDB.whatsNew.seen.Snack == "0.2.0",
+  "a first install shows no news, it only remembers the versions")
+
+local saved = OmnyForeverDB
+snackVersion = "0.3.0"
+newsLogin(saved)
+check(not newsShown(), "after an update nothing opens during the login itself")
+inCombat = true
+runTimers()
+check(not newsShown() and events.PLAYER_REGEN_ENABLED, "in combat What's New waits")
+inCombat, inInstance = false, true
+local waiter = events.PLAYER_REGEN_ENABLED
+waiter.scripts.OnEvent(waiter, "PLAYER_REGEN_ENABLED")
+runTimers()
+check(not newsShown(), "in an instance it waits on")
+inInstance = false
+waiter.scripts.OnEvent(waiter, "PLAYER_ENTERING_WORLD")
+runTimers()
+check(newsShown() and not events.PLAYER_REGEN_ENABLED, "outside it opens, and stops waiting")
+local shown = newsText()
+local win = OmnyForeverWhatsNew
+check(shown:find("Newest", 1, true) and shown:find("Third, see Shop or Gone.", 1, true) and shown:find("In the shop.", 1, true)
+  and not shown:find("Second", 1, true) and not win.rail.shown and win.w == 500 and not win.next.shown,
+  "it shows only the update's news; one Module alone stands in a narrow window without the list")
+check(#win.links.big == 1 and win.links.big[1].label.text == "Shop" and #win.links.row == 1 and win.links.row[1].label.text == "Shop",
+  "each link with a target has a button, one without is plain text")
+check(OmnyForeverDB.whatsNew.seen.Snack == "0.3.0", "opened once, the news is seen")
+OmnyForeverWhatsNew.older.scripts.OnClick(OmnyForeverWhatsNew.older)
+check(newsText():find("First.", 1, true) and newsText():find("Seen before", 1, true) and win.rail.shown and win.w == 720 and win.railRows[2].name.text == "Omny Forever",
+  "Older news shows every entry, and the Core in the list")
+win.railRows[2].scripts.OnClick(win.railRows[2])
+check(newsText():find("Omny Forever", 1, true) and not newsText():find("First.", 1, true),
+  "a click in the list shows that Module's page")
+win.railRows[1].scripts.OnClick(win.railRows[1])
+
+local link = win.links.big[1]
+link.scripts.OnClick(link)
+check(OmnyForeverHub.shown and shopFrame and shopFrame.shown, "a click on a link button opens the Hub on the Module's page")
+local glow
+for _, f in ipairs(frames) do if rawget(f, "time") then glow = f end end
+check(glow and glow.shown and glow.points[1][2] == shopFrame, "and highlights what its target returns")
+glow.scripts.OnUpdate(glow, 1)
+check(glow.shown, "the highlight pulses")
+glow.scripts.OnUpdate(glow, 5)
+check(not glow.shown, "and goes")
+shopError = true
+OmnyForever.ToggleHub()
+link.scripts.OnClick(link)
+check(OmnyForeverHub.shown and not glow.shown, "a target that fails still opens the Module's page")
+shopError = false
+
+OmnyForever.OpenHub("Overview")
+local ticks = {}
+for _, f in ipairs(frames) do
+  if rawget(f, "text") == "Show after updates" then ticks[#ticks + 1] = f.parent end
+end
+check(#ticks == 2 and ticks[1].ticked and ticks[2].ticked, "the window and the Overview both have the tick box, ticked")
+ticks[1].scripts.OnClick(ticks[1])
+check(OmnyForeverDB.whatsNew.auto == false and not ticks[2].ticked, "unticking one unticks the other: one setting")
+
+saved = OmnyForeverDB
+saved.whatsNew.seen.Snack = "0.1.0"
+forget()
+newsLogin(saved)
+runTimers()
+check(not newsShown(), "switched off, nothing opens after an update")
+OmnyForever.OpenHub("Overview")
+check(buttonLabelled("What's New"), "the Overview has a What's New button")
+local dot
+for _, f in ipairs(frames) do dot = dot or rawget(f, "dot") end
+check(dot and dot.shown, "the Overview's button has a dot while there is unread news")
+slash("news")
+check(newsShown() and not dot.shown, "/omny news opens it all the same, and the dot goes")
+check(newsText():find("Third", 1, true) and newsText():find("Second", 1, true) and not newsText():find("First", 1, true),
+  "every skipped version is there")
+check(newsText():find("You skipped this one", 1, true), "and named as skipped")
+slash("debug")
+local seen
+for _, f in ipairs(frames) do if type(f.text) == "string" and f.text:find("Snack 0.3.0, seen 0.3.0, at login 0.1.0", 1, true) then seen = true end end
+check(seen, "/omny debug lists the versions seen")
+
+saved = OmnyForeverDB
+forget()
+newsLogin(saved)
+runTimers()
+check(not newsShown(), "seen news does not open again")
+slash("news")
+check(newsShown() and newsText():find("First", 1, true) and not OmnyForeverWhatsNew.older.shown,
+  "without news of its own a session shows all of it")
+
+-- News of two: the list, its unread dots and the button to the next one.
+saved = OmnyForeverDB
+saved.whatsNew.auto = true
+saved.whatsNew.seen = { Snack = "0.2.0", OmnyForever = "0.4.0" }
+forget()
+newsLogin(saved)
+runTimers()
+win = OmnyForeverWhatsNew
+check(newsShown() and win.rail.shown and win.w == 720 and win.railRows[1].label.text == "Newest" and not win.railRows[1].dot.shown and win.railRows[2].dot.shown,
+  "news of two Modules: a list with each one's headline and a dot at the one not read")
+check(win.next.shown and win.next.label.text == "Next: Omny Forever", "a button names the next one")
+win.next.scripts.OnClick(win.next)
+check(newsText():find("Omny Forever", 1, true) and not win.railRows[2].dot.shown and not win.next.shown, "it opens it; with all read, dot and button go")
+
+-- Updated, but only reloaded: the client does not load new files until it restarts.
+resetClient()
+_G.OmnyForeverDB = { minimap = { angle = 90 } }
+forget()
+serveAddOns({ core() })
+H.loadAddOn({ ["Logic/News.lua"] = true, ["UI/WhatsNew.lua"] = true, ["News.lua"] = true })
+login()
+OmnyForever.OpenHub("Overview")
+slash("news")
+slash("debug")
+check(OmnyForeverHub.shown and not newsShown() and OmnyForeverDB.whatsNew.seen == nil,
+  "before the client restarts, login, Hub, /omny news and /omny debug work without the new files")
+forget()
+newsLogin(OmnyForeverDB)
+runTimers()
+check(newsShown() and newsText():find("Third", 1, true), "after the restart the update's news shows")
 
 io.write("\nsmoke passed\n")

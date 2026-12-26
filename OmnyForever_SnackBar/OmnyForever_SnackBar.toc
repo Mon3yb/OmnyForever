@@ -36,4 +36,5 @@ UI\Shop.lua
 UI\MailMenu.lua
 UI\AuctionMenu.lua
 UI\Tab.lua
+News.lua
 Main.lua

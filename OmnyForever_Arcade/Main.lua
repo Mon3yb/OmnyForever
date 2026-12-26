@@ -25,7 +25,7 @@ App.lobby = ns.Lobby.New()
 
 -- Settings (OmnyArcadeDB.settings, per account) -------------------------------------------------
 
-local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true, strip = true, autostart = true } -- autostart: the switch is in the game night's window
+local DEFAULTS = { dnd = false, sounds = true, emotes = false, share = true, strip = true }
 
 function App.Setting(key)
   local s = type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.settings) == "table" and OmnyArcadeDB.settings
@@ -74,7 +74,7 @@ end
 
 local short = ns.Style.Short
 local FINISH_FIRST = "Finish or close the current Duel first."
-local ROUND_FIRST = "Finish the round of the game night first."
+local ROUND_FIRST = "Finish the round of the game night first, or leave it."
 
 local DECLINED = {
   declined = "%s declined.", busy = "%s is busy right now.", dnd = "%s does not want to be disturbed.",
@@ -164,6 +164,7 @@ end
 
 function App.ShowWindow()
   ns.NightWindow.Hide()
+  if App.InNightMatch() then App.Stand(App.session:Game().board and "gameWindow" or "duelWindow") end
   if App.session:Game().live then
     ns.Duel.Hide()
     ns.GameWindow.Refresh() -- closes itself
@@ -398,7 +399,7 @@ function App.IsFriend(name)
   return friends[name:lower()] == true
 end
 
--- The game night (Core/Tables.lua): two to five players ---------------------------------------
+-- The game night (Core/Tables.lua): two to ten players ----------------------------------------
 
 -- The window a game for everybody is played in: the race is played in Solitaire's.
 local function tableWindow(key) return key == "murlocs" and ns.MurlocWindow or key == "demon" and ns.DemonWindow or ns.SolitaireWindow end
@@ -409,17 +410,32 @@ local function hideWindows(but)
   end
 end
 
+local TABLE_KEY = { murlocs = "murlocWindow", demon = "demonWindow", group = "solitaireWindow" }
+
+-- All windows of a game night stand where the last one stood, as if it were one window.
+local stands = "nightWindow"
+function App.Stand(key)
+  local both = { nightWindow = true, murlocWindow = true }
+  ns.Resize.Share(stands, key, both[stands] and both[key])
+  stands = key
+end
+
+-- Whether the round has a window for me: I play in it, or I look on where that can be done.
+local function tableToSee(m) return m ~= nil and not m.pairs and (m.me ~= nil or m.key == "murlocs") end
+
 function App.ShowTable()
   local m = App.tables:Match()
-  if not m or not m.me then return end
-  if m.pairs then return App.ShowWindow() end
+  if m and m.pairs then return m.me and App.ShowWindow() end
+  if not tableToSee(m) then return end
   hideWindows(tableWindow(m.key))
+  App.Stand(TABLE_KEY[m.key])
   ns.NightWindow.Hide()
   if App.session.phase == "over" then App.session:Close() end
   App.watch = nil
   ns.Duel.Hide()
   ns.GameWindow.Refresh() -- closes itself
   tableWindow(m.key).ShowTable(App.tables)
+  ns.Strip.Refresh()
 end
 
 -- The window of what I play now.
@@ -430,18 +446,49 @@ end
 -- Whether the window of what I play is open.
 function App.PlayingShown()
   local m = App.tables:Match()
-  return App.WindowShown() or (m ~= nil and m.me ~= nil and not m.pairs and tableWindow(m.key).TableShown()) or false
+  return App.WindowShown() or (tableToSee(m) and tableWindow(m.key).TableShown()) or false
 end
 
--- Opens the window of the game night; the Hub makes room for it.
-function App.OpenNight()
+-- Whether there is a game of the night to go back to (or to look on at) now.
+function App.GameOn()
+  if App.InNightMatch() and App.session:InDuel() or App.watch then return true end
+  local m, T = App.tables:Match(), App.tables:Table()
+  return tableToSee(m) and T ~= nil and m.table == T.id and not m.over and not m.quit
+end
+
+-- Opens the game night: on one of its tabs ("play", "players", "tonight"), else what is on now, the game or the choice of
+-- the next one. The Hub and the game's window make room for it.
+function App.OpenNight(tab)
+  if not App.tables:Table() then -- it starts in the Arcade tab
+    OmnyForever.OpenHub("Arcade")
+    return ns.Tab.Show("night")
+  end
   if OmnyForeverHub then OmnyForeverHub:Hide() end
-  ns.NightWindow.Show()
+  if tab == nil and App.GameOn() then
+    if App.watch then
+      ns.NightWindow.Hide()
+      return ns.GameWindow.Show()
+    end
+    return App.ShowGame()
+  end
+  local m = App.tables:Match()
+  if tableToSee(m) then tableWindow(m.key).Hide() end
+  if App.InNightMatch() or App.watch then
+    ns.GameWindow.Hide()
+    ns.Duel.Hide()
+  end
+  App.Stand("nightWindow")
+  ns.NightWindow.Show(tab or "play")
+end
+
+-- A click on a tab of the night's title bar.
+function App.NightTab(tab)
+  if tab == "play" then App.OpenNight() else App.OpenNight(tab) end
 end
 
 local function refreshTables()
   local m = App.tables:Match()
-  if m and m.me and not m.pairs then tableWindow(m.key).RefreshTable(App.tables) end
+  if tableToSee(m) then tableWindow(m.key).RefreshTable(App.tables) end
   if App.InNightMatch() or App.watch then
     ns.GameWindow.Refresh()
     ns.Duel.Refresh()
@@ -503,7 +550,12 @@ local function onTables(kind, data)
       App.Print(short(data.host) .. " has started a game night. "
         .. (App.links and Game.Link("join", data.id, "|cffb98cf5[Join]|r") or "Join in the Arcade tab or with /oa join."))
     end
-  elseif kind == "call" then App.Sound("reveal")
+  elseif kind == "call" then
+    App.Sound("reveal")
+    -- A closed window opens again for a new round, but not for whoever has a break or plays something else.
+    if not App.tables:Out() then
+      openGame(function() if T and T.state == "call" and App.tables:Table() == T then App.OpenNight("play") end end)
+    end
   elseif kind == "begin" then
     local watched = App.watch ~= nil
     App.watch = nil
@@ -513,7 +565,7 @@ local function onTables(kind, data)
       App.session:CancelChallenge()
       if App.session:InDuel() then App.tables:Quit() -- a Challenge of mine goes on
       else openGame(App.ShowTable) end
-    end
+    elseif tableToSee(data) and ns.NightWindow.IsShown() then App.ShowTable() end
   elseif kind == "over" then onRoundOver(data)
   elseif kind == "refused" then App.invites:Done(data)
   elseif kind == "duel" then onDuel(data)
@@ -529,17 +581,10 @@ local function onTables(kind, data)
   -- The round knows how my match ended before it began here: the other side could not join it.
   local m, s = App.tables:Match(), App.session
   if m and m.pair and m.res[m.pair] ~= "-" and s.phase == "class" and s.id == ns.Duels.Id(m) then s:CallOff("noresponse") end
-  -- The host's choice for afterwards.
-  if App.nextGame and not (T and T.mine) then App.nextGame = nil end
-  if App.nextGame and T.state ~= "run" then
-    local key = App.nextGame
-    App.nextGame = nil
-    App.tables:Pick(Setup.Next(key))
-  end
   refreshTables()
 end
 
-local NO_SEAT = { gone = "That game night is over, or the invitation is gone.", busy = "You are in a game night already.", full = "All five seats are taken." }
+local NO_SEAT = { gone = "That game night is over, or the invitation is gone.", busy = "You are in a game night already.", full = "All seats are taken." }
 
 -- Who may come to my nights without an invitation (Tables:SetAccess): as it was set last.
 function App.NightAccess() return type(OmnyArcadeDB) == "table" and OmnyArcadeDB.nightAccess == "i" and "i" or "g" end
@@ -550,7 +595,8 @@ function App.SetNightAccess(access)
 end
 
 function App.StartNight()
-  if App.tables:Open(nil, App.NightAccess()) then return true end
+  local key = Tables.GameOf(OmnyArcadeDB.nightGame or "") and OmnyArcadeDB.nightGame or Tables.ORDER[1] -- what we played last
+  if App.tables:Open(Setup.Next(key), App.NightAccess()) then return true end
   App.Print(App.tables:Playing() and ROUND_FIRST or NO_SEAT.busy)
   return false
 end
@@ -571,22 +617,45 @@ function App.JoinNight(id)
   return ok
 end
 
+-- All windows of the night go with it.
+local function closeNight()
+  local m = App.tables:Match()
+  if tableToSee(m) then tableWindow(m.key).Hide() end
+  if App.watch then ns.GameWindow.Leave() end
+  if App.InNightMatch() then
+    ns.GameWindow.Hide()
+    ns.Duel.Hide()
+  end
+  ns.NightWindow.Hide()
+end
+
+-- I go, also out of a running round: a dummy plays on there. The next seat is host then.
 function App.LeaveNight()
-  if App.tables:Playing() then return App.Print(ROUND_FIRST) end
+  local heir = App.tables:Heir()
+  closeNight()
   App.tables:Leave()
+  if heir then App.Print("You left. " .. short(heir) .. " hosts the game night now.") end
+end
+
+-- The same with the question first, where one is needed (UI/NightBar.lua).
+function App.AskLeaveNight()
+  if App.tables:Heir() or App.tables:Playing() then
+    App.OpenNight("tonight")
+    ns.NightWindow.nb:AskLeave()
+  else App.LeaveNight() end
 end
 
 function App.EndNight()
-  if App.tables:Playing() then return App.Print(ROUND_FIRST) end
+  closeNight()
   App.tables:End()
 end
 
--- The host picks the next game: now, or (while a round runs) for afterwards; the same once more takes that back.
+-- The host picks the next game.
 function App.PickGame(key)
   local T = App.tables:Table()
   if not T or not T.mine then return end
-  if T.state == "run" then App.nextGame = App.nextGame ~= key and key or nil
-  else App.tables:Pick(Setup.Next(key)) end
+  OmnyArcadeDB.nightGame = key
+  App.tables:Pick(Setup.Next(key))
   ns.Tab.Refresh()
 end
 
@@ -608,6 +677,7 @@ function App.WatchPair(pair)
   hideWindows()
   ns.NightWindow.Hide()
   ns.Duel.Hide()
+  App.Stand("gameWindow")
   App.watch = ns.Watch.New({ id = "w" .. m.id .. "." .. pair, game = m.game, names = names, film = m.film[pair], now = Game.Now })
   App.watch.pair, App.watch.match = pair, m
   ns.GameWindow.Show()
@@ -626,10 +696,18 @@ local function tickWatch()
   if moved then ns.GameWindow.Refresh() end
 end
 
+-- The result of a round stands for some seconds, then the window goes on to the choice of the next game.
+local RESULT_FOR = 9
+local function tickResult()
+  local m, T = App.tables:Match(), App.tables:Table()
+  if not tableToSee(m) or not m.over or m.shown or not T or T.id ~= m.table then return end
+  if Game.Now() - m.overAt < RESULT_FOR then return end
+  m.shown = true
+  if tableWindow(m.key).TableShown() then App.OpenNight("play") end
+end
+
 local function newTables()
   App.tables = Tables.New({ me = App.me, now = Game.Now, random = Game.Random, say = Comm.Reach, room = Comm.RoomFor, notify = onTables, locked = Comm.Locked, friend = App.IsFriend,
-    hold = function() return App.invites and App.invites:Waiting() end,
-    auto = function() return App.Setting("autostart") end,
     status = function()
       if App.session:InDuel() and not App.InNightMatch() then return "d" end
       return Game.InCombat() and "c" or Game.Away() and "a" or nil
@@ -659,6 +737,7 @@ local function tickTables()
     end
   end
   App.tables:Tick()
+  tickResult()
   tickWatch()
   ns.Strip.Refresh()
   runHooks("tick", Game.Now())
@@ -686,7 +765,7 @@ function App.Status()
   if T then return "Game night: " .. (name and name .. " is next" or short(T.host) .. " picks the game") end
   local invited = App.invites and App.invites.mine[1]
   if invited then return short(invited.from) .. " invites you to a game night" end
-  if theirs then return short(theirs.host) .. " has a game night, " .. #theirs.seats .. " of " .. Tables.SEATS end
+  if theirs then return short(theirs.host) .. " has a game night, " .. #theirs.seats .. " there" end
   local ready, now = 0, Game.Now()
   for _, member in ipairs(App.Members()) do
     if App.lobby:Status(member.name, now) == "ready" then ready = ready + 1 end
@@ -867,7 +946,7 @@ events:SetScript("OnEvent", function(_, event)
   elseif event == "PLAYER_REGEN_ENABLED" and waiting then
     local show = waiting
     waiting = nil
-    if App.session:InDuel() or App.tables:Playing() then show() end
+    if App.session:InDuel() or App.tables:Table() then show() end
   end
 end)
 
@@ -956,7 +1035,7 @@ local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
   .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, race, cards), "
   .. "/oa side - your side games, /oa five [name], /oa zeppelins [name] or /oa tictactoe [name] - invite a player (or your target) to Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe, "
-  .. "/oa night [game] - start a game night for two to five (also murlocs, demon), /oa invite [name] - invite a player (or your target) to it, /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
+  .. "/oa night [game] - start a game night for two to ten (also murlocs, demon), /oa invite [name] - invite a player (or your target) to it, /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "
   .. "/oa debug - checks"
 

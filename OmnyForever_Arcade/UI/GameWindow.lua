@@ -43,7 +43,7 @@ local ME, THEM = { 0.49, 0.86, 0.54 }, { 0.94, 0.54, 0.50 } -- my side green, th
 GameWindow.ME, GameWindow.THEM = ME, THEM
 GameWindow.FILL = { me = { 0.17, 0.42, 0.22 }, them = { 0.49, 0.18, 0.17 } }
 
-local frame, titleText, turnText, surrenderBtn, scores, canvas, board
+local frame, night, titleText, turnText, surrenderBtn, scores, canvas, board
 local faces -- of both, beside the score
 local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
 local card -- over the board: rules, question, result
@@ -165,7 +165,7 @@ end
 local function nightCard(s, title, color, lines, width)
   local label, go, text = ns.Places.Next(ns.App.tables, GameWindow.Leave)
   lines[#lines + 1] = text
-  showCard(title, color, table.concat(lines, "\n"), width, label, go, "Game night", function()
+  showCard(title, color, table.concat(lines, "\n"), width, label, go, "All games", function()
     GameWindow.Leave()
     ns.App.OpenNight()
   end, namesOf(s), not s.watching and ns.App.GainOf(s.id) or nil)
@@ -259,7 +259,7 @@ local function build()
   local close = Style.Button(bar, "X", 18, 18, function() GameWindow.AskClose() end)
   close:SetPoint("RIGHT", -4, 0)
   surrenderBtn = Style.Button(bar, "Surrender", 72, 18, function() GameWindow.AskSurrender() end)
-  surrenderBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  night = ns.NightBar.New(frame, bar, titleText, close, surrenderBtn)
   local rules = Style.Button(bar, "Rules", 48, 18, function()
     showRules = not showRules
     GameWindow.Refresh()
@@ -419,7 +419,7 @@ function GameWindow.Refresh()
   end
   if v.play and not v.replay and s.phase ~= "reveal" then stopShowing() end
   if s.phase == "round" and s.duel ~= v.planned then
-    v.planned = s.duel
+    v.planned = s.duel -- the state v.plan is for
     if v.play then v.next = s.duel else v.state = s.duel end
     v.dragging, v.plan = false, {}
     board.Reset(v)
@@ -429,6 +429,7 @@ function GameWindow.Refresh()
   v.canPlan = s.phase == "round" and s:CanPick() and not v.play
 
   titleText:SetText(game.name)
+  night:Refresh(s.watching or ns.App.InNightMatch(), "play")
   surrenderBtn:SetShown(s:InDuel() and not s.watching and not (s.duel and s.duel.winner))
   refreshScores(s)
   refreshTools()
@@ -499,6 +500,10 @@ end
 
 -- The X: asks first while a match runs, else closes.
 function GameWindow.AskClose()
+  if ns.App.InNightMatch() and S():InDuel() and not ns.App.watch then -- the match goes on, and so does the evening
+    frame:Hide()
+    return ns.App.AfterClose()
+  end
   if S():InDuel() and not ns.App.watch then return GameWindow.AskSurrender() end
   GameWindow.Leave()
 end
@@ -522,4 +527,5 @@ function GameWindow.Show()
   GameWindow.Refresh()
 end
 
+function GameWindow.Hide() if frame then frame:Hide() end end
 function GameWindow.IsShown() return frame ~= nil and frame:IsShown() end

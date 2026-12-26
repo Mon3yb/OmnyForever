@@ -36,7 +36,7 @@ local function world(opts)
         end, public, all)
       end,
       status = function() return c.why end, member = function(who) return w.together(name, who) end,
-      friend = function(who) return c.friends ~= nil and c.friends[who] or false end, locked = function() return c.locked end, hold = function() return c.hold end,
+      friend = function(who) return c.friends ~= nil and c.friends[who] or false end, locked = function() return c.locked end,
       notify = function(kind, data)
         c.events[kind] = (c.events[kind] or 0) + 1
         if kind == "note" then c.notes[#c.notes + 1] = data.text elseif kind == "late" then c.late = c.late + 1
@@ -227,6 +227,7 @@ local function nums(c) local out = {} for i, seat in ipairs(c.T:Table().seats) d
 
 H.test("coming together before any game; a full night, leaving, ending it", function()
   Tables.CALL = CALL
+  Tables.SEATS = 5
   local w, cs = night(5)
   local extra = w.add("Zed Late")
   local id = cs[1].T.s.at
@@ -248,6 +249,7 @@ H.test("coming together before any game; a full night, leaving, ending it", func
   cs[1].T:Leave()
   w.run(6)
   H.eq({ #cs[2].T:List(), #cs[1].T:List(), cs[1].T:Table() == nil }, { 0, 0, true })
+  Tables.SEATS = 10
 end)
 
 H.test("the host picks, the others suggest; nobody has to agree again", function()
@@ -461,7 +463,7 @@ H.test("a deal changed after the start is refused; a night of the same number an
   local hash = ns.Hash.Of("12345678")
   local function nit(from, state, secret, seats, game, more)
     more = more or {}
-    b.T:Receive(from, "NIT", { "12345678", more.epoch or "1", more.host or "1", "1", game or "group", "-", state, state == "r" and "-" or hash, secret, more.secs or "0", more.pairs or "-", seats, more.rev or "1", "g" })
+    b.T:Receive(from, "NIT", { "12345678", more.epoch or "1", more.host or "1", "1", game or "group", "-", state, state == "r" and "-" or hash, secret, more.secs or "0", more.pairs or "-", seats, more.rev or "1", "g", "1.1" })
   end
   nit("Omny Bonk", "o", "-", "Omny Bonk~1~0", "group;z9")
   nit("Omny Bonk", "o", "-", "Omny Bonk")
@@ -474,7 +476,7 @@ H.test("a deal changed after the start is refused; a night of the same number an
   nit("Un Ravell", "g", "-", "Un Ravell~1~0")
   nit("Un Ravell", "g", "-", "Un Ravell~1~0", nil, { epoch = "5" })
   nit("Un Ravell", "o", "-", "Un Ravell~1~0", nil, { epoch = "5" }) -- not one of them
-  b.T:Receive("Omny Bonk", "NIT", { "12345678", "1", "1", "1", "-", "-", "c", hash, "-", "5", "-", "Omny Bonk~1~0", "1", "g" }) -- a call without a game
+  b.T:Receive("Omny Bonk", "NIT", { "12345678", "1", "1", "1", "-", "-", "c", hash, "-", "5", "-", "Omny Bonk~1~0", "1", "g", "1.1" }) -- a call without a game
   H.eq({ #b.T:List(), b.T:List()[1].host, b.T:List()[1].state }, { 1, "Omny Bonk", "open" })
   b.T:Sit("12345678")
   local num = b.T.s.num.num
@@ -501,7 +503,7 @@ end)
 -- What a client says that is not played by the rules.
 local HASH = ns.Hash.Of("12345678")
 local function nit(o)
-  return { o.id or "12345678", o.epoch or "1", o.host or "1", o.round or "1", "-", "-", o.state or "o", HASH, "-", "0", "-", o.seats, o.rev or "1", "g" }
+  return { o.id or "12345678", o.epoch or "1", o.host or "1", o.round or "1", "-", "-", o.state or "o", HASH, "-", "0", "-", o.seats, o.rev or "1", "g", "1.1" }
 end
 
 H.test("somebody without a seat never takes over a night, however long its host was not heard", function()
@@ -594,7 +596,7 @@ H.test("invited to a night of somebody elsewhere: a seat, a round, out again; al
   H.eq(b.T:Table(), nil)
   b.T:Sit(id)
   w.run(3)
-  H.eq({ b.T:Table(), #a.T:Table().seats }, { nil, 1 }) -- taken out is taken out
+  H.eq({ b.T:Table(), #a.T:Table().seats, a.T:Table().seats[2].left }, { nil, 2, true }) -- taken out is taken out, when the round is over also there
 end)
 
 H.test("who left before the host's first answer came is told once more to be out", function()
@@ -683,18 +685,6 @@ H.test("a boss fight locks my line: nobody counts as silent for that", function(
   cs[1].locked, cs[1].why = nil, nil
   w.run(4)
   H.eq({ cs[1].T:Table().mine, cs[2].T:Table().host, cs[3].T:Table().host, nums(cs[1]) }, { true, NAMES[1], NAMES[1], "in in in" })
-end)
-
-H.test("the first round waits for who has not answered the invitation yet", function()
-  Tables.CALL = CALL
-  local w, cs = night(2, nil, "murlocs")
-  local a = cs[1]
-  a.T.auto, a.hold = function() return true end, 9
-  w.run(Tables.AUTO + 5)
-  H.eq({ a.T:Table().state, a.T:AutoLeft() }, { "open", 9 })
-  a.hold = nil
-  w.run(0.5)
-  H.eq(a.T:Table().state, "call")
 end)
 
 -- The games for two ---------------------------------------------------------------------------
@@ -800,33 +790,54 @@ H.test("three players: the winner stays, and every match waits for the host", fu
   H.eq({ cs[2].T:Table().state, cs[2].T:Table().round }, { "open", 3 })
 end)
 
-H.test("the first round starts by itself: a game, a second player, and nothing changed for a while", function()
+local MANY = { NAMES[1], NAMES[2], NAMES[3], NAMES[4], NAMES[5], "Cid Moss", "Tessa Brightwell", "Gorm Ashfell", "Rixa Coil", "Wilhelmina Copperkettle" }
+
+H.test("ten in a night: five play, the others look on and are first next time", function()
   Tables.CALL = CALL
-  local w = world()
-  local a, b, c = w.add(NAMES[1]), w.add(NAMES[2]), w.add(NAMES[3])
-  a.T.auto = function() return true end
-  a.T:Open("murlocs")
-  a.T:AddDummy()
-  w.run(40)
-  H.eq({ a.T:Table().state, a.T:AutoLeft() }, { "open", nil }) -- never for dummies alone
-  b.T:Sit(a.T:Table().id)
+  for _, loss in ipairs({ 0, 0.2 }) do
+    local w, cs = world({ loss = loss, seed = 5 }), {}
+    for i, name in ipairs(MANY) do cs[i] = w.add(name) end
+    cs[1].T:Open("tictactoe")
+    w.run(2)
+    for i = 2, #MANY do
+      cs[i].T:Sit(cs[1].T:Table().id)
+      w.run(1)
+    end
+    w.run(10)
+    for _, c in ipairs(cs) do H.eq({ #c.T:Table().seats, Tables.Ready(c.T:Table()) }, { 10, 10 }) end
+    cs[1].T:Pick("murlocs;p200;h5;x143")
+    local played = {}
+    for round = 1, 3 do
+      w.run(8)
+      cs[1].T:Start()
+      w.run(12)
+      local m = cs[1].T:Match()
+      H.eq({ #m.names, m.round, m.key }, { 5, round, "murlocs" })
+      for _, name in ipairs(m.names) do played[name] = (played[name] or 0) + 1 end
+      for i, c in ipairs(cs) do
+        H.eq({ c.T:Match().names, c.T:Match().seed, c.T:Playing() }, { m.names, m.seed, Tables.SeatOf({ seats = { { name = m.names[1] }, { name = m.names[2] }, { name = m.names[3] }, { name = m.names[4] }, { name = m.names[5] } } }, MANY[i]) ~= nil })
+      end
+      for _, c in ipairs(cs) do c.T:Finished() end
+    end
+    for _, name in ipairs(MANY) do H.ok(played[name] == 1 or played[name] == 2, name .. " " .. tostring(played[name])) end
+    H.ok(w.longest <= 255, w.longest)
+  end
+end)
+
+H.test("a dummy makes room: at the table when all seats are taken, and in the round", function()
+  Tables.CALL = CALL
+  local w, cs = night(2, nil, "murlocs")
+  local a = cs[1].T
+  for _ = 1, 8 do H.ok(a:AddDummy()) end
+  H.eq({ a:AddDummy(), #a:Table().seats }, { false, 10 })
+  local late = w.add(NAMES[3])
+  w.run(11)
+  H.ok(late.T:Sit(a:Table().id))
+  w.run(3)
+  H.eq({ #a:Table().seats, Tables.SeatOf(a:Table(), NAMES[3]), Tables.SeatOf(a:Table(), "<Dummy 8>") }, { 10, 10, nil })
+  a:Start()
   w.run(8)
-  H.ok(a.T:AutoLeft() < 6 and a.T:Table().state == "open")
-  a.T:Pick("murlocs;h5") -- the host is still at it
-  w.run(1)
-  H.ok(a.T:AutoLeft() > 10)
-  w.run(8)
-  c.T:Sit(a.T:Table().id)
-  w.run(1)
-  H.ok(a.T:AutoLeft() > 10) -- somebody more
-  w.run(12)
-  H.eq(a.T:Table().state, "call")
-  a.T:StopCall()
-  w.run(40)
-  H.eq({ a.T:Table().state, a.T:Auto() }, { "open", false }) -- cancelled is cancelled
-  a.T:SetAuto(true)
-  w.run(20)
-  H.eq(b.T:Match().names, { NAMES[1], "<Dummy 1>", NAMES[2], NAMES[3] })
+  H.eq(late.T:Match().names, { NAMES[1], NAMES[2], "<Dummy 1>", "<Dummy 2>", NAMES[3] })
 end)
 
 H.test("a called round keeps its game, its options and its players; who comes then plays the next one", function()

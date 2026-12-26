@@ -48,4 +48,5 @@ UI\ExceptionList.lua
 UI\StockView.lua
 UI\SettingsView.lua
 UI\Tab.lua
+News.lua
 Main.lua

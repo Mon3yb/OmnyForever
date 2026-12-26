@@ -26,7 +26,7 @@ local LOG_W = 214
 local CONFIRM_FOR = 6 -- seconds the Surrender question stays
 local ME, THEM = { 0.345, 0.761, 0.490 }, { 0.898, 0.392, 0.353 } -- my side green, theirs red
 
-local frame, roundText, surrenderBtn
+local frame, nightBar, roundText, surrenderBtn
 ns.Resize.Window("duelWindow", { label = "Duel", width = W, height = H, y = 40 })
 local panels = {} -- [1] = mine, [2] = theirs
 local stage, slots, slotLabels, banner, bannerSub, seconds, timerBar, stageBtns, confirmBtns
@@ -247,13 +247,13 @@ local function build()
   Style.Fill(frame, C.bg)
   Style.Border(frame, C.line)
   frame:Hide()
-  local bar = Style.TitleBar(frame, "Class Duel", TITLE_H)
+  local bar, titleText = Style.TitleBar(frame, "Class Duel", TITLE_H)
   roundText = Style.Text(bar, "GameFontHighlightSmall", C.dim)
   roundText:SetPoint("CENTER")
   local close = Style.Button(bar, "X", 18, 18, function() Duel.AskClose() end)
   close:SetPoint("RIGHT", -4, 0)
   surrenderBtn = Style.Button(bar, "Surrender", 72, 18, function() Duel.AskSurrender() end)
-  surrenderBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)
+  nightBar = ns.NightBar.New(frame, bar, titleText, close, surrenderBtn)
 
   panels[2] = newPanel(-(TITLE_H + 8), OPP_H, THEM)
   for i = 1, 6 do oppCards[i] = newOppCard(panels[2], i) end
@@ -570,6 +570,7 @@ function Duel.Refresh()
   logFrame:SetShown(not classPick)
   roundText:SetText(s:InDuel() and s.duel and ("Round " .. s.duel.round) or "")
   surrenderBtn:SetShown(s:InDuel() and not (s.duel and s.duel.winner))
+  nightBar:Refresh(ns.App.InNightMatch(), "play")
 
   local mine = s.duel and s.duel.players[s.seat]
   local theirs = s.duel and s.duel.players[3 - s.seat]
@@ -629,6 +630,10 @@ end
 
 -- The X / Close: asks first while a Duel runs, else closes.
 function Duel.AskClose()
+  if ns.App.InNightMatch() and S():InDuel() then -- the match goes on, and so does the evening
+    frame:Hide()
+    return ns.App.AfterClose()
+  end
   if S():InDuel() then return Duel.AskSurrender() end
   Duel.Leave()
 end

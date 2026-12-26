@@ -855,7 +855,9 @@ H.test("a client that answers one shot wrongly: called off when the map is opene
   a.side._moves = function(self, x)
     local shots, told, rest = Side._moves(self, x):match("^([^~]*)~([^~]*)(~.*)$")
     told = Z.UnpackAnswers(told, #self:Board(x).shots[3 - x.seat])
-    return shots .. "~" .. Z.PackAnswers((told:gsub("s", "h", 1))) .. rest
+    local head, down = rest:match("^(.*~)([^~]*)$")
+    if down ~= "-" then down = #down > 2 and down:sub(3) or "-" end
+    return shots .. "~" .. Z.PackAnswers((told:gsub("s", "h", 1))) .. head .. down
   end
   local ok, err = pcall(function()
     for round = 1, 4 do
@@ -1038,7 +1040,7 @@ H.test("a client that lost its newest saved data: the map is gone, so is the gam
   -- The same, and she locks another map in before she has heard of him.
   w, a, b = hunting()
   old = deep(a.db)
-  old.side[ANN].games[1].ready, old.side[ANN].games[1].salt = nil, "anothersalt1"
+  old.side[ANN].games[1].ready, old.side[ANN].games[1].salt = nil, Z.Salt(H.rng(77))
   salvo(b, sky(w))
   w.run(2)
   a = w.on(ANN, old)
@@ -1069,13 +1071,13 @@ H.test("shots after the end, and answers that change, call the game off instead 
   end
   for k = 1, 3 do moves[24 + k] = open[12 + k] end
   local lock = Z.Lock(h.salt)
-  a.side:Receive(BOB, { h.id, "zeppelins", "p", "27", table.concat({ Z.Pack(moves), Z.PackAnswers(("m"):rep(12)), lock, "-", Z.Lock(game(a).salt):sub(1, 4) }, "~"), "0", "2.0.0.0" })
+  a.side:Receive(BOB, { h.id, Side.HUNT, "p", "27", table.concat({ Z.Pack(moves), Z.PackAnswers(("m"):rep(12)), lock, "-", Z.Lock(game(a).salt):sub(1, 4), "-" }, "~"), "0", "2.0.0.0" })
   H.eq({ a.told[#a.told], #a.side.games, #a.results }, { "cheated", 0, 0 })
 end)
 
 H.test("which version a game needs", function()
-  H.eq({ Side.Since("five"), Side.Since("tictactoe"), Side.Since("five;n4"), Side.Since("zeppelins") }, { "0.8.0", "0.8.0", "0.10.0", "0.10.0" })
-  H.eq({ Side.HasThem("0.9.0", "five"), Side.HasThem("0.9.0", "five;n4"), Side.HasThem("0.10.0", "zeppelins") }, { true, false, true })
+  H.eq({ Side.Since("five"), Side.Since("tictactoe"), Side.Since("five;n4"), Side.Since("zeppelins") }, { "0.8.0", "0.8.0", "0.10.0", "0.11.0" })
+  H.eq({ Side.HasThem("0.9.0", "five"), Side.HasThem("0.9.0", "five;n4"), Side.HasThem("0.10.0", "zeppelins"), Side.Knows("zeppelins"), Side.Knows(Side.HUNT) }, { true, false, false, false, true })
 end)
 
 H.test("the longest message of a hunt", function()

@@ -24,6 +24,7 @@
 --                height follows what is in it, and its top left corner stays
 --   Both give the frame its size and place, now and whenever it is shown or
 --   the screen changes: the window calls no SetSize, SetScale or SetPoint.
+--   Resize.Share(from, to, size)   the window of key to stands where the one of key from does
 --   sizer:Refresh()  again, e.g. after what min returns has changed
 --   sizer:Reset()    the default size, as the right-click
 --   sizer:Size()     width and height now, in the frame's own units
@@ -211,6 +212,24 @@ end
 
 -- Saves the window's place as it stands, by its top left corner: that one stays when the height changes.
 local function saveCorner(w) if db() then db()[w.key] = cornerAt(corner(w)) end end
+
+-- Where one window stands (and how large it is, when both take any size and size is true) becomes true of another one too:
+-- the windows of a game night follow each other as if they were one.
+function Resize.Share(from, to, size)
+  local a, b = windows[from], windows[to]
+  if from == to or not a or not b or not db() then return end
+  if size then
+    local s = savedSize(a)
+    saveSize(b, sane(s.width) and { width = s.width, height = s.height } or nil)
+  end
+  local sw, sh = screen()
+  local w, h, scale = wanted(a)
+  local p = onScreen(a, savedPosition(a) or defaultPosition(a))
+  local px, py = shares(p.point)
+  local rx, ry = shares(p.relPoint)
+  db()[to] = cornerAt(rx * sw + p.x - px * w * scale, ry * sh + p.y + (1 - py) * h * scale)
+  refresh(b)
+end
 
 -- The grip --------------------------------------------------------------------------------------------
 

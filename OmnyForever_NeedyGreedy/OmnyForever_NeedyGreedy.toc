@@ -33,4 +33,5 @@ UI\StatsView.lua
 UI\RollWindow.lua
 UI\Tab.lua
 Rolls.lua
+News.lua
 Main.lua

@@ -28,3 +28,15 @@ page.OmnyResize = resize
 assert(#original == #Core.GetAnchors(), "resizing registered extra anchors")
 assert(not Core.IsEditing(), "resizing opened the layout editor")
 io.write("  ok   ", module.key, " survived resizing across the compact breakpoint\n")
+
+-- What's New: a click on a link swallows an error of its target, so call each one here.
+local news = Core.News(module.key)
+if news then
+  for name, target in pairs(news.targets) do
+    Core.OpenHub(module.key)
+    local ok, frame = pcall(target)
+    assert(ok, module.key .. "'s news target '" .. name .. "' fails: " .. tostring(frame))
+    assert(frame == nil or type(frame) == "table", module.key .. "'s news target '" .. name .. "' returns no frame")
+  end
+  io.write("  ok   ", module.key, "'s news targets open\n")
+end

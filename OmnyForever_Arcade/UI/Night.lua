@@ -1,6 +1,6 @@
 -- Arcade: the view Game night of the Module Tab: the door to its window (UI/NightWindow.lua). It says what a game
 -- night is, or how the one I am in stands, lists the invitations to me and the nights I can join, and has one big
--- button that opens the window. Nothing is set or started here.
+-- button that starts one or opens the window. Everything else is done there.
 local _, ns = ...
 
 local Style, Tables, Poster = ns.Style, ns.Tables, ns.Poster
@@ -12,7 +12,7 @@ ns.Night = Night
 
 local GAP, INSET, ROW_H, BUTTON_H = 16, 16, 44, 40
 local ROWS = 5
-local SMALL_FACE = 26
+local SMALL_FACE, FACES = 26, 10
 
 local view, card, list
 local posters, rows, faces = {}, {}, {}
@@ -41,11 +41,13 @@ local function buildCard()
   card.caption = text(card, "GameFontNormalSmall", C.accent, 16)
   card.title = text(card, "GameFontHighlightLarge", C.text, 33)
   card.text = text(card, "GameFontHighlightSmall", C.dim, 58)
-  for i = 1, Tables.SEATS do
+  for i = 1, FACES do
     faces[i] = ns.Avatar.New(card, SMALL_FACE)
-    faces[i]:SetPoint("BOTTOMLEFT", INSET + (i - 1) * (SMALL_FACE + 10), INSET + BUTTON_H + 16)
+    faces[i]:SetPoint("BOTTOMLEFT", INSET + (i - 1) * (SMALL_FACE + 6), INSET + BUTTON_H + 16)
   end
-  card.open = Style.PrimaryButton(card, "Open Game Night", 10, BUTTON_H, function() App().OpenNight() end)
+  card.open = Style.PrimaryButton(card, "", 10, BUTTON_H, function()
+    if App().tables:Table() then App().OpenNight("play") elseif App().StartNight() then App().OpenNight("players") end
+  end)
   card.open:SetPoint("BOTTOMLEFT", INSET, INSET)
   card.game = Style.Button(card, "Show game", 96, BUTTON_H, function() App().ShowGame() end)
   card.game:SetPoint("BOTTOMRIGHT", -INSET, INSET)
@@ -127,12 +129,13 @@ local function refreshCard(T)
   local playing = App().tables:Playing()
   card.game:SetShown(playing)
   card.open:SetSize(card.w - (playing and 104 or 0), BUTTON_H)
+  card.open.label:SetText(T and "Open Game Night" or "Start a Game Night")
   if T then
     card.caption:SetText("YOU ARE IN  ·  ROUND " .. T.round)
     card.title:SetText(T.mine and "Your Game Night" or short(T.host) .. "'s Game Night")
-    card.text:SetText(#T.seats .. " of " .. Tables.SEATS .. " here, " .. game(T) .. "." .. (App().tables:Out() and " You sit out." or ""))
+    card.text:SetText(#T.seats .. " here, " .. game(T) .. "." .. (App().tables:Out() and " You are taking a break." or ""))
   else
-    card.caption:SetText("TWO TO FIVE PLAYERS")
+    card.caption:SetText("TWO TO TEN PLAYERS")
     card.title:SetText("Play together")
     card.text:SetText("With your group, or with friends wherever they are. Come together first, then play one game after another: "
       .. "cards, Solitaire against each other, or 1 vs 1 in turns.")
@@ -157,7 +160,7 @@ local function refreshList(T)
   end
   for _, i in ipairs(App().invites.mine) do add(i.from, "Invites you: " .. App().InviteWords(i), i.id, T == nil, true) end
   for _, night in ipairs(App().tables:List()) do
-    if night ~= T and not App().invites:Mine(night.id) then add(night.host, #night.seats .. " of " .. Tables.SEATS .. ", " .. game(night), night.id, #night.seats < Tables.SEATS and T == nil, false) end
+    if night ~= T and not App().invites:Mine(night.id) then add(night.host, #night.seats .. " there, " .. game(night), night.id, not App().NightFull(night) and T == nil, false) end
   end
   for i = n + 1, ROWS do rows[i]:Hide() end
   list.none:SetShown(n == 0)
