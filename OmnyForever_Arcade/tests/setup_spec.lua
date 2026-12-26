@@ -57,13 +57,13 @@ H.test("Crazy Murlocs: draw cards that stacked before 0.9 still do", function()
   OmnyArcadeDB = { setups = { murlocs = { stack = 1, hand = 5 } } }
   H.eq(Setup.Next("murlocs"), "murlocs;h5;x2")
   Setup.Choose("murlocs", "last", 1)
-  H.eq({ Setup.Read(Setup.Next("murlocs")) }, { "murlocs", { points = 0, hand = 5, stack = 3, jump = 0, draw = 0, swap = 0, last = 1 } })
+  H.eq({ Setup.Read(Setup.Next("murlocs")) }, { "murlocs", { points = 0, hand = 5, stack = 3, jump = 0, draws = 0, swap = 0, last = 1 } })
   -- Every mixture of house rules is one number, and no other number is any.
-  for n = 1, 71 do
+  for n = 1, 143 do
     local key, set = Setup.Read("murlocs;x" .. n)
     H.eq(Setup.Text(key, set), "murlocs;x" .. n)
   end
-  H.eq({ Setup.Read("murlocs;x0"), Setup.Read("murlocs;x72"), Setup.Read("murlocs;x99"), Setup.Read("murlocs;s1"), Setup.Read("murlocs;x3;h5"), Setup.Read("shove;x1") }, {})
+  H.eq({ Setup.Read("murlocs;x0"), Setup.Read("murlocs;x144"), Setup.Read("murlocs;x999"), Setup.Read("murlocs;s1"), Setup.Read("murlocs;x3;h5"), Setup.Read("shove;x1") }, {})
   OmnyArcadeDB = nil
 end)
 

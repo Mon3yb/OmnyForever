@@ -3,7 +3,7 @@
 -- (whispers, as in a Challenge, but nobody has to accept), and says in the group how it stands and
 -- how it ended. The others watch. A match against a Training Dummy is played as Practice. Pure.
 --
---   the pairs of a round: "12.34": seats 1 and 2, 3 and 4 of the round; whoever is missing has a break
+--   the pairs of a round: "12.34": seats 1 and 2, 3 and 4 of the round (a: the tenth); whoever is missing has a break
 --   RES|match|results|pair|round|score|score   by everybody who plays: how each pair ended as far as it is
 --        known here ("-" not yet, 1 or 2 the first or second won, d drawn, x called off), and how the own match stands
 --   WAT|match|pair|turn|pick|pick   a turn of a board game for those who watch: both clients compute the
@@ -30,13 +30,13 @@ local FIRST = "12dx-" -- of two results the one further ahead counts
 
 function Duels.Read(text, n)
   local list, seen = {}, {}
-  for a, b in (text or ""):gmatch("(%d)(%d)") do
-    a, b = tonumber(a), tonumber(b)
+  for a, b in (text or ""):gmatch("(%x)(%x)") do
+    a, b = tonumber(a, 16), tonumber(b, 16)
     if a == b or a < 1 or b < 1 or a > n or b > n or seen[a] or seen[b] then return nil end
     seen[a], seen[b], list[#list + 1] = true, true, { a, b }
   end
   local parts = {}
-  for i, p in ipairs(list) do parts[i] = p[1] .. p[2] end
+  for i, p in ipairs(list) do parts[i] = ("%x%x"):format(p[1], p[2]) end
   return list[1] and table.concat(parts, ".") == text and list or nil
 end
 
@@ -96,7 +96,7 @@ function Duels.Pairs(T, hist)
   for _, seat in ipairs(T.seats) do if seat.num:match("^%d") then names[#names + 1] = seat.name end end
   local list = Tables.Who(T) == "p" and allPairs(names, hist) or winnerStays(names, hist)
   for _, p in ipairs(list) do
-    if not (Tables.IsDummy(names[p[1]]) and Tables.IsDummy(names[p[2]])) then parts[#parts + 1] = p[1] .. p[2] end
+    if not (Tables.IsDummy(names[p[1]]) and Tables.IsDummy(names[p[2]])) then parts[#parts + 1] = ("%x%x"):format(p[1], p[2]) end
   end
   return table.concat(parts, "."), names
 end

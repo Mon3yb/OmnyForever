@@ -20,10 +20,10 @@
 -- greater ones. So all come to the same log, whoever hears what first.
 --
 -- The match adds: log (numbers, see below), st (the round), agreed = { [seat] = so many moves they have like me },
--- quits (who said so), away, missed, calling ("Mrgl!" goes with my next card), and when things happened.
+-- quits (who said so: a dummy plays on for them), away, missed, calling ("Mrgl!" goes with my next card), and when things happened.
 -- With the house rule "jump in" there may be two moves for one place in the log: the one of whose turn it is, and a card
 -- thrown in from another seat. The jump has the greater number, so it counts, and the other move is taken back.
--- Actions: "play", card, pick (Cards.Choice); "jump", card, pick; "draw"; "pass"; "call"; "back" (I am here again); "quit".
+-- Actions: "play", card, pick (Cards.Choice); "jump", card, pick; "draw" (one card, or all that are pending); "pass" (ends the turn); "call"; "back" (I am here again); "quit".
 local _, ns = ...
 
 local Cards, Protocol, Setup, Tables = ns.MurlocCards, ns.Protocol, ns.Setup, ns.Tables
@@ -34,8 +34,12 @@ ns.Murlocs = Murlocs
 Tables.GAMES.murlocs = Murlocs
 
 Murlocs.TURN = 25 -- seconds for a turn
+Murlocs.PAY = 15 -- when cards have to be taken or answered
+Murlocs.DREW = 9 -- after a card drawn at least so many are left
+Murlocs.LONG = 45 -- but no turn is longer
 Murlocs.CALL = 3 -- and for the call after the last but one card
-Murlocs.JUMP = 1.2 -- so much longer a dummy thinks when others may jump in
+Murlocs.STEP = 0.35 -- between two moves of dummies, so one can see them
+Murlocs.JUMP = 1.5 -- a dummy waits so long while a player holds a card to jump in with
 Murlocs.PAUSE = 6 -- between two hands
 Murlocs.AWAY = 2 -- so many turns missed in a row: my client plays for me
 Murlocs.BEAT = 5 -- a sign of life
@@ -46,9 +50,10 @@ function Murlocs.Rules(set)
   local w = Cards.WORDS
   local rules = {
     "Get rid of your cards. Play the same colour, number or sign as the card on top. Cannot or do not want to? "
-      .. (set.draw == 1 and "Draw until a card fits; you may play it at once." or "Draw one; if it fits you may play it at once."),
+      .. (({ "Draw one card", [3] = "Draw up to three cards", [9] = "Draw until one fits (only when you cannot play)" })[set.draws] or "Draw as many cards as you like")
+      .. ", then play any card that fits, or end your turn. Nothing happens by itself.",
     w.skip .. ": the next player misses a turn. " .. w.back .. ": play runs the other way (with two players like " .. w.skip .. ").",
-    w.two .. ": the next player draws two and misses the turn. " .. w.four .. ": draws four, and you pick the colour."
+    w.two .. ": the next player takes two cards (a click on the stock) and misses the turn. " .. w.four .. ": takes four, and you pick the colour."
       .. (set.stack == 2 and " Unless they answer with the same sign, " .. w.two .. " on " .. w.two .. " or " .. w.four .. " on " .. w.four .. ": then it adds up for the one after."
         or set.stack == 3 and " Unless they answer with any " .. w.two .. " or " .. w.four .. ", whatever its colour: then it adds up for the one after." or ""),
     w.wild .. ": fits everything, and you pick the colour.",
@@ -110,7 +115,7 @@ local function replay(m, n)
   local human = {}
   for i, name in ipairs(m.names) do human[i] = not Tables.IsDummy(name) end
   local st = Cards.New({ seed = m.seed, human = human, size = m.set.hand, goal = m.set.points,
-    stack = m.set.stack, jump = m.set.jump, draw = m.set.draw, swap = m.set.swap, last = m.set.last })
+    stack = m.set.stack, jump = m.set.jump, draws = m.set.draws, swap = m.set.swap, last = m.set.last })
   for i = 1, n do apply(st, m.log[i]) end
   return st
 end
@@ -152,7 +157,7 @@ function Murlocs.Begin(c, m)
 end
 
 local function heard(c, m, seat) return seat == m.me or c.now() - m.heard[seat] <= Tables.GONE end
-local function here(c, m, seat) return m.st.human[seat] and not m.st.quit[seat] and not m.quits[seat] and heard(c, m, seat) end
+local function here(c, m, seat) return m.st.human[seat] and not m.quits[seat] and heard(c, m, seat) end
 
 -- The seat whose client plays a seat when all is well; nil when that one does not play along.
 local function owner(m, seat)
@@ -184,11 +189,11 @@ local function make(c, m, code, jumper)
   return true
 end
 
--- Whether I can call now: with the last but one card still in my hand, or right after it.
+-- Whether I can call now: with two cards in my turn, or right after the last but one.
 function Murlocs.CanCall(m)
   local st = m.st
   if not m.me or Cards.Due(st) ~= m.me then return false end
-  return st.owes == m.me or (#st.hands[m.me] == 2 and not m.calling)
+  return st.owes == m.me or (#st.hands[m.me] == 2 and not m.calling and (st.pending == 0 or #Cards.Playable(st) > 0))
 end
 
 -- With three or more others every beat may cost as many whispers.
@@ -239,7 +244,7 @@ function Murlocs.Act(c, m, seat, action, ...)
     return true
   elseif action == "back" then
     if not m.away then return false end
-    m.away, m.missed, m.turnAt = nil, 0, c.now()
+    m.away, m.missed, m.turnKey = nil, 0, nil
     return true
   end
   if m.away or (Cards.Due(m.st) ~= seat and action ~= "jump") or not act[action](c, m, ...) then return false end
@@ -372,19 +377,37 @@ end
 
 -- Time --------------------------------------------------------------------------------------------------
 
--- My own seat, when I let the time run out: draw or take, and keep it. Twice in a row: I am away.
+-- My own seat, when I let the time run out: take what is pending, else draw what I have to and end the turn. Twice in a
+-- row: I am away.
 local function timeout(c, m)
-  local seat = m.st.turn
-  make(c, m, m.st.drawn > 0 and PASS or DRAW)
-  if Cards.Due(m.st) == seat and m.st.drawn > 0 then make(c, m, PASS) end
+  local st, turns = m.st, m.st.turns
+  if st.pending > 0 then make(c, m, DRAW)
+  else
+    while st.turns == turns and not Cards.CanEnd(st) and Cards.CanDraw(st) do make(c, m, DRAW) end
+    if st.turns == turns then make(c, m, PASS) end
+  end
   m.missed = m.missed + 1
   if m.missed >= Murlocs.AWAY then m.away = true end
   c.notify("changed")
 end
 
+-- What happens to me when the time is up: "take", cards; "draw"; "pass". For the words beside the clock.
+function Murlocs.Threat(m)
+  local st = m.st
+  if st.pending > 0 then return "take", min(st.pending, #st.stock + #st.pile - 1) end
+  return Cards.CanEnd(st) and "pass" or "draw"
+end
+
 local function think(c, m)
   local what, id, pick = Cards.Think(m.st, c.random)
-  make(c, m, what == "play" and playCode(id, pick) or what == "draw" and DRAW or PASS)
+  if what ~= "play" then return make(c, m, what == "draw" and DRAW or PASS) end
+  make(c, m, playCode(id, pick, #m.st.hands[m.st.turn] == 2 and c.random() >= Murlocs.FORGET))
+end
+
+-- Whether a player who is there could jump in now: a dummy leaves them the time for it.
+local function mayJump(c, m)
+  local seat = Cards.Jumper(m.st)
+  return seat and here(c, m, seat) and not (seat == m.me and m.away)
 end
 
 -- A dummy that holds the twin of the top card throws it in, most of the time. True when one did.
@@ -407,19 +430,17 @@ local function play(c, m, now)
   end
   local seat, key = Cards.Due(st), st.no .. "." .. st.turns
   if st.owes > 0 then
-    if not m.owedAt then
-      m.owedAt, m.turnKey = now, nil -- the next turn's clock starts after the call
-      m.botCall = c.random() < Murlocs.FORGET and Murlocs.CALL or 0.5 + c.random()
-    end
+    if not m.owedAt then m.owedAt, m.turnKey = now, nil end -- the next turn's clock starts after the call
   else
     m.owedAt = nil
     if key ~= m.turnKey then
-      m.turnKey, m.turnAt, m.botAt = key, now, now + 1.1 + c.random() * 1.3
-      if st.jump == 1 then -- a dummy leaves the others time to jump in
-        m.botAt = m.botAt + Murlocs.JUMP
-        m.jumpAt = c.random() < 0.7 and now + 1 + c.random() * 1.5 or nil
-      end
+      m.turnKey, m.turnAt, m.drew = key, now, 0
+      m.dueAt = now + (st.pending > 0 and Murlocs.PAY or Murlocs.TURN)
+      m.botAt = now + (mayJump(c, m) and Murlocs.JUMP or Murlocs.STEP)
+      m.jumpAt = st.jump == 1 and c.random() < 0.7 and now + Murlocs.STEP * 0.8 or nil
       if seat ~= m.me then m.calling = nil end -- somebody has jumped in
+    elseif #st.drew ~= m.drew then
+      m.drew, m.dueAt = #st.drew, min(m.turnAt + Murlocs.LONG, max(m.dueAt, now + Murlocs.DREW))
     end
   end
   if not m.me then return end
@@ -435,12 +456,12 @@ local function play(c, m, now)
   for other in pairs(m.quits) do if not st.quit[other] then return make(c, m, QUIT + other) end end
   local own = seat == m.me and not m.away
   if st.owes > 0 then
-    if now - m.owedAt >= (own and Murlocs.CALL or m.botCall) then make(c, m, (own or m.botCall == Murlocs.CALL) and FORGOT or CALL) end
+    if now - m.owedAt >= (own and Murlocs.CALL or Murlocs.STEP) then make(c, m, FORGOT) end
   elseif own then
-    if now - m.turnAt >= Murlocs.TURN then timeout(c, m) end
+    if now >= m.dueAt then timeout(c, m) end
   elseif now >= m.botAt then
     think(c, m)
-    m.botAt = now + 0.8 -- when it is still on
+    m.botAt = now + Murlocs.STEP -- when it is still on
   end
 end
 
@@ -462,7 +483,8 @@ function Murlocs.Clock(c, m)
   local now, st = c.now(), m.st
   if st.over then return Murlocs.PAUSE - (m.overKey == st.no and now - m.pauseAt or 0), Murlocs.PAUSE end
   if st.owes > 0 then return Murlocs.CALL - (m.owedAt and now - m.owedAt or 0), Murlocs.CALL end
-  return Murlocs.TURN - (m.turnKey and now - m.turnAt or 0), Murlocs.TURN
+  local all = st.pending > 0 and Murlocs.PAY or Murlocs.TURN
+  return m.turnKey and max(0, m.dueAt - now) or all, all
 end
 function Murlocs.Left(c, m) return (Murlocs.Clock(c, m)) end
 
