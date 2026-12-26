@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta22
 
 - **SnackBar 0.3.9**: what a Setup costs and gives, drag and right-click, and new Presets. Needs a full client restart once (new file).
   - A new **Worth** button next to Snacks and Conditions names the **cost of full buffs**; a right-click changes it to the **cost of a wipe** and back, kept for the account. A click opens the whole sum: the Snacks by what a death does to them, the dearest first, the totals and the stats added up. Hovering the button shows the same table. Every Snack's row shows its price and, where the list is wide enough, what it gives (`+25 Agi, +2% crit`).
