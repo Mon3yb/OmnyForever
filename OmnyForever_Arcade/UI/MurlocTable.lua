@@ -362,6 +362,7 @@ end
 
 function MurlocTable:SetGame(tables, m)
   self.stamps:Clear()
+  self.log:Clear()
   self.tables, self.m, self.picking, self.no, self.said = tables, m, nil, nil, m.st.said
   self:Resize(self.g.w, self.g.h)
 end

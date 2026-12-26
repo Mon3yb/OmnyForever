@@ -2377,6 +2377,19 @@ do
   run(1)
   check(m.over and shows(window, "VICTORY") and shows(window, "no cards left") and shows(window, "worth"), "the last card: the result")
 
+  -- The next round without the last seat: the history still holds the lines of who has left.
+  local last = m
+  m.st.events[#m.st.events + 1] = { what = "draw", seat = 3, turn = m.st.turns, n = 1 }
+  T:Layout(true)
+  check(T.log.rows[#T.log.rows].seat == 3, "the third seat is in the history")
+  m = setmetatable({ names = { m.names[1], m.names[2] }, over = false, st = Cards.New({ seed = 5, human = { true, true }, size = 7, stack = 3, goal = 0 }) }, { __index = last })
+  t.s.match = m
+  local ok, err = pcall(T.SetGame, T, t, m)
+  check(ok, "a round with fewer players than the one before: " .. tostring(err))
+  check(#T.log.rows == #ns.MurlocLog.Rows(m.st), "its history begins anew")
+  m = last
+  t.s.match = m
+
   -- Whoever only watches sees everybody around the table and no hand.
   m.me, m.hands, m.over, m.st = nil, {}, false, Cards.New({ seed = 5, human = { true, true, false }, size = 7, stack = 3, goal = 0 })
   m.log = {}

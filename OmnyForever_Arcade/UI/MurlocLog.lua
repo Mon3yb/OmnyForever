@@ -2,6 +2,7 @@
 -- at the bottom. The wheel or the bar scrolls back; then it stays there, and a button leads to the latest.
 --   local log = MurlocLog.New(parent)     the caller places log.frame
 --   log:Resize(w, h)
+--   log:Clear()                           before another round: its players may be others
 --   log:Set(st, name, color)              the round; name(seat), color(seat): how a player is written
 --   MurlocLog.Rows(st)                    the lines: { line } (a word across), or { seat, turn, drew, took, forgot, card,
 --                                         color, jump, sum (cards to take so far), swap (a seat), round, call }
@@ -162,6 +163,12 @@ function Log:Resize(w, h)
   self.list:Resize(w - 5, h - HEAD_H - 2)
   if atEnd then self.list.first = #self.rows end
   if self.name then self:_refresh() end
+end
+
+-- The old lines name seats of the old round, so nothing may draw them until Set brings the new ones.
+function Log:Clear()
+  self.rows, self.name, self.color = {}, nil, nil
+  self.list.first = 0
 end
 
 function Log:Set(st, name, color)

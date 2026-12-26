@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **Arcade 0.11.1** (experimental): **Crazy Murlocs** no longer fails with a Lua error when a new round has fewer players than the one before.
+
 ## v0.9.0-beta23
 
 - **Arcade 0.11.0** (experimental): the **Game Night** and **Crazy Murlocs** redone after a first long evening with real players, and your own fleet in Zeppelin Hunt. Needs a full client restart once (new files). **Everybody needs 0.11.0** for Game Nights and Zeppelin Hunt; a Zeppelin Hunt still running from before ends without a result.

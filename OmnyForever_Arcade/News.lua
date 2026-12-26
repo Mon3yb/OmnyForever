@@ -9,6 +9,9 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.11.1",
+    { "Crazy Murlocs fixed", "The table no longer breaks when a new round has fewer players than the one before." },
+  },
   { "0.11.0",
     { "One window for the night", "[Game Night](night) stays open for the whole evening: Play, Players and Tonight. "
       .. "Up to ten players; a game takes five and the others look on." },
