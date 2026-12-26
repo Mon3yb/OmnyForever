@@ -410,6 +410,7 @@ function series(n, o, from) {
 // ---------------------------------------------------------------- the match on screen
 const $ = id => document.getElementById(id);
 const HEART = '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#e0564a" d="M12 21C12 21 3 15 3 8.5 3 5.5 5.3 3.5 8 3.5c1.700 0 3.200.9 4 2.300.8-1.400 2.300-2.300 4-2.300 2.700 0 5 2 5 5C21 15 12 21 12 21z"/></svg>';
+const SWORD = '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#d5dbe3" stroke="#5d6672" stroke-width="1.2" stroke-linejoin="round" d="M21 3l-1 5-9 9-4-4 9-9z"/><path fill="none" stroke="#c9a24a" stroke-width="2.2" stroke-linecap="round" d="M5 11l8 8M8 16l-4.500 4.500"/></svg>';
 const PLATE = '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><path fill="#b4bcc8" stroke="#5d6672" stroke-width="1.2" stroke-linejoin="round" d="M7 2.500 10 5h4l3-2.500 4 4.500-2.500 3v6.500c0 3-2.500 5-5 5h-3c-2.500 0-5-2-5-5V10L3 7z"/><path fill="none" stroke="#5d6672" stroke-width="1.200" d="M12 5v16.500M6.500 13.500c2 1 9 1 11 0"/></svg>';
 const cv = $('cv'), g = cv.getContext('2d');
 const OX = [20, 470], OY = 35;      // lane 0: mine, lane 1: the bot's
@@ -498,7 +499,7 @@ function ui() {
     const C = CREEPS[k], b = document.createElement('button'); b.disabled = !plan || me.gold < C.cost || me.queue.length >= maxSend(S.round);
     b.title = C.text + ' Health ' + C.hp + ', armour ' + C.armour + ', income +' + C.income + '.';
     b.style.textAlign = 'left';
-    b.innerHTML = '<b style="color:' + C.color + '">' + C.name + '</b>' + (C.count ? ' ×' + C.count : '') + '<br><span class="cost" style="float:none">' + C.cost + ' gold</span> · <span style="color:#6fdc6f">+' + C.income + ' income</span><br><span style="color:var(--dim)"><span title="Lives it costs the defender if it gets through">' + HEART + ' ' + (C.leak < 1 ? '½' : C.leak) + (C.count ? ' each' : '') + '</span> &nbsp; <span title="Armour: taken off every hit">' + PLATE + ' ' + C.armour + '</span></span>';
+    b.innerHTML = '<b style="color:' + C.color + '">' + C.name + '</b>' + (C.count ? ' ×' + C.count : '') + '<br><span class="cost" style="float:none">' + C.cost + ' gold</span> · <span style="color:#6fdc6f">+' + C.income + ' income</span><br><span style="color:var(--dim)"><span title="Lives it costs the defender if it gets through">' + SWORD + ' ' + (C.leak < 1 ? '½' : C.leak) + (C.count ? ' each' : '') + '</span> &nbsp; <span title="Armour: taken off every hit">' + PLATE + ' ' + C.armour + '</span></span>';
     b.onclick = () => { send(me, k); ui(); }; sb.appendChild(b);
   }
   const q = $('queue'); q.innerHTML = ''; $('qn').textContent = '(' + me.queue.length + ' of ' + maxSend(S.round) + ')';

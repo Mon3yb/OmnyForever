@@ -8,7 +8,7 @@
 
 - [ ] Both Lanes drawn: path, 9 Spots, the portal at the entrance, the workshop behind wooden spikes at the exit. My Lane left, the other's right; both players' Lives, gold and next Income on top.
 - [ ] Click a Spot of mine: build one of the four Towers (name, cost, one line of what it does), or upgrade or sell the one standing there. The selected Spot shows its range.
-- [ ] Four send buttons, each showing cost, Income, Lives as a heart and armour as a breastplate without a tooltip. A click queues a Creep; the queue shows the order; a click on a queued Creep takes it back.
+- [ ] Four send buttons, each showing cost, Income, the Lives it costs the defender as a sword and armour as a breastplate, without a tooltip (a player's own Lives stay a heart). A click queues a Creep; the queue shows the order; a click on a queued Creep takes it back.
 - [ ] Buttons I cannot afford, or past the Send limit, are greyed.
 - [ ] Reset plan puts the Round back to its start. Lock in sends the Pick; until then nothing of my plan leaves my client.
 - [ ] While planning, arrowheads run along the path in the walking direction and the Flyer line is shown moving.

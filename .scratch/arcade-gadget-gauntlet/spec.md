@@ -32,7 +32,7 @@ Look: Goblins vs Gnomes workshop. Creeps come out of a portal and must not reach
 8. As a player, I want to sell a Tower for half of what I spent on it, and for all of it in the Round I built it, so that a misclick costs nothing.
 9. As a player, I want to queue Creeps for the other's Lane and choose their kinds and their order.
 10. As a player, I want to take a queued Creep back before I lock in.
-11. As a player, I want to see cost, Income, Lives and armour of each Creep on its button without a tooltip, Lives as a heart and armour as a breastplate.
+11. As a player, I want to see cost, Income, Lives and armour of each Creep on its button without a tooltip, the Lives it costs the defender as a sword (it is the Creep's damage, not its health) and armour as a breastplate. A player's own Lives stay a heart.
 12. As a player, I want to reset my whole plan for the Round.
 13. As a player, I want to see both Lanes, both players' Towers and both players' gold while I plan; only this Round's Picks are hidden.
 14. As a player, I want moving arrows on the path while I plan, so that I see which way Creeps walk and where Flyers cross.
