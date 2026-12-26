@@ -15,6 +15,7 @@ Core\Sim.lua
 Core\Shove.lua
 Core\Boom.lua
 Core\Hockey.lua
+Core\Gauntlet.lua
 Core\TicTacToe.lua
 Core\Five.lua
 Core\Solitaire.lua
