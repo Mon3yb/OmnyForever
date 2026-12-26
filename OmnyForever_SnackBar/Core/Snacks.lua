@@ -29,13 +29,15 @@ Snacks.DEFAULTS = {
   showOverlap = true, -- a scroll that a class Buff on you (or in the group) replaces is marked
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
+  worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
   lowCount = { 0, 20, 1 }, warnSeconds = { 0, 600, 30 },
 }
-local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS }
+Snacks.WORTHS = { "full", "wipe" }
+local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS, worthShows = Snacks.WORTHS }
 
 local function isChoice(key, value)
   for _, v in ipairs(CHOICES[key] or {}) do if v == value then return true end end
@@ -283,6 +285,23 @@ function Store:Move(name, id, dir, i)
   return false
 end
 
+-- Puts item ID where it was dragged to: `gap` is how many Snacks stand above
+-- (before) that place, 0 for the start. Returns whether it moved.
+function Store:MoveTo(name, id, gap, i)
+  local s = setup(self, name, i)
+  if not s or type(gap) ~= "number" then return false end
+  for k, v in ipairs(s.snacks) do
+    if v == id then
+      gap = math.max(0, math.min(#s.snacks, math.floor(gap)))
+      local to = gap < k and gap + 1 or gap
+      if to == k then return false end
+      table.insert(s.snacks, to, table.remove(s.snacks, k))
+      return true
+    end
+  end
+  return false
+end
+
 -- Puts the Snacks of Setup i in order by keyOf(id) -> rank, name: the lower
 -- rank first, then by name; those alike keep their order. Returns whether
 -- anything moved.
@@ -385,6 +404,18 @@ function Store:MoveSetup(name, i, dir)
   local j = i + dir
   if not s or s.default or not c.setups[j] or c.setups[j].default then return false end
   c.setups[i], c.setups[j] = c.setups[j], c.setups[i]
+  return true
+end
+
+-- Puts Setup i where it was dragged to in the priority: `gap` is how many
+-- Setups stand above that place. The Default stays last and does not move.
+function Store:MoveSetupTo(name, i, gap)
+  local s, c = setup(self, name, i)
+  if not s or not i or s.default or type(gap) ~= "number" then return false end
+  gap = math.max(0, math.min(#c.setups - 1, math.floor(gap)))
+  local to = gap < i and gap + 1 or gap
+  if to == i then return false end
+  table.insert(c.setups, to, table.remove(c.setups, i))
   return true
 end
 

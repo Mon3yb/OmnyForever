@@ -221,6 +221,17 @@ function App.KnownBuff(itemID)
   return learned ~= nil and ((learned.duration ~= nil and learned.duration > ns.Buffs.SHORT) or next(learned.spells) ~= nil)
 end
 
+-- What Setup i is worth (Gains.Work): the stats its Buffs give together and
+-- what a wipe costs, by Auctionator's last scan (no price without it).
+function App.Worth(i)
+  local rows = {}
+  for n, id in ipairs(App.List(i)) do
+    local weapon = ns.Weapons.State(id, App.WeaponSlots())
+    rows[n] = { itemID = id, price = ns.Auction.Price(id), buff = App.KnownBuff(id), hands = weapon and #weapon.eligible or nil }
+  end
+  return ns.Gains.Work(rows)
+end
+
 -- Stacking (Core/Overlap.lua): the last readable Auras (in combat they may
 -- be hidden: the last ones stand), the classes of you and your group, the
 -- client's names of the class Buffs.
@@ -546,6 +557,12 @@ function App.Move(itemID, dir, i)
   if App.store and App.store:Move(Game.Character(), itemID, dir, i or App.active) then changed() end
 end
 
+-- Puts the item where it was dragged to: `gap` Snacks stand above that place.
+function App.MoveTo(itemID, gap, i)
+  if App.store and App.store:MoveTo(Game.Character(), itemID, gap, i or App.active) then changed() return true end
+  return false
+end
+
 local function kindOf(itemID) return ns.Bags.KindOf(itemID, Game.ItemClass(itemID)) end
 
 -- Puts the Snacks of Setup i in order: by "kind" (flasks, elixirs, food ...,
@@ -611,25 +628,31 @@ function App.Forget(itemID)
   end
 end
 
--- The consumables in the bags that are not tracked yet, weapon Snacks
--- (Core/Weapons.lua) of any item class among them.
-function App.BagCandidates(i)
-  local tracked, list = {}, {}
+-- The Snacks of Setup i as a set: { [itemID] = true }.
+local function trackedOn(i)
+  local tracked = {}
   for _, id in ipairs(App.List(i)) do tracked[id] = true end
+  return tracked
+end
+
+-- The consumables in the bags, weapon Snacks (Core/Weapons.lua) of any item
+-- class among them, and which of them are on the Setup already ({ [id] = true }):
+-- the picker shows those greyed out.
+function App.BagCandidates(i)
+  local tracked, list = trackedOn(i), {}
   for _, entry in ipairs(Game.BagItems()) do
     local id = entry.itemID
-    if not tracked[id] and (entry.consumable or ns.Weapons.Info(id)) then list[#list + 1] = id end
+    if entry.consumable or ns.Weapons.Info(id) then list[#list + 1] = id end
   end
-  return list
+  return list, tracked
 end
 
 -- Consumables to add without owning one: the Snacks of the account's other
--- characters, then the Common Snacks (Core/Common.lua), none tracked yet.
+-- characters, then the Common Snacks (Core/Common.lua), and which of them are
+-- on the Setup already.
 function App.CommonCandidates(i)
-  local tracked = {}
-  for _, id in ipairs(App.List(i)) do tracked[id] = true end
   local others = App.store and App.store:Others(Game.Character()) or {}
-  return ns.Common.Offer(others, tracked)
+  return ns.Common.Offer(others, {}), trackedOn(i)
 end
 
 -- The item ID a typed text names: an item link (shift-click), an item ID, or
@@ -991,6 +1014,12 @@ end
 
 function App.MoveSetup(i, dir)
   if App.store and App.store:MoveSetup(character(), i, dir) then changed() return true end
+  return false
+end
+
+-- Puts Setup i where it was dragged to: `gap` Setups stand above that place.
+function App.MoveSetupTo(i, gap)
+  if App.store and App.store:MoveSetupTo(character(), i, gap) then changed() return true end
   return false
 end
 
