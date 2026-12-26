@@ -18,11 +18,16 @@
 --   Down/Move/Up(v, x, y)   the mouse (Down and Move only while I may plan)
 --   Tools(v)            the buttons: { text, icon, tip, on, off (disabled), width, click }
 --   Choice(v)           the plan as a Pick, nil when there is none yet
+--   Draft(v)            the plan as the Session keeps it for when the time runs out, if that is not
+--                       Choice(v) (optional; Gadget Gauntlet: nil for an empty plan, which Lock in may still send)
 --   Hint(v), Tip(v)     what to do now, and one more line
 --   Score(v)            my text, the middle one, theirs
 --   Event(v, e)         something happened in the turn being shown
 --   Over(v)             that turn has come to rest (optional)
 --   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
+--   Playback(v, last)   a turn of a game without frames: what Sim.Playback gives (:Advance(dt), .last, .index,
+--                       .started, .over, .done), made by the board itself (optional)
+--   NO_REPLAY           true: no Replay (optional)
 --   Wait(v)             DIRECT games: the text while the other player is to act
 local _, ns = ...
 
@@ -78,7 +83,7 @@ function v.Sound(what) ns.App.Sound(what) end
 
 -- The plan changed: the Session keeps it for when the time runs out.
 function v.Changed()
-  S():SetDraft(board.Choice(v))
+  S():SetDraft((board.Draft or board.Choice)(v))
   GameWindow.Refresh()
 end
 
@@ -100,8 +105,8 @@ local function showTurn(replay)
   v.lines, v.scratch, v.replay = {}, {}, replay
   v.next = v.state
   v.state = last.before
-  v.play = Sim.Playback(last, function(e) board.Event(v, e) end)
-  v.frame = last.frames[1]
+  v.play = board.Playback and board.Playback(v, last) or Sim.Playback(last, function(e) board.Event(v, e) end)
+  v.frame = last.frames and last.frames[1]
 end
 
 -- The card over the board ----------------------------------------------------------------
@@ -433,7 +438,7 @@ function GameWindow.Refresh()
   surrenderBtn:SetShown(s:InDuel() and not s.watching and not (s.duel and s.duel.winner))
   refreshScores(s)
   refreshTools()
-  replayBtn:SetShown(not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
+  replayBtn:SetShown(not board.DIRECT and not board.NO_REPLAY and v.last ~= nil and not v.play and s.phase ~= "reveal")
   lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play and not s.watching)
   lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
   lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")
@@ -450,7 +455,7 @@ function GameWindow.Tick(dt)
   end
   if v.play then
     v.play:Advance(dt)
-    v.frame = v.play.last.frames[v.play.index]
+    v.frame = v.play.last.frames and v.play.last.frames[v.play.index]
     if v.play.over and not v.scratch.over then
       v.scratch.over = true
       if board.Over then board.Over(v) end

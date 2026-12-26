@@ -955,6 +955,17 @@ end)
 local command = {}
 App.Commands = command -- name -> fn(rest)
 
+-- DEBUG (Gadget Gauntlet, ticket 04): /oa gauntlet opens the game's board against a Training Dummy that builds
+-- nothing and sends three Runners every Round. The game has no bot (ticket 07) and no list offers it (ticket
+-- 06); this command and its stand-in go when both are there.
+function command.gauntlet()
+  local game = ns.Gauntlet
+  game.NewBot = game.NewBot or function()
+    return { Step = function() end, Done = function() return true end, Choice = function() return "/rrr" end }
+  end
+  App.Practice(Setup.Next("gauntlet"))
+end
+
 -- Opens my night, with a game or without; also as /oa table, as it was called before.
 function command.night(rest)
   local key = rest:lower()

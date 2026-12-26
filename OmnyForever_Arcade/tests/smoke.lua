@@ -985,6 +985,92 @@ for _, key in ipairs({ "shove", "boom", "hockey" }) do
   check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "Close closes; Practice does not count")
 end
 
+do -- Gadget Gauntlet: the board while a Round is planned. No list offers the game yet; /oa gauntlet is a debug command.
+  local B, G = ns.Boards.gauntlet, ns.Gauntlet
+  local function click(x, y) drag(x, y, x, y) end
+  local function untilRound(n, maxSeconds)
+    local stop = clock + maxSeconds
+    while not (s.phase == "round" and s.duel.round == n) and s.phase ~= "over" and clock < stop do run(0.5) end
+    return s.phase == "round" and s.duel.round == n
+  end
+  oa("gauntlet")
+  run(1)
+  check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and shows(gameWindow(), "Got it") and s.phase == "round",
+    "/oa gauntlet (debug) opens Gadget Gauntlet with its rules")
+  button(gameWindow(), "Got it"):Click()
+  run(0.2)
+  check(shows(gameWindow(), "Round 1 of 10") and shows(gameWindow(), "Your Lane") and shows(gameWindow(), "'s Lane") and shows(gameWindow(), "+72 next Round")
+    and shows(gameWindow(), "0 of 6"), "both Lanes with gold and the next Round's, and a Send limit of 6")
+  click(B.Spot(1, 1))
+  run(0.2)
+  check(shows(gameWindow(), "Spot 1: build a Tower") and shows(gameWindow(), "Cannon") and s.draft == nil, "a click on a Spot of mine offers the four Towers")
+  click(B.Row(1))
+  run(0.2)
+  check(s.draft == "1a/" and shows(gameWindow(), "Arrow, level 1") and shows(gameWindow(), "Upgrade to level 2"), "a click builds an Arrow; the Spot now offers upgrade and sell")
+  click(B.Row(2))
+  check(s.draft == "1a1u/", "upgraded to level 2")
+  click(B.Row(2))
+  check(s.draft == "1a1u/", "level 3 costs more than the 40 gold left: greyed, a click does nothing")
+  click(B.Row(3))
+  run(0.2)
+  check(s.draft == nil and shows(gameWindow(), "Spot 1: build a Tower"), "selling a Tower built this Round takes it out of the plan, no sale in the Pick")
+  click(B.Row(2))
+  click(B.Send(1))
+  click(B.Send(2))
+  run(0.2)
+  check(s.draft == "1c/rs" and shows(gameWindow(), "2 of 6"), "a Cannon, then a Runner and a Swarm in the queue")
+  click(B.Chip(1))
+  check(s.draft == "1c/s", "a click on a queued Creep takes it back")
+  for _ = 1, 5 do click(B.Send(1)) end
+  check(s.draft == "1c/srrrrr", "five Runners more")
+  click(B.Send(1))
+  check(s.draft == "1c/srrrrr", "the queue is at the Send limit: the send buttons are greyed")
+  click(B.Send(3))
+  check(s.draft == "1c/srrrrr", "and a Brute costs more than the gold left")
+  button(gameWindow(), "Reset plan"):Click()
+  run(0.2)
+  check(s.draft == nil and shows(gameWindow(), "0 of 6") and shows(gameWindow(), "Click one of the nine round Spots"), "Reset plan puts the Round back to its start")
+  click(B.Spot(1, 3))
+  click(B.Row(1))
+  click(B.Send(1))
+  check(s.draft == "3a/r" and not s.mine.lock, "planned again; nothing is locked before Lock in")
+  button(gameWindow(), "Lock in"):Click()
+  check(s.mine.lock ~= nil and s.mine.choice == "3a/r", "Lock in sends the Pick")
+  click(B.Send(1))
+  check(s.mine.choice == "3a/r", "a locked plan cannot be changed")
+  check(untilRound(2, 60) and s.duel.p[s.seat].towers[3].type == "arrow" and s.duel.p[3 - s.seat].lives == 19, "both Picks are resolved: the Arrow stands, my Runner got through")
+  run(0.3)
+  check(shows(gameWindow(), "Round 1: You lost") and shows(gameWindow(), "Round 2 of 10") and shows(gameWindow(), "Sent to you last Round:"),
+    "a line says what each side lost in Round 1")
+  check(not button(gameWindow(), "Replay"), "no Replay before the Wave can be played back")
+  click(B.Spot(1, 3))
+  click(B.Row(3))
+  check(s.draft == "3s/", "a Tower of an earlier Round is sold by the Pick")
+  check(untilRound(3, 90) and s.duel.p[s.seat].towers[3] == nil and s.missed == 0, "the Pick time runs out: the plan so far is the Pick")
+  check(untilRound(4, 90) and s.missed == 1, "no plan at all counts as a missed Round")
+  button(gameWindow(), "Lock in"):Click()
+  check(s.mine.choice == "/" and s.missed == 0, "an empty plan can be locked in by hand")
+  button(gameWindow(), "Surrender"):Click()
+  button(gameWindow(), "Yes, surrender"):Click()
+  run(0.3)
+  check(s.result == "loss" and shows(gameWindow(), "DEFEAT"), "surrendered")
+  button(gameWindow(), "Close"):Click()
+  check(not gameWindow():IsShown() and s.phase == "idle", "closed")
+
+  -- Drawn for somebody who only watches, while a Round is shown and once the match is over.
+  local st = G.Start()
+  local after, last = G.Resolve(st, { "1a/rrb", "/y" })
+  last.round = 1
+  local pen = setmetatable({}, { __index = function() return function() end end })
+  local view = { state = st, seat = 2, names = { "Ann", "Bob" }, plan = {}, Colors = function() return {}, {} end,
+    Whose = function(_, what) return "Ann's " .. what end, Name = function() return "Ann" end }
+  check(pcall(B.Draw, view, pen) and pcall(B.Back, view, pen), "Gadget Gauntlet draws for a watcher")
+  view.play = { last = last }
+  check(pcall(B.Draw, view, pen), "and while both Picks are shown")
+  after.winner, view.play, view.state, view.last = 1, nil, after, last
+  check(pcall(B.Draw, view, pen) and B.Score(view) ~= nil, "and a finished match")
+end
+
 do -- The last turn blew my cannon to the edge of the island; the plan still holds that turn's roll.
   local st = ns.Boom.Start("5", "9")
   st.guns[2].col, st.guns[2].hp, st.winner = ns.Boom.COLS - 1, 0, 1

@@ -137,6 +137,14 @@ function Group:Icon(name, x, y, size, z, opts)
   centre(t, self.frame, x, y, size, size)
 end
 
+-- One of the Module's own white pictures (Media/), tinted, size px wide and high.
+function Group:Image(name, x, y, size, color, alpha, z)
+  local t = take(self, "image", z, newTexture)
+  image(t, MEDIA .. name)
+  t:SetVertexColor(color[1], color[2], color[3], alpha or 1)
+  centre(t, self.frame, x, y, size, size)
+end
+
 -- A round game piece: a face in a ring of its side's colours (fill, edge).
 function Group:Piece(x, y, r, face, fill, edge, alpha)
   alpha = alpha or 1

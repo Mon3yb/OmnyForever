@@ -64,6 +64,7 @@ UI\BoardShove.lua
 UI\BoardBoom.lua
 UI\BoardHockey.lua
 UI\BoardTicTacToe.lua
+UI\BoardGauntlet.lua
 UI\SolitaireTable.lua
 UI\SolitaireOptions.lua
 UI\SolitaireRail.lua

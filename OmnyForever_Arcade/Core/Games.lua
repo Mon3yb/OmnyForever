@@ -164,8 +164,8 @@ onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You t
 } end)
 list.tictactoe.side = true
 
--- Gadget Gauntlet has no board, bot or scores yet and is not offered anywhere (not in ORDER): it can be
--- challenged and played by the Session, no more.
+-- Gadget Gauntlet has its board (UI/BoardGauntlet.lua) but no bot or scores yet and is not offered anywhere
+-- (not in ORDER): it can be challenged and played by hand, no more.
 do
   local N = ns.Gauntlet.N
   onBoard("gauntlet", "Gadget Gauntlet", N.PICK_TIME, ns.Gauntlet, "Build Towers on your Lane, send Creeps down the other one's. Both plan in secret, then both Waves run.", function(set) return {
