@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Five in a Row and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Four or Five in a Row, **Zeppelin Hunt** and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -24,8 +24,20 @@ The game of three in a row. The players take turns; each mark is a **Round** in 
 _Avoid_: TTT, Noughts and Crosses
 
 **Side Game**:
-Five in a Row or Tic-Tac-Toe played a move now and then in a small window of its own, over days and logouts. It is a series of boards against one player, not a **Duel**.
+Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe played a move now and then in a small window of its own, over days and logouts. It is a series of boards against one player, not a **Duel**.
 _Avoid_: Correspondence game, background game
+
+**Zeppelin Hunt**:
+The **Side Game** of two hidden **Fleets**: three shots a turn, a **Salvo**, into the other one's **Sky**.
+_Avoid_: Battleship, Zeppelins (as the game's name)
+
+**Fleet**:
+The four zeppelins of one player in Zeppelin Hunt, drawn from a secret salt and locked in before the first shot.
+_Avoid_: Ships
+
+**Salvo**:
+Three shots in Zeppelin Hunt: one move.
+_Avoid_: Round, volley
 
 **Invitation**:
 Asks somebody to a **Side Game** or a **Game night**. Unlike a **Challenge** it waits: for days to a Side Game, ten minutes to a Game night.

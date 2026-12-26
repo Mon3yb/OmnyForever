@@ -2396,7 +2396,24 @@ do
   row("Tim"):Click()
   check(go().look == "off" and shows(OmnyForeverHub, "Type the whole one"), "a first name alone: type the rest")
   row("Bob Stone"):Click()
-  check(go().label.text == "Invite Bob" and go().look == "go", "Bob can be invited")
+  check(go().label.text == "Set it up" and go().look == "go", "Bob can be invited: first what is played")
+  go():Click()
+  check(shows(OmnyForeverHub, "SET UP THE GAME") and shows(OmnyForeverHub, "Against Bob.") and not row("Bob Stone")
+    and go().label.text == "Invite Bob", "the step with the options takes the panel")
+  local function choice(label)
+    for _, r in ipairs(ns.SideTab.step.rows) do
+      for _, b in ipairs(r.choices) do if b:IsVisible() and b.label.text == label then return b end end
+    end
+  end
+  check(choice("4") and choice("5") and choice("8 x 7") and choice("9 x 8") and choice("11 x 10") and choice("9 x 8").chosen,
+    "four or five in a row, and three boards to go with it")
+  choice("4"):Click()
+  check(choice("6 x 5") and choice("7 x 6") and choice("9 x 8") and choice("7 x 6").chosen and ns.SideTab.Text("five") == "five;n4"
+    and shows(OmnyForeverHub, "Four in a Row"), "four in a row: smaller boards, and the game is called Four in a Row")
+  choice("5"):Click()
+  button(OmnyForeverHub, "Cancel"):Click()
+  check(not shows(OmnyForeverHub, "SET UP THE GAME") and row("Bob Stone") and ns.SideTab.Text("five") == "five", "Cancel: back to the list, five in a row again")
+  go():Click()
   go():Click()
   local w = OmnyArcadeSideWindow
   local side = App.side
@@ -2493,6 +2510,66 @@ do
   for _, e in ipairs(widgets) do if e.item and e.item.text == "Close the game" and e:IsVisible() then e:Click() break end end
   run(3)
   check(not side:With("Bob Stone", "tictactoe") and bobSaid.closed, "right-click on its tab closes it, and Bob hears of it")
+
+  -- Zeppelin Hunt with Bob: the fleet, a salvo, both skies, the end.
+  bobSide:Invite("Omny Bonk", "zeppelins")
+  run(2)
+  local z = side:With("Bob Stone", "zeppelins")
+  check(z and said("Bob Stone invites you to Zeppelin Hunt"), "an invitation to Zeppelin Hunt")
+  side:Accept(z.id)
+  ns.SideWindow.Show(z.id)
+  run(1)
+  local skies = ns.SideWindow.sky
+  local cells = skies.fields
+  local function part(b) return b.hull:IsShown() or b.beam:IsShown() end
+  local function partsShown()
+    local n = 0
+    for _, b in ipairs(cells) do n = n + (part(b) and 1 or 0) end
+    return n
+  end
+  check(shows(w, "your fleet") and shows(w, "This is your fleet") and partsShown() == 12 and not fields[1]:IsVisible() and not skies.strip:IsShown(), "first my own fleet, all twelve parts of it")
+  local salt = z.salt
+  cells[1]:Click()
+  check(not z.draft, "a click on it does nothing")
+  skies.bar.shuffle:Click()
+  check(z.salt ~= salt and partsShown() == 12, "Shuffle: another map")
+  skies.bar.ready:Click()
+  check(z.ready and shows(w, "Bob still hides a fleet") and skies.strip:IsShown() and not skies.bar:IsShown(), "Ready: now for Bob's")
+  local bz = bobSide:With("Omny Bonk", "zeppelins")
+  bobSide:Ready(bz.id)
+  run(2)
+  local target, open = {}, {}
+  for _, ship in ipairs(ns.Zeppelins.Fleet(bz.salt)) do for _, i in ipairs(ship) do target[#target + 1] = i target[-i] = true end end
+  for i = 1, 64 do if not target[-i] then open[#open + 1] = i end end
+  check(side:MyMove(z) and shows(w, "Three shots") and partsShown() == 0, "my turn, and nothing is seen of Bob's fleet")
+  local count = #widgets
+  cells[target[9]]:Click() -- the zeppelin of three
+  cells[open[1]]:Click()
+  check(#z.draft == 2 and shows(w, "1 more shot") and cells[target[9]].ring:IsShown() and #z.moves == 0, "two shots are marked")
+  cells[open[1]]:Click()
+  check(#z.draft == 1 and shows(w, "2 more shots") and not cells[open[1]].ring:IsShown(), "a click takes one back")
+  cells[target[10]]:Click()
+  cells[target[8]]:Click()
+  check(not z.draft and #z.moves == 3 and cells[target[8]].ask:IsShown() and shows(w, "On its way..."), "the third one sends them: not answered yet")
+  run(2)
+  check(shows(w, "You hit 3 of 3") and cells[target[8]].cross:IsShown() and partsShown() == 3 and shows(w, "3 : 0 of 12"), "three hits, and what is down is seen")
+  skies.strip:Click()
+  check(skies.own and partsShown() == 12, "a click on the strip: my own sky")
+  skies.strip:Click()
+  check(not skies.own and partsShown() == 3, "and back")
+  skies.strip:Click()
+  for i = 1, 3 do bobSide:Click(bz.id, i) end
+  run(2)
+  check(not skies.own and side:MyMove(z) and shows(w, "your move"), "Bob has shot: back to what I shoot at")
+  App.side:Resign(z.id)
+  run(3)
+  check(shows(w, "they won") and z.open == bz.salt and partsShown() == 12 and button(w, "Play again"), "given up: his map is open")
+  button(w, "Play again"):Click()
+  check(side:Placing(z) and skies.bar:IsShown() and partsShown() == 12, "the next board: a fleet to lock in again")
+  check(#widgets == count, "all of it made no frame or texture")
+  side:Close(z.id)
+  run(3)
+
   App.SetSetting("dnd", true)
   mark = #sent
   fireEvent("CHAT_MSG_ADDON", "OmnyArcade", bobNs.Protocol.Encode("SG", "zzzzzzzz", "five", "i", 0, "-", 1, "1.0.0.0"), "WHISPER", "Some Body")

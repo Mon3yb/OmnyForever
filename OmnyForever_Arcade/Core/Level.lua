@@ -11,7 +11,7 @@ ns.Level = Level
 
 -- What a game is worth: { lost or drawn, won }. The keys are the Stats' (a game not in here gives nothing).
 Level.WORTH = {
-  tictactoe = { 2, 2 }, five = { 15, 18 },
+  tictactoe = { 2, 2 }, five = { 15, 18 }, zeppelins = { 15, 18 },
   cards = { 20, 24 }, murlocs = { 20, 24 }, demon = { 20, 24 },
   boom = { 25, 30 }, hockey = { 25, 30 }, shove = { 25, 30 },
   race = { 30, 36 }, group = { 30, 36 },
@@ -96,7 +96,7 @@ local function atMost(n, most) return yes(n ~= nil and n <= most) end
 
 -- { key, name (its title, too), text (how to earn it), need, have(scores) }. They read what the scores have anyway.
 Level.FEATS = {
-  { key = "allround", name = "All-Rounder", text = "Win each of the seven games for two, Five in a Row included.", need = #TWO, have = function(s)
+  { key = "allround", name = "All-Rounder", text = "Win each of the games for two, Five in a Row included, Zeppelin Hunt not.", need = #TWO, have = function(s)
     local n = 0
     for _, game in ipairs(TWO) do n = n + yes((of(s, game, "w") or 0) > 0) end
     return n

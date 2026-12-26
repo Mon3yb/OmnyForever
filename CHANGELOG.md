@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Arcade 0.10.0** (experimental): **Zeppelin Hunt**, a new side game, and options for Five in a Row. Needs a full client restart once (new files). Both players need 0.10.0 for Zeppelin Hunt and for a Five in a Row with other options than before.
+  - **Zeppelin Hunt** (`/oa zeppelins [name]`): find the other one's hidden fleet, four zeppelins in an 8 x 8 sky. Shuffle yours until you like it and click Ready. Then three shots a turn; the salvo goes out with the third one, and until then a click takes a shot back. A click on the strip below the sky shows your own fleet. All twelve parts hit wins; if whoever began gets there first, the other one still has a last salvo.
+  - Nobody can peek or cheat unnoticed: both maps are locked in before the first shot and opened at the end, and every answer is checked.
+  - **Four in a Row**: before you invite somebody to Five in a Row, choose four or five in a row and one of three boards, from 6 x 5 to 11 x 10. Four in a row on 7 x 6 is the game you know. The other player sees what you have set before answering.
 - **Arcade 0.9.0** (experimental): **house rules for Crazy Murlocs**, and Mrgl! is easy to find. The host sets them under the game in the Game Night window; hover one to read what it does. All are off at first. As soon as one is on, everybody in the night needs this version.
   - **Stack +2 and +4**: "Same" lets you answer +2 with +2 and +4 with +4, "Any" also +4 with +2 and the other way round, whatever the colour. If you had stacking on before, it is "Any" now.
   - **Jump in**: hold the very same card as the one on top, colour and number or sign, and play it at any time, also when it is not your turn. It lights up in your hand when you can. If two are at it at once, the one who jumps in is first and the other card goes back.
