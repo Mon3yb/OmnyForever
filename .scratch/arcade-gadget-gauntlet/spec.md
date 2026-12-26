@@ -53,7 +53,7 @@ Numbers are the prototype's (`N`, `TOWERS`, `CREEPS` at the top of its script). 
 ### Match
 
 - **20 Lives** each, **10 Rounds**. A player at 0 Lives or below loses at the end of that Round.
-- After Round 10, or when both fall in the same Round: more Lives wins. Equal Lives: the player whose Creeps **got further in total** over the match wins (each Creep counts how far along the path it came, 1 if it got through; a Swarm creep counts half). Equal there too: a Draw.
+- After Round 10, or when both fall in the same Round: more Lives wins. Equal Lives: the player whose Creeps **got further in total** over the match wins (each Creep counts how far along the path it came, as a part of the whole path; one that got through counts the Lives it costs instead: Runner 1, Brute and Flyer 2, a Swarm creep half. This is what the prototype does and what was balanced; `Core/Gauntlet.lua` follows it). Equal there too: a Draw.
 - **Enrage** from Round 8: every Creep that gets through costs 1 more Life (a Swarm creep half a Life more).
 - **No chance.** Towers shoot the Creep furthest along within range. Frost prefers one that is not slowed yet.
 
@@ -174,10 +174,11 @@ Prototype results on the current numbers (bot against bot):
 1. **Early double knockout** (two Normal bots race each other and both fall in Round 4): accepted. It is a bot habit, not a dominant strategy; a careful bot wins 48 of 80 against it. No rule change.
 2. **Second seat**: no edge. 200 matches on fresh seeds ended 104 : 92; the earlier 53 of 100 came from runs that shared their seeds.
 3. **Difficulty steps**: the user wants them wider, the stronger bot winning about 3 of 4 at each step. Easy to Normal was already there (53 of 60). Hard over Normal was not (32 of 60), and making Normal play looser, build less or expect less did not change that. A better planner for Hard did: it now wins 46 of 60 against Normal (see "Bot"). Which of its three parts carries the gain was not measured.
-4. **Wave length in WoW**: wave speed against a player is ×2 by default, so a Wave lasts about 12 s at most. RevealTime is the Wave's length at that speed.
-5. **Sprite count**: checked first in the build. First ticket: draw about 100 moving sprites in the Arcade canvas in game and measure; if it stutters, lower the send limit or the pack size before anything else is built.
-6. **Announced events**: not in the first version. To be looked at again if matches feel alike.
-7. **Pick time**: 60 s is enough, also in the late Rounds.
+4. **Wave length in WoW**: wave speed against a player is ×2 by default. Most Waves last about 12 s at that speed, but ticket 02 found the longest one (twelve Brutes against nine level-3 Frosts) at 4626 steps, about 38 s at ×2; the hard bound is 5082 steps. Decided 2026-12-26: **a stalled Wave is sped up.** Only the showing changes, never the simulation or its result. Once a Wave has been shown for 12 s, the rest plays at four times the agreed speed, with a fast-forward sign on the board (12 s and four times are a first proposal, to be tried in game). The longest Wave then shows for about 30 s at ×1, 20 s at ×2 and 14 s at ×4. RevealTime is the Wave's length under this rule, reckoned from its number of steps, so both clients get the same. Against a bot the speed buttons stay free and the same rule applies on top.
+5. **Steps of the simulation**: 1/60 s in the game (`Core/Gauntlet.lua`), as the prototype's visible Wave. The prototype's bot matches and the balance results above ran at 1/30 s; on twelve fixed Waves the Lives lost were the same at both and reach differed in the second or third decimal. The balance was not run again at 1/60 s.
+6. **Sprite count**: checked first in the build. First ticket: draw about 100 moving sprites in the Arcade canvas in game and measure; if it stutters, lower the send limit or the pack size before anything else is built.
+7. **Announced events**: not in the first version. To be looked at again if matches feel alike.
+8. **Pick time**: 60 s is enough, also in the late Rounds.
 
 ## New terms
 

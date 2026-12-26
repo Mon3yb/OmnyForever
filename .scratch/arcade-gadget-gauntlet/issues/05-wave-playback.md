@@ -11,6 +11,7 @@
 - [ ] The direction arrows and the Flyer line are hidden from the first step of the Wave until planning starts again.
 - [ ] Lives lost so far are shown per Lane while the Wave runs.
 - [ ] The playback is computed step by step while it is shown (the simulation of ticket 02), not stored as frames: a long Wave is about 1500 steps on each Lane.
+- [ ] A stalled Wave is sped up: after 12 s shown, the rest plays at four times the speed, with a fast-forward sign; the showing ends exactly at RevealTime of ticket 03. The result is not touched.
 - [ ] Speed: against a player the speed agreed before the match; against the Training Dummy ×1, ×2 and ×4 buttons that can be used during the Wave.
 - [ ] Looking on at a match shows the same playback.
 - [ ] Textures are pooled; the count stays inside what ticket 01 found smooth.
