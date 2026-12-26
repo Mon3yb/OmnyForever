@@ -12,7 +12,8 @@
 - [ ] One side concedes; one side closes the window; one side reloads during planning and during a Wave.
 - [ ] A third player looks on.
 - [ ] A player with an older Arcade is challenged: it declines with "version" and the other games still work with it.
-- [ ] The result shows in both players' Scores.
+- [ ] The result shows in both players' Scores, with its XP on the result card.
+- [ ] A match inside a Game night (0.11.0: the night's window), also with a third player looking on there.
 - [ ] Notes on feel: is 60 s enough, is ×2 the right speed, is the round-4 double knockout a problem between people?
 
 **To look at in game:** all of the above.

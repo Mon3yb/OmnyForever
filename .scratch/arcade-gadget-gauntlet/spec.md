@@ -129,7 +129,16 @@ One planner, used at three difficulties:
 - **A Pick** is the list of build, upgrade and sell actions plus the Creep queue: at most 9 Spots and 12 Creeps, well under the 100 bytes of the other games.
 - **Hidden simultaneous Picks** on the existing protocol, as in Shove Off.
 - **Pure rules module** (the simulation, the settling of a Round, the bot) separate from the UI, so that it runs under `luajit tests/run.lua` without the game.
-- **Arcade's hard constraints hold**: works with 2 players, no guild messages, no gold stakes.
+- **Arcade's hard constraints hold**: works with 2 players, nothing in the guild chat and no AddOn messages over GUILD either (0.11.0 would allow the invisible ones; this game needs none), no gold stakes.
+- **Checked against Arcade 0.11.0 (2026-12-26)**, the base since the rebase onto upstream beta23. Unchanged, so everything above holds: the functions a game has behind `Core/Games.lua` and `onBoard`, `Core/Sim.lua`, `Core/Bot.lua`, `UI/Canvas.lua`, the Duel's messages (protocol version 2) and the options on the wire. New, and taken into the tickets:
+  - **XP and levels** (`Core/Level.lua`): a game is only worth XP with a line in `Level.WORTH`, and `XP` stands last and hidden in its `Stats.FIELDS`. Decided (Marco, 2026-12-26): 25 lost or drawn, 30 won, as the other board games. Every client reckons a level from the scores with its own table, so a client without this game counts nothing for it and shows a lower level. Giving up before turn 3 gives nothing (`Level.Early`), which fits Rounds as they are.
+  - **All-Rounder** (`Level.lua`, the list `TWO`): this game is left out, so the feat means the same on every client.
+  - **Side games** (0.8.0): this is a game for a Duel, not a side game (no `side`), so `Games.ForDuel` and `Games.Offered` take it as they take Shove Off.
+  - **Game night** (0.11.0): one window, up to ten players. A game for two runs there as a Duel in the night's window and place (`UI/NightBar.lua`); nothing of its own is needed. The result card shows both faces and the XP by itself.
+  - **Options** (`Core/Setup.lua`): `label` and `words` now get the whole set, and an option may have a `tip`. Pick time and wave speed are plain options, not house rules.
+  - **Messages are locked in a boss fight** (`Core/Line.lua`): a Pick made then goes out when the fight is over, as for every game. Nothing of its own is needed; not tried in game.
+  - **News**: every new version of the Arcade needs an entry in `News.lua` (`tests/news.lua` checks it).
+  - **Poster**: `Media/Poster_<key>.tga` with its line and four colours in `UI/Art.lua`; `docs/media.py` shows how such a file is drawn without a library.
 - **Cut during design**: a one-time mine (it was no comeback tool and was open after the Round it was laid); packs of three Swarm creeps at one Life each (simpler rule, but three bodies are no threat); Arrow as the only answer to Flyers.
 
 ## Testing Decisions

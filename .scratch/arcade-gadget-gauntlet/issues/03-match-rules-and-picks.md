@@ -15,6 +15,7 @@
 - [ ] End: a player at 0 Lives or below, or after Round 10. More Lives wins; equal Lives: whose Creeps got further in total; equal there: a Draw.
 - [ ] When the Pick time runs out, the plan as it stands is the Pick; an empty one counts as missed (Auto).
 - [ ] Concede, Serialize (for the checksum), Open (never), Detail for the Scores (suggested: Rounds a win took, Lives left).
+- [ ] Registered as a game for a Duel, not a side game (no `side`): `Games.ForDuel` and `Games.Offered` return it (Arcade 0.11.0).
 - [ ] **Options before a game** (`Core/Setup.lua`): Pick time (usual 60 s) and wave speed (usual ×2; ×1 and ×4). RevealTime is the Wave's length at that speed.
 - [ ] A client that does not know the game declines with "version", as for every newer game; the other games keep working with it.
 - [ ] Tests: a whole match from Picks alone; every refusal of CanPlay; the tie-break; both falling in the same Round; the options on the wire; games and setup specs cover the new game.
