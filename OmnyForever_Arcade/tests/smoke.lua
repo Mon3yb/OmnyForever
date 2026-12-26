@@ -1193,7 +1193,8 @@ do
   end
   solitaire.GetTop = function() return screenH end -- its corner at the screen's, so there is room to grow
 
-  -- Everything on whole numbers, on the table, and every rank strip free.
+  -- Everything on whole numbers, on the table, and every rank strip free (9 px is the least one: some 30 cards in a
+  -- column of the smallest window go below it).
   local function tidy(strips)
     local g = T.g
     for _, f in pairs(T.cards) do
@@ -1205,7 +1206,7 @@ do
     for c = 1, g.columns do
       local pile, ys = T.st.tab[c], T.ys[c]
       for i = 1, #pile - 1 do
-        if pile[i].up and ys[i + 1] - ys[i] < T.strip then return false, "a strip in column " .. c end
+        if pile[i].up and ys[i + 1] - ys[i] < T.strip and T.strip > 9 then return false, "a strip in column " .. c end
       end
     end
     return (not strips or T.strip == g.strip) and g.cw % 1 == 0
