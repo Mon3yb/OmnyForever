@@ -48,7 +48,7 @@ local made = {} -- games with options set, by their text
 function Games.Get(text)
   if text == nil then return nil end
   if list[text] or made[text] then return list[text] or made[text] end
-  local key, set = Setup.Read(text)
+  local key, set = Setup.Read((text:gsub(";v%d+$", ""))) -- Zeppelin Hunt has the number of its rules there (Side.HUNT)
   local game = key and list[key]
   if not game then return nil end
   made[text] = setmetatable({

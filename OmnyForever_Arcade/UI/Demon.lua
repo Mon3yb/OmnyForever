@@ -1,4 +1,4 @@
--- Arcade: the Racing Demon window: title bar (Rules, X), everybody's place and points
+-- Arcade: the Racing Demon window: title bar (UI/NightBar.lua, Rules, X), everybody's place and points
 -- (UI/Places.lua), the table (UI/DemonTable.lua) with a card over it for the countdown, questions
 -- and the result (UI/Overlay.lua), and a line with the button to give up. Shows the round of
 -- App.tables; every move goes through its Act. It takes any size (UI/Resize.lua;
@@ -19,7 +19,7 @@ local MIN_W, MIN_H = 520, 440
 local DRAG_FROM = 6 -- the cursor's way before a click becomes a drag
 local CONFIRM_FOR = 6
 
-local frame, winW, winH, titleText, statusText, places, tbl, over, note, give
+local frame, night, winW, winH, titleText, statusText, places, tbl, over, note, give
 local tables, match -- the round on show
 local grab -- a press on a card: { place, n, x, y, moved, card }
 local showRules, confirmUntil, told, noteSeen, lastCount, hoverX, hoverY
@@ -136,13 +136,13 @@ local function build()
   frame:Hide()
   local bar
   bar, titleText = Style.TitleBar(frame, "Racing Demon", TITLE_H)
-  local close = Style.Button(bar, "X", 22, 22, function() Window.AskClose() end)
+  local close = Style.Button(bar, "X", 22, 22, function() Window.Hide() end)
   close:SetPoint("RIGHT", -4, 0)
   local rules = Style.Button(bar, "Rules", 46, 22, function()
     showRules = not showRules
     Window.Refresh()
   end)
-  rules:SetPoint("RIGHT", close, "LEFT", -4, 0)
+  night = ns.NightBar.New(frame, bar, titleText, close, rules)
   statusText = Style.Text(bar, "GameFontHighlightSmall", C.dim)
   statusText:SetPoint("RIGHT", rules, "LEFT", -12, 0)
   places = Places.New(frame)
@@ -153,7 +153,7 @@ local function build()
   tbl.frame:SetScript("OnMouseDown", function(_, which) press(which) end)
   tbl.frame:SetScript("OnMouseUp", function(_, which) if which == "LeftButton" then release() end end)
   over = ns.Overlay.New(tbl.frame, function() Window.Hide() end)
-  give = Style.Button(frame, "Give up", 66, 26, function() Window.AskClose() end)
+  give = Style.Button(frame, "Give up", 66, 26, function() Window.AskGiveUp() end)
   give:SetPoint("BOTTOMRIGHT", -20, 8) -- clear of the grip
   note = Style.Text(frame, "GameFontDisableSmall", C.dim)
   note:SetPoint("LEFT", frame, "BOTTOMLEFT", 12, 21)
@@ -162,6 +162,7 @@ local function build()
   frame:SetScript("OnHide", function()
     putDown()
     showRules, confirmUntil = nil, nil
+    night.box:Hide()
   end)
   ns.Resize.Free(frame, { key = "demonWindow", handle = bar, onResize = function(w, h, done)
     winW, winH = w, h
@@ -215,7 +216,7 @@ end
 function Window.Refresh()
   if not Window.TableShown() then return end
   if grab and (not playable() or not stillThere()) then putDown() end
-  titleText:SetText("Racing Demon, " .. #match.names .. " players")
+  night:Refresh(true, "play")
   statusText:SetText(match.over and "" or Places.Name(tables, match.mid.host) .. (match.mid.host == match.me and " keep the middle" or " keeps the middle"))
   give:SetShown(tables:Match() == match and tables:Playing())
   places:Refresh(tables)
@@ -277,7 +278,7 @@ function Window.RefreshTable(t)
   if m.over and not told then
     told = true
     over:Quiet()
-    if t:Table() and ns.App.session:IsFree() and not ns.Game.InCombat() then raise() end
+    if t:Table() and ns.App.session:IsFree() and not ns.Game.InCombat() and not ns.NightWindow.IsShown() then raise() end
   end
   local n = t.note
   if n and n ~= noteSeen and not m.over then
@@ -293,9 +294,9 @@ function Window.Hide()
   ns.Tab.Refresh()
 end
 
--- The X: a round under way asks first.
-function Window.AskClose()
-  if not match or not tables:Playing() then return Window.Hide() end
+-- A round under way is given up only after a question. (The X just closes the window.)
+function Window.AskGiveUp()
+  if not match or not tables:Playing() then return end
   confirmUntil = now() + CONFIRM_FOR
   Window.Refresh()
 end

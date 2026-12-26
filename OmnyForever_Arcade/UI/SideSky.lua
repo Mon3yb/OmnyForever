@@ -187,8 +187,8 @@ local function newYard(sky)
   yard:SetScript("OnMouseUp", function(_, which) if which == "LeftButton" then sky:_drop() end end)
   yard:SetScript("OnMouseWheel", function() sky:_turnHeld() end)
   yard:EnableMouseWheel(true)
-  yard:SetScript("OnHide", function() sky:_letGo() end)
   yard:Hide()
+  yard:SetScript("OnHide", function() sky:_letGo() end)
   return yard
 end
 

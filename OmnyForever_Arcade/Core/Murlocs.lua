@@ -509,6 +509,8 @@ function Murlocs.Standings(_, m)
   return list
 end
 
+function Murlocs.Cards(m) return (select(2, Cards.Played(m.st))) end -- put down by all, in all hands
+
 -- My round in numbers, for the scores; nil when I only watched.
 function Murlocs.Detail(_, m)
   local st, seat = m.st, m.me

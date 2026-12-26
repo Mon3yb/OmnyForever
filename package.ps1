@@ -48,7 +48,8 @@ $allowed += "Circle", "Ring", "RingThin", "RingDash", "Arrow", "Poster_shove", "
   "Poster_tictactoe", "Poster_cards", "Poster_solitaire", "Skyline", "Suit_heart", "Suit_diamond", "Suit_spade", "Suit_club",
   "Crown", "CardBack", "Eye", "Sun", "Flag", "Gear", "Check", "Grip",
   "Poster_murlocs", "Poster_demon", "Poster_spider", "Poster_daily", "Card_fire", "Card_frost", "Card_nature", "Card_arcane",
-  "Card_sap", "Card_fear", "Card_way", "Card_sheep", "Card_murloc" |
+  "Card_sap", "Card_fear", "Card_way", "Card_sheep", "Card_murloc", "Card_asleep", "Card_shout",
+  "Act_draw", "Act_again", "Act_grab", "Act_end", "Act_empty", "Act_door", "Act_clock", "Act_shuffle", "Act_swap", "Act_cup" |
   ForEach-Object { "OmnyForever_Arcade\Media\$_.tga" }
 $allowed += "body", "flame", "glow", "smoke", "coin", "spark", "happy", "gasp", "sad", "flat", "squint", "shock" |
   ForEach-Object { "OmnyForever_NeedyGreedy\Media\$_.tga" }

@@ -41,7 +41,7 @@ local HINT_FOR = 3
 local STEP = 0.07 -- seconds between two cards of Finish
 local DRAG_FROM = 6 -- the cursor's way before a click becomes a drag
 
-local frame, sizer, winW, winH, titleText, statusText, rail, places, tbl, over, note
+local frame, night, sizer, winW, winH, titleText, statusText, rail, places, tbl, over, note
 local buttons = {}
 local cur
 local games = {} -- by kind, so Undo survives a look at another one
@@ -404,13 +404,13 @@ end
 local function buildBar()
   local bar
   bar, titleText = Style.TitleBar(frame, "", TITLE_H)
-  local close = Style.Button(bar, "X", 22, 22, function() Window.AskClose() end)
+  local close = Style.Button(bar, "X", 22, 22, function() if Window.TableShown() then Window.Hide() else Window.AskClose() end end)
   close:SetPoint("RIGHT", -4, 0)
   local rules = Style.Button(bar, "Rules", 46, 22, function()
     showRules = not showRules
     Window.Refresh()
   end)
-  rules:SetPoint("RIGHT", close, "LEFT", -4, 0)
+  night = ns.NightBar.New(frame, bar, titleText, close, rules)
   statusText = Style.Text(bar, "GameFontHighlightSmall", C.text)
   statusText:SetPoint("RIGHT", rules, "LEFT", -12, 0)
   statusText:SetJustifyH("RIGHT")
@@ -737,6 +737,7 @@ function Window.Refresh()
     tbl:Lower()
   end
   titleText:SetText(titleNow())
+  night:Refresh(cur.kind == "group", "play")
   refreshStatus()
   Window.Buttons()
   note:SetText(noteText())
@@ -1017,7 +1018,7 @@ function Window.RefreshTable(tables)
   if cur and cur.kind == "group" and cur.match == m and m.over and not cur.told then
     cur.told = true
     over:Quiet()
-    if tables:Table() and ns.App.session:IsFree() and not ns.Game.InCombat() then raise() end
+    if tables:Table() and ns.App.session:IsFree() and not ns.Game.InCombat() and not ns.NightWindow.IsShown() then raise() end
   end
   if not Window.TableShown() or cur.match ~= m then return end
   local n = tables.note

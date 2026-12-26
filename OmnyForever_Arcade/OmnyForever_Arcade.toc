@@ -75,12 +75,17 @@ UI\Popup.lua
 UI\List.lua
 UI\Poster.lua
 UI\MurlocCard.lua
+UI\NightBar.lua
+UI\NightParts.lua
+UI\Stamps.lua
+UI\MurlocLog.lua
 UI\MurlocTable.lua
 UI\Murlocs.lua
 UI\Opponents.lua
 UI\SetupStep.lua
 UI\Panel.lua
 UI\Shelf.lua
+UI\NightPlayers.lua
 UI\NightWindow.lua
 UI\Night.lua
 UI\Challenge.lua

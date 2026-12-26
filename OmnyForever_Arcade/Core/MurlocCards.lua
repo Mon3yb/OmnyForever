@@ -39,7 +39,7 @@ for _ = 1, 4 do
   ALL[#ALL + 1] = { s = 0, k = "four" }
 end
 
-local EVENTS = 80 -- so many are remembered
+local EVENTS = 400 -- so many are remembered
 local DRAWS = { two = 2, four = 4 }
 
 function Cards.IsWild(id) return ALL[id].s == 0 end
@@ -93,6 +93,7 @@ function Cards.Deal(st)
   st.pile[1] = table.remove(st.stock, at)
   st.color, st.turn, st.dir = ALL[st.pile[1]].s, st.winner, 1
   st.pending, st.from, st.drew, st.owes, st.over, st.winner, st.won = 0, 0, {}, 0, false, 0, 0
+  if st.no > 1 then say(st, 0, "deal", st.no) end
 end
 
 -- opts: seed, human (true or false by seat), size, goal, and the house rules.

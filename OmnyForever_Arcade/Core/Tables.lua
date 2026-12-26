@@ -56,7 +56,8 @@
 --              heard = { [seat] = when } } and what its game adds
 --   waits    how often who had to look on tonight, by name: they play before the others
 --   tally    rounds won tonight by name;  hist: who has met whom (Duels.lua)
---   rounds   the rounds I have seen end tonight, the last one first: { { round, key, winners = { name, ... } } }
+--   rounds   the rounds I have seen end tonight, the last one first: { { round, key, winners = { name, ... },
+--            cards (put down in it, where they are counted) } }
 local _, ns = ...
 
 local Games, Hash, Protocol, Setup, Session = ns.Games, ns.Hash, ns.Protocol, ns.Setup, ns.Session
@@ -461,7 +462,7 @@ local function call(self, T, secs)
   self.notify("changed")
 end
 
--- Calls the next round. It starts some seconds later with everybody who has not said "sit out"; at once
+-- Calls the next round. It starts some seconds later with everybody who has not taken a break; at once
 -- when there is nobody else to say it.
 function Tables:Start()
   local T = mine(self, true)
@@ -705,7 +706,8 @@ function Tables:Finished()
   local T = s.tables[m.table]
   if T and self:Table() == T then
     ns.Duels.Remember(s.hist, m)
-    local entry = { round = m.round, key = m.key, winners = {} }
+    local game = Tables.GameOf(m.key)
+    local entry = { round = m.round, key = m.key, winners = {}, cards = game.Cards and game.Cards(m) or nil }
     for _, x in ipairs(self:Standings()) do if x.place == 1 and not x.gone then entry.winners[#entry.winners + 1] = x.name end end
     table.insert(s.rounds, 1, entry)
     s.rounds[Tables.ROUNDS + 1] = nil
@@ -719,7 +721,7 @@ function Tables:Finished()
     local played = m.me and (not m.pairs or m.pair) -- who has a break has nothing to do
     if played and not m.acted and not m.quit and self:Elapsed() > IDLE and others(T, self.me)[1] then
       s.out = "idle"
-      self:Tell("You did nothing for a whole round, so you sit out until you are back.", true)
+      self:Tell("You did nothing for a whole round, so you take a break until you are back.", true)
     end
   end
   self.notify("over", m)

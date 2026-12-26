@@ -59,6 +59,11 @@ add("Card_sap", 16, 14, 32, 16)
 add("Card_fear", 16, 14, 32, 16)
 add("Card_sheep", 19, 14, 32, 16)
 add("Card_way", 8, 11, 16, 16)
+add("Card_asleep", 20, 19, 32, 32)
+add("Card_shout", 20, 23, 32, 32)
+for _, name in ipairs({ "draw", "again", "grab", "end", "empty", "shuffle", "swap", "clock", "door", "cup" }) do -- what a click does
+  add("Act_" .. name, 16, 16, 32, 32)
+end
 
 add("Sun", 11, 11, 16, 16)
 add("Flag", 11, 11, 16, 16)

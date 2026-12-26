@@ -75,7 +75,7 @@ local function action()
   local status = ns.App.lobby:Status(member.name, ns.Game.Now())
   if BUT[status] then return challenge, BUT[status]:format(name), "off" end
   if status == "ready" then
-    return challenge, ns.App.tables:Table() and "Your game night goes on, you sit out meanwhile." or name .. " has half a minute to answer.", "go", send
+    return challenge, ns.App.tables:Table() and "Your game night goes on, rounds skip you meanwhile." or name .. " has half a minute to answer.", "go", send
   end
   return challenge, "No answer from " .. name .. " so far: no Omny Arcade? You can still try.", "go", send
 end
