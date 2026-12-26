@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hogger's Hooligans – prototype</title>
+<style>
+  :root { --bg:#17130f; --panel:#231d17; --line:#3b3127; --text:#e9dfcf; --dim:#9c8f7c; --amber:#ffc66b; --me:#6fd36f; --them:#e8685a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.35 system-ui, sans-serif; user-select:none; }
+  #app { width:1000px; margin:14px auto; }
+  header { display:flex; align-items:center; gap:18px; padding:8px 12px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  header h1 { font-size:17px; margin:0; color:var(--amber); flex:1; }
+  header .stat b { font-size:17px; }
+  .me { color:var(--me); } .them { color:var(--them); } .gold { color:var(--amber); }
+  #timer { font-variant-numeric:tabular-nums; min-width:44px; text-align:right; }
+  main { display:grid; grid-template-columns:170px 448px 1fr; gap:12px; margin-top:12px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px; }
+  .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 6px; }
+  #boardWrap { position:relative; width:448px; height:392px; }
+  #board { display:grid; grid-template-columns:repeat(8,56px); grid-template-rows:repeat(7,56px); }
+  .cell { width:56px; height:56px; border:1px solid #2c251d; background:#2a231b; display:flex; align-items:center; justify-content:center; }
+  .cell.mine { background:#26301f; } .cell.theirs { background:#33211d; }
+  .cell.mid { border-right:2px solid #6b5a45; }
+  #bar { display:flex; align-items:center; justify-content:space-between; height:44px; padding:0 10px; background:var(--panel); border:1px solid var(--line); border-bottom:0; border-radius:6px 6px 0 0; }
+  #bar .life { font-size:13px; min-width:120px; } #bar .life b { font-size:22px; margin:0 5px; } #bar .life .ic { width:20px; height:20px; vertical-align:-3px; }
+  #bar .them { text-align:right; }
+  #army { padding:2px 14px; border:1px solid var(--me); border-radius:8px; font-size:18px; font-weight:700; color:var(--me); white-space:nowrap; }
+  #army small { font-size:10px; font-weight:400; color:inherit; text-transform:uppercase; letter-spacing:.06em; margin-right:8px; }
+  #army.full { color:var(--amber); border-color:var(--amber); }
+  .ic { width:13px; height:13px; vertical-align:-2px; margin-right:2px; }
+  .stats { display:flex; gap:12px; font-size:15px; } .offer .stats { gap:6px; font-size:10.5px; color:var(--text); } .offer .ic { width:10px; height:10px; }
+  #layer { position:absolute; inset:0; pointer-events:none; }
+  .u { width:48px; height:48px; border-radius:50%; border:3px solid #888; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:9.5px; font-weight:600; color:#fff; text-shadow:0 1px 2px #000; position:relative; cursor:grab; }
+  .u .st { color:var(--amber); font-size:9px; line-height:9px; height:9px; }
+  .u.t0 { border-color:var(--me); } .u.t1 { border-color:var(--them); }
+  .gA { background:#2f5d9e; } .gH { background:#9e3a2f; } .gS { background:#5b4a8a; } .gO { background:#8a6d2a; } .gX { background:#555; }
+  .u.ghost { opacity:.35; cursor:default; }
+  .u.two { box-shadow:0 0 0 2px var(--amber); }
+  .bu { position:absolute; transition:left .1s linear, top .1s linear; margin:4px; }
+  .bu.hit { filter:brightness(1.9); }
+  .bu .hid { opacity:.45; border-style:dashed; }
+  .bu.frog { background:#3f8f3f !important; } .bu.stun { filter:grayscale(1); }
+  .hp { position:absolute; left:2px; right:2px; bottom:-7px; height:4px; background:#400; border-radius:2px; overflow:hidden; }
+  .hp i { display:block; height:100%; background:#5fd35f; }
+  .float { position:absolute; font-size:11px; font-weight:700; color:var(--amber); text-shadow:0 1px 2px #000; animation:up .9s ease-out forwards; pointer-events:none; white-space:nowrap; }
+  @keyframes up { from { transform:translateY(0); opacity:1; } to { transform:translateY(-26px); opacity:0; } }
+  #below { display:grid; grid-template-columns:170px 1fr; gap:12px; margin-top:12px; }
+  .row { display:flex; gap:6px; align-items:center; }
+  .slot { width:56px; height:56px; border:1px dashed #4a3e31; border-radius:6px; display:flex; align-items:center; justify-content:center; }
+  .offer { width:86px; height:122px; border:1px solid var(--line); border-radius:6px; background:#2b241c; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; cursor:grab; }
+  .offer.no .u, .offer.no .stats, .offer.no .c { opacity:.4; }
+  .offer.held { border-color:var(--amber); box-shadow:0 0 0 1px var(--amber); }
+  .res { font-size:10.5px; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:1px 7px; cursor:pointer; }
+  .res:hover { color:var(--text); border-color:var(--dim); } .res.none { opacity:.35; cursor:default; } .held .res { color:var(--amber); border-color:var(--amber); } .offer.empty { visibility:hidden; }
+  .offer .c { color:var(--amber); font-size:12px; }
+  button { background:#4a3a22; color:var(--text); border:1px solid #7a6238; border-radius:5px; padding:7px 12px; font:inherit; cursor:pointer; }
+  button:hover { background:#5c492b; } button:disabled { opacity:.4; cursor:default; }
+  button.warn { border-color:var(--amber); color:var(--amber); }
+  button.big { background:#7a5a1e; font-weight:700; padding:10px 18px; }
+  #hint { color:var(--amber); min-height:19px; margin-top:8px; }
+  .gang { display:flex; justify-content:space-between; padding:2px 0; color:var(--dim); }
+  .gang.on { color:var(--text); } .gang.on b { color:var(--amber); }
+  #info .nm { font-size:16px; color:var(--amber); } #info p { margin:5px 0; }
+  #banner { position:absolute; left:40px; right:40px; top:120px; background:#000c; border:1px solid var(--amber); border-radius:8px; padding:16px; text-align:center; display:none; }
+  #banner h3 { margin:0 0 6px; color:var(--amber); font-size:18px; }
+  #drag { position:fixed; pointer-events:none; z-index:9; opacity:.85; display:none; }
+  small { color:var(--dim); }
+  select { background:#2b241c; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:2px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Hogger's Hooligans <small>prototype</small></h1>
+    <span class="stat">Round <b id="round">1</b></span>
+    <span class="stat gold">Gold <b id="gold">5</b></span>
+    <span class="stat" id="timer">30</span>
+  </header>
+  <main>
+    <div class="panel">
+      <h2>Your Gangs</h2><div id="gangs0"></div>
+      <h2 style="margin-top:12px">Dummy's Gangs <small>(last Battle)</small></h2><div id="gangs1"></div>
+      <h2 style="margin-top:12px">Prototype</h2>
+      <div>Time <select id="time"><option>30</option><option>45</option><option>60</option><option value="0">off</option></select></div>
+      <div style="margin-top:4px">Battle speed <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+      <div style="margin-top:6px"><small>Pick: <span id="pick">0</span>/100 characters</small></div>
+    </div>
+    <div id="field"><div id="bar"><span class="life me"><svg class="ic" viewBox="0 0 16 16"><path d="M8 14.2S1.8 10.4 1.8 6a3.5 3.5 0 0 1 6.2-2.1A3.5 3.5 0 0 1 14.2 6c0 4.4-6.2 8.2-6.2 8.2z" fill="currentColor"/></svg><b id="life0">20</b> You</span><div id="army"></div><span class="life them">Dummy <b id="life1">20</b><svg class="ic" viewBox="0 0 16 16"><path d="M8 14.2S1.8 10.4 1.8 6a3.5 3.5 0 0 1 6.2-2.1A3.5 3.5 0 0 1 14.2 6c0 4.4-6.2 8.2-6.2 8.2z" fill="currentColor"/></svg></span></div>
+    <div id="boardWrap"><div id="board"></div><div id="layer"></div>
+      <div id="banner"><h3 id="bTitle"></h3><div id="bText"></div><div style="margin-top:10px"><button id="replay">Replay</button> <button class="big" id="next">Next Round</button></div></div>
+    </div></div>
+    <div class="panel" id="info"><h2>Hooligan</h2><div id="infoBody"><small>Hover a Hooligan to read what it does.<br><br>Drag from the Shop to your Bench or your half of the board to buy (or click an offer). Drag between Bench and board to place. Drag onto the Shop to sell. Three copies make two Stars. Reserve keeps one offer through rerolls and into the next Round, three times per Duel.</small></div></div>
+  </main>
+  <div id="below">
+    <div class="panel"><h2>Bench</h2><div class="row" id="bench" style="flex-wrap:wrap"></div></div>
+    <div class="panel" data-drop="shop"><h2>Shop <small>(drop a Hooligan here to sell it)</small> <span id="resLeft" style="float:right; color:var(--amber)"></span></h2>
+      <div class="row"><div class="row" id="shop"></div>
+        <div style="margin-left:auto; display:flex; flex-direction:column; gap:6px"><button id="reroll">Reroll (1 Gold)</button><small id="rerollNote" style="color:var(--amber); min-height:16px; text-align:center"></small><button class="big" id="lock">Lock in</button></div></div>
+      <div id="hint"></div>
+    </div>
+  </div>
+</div>
+<div id="drag"></div>
+<script>
+// ---- Data ---------------------------------------------------------------------------------
+const GANG = { A:'Alliance', H:'Horde', S:'Scourge', O:'Outlaws', X:'Raised' };
+const BONUS = { A:['takes 10% less damage','takes 25% less damage'], H:['hits 10% harder','hits 25% harder'],
+  S:['heals 40 on a kill','heals 100 on a kill'], O:['attacks 10% faster','attacks 25% faster'] };
+const K = {
+  footman:{n:'Footman',g:'A',c:1,hp:550,d:40,at:10,r:1,txt:'Takes 30% less damage from ranged attacks.'},
+  rifleman:{n:'Rifleman',s:'Rifle',g:'A',c:1,hp:350,d:50,at:12,r:4,txt:'Shoots from very far away.'},
+  uther:{n:'Uther',g:'A',c:2,hp:750,d:45,at:10,r:1,rage:60,txt:'Holy Light: heals the ally with the least health.'},
+  jaina:{n:'Jaina',g:'A',c:3,hp:500,d:55,at:12,r:3,rage:70,txt:'Blizzard: hurts and slows every enemy around her target.'},
+  grunt:{n:'Grunt',g:'H',c:1,hp:600,d:45,at:10,r:1,txt:'Hits harder the less health he has.'},
+  headhunter:{n:'Headhunter',s:'Hunter',g:'H',c:1,hp:380,d:50,at:12,r:3,txt:'The spear goes through to the enemy behind.'},
+  witchdoctor:{n:'Witch Doctor',s:'Doctor',g:'H',c:2,hp:480,d:45,at:12,r:3,rage:60,txt:'Hex: turns the strongest enemy into a frog for a moment.'},
+  cairne:{n:'Cairne',g:'H',c:3,hp:1100,d:70,at:11,r:1,rage:60,txt:'War Stomp: hurts and stuns every enemy next to him.'},
+  ghoul:{n:'Ghoul',g:'S',c:1,hp:500,d:42,at:9,r:1,txt:'Heals when someone next to it dies.'},
+  abomination:{n:'Abomination',s:'Abom',g:'S',c:2,hp:950,d:45,at:12,r:1,txt:'Hurts every enemy next to it all the time.'},
+  necromancer:{n:'Necromancer',s:'Necro',g:'S',c:2,hp:480,d:50,at:12,r:3,txt:'Raises a skeleton where the first ally falls.'},
+  lichking:{n:'The Lich King',s:'Lich K.',g:'S',c:3,hp:800,d:85,at:11,r:3,txt:'Whoever he kills rises as a Ghoul on his side.'},
+  murloc:{n:'Murloc',g:'O',c:1,hp:330,d:30,at:6,r:1,mv:2,txt:'Quick and frail.'},
+  golem:{n:'Harvest Golem',s:'Golem',g:'O',c:1,hp:520,d:40,at:10,r:1,txt:'Falls apart into a small golem once.'},
+  hogger:{n:'Hogger',g:'O',c:2,hp:800,d:60,at:10,r:1,txt:'Goes wild below half health: attacks twice as fast.'},
+  vancleef:{n:'Edwin VanCleef',s:'VanCleef',g:'O',c:3,hp:700,d:95,at:8,r:1,txt:'Leaps at the farthest enemy and cannot be attacked for the first 2.5 seconds. His first strike hits twice as hard.'},
+  skeleton:{n:'Skeleton',s:'Skel',g:'X',c:0,hp:150,d:25,at:10,r:1,txt:''},
+  mini:{n:'Small Golem',s:'Mini',g:'X',c:0,hp:200,d:25,at:10,r:1,txt:''},
+};
+const KINDS = Object.keys(K).filter(k => K[k].c > 0);
+const BY_COST = { 1:KINDS.filter(k=>K[k].c==1), 2:KINDS.filter(k=>K[k].c==2), 3:KINDS.filter(k=>K[k].c==3) };
+const ODDS = r => r <= 2 ? [80,20,0] : r <= 4 ? [60,30,10] : [40,40,20];
+const CAP = r => Math.min(r + 1, 7);
+const START_LIFE = 20, LAST_ROUND = 15, BENCH = 6, RESERVES = 3;
+
+// ---- Random (as Arcade's Sim.Next) --------------------------------------------------------------
+function Rng(seed) { let s = seed % 2147483646 + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+// ---- The Battle: pure, no chance -------------------------------------------------------------
+// armies: [left, right], each a list of { kind, star, x (0 back .. 3 front), y (0..6) } in own coordinates.
+function gangLevels(army) {
+  const seen = {}; for (const u of army) (seen[K[u.kind].g] ??= new Set()).add(u.kind);
+  const lv = {}; for (const g of 'AHSO') { const n = seen[g] ? seen[g].size : 0; lv[g] = n >= 4 ? 2 : n >= 2 ? 1 : 0; }
+  return lv;
+}
+function battle(armies, record) {
+  const U = []; let nid = 1; const frames = [];
+  const lv = [gangLevels(armies[0]), gangLevels(armies[1])];
+  let ev = [];
+  const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const at = (x, y) => U.find(u => u.alive && u.x == x && u.y == y);
+  function add(team, kind, star, x, y, summ) {
+    const k = K[kind], m = star == 2 ? 1.8 : 1;
+    const u = { id:nid++, team, kind, star, x, y, max:Math.floor(k.hp * m), dmg:Math.floor(k.d * m), m, range:k.r, mv:k.mv || 3,
+      rage:0, cd:0, mcd:0, stun:0, frog:0, slow:0, aura:0, hide:kind == 'vancleef' ? 25 : 0, ambush:kind == 'vancleef', summ:!!summ, alive:true };
+    u.hp = u.max; U.push(u); return u;
+  }
+  armies[0].forEach(u => add(0, u.kind, u.star, u.x, u.y));
+  armies[1].forEach(u => add(1, u.kind, u.star, 7 - u.x, u.y));
+  const foes = u => U.filter(e => e.alive && e.team != u.team);
+  const say = (u, txt) => { if (record) ev.push({ x:u.x, y:u.y, txt }); };
+  function nearest(u) {
+    let best = null, bd = Infinity;
+    for (const e of foes(u)) {
+      if (e.hide > 0) continue;
+      const d = cheb(u, e) * 100 + Math.abs(u.y - e.y) * 10 + e.y;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function atkTime(u) {
+    let t = K[u.kind].at;
+    if (u.kind == 'hogger' && u.hp * 2 < u.max) t = t / 2;
+    const o = K[u.kind].g == 'O' ? lv[u.team].O : 0;
+    if (o) t = t * (o == 2 ? 0.75 : 0.9);
+    if (u.slow > 0) t = t * 1.5;
+    return Math.max(2, Math.floor(t));
+  }
+  function heal(u, n) { u.hp = Math.min(u.max, u.hp + Math.floor(n)); }
+  // VanCleef's leap
+  for (const u of U.filter(u => u.kind == 'vancleef')) {
+    let far = null, fd = -1;
+    for (const e of foes(u)) { const d = cheb(u, e) * 10 + (6 - e.y) / 10; if (d > fd) { fd = d; far = e; } }
+    if (!far) continue;
+    const dir = u.team == 0 ? 1 : -1, spots = [[dir,0],[0,1],[0,-1],[dir,1],[dir,-1],[-dir,0],[-dir,1],[-dir,-1]];
+    for (const [dx, dy] of spots) {
+      const x = far.x + dx, y = far.y + dy;
+      if (x >= 0 && x <= 7 && y >= 0 && y <= 6 && !at(x, y)) { u.x = x; u.y = y; break; }
+    }
+  }
+  const snap = () => { if (record) frames.push({ units:U.filter(u => u.alive).map(u => ({ id:u.id, x:u.x, y:u.y, hp:u.hp, max:u.max, kind:u.kind, star:u.star,
+    team:u.team, stun:u.stun > 0, frog:u.frog > 0, hide:u.hide > 0 })), ev }); ev = []; };
+  snap();
+  let winner = 2, t = 0;
+  for (t = 1; t <= 300; t++) {
+    const q = [];
+    const L = U.filter(u => u.alive && u.team == 0), R = U.filter(u => u.alive && u.team == 1), order = [];
+    for (let i = 0; i < Math.max(L.length, R.length); i++) {
+      const a = t % 2 ? L[i] : R[i], b = t % 2 ? R[i] : L[i];
+      if (a) order.push(a); if (b) order.push(b);
+    }
+    for (const u of order) {
+      if (u.slow > 0) u.slow--;
+      if (u.hide > 0) u.hide--;
+      if (u.stun > 0) { u.stun--; continue; }
+      if (u.frog > 0) { u.frog--; continue; }
+      if (u.kind == 'abomination' && ++u.aura >= 10) {
+        u.aura = 0;
+        for (const e of foes(u)) if (cheb(u, e) <= 1) q.push({ s:u, t:e, d:12 * u.m });
+      }
+      const tg = nearest(u); if (!tg) continue;
+      if (u.cd > 0) u.cd--; if (u.mcd > 0) u.mcd--;
+      if (cheb(u, tg) <= u.range) {
+        if (u.cd > 0) continue;
+        u.cd = atkTime(u);
+        const k = K[u.kind];
+        if (k.rage && u.rage >= k.rage) {
+          u.rage = 0;
+          if (u.kind == 'uther') {
+            let low = null; for (const a of U) if (a.alive && a.team == u.team && (!low || a.hp * low.max < low.hp * a.max)) low = a;
+            heal(low, 150 * u.m); say(low, 'Holy Light');
+          } else if (u.kind == 'jaina') {
+            say(tg, 'Blizzard');
+            for (const e of foes(u)) if (cheb(tg, e) <= 1) { q.push({ s:u, t:e, d:70 * u.m, rg:true }); e.slow = 20; }
+          } else if (u.kind == 'witchdoctor') {
+            let top = null; for (const e of foes(u)) if (e.frog <= 0 && (!top || e.dmg > top.dmg)) top = e;
+            if (top) { top.frog = 25; say(top, 'Ribbit'); }
+          } else if (u.kind == 'cairne') {
+            say(u, 'War Stomp');
+            for (const e of foes(u)) if (cheb(u, e) <= 1) { q.push({ s:u, t:e, d:50 * u.m }); e.stun = 15; }
+          }
+          continue;
+        }
+        let d = u.dmg;
+        if (u.ambush) { u.ambush = false; d *= 2; say(tg, 'Ambush'); }
+        if (u.kind == 'grunt') d += u.dmg * (u.max - u.hp) / u.max * 0.8;
+        const h = K[u.kind].g == 'H' ? lv[u.team].H : 0;
+        if (h) d = d * (h == 2 ? 1.25 : 1.1);
+        q.push({ s:u, t:tg, d, rg:u.range > 1 });
+        if (u.kind == 'headhunter') { const b = at(tg.x + (u.team == 0 ? 1 : -1), tg.y); if (b && b.team != u.team) q.push({ s:u, t:b, d:d / 2, rg:true }); }
+        u.rage += 10;
+      } else if (u.mcd <= 0) {
+        let best = null, bs = cheb(u, tg) * 100 + Math.abs(u.x - tg.x) + Math.abs(u.y - tg.y);
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const x = u.x + dx, y = u.y + dy;
+          if (x < 0 || x > 7 || y < 0 || y > 6 || at(x, y)) continue;
+          const s = Math.max(Math.abs(x - tg.x), Math.abs(y - tg.y)) * 100 + Math.abs(x - tg.x) + Math.abs(y - tg.y);
+          if (s < bs) { bs = s; best = [x, y]; }
+        }
+        if (best) { u.x = best[0]; u.y = best[1]; u.mcd = u.mv * (u.slow > 0 ? 2 : 1); }
+      }
+    }
+    const dead = [];
+    for (const h of q) {
+      const v = h.t; if (!v.alive) continue;
+      let d = h.d;
+      if (v.kind == 'footman' && h.rg) d = d * 0.7;
+      const a = K[v.kind].g == 'A' ? lv[v.team].A : 0;
+      if (a) d = d * (a == 2 ? 0.75 : 0.9);
+      v.hp -= Math.max(1, Math.floor(d)); v.rage += 5;
+      if (v.hp <= 0) { v.alive = false; dead.push({ v, by:h.s }); }
+    }
+    for (const { v, by } of dead) {
+      const s = K[by.kind].g == 'S' ? lv[by.team].S : 0;
+      if (by.alive && s) heal(by, s == 2 ? 100 : 40);
+      for (const g of U) if (g.alive && g.kind == 'ghoul' && cheb(g, v) <= 1) heal(g, 80 * g.m);
+      if (v.kind == 'golem' && !v.summ) { add(v.team, 'mini', 1, v.x, v.y, true); say(v, 'Falls apart'); }
+      if (by.alive && by.kind == 'lichking' && !at(v.x, v.y)) { add(by.team, 'ghoul', 1, v.x, v.y, true); say(v, 'Rises!'); }
+      if (!v.summ) for (const n of U) if (n.alive && n.kind == 'necromancer' && n.team == v.team && !n.used && !at(v.x, v.y)) {
+        n.used = true; add(n.team, 'skeleton', 1, v.x, v.y, true); say(v, 'Skeleton');
+      }
+    }
+    snap();
+    const a0 = U.some(u => u.alive && u.team == 0), a1 = U.some(u => u.alive && u.team == 1);
+    if (!a0 || !a1) { winner = a0 ? 0 : a1 ? 1 : 2; break; }
+  }
+  const left = team => U.filter(u => u.alive && u.team == team && !u.summ).length;
+  return { winner, left:[left(0), left(1)], ticks:Math.min(t, 300), frames };
+}
+
+// ---- The game: Gold, Shop, army ------------------------------------------------------------------
+function newGame(seed) {
+  const rnd = Rng(seed);
+  const G = { rnd, round:0, P:[0, 1].map(() => ({ gold:0, life:START_LIFE, units:[], shop:[], hold:null, res:RESERVES, actions:'', last:[], uid:1 })), over:null };
+  nextRound(G); return G;
+}
+// The offer p holds in reserve stays where it is; the others are new. Each time it is kept costs one of the Duel's Reserves.
+function rollShop(G, p) {
+  const o = ODDS(G.round), out = [], kept = p.hold != null && p.shop[p.hold];
+  for (let i = 0; i < 5; i++) {
+    const r = G.rnd() * 100, c = r < o[0] ? 1 : r < o[0] + o[1] ? 2 : 3;
+    const kind = BY_COST[c][Math.floor(G.rnd() * BY_COST[c].length)];
+    out.push(kept && p.hold === i ? p.shop[i] : kind);
+  }
+  if (kept) p.res--;
+  if (!kept || p.res <= 0) p.hold = null;
+  return out;
+}
+function nextRound(G) {
+  G.round++;
+  for (const p of G.P) {
+    p.gold += 5 + (G.round > 1 ? Math.min(2, Math.floor(p.gold / 5)) : 0);
+    p.shop = rollShop(G, p); p.actions = '';
+  }
+}
+const onBoard = p => p.units.filter(u => u.b);
+const freeBench = p => { for (let i = 0; i < BENCH; i++) if (!p.units.some(u => !u.b && u.i == i)) return i; return -1; };
+// dest: nil (first free Bench place), { b:true, x, y } or { b:false, i }. Returns nil, or why not.
+function buy(G, p, i, dest) {
+  const kind = p.shop[i]; if (!kind) return 'Nothing there.';
+  const k = K[kind]; if (p.gold < k.c) return 'Not enough Gold.';
+  const twins = p.units.filter(u => u.kind == kind && u.star == 1);
+  if (twins.length >= 2) {
+    const keep = twins.find(u => u.b) || twins[0], gone = twins.find(u => u != keep);
+    p.units = p.units.filter(u => u != gone); keep.star = 2;
+  } else {
+    if (!dest) { const f = freeBench(p); if (f < 0) return 'The Bench is full.'; dest = { b:false, i:f }; }
+    if (dest.b) {
+      if (dest.x > 3) return 'That is not your half.';
+      if (p.units.some(u => u.b && u.x == dest.x && u.y == dest.y)) return 'That field is taken.';
+      if (onBoard(p).length >= CAP(G.round)) return 'Your army is full this Round.';
+    } else if (p.units.some(u => !u.b && u.i == dest.i)) return 'That place is taken.';
+    p.units.push({ id:p.uid++, kind, star:1, ...dest });
+  }
+  p.gold -= k.c; p.shop[i] = null; if (p.hold === i) p.hold = null; p.actions += i + 1; return null;
+}
+function reserve(G, p, i) {
+  if (!p.shop[i]) return null;
+  if (p.res <= 0) return 'No Reserves left in this Duel.';
+  p.hold = p.hold === i ? null : i; p.actions += 'h' + (i + 1); return null;
+}
+function reroll(G, p) { if (p.gold < 1) return 'Not enough Gold.'; p.gold--; p.shop = rollShop(G, p); p.actions += 'r'; return null; }
+function sell(G, p, u) { p.gold += K[u.kind].c * (u.star == 2 ? 3 : 1); p.actions += 's' + p.units.indexOf(u).toString(36); p.units = p.units.filter(v => v != u); return null; }
+function place(G, p, u, dest) {
+  if (dest.b && dest.x > 3) return 'That is not your half.';
+  const other = p.units.find(v => v != u && v.b == dest.b && (dest.b ? v.x == dest.x && v.y == dest.y : v.i == dest.i));
+  if (dest.b && !u.b && !other && onBoard(p).length >= CAP(G.round)) return 'Your army is full this Round.';
+  const from = { b:u.b, x:u.x, y:u.y, i:u.i };
+  if (other) Object.assign(other, from);
+  Object.assign(u, { b:dest.b, x:dest.x, y:dest.y, i:dest.i }); return null;
+}
+const pickLength = p => p.actions.length + 1 + p.units.length;
+const armyOf = p => onBoard(p).map(u => ({ kind:u.kind, star:u.star, x:u.x, y:u.y }));
+
+// ---- The bot: rules of thumb ---------------------------------------------------------------------
+function botTurn(G, p) {
+  const cap = CAP(G.round); let rer = 0;
+  for (let guard = 0; guard < 40; guard++) {
+    let best = -1, bs = -1;
+    p.shop.forEach((kind, i) => {
+      if (!kind || K[kind].c > p.gold) return;
+      const twins = p.units.filter(u => u.kind == kind && u.star == 1).length;
+      const has = p.units.some(u => u.kind == kind);
+      if (twins == 0 && (p.units.length >= cap + 3 || freeBench(p) < 0)) return;
+      if (twins < 2 && freeBench(p) < 0) return;
+      const gang = new Set(p.units.filter(u => K[u.kind].g == K[kind].g).map(u => u.kind)).size;
+      const s = K[kind].c + twins * 4 + (has ? 0 : gang * 1.5) + G.rnd();
+      if (s > bs) { bs = s; best = i; }
+    });
+    if (best >= 0) { buy(G, p, best); continue; }
+    if (p.gold >= 7 && rer < 2 && pickLength(p) < 90) { rer++; reroll(G, p); continue; }
+    break;
+  }
+  if (p.hold == null) { const i = p.shop.findIndex(k => k && K[k].c > p.gold && p.units.some(u => u.kind == k && u.star == 1)); if (i >= 0) reserve(G, p, i); }
+  const worth = u => K[u.kind].c * (u.star == 2 ? 3 : 1) + (K[u.kind].c == 3 ? 1 : 0);
+  const all = [...p.units].sort((a, b) => worth(b) - worth(a) || a.id - b.id);
+  const rows = [3, 2, 4, 1, 5, 0, 6]; const used = {}; let bi = 0;
+  const put = (u, cols) => { for (const x of cols) for (const y of rows) if (!used[x + ',' + y]) { used[x + ',' + y] = 1; Object.assign(u, { b:true, x, y, i:undefined }); return; } };
+  all.forEach((u, n) => {
+    if (n < cap) put(u, K[u.kind].r > 1 ? [1, 0, 2, 3] : [3, 2, 1, 0]);
+    else Object.assign(u, { b:false, i:bi++, x:undefined, y:undefined });
+  });
+}
+
+// ---- A Round's end -------------------------------------------------------------------------------
+function resolve(G, record) {
+  const res = battle([armyOf(G.P[0]), armyOf(G.P[1])], record);
+  G.P.forEach(p => p.last = armyOf(p));
+  const loss = [0, 0];
+  if (res.winner == 2) loss[0] = loss[1] = 2; else loss[1 - res.winner] = 1 + Math.ceil(res.left[res.winner] / 2);
+  G.P[0].life -= loss[0]; G.P[1].life -= loss[1];
+  const [a, b] = [G.P[0].life, G.P[1].life];
+  if (a <= 0 || b <= 0 || G.round >= LAST_ROUND) G.over = a == b ? 2 : a > b ? 0 : 1;
+  return { ...res, loss };
+}
+// Bot against Bot, for a first look at the balance: simulate(200) in the console.
+function simulate(n, seed = 1) {
+  const wins = {}, played = {}; let rounds = 0, draws = 0, ticks = 0, battles = 0;
+  for (let g = 0; g < n; g++) {
+    const G = newGame(seed + g * 7919);
+    while (G.over == null) { G.P.forEach(p => botTurn(G, p)); const r = resolve(G); ticks += r.ticks; battles++; if (G.over == null) nextRound(G); }
+    rounds += G.round; if (G.over == 2) draws++;
+    G.P.forEach((p, s) => new Set(p.last.map(u => u.kind)).forEach(k => { played[k] = (played[k] || 0) + 1; if (G.over == s) wins[k] = (wins[k] || 0) + 1; }));
+  }
+  const rate = {}; for (const k of KINDS) rate[k] = played[k] ? Math.round(100 * (wins[k] || 0) / played[k]) + '% of ' + played[k] : '-';
+  return { rounds:(rounds / n).toFixed(1), draws, secondsPerBattle:(ticks / battles / 10).toFixed(1), winRateWhenInFinalArmy:rate };
+}
+
+// ---- UI ------------------------------------------------------------------------------------------
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id), CELL = 56;
+  let G, phase, hint = '', left, play, lastRes, timerId, disp = null; // disp: the Life shown while a Battle plays
+  const me = () => G.P[0];
+  const IC = {
+    hp:'<svg class="ic" viewBox="0 0 16 16"><title>Health</title><path d="M8 14.2S1.8 10.4 1.8 6a3.5 3.5 0 0 1 6.2-2.1A3.5 3.5 0 0 1 14.2 6c0 4.4-6.2 8.2-6.2 8.2z" fill="#e8685a"/></svg>',
+    dmg:'<svg class="ic" viewBox="0 0 16 16"><title>Damage</title><path d="M14.6 1.4l-.3 3-6.6 6.6-2.7-2.7 6.6-6.6z" fill="#d5dbe3"/><path d="M3.2 8.2l4.6 4.6-1.1 1.1-1.3-1.3-2.3 2.3-2-2 2.3-2.3-1.3-1.3z" fill="#b88a4a"/></svg>',
+    spd:'<svg class="ic" viewBox="0 0 16 16"><title>Time between attacks</title><circle cx="8" cy="9.3" r="5" fill="none" stroke="#ffc66b" stroke-width="1.7"/><path d="M8 9.3V6.3M6.3 1.6h3.4M8 1.6v2.4M12.3 4.2l1.1-1.1" stroke="#ffc66b" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>',
+  };
+  const stats = (kind, star, speed) => { const k = K[kind], m = star == 2 ? 1.8 : 1;
+    return `<div class="stats"><span>${IC.hp}${Math.floor(k.hp * m)}</span><span>${IC.dmg}${Math.floor(k.d * m)}</span>${speed ? `<span>${IC.spd}${(k.at / 10).toFixed(1)} s</span>` : ''}</div>`; };
+  const face = (kind, star, team, cls = '') => `<div class="u g${K[kind].g} t${team} ${star == 2 ? 'two' : ''} ${cls}" data-kind="${kind}" data-star="${star}">` +
+    `<span>${K[kind].s || K[kind].n}</span><span class="st">${'★'.repeat(star)}</span></div>`;
+
+  function render() {
+    const p = me(), buying = phase == 'buy';
+    $('round').textContent = G.round; $('life0').textContent = Math.max(0, disp ? disp[0] : p.life); $('life1').textContent = Math.max(0, disp ? disp[1] : G.P[1].life);
+    $('gold').textContent = p.gold; { const n = onBoard(p).length, c = CAP(G.round), a = $('army'); a.innerHTML = `<small>Army</small>${n} / ${c}`; a.classList.toggle('full', n >= c); a.style.visibility = buying ? '' : 'hidden'; }
+    $('pick').textContent = pickLength(p); $('resLeft').textContent = 'Reserves left: ' + p.res; $('hint').textContent = hint;
+    let h = '';
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 8; x++) {
+      let inner = '';
+      if (buying) {
+        const u = p.units.find(u => u.b && u.x == x && u.y == y);
+        if (u) inner = face(u.kind, u.star, 0).replace('<div ', `<div data-unit="${u.id}" `);
+        const e = G.P[1].last.find(e => 7 - e.x == x && e.y == y);
+        if (e) inner = face(e.kind, e.star, 1, 'ghost');
+      }
+      h += `<div class="cell ${x < 4 ? 'mine' : 'theirs'} ${x == 3 ? 'mid' : ''}" data-drop="cell:${x}:${y}">${inner}</div>`;
+    }
+    $('board').innerHTML = h;
+    h = '';
+    for (let i = 0; i < BENCH; i++) {
+      const u = p.units.find(u => !u.b && u.i == i);
+      h += `<div class="slot" data-drop="bench:${i}">${u ? face(u.kind, u.star, 0).replace('<div ', `<div data-unit="${u.id}" `) : ''}</div>`;
+    }
+    $('bench').innerHTML = h;
+    $('shop').innerHTML = p.shop.map((kind, i) => kind
+      ? `<div class="offer ${K[kind].c > p.gold ? 'no' : ''} ${p.hold === i ? 'held' : ''}" data-shop="${i}" data-kind="${kind}" data-star="1">${face(kind, 1, 0)}${stats(kind, 1)}<span class="c">${K[kind].c} Gold</span><span class="res ${p.res <= 0 ? 'none' : ''}" data-reserve="${i}" title="A reserved offer stays through rerolls and into the next Round. One at a time. Each time it is kept costs one of your ${RESERVES} Reserves.">${p.hold === i ? 'Reserved' : 'Reserve'}</span></div>`
+      : '<div class="offer empty"></div>').join('');
+    $('reroll').disabled = !buying || p.gold < 1;
+    { const held = p.hold != null && p.shop[p.hold], b = $('reroll');
+      b.textContent = held ? 'Reroll (1 Gold + 1 Reserve)' : 'Reroll (1 Gold)'; b.classList.toggle('warn', !!held);
+      b.title = held ? `Your reserved ${K[held].n} stays, and that uses up 1 of your ${p.res} Reserves.` : '';
+      $('rerollNote').textContent = held && buying ? 'Uses a Reserve: ' + K[held].n + ' is kept.' : ''; } $('lock').disabled = !buying;
+    gangs($('gangs0'), armyOf(p)); gangs($('gangs1'), G.P[1].last);
+    $('timer').textContent = buying && left != null ? Math.ceil(left) + ' s' : '';
+  }
+  function gangs(el, army) {
+    const lv = gangLevels(army), seen = {};
+    for (const u of army) (seen[K[u.kind].g] ??= new Set()).add(u.kind);
+    el.innerHTML = 'AHSO'.split('').map(g => { const n = seen[g] ? seen[g].size : 0;
+      return `<div class="gang ${lv[g] ? 'on' : ''}" title="2: ${BONUS[g][0]}. 4: ${BONUS[g][1]}."><span>${GANG[g]}</span><b>${n} ${lv[g] ? '· ' + BONUS[g][lv[g] - 1] : '/ 2'}</b></div>`; }).join('');
+  }
+  function info(kind, star) {
+    const k = K[kind], m = star == 2 ? 1.8 : 1;
+    $('infoBody').innerHTML = `<div class="nm">${k.n} ${'★'.repeat(star)}</div><p>${GANG[k.g]} · ${k.c} Gold · ${k.r > 1 ? 'ranged (' + k.r + ' fields)' : 'melee'}</p>` +
+      `<p>${stats(kind, star, true)}</p><p>${k.txt}</p>` +
+      (BONUS[k.g] ? `<p><small>${GANG[k.g]}: with 2 different, ${BONUS[k.g][0]}; with 4, ${BONUS[k.g][1]}.</small></p>` : '');
+  }
+  document.addEventListener('pointerover', e => { const el = e.target.closest('[data-kind]'); if (el) info(el.dataset.kind, +el.dataset.star); });
+
+  // Dragging
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    if (phase != 'buy') return;
+    const rsv = e.target.closest('[data-reserve]');
+    if (rsv) { hint = reserve(G, me(), +rsv.dataset.reserve) || ''; render(); return; }
+    const s = e.target.closest('[data-shop]'), u = e.target.closest('[data-unit]');
+    if (!s && !u) return;
+    drag = s ? { shop:+s.dataset.shop, x:e.clientX, y:e.clientY } : { unit:+u.dataset.unit };
+    const g = $('drag'); g.innerHTML = (s ? s.querySelector('.u') : u).outerHTML; g.style.display = 'block'; moveGhost(e); e.preventDefault();
+  });
+  const moveGhost = e => { const g = $('drag'); g.style.left = e.clientX - 24 + 'px'; g.style.top = e.clientY - 24 + 'px'; };
+  document.addEventListener('pointermove', e => { if (drag) moveGhost(e); });
+  document.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag; drag = null; $('drag').style.display = 'none';
+    const el = document.elementFromPoint(e.clientX, e.clientY), drop = el && el.closest('[data-drop]'), p = me();
+    let dest = null, where = drop && drop.dataset.drop;
+    if (where && where.startsWith('cell')) { const [, x, y] = where.split(':'); dest = { b:true, x:+x, y:+y }; }
+    if (where && where.startsWith('bench')) dest = { b:false, i:+where.split(':')[1] };
+    if (d.shop != null) {
+      const still = Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 6;
+      hint = (dest || still) ? buy(G, p, d.shop, dest) || '' : '';
+    } else {
+      const u = p.units.find(u => u.id == d.unit);
+      if (where == 'shop') hint = sell(G, p, u) || ''; else if (dest) hint = place(G, p, u, dest) || '';
+    }
+    if (pickLength(p) > 100) hint = 'This Pick is getting too long.';
+    render();
+  });
+
+  // Rounds
+  function startRound() {
+    phase = 'buy'; hint = ''; botTurn(G, G.P[1]);
+    const t = +$('time').value; left = t || null;
+    $('banner').style.display = 'none'; $('layer').innerHTML = ''; render();
+  }
+  function lock() {
+    if (phase != 'buy') return;
+    phase = 'battle'; disp = [G.P[0].life, G.P[1].life]; lastRes = resolve(G, true); render(); playback();
+  }
+  function playback() {
+    const layer = $('layer'), els = {}; layer.innerHTML = ''; let i = 0; $('banner').style.display = 'none';
+    const hpBefore = {};
+    clearInterval(play);
+    const step = () => {
+      const f = lastRes.frames[i]; if (!f) { clearInterval(play); return done(); }
+      const seen = {};
+      for (const u of f.units) {
+        seen[u.id] = 1;
+        let el = els[u.id];
+        if (!el) {
+          el = els[u.id] = document.createElement('div'); el.className = 'bu';
+          el.innerHTML = face(u.kind, u.star, u.team) + '<div class="hp"><i></i></div>'; layer.appendChild(el);
+        }
+        el.style.left = u.x * CELL + 'px'; el.style.top = u.y * CELL + 'px';
+        el.querySelector('i').style.width = Math.max(0, 100 * u.hp / u.max) + '%';
+        const face_ = el.firstChild; face_.classList.toggle('frog', u.frog); face_.classList.toggle('stun', u.stun); face_.classList.toggle('hid', u.hide);
+        el.classList.toggle('hit', hpBefore[u.id] > u.hp); hpBefore[u.id] = u.hp;
+      }
+      for (const id in els) if (!seen[id]) { els[id].remove(); delete els[id]; }
+      for (const e of f.ev) {
+        const d = document.createElement('div'); d.className = 'float'; d.textContent = e.txt;
+        d.style.left = e.x * CELL + 4 + 'px'; d.style.top = e.y * CELL + 'px'; layer.appendChild(d); setTimeout(() => d.remove(), 900);
+      }
+      i++;
+    };
+    step(); play = setInterval(step, 100 / +$('speed').value);
+  }
+  function done() {
+    const r = lastRes, w = r.winner; disp = null;
+    $('bTitle').textContent = G.over != null ? (G.over == 0 ? 'You win the Duel!' : G.over == 1 ? 'The Training Dummy wins the Duel.' : 'The Duel is a draw.')
+      : w == 0 ? 'You won the Battle' : w == 1 ? 'You lost the Battle' : 'A draw';
+    $('bText').textContent = `You lose ${r.loss[0]} Life, the Dummy loses ${r.loss[1]}. The Battle took ${(r.ticks / 10).toFixed(1)} s.` + (G.over != null ? ` It took ${G.round} Rounds.` : '');
+    $('next').textContent = G.over != null ? 'New Duel' : 'Next Round';
+    $('banner').style.display = 'block'; render();
+  }
+  $('lock').onclick = lock;
+  $('reroll').onclick = () => { hint = reroll(G, me()) || ''; render(); };
+  $('replay').onclick = () => { disp = [G.P[0].life + lastRes.loss[0], G.P[1].life + lastRes.loss[1]]; render(); playback(); };
+  $('next').onclick = () => { if (G.over != null) G = newGame(Date.now() % 1e9); else nextRound(G); startRound(); };
+  $('time').onchange = () => { const t = +$('time').value; left = t || null; render(); };
+  timerId = setInterval(() => {
+    if (phase != 'buy' || left == null || drag) return;
+    left -= 0.25; $('timer').textContent = Math.ceil(left) + ' s';
+    if (left <= 0) lock();
+  }, 250);
+  G = newGame(Date.now() % 1e9); startRound();
+}
+if (typeof module !== 'undefined') module.exports = { simulate, battle, newGame, K };
+</script>
+</body>
+</html>

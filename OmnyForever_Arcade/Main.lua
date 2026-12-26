@@ -1033,7 +1033,7 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, race, cards), "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, hooligans, race, cards), "
   .. "/oa side - your side games, /oa five [name], /oa zeppelins [name] or /oa tictactoe [name] - invite a player (or your target) to Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe, "
   .. "/oa night [game] - start a game night for two to ten (also murlocs, demon), /oa invite [name] - invite a player (or your target) to it, /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "

@@ -1,5 +1,19 @@
 # Omny Forever
 
+## Unreleased
+
+- **Arcade 0.12.0** (fork): a new game for two, **Hogger's Hooligans**, an autobattler. Each Round you get Gold, buy Hooligans in your Shop (Hogger, Uther, Jaina, Cairne, the Lich King, Edwin VanCleef and ten more) and place them on your half of the board, hidden from the other player. Then both armies fight by themselves, with no dice, and whoever loses the Battle loses Life. Needs a full client restart once (new files).
+  - **Buying and placing**: drag an offer onto a field or the Bench, drag a Hooligan onto the Shop to sell it for what it cost. A click on an offer buys it to the Bench. A reroll costs 1 Gold. Gold you keep earns 1 more for every 5, up to 2. Each Round you may field one Hooligan more, up to seven.
+  - **Stars and Gangs**: three copies of a Hooligan become one with two Stars, and three of those one with three. Two and four different Hooligans of a Gang (Alliance, Horde, Scourge, Outlaws) give the whole Gang a bonus.
+  - **Reserve**: a right-click on an offer (or a click on its lower edge) keeps it through rerolls and into the next Round. You have 3 Reserves per Duel; while an offer is reserved, the Reroll button says that a reroll also costs one.
+  - **Life**: 20 each. A lost Battle costs 1 and 1 more for every two enemies still standing; at none you are out, and after the last Round more Life wins. Options before the game: Life (12, 20, 30), Rounds at most (10, 15, 20, or **Mok'gora**: no last Round, the Duel goes on until one of you has no Life left) and the time per Round (30, 45, 60 s).
+  - Once only two Hooligans are left, the rest of the Battle is shown three times as fast. Every Hooligan has a broad band in its side's colour around its face, so you can tell whose it is when the armies have mixed.
+  - Hooligans **walk around** whoever stands in their way. Before, those behind each other in a line waited until the one in front fell.
+  - **Lock in asks first** when your army has room left and somebody sits on the Bench or your Gold would buy an offer. When the time runs out nothing is asked.
+  - Against another player with Arcade 0.12.0, against the Training Dummy, and in pairs in a Game night. Somebody with an older Arcade cannot be challenged to it; the other games still work with them.
+  - **In every game on the game window** (also Shove Off, Boomtown Brawl and Tauren Air Hockey): your time does not run while you read the rules. Against the Training Dummy it waits as long as they are open, against a player for up to 45 seconds a turn.
+  - The Challenge view shows its six posters three above three; a won or lost Duel gives as much XP as Shove Off.
+
 ## v0.9.0-beta23
 
 - **Arcade 0.11.0** (experimental): the **Game Night** and **Crazy Murlocs** redone after a first long evening with real players, and your own fleet in Zeppelin Hunt. Needs a full client restart once (new files). **Everybody needs 0.11.0** for Game Nights and Zeppelin Hunt; a Zeppelin Hunt still running from before ends without a result.
