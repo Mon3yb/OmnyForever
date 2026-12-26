@@ -161,6 +161,23 @@ Prototype results on the current numbers (bot against bot):
 | Hard beats Easy | 39 of 40 (measured with the first Hard bot) |
 | Tactics on Normal, wins of 120 | Balanced 76, Banker 70, Rusher 62, Stampede 60, Air Raid 57, Turtle 48, Flood 47 |
 
+**Re-run on 2026-12-26 at the game's step of 1/60 s** (the results above ran at 1/30 s; tactics drawn at random unless named):
+
+| Check | Result |
+|---|---|
+| Normal against Normal, 100 matches, 1/60 s | 52 : 48, no draw, 7.3 Rounds on average, 43 over the full length |
+| The same 100 at 1/30 s | 46 : 54, no draw, 7.2 Rounds on average, 43 over the full length |
+| Hard against Normal, 40 (seats swapped) | Hard wins 32 |
+| Hard against Easy, 40 | Hard wins 34; 4.8 Rounds on average |
+| Normal against Easy, 40 | Normal wins 32; 4.4 Rounds on average |
+| Six tactics on Hard, every pair 8 matches (wins of 40) | Air Raid 29, Balanced 26, Banker 26, Rusher 13, Stampede 13, Flood 13; no draw, 7.1 Rounds on average |
+
+- The step size does not move the balance: same share of full-length matches, same length, both seats near even.
+- The difficulty steps hold at about 4 of 5.
+- On Hard the tactics lie further apart than on Normal (there 76 to 47 of 120): Rusher, Stampede and Flood win a third. Eight matches a pair is a small sample (Balanced 8 : 0 Rusher, Air Raid 8 : 0 Flood, Rusher 0 : 8 Air Raid); ticket 09 repeats it with more.
+- Matches against Easy are short, under 5 Rounds on average.
+- **Flyers and the map** (2026-12-26): against four setups of about 300 gold, Flyers cost as many or more Lives per gold than any ground Creep, also with Arrows on the Spots that cover most of the Flyer line. The map stays as it is.
+
 ## Out of Scope (first version)
 
 - Three to five players in a Game night. The design should not block it (each sends to the next seat is the working idea).
