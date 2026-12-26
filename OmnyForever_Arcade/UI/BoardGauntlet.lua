@@ -616,12 +616,13 @@ local function sentBy(v, g)
   -- What the Round cost is said once its Waves are over, not before.
   text(g, (not show or show.over) and lost(v, last) or "Round " .. last.round .. ": the Waves are running.", QX + 8, PY + 11, 12, CREAM)
   for n, seat in ipairs({ v.seat, 3 - v.seat }) do
-    local y = PY + 20 + n * 30
+    -- The Creeps go on a line of their own, under the name: beside it a long name ran into them.
+    local y = PY - 10 + n * 48
     local queue = last.planned[seat].queue
     text(g, v.Name(seat) .. " sent" .. (queue[1] and "" or " nothing"), QX + 8, y, 12, DIM)
     for k, kind in ipairs(queue) do
-      g:Disc(QX + 110 + (k - 1) * 22, y, 10, CREEP[kind].color, 1, 15)
-      g:Icon(CREEP[kind].icon, QX + 110 + (k - 1) * 22, y, 17, 16, ROUND)
+      g:Disc(QX + 18 + (k - 1) * 22, y + 21, 10, CREEP[kind].color, 1, 15)
+      g:Icon(CREEP[kind].icon, QX + 18 + (k - 1) * 22, y + 21, 17, 16, ROUND)
     end
   end
 end
