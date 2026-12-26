@@ -1,7 +1,7 @@
 -- Arcade: Hogger's Hooligans on the game window's board (see GameWindow.lua). Top to bottom: both
 -- Life totals with the army limit between them, the 8 x 7 fields with the Gangs beside them, the
 -- Bench and the Shop. Drag from the Shop to buy, between Bench and fields to place, onto the Shop
--- to sell; a click on an offer buys it to the Bench, a click on its lower edge reserves it.
+-- to sell; a click on an offer buys it to the Bench, a right-click (or a click on its lower edge) reserves it.
 local _, ns = ...
 
 local Hooligans, Battle = ns.Hooligans, ns.Battle
@@ -14,9 +14,11 @@ ns.Boards.hooligans = Board
 
 local CELL, X0, Y0 = 40, 160, 36 -- the fields: 8 x 7 of CELL px from X0, Y0
 local BENCH_X, BENCH_Y = 200, 324
+local LEFT_X, RIGHT_X = 6, 488 -- the columns beside the fields
 local SHOP_X, SHOP_Y, CARD_W, CARD_H, CARD_GAP, STRIP = 82, 372, 92, 94, 4, 18
 local WHITE, AMBER, DIM, DARK = { 1, 1, 1 }, { 1, 0.78, 0.30 }, { 0.62, 0.66, 0.72 }, { 0.07, 0.08, 0.11 }
 local GOLD, HEART = { 1, 0.84, 0.25 }, { 0.92, 0.26, 0.30 }
+local HELD = { 0.33, 0.25, 0.08 } -- the strip of a reserved offer
 local GREEN, RED = ns.GameWindow.ME, ns.GameWindow.THEM
 local GANG_COLOR = { A = { 0.45, 0.66, 1 }, H = { 0.95, 0.42, 0.36 }, S = { 0.62, 0.86, 0.80 }, O = { 0.93, 0.74, 0.40 } }
 
@@ -172,30 +174,30 @@ local function gangs(g, x, title, army)
   if y == 62 then g:Text("none yet", x, y, 10, DIM, 0.7, 5, "LEFT") end
 end
 
--- What the mouse points at: { k, s } or nil.
-local function info(g, hover)
+-- What the mouse points at: { k, s } or nil. left: the column's left edge.
+local function info(g, hover, left)
   if not hover then
-    g:Text("Point at a Hooligan", 6, 176, 10, DIM, 0.8, 5, "LEFT")
-    g:Text("to read what it does.", 6, 189, 10, DIM, 0.8, 5, "LEFT")
+    g:Text("Point at a Hooligan", left, 176, 10, DIM, 0.8, 5, "LEFT")
+    g:Text("to read what it does.", left, 189, 10, DIM, 0.8, 5, "LEFT")
     return
   end
   local k = KIND[hover.k]
-  g:Text(k.name .. (hover.s == 2 and "  (two Stars)" or hover.s == 3 and "  (three Stars)" or ""), 6, 172, 12, AMBER, 1, 5, "LEFT")
-  g:Text((k.gang and GANG[k.gang].name .. ", " .. k.cost .. " Gold, " or "Raised, ") .. (k.range > 1 and "ranged" or "melee"), 6, 187, 10,
+  g:Text(k.name .. (hover.s == 2 and "  (two Stars)" or hover.s == 3 and "  (three Stars)" or ""), left, 172, 12, AMBER, 1, 5, "LEFT")
+  g:Text((k.gang and GANG[k.gang].name .. ", " .. k.cost .. " Gold, " or "Raised, ") .. (k.range > 1 and "ranged" or "melee"), left, 187, 10,
     k.gang and GANG_COLOR[k.gang] or DIM, 1, 5, "LEFT")
-  numbers(g, 4, 205, hover.k, hover.s, 11, 5)
-  g:Icon(WATCH, 103, 205, 13, 5)
-  g:Text(string.format("%.1f s", k.at / Battle.PER_SECOND), 112, 205, 11, WHITE, 1, 5, "LEFT")
+  numbers(g, left - 2, 205, hover.k, hover.s, 11, 5)
+  g:Icon(WATCH, left + 97, 205, 13, 5)
+  g:Text(string.format("%.1f s", k.at / Battle.PER_SECOND), left + 106, 205, 11, WHITE, 1, 5, "LEFT")
   local y = 224
   for _, text in ipairs(wrap(k.text, 27)) do
-    g:Text(text, 6, y, 10, WHITE, 0.9, 5, "LEFT")
+    g:Text(text, left, y, 10, WHITE, 0.9, 5, "LEFT")
     y = y + 12
   end
   if k.gang then
     y = y + 4
     for n = 1, 2 do
       for _, text in ipairs(wrap(n * 2 .. " " .. GANG[k.gang].name .. ": " .. GANG[k.gang].bonus[n], 27)) do
-        g:Text(text, 6, y, 9, DIM, 1, 5, "LEFT")
+        g:Text(text, left, y, 9, DIM, 1, 5, "LEFT")
         y = y + 11
       end
     end
@@ -298,15 +300,13 @@ local function shop(v, g, d)
       g:Text(GANG[k.gang].name, x + CARD_W - 6, SHOP_Y + 32, 9, GANG_COLOR[k.gang], 1, 9, "RIGHT")
       g:Text(#k.name > 14 and k.name:gsub("^%S+ ", "") or k.name, x + CARD_W / 2, SHOP_Y + 51, 10, WHITE, 1, 9)
       numbers(g, x + 6, SHOP_Y + 65, kind, 1, 9, 9)
-      g:Rect(x + 2, SHOP_Y + CARD_H - STRIP, CARD_W - 4, STRIP - 2, held and AMBER or { 0.24, 0.27, 0.33 }, held and 0.9 or 1, 5)
-      g:Text(held and "RESERVED" or "Reserve", x + CARD_W / 2, SHOP_Y + CARD_H - STRIP / 2 - 1, 9, held and DARK or (d.res > 0 and DIM or { 0.4, 0.42, 0.46 }), 1, 9)
+      -- Canvas text has a dark outline, so it is light on a dark strip: dark letters on amber were a smudge in the client.
+      g:Rect(x + 2, SHOP_Y + CARD_H - STRIP, CARD_W - 4, STRIP - 2, held and HELD or { 0.24, 0.27, 0.33 }, 1, 5)
+      g:Text(held and "RESERVED" or "Reserve", x + CARD_W / 2, SHOP_Y + CARD_H - STRIP / 2 - 1, held and 10 or 9, held and AMBER or (d.res > 0 and DIM or { 0.4, 0.42, 0.46 }), 1, 9)
     elseif not kind then
       g:Text("sold", x + CARD_W / 2, SHOP_Y + CARD_H / 2, 10, DIM, 0.5, 9)
     end
   end
-  local held = d.hold and d.shop[d.hold]
-  if held then g:Text("A reroll uses a Reserve: " .. KIND[held].name .. " is kept.", 632, BENCH_Y + CELL / 2 + 8, 9, AMBER, 1, 9, "RIGHT") end
-  g:Text("Reserves left: " .. d.res, 632, BENCH_Y + CELL / 2 - 6, 10, d.res > 0 and DIM or RED, 1, 9, "RIGHT")
   if dragging and dragging.unit and dragging.moved then
     g:Rect(SHOP_X, SHOP_Y, 5 * CARD_W + 4 * CARD_GAP, CARD_H, DARK, 0.88, 16)
     g:Text("DROP HERE TO SELL FOR " .. Hooligans.Worth(d.units[dragging.unit]) .. " GOLD", SHOP_X + (5 * CARD_W + 4 * CARD_GAP) / 2, SHOP_Y + CARD_H / 2, 14, GOLD, 1, 17)
@@ -362,11 +362,19 @@ local function drawPlan(v, g)
   local theirs = st.armies and st.armies[other] or {}
   gangs(g, 6, v.seat == 1 and "YOUR GANGS" or "THEIR LAST ARMY", v.seat == 1 and mine or theirs)
   gangs(g, 488, v.seat == 2 and "YOUR GANGS" or "THEIR LAST ARMY", v.seat == 2 and mine or theirs)
-  info(g, hover)
-  g:Icon(COIN, 498, 222, 22, 5)
-  g:Text(d.gold .. " Gold", 514, 222, 18, GOLD, 1, 5, "LEFT")
-  g:Text("+" .. Hooligans.Income(d.gold) .. " next Round", 488, 244, 10, DIM, 1, 5, "LEFT")
-  g:Text(roundText(st, st.round), 488, 262, 10, DIM, 1, 5, "LEFT")
+  -- What is mine stands on my side, below my Gangs; what I point at on the other one.
+  local left = v.seat == 1 and LEFT_X or RIGHT_X
+  info(g, hover, v.seat == 1 and RIGHT_X or LEFT_X)
+  g:Icon(COIN, left + 10, 190, 22, 5)
+  g:Text(d.gold .. " Gold", left + 26, 190, 18, GOLD, 1, 5, "LEFT")
+  g:Text("+" .. Hooligans.Income(d.gold) .. " next Round", left, 212, 10, DIM, 1, 5, "LEFT")
+  g:Text(roundText(st, st.round), left, 228, 10, DIM, 1, 5, "LEFT")
+  g:Text("Reserves left: " .. d.res, left, 250, 10, d.res > 0 and DIM or RED, 1, 5, "LEFT")
+  local held = d.hold and d.shop[d.hold]
+  if held then
+    g:Text("A reroll uses a Reserve:", left, 264, 9, AMBER, 1, 5, "LEFT")
+    g:Text(KIND[held].name .. " is kept.", left, 276, 9, AMBER, 1, 5, "LEFT")
+  end
 end
 
 function Board.Draw(v, g)
@@ -433,6 +441,13 @@ function Board.Up(v, x, y)
   end
 end
 
+-- A right-click on an offer puts the Reserve on it or takes it off, as a click on its lower edge does.
+function Board.Right(v, x, y)
+  local d = draft(v)
+  local i = d and shopAt(x, y)
+  if i and d.shop[i] then did(v, Hooligans.Reserve(d, i)) end
+end
+
 -- Texts and tools --------------------------------------------------------------------------------
 
 function Board.Tools(v)
@@ -467,7 +482,10 @@ function Board.Tip(v)
   if not d then return "" end
   local board, bench = Hooligans.Count(d)
   if board < d.cap and bench > 0 then return "There is room on the board: " .. board .. " of " .. d.cap .. " Hooligans stand on it." end
-  return "Three copies of a Hooligan become one with two Stars, three of those one with three. Gold you keep earns 1 more for every 5, up to 2."
+  if d.res == Hooligans.RESERVES and not d.hold and #d.units > 0 then -- until the first Reserve of the Duel
+    return "Right-click an offer to reserve it: it stays through rerolls and into the next Round."
+  end
+  return "Three copies make one with two Stars, three of those one with three. Kept Gold earns 1 more for every 5, up to 2."
 end
 
 function Board.Score(v)

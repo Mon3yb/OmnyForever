@@ -283,6 +283,10 @@ local function build()
   canvas:SetPoint("TOPLEFT", PAD, BOARD_Y)
   canvas:EnableMouse(true)
   canvas:SetScript("OnMouseDown", function(_, button)
+    if button == "RightButton" and board.Right and v.canPlan and not v.dragging and not card:IsShown() then -- a board that has a use for it
+      board.Right(v, canvas:Mouse())
+      return v.Changed()
+    end
     if button ~= "LeftButton" or not v.canPlan or card:IsShown() then return end
     v.dragging = true
     board.Down(v, canvas:Mouse())

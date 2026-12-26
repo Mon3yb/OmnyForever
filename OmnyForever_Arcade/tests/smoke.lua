@@ -1032,18 +1032,24 @@ do -- Hogger's Hooligans by mouse: buy, place, bench, reserve, reroll, sell, loc
   local x2 = card(2)
   check(onto(x2, 372 + 85, x2, 372 + 85) == "1B/o" and button(gameWindow(), "Reroll (1 Gold + 1 Reserve)") and shows(gameWindow(), "A reroll uses a Reserve"),
     "a click on an offer's lower edge reserves it; the Reroll button warns that a reroll costs a Reserve")
+  local c = canvas()
+  local function rightClick(x, y) cursorX, cursorY = x, -y c.scripts.OnMouseDown(c, "RightButton") c.scripts.OnMouseUp(c, "RightButton") run(0.1) return s.draft end
+  check(rightClick(x2, 372 + 30) == "1BB/o" and not button(gameWindow(), "Reroll (1 Gold + 1 Reserve)"),
+    "a right-click on a reserved offer takes the Reserve off")
+  check(rightClick(card(3)) == "1BBC/o" and rightClick(x2, 372 + 30) == "1BBCB/o" and button(gameWindow(), "Reroll (1 Gold + 1 Reserve)"), "a right-click on an offer reserves it, wherever on it")
+  check(rightClick(x, 372 + 30) == "1BBCB/o" and rightClick(fx, fy) == "1BBCB/o", "a right-click on a sold offer or on the board does nothing")
   local kept = ns.Hooligans.Read(s.duel, seat, s.draft).shop[2]
   button(gameWindow(), "Reroll (1 Gold + 1 Reserve)"):Click()
   run(0.1)
   local d = ns.Hooligans.Read(s.duel, seat, s.draft)
-  check(s.draft == "1Br/o" and d.shop[2] == kept and d.res == 2 and shows(gameWindow(), "Reserves left: 2"), "the reroll keeps the reserved offer and uses a Reserve")
+  check(s.draft == "1BBCBr/o" and d.shop[2] == kept and d.res == 2 and shows(gameWindow(), "Reserves left: 2"), "the reroll keeps the reserved offer and uses a Reserve")
   local sx, sy = field(2, 0)
-  check(onto(sx, sy, 300, 420) == "1Bra/" and ns.Hooligans.Read(s.duel, seat, s.draft).gold == 4, "dragged onto the Shop it is sold for what it cost")
-  check(onto(x2, 372 + 30, x2, 372 + 30) == "1Bra2/-", "a click on an offer buys it to the Bench")
-  check(onto(220, 344, fx, fy) == "1Bra2/y" and shows(gameWindow(), "ARMY  1 / 2"), "the army limit stands over the board")
+  check(onto(sx, sy, 300, 420) == "1BBCBra/" and ns.Hooligans.Read(s.duel, seat, s.draft).gold == 4, "dragged onto the Shop it is sold for what it cost")
+  check(onto(x2, 372 + 30, x2, 372 + 30) == "1BBCBra2/-", "a click on an offer buys it to the Bench")
+  check(onto(220, 344, fx, fy) == "1BBCBra2/y" and shows(gameWindow(), "ARMY  1 / 2"), "the army limit stands over the board")
   button(gameWindow(), "Lock in"):Click()
   runUntil(function() return s.phase == "reveal" end, 20)
-  check(s.phase == "reveal" and s.last.picks[seat] == "1Bra2/y" and #s.last.battle.snaps > 1, "locked in: the Battle is shown")
+  check(s.phase == "reveal" and s.last.picks[seat] == "1BBCBra2/y" and #s.last.battle.snaps > 1, "locked in: the Battle is shown")
   runUntil(function() return s.phase == "round" end, 60)
   local a, b = s.duel.players[1].life, s.duel.players[2].life
   check(s.duel.round == 2 and a + b < 40 and shows(gameWindow(), a .. " Life") and shows(gameWindow(), b .. " Life") and shows(gameWindow(), "Round 2 of 15"),
