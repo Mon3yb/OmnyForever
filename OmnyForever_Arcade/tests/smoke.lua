@@ -973,6 +973,8 @@ local function playGame(key, maxSeconds)
       AIM[key](s.duel, s.seat)
       local lock = button(gameWindow(), "Lock in")
       if lock and lock.shown then lock:Click() end
+      local sure = button(gameWindow(), "Lock in anyway") -- Hooligans asks when the board has room left
+      if sure and shows(gameWindow(), "LOCK IN?") then sure:Click() end
     end
     run(0.3)
   end
@@ -1047,7 +1049,17 @@ do -- Hogger's Hooligans by mouse: buy, place, bench, reserve, reroll, sell, loc
   check(onto(sx, sy, 300, 420) == "1BBCBra/" and ns.Hooligans.Read(s.duel, seat, s.draft).gold == 4, "dragged onto the Shop it is sold for what it cost")
   check(onto(x2, 372 + 30, x2, 372 + 30) == "1BBCBra2/-", "a click on an offer buys it to the Bench")
   check(onto(220, 344, fx, fy) == "1BBCBra2/y" and shows(gameWindow(), "ARMY  1 / 2"), "the army limit stands over the board")
+  -- One of two on the board and Gold for an offer: Lock in asks first.
   button(gameWindow(), "Lock in"):Click()
+  check(shows(gameWindow(), "LOCK IN?") and shows(gameWindow(), "Your army has room: 1 of 2 Hooligans stand on the board.") and shows(gameWindow(), "would buy an offer of the Shop.")
+    and not s.mine.lock, "Lock in with room on the board and Gold for an offer asks first")
+  button(gameWindow(), "Back"):Click()
+  check(not shows(gameWindow(), "LOCK IN?") and not s.mine.lock and onto(fx, fy, field(3, 2)) == "1BBCBra2/x", "Back: nothing is locked, and I can go on planning")
+  local bx, by = field(3, 2)
+  onto(bx, by, fx, fy)
+  button(gameWindow(), "Lock in"):Click()
+  button(gameWindow(), "Lock in anyway"):Click()
+  check(s.mine.lock and not shows(gameWindow(), "LOCK IN?"), "Lock in anyway locks")
   runUntil(function() return s.phase == "reveal" end, 20)
   check(s.phase == "reveal" and s.last.picks[seat] == "1BBCBra2/y" and #s.last.battle.snaps > 1, "locked in: the Battle is shown")
   runUntil(function() return s.phase == "round" end, 60)

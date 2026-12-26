@@ -105,23 +105,24 @@ end
 -- Drawing --------------------------------------------------------------------------------------
 
 local ROUND = { round = true }
--- A Hooligan as a round piece in its side's colours; z: the lowest of its four layers.
+-- A Hooligan as a round piece with a broad band in its side's colour around the face, so that it is plain
+-- whose it is when the armies have mixed; the Stars are the suns alone. z: the lowest of its four layers.
 local function hooligan(v, g, x, y, kind, star, team, alpha, z, mark)
-  local fill, edge = v.Colors(team)
+  local _, edge = v.Colors(team)
   alpha, z = alpha or 1, z or 9
   local r = 15
-  g:Disc(x + 1, y + 3, r + 2, DARK, 0.4 * alpha, z)
-  g:Disc(x, y, r + 2, fill, alpha, z + 1)
+  g:Disc(x + 1, y + 3, r + 3, DARK, 0.4 * alpha, z)
+  g:Disc(x, y, r + 3, edge, alpha, z + 1)
+  g:Disc(x, y, r - 1, DARK, alpha, z + 2)
   ROUND.alpha, ROUND.tint = alpha, mark == 2 and FROG_TINT or nil
-  g:Icon(mark == 2 and FROG or FACE[kind] or FACE.skeleton, x, y, 2 * r - 2, z + 2, ROUND)
-  g:Ring(x, y, r + 2, star >= 2 and GOLD or edge, alpha, z + 3)
+  g:Icon(mark == 2 and FROG or FACE[kind] or FACE.skeleton, x, y, 2 * r - 4, z + 3, ROUND)
   if star == 2 then
-    g:Image("Sun", x - 6, y - r - 1, 11, WHITE, alpha, z + 3)
-    g:Image("Sun", x + 6, y - r - 1, 11, WHITE, alpha, z + 3)
+    g:Image("Sun", x - 6, y - r - 2, 12, GOLD, alpha, z + 4)
+    g:Image("Sun", x + 6, y - r - 2, 12, GOLD, alpha, z + 4)
   elseif star == 3 then
-    for i = -1, 1 do g:Image("Sun", x + i * 10, y - r - (i == 0 and 3 or 0), 11, WHITE, alpha, z + 3) end
+    for i = -1, 1 do g:Image("Sun", x + i * 10, y - r - (i == 0 and 4 or 1), 12, GOLD, alpha, z + 4) end
   end
-  if mark == 1 then g:Icon(STUNNED, x + r - 2, y - r + 2, 13, z + 3) end
+  if mark == 1 then g:Icon(STUNNED, x + r - 2, y - r + 2, 13, z + 4) end
 end
 
 local function healthBar(g, x, y, hp, max, team, mine)
@@ -463,6 +464,23 @@ function Board.Tools(v)
       v.Changed()
     end,
   } }
+end
+
+-- Before Lock in: room left on the board, and somebody on the Bench or Gold for an offer to fill it.
+function Board.Warn(v)
+  local d = draft(v)
+  if not d then return nil end
+  local board, bench = Hooligans.Count(d)
+  if board >= d.cap then return nil end
+  local buys = false
+  for i = 1, Hooligans.SHOP do
+    if d.shop[i] and KIND[d.shop[i]].cost <= d.gold then buys = true end
+  end
+  if bench == 0 and not buys then return nil end
+  local lines = { "Your army has room: " .. board .. " of " .. d.cap .. " Hooligans stand on the board." }
+  if bench > 0 then lines[#lines + 1] = bench .. (bench == 1 and " waits" or " wait") .. " on the Bench." end
+  if buys then lines[#lines + 1] = "Your " .. d.gold .. " Gold " .. (bench > 0 and "would also buy" or "would buy") .. " an offer of the Shop." end
+  return table.concat(lines, "\n")
 end
 
 function Board.Choice(v)
