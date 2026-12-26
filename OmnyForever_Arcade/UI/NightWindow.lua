@@ -29,7 +29,7 @@ local MINE = { 0.161, 0.125, 0.224, 1 }
 local CARD = { 0.098, 0.118, 0.153, 1 }
 local CHOSEN = { 0.231, 0.180, 0.329, 1 }
 local INK, STOP = { 0.063, 0.125, 0.173 }, { 0.208, 0.235, 0.275 }
-local SHORT = { boom = "Boomtown", hockey = "Air Hockey", shove = "Shove Off", tictactoe = "Tic-Tac-Toe", cards = "Class Duel" }
+local SHORT = { boom = "Boomtown", hockey = "Air Hockey", shove = "Shove Off", hooligans = "Hooligans", tictactoe = "Tic-Tac-Toe", cards = "Class Duel" }
 Window.SHORT = SHORT
 Window.Named = Parts.Named
 

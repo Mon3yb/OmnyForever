@@ -9,6 +9,15 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.12.0",
+    { "Hogger's Hooligans", "A new game for two, an autobattler: buy a small army of Warcraft characters and place it, hidden. "
+      .. "Then it fights by itself. In [Challenge](challenge), [Solo](solo) and the Game Night." },
+    { "Stars and Gangs", "Three copies of a Hooligan become one with two Stars, three of those one with three. "
+      .. "Two and four different ones of a Gang give the whole Gang a bonus." },
+    { "Mok'gora", "Set the last Round before the game: 10, 15, 20, or Mok'gora, until one of you has no Life left." },
+    { "Read the rules in peace", "In every game with a board your time stands still while the rules are open." },
+    { "Both need 0.12.0", "Somebody with an older Arcade cannot be challenged to it. The other games still work with them." },
+  },
   { "0.11.0",
     { "One window for the night", "[Game Night](night) stays open for the whole evening: Play, Players and Tonight. "
       .. "Up to ten players; a game takes five and the others look on." },
@@ -21,4 +30,6 @@ OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
 }, {
   night = view("night"),
   side = view("side"),
+  challenge = view("challenge"),
+  solo = view("solo"),
 })
