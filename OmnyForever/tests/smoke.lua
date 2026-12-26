@@ -677,4 +677,21 @@ slash("news")
 check(newsShown() and newsText():find("First", 1, true) and not OmnyForeverWhatsNew.older.shown,
   "without news of its own a session shows all of it")
 
+-- Updated, but only reloaded: the client does not load new files until it restarts.
+resetClient()
+_G.OmnyForeverDB = { minimap = { angle = 90 } }
+forget()
+serveAddOns({ core() })
+H.loadAddOn({ ["Logic/News.lua"] = true, ["UI/WhatsNew.lua"] = true, ["News.lua"] = true })
+login()
+OmnyForever.OpenHub("Overview")
+slash("news")
+slash("debug")
+check(OmnyForeverHub.shown and not newsShown() and OmnyForeverDB.whatsNew.seen == nil,
+  "before the client restarts, login, Hub, /omny news and /omny debug work without the new files")
+forget()
+newsLogin(OmnyForeverDB)
+runTimers()
+check(newsShown() and newsText():find("Third", 1, true), "after the restart the update's news shows")
+
 io.write("\nsmoke passed\n")

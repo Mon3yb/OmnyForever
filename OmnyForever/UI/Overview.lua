@@ -119,6 +119,19 @@ local function pagesByKey()
   return byKey
 end
 
+-- What's New: the button (a dot while there is unread news) and its setting.
+local function createNews()
+  news = CreateFrame("Frame", nil, page)
+  news:SetSize(238, 22)
+  news:SetPoint("LEFT", footer, "RIGHT", 24, 0)
+  local open = Style.Button(news, "What's New", 90, 22, function() ns.WhatsNew.Open() end)
+  open:SetPoint("LEFT")
+  news.dot = Style.Rect(open, C.accent, "OVERLAY")
+  news.dot:SetSize(6, 6)
+  news.dot:SetPoint("TOPRIGHT", -3, -3)
+  ns.WhatsNew.Check(news):SetPoint("LEFT", open, "RIGHT", 10, 0)
+end
+
 function Overview.Build(parent)
   page = parent
   local heading = Style.Heading(page, "Modules")
@@ -144,16 +157,7 @@ function Overview.Build(parent)
   page:SetScript("OnMouseWheel", onWheel)
   footer = Style.Text(page, "GameFontHighlightSmall", C.dim)
   footer:SetPoint("BOTTOMLEFT", PAD + 4, PAD)
-  -- What's New: the button (a dot while there is unread news) and its setting.
-  news = CreateFrame("Frame", nil, page)
-  news:SetSize(238, 22)
-  news:SetPoint("LEFT", footer, "RIGHT", 24, 0)
-  local open = Style.Button(news, "What's New", 90, 22, function() ns.WhatsNew.Open() end)
-  open:SetPoint("LEFT")
-  news.dot = Style.Rect(open, C.accent, "OVERLAY")
-  news.dot:SetSize(6, 6)
-  news.dot:SetPoint("TOPRIGHT", -3, -3)
-  ns.WhatsNew.Check(news):SetPoint("LEFT", open, "RIGHT", 10, 0)
+  if ns.WhatsNew then createNews() end -- missing until the client restarts, see Main.lua
   local hintResize = Style.Text(page, "GameFontHighlightSmall", C.dim)
   hintResize:SetPoint("BOTTOMRIGHT", -32, PAD)
   hintResize:SetText("Drag the corner to resize. Right-click to reset.")

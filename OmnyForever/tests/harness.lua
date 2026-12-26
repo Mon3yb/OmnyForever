@@ -20,10 +20,14 @@ function H.loadCore()
 end
 
 -- Loads the whole Core in TOC order (needs a stubbed client, see smoke.lua).
-function H.loadAddOn()
+-- without: optional set of files to leave out, as a client that has not restarted since the update.
+function H.loadAddOn(without)
   local files = {}
   for line in io.lines("OmnyForever.toc") do
     if line:match("%.lua%s*$") then files[#files + 1] = (line:gsub("\\", "/"):gsub("%s+$", "")) end
+  end
+  if without then
+    for i = #files, 1, -1 do if without[files[i]] then table.remove(files, i) end end
   end
   return load(files)
 end
