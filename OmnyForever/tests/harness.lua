@@ -5,7 +5,7 @@ local H = { passed = 0, failed = 0 }
 
 -- The Core's files that run without a client: the global table, the pure
 -- logic and the Style (which builds nothing at load).
-local PURE = { "Core.lua", "Logic/Status.lua", "Logic/Position.lua", "Logic/Tabs.lua", "Logic/Debug.lua", "UI/Style.lua" }
+local PURE = { "Core.lua", "Logic/Status.lua", "Logic/Position.lua", "Logic/Tabs.lua", "Logic/Debug.lua", "Logic/News.lua", "UI/Style.lua" }
 
 local function load(files)
   _G.OmnyForever = nil
@@ -20,10 +20,14 @@ function H.loadCore()
 end
 
 -- Loads the whole Core in TOC order (needs a stubbed client, see smoke.lua).
-function H.loadAddOn()
+-- without: optional set of files to leave out, as a client that has not restarted since the update.
+function H.loadAddOn(without)
   local files = {}
   for line in io.lines("OmnyForever.toc") do
     if line:match("%.lua%s*$") then files[#files + 1] = (line:gsub("\\", "/"):gsub("%s+$", "")) end
+  end
+  if without then
+    for i = #files, 1, -1 do if without[files[i]] then table.remove(files, i) end end
   end
   return load(files)
 end

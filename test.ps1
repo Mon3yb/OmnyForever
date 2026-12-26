@@ -1,4 +1,4 @@
-# Runs every test of the Omny Forever repo: the TOC check, then the pure tests
+# Runs every test of the Omny Forever repo: the TOC check and the What's New check, then the pure tests
 # (tests/run.lua) and the smoke test (tests/smoke.lua) of the Core and of each
 # Module (every folder holding a <folder>.toc). Exit code 1 if anything failed.
 #   powershell -ExecutionPolicy Bypass -File test.ps1
@@ -18,6 +18,7 @@ function Invoke-Lua([string]$dir, [string]$script) {
 }
 
 Invoke-Lua "." "tests/tocs.lua"
+Invoke-Lua "." "tests/news.lua"
 $folders = Get-ChildItem -Directory $root | Where-Object { Test-Path (Join-Path $_.FullName "$($_.Name).toc") }
 foreach ($addon in $folders) {
   Invoke-Lua $addon.Name "tests/run.lua"

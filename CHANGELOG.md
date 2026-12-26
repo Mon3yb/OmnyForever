@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **What's New window** (Core 0.5.1): after an update a small window shows once what changed, short and only for the Modules you use. Needs a full client restart once (new files). Your Modules stand on the left, each with its icon and what is new in a few words; the page on the right tells more, and **Next** goes on to the next one. The **buttons** beside the news take you to the page or setting they name, which lights up for a moment. It opens a few seconds after login, never in combat or in an instance (then it waits until you are out), and not on a first install. If you skipped versions, it shows them all. Untick **Show after updates** in the window or in the **Overview** to switch it off; it is one setting for all characters. **/omny news** and the **What's New** button in the Overview open it any time, with older news too, and the button has a dot while there is something new. SnackBar, DingDong, GoldDigger and NeedyGreedy have news so far.
+
 ## v0.9.0-beta22
 
 - **SnackBar 0.3.9**: what a Setup costs and gives, drag and right-click, and new Presets. Needs a full client restart once (new file).
