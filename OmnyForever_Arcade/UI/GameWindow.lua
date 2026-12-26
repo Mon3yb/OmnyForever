@@ -27,7 +27,10 @@
 --   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
 --   Playback(v, last)   a turn of a game without frames: what Sim.Playback gives (:Advance(dt), .last, .index,
 --                       .started, .over, .done), made by the board itself (optional)
---   NO_REPLAY           true: no Replay (optional)
+--   TOOLS_ALWAYS        true: Tools(v) is also asked while I cannot plan (optional; Gadget Gauntlet: the speed
+--                       of the Waves against the Training Dummy)
+-- and may use, besides what stands in v: v.Colors, v.Whose, v.Name, v.Say, v.Sound, v.Changed, v.practice (the
+-- other one is the Training Dummy) and v.RevealIn(seconds).
 --   Wait(v)             DIRECT games: the text while the other player is to act
 local _, ns = ...
 
@@ -85,6 +88,12 @@ function v.Sound(what) ns.App.Sound(what) end
 function v.Changed()
   S():SetDraft((board.Draft or board.Choice)(v))
   GameWindow.Refresh()
+end
+
+-- Against the Training Dummy: the turn being shown is over in so many seconds, whatever its RevealTime said
+-- (a board that lets the speed be changed while it shows a turn). Not for a Replay, which nothing waits for.
+function v.RevealIn(seconds)
+  if v.play and not v.replay then ns.App.RevealIn(seconds) end
 end
 
 -- Showing a turn --------------------------------------------------------------------------
@@ -365,7 +374,7 @@ function GameWindow.Texts()
 end
 
 local function refreshTools()
-  local list = v.canPlan and board.Tools(v) or {}
+  local list = (v.canPlan or board.TOOLS_ALWAYS) and board.Tools(v) or {}
   local x = PAD
   for i, tool in ipairs(list) do
     local b = toolButtons[i] or newToolButton(i)
@@ -416,6 +425,7 @@ function GameWindow.Refresh()
   end
   v.seat, v.me, v.names[1], v.names[2] = s.seat, not s.watching and s.seat or nil, Style.Short(s.opponent), Style.Short(s.opponent)
   if s.watching then v.names[1] = s.names[1] end
+  v.practice = not s.watching and s.opponent == ns.Practice.BOT
   if s.last and s.last ~= v.last then
     stopShowing()
     v.last = s.last
@@ -438,7 +448,7 @@ function GameWindow.Refresh()
   surrenderBtn:SetShown(s:InDuel() and not s.watching and not (s.duel and s.duel.winner))
   refreshScores(s)
   refreshTools()
-  replayBtn:SetShown(not board.DIRECT and not board.NO_REPLAY and v.last ~= nil and not v.play and s.phase ~= "reveal")
+  replayBtn:SetShown(not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
   lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play and not s.watching)
   lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
   lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")

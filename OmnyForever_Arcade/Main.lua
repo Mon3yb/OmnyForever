@@ -277,6 +277,17 @@ local function newDummy()
   dummy = Practice.New(bot, Game.Random)
 end
 
+-- Practice vs Bot: the turn being shown ends in so many seconds, for the Dummy too. For a board that lets the
+-- speed of its showing be changed meanwhile (Gadget Gauntlet); against a player the agreed time stands.
+function App.RevealIn(seconds)
+  local s = App.session
+  if s.opponent ~= Practice.BOT or s.phase ~= "reveal" then return false end
+  local at = Game.Now() + (seconds > 0 and seconds or 0)
+  s.revealUntil = at
+  if bot and bot.phase == "reveal" then bot.revealUntil = at end
+  return true
+end
+
 -- Practice vs Bot: a fresh Training Dummy, challenged at once to game (a text of
 -- Setup.lua; the one chosen under Challenge by default).
 function App.Practice(game)

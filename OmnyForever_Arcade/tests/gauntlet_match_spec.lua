@@ -172,7 +172,7 @@ H.test("a whole match of ten Rounds: built, raised, sold and sent, the same on b
     st, last = game.Resolve(st, picks)
     copy = game.Resolve(copy, picks)
     H.eq(game.Serialize(copy), game.Serialize(st))
-    H.ok(game.RevealTime(last) > 0 and game.RevealTime(last) < 31)
+    H.ok(game.RevealTime(last) > N.SHOW_AFTER and game.RevealTime(last) < 32)
     H.ok(not game.Serialize(st):find("nan") and not game.Serialize(st):find("%.%d+e"))
   end
   H.eq(st.round, 11)
@@ -245,7 +245,7 @@ H.test("the options: Pick time and wave speed, on the wire and in the game", fun
   local a, lastA = game.Resolve(slow, { "/", "/r" })
   local b, lastB = game.Resolve(fast, { "/", "/r" })
   H.eq({ a.speed, b.speed, game.Serialize(a) }, { 1, 4, game.Serialize(b) })
-  H.eq({ lastA.steps, game.RevealTime(lastA) }, { lastB.steps, game.RevealTime(lastB) * 4 })
+  H.eq({ lastA.steps, G.ShowTime(lastA.steps, lastA.speed) }, { lastB.steps, G.ShowTime(lastB.steps, lastB.speed) * 4 })
 end)
 
 H.test("RevealTime: the longer Wave at the agreed speed; after 12 s shown the rest four times as fast", function()
@@ -253,11 +253,99 @@ H.test("RevealTime: the longer Wave at the agreed speed; after 12 s shown the re
   H.eq({ G.ShowTime(720 + 240, 1), G.ShowTime(1440 + 480, 2), G.ShowTime(2880 + 960, 4) }, { 13, 13, 13 })
   local _, last = game.Resolve(state(3, nil, { { [1] = "f3" }, {} }), { "/r", "/bbbb" })
   H.ok(last.waves[1].steps > last.waves[2].steps)
-  H.eq({ last.steps, game.RevealTime(last) }, { last.waves[1].steps, G.ShowTime(last.waves[1].steps, 2) })
+  H.eq({ last.steps, game.RevealTime(last) }, { last.waves[1].steps, G.ShowTime(last.waves[1].steps, 2) + N.SHOW_AFTER })
   -- The longest Wave there can be (ticket 02).
   local x1, x2, x4 = G.ShowTime(G.MAX_STEPS, 1), G.ShowTime(G.MAX_STEPS, 2), G.ShowTime(G.MAX_STEPS, 4)
   H.ok(x1 > 30 and x1 < 31, "x1: " .. x1)
   H.ok(x2 < 21 and x4 < 15 and x4 > 12, "x2: " .. x2 .. ", x4: " .. x4)
+end)
+
+H.test("a Round in which nobody sends a Creep is shown for a moment all the same", function()
+  local _, last = game.Resolve(game.Start("1", "2"), { "1a/", "/" })
+  H.eq({ last.steps, last.round, N.SHOW_AFTER, game.RevealTime(last) }, { 0, 1, 1.5, 1.5 })
+  local show = G.Show(last)
+  H.eq({ show.over, show.done, show.ends }, { true, false, 1.5 })
+  G.Advance(show, 1.4)
+  H.eq({ show.over, show.done, show.fast }, { true, false, false })
+  G.Advance(show, 0.1)
+  H.eq(show.done, true)
+end)
+
+-- Shows last in frames of dt seconds; returns the show, when its Waves were over and when it was done.
+local function watch(last, dt, speedAt)
+  local show, over = G.Show(last), nil
+  local frames = 0
+  while not show.done do
+    frames = frames + 1
+    H.ok(frames < 100000, "no end")
+    G.Advance(show, dt, speedAt and speedAt(show))
+    if show.over and not over then over = show.shown end
+    H.eq(show.fast, show.shown >= N.FAST_AFTER and not show.over)
+  end
+  return show, over, show.shown
+end
+
+local function sameAsResolved(show, last)
+  for seat = 1, 2 do H.eq(G.Result(show.lanes[seat]), last.waves[seat], "the Wave on Lane " .. seat) end
+end
+
+H.test("a Round shown step by step ends as Resolve had it, at every speed and in frames of any length", function()
+  -- Every Tower on one Lane, every Creep on both.
+  local st = state(6, 400, { { [1] = "a2", [2] = "c1", [6] = "f3", [7] = "x1" }, { [3] = "a1" } })
+  for _, speed in ipairs({ 1, 2, 4 }) do
+    st.speed = speed
+    local after, last = game.Resolve(st, { "8c/rsby", "2f/yybsrrs" })
+    H.ok(last.waves[1].lives + last.waves[2].lives > 0 and last.steps > 600, "something gets through")
+    for _, dt in ipairs({ 1 / 60, 0.0163, 0.1, 0.37, 5 }) do
+      local show, over, done = watch(last, dt)
+      sameAsResolved(show, last)
+      H.eq(show.steps, last.steps)
+      local wave = G.ShowTime(last.steps, speed)
+      H.ok(over >= wave - 0.000001 and over < wave + dt, "x" .. speed .. ", frames of " .. dt .. ": Waves over after " .. over .. " s, not " .. wave)
+      H.ok(done >= game.RevealTime(last) and done < game.RevealTime(last) + dt, "done after " .. done .. " s")
+    end
+    H.eq(after.p[1].lives, 20 - last.waves[1].lives)
+  end
+end)
+
+H.test("a Wave shown for 12 s plays the rest four times as fast, and ends the same", function()
+  -- Ten Brutes against three Frosts of level 3: a long walk.
+  local st = state(5, 400, { { [1] = "f3", [6] = "f3", [9] = "f3" }, {} })
+  local _, last = game.Resolve(st, { "/", "/bbbbbbbbbb" })
+  H.ok(last.steps / 60 / 2 > 20, "long enough: " .. last.steps .. " steps")
+  local show = G.Show(last)
+  for _ = 1, 119 do G.Advance(show, 0.1) end
+  H.eq({ show.fast, show.steps }, { false, 119 * 12 })
+  G.Advance(show, 0.2) -- over the 12 s inside one frame
+  H.eq({ show.fast, show.steps }, { true, 120 * 12 + 4 * 12 })
+  G.Advance(show, 0.1)
+  H.eq(show.steps, 120 * 12 + 8 * 12)
+  local whole, over, done = watch(last, 1 / 60)
+  sameAsResolved(whole, last)
+  local wave = G.ShowTime(last.steps, 2)
+  H.ok(wave > 12 and wave < last.steps / 120 and math.abs(over - wave) < 1 / 60 + 0.000001, "over after " .. over .. " s, not " .. wave)
+  H.ok(math.abs(done - game.RevealTime(last)) < 1 / 60 + 0.000001)
+end)
+
+H.test("against the Training Dummy the speed may change while the Wave is shown: the end moves, the result does not", function()
+  local st = state(6, 400, { { [1] = "a2", [6] = "f3" }, { [3] = "a1" } })
+  local _, last = game.Resolve(st, { "/rsby", "/yybsrrs" })
+  local same = watch(last, 0.02, function() return 2 end)
+  H.eq(same.ends, game.RevealTime(last))
+  -- x1 for the first 3 s, then x4.
+  local show, over, done = watch(last, 0.02, function(sh) return sh.shown < 3 and 1 or 4 end)
+  sameAsResolved(show, last)
+  local wave = 3 + (last.steps / 60 - 3) / 4
+  H.ok(math.abs(over - wave) < 0.03 and math.abs(done - wave - N.SHOW_AFTER) < 0.03, "over after " .. over .. " s, not " .. wave)
+  -- Slower again after the fast-forward has begun: it stays on.
+  local slow = G.Show(last)
+  slow.shown = 13
+  G.Advance(slow, 0.1, 1)
+  H.eq({ slow.fast, slow.steps, slow.ends }, { true, 24, 13 + last.steps / 60 / 4 + N.SHOW_AFTER })
+  -- Once the Waves are over a change does nothing.
+  local ends = show.ends
+  G.Advance(show, 0.1, 1)
+  H.eq(show.ends, ends)
 end)
 
 -- Two Sessions and what goes between them.
@@ -304,7 +392,7 @@ H.test("two Sessions play it with other options: the same match on both sides, n
     H.eq({ Bob:Pick("/" .. ("r"):rep(G.SendLimit(rounds))) }, { true })
     t.flush()
     H.eq({ Ann.phase, Bob.phase }, { "reveal", "reveal" })
-    H.eq(Ann.revealUntil - t.clock, G.ShowTime(Ann.last.steps, 4))
+    H.eq(Ann.revealUntil - t.clock, G.ShowTime(Ann.last.steps, 4) + N.SHOW_AFTER)
     t.tick(40)
   end
   H.eq({ Ann.phase, Bob.phase, Ann.endReason, Bob.endReason, Ann.result, Bob.result }, { "over", "over", nil, nil, "loss", "win" })

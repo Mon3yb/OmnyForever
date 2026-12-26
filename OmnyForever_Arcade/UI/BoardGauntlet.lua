@@ -1,12 +1,17 @@
--- Arcade: Gadget Gauntlet on the game window's board (see GameWindow.lua), while a Round is planned.
+-- Arcade: Gadget Gauntlet on the game window's board (see GameWindow.lua): a Round is planned, then both
+-- Waves are shown.
 -- Both Lanes side by side, mine on the left: the path, nine Spots, the portal the Creeps come out of and the
 -- workshop behind its wooden spikes. Under them what a Pick is made of: the chosen Spot (build, upgrade,
 -- sell) and the Creeps to send, with their queue. All of it is drawn on the canvas and clicked there; only
 -- Reset plan and Lock in are buttons of the window.
 --
 -- v.plan: { acts, queue (a plan of Core/Gauntlet.lua), after (my player with it applied), sel (the Spot chosen) }.
--- Nothing of it leaves the client before Lock in. The Wave itself is not shown yet: after both Picks the
--- new Towers stand there and a line says what each side lost.
+-- Nothing of it leaves the client before Lock in.
+--
+-- After both Picks the Waves run on both Lanes at once (Board.Playback). They are not kept as frames: the
+-- board runs the rules' own steps again while it shows them (Gauntlet.Show), so many a frame as the speed asks
+-- for, and ends where Resolve ended. Creeps are plain shapes in the colours of the send buttons: a Runner a
+-- disc, a Swarm creep a small one, a Brute a square, a Flyer an arrowhead.
 local _, ns = ...
 
 local Gauntlet = ns.Gauntlet
@@ -17,7 +22,7 @@ local Board = {}
 ns.Boards = ns.Boards or {}
 ns.Boards.gauntlet = Board
 
-Board.NO_REPLAY = true -- until the Wave is played back
+Board.TOOLS_ALWAYS = true -- the speed buttons, against the Training Dummy, also while a Wave runs
 
 -- Where things are, in the canvas's px. A Lane is drawn at S of the rules' size.
 local S = 0.72
@@ -51,6 +56,12 @@ local BUTTON, HOVER = { 0.23, 0.19, 0.15 }, { 0.31, 0.26, 0.20 }
 local WHITE, CREAM, DIM, INK = { 1, 1, 1 }, { 0.92, 0.87, 0.80 }, { 0.64, 0.58, 0.50 }, { 0.105, 0.09, 0.075 }
 local GOLD, GREEN, BLUE, VIOLET, PALE = { 0.94, 0.76, 0.29 }, { 0.44, 0.86, 0.44 }, { 0.44, 0.69, 1 }, { 0.60, 0.39, 0.90 }, { 0.96, 0.92, 1 }
 local HEART_RED = { 0.88, 0.34, 0.29 }
+local BLACK, HEALTH, SLOWED, CRACKED = { 0, 0, 0 }, { 0.44, 0.86, 0.44 }, { 0.50, 0.77, 0.91 }, { 1, 0.60, 0.29 }
+-- A Creep's size in the rules' px (the prototype's), and how long a shot, a splash and a Life lost stay (s).
+local CREEP_R = { runner = 5, swarm = 3, brute = 8, flyer = 6 }
+local SHOT_FOR, SPLASH_FOR, HURT_FOR = 0.09, 0.18, 0.5
+local MAX_FX = 80 -- on a Lane at once; what comes on top is not drawn
+local SPEEDS = { 1, 2, 4 }
 local EMPTY, EDGE = { 0.12, 0.10, 0.08 }, { 0.42, 0.35, 0.27 }
 local STONE, WOOD, WOOD_LIGHT, WOOD_DARK = { 0.42, 0.38, 0.35 }, { 0.54, 0.37, 0.21 }, { 0.73, 0.54, 0.33 }, { 0.43, 0.29, 0.15 }
 local WALL, ROOF, CHIMNEY, DOOR, SMOKE = { 0.48, 0.35, 0.23 }, { 0.71, 0.32, 0.23 }, { 0.35, 0.25, 0.19 }, { 0.105, 0.08, 0.06 }, { 0.78, 0.75, 0.71 }
@@ -200,13 +211,39 @@ end
 
 function Board.Move() end
 
+-- How fast the Waves are shown: what both agreed on, or, against the Training Dummy, what I last chose in
+-- this match.
+local pace = {}
+local function speedOf(v)
+  local agreed = v.state and v.state.speed or N.WAVE_SPEED
+  if not v.practice then return agreed end
+  if pace.id ~= v.id then pace.id, pace.speed = v.id, agreed end
+  return pace.speed
+end
+
+-- Against the Training Dummy: how fast the Waves are shown, also to be changed while one runs. Then Reset plan.
 function Board.Tools(v)
+  local list = {}
+  if v.practice and v.state and not v.state.winner then
+    local now = speedOf(v)
+    for _, speed in ipairs(SPEEDS) do
+      list[#list + 1] = { text = "x" .. speed, width = 34, on = speed == now,
+        tip = "How fast the Waves are shown. Yours to change against the Training Dummy, also while one runs.",
+        click = function()
+          pace.id, pace.speed = v.id, speed
+          ns.GameWindow.Refresh()
+        end }
+    end
+  end
   local plan = v.plan
-  return { { text = "Reset plan", width = 90, tip = "Puts this Round back to its start: nothing built, nothing sent.",
-    off = not (plan.acts[1] or plan.queue[1]), click = function()
-      Board.Reset(v)
-      v.Changed()
-    end } }
+  if v.canPlan and plan and plan.acts then
+    list[#list + 1] = { text = "Reset plan", width = 90, tip = "Puts this Round back to its start: nothing built, nothing sent.",
+      off = not (plan.acts[1] or plan.queue[1]), click = function()
+        Board.Reset(v)
+        v.Changed()
+      end }
+  end
+  return list
 end
 
 -- Lock in may send an empty plan (save the gold), but an empty one kept for when the time runs out counts
@@ -235,16 +272,51 @@ function Board.Score(v)
   return "", "Round " .. round .. " of " .. N.ROUNDS .. (round >= N.ENRAGE_ROUND and "   ENRAGE" or ""), ""
 end
 
--- The Wave is not played back yet: both Picks stand on the board for as long as it would run.
+-- Both Waves of a Round, shown as they run: .show is the rules' own (Gauntlet.Show, its lanes by seat), .fx
+-- by seat what flashes on a Lane: { x1, y1, x2, y2 } a shot, { x, y, r } a splash, { hurt } a Life lost; each
+-- with color, ttl and life (seconds left, and of how many).
 function Board.Playback(v, last)
-  local p = { last = last, index = 1, left = Gauntlet.RevealTime(last) }
+  local show = Gauntlet.Show(last)
+  local p = { last = last, index = 1, show = show, fx = { {}, {} }, over = false, done = false }
+  local function flash(seat, f, life)
+    local list = p.fx[seat]
+    if #list >= MAX_FX then return end
+    f.ttl, f.life = life, life
+    list[#list + 1] = f
+  end
+  for seat = 1, 2 do
+    show.lanes[seat].onShot = function(tower, creep, def)
+      local color = TOWER[tower.type].color
+      flash(seat, { x1 = tower.x, y1 = tower.y, x2 = creep.x, y2 = creep.y, color = color }, SHOT_FOR)
+      if def.splash then flash(seat, { x = creep.x, y = creep.y, r = def.splash, color = color }, SPLASH_FOR) end
+    end
+  end
   function p.Advance(self, dt)
-    if not self.started then
-      self.started = true
+    self.started = true
+    for seat = 1, 2 do
+      local list, n = self.fx[seat], 0
+      for i = 1, #list do
+        local f = list[i]
+        list[i] = nil
+        f.ttl = f.ttl - dt
+        if f.ttl > 0 then
+          n = n + 1
+          list[n] = f
+        end
+      end
+    end
+    local lives = { floor(show.lanes[1].leak), floor(show.lanes[2].leak) }
+    Gauntlet.Advance(show, dt, v.practice and speedOf(v) or nil)
+    for seat = 1, 2 do
+      if floor(show.lanes[seat].leak) > lives[seat] then flash(seat, { hurt = true, color = RED }, HURT_FOR) end
+    end
+    if show.over and not self.over then
+      self.over = true
       v.Say(lost(v, last))
     end
-    self.left = self.left - dt
-    if self.left <= 0 then self.over, self.done = true, true end
+    -- Against the Training Dummy the Round ends when this showing does, whatever speed was agreed.
+    if v.practice and v.RevealIn then v.RevealIn(show.ends - show.shown) end
+    self.done = show.done
   end
   return p
 end
@@ -371,19 +443,62 @@ local function spots(g, i, towers, sel)
   end
 end
 
+-- The Wave on Lane i as it stands: every Creep in its shape, with a health bar once it is hurt, a blue ring
+-- while it is slowed and an orange dashed one while its armour is cracked; then what flashes: shots as short
+-- lines, a splash as a ring, a red ring at the workshop's door for a Life lost.
+local function wave(g, i, lane, fx)
+  local t = lane.t
+  for _, c in ipairs(lane.creeps) do
+    local x, y = at(i, c.x, c.y)
+    local r, color = CREEP_R[c.kind] * S, CREEP[c.kind].color
+    if c.kind == "brute" then
+      g:Rect(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2, INK, 1, 17)
+      g:Rect(x - r, y - r, 2 * r, 2 * r, color, 1, 18)
+    elseif c.fly then
+      g:Arrow(x, y, 2 * r + 5, "right", INK, 1, 19)
+      g:Arrow(x, y, 2 * r + 2, "right", color, 1, 20)
+    else
+      g:Disc(x, y, r + 1, INK, 1, 17)
+      g:Disc(x, y, r, color, 1, 18)
+    end
+    if t < c.slowUntil then g:ThinRing(x, y, r + 2, SLOWED, 1, 21) end
+    if t < c.crackUntil then g:DashRing(x, y, r + 4, CRACKED, 1, 21) end
+    if c.hp < c.max then
+      local w = 16 * S
+      g:Rect(x - w / 2, y - r - 5, w, 2, BLACK, 1, 22)
+      g:Rect(x - w / 2, y - r - 5, w * c.hp / c.max, 2, HEALTH, 1, 23)
+    end
+  end
+  for _, f in ipairs(fx) do
+    local a = f.ttl * 8
+    if a > 1 then a = 1 end
+    if f.hurt then
+      local x, y = at(i, N.WIDTH - 34, N.PATH[#N.PATH][2])
+      g:Ring(x, y, (10 + 16 * (1 - f.ttl / f.life)) * S, f.color, f.ttl / f.life, 24)
+    elseif f.r then
+      local x, y = at(i, f.x, f.y)
+      g:ThinRing(x, y, f.r * S, f.color, a, 24)
+    else
+      local x1, y1 = at(i, f.x1, f.y1)
+      local x2, y2 = at(i, f.x2, f.y2)
+      g:Line(x1, y1, x2, y2, 2, f.color, a, 24)
+    end
+  end
+end
+
 -- Over a Lane: whose it is, Lives, gold and the gold the next Round brings.
 local function header(v, g, i, seat, p, round)
   local x = LX[i]
   local _, edge = v.Colors(seat)
   text(g, v.Whose(seat, "Lane"), x + 2, 10, 13, edge)
-  local cost = v.play and v.play.last.waves[seat].lives or 0
+  local cost = v.play and floor(v.play.show.lanes[seat].leak) or 0 -- the Lives the Wave has cost so far
   if cost > 0 then
     text(g, "-" .. cost .. (cost == 1 and " Life" or " Lives"), x + LANE_W - 2, 10, 13, RED, 1, "RIGHT")
   else
     text(g, v.Whose(3 - seat, "Creeps walk here"), x + LANE_W - 2, 10, 11, DIM, 1, "RIGHT")
   end
   g:Image(HEART, x + 10, 28, 15, HEART_RED, 1, 16)
-  text(g, tostring(p.lives > 0 and p.lives or 0), x + 21, 28, 14, WHITE)
+  text(g, tostring(p.lives > cost and p.lives - cost or 0), x + 21, 28, 14, cost > 0 and RED or WHITE)
   g:Icon(COIN, x + 62, 28, 14, 16, ROUND)
   text(g, tostring(p.gold), x + 73, 28, 14, GOLD)
   if not v.state.winner then
@@ -480,8 +595,22 @@ local function sentBy(v, g)
     return
   end
   text(g, "Round " .. last.round, PX + 8, PY + 11, 13, CREAM)
-  if v.play then text(g, "Both Waves run at once.", PX + 8, PY + 30, 11, DIM) end
-  text(g, lost(v, last), QX + 8, PY + 11, 12, CREAM)
+  local show = v.play and v.play.show
+  if show then
+    text(g, show.over and "Both Waves are over." or "Both Waves run at once.", PX + 8, PY + 30, 11, DIM)
+    if not show.over then
+      text(g, "Speed x" .. show.speed .. (v.practice and "" or ", as agreed"), PX + 8, PY + 52, 12, CREAM)
+      if show.fast then -- the fast-forward sign: the Wave has been shown for long, the rest runs faster
+        local pulse = 0.65 + 0.35 * sin(GetTime() * 8)
+        g:Arrow(PX + 16, PY + 80, 16, "right", GOLD, pulse, 16)
+        g:Arrow(PX + 27, PY + 80, 16, "right", GOLD, pulse, 16)
+        text(g, "Fast forward x" .. N.FAST, PX + 42, PY + 80, 14, GOLD)
+        text(g, "A long Wave: the rest is shown faster.", PX + 8, PY + 100, 10, DIM)
+      end
+    end
+  end
+  -- What the Round cost is said once its Waves are over, not before.
+  text(g, (not show or show.over) and lost(v, last) or "Round " .. last.round .. ": the Waves are running.", QX + 8, PY + 11, 12, CREAM)
   for n, seat in ipairs({ v.seat, 3 - v.seat }) do
     local y = PY + 20 + n * 30
     local queue = last.planned[seat].queue
@@ -506,6 +635,7 @@ function Board.Draw(v, g)
     portal(g, i, now)
     smoke(g, i, now)
     spots(g, i, p.towers, i == 1 and mine and v.plan.sel or nil)
+    if v.play then wave(g, i, v.play.show.lanes[seat], v.play.fx[seat]) end
   end
   -- The panels lie over the range of a chosen Spot near the lower edge.
   g:Rect(0, PY - 6, 640, 470 - PY + 6, BG, 1, 6)

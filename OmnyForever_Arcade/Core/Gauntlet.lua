@@ -44,6 +44,7 @@ local N = {
   MAX_ACTS = 36,      -- actions in a Pick: four a Spot (sell, build, upgrade twice)
   WAVE_SPEED = 2,     -- how fast a Wave is shown, when nothing else is set (Setup.lua)
   FAST_AFTER = 12, FAST = 4, -- a Wave shown for this many seconds plays the rest this many times faster
+  SHOW_AFTER = 1.5,   -- seconds a Round stays on the board after its Waves, to read what it cost
   UP_COST = { 0, 1, 1.5 }, -- what level 2 and 3 cost, as a multiple of the Tower's price
   UP_DMG = { 1, 1.8, 3 },  -- damage at level 1, 2, 3
   ENRAGE_ROUND = 8, ENRAGE_EXTRA = 1, -- from this Round a Creep that gets through costs this many more Lives
@@ -391,8 +392,8 @@ local function winner(a, b, round)
 end
 
 -- Plays one Round: both Picks, both Waves, then Lives, Income and gold. Returns the next state and
--- { planned[seat] (the player with the Pick applied: towers, queue, gold), waves[seat] (Gauntlet.Result of the
--- Wave on seat's Lane, the other's Creeps), steps (of the longer Wave), speed, after }.
+-- { round, planned[seat] (the player with the Pick applied: towers, queue, gold), waves[seat] (Gauntlet.Result
+-- of the Wave on seat's Lane, the other's Creeps), steps (of the longer Wave), speed, after }.
 function Gauntlet.Resolve(st, picks)
   local round, planned = st.round, {}
   for seat = 1, 2 do
@@ -416,7 +417,7 @@ function Gauntlet.Resolve(st, picks)
   end
   next.winner = winner(next.p[1], next.p[2], round)
   local steps = waves[1].steps > waves[2].steps and waves[1].steps or waves[2].steps
-  return next, { planned = planned, waves = waves, steps = steps, speed = st.speed, after = next }
+  return next, { round = round, planned = planned, waves = waves, steps = steps, speed = st.speed, after = next }
 end
 
 -- How long a Wave of steps is shown at speed: its length, and what comes after FAST_AFTER seconds of showing
@@ -426,7 +427,56 @@ function Gauntlet.ShowTime(steps, speed)
   return t > N.FAST_AFTER and N.FAST_AFTER + (t - N.FAST_AFTER) / N.FAST or t
 end
 
-function Gauntlet.RevealTime(last) return Gauntlet.ShowTime(last.steps, last.speed) end
+-- A Round is shown for as long as its longer Wave, and a moment more: so the Lives it cost can be read, also
+-- when nobody sent a Creep.
+function Gauntlet.RevealTime(last) return Gauntlet.ShowTime(last.steps, last.speed) + N.SHOW_AFTER end
+
+-- Showing a Round ----------------------------------------------------------------------
+-- Both Waves of a resolved Round once more, step by step as the board shows them. Nothing of a Wave is kept
+-- from Resolve but its result, so the Lanes are made again from both Picks and run to the same end.
+
+-- show: { last, lanes[seat] (the Wave on seat's Lane, a lane of Gauntlet.Lane), speed, shown (seconds so far),
+--   pos (seconds of the Waves played), steps, ends (shown when the Round has been shown: RevealTime at the
+--   agreed speed), fast (the rest runs FAST times faster), over (both Waves have ended), done }
+function Gauntlet.Show(last)
+  local lanes = {}
+  for seat = 1, 2 do lanes[seat] = Gauntlet.Lane(last.planned[seat].towers, last.planned[3 - seat].queue, last.round) end
+  return { last = last, lanes = lanes, speed = last.speed, shown = 0, pos = 0, steps = 0, fast = false,
+    ends = Gauntlet.RevealTime(last), over = last.steps == 0, done = false }
+end
+
+-- dt seconds more of it. speed, if given and another than so far (only against the Training Dummy), holds from
+-- now on, and the end moves with it. Every step is one of Gauntlet.Step, however fast it is shown.
+function Gauntlet.Advance(show, dt, speed)
+  local last = show.last
+  if speed and speed ~= show.speed and not show.over then
+    show.speed = speed
+    local rest = (last.steps * STEP - show.pos) / speed -- seconds the Waves still take at this speed
+    local slow = N.FAST_AFTER - show.shown
+    if slow < 0 then slow = 0 end
+    show.ends = show.shown + (rest > slow and slow + (rest - slow) / N.FAST or rest) + N.SHOW_AFTER
+  end
+  if not show.over then
+    local slow = N.FAST_AFTER - show.shown -- of dt, what is still shown at the plain speed
+    if slow < 0 then slow = 0 elseif slow > dt then slow = dt end
+    show.pos = show.pos + (slow + (dt - slow) * N.FAST) * show.speed
+  end
+  show.shown = show.shown + dt
+  if not show.over then
+    local want = floor(show.pos / STEP + 0.000001)
+    if want > last.steps or show.shown >= show.ends - N.SHOW_AFTER then want = last.steps end
+    while show.steps < want do
+      show.steps = show.steps + 1
+      for seat = 1, 2 do
+        local lane = show.lanes[seat]
+        if lane.steps < last.waves[seat].steps then Gauntlet.Step(lane) end
+      end
+    end
+    show.over = show.steps >= last.steps
+  end
+  show.fast = not show.over and show.shown >= N.FAST_AFTER
+  show.done = show.shown >= show.ends
+end
 
 -- For the scores (Games.lua): the Rounds a win took and the Lives left in it. One the other gave away is
 -- neither. The options only set times, so a win with other ones counts like any.
