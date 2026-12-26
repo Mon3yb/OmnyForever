@@ -1966,6 +1966,10 @@ do
   press()
   check(App.watch and gameWindow():IsShown() and shows(gameWindow(), "You are watching.") and shows(gameWindow(), "Bob Stone") and not button(gameWindow(), "Surrender")
     and not button(gameWindow(), "Lock in"), "I watch in the same window, with nothing to press")
+  button(gameWindow(), "Rules"):Click()
+  run(1)
+  check(shows(gameWindow(), "Got it"), "the rules open while I watch: nobody's time is mine to hold")
+  button(gameWindow(), "Got it"):Click()
   local bobDriving, turns = bobNs.Practice.New(Bob, rng(8)), 0
   for _ = 1, 1500 do
     if Bob.phase == "over" and App.watch and App.watch.phase == "over" then break end

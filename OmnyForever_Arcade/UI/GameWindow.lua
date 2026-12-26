@@ -455,7 +455,8 @@ function GameWindow.Tick(dt)
   end
   -- Nobody's time runs while they read the rules: against the dummy as long as they like, against a
   -- player for 45 s a turn (the other client waits Session.GRACE before it calls the match off).
-  if showRules and not confirmUntil and frame:IsShown() then s:Delay(dt, s.opponent ~= ns.Practice.BOT and RULES_TIME or nil) end
+  -- Who only watches holds nobody's time.
+  if showRules and not s.watching and not confirmUntil and frame:IsShown() then s:Delay(dt, s.opponent ~= ns.Practice.BOT and RULES_TIME or nil) end
   if v.play then
     v.play:Advance(dt)
     v.frame = v.play.last.frames[v.play.index]
