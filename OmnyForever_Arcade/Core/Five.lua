@@ -5,8 +5,8 @@
 --   falls to the lowest free field of its column). Five in a Row is set up before the game (Setup.lua): four or
 --   five in a row, on a small, a usual or a large board; what that is Five.BOARDS says.
 -- A board: kind, first (the seat that begins), turn (the seat to move, nil once it is over), moves = { field, ... },
---   cells[1 .. w * h] = 0, 1 or 2 (the seat), row by row from the top, last (the last field),
---   winner (1, 2 or "draw"), line (the fields of the winning row, all of it when it is longer)
+--   by[n] (the seat whose move that was), cells[1 .. w * h] = 0, 1 or 2 (the seat), row by row from the top,
+--   last (the last field), winner (1, 2 or "draw"), line (the fields of the winning row, all of it when it is longer)
 -- Board 1 of a series is begun by the invited one (seat 2), then the two alternate (Five.First).
 local _, ns = ...
 
@@ -68,7 +68,7 @@ function Five.Mover(first, n) return n % 2 == 1 and first or 3 - first end
 
 function Five.New(text, first)
   local kind = Five.Kind(text)
-  local st = { kind = kind, first = first, turn = first, moves = {}, cells = {} }
+  local st = { kind = kind, first = first, turn = first, moves = {}, by = {}, cells = {} }
   for i = 1, kind.w * kind.h do st.cells[i] = 0 end
   return st
 end
@@ -109,6 +109,7 @@ function Five.Play(st, field)
   local seat = st.turn
   st.cells[field], st.last = seat, field
   st.moves[#st.moves + 1] = field
+  st.by[#st.moves] = seat
   st.line = row(st, field)
   st.winner = st.line and seat or #st.moves == #st.cells and "draw" or nil
   st.turn = not st.winner and 3 - seat or nil

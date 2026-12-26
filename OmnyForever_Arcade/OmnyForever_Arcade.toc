@@ -25,6 +25,7 @@ Core\Book.lua
 Core\Setup.lua
 Core\Games.lua
 Core\Hash.lua
+Core\Zeppelins.lua
 Core\Protocol.lua
 Core\Line.lua
 Core\Race.lua
