@@ -94,8 +94,9 @@ function Board.Draw(v, g)
     return
   end
   for seat = 1, 2 do
-    -- The plan is from the turn before once the Duel is over, and that turn may have moved the cannon.
-    local c, aim, plan = st.guns[seat], st.aim[seat], seat == v.seat and not st.winner and v.plan or nil
+    -- Only on the state it was made for: once the Duel is over or called off, the plan is
+    -- from the turn before, and that turn may have moved the cannon.
+    local c, aim, plan = st.guns[seat], st.aim[seat], seat == v.seat and st == v.planned and v.plan or nil
     local col = plan and plan.roll and Boom.Rolled(st, seat, plan.roll) or c.col
     local ax, ay = plan and plan.x or aim[1], plan and plan.y or aim[2]
     gun(v, g, seat, col, SEA - st.h[col] - 8, c.hp, ax, ay)
