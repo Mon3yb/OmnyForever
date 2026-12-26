@@ -4,7 +4,7 @@ Status: needs-info
 
 Terms: Arcade GLOSSARY (Duel, Pick, Round, Session, Training Dummy, Options before a game) and the Omny Forever GLOSSARY (Module, Module Tab). New terms are listed under "New terms" and go into the Arcade GLOSSARY when the game is built. Grilled 2026-12-26 (16 questions), then shaped on a throwaway HTML prototype the same day. Nothing in the AddOn exists yet.
 
-Why needs-info: the user has not yet said "this is fun" after playing the prototype, and the points under "Open questions" are undecided.
+The user played the prototype and judged it fun (2026-12-26). Why still needs-info: the points under "Open questions" are undecided.
 
 ## Problem Statement
 
@@ -158,14 +158,13 @@ Prototype results on the current numbers (bot against bot):
 
 ## Open questions
 
-1. **Is it fun?** The user has played the prototype but not yet given a verdict.
-2. **Early double knockout**: two Normal bots often race each other with little defence and both fall in Round 4 (22 of 100 matches). A careful player beats that, but it may feel bad for two new players.
-3. **Second seat** won 53 of 100 in several runs. The runs shared their seeds, so this may be the same matches each time. Needs a run on fresh seeds.
-4. **Difficulty steps are modest**: Easy still beats Hard about one match in five.
-5. **Wave length in WoW**: a Wave with Brutes runs about 25 s at ×1. RevealTime needs an upper bound, and the default speed against a player needs a decision.
-6. **Sprite count**: a full late Wave is up to 48 Swarm creeps per Lane plus shots. Needs pooling in `UI/Canvas.lua` and a check in game.
-7. **Announced events** (fog, oil spill and the like, one per Round, the same for both, drawn from the Round 0 seed): suggested, not decided.
-8. **Is 60 s enough** in the late Rounds with 9 Spots and 12 Creeps to place?
+1. **Early double knockout**: two Normal bots often race each other with little defence and both fall in Round 4 (22 of 100 matches). A careful player beats that, but it may feel bad for two new players.
+2. **Second seat** won 53 of 100 in several runs. The runs shared their seeds, so this may be the same matches each time. Needs a run on fresh seeds.
+3. **Difficulty steps are modest**: Easy still beats Hard about one match in five.
+4. **Wave length in WoW**: a Wave with Brutes runs about 25 s at ×1. RevealTime needs an upper bound, and the default speed against a player needs a decision.
+5. **Sprite count**: a full late Wave is up to 48 Swarm creeps per Lane plus shots. Needs pooling in `UI/Canvas.lua` and a check in game.
+6. **Announced events** (fog, oil spill and the like, one per Round, the same for both, drawn from the Round 0 seed): suggested, not decided.
+7. **Is 60 s enough** in the late Rounds with 9 Spots and 12 Creeps to place?
 
 ## New terms
 
@@ -173,4 +172,4 @@ Lane, Spot, Tower, Creep, Wave, Send limit, Income, Lives, Enrage, Crack (armour
 
 ## Prototype
 
-`.scratch/arcade-gadget-gauntlet/prototype.html`, one file, opens in any browser, uncommitted. Copies of earlier states: `prototype-v1-…` to `prototype-v7-…` in the same folder. Bot tests from the browser console: `GG.series(n, { a, b, ban, ta, tb })`.
+`.scratch/arcade-gadget-gauntlet/prototype.html`, one file, opens in any browser. Seven earlier balance states (`prototype-v1-…` to `prototype-v7-…`) were removed; they are in commit `bcdb73e` if one is needed again. Bot tests from the browser console: `GG.series(n, { a, b, ban, ta, tb })`.
