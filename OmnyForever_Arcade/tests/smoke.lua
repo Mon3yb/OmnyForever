@@ -982,6 +982,16 @@ for _, key in ipairs({ "shove", "boom", "hockey" }) do
   check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "Close closes; Practice does not count")
 end
 
+do -- The last turn blew my cannon to the edge of the island; the plan still holds that turn's roll.
+  local st = ns.Boom.Start("5", "9")
+  st.guns[2].col, st.guns[2].hp, st.winner = ns.Boom.COLS - 1, 0, 1
+  local pen = setmetatable({}, { __index = function() return function() end end })
+  local view = { state = st, seat = 2, plan = { ammo = "mole", roll = 2, x = -76, y = -104 }, Colors = function() return {}, {} end }
+  check(pcall(ns.Boards.boom.Draw, view, pen), "Boomtown Brawl draws a finished Duel with a roll left in the plan")
+  st.winner, st.guns[2].hp = nil, 50
+  check(pcall(ns.Boards.boom.Draw, view, pen), "and a roll off the island while it runs")
+end
+
 tile("boom"):Click()
 Bob:Challenge("Omny Bonk", "shove")
 run(0.5)

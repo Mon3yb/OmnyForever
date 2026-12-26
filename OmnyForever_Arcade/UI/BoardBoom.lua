@@ -94,8 +94,9 @@ function Board.Draw(v, g)
     return
   end
   for seat = 1, 2 do
-    local c, aim, plan = st.guns[seat], st.aim[seat], seat == v.seat and v.plan or nil
-    local col = plan and plan.roll and c.col + plan.roll or c.col
+    -- The plan is from the turn before once the Duel is over, and that turn may have moved the cannon.
+    local c, aim, plan = st.guns[seat], st.aim[seat], seat == v.seat and not st.winner and v.plan or nil
+    local col = plan and plan.roll and Boom.Rolled(st, seat, plan.roll) or c.col
     local ax, ay = plan and plan.x or aim[1], plan and plan.y or aim[2]
     gun(v, g, seat, col, SEA - st.h[col] - 8, c.hp, ax, ay)
     if plan and plan.x and c.hp > 0 and not st.winner then
