@@ -40,7 +40,7 @@ function Session.Start(now, info)
     idleFrom = now, -- the last start or resume by hand (Session.IdleSince; coming back from Away is none)
     money = 0,
     -- The looted items, one entry per item ID and price source, in the order
-    -- first looted: { id, link, count, value (copper), source ("vendor" or "auction") }.
+    -- first looted: { id, link, count, value (copper), source ("vendor", "auction" or "ignored") }.
     -- An entry without value and source waits for the item's prices.
     items = {},
     -- The lines of the last Loot Burst, in the order first looted
@@ -270,7 +270,8 @@ local function sourceEntry(s, from, group, p)
     end
   end
   local e = { kind = from.kind, id = from.id, name = from.name, mapID = p.mapID, zone = p.zone, subzone = p.subzone,
-    group = group, looted = 0, money = 0, items = {} }
+    group = group, looted = 0, money = 0, items = {},
+    drops = from.kind == "mob" and {} or nil } -- [item ID] = on how many corpses it was (since 0.19.0; Core/Drops.lua)
   s.sources[#s.sources + 1] = e
   return e
 end
@@ -278,8 +279,8 @@ end
 -- Credits loot to its Source `from` ({ kind, id, name }, Core/Source.lua) at
 -- Place `place` (nil: the current Place; the loot window's, when its loot
 -- came later), in a group or solo (`group`): what = { looted (1: one more
--- corpse, node or container of it opened), money (copper), item (item ID)
--- and count }. Only while running, as the Haul; whether it counted.
+-- corpse, node or container of it opened), money (copper), item (item ID),
+-- count and drops (1: not yet counted on this corpse) }. Only while running, as the Haul; whether it counted.
 function Session.Credit(s, from, group, what, place)
   if s.state ~= "running" or type(from) ~= "table" or type(from.kind) ~= "string" or type(what) ~= "table" then
     return false
@@ -289,6 +290,7 @@ function Session.Credit(s, from, group, what, place)
   if type(what.money) == "number" and what.money > 0 then e.money = e.money + what.money end
   if type(what.item) == "number" and type(what.count) == "number" and what.count > 0 then
     e.items[what.item] = (e.items[what.item] or 0) + what.count
+    if e.drops and type(what.drops) == "number" then e.drops[what.item] = (e.drops[what.item] or 0) + what.drops end
   end
   return true
 end
@@ -435,7 +437,8 @@ Session.USED = { disenchanted = true, opened = true }
 -- of it is looted and counted, so one of it stays among the items marked
 -- `how` (in place of its price source), worth 0 in the Haul, with its Item
 -- Value as `was` (nil while it had none); taken from the entry looted last.
--- It also leaves the Source it was credited to (the one credited last).
+-- It also leaves the Source it was credited to (the one credited last),
+-- which keeps it as `used`: it dropped there all the same (Core/Drops.lua).
 -- Only while running, as the loot that replaces it. Returns how many (0 or 1).
 function Session.Consume(s, id, how)
   how = Session.USED[how] and how or "opened"
@@ -461,7 +464,10 @@ function Session.Consume(s, id, how)
   for i = #(type(s.sources) == "table" and s.sources or {}), 1, -1 do
     local held = s.sources[i].items and s.sources[i].items[id]
     if held then
-      s.sources[i].items[id] = held > 1 and held - 1 or nil
+      local e = s.sources[i]
+      e.items[id] = held > 1 and held - 1 or nil
+      if type(e.used) ~= "table" then e.used = {} end
+      e.used[id] = (e.used[id] or 0) + 1
       break
     end
   end
@@ -498,14 +504,15 @@ end
 -- held at both price sources that now has one is held once, where it was
 -- first looted. The money stays. `now`: noted as `repricedAt`. Returns
 -- { before, after (the Haul in copper), kept (how many entries kept what
--- they had) }.
-function Session.Reprice(s, pricesOf, now)
+-- they had) }. `only` (optional): this item ID alone (Session.Except).
+function Session.Reprice(s, pricesOf, now, only)
   local before, kept, items = Session.Haul(s), 0, {}
   for _, e in ipairs(s.items) do
-    local prices = pricesOf(e.id)
+    local asked = only == nil or e.id == only
+    local prices = asked and pricesOf(e.id) or nil
     if Session.USED[e.source] then
       if prices then e.was = (ItemValue.Of(prices, e.count)) end -- stays worth 0
-    elseif prices then e.value, e.source = ItemValue.Of(prices, e.count) else kept = kept + 1 end
+    elseif prices then e.value, e.source = ItemValue.Of(prices, e.count) elseif asked then kept = kept + 1 end
     local same = e.source and entry(items, e.id, e.source)
     if same then
       same.count, same.value = same.count + e.count, same.value + e.value
@@ -514,8 +521,20 @@ function Session.Reprice(s, pricesOf, now)
       items[#items + 1] = e
     end
   end
-  s.items, s.repricedAt = items, now
+  s.items, s.repricedAt = items, now or s.repricedAt
   return { before = before, after = Session.Haul(s), kept = kept }
+end
+
+-- The Item Exception of item `id` changed: what the Session holds of it is
+-- valued again at `prices`, in the Loot Burst too; nothing else changes.
+-- Whether the client knew the item (`prices` nil: it keeps what it had).
+function Session.Except(s, id, prices)
+  if not prices then return false end
+  Session.Reprice(s, function() return prices end, nil, id)
+  for _, line in ipairs(type(s.recent) == "table" and s.recent or {}) do
+    if line.id == id then line.value = ItemValue.Of(prices, line.count) end
+  end
+  return true
 end
 
 -- The IDs of the items held without a value, as { [id] = true }.
@@ -628,15 +647,26 @@ end
 
 -- The looted items as rows for a list, the most valuable first: copies of
 -- the entries ({ id, link, count, value, source, was }). Rows of equal value keep
--- the order first looted; an item waiting for its prices (no value) comes last.
-function Session.ItemRows(s)
+-- the order first looted; an item waiting for its prices (no value) comes
+-- after them, an ignored one (Item Exception) last. `by` "rarity": the
+-- highest quality first, within one quality as above; an item whose link
+-- names no quality comes after the poor ones, an ignored one still last.
+function Session.ItemRows(s, by)
   local rows, order = {}, {}
   for i, e in ipairs(s.items) do
     local row = { id = e.id, link = e.link, count = e.count, value = e.value, source = e.source, was = e.was }
     rows[i], order[row] = row, i
   end
+  local function rarity(row)
+    return row.source == "ignored" and -2 or ns.Format.LinkQuality(row.link) or -1
+  end
   table.sort(rows, function(a, b)
-    local va, vb = a.value or -1, b.value or -1
+    if by == "rarity" then
+      local qa, qb = rarity(a), rarity(b)
+      if qa ~= qb then return qa > qb end
+    end
+    local va = a.source == "ignored" and -2 or a.value or -1
+    local vb = b.source == "ignored" and -2 or b.value or -1
     if va ~= vb then return va > vb end
     return order[a] < order[b]
   end)

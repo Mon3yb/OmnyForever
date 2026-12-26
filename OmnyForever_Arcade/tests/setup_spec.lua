@@ -53,6 +53,20 @@ H.test("the last choice is kept per game; broken data falls back to the usual", 
   H.eq(Setup.Next("shove"), "shove")
 end)
 
+H.test("Crazy Murlocs: draw cards that stacked before 0.9 still do", function()
+  OmnyArcadeDB = { setups = { murlocs = { stack = 1, hand = 5 } } }
+  H.eq(Setup.Next("murlocs"), "murlocs;h5;x2")
+  Setup.Choose("murlocs", "last", 1)
+  H.eq({ Setup.Read(Setup.Next("murlocs")) }, { "murlocs", { points = 0, hand = 5, stack = 3, jump = 0, draw = 0, swap = 0, last = 1 } })
+  -- Every mixture of house rules is one number, and no other number is any.
+  for n = 1, 71 do
+    local key, set = Setup.Read("murlocs;x" .. n)
+    H.eq(Setup.Text(key, set), "murlocs;x" .. n)
+  end
+  H.eq({ Setup.Read("murlocs;x0"), Setup.Read("murlocs;x72"), Setup.Read("murlocs;x99"), Setup.Read("murlocs;s1"), Setup.Read("murlocs;x3;h5"), Setup.Read("shove;x1") }, {})
+  OmnyArcadeDB = nil
+end)
+
 H.test("a game with options is the same game with other numbers", function()
   local plain, quick = Games.Get("hockey"), Games.Get("hockey;g1;r10;t25")
   H.eq({ quick.key, quick.name, quick.PICK_TIME, plain.PICK_TIME }, { "hockey", plain.name, 25, 45 })

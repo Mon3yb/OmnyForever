@@ -1,6 +1,7 @@
 -- GoldDigger: items as a grid of icons, each with what it is worth below
 -- it (the Stock, the loot of a Session). As many columns as fit; the mouse
--- wheel scrolls by rows.
+-- wheel or dragging the bar scrolls by rows, a right-click on an icon sets
+-- its Item Exception (UI/ExceptionList.lua).
 local _, ns = ...
 
 local Style = ns.Style
@@ -17,7 +18,7 @@ function ItemGrid.New(parent, icon, cellW, cellH)
   grid.frame = frame
   frame:EnableMouseWheel(true)
   frame:SetScript("OnMouseWheel", function(_, delta) grid:Scroll(delta > 0 and -1 or 1) end)
-  grid.bar = Style.ScrollBar(frame, 3, 100)
+  grid.bar = Style.ScrollBar(frame, 3, 100, function(n) grid:Scroll(n - grid.offset) end)
   grid.bar:SetPoint("TOPRIGHT", 8, 0)
   return grid
 end
@@ -33,6 +34,9 @@ local function newCell(grid)
   cell:SetSize(grid.cellW, grid.cellH)
   cell.slot = Style.ItemIcon(cell, grid.icon)
   cell.slot:SetPoint("TOP", 0, 0)
+  cell.slot:SetScript("OnMouseUp", function(slot, button)
+    if button == "RightButton" and cell.item then ns.ExceptionList.Menu(slot, cell.item) end
+  end)
   cell.value = Style.Text(cell, "GameFontHighlightSmall", C.text)
   cell.value:SetPoint("TOP", cell.slot, "BOTTOM", 0, -3)
   return cell
@@ -59,6 +63,7 @@ function ItemGrid:Draw()
     if cell.item ~= item then
       cell.item = item
       cell.slot:SetItem(item)
+      cell:SetAlpha(item.dim and 0.45 or 1)
       cell.value:SetText(item.tag or item.value and Style.Coarse(item.value) or "?")
       Style.Paint(cell.value, (item.tag or not item.value) and C.faint or item.value >= 10000 and C.text or C.dim)
     end
@@ -69,7 +74,7 @@ function ItemGrid:Draw()
 end
 
 -- Shows `items` ({ id, link, count, value (nil: not known yet), tag (said
--- instead of the value) }) on `w` x `h` px; another `of` starts at the top.
+-- instead of the value), dim }) on `w` x `h` px; another `of` starts at the top.
 -- An item already drawn in its cell is not drawn again: a changed one is a new table.
 function ItemGrid:Set(items, w, h, of)
   if of ~= self.of then self.offset = 0 end

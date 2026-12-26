@@ -29,13 +29,15 @@ Snacks.DEFAULTS = {
   showOverlap = true, -- a scroll that a class Buff on you (or in the group) replaces is marked
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
+  worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
   lowCount = { 0, 20, 1 }, warnSeconds = { 0, 600, 30 },
 }
-local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS }
+Snacks.WORTHS = { "full", "wipe" }
+local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS, worthShows = Snacks.WORTHS }
 
 local function isChoice(key, value)
   for _, v in ipairs(CHOICES[key] or {}) do if v == value then return true end end
@@ -148,7 +150,7 @@ end
 -- Setups --------------------------------------------------------------------------------
 --
 -- Each character has Setups: { name, snacks (item IDs in their order on the
--- Bar), conditions (Core/Conditions.lua) }, in their order of priority. The
+-- Bar), conditions (Core/Conditions.lua), want (its own Wants, see Store:Want) }, in their order of priority. The
 -- Layout and direction are the account's, the same for every Setup. The last is the Default Setup
 -- ("Default", default = true): it has no Conditions and shows when no other
 -- Setup is active. A Setup can be pinned (`pinned` = its name): it then
@@ -283,6 +285,47 @@ function Store:Move(name, id, dir, i)
   return false
 end
 
+-- Puts item ID where it was dragged to: `gap` is how many Snacks stand above
+-- (before) that place, 0 for the start. Returns whether it moved.
+function Store:MoveTo(name, id, gap, i)
+  local s = setup(self, name, i)
+  if not s or type(gap) ~= "number" then return false end
+  for k, v in ipairs(s.snacks) do
+    if v == id then
+      gap = math.max(0, math.min(#s.snacks, math.floor(gap)))
+      local to = gap < k and gap + 1 or gap
+      if to == k then return false end
+      table.insert(s.snacks, to, table.remove(s.snacks, k))
+      return true
+    end
+  end
+  return false
+end
+
+-- Puts the Snacks of Setup i in order by keyOf(id) -> rank, name: the lower
+-- rank first, then by name; those alike keep their order. Returns whether
+-- anything moved.
+function Store:Sort(name, i, keyOf)
+  local s = setup(self, name, i)
+  if not s then return false end
+  local entries = {}
+  for k, id in ipairs(s.snacks) do
+    local rank, text = keyOf(id)
+    entries[k] = { id = id, at = k, rank = rank, text = text:lower() }
+  end
+  table.sort(entries, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.text ~= b.text then return a.text < b.text end
+    return a.at < b.at
+  end)
+  local moved = false
+  for k, e in ipairs(entries) do
+    moved = moved or e.at ~= k
+    s.snacks[k] = e.id
+  end
+  return moved
+end
+
 local function nameTaken(c, text, except)
   for k, s in ipairs(c.setups) do
     if k ~= except and s.name:lower() == text:lower() then return true end
@@ -291,7 +334,7 @@ local function nameTaken(c, text, except)
 end
 
 -- A new Setup on top of the priority, named "Setup 2" (the next free
--- number), with the Snacks of Setup `from` and no
+-- number), with the Snacks of Setup `from` and their own Wants and no
 -- Conditions (so it is not active until it gets one). Returns its index (1),
 -- or nil when there are MAX_SETUPS already.
 function Store:NewSetup(name, from)
@@ -302,7 +345,9 @@ function Store:NewSetup(name, from)
   while nameTaken(c, "Setup " .. n) do n = n + 1 end
   local snacks = {}
   for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
-  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {} })
+  local want
+  for id, amount in pairs(type(source.want) == "table" and source.want or {}) do want = want or {}; want[id] = amount end
+  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {}, want = want })
   return 1
 end
 
@@ -359,6 +404,18 @@ function Store:MoveSetup(name, i, dir)
   local j = i + dir
   if not s or s.default or not c.setups[j] or c.setups[j].default then return false end
   c.setups[i], c.setups[j] = c.setups[j], c.setups[i]
+  return true
+end
+
+-- Puts Setup i where it was dragged to in the priority: `gap` is how many
+-- Setups stand above that place. The Default stays last and does not move.
+function Store:MoveSetupTo(name, i, gap)
+  local s, c = setup(self, name, i)
+  if not s or not i or s.default or type(gap) ~= "number" then return false end
+  gap = math.max(0, math.min(#c.setups - 1, math.floor(gap)))
+  local to = gap < i and gap + 1 or gap
+  if to == i then return false end
+  table.insert(c.setups, to, table.remove(c.setups, i))
   return true
 end
 
@@ -438,23 +495,66 @@ function Store:OtherCharacters(name)
   return list
 end
 
--- The Want: how many of a Snack the character likes to carry (0 = none set),
--- the same in every Setup. Kept when the Snack leaves its Setups.
+-- The Want: how many of a Snack the character likes to carry (0 = none set).
+-- The character has one for all its Setups (`want`), and a Setup can have its
+-- own instead (`want` of the Setup; 0 is one too). Kept when the Snack leaves
+-- its Setups.
 Snacks.WANT_MAX = 999
 
-function Store:Want(name, id)
-  local c = character(self, name, false)
-  local n = c and type(c.want) == "table" and tonumber(c.want[id]) or 0
-  return math.max(0, math.min(Snacks.WANT_MAX, math.floor(n)))
+local function wantIn(list, id)
+  local n = type(list) == "table" and tonumber(list[id])
+  return n and math.max(0, math.min(Snacks.WANT_MAX, math.floor(n))) or nil
 end
 
-function Store:SetWant(name, id, amount)
+-- The Wants of the Snack in the Setups that hold it: a list of { setup = its
+-- name, want, own = true when it is the Setup's own }.
+function Store:SetupWants(name, id)
+  local c = character(self, name, false)
+  local list = {}
+  for _, s in ipairs(c and c.setups or {}) do
+    for _, v in ipairs(s.snacks) do
+      if v == id then
+        local own = wantIn(s.want, id)
+        list[#list + 1] = { setup = s.name, want = own or wantIn(c.want, id) or 0, own = own ~= nil }
+      end
+    end
+  end
+  return list
+end
+
+-- The Want in the Setup named `setupName`; without one, for all Setups: the
+-- highest of them, as the same items serve each.
+function Store:Want(name, id, setupName)
+  local c = character(self, name, false)
+  local most
+  for _, w in ipairs(self:SetupWants(name, id)) do
+    if w.setup == setupName then return w.want end
+    most = math.max(most or 0, w.want)
+  end
+  return not setupName and most or wantIn(c and c.want, id) or 0
+end
+
+-- Sets the Want of the Setup named `setupName` alone (amount nil: none of its
+-- own any more), or without one the same for every Setup.
+function Store:SetWant(name, id, amount, setupName)
+  local clear = setupName ~= nil and amount == nil
   amount = tonumber(amount)
-  local c = type(id) == "number" and amount and character(self, name, true)
+  local c = type(id) == "number" and (amount or clear) and character(self, name, true)
   if not c then return false end
-  amount = math.max(0, math.min(Snacks.WANT_MAX, math.floor(amount)))
+  amount = amount and math.max(0, math.min(Snacks.WANT_MAX, math.floor(amount)))
+  if setupName then
+    for _, s in ipairs(c.setups) do
+      if s.name == setupName then
+        if type(s.want) ~= "table" then s.want = {} end
+        s.want[id] = amount
+        return true
+      end
+    end
+    return false
+  end
   if type(c.want) ~= "table" then c.want = {} end
   c.want[id] = amount > 0 and amount or nil
+  for _, s in ipairs(c.setups) do if type(s.want) == "table" then s.want[id] = nil end end
   return true
 end
 

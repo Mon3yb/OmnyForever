@@ -5,6 +5,7 @@
 --   Banner  big text near the top, click-through, 6 s; one at a time
 --   List    "To do here": what was put away or ran out and is still Due here;
 --           click = done, right-click = later
+-- For a profession cooldown a click puts away instead: using it is what counts.
 -- Announce.Show(notes, toasts, banner, list, ...) draws lists of Reminders. Answers
 -- go to ns.App.Answer(id, "Done" | "Later" | "Away"); a Toast or Banner that
 -- runs out answers "Away". Every frame is moved with the Hub's Move… and Edit
@@ -20,7 +21,7 @@ ns.Announce = Announce
 Announce.TOAST_SECONDS, Announce.BANNER_SECONDS = 10, 6
 local NOTES, TOASTS, ROWS = 3, 5, 8
 local NOTE_W, NOTE_H, TOAST_W, TOAST_H, LIST_W, ROW_H, HEAD_H = 310, 108, 260, 46, 212, 22, 24
-local BANNER_W, BANNER_H = 700, 70
+local BANNER_W, BANNER_H, NAMES, NAME_H = 700, 70, 2, 13
 
 local holders, restore = {}, {}
 
@@ -59,9 +60,9 @@ local function newNote(parent, i)
     fs:SetJustifyH("LEFT")
     fs:SetWidth(NOTE_W - 86)
   end
-  local done = Style.Button(f, "Done", NOTE_W / 2, 24, function() answer(f, "Done") end)
-  done:SetPoint("BOTTOMLEFT")
-  done.label:SetTextColor(C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
+  f.done = Style.Button(f, "Done", NOTE_W / 2, 24, function() answer(f, "Done") end)
+  f.done:SetPoint("BOTTOMLEFT")
+  f.done.label:SetTextColor(C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
   f.later = Style.Button(f, "Later", NOTE_W / 2, 24, function() answer(f, "Later") end)
   f.later:SetPoint("BOTTOMRIGHT")
   f.close = Style.CloseButton(f, function() answer(f, "Away") end)
@@ -84,9 +85,17 @@ local function newToast(parent, i)
   b.title:SetWidth(TOAST_W - 56)
   b.title:SetJustifyH("LEFT")
   b.title:SetWordWrap(false)
-  local hint = Style.Text(b, "GameFontDisableSmall", C.dim)
-  hint:SetPoint("TOPLEFT", 48, -26)
-  hint:SetText("Click: done    Right-click: later")
+  b.names = {} -- the cooldowns that are ready
+  for n = 1, NAMES do
+    local fs = Style.Text(b, "GameFontHighlightSmall", C.text)
+    fs:SetPoint("TOPLEFT", 48, -25 - (n - 1) * NAME_H)
+    fs:SetWidth(TOAST_W - 56)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    b.names[n] = fs
+  end
+  b.hint = Style.Text(b, "GameFontDisableSmall", C.dim)
+  b.hint:SetPoint("BOTTOMLEFT", 48, 8)
   b.drain = Style.Rect(b, C.accent)
   b.drain:SetPoint("BOTTOMLEFT"); b.drain:SetSize(TOAST_W, 2)
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -108,10 +117,10 @@ local function newRow(parent, i)
   b:SetSize(LIST_W, ROW_H)
   b:SetPoint("TOPLEFT", 0, -HEAD_H - (i - 1) * ROW_H)
   Style.Highlight(b)
-  local box = CreateFrame("Frame", nil, b)
-  box:SetSize(12, 12)
-  box:SetPoint("LEFT", 8, 0)
-  Style.Border(box, C.dim)
+  b.box = CreateFrame("Frame", nil, b)
+  b.box:SetSize(12, 12)
+  b.box:SetPoint("LEFT", 8, 0)
+  Style.Border(b.box, C.dim)
   b.title = Style.Text(b, "GameFontHighlightSmall", C.text)
   b.title:SetPoint("LEFT", 27, 0)
   b.title:SetPoint("RIGHT", -6, 0)
@@ -123,7 +132,7 @@ local function newRow(parent, i)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine(self.title:GetText() or "", 1, 1, 1)
     if self.note and self.note ~= "" then GameTooltip:AddLine(self.note, 0.7, 0.7, 0.7, true) end
-    GameTooltip:AddLine("Click: done. Right-click: later.", C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
+    GameTooltip:AddLine(self.onTimer and "Goes away when you use it. Right-click: later." or "Click: done. Right-click: later.", C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -184,6 +193,10 @@ local function fill(key, make, items, limit, paint)
       local fresh = f.id ~= r.id or not f:IsShown()
       f.id = r.id
       f.title:SetText(r.name)
+      f.onTimer = ns.Due.OnTimer(r)
+      if f.done then f.done.label:SetText(f.onTimer and "Put away" or "Done") end
+      if f.hint then f.hint:SetText(f.onTimer and "Click: put away    Right-click: later" or "Click: done    Right-click: later") end
+      if f.box then f.box:SetShown(not f.onTimer) end -- nothing to tick
       if f.icon then f.icon.icon:SetTexture(ns.IconPath(r.icon)) end
       paint(f, r, fresh)
     else
@@ -195,30 +208,49 @@ local function fill(key, make, items, limit, paint)
   return n
 end
 
+-- What stands below the name: the player's text, then the cooldowns that are ready.
+local function below(r)
+  local parts = ns.App.Ready(r, NAMES)
+  if r.text ~= "" then table.insert(parts, 1, r.text) end
+  return table.concat(parts, "\n")
+end
+
 local function color(r) return r.sound == "alarm" and C.alarm or C.accent end
 
--- settings: DingDongDB.settings (`layer` the frames' strata, `later` minutes);
+-- settings: DingDongDB.settings (`layer` the strata of all but the List, `later` minutes);
 -- previews: { [id] = true } for those only shown by Preview.
 function Announce.Show(notes, toasts, big, list, settings, previews)
   if not banner then build() end
   if holders.layer ~= settings.layer then
     holders.layer = settings.layer
-    for key in pairs(SIZE) do holders[key]:SetFrameStrata(settings.layer) end
+    for key in pairs(SIZE) do
+      -- The List stays on screen: behind every window, like the quest tracker.
+      -- On a window's own strata the two would show through each other.
+      holders[key]:SetFrameStrata(key == "list" and "LOW" or settings.layer)
+    end
   end
   fill("notes", newNote, notes, NOTES, function(f, r)
     local bg, line = r.sound == "alarm" and C.alarmBg or C.bg, color(r)
     f.fill:SetVertexColor(bg[1], bg[2], bg[3], bg[4])
     f.border(line[1], line[2], line[3])
-    f.text:SetText(r.text)
-    f.ticks:SetText(previews[r.id] and "Preview: answers change nothing." or ns.Text.Ticks(r) or "")
+    f.text:SetText(below(r))
+    -- With both a text and cooldowns there is no room for how it ticks itself off.
+    local full = r.text ~= "" and ns.Due.OnTimer(r)
+    f.ticks:SetText(previews[r.id] and "Preview: answers change nothing." or not full and ns.Text.Ticks(r) or "")
     f.later.label:SetText("Later (" .. settings.later .. " min)")
   end)
+  local y = 0 -- a Toast grows with the cooldowns it names
   fill("toasts", newToast, toasts, TOASTS, function(f, r, fresh)
+    local names = ns.App.Ready(r, NAMES)
+    for n, fs in ipairs(f.names) do fs:SetText(names[n] or "") end
+    f:SetHeight(TOAST_H + #names * NAME_H)
+    f:SetPoint("BOTTOM", 0, y)
+    y = y + TOAST_H + #names * NAME_H + 5
     local line = color(r)
     f.edge:SetVertexColor(line[1], line[2], line[3], 1)
     if fresh then f.left = Announce.TOAST_SECONDS end
   end)
-  local n = fill("list", newRow, list, ROWS, function(f, r) f.note = r.text end)
+  local n = fill("list", newRow, list, ROWS, function(f, r) f.note = below(r) end)
   holders.list:SetHeight(HEAD_H + n * ROW_H + 3)
   holders.list.count:SetText(#list)
   if big then
@@ -227,7 +259,7 @@ function Announce.Show(notes, toasts, big, list, settings, previews)
       banner:SetAlpha(0)
     end
     banner.title:SetText(big.name)
-    banner.text:SetText(big.text)
+    banner.text:SetText(below(big))
     local c = big.sound == "alarm" and C.alarm or C.text
     banner.title:SetTextColor(c[1], c[2], c[3])
   else

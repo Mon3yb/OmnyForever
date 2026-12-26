@@ -3,22 +3,22 @@
 -- already, so a second click plays as the last time. Nothing of it can be changed later.
 --   local step = SetupStep.New(parent)
 --   step:Resize(w, h, columns (1), rowH), step:Refresh(rows)
---       rows: { { name, hint, choices = { { label, chosen, pick() (nil: only to read) } } } }
+--       rows: { { name, hint, tip (on hover), choices = { { label, chosen, pick() (nil: only to read) } } } }
 --   SetupStep.Rows(key, changed, set)   the rows of a game's options; changed() after every choice, nil: only to
 --       read, with the values of set
 local _, ns = ...
 
 local Style, Setup = ns.Style, ns.Setup
 local C = Style.COLOR
-local floor = math.floor
+local floor, min = math.floor, math.min
 
 local SetupStep = {}
 SetupStep.__index = SetupStep
 ns.SetupStep = SetupStep
 
-local ROWS, CHOICES = 5, 3 -- the most a game has
+local ROWS, CHOICES = 8, 3 -- the most a game has
 local ROW_H, BUTTON_H, COLUMN_GAP = 47, 24, 16
-SetupStep.HEIGHT = ROWS * ROW_H
+SetupStep.HEIGHT = 5 * ROW_H -- the games for one or two have no more
 
 function SetupStep.New(parent)
   local frame = CreateFrame("Frame", nil, parent)
@@ -39,6 +39,14 @@ function SetupStep.New(parent)
       b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
       b.label:SetPoint("CENTER")
       b:SetScript("OnClick", function(button) if button.pick then button.pick() end end)
+      b:SetScript("OnEnter", function(button)
+        if not row.tip then return end
+        GameTooltip:SetOwner(button, "ANCHOR_TOP")
+        GameTooltip:AddLine(row.name:GetText(), 1, 1, 1)
+        GameTooltip:AddLine(row.tip, C.text[1], C.text[2], C.text[3], true)
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() GameTooltip:Hide() end)
       row.choices[n] = b
     end
     row:Hide()
@@ -49,12 +57,18 @@ end
 
 function SetupStep:Resize(w, h, columns, rowH)
   columns, rowH = columns or 1, rowH or ROW_H
-  self.w = floor((w - (columns - 1) * COLUMN_GAP) / columns)
+  self.columns, self.rowH, self.usualH = columns, rowH, rowH
   self.frame:SetSize(w, h)
+  self.w = floor((w - (columns - 1) * COLUMN_GAP) / columns)
+  self.h = h
+  self:_place()
+end
+
+function SetupStep:_place()
   for i, row in ipairs(self.rows) do
-    row:SetSize(self.w, rowH)
+    row:SetSize(self.w, self.rowH)
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", (i - 1) % columns * (self.w + COLUMN_GAP), -floor((i - 1) / columns) * rowH)
+    row:SetPoint("TOPLEFT", (i - 1) % self.columns * (self.w + COLUMN_GAP), -floor((i - 1) / self.columns) * self.rowH)
   end
 end
 
@@ -67,10 +81,18 @@ local function paint(b, on)
 end
 
 function SetupStep:Refresh(rows)
+  -- More rows than there is room for at the usual height: lower ones.
+  local rowH = min(self.usualH, floor(self.h / math.ceil(#rows / self.columns)))
+  if rowH ~= self.rowH then
+    self.rowH = rowH
+    self:_place()
+  end
+  local buttonH = min(BUTTON_H, rowH - 16)
   for i, row in ipairs(self.rows) do
     local def = rows[i]
     row:SetShown(def ~= nil)
     if def then
+      row.tip = def.tip
       row.name:SetText(def.name)
       row.hint:SetText(def.hint or "")
       local each = floor((self.w - 4 * (#def.choices - 1)) / #def.choices)
@@ -78,12 +100,12 @@ function SetupStep:Refresh(rows)
         local choice = def.choices[n]
         b:SetShown(choice ~= nil)
         if choice then
-          b:SetSize(each, BUTTON_H)
+          b:SetSize(each, buttonH)
           b:ClearAllPoints()
-          b:SetPoint("TOPLEFT", (n - 1) * (each + 4), -16)
+          b:SetPoint("TOPLEFT", (n - 1) * (each + 4), buttonH < BUTTON_H and -13 or -16)
           b.label:SetText(choice.label)
           b.pick = choice.pick
-          b:EnableMouse(choice.pick ~= nil)
+          b:EnableMouse(choice.pick ~= nil or def.tip ~= nil)
           paint(b, choice.chosen)
         end
       end
@@ -95,9 +117,9 @@ function SetupStep.Rows(key, changed, set)
   local rows = {}
   set = not changed and set or Setup.Chosen(key)
   for i, o in ipairs(Setup.OPTIONS[key]) do
-    local row = { name = o.name, hint = set[o.field] ~= o.usual and "usually " .. o.label(o.usual) or nil, choices = {} }
+    local row = { name = o.name, hint = set[o.field] ~= o.usual and "usually " .. o.label(o.usual, set) or nil, tip = o.tip, choices = {} }
     for n, value in ipairs(o.values) do
-      row.choices[n] = { label = o.label(value), chosen = set[o.field] == value, pick = changed and function()
+      row.choices[n] = { label = o.label(value, set), chosen = set[o.field] == value, pick = changed and function()
         Setup.Choose(key, o.field, value)
         ns.App.Sound("pick")
         changed()

@@ -656,7 +656,10 @@ local function buildList()
     end)
     listRows[i] = row
   end
-  list.scroll = Style.ScrollBar(list, 3, LIST_ROWS * ROW_H)
+  list.scroll = Style.ScrollBar(list, 3, LIST_ROWS * ROW_H, function(n)
+    S.listOffset = n
+    refreshList()
+  end)
   list.scroll:SetPoint("TOPRIGHT", -2, -4)
   list:SetScript("OnMouseWheel", function(_, delta)
     S.listOffset = S.listOffset - delta

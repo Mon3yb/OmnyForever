@@ -33,10 +33,10 @@ _G.issecretvalue = function(v) return rawequal(v, SECRET) end
 -- Events this client knows: ITEM_DATA_LOAD_RESULT is missing on purpose.
 local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true }
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
-  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED",
+  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
   "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
-  "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
+  "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -103,6 +103,7 @@ function Widget:SetHeight(h) self.sizeH = h end
 function Widget:GetWidth() return self.sizeW or 0 end
 function Widget:GetHeight() return self.sizeH or 0 end
 function Widget:SetScale(s) guard(self, "SetScale"); self.scale = s end
+function Widget:SetAlpha(a) self.alpha = a end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
 function Widget:SetTexture(t) self.texture = t end
@@ -136,6 +137,7 @@ _G.UISpecialFrames, _G.tinsert = {}, table.insert
 local tooltip = {}
 _G.GameTooltip = {
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
+  AddDoubleLine = function(_, left, right) tooltip[#tooltip + 1] = left .. " | " .. right end,
   Show = function() end, Hide = function() end,
 }
 local timers = {}
@@ -176,7 +178,13 @@ _G.IsResting = function() return where.rest end
 local classes = { player = "WARRIOR" }
 _G.UnitClass = function(unit) local c = classes[unit]; if c then return c:lower(), c end end
 _G.UnitIsUnit = function(a, b) return a == b end
-_G.C_Spell = { GetSpellName = function(id) return ({ [1243] = "Power Word: Fortitude" })[id] end }
+local SPELL_TEXTS = { [17538] = "Increases Agility by 25 and chance to get a critical hit by 2%. Lasts for 30 min.", [24363] = "" }
+local spellsAsked = {}
+_G.C_Spell = {
+  GetSpellName = function(id) return ({ [1243] = "Power Word: Fortitude" })[id] end,
+  GetSpellDescription = function(id) return SPELL_TEXTS[id] end,
+  RequestLoadSpellData = function(id) spellsAsked[id] = (spellsAsked[id] or 0) + 1 end,
+}
 _G.C_EquipmentSet = {
   GetEquipmentSetIDs = function() local ids = {} for i, s in ipairs(sets) do ids[i] = s.id end return ids end,
   GetEquipmentSetInfo = function(id)
@@ -399,8 +407,8 @@ check(bagIcon(FLASK) and bagIcon(FOOD) and bagIcon(POTION) and bagIcon(BREAD) an
 click(bagIcon(FLASK))
 click(bagIcon(FOOD))
 check(snacks()[1] == FLASK and snacks()[2] == FOOD, "a click on a bag icon adds it as a Snack, in order")
-check(not bagIcon(FLASK) and visibleText("Flask of the Titans") and visibleText("3 in bags, no Buff"),
-  "a tracked Snack leaves the bag list and is listed with its count")
+check(bagIcon(FLASK).onSetup and not bagIcon(POTION).onSetup and visibleText("Flask of the Titans") and visibleText("3 in bags, no Buff"),
+  "a tracked Snack is greyed out in the bag list and is listed with its count")
 check(bar():IsShown() and barButton(1):IsShown() and barButton(2):IsShown(), "the Bar shows the two Snacks")
 check(barButton(1):GetAttribute("type") == "item" and barButton(1):GetAttribute("item") == "item:" .. FLASK,
   "a click on a Bar icon uses its Snack (secure item button)")
@@ -658,8 +666,8 @@ check(visibleText("Tough Hunk of Bread"), "its name shows once the client has lo
 -- Not owned: Common, by name, by link --------------------------------------------------------
 
 click(buttons("Common")[1])
-check(bagIcon(13452) and bagIcon(FLASK) and bagIcon(13444) == nil,
-  "Common offers well-known consumables, without those already tracked")
+check(bagIcon(13452) and not bagIcon(13452).onSetup and bagIcon(FLASK),
+  "Common offers well-known consumables")
 do
   local grid
   for _, w in ipairs(widgets) do if rawget(w, "scrollBar") then grid = w end end
@@ -670,6 +678,86 @@ do
   local y = bar.thumb.point[#bar.thumb.point] -- SetPoint("TOPLEFT", 0, -offset)
   check(y < 0, "the mouse wheel moves its thumb down")
   grid.scripts.OnMouseWheel(grid, 1)
+  -- Dragged by its thumb.
+  local saved, cursorY = GetCursorPosition, 400
+  bar.GetTop = function() return 400 end
+  bar.GetEffectiveScale = function() return 1 end
+  _G.GetCursorPosition = function() return 0, cursorY end
+  bar.scripts.OnMouseDown(bar, "LeftButton")
+  cursorY = -9999
+  bar.scripts.OnUpdate(bar)
+  bar.scripts.OnMouseUp(bar, "LeftButton")
+  y = bar.thumb.point[#bar.thumb.point]
+  check(-y + bar.thumb.sizeH == bar.sizeH and not bagIcon(FLASK), "dragging the thumb down shows the end of the Common list")
+  _G.GetCursorPosition = saved
+  -- Searched.
+  local box
+  for _, w in ipairs(widgets) do if w.kind == "EditBox" and w.itemBox then box = w end end
+  local function typed(text)
+    box:SetText(text)
+    box.scripts.OnTextChanged(box)
+  end
+  box.scripts.OnEnter(box)
+  local tips = table.concat(tooltip, "\n")
+  check(tips:find("Search tips", 1, true) and tips:find("str, sta | has both", 1, true) and tips:find("Escape empties", 1, true),
+    "hovering the box says how to search")
+  for short in tips:match("Short forms: ([^\n]+)"):gmatch("[^%s,]+") do
+    check(short == "crit" or snackNs.Common.SHORT[short] ~= nil, "the tips name a short form that exists: " .. short)
+  end
+  typed("flask")
+  check(bagIcon(FLASK) and not bagIcon(13452), "typing a kind leaves only its icons, from the top")
+  local before = #snacks()
+  box.scripts.OnEnterPressed(box)
+  check(#snacks() == before and box.text == "flask", "Enter does not pick one of several")
+  typed("agility")
+  check(bagIcon(13452) and not bagIcon(FLASK), "a word of the effect finds an item without it in its name")
+  ITEMS[20007], loaded[20007] = { name = "Mageblood Elixir", spell = 24363, spellName = "Mana Regeneration", class = 0, sub = 2, quality = 1 }, true
+  wait(60) -- the item is asked for again
+  typed("mana per 5")
+  typed("mp5")
+  check(not bagIcon(20007) and spellsAsked[24363] == 1, "an effect the client has not loaded is asked for once")
+  SPELL_TEXTS[24363] = "Regenerate 12 mana per 5 sec for 1 hour."
+  fireEvent("SPELL_DATA_LOAD_RESULT", 24363, true)
+  wait(1)
+  check(bagIcon(20007) and not bagIcon(13452), "and found as soon as it is there")
+  typed("agility")
+  local add = buttons("Add")[1]
+  check(add and add.itemID == 13452 and add.holder.icon.texture == "icon13452", "one icon left: Add shows, with its icon")
+  typed("flask")
+  check(#buttons("Add") == 0, "several left: no Add")
+  typed("Alterac Swiss")
+  check(buttons("Add")[1] and buttons("Add")[1].itemID == 8932, "a known item's full name shows Add")
+  typed("8932")
+  check(buttons("Add")[1] and buttons("Add")[1].itemID == 8932, "so does its ID")
+  typed("999999")
+  check(#buttons("Add") == 0, "an ID the client does not know shows none")
+  typed("Major Mana Potion")
+  check(#buttons("Add") == 0, "nor does an item on the Setup already")
+  do
+    local grey = bagIcon(POTION)
+    check(grey and grey.onSetup and grey.holder.icon.desaturated and grey.check:IsShown(),
+      "an item on the Setup shows greyed out with a check mark")
+    local n = #snacks()
+    click(grey)
+    grey.scripts.OnEnter(grey)
+    check(#snacks() == n and table.concat(tooltip, "\n"):find("Already on this Setup.", 1, true), "a click on it adds nothing, and its tooltip says why")
+    box.scripts.OnEnterPressed(box)
+    check(#snacks() == n, "nor does Enter")
+    typed("agility")
+    local free
+    for _, w in ipairs(widgets) do if w.kind == "Button" and w:IsVisible() and w.itemID == 13452 and w.check then free = w end end
+    check(free and not free.onSetup and not free.holder.icon.desaturated and not free.check:IsShown(), "one not on the Setup shows as before")
+  end
+  typed("")
+  check(#buttons("Add") == 0, "nothing typed: no Add")
+  typed("zzz")
+  check(visibleText("No Common Snack matches. For any other item type its ID or full name."), "a search without a match says so")
+  typed("13452")
+  check(bagIcon(13452) and not bagIcon(FLASK), "an item ID leaves that item")
+  typed("flask")
+  box.scripts.OnEscapePressed(box)
+  check(box.text == "", "Escape empties the search")
+  typed("")
 end
 click(bagIcon(13452))
 local n = #snacks()
@@ -685,6 +773,33 @@ box.scripts.OnEnterPressed(box)
 check(snacks()[n + 1] == 8932 and box.text == "", "typing a known item's name adds it")
 SlashCmdList.SNACKBAR("add |cffffffff|Hitem:13446::::|h[Major Healing Potion]|h|r")
 check(snacks()[n + 2] == 13446, "/snack add takes an item link")
+do
+  local kept = { unpack(snacks()) }
+  chat = {}
+  click(buttons("By name")[1])
+  local same = true
+  for i, id in ipairs(kept) do same = same and snacks()[i] == id end
+  check(same and table.concat(chat, " "):find("still loading. Try again", 1, true), "no sorting while a name is still loading")
+  -- One the client has no name for at all does not stand in the way.
+  for _, id in ipairs(kept) do
+    if not C_Item.GetItemInfo(id) then fireEvent("GET_ITEM_INFO_RECEIVED", id, false) end
+  end
+  click(buttons("By name")[1])
+  local names, ordered = {}, true
+  for i, id in ipairs(snacks()) do
+    names[i] = (C_Item.GetItemInfo(id) or ("item " .. id)):lower()
+    ordered = ordered and (i == 1 or names[i - 1] <= names[i])
+  end
+  check(ordered and #names == #kept and barButton(1).itemID == snacks()[1], "By name sorts the Snacks, on the Bar too")
+  click(buttons("By kind")[1])
+  local ranks = true
+  for i = 2, #snacks() do
+    local function rank(id) local _, r = snackNs.Bags.KindOf(id, snackNs.Game.ItemClass(id)); return r end
+    ranks = ranks and rank(snacks()[i - 1]) <= rank(snacks()[i])
+  end
+  check(ranks, "By kind sorts them by kind")
+  for i, id in ipairs(kept) do snacks()[i] = id end -- back as they were for what follows
+end
 chat = {}
 box:SetText("Nothing Like This")
 box.scripts.OnEnterPressed(box)
@@ -986,10 +1101,10 @@ do
   for _, sp in ipairs(shaman.items) do if sp.text == "Enhancement" then enh = sp end end
   enh.items[2].fn() -- Dungeon (cheap)
   local s = setupOf(1)
-  check(s.name == "Enhancement Dungeon" and #s.snacks == 5 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
+  check(s.name == "Enhancement Dungeon" and #s.snacks == 6 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
     and visibleText("Enhancement Dungeon"), "picking Shaman > Enhancement > Dungeon starts that Setup and shows it")
   SlashCmdList.SNACKBAR("preset warrior fury")
-  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 6, "/snack preset warrior fury does the same")
+  check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 12, "/snack preset warrior fury does the same")
   SlashCmdList.SNACKBAR("preset mage frost dungeon")
   check(setupOf(1).name == "Frost Dungeon", "/snack preset mage frost dungeon: every spec has a Dungeon list")
   _G.MenuUtil = nil
@@ -1357,12 +1472,36 @@ do
   local rowW = row.sizeW
   check(small > 0 and #buttons("Is") == 0 and #buttons("Conditions") == 1,
     "at 838 x 489 the Setup's Snacks and Conditions take turns")
-  page.OmnyResize(1500, 800)
+  page.OmnyResize(1700, 800)
   check(icons() > small and row.sizeW > rowW, "a bigger page has more icons to pick from and a wider list of Setups")
-  check(#buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 0 and #buttons("Snacks") == 0,
-    "a wide page shows the Snacks and the Conditions side by side")
+  check(#buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 1 and #buttons("Snacks") == 0,
+    "a wide page shows the Snacks and the Conditions side by side (Conditions and Worth take turns beside them)")
   click(buttons("Is")[1])
   check(setupOf(1).conditions.InstanceType ~= nil, "and both work there")
+  do
+    local worthLabel = visibleStart("Worth")
+    page.OmnyResize(1500, 800)
+    check(#buttons("Is") == 0 and #buttons("Snacks") == 1, "a page where the list would lose its stats beside another pane keeps one pane")
+    page.OmnyResize(1700, 800)
+    worthLabel = visibleStart("Worth")
+    click(worthLabel.parent)
+    check(visibleText("WHAT THIS SETUP IS WORTH") and #buttons("Is") == 0 and #buttons("x") > 0, "there Worth takes the place of the Conditions")
+    page.OmnyResize(2400, 800)
+    local wideIcons = icons()
+    check(visibleText("WHAT THIS SETUP IS WORTH") and #buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 0
+      and not visibleStart("Worth"), "a very wide page shows the Snacks, Worth and the Conditions, all three, without buttons")
+    page.OmnyResize(3600, 800)
+    wideIcons = icons()
+    page.OmnyResize(5000, 800)
+    check(icons() == wideIcons, "and the picker stops growing with the page")
+    page.OmnyResize(1700, 800)
+    click(buttons("Conditions")[1])
+    check(#buttons("Is") == 5 and not visibleText("WHAT THIS SETUP IS WORTH"), "back at two panes the Conditions show again")
+    page.OmnyResize(838, 489)
+    check(#buttons("Is") == 5 and #buttons("x") == 0, "on a small page the pane chosen last shows")
+    click(buttons("Snacks")[1])
+    page.OmnyResize(1700, 800)
+  end
   subTab("Bar appearance")
   check(#buttons("Horizontal") == 1, "Bar appearance at the bigger size")
   subTab("Setups")
@@ -1556,7 +1695,7 @@ do
   check(#shownRows < #allIDs and shownRows[1] == allIDs[1] and visibleText((#allIDs - #shownRows) .. " more: scroll with the mouse wheel"),
     "the smallest page shows the first rows and says how many are below")
   for _, w in ipairs(widgets) do
-    if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, 9 do w.scripts.OnMouseWheel(w, -1) end end
+    if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, #allIDs do w.scripts.OnMouseWheel(w, -1) end end
   end
   shownRows = wantBoxes()
   check(shownRows[#shownRows] == allIDs[#allIDs], "the wheel scrolls to the last one")
@@ -1581,7 +1720,7 @@ do
   click(shop())
   check(chatHas("needs the addon Auctionator"), "without Auctionator the button says what it needs")
 
-  local lists, fail = {}, false
+  local lists, fail, prices = {}, false, { [POTION] = 2000 }
   _G.Auctionator = { API = { v1 = {
     ConvertToSearchString = function(caller, term)
       assert(caller == "SnackBar" and term.isExact == true)
@@ -1592,7 +1731,7 @@ do
       if fail then error("no lists today") end
       lists[name] = terms
     end,
-    GetAuctionPriceByItemID = function(_, id) return id == POTION and 2000 or nil end,
+    GetAuctionPriceByItemID = function(_, id) return prices[id] end,
     GetShoppingListItems = function(_, name) return lists[name] or error("List does not exist") end,
   } } }
   chat = {}
@@ -1683,6 +1822,76 @@ do
   check(#lists.SnackBar == 0 and chatHas("Nothing to buy") and not Tab.BarState():find("Shopping"),
     "with nothing missing the old list is emptied and the header says nothing")
 
+  -- What a Setup is worth: each Snack's row, the Worth button and its pane.
+  do
+    local MONGOOSE = 13452
+    local G3, G4 = "3|cffffd100g|r", "4|cffffd100g|r" -- the g in gold (Style.Coins)
+    prices[MONGOOSE] = 30000
+    App.Add(MONGOOSE)
+    subTab("Setups")
+    check(visibleText(G3) and not visibleText("+25 Agi, +2% crit"), "on the smallest page a Snack's row has room for its price only")
+    tabPage().OmnyResize(1100, 2400)
+    local label = visibleStart("Worth")
+    check(label and label.text:find("|cffffffff" .. G3, 1, true) and not visibleText("GONE WHEN YOU DIE"),
+      "the Worth button names what full buffs cost; its pane is closed")
+    do -- A right-click changes the sum on the button: Full buffs (the default) or Per wipe.
+      local kept
+      for _, line in ipairs(App.Worth(snackNs.Tab.Selected()).lines) do if line.part == "kept" then kept = line.itemID end end
+      check(kept ~= nil, "the Setup has a Snack that stays through death")
+      prices[kept] = 10000
+      snackNs.Tab.Refresh()
+      local b = label.parent
+      check(label.text:find("|cffffffff" .. G4, 1, true) and SnackBarDB.settings.worthShows == nil, "by default it names Full buffs")
+      b.scripts.OnEnter(b)
+      check(visibleStart("Full buffs (on the button)") and visibleStart("Right-click Worth: the button names Per wipe"),
+        "its table marks that sum and says how to change it")
+      b.scripts.OnLeave(b)
+      b.scripts.OnClick(b, "RightButton")
+      check(label.text:find("|cffffffff" .. G3, 1, true) and SnackBarDB.settings.worthShows == "wipe" and not visibleText("GONE WHEN YOU DIE"),
+        "a right-click names Per wipe, kept for the account, and opens no pane")
+      b.scripts.OnEnter(b)
+      check(visibleStart("Per wipe (on the button)") and not visibleStart("Full buffs (on the button)"), "the table marks Per wipe then")
+      b.scripts.OnLeave(b)
+      b.scripts.OnClick(b, "RightButton")
+      check(label.text:find("|cffffffff" .. G4, 1, true) and SnackBarDB.settings.worthShows == "full", "another right-click is back to Full buffs")
+      prices[kept] = nil
+      snackNs.Tab.Refresh()
+    end
+    check(visibleText("+25 Agi, +2% crit") and visibleText(G3) and not visibleStart("Per wipe"),
+      "each Snack's row says what it gives and costs; the header has no line of sums")
+    label.parent.scripts.OnEnter(label.parent)
+    local tipSum = visibleStart("Per wipe")
+    check(visibleText("GONE WHEN YOU DIE") and tipSum and tipSum.parent.price.text:find(G3, 1, true) and visibleText("+25 Agility, +2% crit")
+      and visibleStart("WHAT ") and #buttons("x") > 0,
+      "hovering the Worth button shows the same table as a tooltip, over the Snacks")
+    label.parent.scripts.OnLeave(label.parent)
+    check(not visibleText("GONE WHEN YOU DIE"), "and it goes when the mouse leaves")
+    click(label.parent)
+    label.parent.scripts.OnEnter(label.parent)
+    check(visibleCount("GONE WHEN YOU DIE") == 1, "with the pane open there is no second table")
+    local sum = visibleText("Per wipe") and visibleStart("Per wipe").parent
+    check(visibleText("GONE WHEN YOU DIE") and visibleText("STAYS THROUGH DEATH") and sum and sum.price.text:find(G3, 1, true)
+      and not sum.price.text:find("without", 1, true) and visibleText("Full buffs (on the button)") and visibleText("+25 Agility, +2% crit")
+      and visibleText("no price") and #buttons("x") == 0,
+      "the Worth pane lists the Snacks by what a death does to them, with stats, prices and the sums")
+    local stats = visibleStart("+")
+    local shown, first, last = {}, nil, nil
+    for _, w in ipairs(widgets) do
+      if w.itemID and w.price and w.stats and w:IsVisible() then
+        shown[#shown + 1] = w
+        if w.itemID == MONGOOSE then first = #shown end
+        if w.price.text == "no price" then last = last or #shown end
+      end
+    end
+    check(first == 1 and (last or 99) > 1, "the dearest Snack comes first, those without a price last")
+    click(buttons("Snacks")[1])
+    App.Remove(MONGOOSE, Tab.Selected())
+    prices[MONGOOSE] = nil
+    tabPage().OmnyResize(838, 2400)
+    check(not visibleText("+25 Agi, +2% crit") and #buttons("x") > 0, "back on Snacks the rows are there again")
+    subTab("Shopping")
+  end
+
   -- Shopping for one Setup, and for another character (Syndicator).
   local root
   local function node()
@@ -1761,6 +1970,8 @@ do
       end
       return table.concat(parts, " ")
     end
+    -- The Fury Raid Preset picked above holds the Juju: take it off my Setups.
+    for i = 1, #App.Setups() do App.Remove(JUJU, i) end
     slots = { FLASK, FOOD, POTION, JUJU }
     bags[JUJU] = 20
     App.SetWant(JUJU, 18) -- kept from the time it was in a Setup: it is in none now
@@ -2031,6 +2242,76 @@ do
     MailFrameTab_OnClick(nil, 1)
     wait(0.1)
     check(not mailRow() and lit() == "Inbox ", "so does one on the Inbox")
+
+    -- One Setup of the receiver: MATE misses 3 potions (Default) and 5 food (Raid).
+    check(#buttons("Setup") == 0, "no choice of a Setup for a character with one")
+    do
+      local function run() for _ = 1, 12 do wait(0.1) end end
+      local raid = store:NewSetupWith(MATE, "Raid", { FOOD })
+      local foodBefore, wantBefore, bankBefore = bags[FOOD], App.Want(FOOD), mate.bankTabs
+      mate.bankTabs = nil
+      bags[FOOD] = 60
+      App.SetWant(FOOD, 6)
+      store:Remove(MATE, FOOD, store:DefaultIndex(MATE))
+      bag, mail = { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }, {}
+      SendMailNameEditBox:SetText("")
+      fireEvent("BAG_UPDATE_DELAYED")
+      click(tab)
+      local function mateRow() for _, w in ipairs(widgets) do if w.mailRow and w:IsVisible() and w.name.text == MATE then return w end end end
+      local all = mateRow().amount.text
+      check(all == "8 / 8" and mateRow().setup:IsVisible(), "a character with two Setups has a Setup button, its line counts both")
+      click(mateRow().setup)
+      check(root.items[2].text == "Raid (5 / 5)" and root.items[3].text == "Default (3 / 3)" and #root.items == 3, "its menu says how many for each Setup")
+      chat = {}
+      pick("Raid (5 / 5)")
+      run()
+      check(SendMailNameEditBox:GetText() == MATE and inMail(FOOD) == 5 and inMail(POTION) == 0 and sent == 0 and not mateRow()
+        and chatHas("Mail to " .. MATE .. " (Raid): 5 items put in."), "one Setup fills in only its Snacks")
+      click(tab)
+      click(mateRow().setup)
+      pick("Default (3 / 3)")
+      run()
+      check(inMail(FOOD) == 5 and inMail(POTION) == 3 and sent == 0, "a second Setup joins the first in the same mail")
+      click(tab)
+      click(mateRow().setup)
+      chat = {}
+      pick("Raid (5 / 5)")
+      run()
+      check(inMail(FOOD) == 5 and chatHas("in the mail already"), "the same Setup again adds nothing")
+      chat = {}
+      App.FillMail({ all = true }, MATE, "Gone")
+      check(inMail(FOOD) == 5 and chatHas("Nothing to mail to " .. MATE .. " for Gone."), "a Setup with nothing to send says so, whatever is in the mail")
+      -- Another Want in each Setup: Raid wants 5 food, Default 2 of the same.
+      store:Add(MATE, FOOD, store:DefaultIndex(MATE))
+      store:SetWant(MATE, FOOD, 2, "Default")
+      mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
+      SendMailNameEditBox:SetText("")
+      fireEvent("BAG_UPDATE_DELAYED")
+      click(tab)
+      check(mateRow().amount.text == "8 / 8", "all Setups together: the highest Want, not the sum")
+      click(mateRow().setup)
+      pick("Default (5 / 5)")
+      run()
+      check(inMail(FOOD) == 2 and inMail(POTION) == 3, "a Setup is mailed up to its own Want")
+      click(tab)
+      click(mateRow().setup)
+      pick("Raid (5 / 5)")
+      run()
+      check(inMail(FOOD) == 5, "another one then adds only what it wants more")
+      store:Remove(MATE, FOOD, store:DefaultIndex(MATE))
+      -- The Shopping page's menu: Fill mail goes by its Setup too.
+      mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
+      SendMailNameEditBox:SetText("")
+      snackNs.Shop.Choose(MATE, "Raid")
+      fill()
+      check(inMail(FOOD) == 5 and inMail(POTION) == 0, "Fill mail on the Shopping page takes the Setup picked there")
+      snackNs.Shop.Choose(nil, nil, true)
+      store:Add(MATE, FOOD, store:DefaultIndex(MATE))
+      store:DeleteSetup(MATE, raid)
+      bags[FOOD], mate.bankTabs = foodBefore, bankBefore
+      App.SetWant(FOOD, wantBefore)
+      SendMailNameEditBox:SetText("")
+    end
     click(tab)
     bag, mail = {}, {}
     fireEvent("BAG_UPDATE_DELAYED")
@@ -2050,6 +2331,76 @@ do
     _G.PanelTemplates_SelectTab, _G.PanelTemplates_DeselectTab = nil, nil
     _G.SendMailFrame, _G.SendMailNameEditBox, _G.SendMailSubjectEditBox = nil, nil, nil
     _G.ClickSendMailItemButton, _G.GetSendMailItem, _G.SendMail = nil, nil, nil
+  end
+
+  -- A Want of its own for one Setup, typed on the Shopping page.
+  do
+    local i = store:NewSetupWith(me, "Dive", { POTION })
+    local before = App.Want(POTION)
+    local function type_(text)
+      local box = wantBox(POTION)
+      box.scripts.OnEditFocusGained(box)
+      box:SetText(text)
+      box.scripts.OnEditFocusLost(box)
+    end
+    snackNs.Shop.Choose(nil, "Dive")
+    check(wantBox(POTION):GetText() == tostring(before), "a Setup shows the Want for all Setups at first")
+    type_(tostring(before))
+    check(not App.SetupWants(POTION)[1].own, "a box only clicked into sets nothing")
+    type_("33")
+    check(App.Want(POTION, nil, "Dive") == 33 and App.Want(POTION) == 33 and App.Want(POTION, nil, App.Setups()[#App.Setups()].name) == before
+      and wantBox(POTION):GetText() == "33", "a number typed for one Setup is for it alone")
+    local box = wantBox(POTION)
+    box.scripts.OnEnter(box)
+    check(tip("Dive: 33"), "its tooltip says the number of each Setup")
+    type_("0")
+    check(App.Want(POTION, nil, "Dive") == 0 and wantBox(POTION):GetText() == "0" and App.Want(POTION) == before, "0 is a number too")
+    type_("")
+    check(App.Want(POTION, nil, "Dive") == before and wantBox(POTION):GetText() == tostring(before), "emptied it goes back to the one for all")
+    type_("33")
+    snackNs.Shop.Choose()
+    check(wantBox(POTION):GetText() == "33", "All Setups shows the highest")
+    type_("7")
+    check(App.Want(POTION, nil, "Dive") == 7 and App.Want(POTION) == 7, "a number typed there is for every Setup")
+    App.SetWant(POTION, 33, nil, "Dive")
+    Tab.Refresh()
+    box = wantBox(POTION)
+    box.scripts.OnEditFocusGained(box)
+    box.scripts.OnTextChanged(box, true) -- the same number typed again
+    box.scripts.OnEditFocusLost(box)
+    check(App.Want(POTION, nil, App.Setups()[#App.Setups()].name) == 33 and not App.SetupWants(POTION)[1].own,
+      "the highest number typed again under All Setups is for every Setup too")
+    App.SetWant(POTION, before)
+    store:DeleteSetup(me, i)
+    snackNs.Shop.Choose(nil, nil, true)
+  end
+
+  -- The button at the auction house.
+  do
+    local function ahButton() for _, w in ipairs(widgets) do if rawget(w, "auctionButton") and w:IsVisible() then return w end end end
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    check(not ahButton(), "no auction house window, no button")
+    CreateFrame("Frame", "AuctionHouseFrame")
+    local v1 = Auctionator.API.v1
+    Auctionator.API.v1 = nil
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    check(not ahButton(), "nor without Auctionator")
+    Auctionator.API.v1 = v1
+    fireEvent("AUCTION_HOUSE_SHOW")
+    wait(0.1)
+    local ah = ahButton()
+    check(ah and ah.parent ~= AuctionHouseFrame, "a button at the auction house, on a frame of our own")
+    click(ah)
+    local n = snackNs.Shopping.Total((App.ShoppingRows({ who = MATE }))).buy
+    check(n > 0 and root.items[2].text:find("^All Setups %(") ~= nil, "its menu says how much is to buy")
+    chat, lists.SnackBar = {}, nil
+    pick(MATE, "All Setups (" .. n .. " to buy)")
+    check(#lists.SnackBar == n and #chat == 1 and chatHas("on the Auctionator list"), "a click writes the list for that character")
+    check(#buttons("All characters") == 1, "the Shopping page stays on what it showed")
+    AuctionHouseFrame:Hide()
+    _G.AuctionHouseFrame = nil
   end
 
   click(buttons("All characters")[1])
@@ -2085,5 +2436,216 @@ do
 end
 
 check(not chatHooked, "SnackBar hooks none of the chat's functions")
+
+-- Dragging a Snack or a Setup to another place, and their right-click menus.
+do
+  local App, Tab = snackNs.App, snackNs.Tab
+  local ME = "Omny Bonk"
+  local function setupNames()
+    local out = {}
+    for i, s in ipairs(SnackBarDB.characters[ME].setups) do out[i] = s.name end
+    return table.concat(out, ",")
+  end
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  while #SnackBarDB.characters[ME].setups < 4 do click(buttons("New")[1]) end
+  local names = {}
+  for i, s in ipairs(SnackBarDB.characters[ME].setups) do names[i] = s.name end
+  local n = #names
+  click(setupRow(names[1]))
+  local list = SnackBarDB.characters[ME].setups[1]
+  list.snacks = { FOOD, POTION, FLASK }
+  App.Changed()
+
+  local function snackRow(id)
+    for _, b in ipairs(buttons("x")) do if b.parent.itemID == id then return b.parent end end
+  end
+  local function driver()
+    for _, w in ipairs(widgets) do
+      if w.scripts.OnUpdate and w.parent == Tab.dropLine.parent and w ~= Tab.dropLine and w ~= Tab.heldFrame
+        and not w.scripts.OnShow and not w.sizeH then return w end
+    end
+  end
+  local tick = driver()
+  check(tick ~= nil and not tick:IsShown(), "nothing follows the mouse while no row is held")
+  -- The rows of a list are 30 high from 500 down, 200 wide from x = 100.
+  local function box(first)
+    first.box = { 100, 300, 500, 470 }
+    first.sizeW = 200
+    first.GetEffectiveScale = function() return 1 end
+  end
+  local saved, savedCursor, mouseX, mouseY, cursorName = GetCursorPosition, SetCursor, 150, 0, nil
+  _G.GetCursorPosition = function() return mouseX, mouseY end
+  _G.SetCursor = function(name) cursorName = name; return true end
+  local function mouseAt(gap, step) mouseY = 500 - gap * step end
+  local function step(row) -- the height the layout gave the rows of its list
+    local second
+    for _, w in ipairs(widgets) do
+      if w ~= row and w.parent == row.parent and w.kind == row.kind and w.point and w.point[1] == "TOPLEFT"
+        and row.point and w.point[2] == row.point[2] and (second == nil or w.point[3] > second) and w.point[3] < row.point[3] then
+        second = w.point[3]
+      end
+    end
+    return row.point[3] - second
+  end
+
+  -- A Snack.
+  local first = snackRow(FOOD)
+  box(first)
+  local h = step(first)
+  local grabbed = snackRow(FLASK)
+  grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
+  check(tick:IsShown() and not Tab.heldFrame:IsShown(), "a Snack just pressed is not in hand yet")
+  tick.scripts.OnUpdate(tick, 0.25)
+  check(Tab.heldFrame:IsShown() and cursorName == "UI_MOVE_CURSOR", "held a moment it gets a frame and the arrow cross")
+  grabbed.scripts.OnMouseUp(grabbed, "LeftButton")
+  check(not Tab.heldFrame:IsShown() and not tick:IsShown() and cursorName == nil, "letting go without moving drops the frame")
+  grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(0, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  check(Tab.dropLine:IsShown() and grabbed.alpha == 0.25, "a dragged Snack fades and a line shows where it goes")
+  grabbed.scripts.OnDragStop(grabbed)
+  check(table.concat(snacks(1), ",") == table.concat({ FLASK, FOOD, POTION }, ",") and not Tab.dropLine:IsShown(),
+    "let go at the top it is first")
+  grabbed = snackRow(FLASK)
+  check(grabbed.alpha == 1, "and no longer faded")
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(2, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  grabbed.scripts.OnDragStop(grabbed)
+  check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","), "let go below the second it is second")
+  grabbed = snackRow(FLASK)
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseX = 400
+  tick.scripts.OnUpdate(tick, 0.01)
+  check(not Tab.dropLine:IsShown(), "beside the list there is no line")
+  grabbed.scripts.OnDragStop(grabbed)
+  check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ",") and snackRow(FLASK).alpha == 1,
+    "let go beside the list nothing moves")
+  mouseX = 150
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(3, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  subTab("Bar appearance")
+  subTab("Setups")
+  check(not Tab.dropLine:IsShown() and not tick:IsShown() and table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","),
+    "another sub-tab ends a drag")
+  grabbed.scripts.OnDragStop(grabbed)
+  first.box = nil
+
+  -- A Setup: the tab goes on editing the one it edited.
+  local firstSetup = setupRow(names[1])
+  box(firstSetup)
+  h = step(firstSetup)
+  grabbed = setupRow(names[2])
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(0, h)
+  tick.scripts.OnUpdate(tick, 0.01)
+  grabbed.scripts.OnDragStop(grabbed)
+  check(setupNames():sub(1, #names[2] + #names[1] + 1) == names[2] .. "," .. names[1] and Tab.Selected() == 2,
+    "a Setup dragged to the top has the highest priority; the one edited stays the one edited")
+  grabbed = setupRow(names[2])
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(n, h) -- over the Default
+  tick.scripts.OnUpdate(tick, 0.01)
+  grabbed.scripts.OnDragStop(grabbed)
+  local function all() return SnackBarDB.characters[ME].setups end
+  local db = all()
+  check(db[n - 1].name == names[2] and db[n].default == true and Tab.Selected() == 1, "dragged onto the Default it is the last before it")
+  local before = setupNames()
+  grabbed = setupRow("Default")
+  grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
+  check(not tick:IsShown(), "the Default cannot be picked up")
+  grabbed.scripts.OnDragStart(grabbed)
+  mouseAt(0, h)
+  grabbed.scripts.OnDragStop(grabbed)
+  check(setupNames() == before, "nor dragged")
+  firstSetup.box = nil
+  _G.GetCursorPosition, _G.SetCursor = saved, savedCursor
+
+  -- The menus.
+  local function node()
+    local nd = { items = {} }
+    function nd:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
+    function nd:CreateButton(text, fn)
+      local child = node()
+      child.text, child.fn = text, fn
+      self.items[#self.items + 1] = child
+      return child
+    end
+    return nd
+  end
+  local root
+  local function texts(nd)
+    local out = {}
+    for _, e in ipairs(nd.items) do out[#out + 1] = e.text or ("[" .. e.title .. "]") end
+    return table.concat(out, ",")
+  end
+  local function choose(nd, text)
+    for _, e in ipairs(nd.items) do if e.text == text then return e.fn and e.fn() or e end end
+    error("no menu entry " .. text, 2)
+  end
+  local row = snackRow(FLASK)
+  root = nil
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(root == nil, "without the game's menus a right-click does nothing")
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  row.scripts.OnMouseUp(row, "LeftButton")
+  check(root == nil, "a left click on a Snack opens no menu")
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(texts(root):find("Move to top,Move to bottom,Copy to", 1, true) and texts(root):sub(-6) == "Remove",
+    "a right-click on a Snack opens its menu: " .. texts(root))
+  choose(root, "Move to bottom")
+  check(snacks(1)[3] == FLASK, "Move to bottom")
+  row = snackRow(FLASK)
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(not texts(root):find("Move to bottom", 1, true), "the last Snack has no Move to bottom")
+  choose(root, "Move to top")
+  check(snacks(1)[1] == FLASK, "Move to top")
+  db = all()
+  db[2].snacks = {}
+  App.Changed()
+  row = snackRow(FLASK)
+  row.scripts.OnMouseUp(row, "RightButton")
+  choose(choose(root, "Copy to"), db[2].name)
+  db = all()
+  check(db[2].snacks[1] == FLASK and #snacks(1) == 3, "Copy to puts the Snack on another Setup and keeps it here")
+  choose(root, "Remove")
+  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "Remove")
+
+  local third = db[3].name
+  row = setupRow(third)
+  row.scripts.OnClick(row, "RightButton")
+  check(texts(root) == "[" .. third .. "],Pin to the Bar,Rename,Duplicate,Move to top,Move to bottom,Delete" and Tab.Selected() == 1,
+    "a right-click on a Setup opens its menu and chooses nothing: " .. texts(root))
+  choose(root, "Move to top")
+  db = all()
+  check(db[1].name == third and Tab.Selected() == 2, "Move to top from the menu")
+  choose(root, "Pin to the Bar")
+  check(App.Pinned() == third, "Pin to the Bar from the menu")
+  row = setupRow(third)
+  row.scripts.OnClick(row, "RightButton")
+  check(texts(root):find("Unpin", 1, true) and not texts(root):find("Move to top", 1, true), "pinned and first: Unpin, no Move to top")
+  choose(root, "Unpin")
+  check(App.Pinned() == nil, "Unpin")
+  choose(root, "Move to bottom")
+  db = all()
+  check(db[#db - 1].name == third, "Move to bottom stops above the Default")
+  local count = #db
+  choose(root, "Duplicate")
+  db = all()
+  check(#db == count + 1 and Tab.Selected() == 1 and #db[1].snacks == #db[count].snacks, "Duplicate starts a Setup with its Snacks and edits it")
+  choose(root, "Delete")
+  check(visibleText("Delete the Setup \"" .. third .. "\"?"), "Delete asks first")
+  click(buttons("Cancel")[1])
+  row = setupRow("Default")
+  row.scripts.OnClick(row, "RightButton")
+  check(not texts(root):find("Delete", 1, true) and not texts(root):find("Move", 1, true), "the Default can be neither moved nor deleted")
+  _G.MenuUtil = nil
+  -- Back to one Setup beside the Default for what follows.
+  while #all() > 2 do App.DeleteSetup(1) end
+  Tab.Select(nil)
+end
 
 io.write("\nsmoke passed\n")

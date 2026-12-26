@@ -165,6 +165,41 @@ H.test("a new Setup goes on top with the Snacks of the one it starts from", func
   H.eq({ store:List(ME, 1), store:List(ME) }, { { 5, 9 }, { 5 } })
 end)
 
+H.test("MoveTo puts a Snack where it was dragged to", function()
+  local store = Snacks.Open({})
+  for _, id in ipairs({ 1, 2, 3, 4 }) do store:Add(ME, id) end
+  H.eq(store:MoveTo(ME, 4, 0), true) -- to the start
+  H.eq(store:List(ME), { 4, 1, 2, 3 })
+  H.eq(store:MoveTo(ME, 4, 3), true) -- below the third: two places down
+  H.eq(store:List(ME), { 1, 2, 4, 3 })
+  H.eq(store:MoveTo(ME, 4, 2), false) -- right above itself
+  H.eq(store:MoveTo(ME, 4, 3), false) -- right below itself
+  H.eq(store:MoveTo(ME, 1, 99), true) -- past the end: last
+  H.eq(store:List(ME), { 2, 4, 3, 1 })
+  H.eq(store:MoveTo(ME, 9, 0), false)
+  H.eq(store:MoveTo(ME, 2, nil), false)
+end)
+
+H.test("MoveSetupTo puts a Setup where it was dragged to; the Default stays last", function()
+  local store = Snacks.Open({})
+  for _ = 1, 3 do store:NewSetup(ME) end
+  local function names()
+    local out = {}
+    for i, s in ipairs(store:Setups(ME)) do out[i] = s.name end
+    return table.concat(out, ",")
+  end
+  H.eq(names(), "Setup 4,Setup 3,Setup 2,Default")
+  H.eq(store:MoveSetupTo(ME, 1, 3), true) -- to just above the Default
+  H.eq(names(), "Setup 3,Setup 2,Setup 4,Default")
+  H.eq(store:MoveSetupTo(ME, 2, 99), true) -- below the Default: still above it
+  H.eq(names(), "Setup 3,Setup 4,Setup 2,Default")
+  H.eq(store:MoveSetupTo(ME, 3, 0), true)
+  H.eq(names(), "Setup 2,Setup 3,Setup 4,Default")
+  H.eq(store:MoveSetupTo(ME, 4, 0), false) -- the Default does not move
+  H.eq(store:MoveSetupTo(ME, 2, 1), false)
+  H.eq(store:MoveSetupTo(ME, 2, 2), false)
+end)
+
 H.test("rename, move and delete Setups; the Default stays last and cannot go", function()
   local store = Snacks.Open({})
   store:NewSetup(ME)
@@ -413,4 +448,15 @@ H.test("a switch kept in a Setup (the first 0.2.0) becomes the setting, on any c
   H.eq(ns.Snacks.Open(db):BagMode(), false)
   -- A Setup that had it off does not switch it on.
   H.eq(ns.Snacks.Open({ characters = { Omny = { setups = { { name = "Default", default = true, bags = false } } } } }):BagMode(), false)
+end)
+
+H.test("Sort puts one Setup in order by rank, then name; alike ones keep their order", function()
+  local store = ns.Snacks.Open({})
+  for _, id in ipairs({ 5, 4, 3, 2, 1 }) do store:Add("Omny", id) end
+  local keys = { [1] = { 1, "b" }, [2] = { 2, "x" }, [3] = { 1, "A" }, [4] = { 2, "x" }, [5] = { 3, "a" } }
+  local function key(id) return keys[id][1], keys[id][2] end
+  H.eq(store:Sort("Omny", 1, key), true)
+  H.eq(store:List("Omny"), { 3, 1, 4, 2, 5 })
+  H.eq(store:Sort("Omny", 1, key), false)
+  H.eq(store:Sort("Omny", 7, key), false)
 end)

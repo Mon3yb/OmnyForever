@@ -2,11 +2,13 @@
 -- the middle the stock, the pile and the colour that counts, below my hand. It changes nothing in the
 -- game: a click on a card, the stock or a colour goes to the window (opts). Cards glide to where they belong.
 --
---   local t = MurlocTable.New(parent, opts)   opts: card(id), stock(), color(s): clicks
+--   local t = MurlocTable.New(parent, opts)   opts: card(id), stock(), pick(n) (a colour or a player), call(): clicks
 --   t:SetGame(tables, m)       the round (nil: none);  t:Resize(w, h)
 --   t:Layout(still)            after anything changed; still: nothing glides
 --   t:Relevel()                after the window was raised; returns the table's level (its cards stay below + TOP)
---   t:Pick(id)                 the colour chooser for a wild card, nil: away with it
+--   t:Pick(id)                 the chooser for a card with a choice (Cards.Choice), nil: away with it
+--   t:Call(state, bright)      the murloc in the middle to call Mrgl!: "can", large with "must", nil: none
+--   t.myTurn, t.jump           whether I may move; the card I may play out of turn
 --   t:Clock()                  the bars of the time left;  t:Say(text) the line above my hand
 -- Whoever only watches (m.me is nil) sees everybody around the table and no hand.
 local _, ns = ...
@@ -116,33 +118,51 @@ local function newSeat(parent)
   return f
 end
 
-local function newChooser(self, onColor)
+local function newChooser(self, onPick)
   local f = CreateFrame("Frame", nil, self.frame)
   f:EnableMouse(true)
   Style.Fill(f, { 0.047, 0.055, 0.078, 0.96 })
   f.buttons = {}
-  for s, name in ipairs(Cards.COLORS) do
+  for s = 1, #Cards.COLORS do
     local b = CreateFrame("Button", nil, f)
     b:SetSize(104, 108)
-    b:SetPoint("CENTER", (s - 2.5) * 112, 0)
     Style.Fill(b, { 0.039, 0.027, 0.086 })
     local sky = Style.Rect(b, WHITE, "BORDER")
     sky:SetPoint("TOPLEFT", 1, -1)
     sky:SetPoint("BOTTOMRIGHT", -1, 1)
-    Gradient(sky, Art.SCHOOL[s][2], Art.SCHOOL[s][1])
-    local sign = b:CreateTexture(nil, "ARTWORK")
-    Art.Set(sign, Art.SCHOOL[s][4])
-    sign:SetSize(44, 44)
-    sign:SetPoint("TOP", 0, -12)
+    b.sky, b.sign = sky, b:CreateTexture(nil, "ARTWORK")
+    b.sign:SetPoint("TOP", 0, -12)
     b.label = Style.Text(b, "GameFontHighlight", WHITE)
     b.label:SetPoint("TOP", 0, -62)
-    b.label:SetText(name)
+    b.label:SetWidth(98)
+    b.label:SetWordWrap(false)
     b.hold = Style.Text(b, "GameFontHighlightSmall", WHITE)
     b.hold:SetPoint("TOP", 0, -82)
     Style.Highlight(b, 0.3)
-    b:SetScript("OnClick", function() onColor(s) end)
+    b:SetScript("OnClick", function() onPick(b.pick) end)
     f.buttons[s] = b
   end
+  f:Hide()
+  return f
+end
+
+-- The murloc in the middle: a click calls.
+local CALL = { can = { 84, 86, 3 }, must = { 124, 122, 4 } } -- width, height, zoom of the murloc
+local function newCall(self, onClick)
+  local f = CreateFrame("Button", nil, self.frame)
+  f.edge = Style.Fill(f, GOLD)
+  local sky = Style.Rect(f, WHITE, "BORDER")
+  sky:SetPoint("TOPLEFT", 3, -3)
+  sky:SetPoint("BOTTOMRIGHT", -3, 3)
+  Gradient(sky, { 0.110, 0.416, 0.424 }, { 0.071, 0.247, 0.322 })
+  f.murloc = f:CreateTexture(nil, "ARTWORK")
+  Art.Set(f.murloc, "Card_murloc")
+  f.murloc:SetPoint("TOP", 0, -7)
+  f.label = Style.Text(f, "GameFontNormalLarge", GOLD)
+  f.label:SetPoint("BOTTOM", 0, 7)
+  f.label:SetText("Mrgl!")
+  Style.Highlight(f, 0.2)
+  f:SetScript("OnClick", onClick)
   f:Hide()
   return f
 end
@@ -202,7 +222,8 @@ function MurlocTable.New(parent, opts)
   self.track, self.bar = Style.Rect(self.over, { 0.149, 0.176, 0.231 }, "BORDER"), Style.Rect(self.over, GREEN, "ARTWORK")
   self.track:SetHeight(3)
   self.bar:SetHeight(3)
-  self.chooser = newChooser(self, opts.color)
+  self.chooser = newChooser(self, opts.pick)
+  self.call = newCall(self, function() opts.call() end)
   return self
 end
 
@@ -218,6 +239,7 @@ function MurlocTable:Relevel()
   self.over:SetFrameLevel(self.level + PICK - 10)
   self.chooser:SetFrameLevel(self.level + PICK)
   for _, b in ipairs(self.chooser.buttons) do b:SetFrameLevel(self.level + PICK + 2) end
+  self.call:SetFrameLevel(self.level + PICK + 10)
   for _, f in pairs(self.on) do if f.depth then f:SetFrameLevel(self.level + f.depth) end end
   return self.level
 end
@@ -229,6 +251,7 @@ function MurlocTable:_around(seat)
 end
 
 function MurlocTable:SetGame(tables, m)
+  self:Call(nil)
   self.tables, self.m, self.picking, self.no = tables, m, nil, nil
   self:Resize(self.g.w, self.g.h)
 end
@@ -278,6 +301,7 @@ function MurlocTable:Resize(w, h)
   self.chooser:ClearAllPoints()
   self.chooser:SetPoint("TOP", self.frame, "TOPLEFT", w / 2, -(g.pileY - 14))
   self.chooser:SetSize(min(500, w - 20), max(120, ph + 28))
+  self:_placeCall()
   self:Layout(true)
 end
 
@@ -362,6 +386,7 @@ end
 
 -- Laying out ---------------------------------------------------------------------------------------------
 
+local SWAP, ROUND = " You swap hands with a player of your choice.", " Everybody passes the hand on to the next player."
 local TEXT = {
   n = "Fits on its colour and on every other %s.",
   skip = "The next player misses a turn.",
@@ -381,20 +406,24 @@ end
 
 function MurlocTable:_hover(f, on)
   self.hovered = on and f.id or nil
-  f:Glow(on and f.can and WHITE or f.picked and WHITE or nil)
+  f:Glow(on and f.can and WHITE or f.picked and WHITE or f.id == self.jump and GOLD or nil)
   if on then
     local card = Cards.ALL[f.id]
-    local answer = self.m.set.stack == 1 and (card.k == "two" or card.k == "four") and " Unless they answer with a draw card." or ""
+    local swap = self.m.set.swap
+    local more = self.m.set.stack > 0 and (card.k == "two" or card.k == "four") and " Unless they answer with a draw card."
+      or swap > 0 and card.r == 7 and SWAP or swap == 2 and card.r == 1 and ROUND or ""
+    local note = self.jump == f.id and "The same card as on the pile: play it now, out of turn." or self.myTurn and not f.can and "Does not fit now." or nil
     -- Below the card, so the line above my hand stays readable.
-    self:_tip(f, "ANCHOR_BOTTOM", Cards.Name(f.id), string.format(TEXT[card.k], card.r or "") .. answer, self.myTurn and not f.can and "Does not fit now." or nil)
+    self:_tip(f, "ANCHOR_BOTTOM", Cards.Name(f.id), string.format(TEXT[card.k], card.r or "") .. more, note)
   else GameTooltip:Hide() end
   self:_hand(false)
 end
 
--- Whether I may move now.
+-- Whether I may move now, and the card I may play out of turn.
 function MurlocTable:_mine()
   local t, m = self.tables, self.m
-  return m.me ~= nil and t:Match() == m and t:Playing() and not m.away and t:Countdown() == 0 and Cards.Due(m.st) == m.me and m.st.owes == 0
+  if m.me == nil or t:Match() ~= m or not t:Playing() or m.away or t:Countdown() > 0 or m.st.owes > 0 then return false, nil end
+  return Cards.Due(m.st) == m.me, Murlocs.CanJump(t, m)
 end
 
 function MurlocTable:_held(id)
@@ -405,7 +434,7 @@ end
 function MurlocTable:_hand(still)
   local g, m, st = self.g, self.m, self.m.st
   local hand, can = Cards.Sorted(st.hands[m.me]), {}
-  if self.myTurn then for _, id in ipairs(Cards.Playable(st)) do can[id] = true end end
+  if self.myTurn then for _, id in ipairs(Cards.Playable(st)) do can[id] = true end elseif self.jump then can[self.jump] = true end
   local cw = CW * g.hs
   local step = #hand > 1 and min(cw + 6, (g.w - 36 - cw) / (#hand - 1)) or 0
   local x = (g.w - cw - step * (#hand - 1)) / 2
@@ -416,7 +445,7 @@ function MurlocTable:_hand(still)
     f:Dress(id, self.myTurn and not can[id])
     local up = f.picked and PICKED or (can[id] and LIFT or 0) + (self.hovered == id and LIFT or 0)
     f:SetHitRectInsets(0, 0, 0, -up / g.hs) -- the mouse stays on a card that rises
-    if self.hovered ~= id then f:Glow(f.picked and WHITE or nil) end
+    if self.hovered ~= id then f:Glow(f.picked and WHITE or id == self.jump and GOLD or nil) end
     send(self, f, round(x + (i - 1) * step), g.handY - up, g.hs, HAND + 2 * i, still)
     f.lifted = true -- from now on it moves within its row
   end
@@ -464,9 +493,11 @@ function MurlocTable:_words(e)
   local who = e.seat > 0 and Style.Colored(first(Places.Name(self.tables, e.seat)), Places.ColorOf(self.m, e.seat)) or ""
   local s, es = you and "" or "s", you and "" or "es"
   local cards = Style.Colored(e.n .. (e.n == 1 and " card" or " cards"), RED)
-  if e.what == "play" then
-    return who .. " play" .. s .. " " .. Cards.Name(e.card) .. (Cards.IsWild(e.card) and ", now " .. Cards.COLORS[e.color] or "") .. "."
-  elseif e.what == "draw" then return who .. " draw" .. s .. (e.n > 0 and " a card." or " nothing: no cards left.")
+  if e.what == "play" or e.what == "jump" then
+    return who .. (e.what == "jump" and " jump" .. s .. " in with " or " play" .. s .. " ") .. Cards.Name(e.card) .. (Cards.IsWild(e.card) and ", now " .. Cards.COLORS[e.color] or "") .. "."
+  elseif e.what == "draw" then return who .. " draw" .. s .. (e.n > 1 and " " .. cards .. "." or e.n == 1 and " a card." or " nothing: no cards left.")
+  elseif e.what == "swap" then return who .. " swap" .. s .. " hands with " .. (e.n == self.m.me and "you" or Style.Colored(first(Places.Name(self.tables, e.n)), Places.ColorOf(self.m, e.n))) .. "."
+  elseif e.what == "round" then return "All hands go on to the next player."
   elseif e.what == "hit" then return who .. " take" .. s .. " " .. cards .. " and miss" .. es .. " the turn."
   elseif e.what == "skipped" then return who .. " miss" .. es .. " the turn."
   elseif e.what == "call" then return who .. " call" .. s .. " " .. Style.Colored("Mrgl!", GOLD)
@@ -553,12 +584,12 @@ function MurlocTable:Layout(still)
   local st = m.st
   self.level, self.stamp = self.frame:GetFrameLevel() or self.level, (self.stamp or 0) + 1
   if self.no ~= st.no then still, self.no, self.at, self.hovered = true, st.no, {}, nil end -- a new hand
-  self.myTurn = self:_mine()
+  self.myTurn, self.jump = self:_mine()
   if self.hovered and not self:_held(self.hovered) then -- played: the mouse may never "leave" it
     self.hovered = nil
     GameTooltip:Hide()
   end
-  if self.picking and (not self.myTurn or not self:_held(self.picking)) then self.picking = nil end
+  if self.picking and (not (self.myTurn or self.jump == self.picking) or not self:_held(self.picking)) then self.picking = nil end
   for seat = 1, #m.names do
     local at = self:_around(seat)
     if at > 0 then self:_seat(seat, self.seats[at]) end
@@ -579,14 +610,65 @@ end
 
 function MurlocTable:Pick(id)
   self.picking = id
-  if id then
-    for s, b in ipairs(self.chooser.buttons) do
-      local n = 0
-      for _, held in ipairs(self.m.st.hands[self.m.me]) do if Cards.ALL[held].s == s then n = n + 1 end end
-      b.hold:SetText("you hold " .. n)
+  if id then self:_choices(id) end
+  self:Layout()
+end
+
+-- What there is to choose from: a colour, or whose hand to take.
+function MurlocTable:_choices(id)
+  local st, me, list = self.m.st, self.m.me, {}
+  if Cards.Choice(st, me, id) == "player" then
+    for by = 1, st.n - 1 do
+      local seat = Cards.Other(st, me, by)
+      if seat then
+        local n = #st.hands[seat]
+        list[#list + 1] = { by, Places.Name(self.tables, seat), n .. (n == 1 and " card" or " cards"), "Card_murloc", 2, { 0.110, 0.416, 0.424 }, { 0.071, 0.247, 0.322 } }
+      end
+    end
+  else
+    for s, name in ipairs(Cards.COLORS) do
+      local n, school = 0, Art.SCHOOL[s]
+      for _, held in ipairs(st.hands[me]) do if Cards.ALL[held].s == s then n = n + 1 end end
+      list[s] = { s, name, "you hold " .. n, school[4], 4, school[2], school[1] }
     end
   end
-  self:Layout()
+  for i, b in ipairs(self.chooser.buttons) do
+    local def = list[i]
+    b:SetShown(def ~= nil)
+    if def then
+      local art = Art.TEXTURE[def[4]]
+      b.pick = def[1]
+      b:ClearAllPoints()
+      b:SetPoint("CENTER", (i - (#list + 1) / 2) * 112, 0)
+      b.label:SetText(def[2])
+      b.hold:SetText(def[3])
+      Art.Set(b.sign, def[4])
+      b.sign:SetSize(art.w * def[5], art.h * def[5])
+      Gradient(b.sky, def[6], def[7])
+    end
+  end
+end
+
+-- Before the last but one card it lies over the stock, so the pile stays readable; once the call is due,
+-- everybody waits for it and it takes the middle.
+function MurlocTable:_placeCall()
+  local g, look = self.g, CALL[self.calling]
+  if not look then return end
+  local art = Art.TEXTURE.Card_murloc
+  self.call:SetSize(look[1], look[2])
+  self.call.murloc:SetSize(art.w * look[3], art.h * look[3])
+  self.call:ClearAllPoints()
+  self.call:SetPoint("CENTER", self.frame, "TOPLEFT", self.calling == "must" and g.w / 2 or round(g.stockX + CW * g.ps / 2), -g.midY)
+end
+
+function MurlocTable:Call(state, bright)
+  if state ~= self.calling then
+    self.calling = state
+    self.call:SetShown(state ~= nil)
+    self:_placeCall()
+  end
+  local edge = state == "must" and bright and WHITE or GOLD
+  self.call.edge:SetVertexColor(edge[1], edge[2], edge[3], 1)
 end
 
 function MurlocTable:Say(text) self.todo:SetText(text) end

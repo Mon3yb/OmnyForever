@@ -10,11 +10,11 @@ A Snack need not be in the bags: one the player does not own shows with 0.
 _Avoid_: Consumable (for a picked one), tracked item, reagent
 
 **Want**:
-How many of a **Snack** the character likes to carry, typed on the Shopping page: the same in every **Setup**, empty for none. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
+How many of a **Snack** the character likes to carry, typed on the Shopping page, empty for none: one number for every **Setup**, or a Setup's own in its place (0 is one too). For all Setups together the highest counts, as the same items serve each. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
 
 **Shopping List**:
-What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one (never of a list of that name the player made); it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, for another character of the account, or for all of them at once.
+What the character is short of: each **Snack** of every **Setup** whose **Want** is above what is in the bags and the bank (items, not charges), with the missing amount. The Shopping page lists every Snack with its Want, what is missing and about what it costs (Auctionator's last scan); Send to Auctionator (or `/snack shop`) writes it to Auctionator's shopping list "SnackBar" in place of the last one (never of a list of that name the player made); it does not follow what is bought until written again. Soulbound and quest items are left out. Needs Auctionator. It can be for one Setup, for another character of the account, or for all of them at once; the SnackBar button at the auction house window offers the same choice.
 _Avoid_: Restock list, order
 
 **Send**:
@@ -22,7 +22,7 @@ Shopping for another character: how many of a missing **Snack** the character yo
 _Avoid_: Transfer, spare, here
 
 **Fill mail**:
-Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character.
+Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character; there, and on the Shopping page, it can be only for one **Setup** of the receiver: what it misses for that Setup, by its **Want** there.
 _Avoid_: Auto mail, send mail
 
 **Common Snacks**:
@@ -83,7 +83,15 @@ A scroll whose **Buff** a class Buff of the same stat on you replaces (they don'
 The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account (setting `anchor`: start, center, end).
 
 **Preset**:
-A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, Dec 2026), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
+A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, read 2026-12-25 and trimmed to the 12 Snacks of a Setup by one rule), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
+
+**Gains**:
+The stats the **Buffs** (and weapon enchants) of a **Setup**'s Snacks give together, as far as the game's data says (`Core/Gains.lua`): of Snacks that fill one slot (a flask, a Well Fed, alcohol, an attack power drink, a Blasted Lands buff) only the first of the Setup counts, of two elixirs or scrolls of one stat the stronger; of oils or stones, and of imbues, one for each weapon held that takes them (both poisons of a rogue; the only stone of a Setup goes on both weapons and counts twice). Class Buffs are not looked at. Each Snack's show in its row of the Setup (short: Agi, SP, MP5), the sum in the Worth pane.
+_Avoid_: Bonus, stat weights, value
+
+**Wipe Cost**:
+What it costs to buff up again after a death: one of each **Snack** of the **Setup** whose **Buff** ends when you die, at Auctionator's last price ("Per wipe"; a Snack without a price is left out of the sum). The Worth button beside Snacks and Conditions names the cost of full buffs or, after a right-click, this one (setting `worthShows`: full or wipe, for the account); its pane lists the Snacks by what a death does to them. Flasks stay through death and a weapon keeps its enchant: they only count for "Full buffs", one of each Snack with a Buff or enchant (an oil: one charge). A Snack without a lasting Buff (a potion, also one whose Buff lasts a few minutes: Stoneshield, the Protection and slaying potions) counts for neither, nor one whose slot another Snack of the Setup fills.
+_Avoid_: Death cost, upkeep, cost per pull
 
 **Estimate**:
 A **Buff**'s time while the client hides the player's Auras (in combat; on Forever also out of combat in a dungeon): the full time of that Buff seen before, counted from the moment the Snack's count dropped, for a food from the end of its 10 s of eating (counted down first). Shown with "~". Replaced by the real time as soon as the Auras can be read.

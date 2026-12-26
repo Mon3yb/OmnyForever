@@ -1,7 +1,8 @@
 -- GoldDigger: the page Stock (the Hoard, Core/Hoard.lua): at the left what
 -- everyone and each character holds, in all and in bags, bank and mail; each
 -- line is a filter for the items at the right, icons with what they are worth, the most
--- valuable first. The wheel scrolls both. The valuing is done again only
+-- valuable or the rarest first, or in a view of their own the ignored ones (Item Exceptions); a box searches
+-- both by name. The wheel or a drag of the bar scrolls both. The valuing is done again only
 -- when something changed (StockView.Stale) or while the client does not know
 -- every item yet.
 local _, ns = ...
@@ -14,9 +15,17 @@ ns.StockView = StockView
 
 local PAD, LIST_W, ROW_H, GROUP_GAP, GAP = 16, 230, 24, 10, 24
 local HEAD_H, NOTE_H = 40, 18
+local VIEW_W, IGNORED_W, ORDER_W = 46, 78, 56
+local SEARCH_MIN, SEARCH_MAX = 90, 180 -- the search box: as wide as the page has room
 local PLACES = { { key = "bags", label = "Bags" }, { key = "bank", label = "Bank" }, { key = "mail", label = "Mail" } }
 
-local frame, list, grid, bar, total, totalNote, note, missing
+local frame, list, grid, bar, total, totalNote, note, noteButton, missing
+local views = {} -- the buttons Items and Ignored
+local view = "items" -- or "ignored" (this load)
+local order -- the button that names the order
+local box, none -- the search, and what is said when it finds nothing
+local search = "" -- what is typed there
+local found = {} -- the items shown: those of the view the search finds
 local rows = {}
 local size = { w = OmnyForever.PAGE_W, h = OmnyForever.PAGE_H, top = 0 }
 local hoard, stale = nil, true -- what is shown (App.Hoard; nil: no Syndicator), whether it is out of date
@@ -95,10 +104,11 @@ local function drawList(again)
     end
     return n
   end
-  offset = math.max(0, math.min(offset, #all - 1))
-  while offset > 0 and offset - 1 + heightFrom(offset) >= #all do offset = offset - 1 end -- the last line is in view: no further
+  local most = math.max(0, #all - 1)
+  while most > 0 and most - 1 + heightFrom(most) >= #all do most = most - 1 end -- the last line is in view: no further
+  offset = math.max(0, math.min(offset, most))
   local fits, y = heightFrom(offset + 1), 0
-  bar:SetView(offset, fits, #all, h)
+  bar:SetView(offset, #all - most, #all, h) -- by the last page: the gaps make `fits` vary, and a drag must reach the end
   if not again and offset == drawnFrom and fits == drawnLines then return end
   drawnFrom, drawnLines = offset, fits
   for i = 1, fits do
@@ -127,28 +137,78 @@ local function itemLines(item)
   for _, p in ipairs(WHERE) do
     if item[p[1]] > 0 then places[#places + 1] = item[p[1]] .. " " .. p[2] end
   end
-  return { table.concat(places, ", "), Style.Money(item.value)
-    .. (item.count > 1 and " (" .. item.count .. " at " .. Style.Money(item.each) .. ")" or "") .. ", " .. SOURCES[item.source] }
+  local where = table.concat(places, ", ")
+  if not item.value then return { where } end -- an ignored one
+  return { where, Style.Money(item.value)
+    .. (item.count > 1 and " (" .. item.count .. " at " .. Style.Money(item.each) .. ")" or "") .. ", " .. SOURCES[item.source]
+    .. (item.source == "vendor" and ns.App.Exception(item.id) == "vendor" and " (always)" or "") }
 end
 
 local function drawItems()
   local x = PAD + LIST_W + GAP
   local w, h = size.w - x - PAD - 8, size.h - size.top - 12 - HEAD_H - PAD - NOTE_H
-  grid:Set(hoard.items, w, h, (character or "") .. "|" .. (place or ""))
+  grid:Set(found, w, h, ns.App.StockSort() .. "|" .. search .. "|" .. view .. "|" .. (character or "") .. "|" .. (place or ""))
 end
 
+-- The last line: what the numbers leave out.
+local function leftOut()
+  local n, ignored = hoard.worthless, hoard.ignored
+  local tinted = Style.Tinted(C.accent, ignored .. " ignored")
+  if n == 0 and ignored == 0 then return "" end
+  if n == 0 then return string.format("%s item%s not counted.", tinted, ignored == 1 and " is" or "s are") end
+  local without = string.format("%d item%s without a price", n, n == 1 and "" or "s")
+  if ignored > 0 then return without .. " and " .. tinted .. " are not counted." end
+  return without .. (n == 1 and " is" or " are") .. " not counted."
+end
+
+-- The view stays when a filter leaves nothing ignored; the buttons are there while there is a choice.
 local function refreshItems()
-  for _, item in ipairs(hoard.items) do item.lines = item.lines or itemLines(item) end
-  total:SetText(Style.Short(hoard.shown))
-  totalNote:SetText(#hoard.items == 0 and "Nothing with a price here." or string.format("in %d item%s, the most valuable first%s", #hoard.items, #hoard.items == 1 and "" or "s",
-    hoard.loading and ", loading prices..." or ""))
-  note:SetText(hoard.worthless > 0 and string.format("%d item%s without a price %s not counted.", hoard.worthless,
-    hoard.worthless == 1 and "" or "s", hoard.worthless == 1 and "is" or "are") or "")
+  local ignoring = view == "ignored"
+  for _, items in ipairs({ hoard.items, hoard.ignoredItems }) do
+    for _, item in ipairs(items) do item.lines = item.lines or itemLines(item) end
+  end
+  for _, item in ipairs(hoard.ignoredItems) do item.tag = "" end -- no worth below the icon
+  local searching = search:find("%S") ~= nil
+  local of, others = hoard.items, hoard.ignoredItems
+  if ignoring then of, others = others, of end
+  local worth
+  found, worth = ns.Hoard.Search(ns.Hoard.Sorted(of, ns.App.StockSort()), search)
+  total:SetText(ignoring and hoard.ignored .. " ignored" or Style.Short(hoard.shown))
+  if #of == 0 then totalNote:SetText(ignoring and "Nothing ignored here." or "Nothing with a price here.")
+  elseif searching then
+    totalNote:SetText(#found .. " of " .. #of .. (not ignoring and #found > 0 and ", worth " .. Style.Short(worth) or ""))
+  else
+    totalNote:SetText(ignoring and "" or string.format("in %d item%s%s", #of, #of == 1 and "" or "s", hoard.loading and ", loading prices..." or ""))
+  end
+  local elsewhere = searching and #found == 0 and #ns.Hoard.Search(others, search) or 0
+  none:SetShown(searching and #found == 0)
+  none:SetText("No match here." .. (elsewhere > 0 and string.format(" %d in %s.", elsewhere, ignoring and "Items" or "Ignored") or ""))
+  views.ignored.label:SetText("Ignored " .. hoard.ignored)
+  for key, b in pairs(views) do
+    b:SetShown(ignoring or hoard.ignored > 0)
+    b:SetActive(key == view)
+  end
+  order.label:SetText(ns.App.StockSort() == "rarity" and "By rarity" or ignoring and "By name" or "By value")
+  order:ClearAllPoints() -- beside the views, or in their place
+  if ignoring or hoard.ignored > 0 then order:SetPoint("TOPRIGHT", views.items, "TOPLEFT", -8, 0)
+  else order:SetPoint("TOPRIGHT", views.ignored, "TOPRIGHT") end
+  note:SetText(not ignoring and leftOut() or #hoard.ignoredItems > 0 and "Right-click an item to take it back." or "")
+  noteButton:SetShown(not ignoring and hoard.ignored > 0)
   drawItems()
 end
 
 -- What is shown is out of date: valued again at the next Refresh.
 function StockView.Stale() stale = true end
+
+-- Empties the search (the Stock is left).
+function StockView.Forget()
+  search = ""
+  if not box then return end
+  box:SetText("")
+  box:ClearFocus()
+  box.hint:Show()
+  box.clear:Hide()
+end
 
 local function holds(who)
   for _, c in ipairs(hoard.characters) do
@@ -167,8 +227,10 @@ function StockView.Refresh()
     end
   end
   local full = hoard ~= nil and #hoard.characters > 0
-  for _, part in ipairs({ list, grid.frame, total, totalNote, note }) do part:SetShown(full) end
+  for _, part in ipairs({ list, grid.frame, total, totalNote, note, order, box, none }) do part:SetShown(full) end
   missing:SetShown(not full)
+  noteButton:SetShown(full)
+  for _, b in pairs(views) do b:SetShown(full) end
   if full then
     all = lines()
     drawList(true)
@@ -198,10 +260,52 @@ function StockView.Layout(w, h, top)
   Style.Place(total, x, top + 12)
   totalNote:ClearAllPoints()
   totalNote:SetPoint("BOTTOMLEFT", total, "BOTTOMRIGHT", 8, 2)
+  views.ignored:ClearAllPoints()
+  views.ignored:SetPoint("TOPLEFT", w - PAD - 8 - IGNORED_W, -top - 14)
+  views.items:ClearAllPoints()
+  views.items:SetPoint("TOPRIGHT", views.ignored, "TOPLEFT", -2, 0)
   grid.frame:ClearAllPoints()
   grid.frame:SetPoint("TOPLEFT", x, -top - 12 - HEAD_H)
+  box:SetWidth(math.max(SEARCH_MIN, math.min(SEARCH_MAX, SEARCH_MIN + w - OmnyForever.PAGE_W)))
+  Style.Place(none, x, top + 12 + HEAD_H)
   note:ClearAllPoints()
   note:SetPoint("BOTTOMLEFT", x, PAD)
+end
+
+-- The search box: what is typed narrows the items down at once. Escape or its x empties it.
+local function buildSearch()
+  box = CreateFrame("EditBox", nil, frame)
+  box:SetSize(SEARCH_MIN, 19)
+  box:SetPoint("TOPRIGHT", order, "TOPLEFT", -6, 0)
+  box:SetAutoFocus(false)
+  box:SetFontObject("GameFontHighlightSmall")
+  box:SetTextInsets(6, 18, 0, 0)
+  box:SetMaxLetters(60)
+  Style.Fill(box, C.bg)
+  Style.Border(box, C.line)
+  box.hint = Style.Text(box, "GameFontDisableSmall", C.faint)
+  box.hint:SetPoint("LEFT", 6, 0)
+  box.hint:SetText("Search")
+  local function empty()
+    box:SetText("")
+    box:ClearFocus()
+  end
+  box.clear = Style.CloseButton(box, empty)
+  box.clear:SetSize(18, 19)
+  box.clear:SetPoint("RIGHT")
+  box.clear:Hide()
+  box:SetScript("OnTextChanged", function(self)
+    local text = self:GetText() or ""
+    self.hint:SetShown(text == "")
+    self.clear:SetShown(text ~= "")
+    if text == search then return end
+    search = text
+    ns.Game.HideTooltip()
+    if hoard and #hoard.characters > 0 then refreshItems() end
+  end)
+  box:SetScript("OnEscapePressed", empty)
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  none = Style.Text(frame, "GameFontHighlightSmall", C.dim)
 end
 
 function StockView.Build(parent)
@@ -209,12 +313,43 @@ function StockView.Build(parent)
   list = CreateFrame("Frame", nil, frame)
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", onWheel)
-  bar = Style.ScrollBar(list, 3, 100)
+  bar = Style.ScrollBar(list, 3, 100, function(n)
+    offset = n
+    ns.Game.HideTooltip()
+    StockView.Refresh()
+  end)
   bar:SetPoint("TOPRIGHT", 8, 0)
   grid = ns.ItemGrid.New(frame, 38, 49, 58)
   total = Style.Sized(frame, 22, C.text)
   totalNote = Style.Text(frame, "GameFontHighlightSmall", C.dim)
   note = Style.Text(frame, "GameFontHighlightSmall", C.dim)
+  noteButton = CreateFrame("Button", nil, frame) -- over the note: the ignored items
+  noteButton:SetAllPoints(note)
+  local function show(key)
+    return function()
+      view = key
+      ns.Game.HideTooltip()
+      StockView.Refresh()
+    end
+  end
+  noteButton:SetScript("OnClick", show("ignored"))
+  views.items = Style.ViewButton(frame, "Items", VIEW_W, 19)
+  views.items:SetScript("OnClick", show("items"))
+  views.ignored = Style.ViewButton(frame, "Ignored", IGNORED_W, 19)
+  views.ignored:SetScript("OnClick", show("ignored"))
+  order = Style.Button(frame, "", ORDER_W, 19, function()
+    ns.Game.HideTooltip()
+    ns.App.SwitchStockSort()
+  end)
+  Style.Paint(order.label, C.dim)
+  Style.Tip(order, function()
+    local usual = view == "ignored" and "name" or "value"
+    if ns.App.StockSort() == "rarity" then
+      return "Sorted by rarity", { (usual == "value" and "The most valuable first within a rarity. " or "") .. "Click to sort by " .. usual .. "." }
+    end
+    return "Sorted by " .. usual, { "Click to sort by rarity." }
+  end)
+  buildSearch()
   missing = Style.Card(frame)
   missing:SetPoint("TOPLEFT", PAD, -44)
   missing:SetSize(500, 84)
@@ -223,5 +358,6 @@ function StockView.Build(parent)
   missing.text:SetPoint("TOPLEFT", 16, -38)
   missing.text:SetWidth(468)
   missing.text:SetJustifyH("LEFT")
-  frame.parts = { list = list, rows = rows, grid = grid, total = total, note = note, missing = missing }
+  frame.parts = { list = list, bar = bar, rows = rows, grid = grid, total = total, note = note, noteButton = noteButton, missing = missing,
+    views = views, totalNote = totalNote, search = box, none = none, order = order }
 end
