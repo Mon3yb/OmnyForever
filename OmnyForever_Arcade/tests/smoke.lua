@@ -1228,7 +1228,9 @@ do
   bobDrives = false
   Bob:Close()
   s:Close()
-  for text, words in pairs({ ["tictactoe;w2"] = "first to 2", ["hockey;g5;t25"] = "First to 5", ["shove;w3"] = "First to 3", ["boom;h150;r20"] = "Turn 1 of 20", ["cards;h15"] = "/ 15" }) do
+  -- In a fixed order: the games draw from the same chance, so another order would change every deal after this.
+  for _, pair in ipairs({ { "tictactoe;w2", "first to 2" }, { "hockey;g5;t25", "First to 5" }, { "shove;w3", "First to 3" }, { "boom;h150;r20", "Turn 1 of 20" }, { "cards;h15", "/ 15" } }) do
+    local text, words = pair[1], pair[2]
     App.Practice(text)
     run(0.5)
     if s.phase == "class" and button(window(), "Ready") then button(window(), "Ready"):Click() end
