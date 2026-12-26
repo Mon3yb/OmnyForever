@@ -9,6 +9,7 @@
   - **Life**: 20 each. A lost Battle costs 1 and 1 more for every two enemies still standing; at none you are out, and after the last Round more Life wins. Options before the game: Life (12, 20, 30), Rounds at most (10, 15, 20, or **Mok'gora**: no last Round, the Duel goes on until one of you has no Life left) and the time per Round (30, 45, 60 s).
   - Once only two Hooligans are left, the rest of the Battle is shown three times as fast. Every Hooligan has a broad band in its side's colour around its face, so you can tell whose it is when the armies have mixed.
   - Hooligans **walk around** whoever stands in their way. Before, those behind each other in a line waited until the one in front fell.
+  - The **Headhunter's spear** flies on along the row to the next enemy behind its target, however far away, for half the damage. Before, it only reached somebody standing directly behind. His damage is 55 (was 60) to make up for it.
   - **Lock in asks first** when your army has room left and somebody sits on the Bench or your Gold would buy an offer. When the time runs out nothing is asked.
   - Against another player with Arcade 0.12.0, against the Training Dummy, and in pairs in a Game night. Somebody with an older Arcade cannot be challenged to it; the other games still work with them.
   - **In every game on the game window** (also Shove Off, Boomtown Brawl and Tauren Air Hockey): your time does not run while you read the rules. Against the Training Dummy it waits as long as they are open, against a player for up to 45 seconds a turn.

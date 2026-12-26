@@ -74,7 +74,7 @@ It uses what Arcade has: Challenge, Practice against the Training Dummy, the Opt
 | Gang | Bonus | 1 Gold | 2 Gold | 3 Gold |
 |---|---|---|---|---|
 | **Alliance** | takes less damage | Footman (melee; shrugs off ranged hits), Rifleman (ranged; long range) | Uther (melee; heals the ally with the least health) | Jaina (ranged; a blizzard that hurts and slows around her target) |
-| **Horde** | hits harder | Grunt (melee; hits harder the less health he has), Headhunter (ranged; the spear goes through to the one behind) | Witch Doctor (ranged; turns the strongest enemy into a frog for a moment) | Cairne (melee; a stomp that stuns everyone next to him) |
+| **Horde** | hits harder | Grunt (melee; hits harder the less health he has), Headhunter (ranged; the spear flies on along the row to the next enemy behind the target, however far, for half the damage) | Witch Doctor (ranged; turns the strongest enemy into a frog for a moment) | Cairne (melee; a stomp that stuns everyone next to him) |
 | **Scourge** | heals on a kill | Ghoul (melee; heals when someone next to it dies) | Abomination (melee; hurts everyone next to it all the time), Necromancer (ranged; raises a skeleton where the first ally falls) | The Lich King (ranged; whoever he kills rises as a Ghoul on his side) |
 | **Outlaws** | attacks faster | Murloc (melee; quick and frail), Harvest Golem (melee; falls apart into a small golem once) | Hogger (melee; goes wild below half health) | Edwin VanCleef (melee; leaps at the farthest enemy, cannot be attacked for the first moments, first strike hits twice as hard) |
 

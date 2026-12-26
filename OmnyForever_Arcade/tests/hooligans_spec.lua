@@ -160,7 +160,15 @@ end)
 
 H.test("Headhunter's spear goes through to the one behind", function()
   local res = fight({ { "headhunter", 1, 1, 3 } }, { { "footman", 1, 3, 3 }, { "grunt", 1, 2, 3 } })
-  H.eq({ hp(res, 2, 1), hp(res, 3, 1) }, { 550 - 42, 600 - 30 })
+  H.eq({ hp(res, 2, 1), hp(res, 3, 1) }, { 550 - 38, 600 - 27 })
+end)
+
+H.test("the spear flies on to the next enemy in the row, however far, and to nobody in another row", function()
+  local res = fight({ { "headhunter", 1, 1, 3 } }, { { "footman", 1, 3, 3 }, { "grunt", 1, 0, 3 }, { "murloc", 1, 2, 2 } })
+  H.eq({ hp(res, 2, 1), hp(res, 3, 1), hp(res, 4, 1) }, { 550 - 38, 600 - 27, hp(res, 4, 0) })
+  -- Only the first one behind is hit.
+  res = fight({ { "headhunter", 1, 1, 3 } }, { { "footman", 1, 3, 3 }, { "grunt", 1, 1, 3 }, { "ghoul", 1, 0, 3 } })
+  H.eq({ hp(res, 3, 1), hp(res, 4, 1) }, { 600 - 27, hp(res, 4, 0) })
 end)
 
 H.test("Witch Doctor turns the strongest enemy into a frog: it does nothing for a moment", function()
