@@ -1034,7 +1034,7 @@ end
 -- The Snacks by what a death does to them; within each the dearest first.
 local PARTS = {
   { key = "wipe", title = "GONE WHEN YOU DIE", note = "a wipe costs one of each" },
-  { key = "kept", title = "STAYS THROUGH DEATH", note = "flask, Well Fed, weapon" },
+  { key = "kept", title = "STAYS THROUGH DEATH", note = "flask, weapon" },
   { key = "off", title = "NOT COUNTED", note = "another Snack of the Setup fills its slot" },
   { key = "none", title = "NO BUFF TO RENEW", note = "not counted" },
 }
@@ -1102,7 +1102,7 @@ local function showWorth(t)
   for _, part in ipairs(PARTS) do
     local lines = {}
     for n, line in ipairs(worth.lines) do
-      if line.part == part.key then lines[#lines + 1] = { line = line, n = n, price = line.price or -1 } end
+      if line.part == part.key then lines[#lines + 1] = { line = line, n = n, price = line.price and line.price * line.uses or -1 } end
     end
     table.sort(lines, function(a, b)
       if a.price ~= b.price then return a.price > b.price end
@@ -1113,10 +1113,10 @@ local function showWorth(t)
       local line = entry.line
       local item = ns.App.Item(line.itemID)
       local counts = part.key == "wipe" or part.key == "kept"
-      entries[#entries + 1] = { itemID = line.itemID, name = item.name or ("item " .. line.itemID),
+      entries[#entries + 1] = { itemID = line.itemID, name = (line.uses > 1 and line.uses .. "x " or "") .. (item.name or ("item " .. line.itemID)),
         color = Style.QUALITY[item.quality or 1], stats = part.key == "off" and line.why or ns.Gains.Text(line.stats),
         why = part.key == "off" and ("Not counted: " .. line.why) or nil,
-        price = line.price and money(line.price) or (counts and "no price" or ""), faint = not counts or not line.price }
+        price = line.price and money(line.price * line.uses) or (counts and "no price" or ""), faint = not counts or not line.price }
     end
   end
   local some = worth.full.count > 0
@@ -1145,7 +1145,7 @@ local function showWorth(t)
   t.note:ClearAllPoints()
   t.note:SetPoint("BOTTOMLEFT", 2, 0)
   t.note:SetText("Prices: Auctionator's last scan" .. (ns.Auction.Available() and "" or " (not installed)")
-    .. "; an oil counts one charge. Stats: the game's data, without class Buffs; of two elixirs of one stat the stronger.")
+    .. "; an oil counts one charge. Stats: the game's data, without class Buffs; of two elixirs or scrolls of one stat the stronger.")
   t.note:SetShown(#entries > 0 and not t.short)
   return y + 8 + (stats ~= "" and ((t.stats:GetStringHeight() or 28) + 8) or 0), #entries
 end

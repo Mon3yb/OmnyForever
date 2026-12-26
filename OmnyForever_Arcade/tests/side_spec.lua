@@ -744,3 +744,350 @@ H.test("which versions have them", function()
   H.eq({ Side.HasThem("0.6.0"), Side.HasThem("0.8.0"), Side.HasThem("0.10.1"), Side.HasThem("1.0"), Side.HasThem("0"), Side.HasThem(nil) == nil },
     { false, true, true, true, false, true })
 end)
+
+-- Zeppelin Hunt ---------------------------------------------------------------------------------------------
+-- The game nobody can referee: each has a map the other must not see, and each answers the other's shots.
+
+local Z = ns.Zeppelins
+
+-- Ann invites Bob to Zeppelin Hunt, he accepts, both lock their maps in. Then it is Bob's turn (seat 2 begins).
+local function hunting(o)
+  local w, a, b = started(o, "zeppelins")
+  a.side:Ready(game(a).id)
+  b.side:Ready(game(b).id)
+  w.run(2)
+  return w, a, b
+end
+
+local function fleetOf(c) return Z.Fleet(game(c).salt) end
+local function parts(c)
+  local out = {}
+  for _, ship in ipairs(fleetOf(c)) do for _, cell in ipairs(ship) do out[#out + 1] = cell end end
+  return out
+end
+-- Fields of neither fleet, so a shot of anybody's misses.
+local function sky(w)
+  local out = {}
+  for i = 1, 64 do
+    if not Z.PartOf(fleetOf(w.c[ANN]), i) and not Z.PartOf(fleetOf(w.c[BOB]), i) then out[#out + 1] = i end
+  end
+  return out
+end
+
+-- One salvo of three shots at those fields.
+local function salvo(c, fields)
+  for i = 1, 3 do assert(c.side:Click(game(c).id, fields[i]), "shot " .. i) end
+end
+
+H.test("Zeppelin Hunt: nobody shoots before both maps are locked in", function()
+  local w, a, b = started(nil, "zeppelins")
+  local g, h = game(a), game(b)
+  H.eq({ g.phase, a.side:Placing(g), b.side:Placing(h) }, { "p", true, true })
+  H.eq({ a.side:MyMove(g), b.side:MyMove(h) }, { false, false })
+  H.ok(g.salt and h.salt and g.salt ~= h.salt, "each drew a map of its own")
+  H.eq(#Z.Fleet(g.salt), 4)
+  -- Shuffling draws another one, and only before it is locked in.
+  local was = g.salt
+  H.ok(a.side:Shuffle(g.id))
+  H.ok(g.salt ~= was, "shuffled")
+  H.ok(a.side:Ready(g.id))
+  H.eq({ a.side:Placing(g), a.side:Shuffle(g.id), a.side:Ready(g.id) }, { false, false, false })
+  w.run(2)
+  H.eq({ a.side:Waits4Map(g), b.side:Waits4Map(h), b.side:MyMove(h) }, { true, false, false })
+  H.eq(h.lock, Z.Lock(g.salt), "Bob has Ann's lock, not her map")
+  H.ok(b.side:Ready(h.id))
+  w.run(2)
+  H.eq({ b.side:MyMove(h), a.side:MyMove(g), a.side:Waits4Map(g) }, { true, false, false })
+  H.eq(g.lock, Z.Lock(h.salt))
+end)
+
+H.test("three shots a turn, and only the one shot at says what they hit", function()
+  local w, a, b = hunting()
+  local g, h = game(a), game(b)
+  local hit = parts(a) -- Ann's fleet: Bob shoots at it
+  salvo(b, { hit[1], hit[2], sky(w)[1] })
+  H.eq({ b.side:MyMove(h), #h.moves }, { false, 3 })
+  H.eq(h.told, "", "before Ann answers he knows nothing of it")
+  H.eq(b.side:Board(h).hits[2], 0)
+  H.ok(b.side:Board(h).unsure[2], "and he knows that he does not know")
+  w.run(2)
+  H.eq(h.told, "hhm", "two hits and a miss, as Ann's own map says")
+  H.eq(b.side:Board(h).hits[2], 2)
+  H.eq(a.side:Board(g).hits[2], 2, "Ann reads the same from her own map")
+  H.eq({ a.side:MyMove(g), a.told[#a.told] }, { true, "moved" }, "a whole salvo is one move, not something restored")
+  agree(w, "the one list of shots is the same on both sides")
+end)
+
+H.test("a whole hunt: the same end on both sides, in the scores once, and the maps are opened", function()
+  local w, a, b = hunting()
+  local g, h = game(a), game(b)
+  local mine, open = parts(a), sky(w)
+  local at = 0
+  -- Bob begins and sinks Ann's fleet in four salvos; Ann shoots open sky.
+  for round = 1, 4 do
+    salvo(b, { mine[round * 3 - 2], mine[round * 3 - 1], mine[round * 3] })
+    w.run(2)
+    if round < 4 then
+      salvo(a, { open[at + 1], open[at + 2], open[at + 3] })
+      at = at + 3
+      w.run(2)
+    end
+  end
+  H.eq({ b.side:Board(h).hits[2], b.side:Board(h).lastSalvo, b.side:Result(h) }, { 12, true, nil })
+  H.eq(a.side:MyMove(g), true, "Ann still has her last salvo")
+  salvo(a, { open[at + 1], open[at + 2], open[at + 3] })
+  w.run(3)
+  H.eq({ a.side:Result(g), b.side:Result(h) }, { "loss", "win" })
+  H.eq({ #a.results, #b.results }, { 1, 1 })
+  H.eq({ a.results[1].result, b.results[1].result, b.results[1].game }, { "loss", "win", "zeppelins" })
+  H.eq(b.results[1].detail.salvos, 4, "four salvos of three shots")
+  H.eq({ g.open, h.open }, { h.salt, g.salt }, "each has the other's salt now")
+  H.ok(not g.cheat and not h.cheat, "and both maps fit every answer that was given")
+  H.eq({ a.side:State(g), b.side:State(h) }, { nil, nil })
+end)
+
+H.test("a client that answers one shot wrongly: called off when the map is opened, and nothing counts", function()
+  local w, a, b = hunting()
+  local g, h = game(a), game(b)
+  local mine, open, at = parts(a), sky(w), 0
+  -- Ann's client says one zeppelin went down a shot too early. The count of hits stays the same, so both
+  -- still come to the same end; only the map she opens at the end does not fit what she answered.
+  a.side._moves = function(self, x)
+    local shots, told, rest = Side._moves(self, x):match("^([^~]*)~([^~]*)(~.*)$")
+    told = Z.UnpackAnswers(told, #self:Board(x).shots[3 - x.seat])
+    return shots .. "~" .. Z.PackAnswers((told:gsub("s", "h", 1))) .. rest
+  end
+  local ok, err = pcall(function()
+    for round = 1, 4 do
+      salvo(b, { mine[round * 3 - 2], mine[round * 3 - 1], mine[round * 3] })
+      w.run(2)
+      salvo(a, { open[at + 1], open[at + 2], open[at + 3] })
+      at = at + 3
+      w.run(2)
+    end
+    w.run(6)
+  end)
+  H.ok(ok, "the game ran: " .. tostring(err))
+  H.eq(b.side:Find(h.id), nil, "Bob's game is gone")
+  H.eq({ #b.results, b.told[#b.told] }, { 0, "cheated" })
+  local tomb = b.side.gone[1]
+  H.eq({ tomb.id, tomb.phase, tomb.reason }, { h.id, "c", "cheat" })
+  w.run(6)
+  H.eq({ a.side:Find(g.id).phase, a.side:Find(g.id).reason }, { "c", "cheat" }, "and Ann hears that it is over")
+end)
+
+H.test("a reload in the middle of a hunt keeps my own map and what I was told", function()
+  local w, a, b = hunting()
+  local g = game(a)
+  local salt, mine = g.salt, parts(a)
+  salvo(b, { mine[1], mine[2], mine[3] })
+  w.run(2)
+  salvo(a, { sky(w)[1], sky(w)[2], sky(w)[3] })
+  w.run(2)
+  local told = game(a).told
+  H.eq(told, "mmm")
+  a = w.on(ANN)
+  w.run(3)
+  local back = game(a)
+  H.eq({ back.salt, back.ready, back.told, #back.moves }, { salt, true, told, 6 })
+  H.eq(a.side:Board(back).hits[2], 3, "Bob's three hits on my fleet are still there")
+  agree(w, "after the reload")
+end)
+
+H.test("Play again draws a new map, and nobody shoots until both have locked it in", function()
+  local w, a, b = hunting()
+  local g, h = game(a), game(b)
+  local mine, open, at = parts(a), sky(w), 0
+  for round = 1, 4 do
+    salvo(b, { mine[round * 3 - 2], mine[round * 3 - 1], mine[round * 3] })
+    w.run(2)
+    salvo(a, { open[at + 1], open[at + 2], open[at + 3] })
+    at = at + 3
+    w.run(2)
+  end
+  H.eq({ a.side:Result(g), a.side:CanGoOn(g) }, { "loss", true })
+  local was = g.salt
+  H.ok(a.side:Again(g.id))
+  w.run(3)
+  H.eq({ #g.moves, g.ready, g.told, g.open, a.side:Placing(g) }, { 0, nil, "", nil, true })
+  H.ok(g.salt ~= was, "a new map for the new board")
+  H.eq({ a.side:Series(g) }, { 0, 1, 0 }, "and the series stays")
+  H.eq({ b.side:Placing(game(b)), b.side:MyMove(game(b)) }, { true, false })
+  a.side:Ready(g.id)
+  b.side:Ready(game(b).id)
+  w.run(3)
+  H.eq(a.side:MyMove(g), true, "Ann begins the second board")
+  agree(w, "the second board")
+end)
+
+H.test("a Zeppelin Hunt whose saved data are gone cannot be picked up again", function()
+  local w, a, b = hunting()
+  local h, mine = game(b), parts(a)
+  salvo(b, { mine[1], mine[2], mine[3] })
+  w.run(2)
+  -- Ann loses everything: a map drawn afresh would answer Bob's shots differently, so there is no going on.
+  a = w.on(ANN, {})
+  b.side:Resync()
+  w.run(10)
+  H.eq(#a.side.games, 0, "Ann does not take the game up again")
+  H.eq(b.side:Find(h.id).phase, "c", "and Bob's is closed")
+  H.eq(#b.results, 0)
+end)
+
+-- Both hunt at random (hits are likelier than misses, else a board takes forever), lock in and go on by themselves.
+local function hunts(w, c)
+  local g = game(c)
+  if not g then return end
+  if c.side:Waits(g) then c.side:Accept(g.id) end
+  c.side:Ready(g.id)
+  c.side:Again(g.id)
+  if not c.side:MyMove(g) or g.draft then return end
+  local st, there = c.side:Board(g), parts(w.c[c.name == ANN and BOB or ANN])
+  for _ = 1, 60 do
+    if g.draft and #g.draft == 3 or not c.side:MyMove(g) then return end
+    local field = w.rnd() < 0.6 and there[math.floor(w.rnd() * #there) + 1] or math.floor(w.rnd() * 64) + 1
+    local taken = st.shot[g.seat][field]
+    for _, at in ipairs(g.draft or {}) do taken = taken or at == field end
+    if not taken then c.side:Click(g.id, field) end
+  end
+end
+
+H.test("whole hunts over a server that loses a fifth and mixes the order: never called off, every result once", function()
+  for seed = 1, RUNS * 2 do
+    local w, a, b = started({ loss = 0.2, seed = seed }, "zeppelins")
+    w.run(1500, function()
+      if w.t % 3 < 0.1 then hunts(w, a) hunts(w, b) end
+      if w.t % 100 < 0.1 then a.side:Resync() b.side:Resync() end
+    end)
+    w.loss = 0
+    w.run(5)
+    a.side:Resync()
+    b.side:Resync()
+    w.run(20)
+    for _, c in ipairs({ a, b }) do
+      for _, said in ipairs(c.told) do H.ok(said ~= "cheated" and said ~= "lost" and said ~= "closed", seed .. ": " .. said) end
+    end
+    agree(w, "seed " .. seed)
+    H.ok(#a.results > 2, seed .. ": boards " .. #a.results)
+    H.eq(#a.results, #b.results, "seed " .. seed)
+    for i, r in ipairs(a.results) do H.eq(b.results[i].result, ({ win = "loss", loss = "win", draw = "draw" })[r.result], seed .. " " .. i) end
+  end
+end)
+
+H.test("a late word about the board before does not touch the new map", function()
+  local w, a, b = hunting()
+  salvo(b, sky(w))
+  w.run(2)
+  H.ok(a.side:Resign(game(a).id))
+  w.run(2)
+  local late = Protocol.Decode(b.side:Text(game(b).id)).fields
+  H.ok(a.side:Again(game(a).id))
+  a.side:Receive(BOB, late)
+  H.eq(game(a).lock, nil, "the lock of the board before is none of this one")
+  a.side:Ready(game(a).id)
+  b.side:Ready(game(b).id)
+  w.run(3)
+  b.side:Ready(game(b).id)
+  w.run(3)
+  a.side:Receive(BOB, late)
+  w.run(1)
+  H.eq({ #a.side.games, a.side:MyMove(game(a)) }, { 1, true })
+end)
+
+H.test("while messages are locked a salvo is full with three shots; one can still be taken back", function()
+  local w, a, b = hunting()
+  b.lock = true
+  local at, id = sky(w), game(b).id
+  salvo(b, at)
+  H.ok(not b.side:Click(id, at[4]), "a fourth shot is none")
+  H.eq(#game(b).draft, 3)
+  H.ok(b.side:Click(id, at[1]))
+  H.ok(b.side:Click(id, at[4]))
+  b.lock = nil
+  w.run(2)
+  H.eq(game(a).moves, { at[2], at[3], at[4] })
+  agree(w)
+end)
+
+H.test("my lock is known to be there before I stop saying it", function()
+  local w, a, b = started(nil, "zeppelins")
+  b.side:Ready(game(b).id)
+  w.run(2)
+  local early = Protocol.Decode(b.side:Text(game(b).id)).fields -- what Bob had before Ann was ready
+  w.loss = 1
+  a.side:Ready(game(a).id)
+  w.run(1)
+  a.side:Receive(BOB, early)
+  w.loss = 0
+  w.run(10)
+  H.eq(b.side:MyMove(game(b)), true)
+end)
+
+H.test("a client that lost its newest saved data: the map is gone, so is the game, and nobody is called a cheat", function()
+  local w, a, b = started(nil, "zeppelins")
+  local old = deep(a.db)
+  a.side:Shuffle(game(a).id)
+  a.side:Ready(game(a).id)
+  b.side:Ready(game(b).id)
+  w.run(2)
+  salvo(b, sky(w))
+  w.run(2)
+  a = w.on(ANN, old)
+  w.run(20)
+  H.eq({ a.told[#a.told], #a.side.games, game(b).phase, game(b).reason, #b.results }, { "lost", 0, "c", "lost", 0 })
+  -- The same, and she locks another map in before she has heard of him.
+  w, a, b = hunting()
+  old = deep(a.db)
+  old.side[ANN].games[1].ready, old.side[ANN].games[1].salt = nil, "anothersalt1"
+  salvo(b, sky(w))
+  w.run(2)
+  a = w.on(ANN, old)
+  a.side:Ready(game(a).id)
+  w.run(20)
+  for _, c in ipairs({ a, b }) do
+    H.eq(#c.results, 0)
+    H.ok(not game(c) or game(c).phase == "c" and game(c).reason == "lost", "over on both sides")
+    for _, said in ipairs(c.told) do H.ok(said ~= "cheated", c.name .. " calls nobody a cheat") end
+  end
+end)
+
+H.test("shots after the end, and answers that change, call the game off instead of breaking it", function()
+  local w, a, b = hunting()
+  local at, h = sky(w), game(b)
+  salvo(b, at)
+  w.run(2)
+  local f = Protocol.Decode(a.side:Text(game(a).id)).fields
+  f[5] = f[5]:gsub("^([^~]*)~[^~]*~", "%1~" .. Z.PackAnswers("hhh") .. "~")
+  b.side:Receive(ANN, f)
+  H.eq({ b.told[#b.told], #b.side.games }, { "cheated", 0 })
+  -- Ann is hit twelve times and has had her last salvo; Bob goes on shooting.
+  w, a, b = hunting({ seed = 9 })
+  h = game(b)
+  local moves, mine, open = {}, parts(a), sky(w)
+  for i = 0, 3 do
+    for k = 1, 3 do moves[i * 6 + k], moves[i * 6 + 3 + k] = mine[i * 3 + k], open[i * 3 + k] end
+  end
+  for k = 1, 3 do moves[24 + k] = open[12 + k] end
+  local lock = Z.Lock(h.salt)
+  a.side:Receive(BOB, { h.id, "zeppelins", "p", "27", table.concat({ Z.Pack(moves), Z.PackAnswers(("m"):rep(12)), lock, "-", Z.Lock(game(a).salt):sub(1, 4) }, "~"), "0", "2.0.0.0" })
+  H.eq({ a.told[#a.told], #a.side.games, #a.results }, { "cheated", 0, 0 })
+end)
+
+H.test("which version a game needs", function()
+  H.eq({ Side.Since("five"), Side.Since("tictactoe"), Side.Since("five;n4"), Side.Since("zeppelins") }, { "0.8.0", "0.8.0", "0.10.0", "0.10.0" })
+  H.eq({ Side.HasThem("0.9.0", "five"), Side.HasThem("0.9.0", "five;n4"), Side.HasThem("0.10.0", "zeppelins") }, { true, false, true })
+end)
+
+H.test("the longest message of a hunt", function()
+  local w, a = hunting()
+  local g = game(a)
+  for i = 1, 128 do g.moves[i] = math.floor((i - 1) / 6) * 3 + (i - 1) % 3 + 1 end
+  g.moves[127], g.moves[128] = 64, 64
+  g.s, g.resigned, g.open, a.side.run[g.id].st = { 9999, 9999, 9999 }, 2, "x", nil
+  g.id = "abcdefghijkl"
+  a.side.run[g.id] = { ask = true }
+  a.side.Board = function() return { shots = { {}, (function() local s = {} for i = 1, 64 do s[i] = i end return s end)() } } end
+  local text = a.side:Text(g.id)
+  H.ok(#text <= 255, #text)
+  print("       the longest hunt: " .. #text .. " bytes")
+end)

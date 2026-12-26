@@ -4,7 +4,8 @@
 -- tools/snackbar_gains.py): the amounts of each Buff longer than a minute
 -- (SpellEffect), of each oil and stone (SpellItemEnchantment), and whether
 -- the Buff stays through death (SpellMisc, the "persists through death"
--- attribute: every flask, and on Forever every Well Fed).
+-- attribute). By that attribute every Well Fed of Forever would stay, too, but
+-- in the game it is lost (Gains.Keeps).
 local _, ns = ...
 
 local Gains = {}
@@ -326,7 +327,24 @@ Gains.BUFFS = {
 -- Potions whose Buff is longer than a minute (so the data above lists them):
 -- they are drunk in the fight, on the potion cooldown, not to buff up, and so
 -- count for neither sum nor for the Gains. Kept by hand, not generated.
-Gains.POTIONS = { [3384] = true, [4623] = true, [9036] = true, [13455] = true }
+Gains.POTIONS = {}
+for _, id in ipairs({
+  3384, 9036, -- Magic Resistance
+  4623, 13455, -- Stoneshield
+  6048, 6049, 6050, 6051, 6052, -- Shadow, Fire, Frost, Holy, Nature Protection
+  13456, 13457, 13458, 13459, 13460, 13461, -- Greater Frost, Fire, Nature, Shadow, Holy, Arcane Protection
+  9224, 250954, 250955, -- Demon Slaying, Elemental Purging, Beast Slaying
+  250327, 281234, -- Predatory Senses, Winterspring Shrouding
+}) do Gains.POTIONS[id] = true end
+
+-- Kept by hand, too: what the generated table lacks.
+for _, id in ipairs({ 18262, 287980 }) do -- the stones "Critical +2%" (enchant 2506)
+  Gains.BUFFS[id] = { crit = 2 }
+end
+-- Well Fed foods whose Buff has no stat in the data: they fill the slot all the same.
+for _, id in ipairs({ 733, 4593, 4594, 5476, 6316, 8957, 10841, 13930, 267341 }) do
+  Gains.BUFFS[id].one = "food"
+end
 
 -- The order stats are named in, and their names ("%": the amount is in %).
 Gains.ORDER = { "Str", "Agi", "Sta", "Int", "Spi", "ap", "crit", "hit", "wdmg", "sp", "holy", "fire", "nature", "frost",
@@ -357,10 +375,11 @@ function Gains.Of(itemID)
   return stats
 end
 
--- Whether the item's Buff stays through death.
+-- Whether the item's Buff stays through death. Not Well Fed, though its spells
+-- have the attribute: it is lost in the game (the user, 2026-12-26).
 function Gains.Keeps(itemID)
   local b = Gains.BUFFS[itemID]
-  return b ~= nil and b.keeps == true
+  return b ~= nil and b.keeps == true and b.one ~= "food"
 end
 
 -- Short names, for one line of many stats (those not listed keep their name).
@@ -402,51 +421,98 @@ local function slotOf(itemID)
   end
 end
 
+-- The Snacks of which only the strongest of a stat counts: those of
+-- Overlap.STATS and every scroll of one stat.
+local perStat = { [954] = true, [2289] = true, [3012] = true, [1477] = true } -- Scrolls of Strength and Agility I, II
+for id in pairs(ns.Overlap and ns.Overlap.STATS or {}) do perStat[id] = true end
+for _, kind in ipairs(ns.Overlap and ns.Overlap.KINDS or {}) do
+  for _, id in ipairs(kind.snacks) do perStat[id] = true end
+end
+
+-- Shares the weapons out among the weapon Snacks of one layer: a weapon takes
+-- one enchant of a layer. Each Snack gets a weapon it fits, in the Setup's
+-- order, then those before it take the weapons left over (one stone in the
+-- Setup goes on both weapons). list = { { i, slots } }; writes uses[i], how
+-- many weapons Snack i goes on (nil: none left for it).
+local function shareWeapons(list, uses)
+  local on = {} -- [slot] = the entry on it
+  local function place(entry, seen)
+    for _, slot in ipairs(entry.slots) do
+      if not on[slot] then on[slot] = entry return true end
+    end
+    for _, slot in ipairs(entry.slots) do -- else the one there may go on another weapon
+      if not seen[slot] then
+        seen[slot] = true
+        if place(on[slot], seen) then on[slot] = entry return true end
+      end
+    end
+    return false
+  end
+  for _, entry in ipairs(list) do place(entry, {}) end
+  for _, entry in ipairs(list) do
+    local placed = false
+    for _, other in pairs(on) do if other == entry then placed = true end end
+    if placed then
+      for _, slot in ipairs(entry.slots) do on[slot] = on[slot] or entry end
+    end
+  end
+  for _, entry in pairs(on) do uses[entry.i] = (uses[entry.i] or 0) + 1 end
+end
+
 -- Works out the Snacks of a Setup, in their order: rows = { { itemID, price =
 -- of one in copper (nil unknown), buff = true when it is known to give a Buff,
--- hands = how many of the weapons held it fits (nil: one) } }. A weapon takes
--- one enchant of a layer, so `hands` weapon Snacks of a layer count: a poison
--- for each hand of a rogue, one oil for a staff. Returns {
+-- slots = the weapons held that it fits (nil or empty: as if one was) } }. A
+-- weapon takes one enchant of a layer: a poison for each hand of a rogue, the
+-- one stone of the Setup twice for two weapons, one oil for a staff. Returns {
 --   lines = one per row: { itemID, stats, price = of one use (an oil's charge),
+--     uses = how many it takes (a weapon Snack: one per weapon it goes on),
 --     part = "wipe" (its Buff ends when you die), "kept" (it stays through
---     death: flasks, Well Fed, weapon enchants), "off" (it does not count:
+--     death: flasks, weapon enchants), "off" (it does not count:
 --     another Snack of the Setup fills its slot; why says which) or "none" (no
 --     Buff to renew: a potion), why },
---   stats = the Gains: the lines that count added up; of two elixirs of one
---     stat only the stronger (Overlap.STATS),
+--   stats = the Gains: the lines that count added up; of two elixirs or
+--     scrolls of one stat only the stronger (perStat),
 --   wipe, full = { cost, count = Snacks, unpriced = of those without a price }:
---     one of each "wipe" Snack; one of each "wipe" and "kept" Snack }.
+--     what each "wipe" Snack takes; what each "wipe" and "kept" Snack }.
 -- Class Buffs are not looked at: an Intellect elixir counts though Arcane
 -- Intellect would replace it.
 function Gains.Work(rows)
   local result = { lines = {}, stats = {}, wipe = { cost = 0, count = 0, unpriced = 0 }, full = { cost = 0, count = 0, unpriced = 0 } }
-  local taken, elixir = {}, {}
+  local taken, best, uses, layers = {}, {}, {}, { imbue = {}, temporary = {} }
   local function add(sum, line)
     sum.count = sum.count + 1
-    if line.price then sum.cost = sum.cost + line.price else sum.unpriced = sum.unpriced + 1 end
+    if line.price then sum.cost = sum.cost + line.price * line.uses else sum.unpriced = sum.unpriced + 1 end
   end
+  for i, row in ipairs(rows) do
+    local weapon = ns.Weapons and ns.Weapons.Info(row.itemID)
+    if weapon then
+      local list = layers[ns.Weapons.LayerOf(weapon)]
+      list[#list + 1] = { i = i, slots = row.slots and #row.slots > 0 and row.slots or { ns.Weapons.MAIN } }
+    end
+  end
+  for _, list in pairs(layers) do shareWeapons(list, uses) end
   for i, row in ipairs(rows) do
     local id = row.itemID
     local weapon = ns.Weapons and ns.Weapons.Info(id)
-    local line = { itemID = id, stats = Gains.Of(id) }
+    local line = { itemID = id, stats = Gains.Of(id), uses = weapon and uses[i] or 1 }
     line.price = row.price and row.price / (weapon and weapon.charges or 1) or nil
     local slot, why = slotOf(id)
-    local room = weapon and math.max(1, row.hands or 1) or 1
+    local full = weapon and not uses[i] or not weapon and slot and taken[slot]
     if Gains.POTIONS[id] or not (weapon or row.buff or line.stats or Gains.BUFFS[id]) then line.part = "none"
-    elseif slot and (taken[slot] or 0) >= room then line.part, line.why = "off", why
+    elseif full then line.part, line.why = "off", why
     else
-      if slot then taken[slot] = (taken[slot] or 0) + 1 end
+      if slot and not weapon then taken[slot] = true end
       line.part = (weapon or Gains.Keeps(id)) and "kept" or "wipe"
       if line.part == "wipe" then add(result.wipe, line) end
       add(result.full, line)
-      local perStat = ns.Overlap and ns.Overlap.STATS[id] ~= nil
       for key, amount in pairs(line.stats or {}) do
-        if perStat then elixir[key] = math.max(elixir[key] or 0, amount)
-        else result.stats[key] = (result.stats[key] or 0) + amount end
+        if perStat[id] then best[key] = math.max(best[key] or 0, amount)
+        elseif key == "wdmg" then result.stats[key] = math.max(result.stats[key] or 0, amount) -- each weapon has its own
+        else result.stats[key] = (result.stats[key] or 0) + amount * line.uses end
       end
     end
     result.lines[i] = line
   end
-  for key, amount in pairs(elixir) do result.stats[key] = (result.stats[key] or 0) + amount end
+  for key, amount in pairs(best) do result.stats[key] = (result.stats[key] or 0) + amount end
   return result
 end

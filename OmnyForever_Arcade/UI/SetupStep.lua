@@ -117,9 +117,9 @@ function SetupStep.Rows(key, changed, set)
   local rows = {}
   set = not changed and set or Setup.Chosen(key)
   for i, o in ipairs(Setup.OPTIONS[key]) do
-    local row = { name = o.name, hint = set[o.field] ~= o.usual and "usually " .. o.label(o.usual) or nil, tip = o.tip, choices = {} }
+    local row = { name = o.name, hint = set[o.field] ~= o.usual and "usually " .. o.label(o.usual, set) or nil, tip = o.tip, choices = {} }
     for n, value in ipairs(o.values) do
-      row.choices[n] = { label = o.label(value), chosen = set[o.field] == value, pick = changed and function()
+      row.choices[n] = { label = o.label(value, set), chosen = set[o.field] == value, pick = changed and function()
         Setup.Choose(key, o.field, value)
         ns.App.Sound("pick")
         changed()

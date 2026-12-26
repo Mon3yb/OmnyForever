@@ -40,6 +40,7 @@ local RACE = {
 Stats.FIELDS = {
   shove = { TURNS, XP }, boom = { TURNS, XP }, cards = { TURNS, XP }, tictactoe = { TURNS, XP },
   five = { { key = "stones", name = "Fewest stones of a win", head = "Stones", keep = "min" }, XP },
+  zeppelins = { { key = "salvos", name = "Fewest salvos of a win", head = "Salvos", keep = "min" }, XP },
   hockey = {
     { key = "goals", name = "Goals scored", head = "Goals", keep = "sum" },
     { key = "margin", name = "Highest win, by", head = "Won by", keep = "max" },
@@ -73,7 +74,7 @@ function Stats.Shown(game)
   return shown[game]
 end
 
-local NAMES = { five = "Five in a Row", murlocs = "Crazy Murlocs", race = "Solitaire Race, 1v1", group = "Solitaire Race, group" }
+local NAMES = { five = "Four or Five in a Row", murlocs = "Crazy Murlocs", race = "Solitaire Race, 1v1", group = "Solitaire Race, group" }
 
 -- A game as the scores call it.
 function Stats.Name(key)

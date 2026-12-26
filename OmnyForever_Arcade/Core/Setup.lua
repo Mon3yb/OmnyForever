@@ -17,7 +17,9 @@ local function minutes(v) return v / 60 .. " min" end
 local function onOff(v) return v == 1 and "On" or "Off" end
 
 -- An option: key (one letter, on the wire), field (in the values), name, values (whole
--- numbers), usual, label(v) on its button, words(v) in a sentence of what is set, tip: what it means (optional).
+-- numbers), usual, label(v, set) on its button, words(v, set) in a sentence of what is set, tip: what it means
+-- (optional). set is everything that is chosen, for an option whose words depend on another (the board of Five in
+-- a Row on how many win).
 local function option(key, field, name, usual, values, label, words, tip)
   return { key = key, field = field, name = name, usual = usual, values = values, label = label or tostring, words = words, tip = tip }
 end
@@ -29,6 +31,11 @@ local function draw(usual)
 end
 local SAFE = option("a", "safe", "Auto-play safe cards", 0, { 0, 1 }, onOff, function() return "safe cards go home by themselves" end)
 local function limit(usual, values) return option("l", "limit", "Time limit", usual, values, minutes, function(v) return minutes(v) end) end
+-- The board of Five in a Row: what the choice is in columns and rows, which depends on how many win.
+local function size(v, set)
+  local w, h = ns.Five.Size(set and set.need or 5, v)
+  return w and w .. " x " .. h or tostring(v)
+end
 
 -- A house rule: its values from 0 on, the first one the usual.
 local function house(...)
@@ -60,8 +67,13 @@ Setup.OPTIONS = {
     option("h", "health", "Health", 20, { 15, 20, 25 }, nil, function(v) return v .. " health" end),
     time(30, { 15, 30, 60 }),
   },
-  -- A side game (Side.lua) with nothing to set.
-  five = {},
+  -- The side games (Side.lua). Zeppelin Hunt has nothing to set; Tic-Tac-Toe's own options are a Duel's, and a
+  -- side game's series has neither a clock nor a number of boards to win (UI/Side.lua sends the plain key).
+  five = {
+    option("n", "need", "In a row", 5, { 4, 5 }, nil, function(v) return v .. " in a row" end),
+    option("b", "board", "Board", 2, { 1, 2, 3 }, size, function(v, set) return "on a board of " .. size(v, set) end),
+  },
+  zeppelins = {},
   -- Klondike alone; its cards drawn are the variant (Book.lua).
   klondike = {
     option("s", "solvable", "Which deals", 1, { 1, 0 }, function(v) return v == 1 and "Can be solved" or "Any" end,
@@ -152,7 +164,7 @@ function Setup.Words(text)
   local key, set = Setup.Read(text)
   local out = {}
   for _, o in ipairs(key and Setup.OPTIONS[key] or {}) do
-    if set[o.field] ~= o.usual then out[#out + 1] = o.words(set[o.field]) end
+    if set[o.field] ~= o.usual then out[#out + 1] = o.words(set[o.field], set) end
   end
   return out[1] and table.concat(out, ", ") or nil
 end

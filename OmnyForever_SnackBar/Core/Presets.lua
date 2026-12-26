@@ -7,7 +7,8 @@
 -- "A or B" the first), Blasted Lands buff, weapon buff, food, chili, drink,
 -- rune, Sapper; ammo and poisons first. Left out: what is for one kind of
 -- enemy or fight (slaying, protection and AoE potions, Holy Water), elixirs
--- the guide calls defensive or optional, second choices, bandages, grenades;
+-- the guide calls defensive or optional, second choices (also a second food,
+-- as one Well Fed replaces the other), bandages, grenades;
 -- then from the end of the elixirs until it fits.
 -- "dungeon" is that guide's cheap list where it has one, else SnackBar's own
 -- cheap picks (OWN_DUNGEON below).
@@ -20,7 +21,7 @@ ns.Presets = Presets
 Presets.SOURCE = "Icy Veins WoW Forever consumables guides (25 Dec 2026)"
 
 -- Shared rows of many guides.
-local SAPPER, HOLY_WATER, MANA_POT, SPELLBLAST = 10646, 13180, 13444, 250937
+local SAPPER, MANA_POT, SPELLBLAST = 10646, 13444, 250937
 
 -- { class (UnitClass file name), className, spec, raid = { item IDs }, dungeon = { item IDs } or nil }
 Presets.LIST = {
@@ -74,7 +75,6 @@ Presets.LIST = {
     250337, -- Elixir of the Owl
     20747, -- Lesser Mana Oil
     13928, -- Grilled Squid
-    249870, -- Sage's Tea
     20520, -- Dark Rune
     SAPPER,
   } },
@@ -218,7 +218,6 @@ Presets.LIST = {
     8424, -- Gizzard Gum
     20747, -- Lesser Mana Oil
     250075, -- Prehistoric Pulled Raptor
-    249870, -- Sage's Tea
     20520, -- Dark Rune
     18284, -- Kreeg's Stout Beatdown
     19440, -- Powerful Anti-Venom
@@ -232,7 +231,6 @@ Presets.LIST = {
     8424, -- Gizzard Gum
     20747, -- Lesser Mana Oil
     250075, -- Prehistoric Pulled Raptor
-    249870, -- Sage's Tea
     20520, -- Dark Rune
     18284, -- Kreeg's Stout Beatdown
     19440, -- Powerful Anti-Venom
