@@ -11,12 +11,14 @@ local function reminders(name)
   end
 end
 
-OmnyForever.RegisterNews("DingDong", {
+OmnyForever.RegisterNews("DingDong", "INV_Misc_Bell_01", {
   { "0.2.4",
-    "Reminders can follow your real profession cooldowns, such as Transmute, Mooncloth or Salt Shaker.",
-    "They cover every character that has logged in once. Start with the template under [+ New Reminder](new).",
-    "Right-click a Reminder in the [list](list) to duplicate, rename, switch off or delete it, or drag it to a new place.",
-    "The To do here list always stays behind other windows. Layer on screen in the [Settings](settings) is for the others.",
+    { "Real profession cooldowns", "Reminders can follow cooldowns such as Transmute, Mooncloth or Salt Shaker, for every "
+      .. "character that has logged in once. Start with the template under [+ New Reminder](new)." },
+    { "Edit in the list", "Right-click a Reminder in the [list](list) to duplicate, rename, switch off or delete it, or "
+      .. "drag it to a new place." },
+    { "To do here stays behind", "That list always stays behind other windows. Layer on screen in the [Settings](settings) "
+      .. "is for the others." },
   },
 }, {
   new = reminders("new"),

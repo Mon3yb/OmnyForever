@@ -1,8 +1,10 @@
 -- Omny Forever: what the What's New window shows (pure Lua, no client calls).
 -- A Module's news is a list of entries, newest first, as its News.lua gives
 -- it to OmnyForever.RegisterNews:
---   { "0.3.5", "one line of text", "another with a [link](target)" }
+--   { "0.3.5", { "Headline", "One or two sentences." }, { "Another", "With a [link](target)." } }
 --   { "0.3.4", quiet = true }   a version with nothing to tell
+-- The first pair is the one shown large; its headline also stands in the list
+-- of Modules.
 -- "Seen" is the version whose news the player has had, per Module key
 -- (OmnyForeverDB.whatsNew.seen).
 local _, ns = ...
@@ -75,16 +77,17 @@ function News.Read(modules, seen)
   for _, m in ipairs(modules) do seen[m.key] = m.version end
 end
 
--- A line as the client draws it: each [label](target) that `has(target)`
--- becomes a clickable link of Module `key` in `hex`, any other its plain label.
-function News.Text(line, key, hex, has)
-  return (line:gsub("%[([^%]]+)%]%(([%w_]+)%)", function(label, target)
-    if not has(target) then return label end
-    return "|cff" .. hex .. "|Haddon:OmnyForever:" .. key .. ":" .. target .. "|h" .. label .. "|h|r"
-  end))
+-- The text of a line without its link marks: "[Search](search) the Stock" -> "Search the Stock".
+function News.Plain(text)
+  return (text:gsub("%[([^%]]+)%]%([%w_]+%)", "%1"))
 end
 
--- The Module key and target of a clicked link, or nil for a foreign one.
-function News.Link(link)
-  return tostring(link):match("^addon:OmnyForever:([%w_]+):([%w_]+)$")
+-- The links of a line that `has(target)`, in order: { { label, target } }. The window draws
+-- each as a button, so its label starts with a capital.
+function News.Links(text, has)
+  local links = {}
+  for label, target in text:gmatch("%[([^%]]+)%]%(([%w_]+)%)") do
+    if has(target) then links[#links + 1] = { label = (label:gsub("^%l", string.upper)), target = target } end
+  end
+  return links
 end

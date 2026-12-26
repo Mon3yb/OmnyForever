@@ -9,19 +9,21 @@ local function shopping()
   return ns.Shop.Picker()
 end
 
-OmnyForever.RegisterNews("SnackBar", {
+OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
   { "0.3.9",
-    "The new Worth button says what full buffs or a wipe cost. Each Snack's row shows its price and its stats.",
-    "Drag a Snack or a Setup in its list to move it; a right-click opens a menu.",
-    "Under [Add a Snack](search), Snacks already on the Setup show greyed out with a check mark.",
-    "The Presets follow Icy Veins' guides as of 25 December: 22 of the 27 Raid lists are new.",
+    { "What full buffs cost", "The new Worth button says what full buffs or a wipe cost. Each Snack's row shows its price "
+      .. "and its stats." },
+    { "Drag and right-click", "Drag a Snack or a Setup in its list to move it; a right-click opens a menu." },
+    { "Already on the Setup", "Under [Add a Snack](search), Snacks already on the Setup show greyed out with a check mark." },
+    { "Fresh Presets", "They follow Icy Veins' guides as of 25 December: 22 of the 27 Raid lists are new." },
   },
   { "0.3.5",
-    "[Search](search) under Add a Snack by name, kind or what an item does: try \"flask\", \"agility\" or \"mp5\".",
-    "By kind and By name put the Snacks of a Setup in order.",
-    "A Setup can have its own number to buy: pick the Setup on the [Shopping](shopping) page and type it there.",
-    "At the mailbox you can choose which Setup of a character to fill the mail for.",
-    "A SnackBar button at the auction house puts what a Setup misses on the Auctionator shopping list.",
+    { "Search for Snacks", "[Search](search) under Add a Snack by name, kind or what an item does: try \"flask\", \"agility\" "
+      .. "or \"mp5\"." },
+    { "Sort a Setup", "By kind and By name put the Snacks of a Setup in order." },
+    { "A number to buy per Setup", "Pick the Setup on the [Shopping](shopping) page and type its number there." },
+    { "Mail for one Setup", "At the mailbox you can choose which Setup of a character to fill the mail for." },
+    { "Auction house list", "A SnackBar button there puts what a Setup misses on the Auctionator shopping list." },
   },
 }, {
   search = function() return ns.Tab.ShowSearch() end,

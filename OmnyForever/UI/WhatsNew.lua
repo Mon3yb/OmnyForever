@@ -1,6 +1,6 @@
 -- Omny Forever: the What's New window. After an update it opens once by
 -- itself and shows what changed in each Loaded Module (their News.lua);
--- coloured words in the text open the page or setting they name. It waits
+-- its link buttons open the page or setting they name. It waits
 -- while the player is in combat or in an instance. /omny news and the
 -- Overview open it by hand. Built the first time it opens.
 local _, ns = ...
@@ -14,16 +14,24 @@ local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
 local CORE = "OmnyForever"
-local WIDTH, MIN_H, MAX_H = 540, 190, 480
+local WIDTH, ALONE_W, MAX_BODY = 720, 500, 414 -- alone: only one Module has news
 local TITLE_H, FOOT_H, PAD, BAR_W = 29, 44, 16, 4
-local TEXT_W = WIDTH - 2 * PAD - BAR_W - 12
+local RAIL_W, RAIL_ROW = 238, 56 -- the list of Modules; its rows get lower where there are many
+local HERO_ICON = 58
+local HERO_X = PAD + HERO_ICON + 16
+local SOFT = { 0.765, 0.808, 0.855 }
+local DARK = { 0.063, 0.125, 0.173 } -- on a button filled with an accent
 local WAIT = 5 -- seconds after login (or combat, or an instance) before it opens
 
 local db -- OmnyForeverDB.whatsNew: { auto, seen = { [key] = version } }
 local base = {} -- the seen versions as the session started: its news stays "new" until the next
-local window, scroll, content, bar, older
-local lines, viewH, contentH, offset = {}, 0, 0, 0
+local window, scroll, content, bar, older, nextButton, counter, rail, hero
+local railRows, rows, bigLinks, rowLinks = {}, {}, { used = 0 }, { used = 0 }
+local viewH, contentH, offset, pageW = 0, 0, 0, 0
 local showAll = false
+local fresh, sections = {}, {} -- the news of this session's update; what the window shows (News.Sections)
+local selected -- the key of the Module whose page shows
+local read = {} -- [Module key] = true: its page was shown since the window opened
 local checks = {}
 
 local function num(v) return tonumber(v) or 0 end
@@ -41,6 +49,17 @@ local function modules()
   for _, m in ipairs(Core.Modules()) do add(m.key, m.name, m.accent, CORE .. "_" .. m.key) end
   add(CORE, "Omny Forever", C.accent, CORE)
   return list
+end
+
+-- Whether an entry is news of this session's update.
+local function isNew(key, entry) return base[key] ~= nil and News.Compare(entry[1], base[key]) > 0 end
+
+-- Whether a section holds an entry from before it.
+local function isOlder(s) return not isNew(s.key, s.entries[#s.entries]) end
+
+local function hexOf(color)
+  local function byte(v) return math.floor(v * 255 + 0.5) end
+  return string.format("%02x%02x%02x", byte(color[1]), byte(color[2]), byte(color[3]))
 end
 
 -- The setting ---------------------------------------------------------------------
@@ -114,6 +133,8 @@ function Core.OpenNewsTarget(key, target)
 end
 
 -- The window ------------------------------------------------------------------------
+-- Left the Modules with news, each with its icon and its headline; right the page of the
+-- chosen one: its first news large, the others as rows. One Module alone has no list.
 
 local function scrollTo(to)
   offset = math.max(0, math.min(to, contentH - viewH))
@@ -121,8 +142,267 @@ local function scrollTo(to)
   bar:SetView(offset, viewH, contentH, viewH)
 end
 
+local function paint(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
+
+-- A wrapping text of the page, from its top left.
+local function pageText(parent, template, color)
+  local fs = Style.Text(parent, template, color)
+  fs:SetJustifyH("LEFT")
+  fs:SetJustifyV("TOP")
+  fs:SetSpacing(2)
+  return fs
+end
+
+local function textHeight(fs) return math.max(10, num(fs:GetStringHeight())) end
+
+-- `color` from the left, fading out to the right.
+local function wash(tex, color)
+  local r, g, b = color[1], color[2], color[3]
+  if tex.SetGradient and CreateColor
+    and pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(r, g, b, 0.18), CreateColor(r, g, b, 0)) then return end
+  tex:SetVertexColor(r, g, b, 0.08)
+end
+
+-- The link buttons of the page, reused. big: filled in the accent, below the large news; else
+-- small beside a row's headline.
+local function linkButton(big, link, accent, parent)
+  local pool = big and bigLinks or rowLinks
+  pool.used = pool.used + 1
+  local b = pool[pool.used]
+  if not b then
+    if big then
+      b = Style.PrimaryButton(content, "", 60, 24)
+      b.label:SetFontObject(GameFontHighlightSmall)
+      b.label:SetTextColor(DARK[1], DARK[2], DARK[3])
+      b.label:SetShadowOffset(0, 0)
+    else
+      b = Style.Button(content, "", 60, 20)
+    end
+    b:SetScript("OnClick", function(self) Core.OpenNewsTarget(self.key, self.target) end)
+    pool[pool.used] = b
+  end
+  b:SetParent(parent)
+  b.key, b.target = selected, link.target
+  b.label:SetText(link.label)
+  if big then b.fill:SetVertexColor(accent[1], accent[2], accent[3], 1) else paint(b.label, accent) end
+  b:SetWidth(math.floor(num(b.label:GetStringWidth()) + 0.5) + (big and 24 or 16))
+  b:ClearAllPoints()
+  b:Show()
+  return b
+end
+
+local function createHero()
+  hero = CreateFrame("Frame", nil, content)
+  hero:SetPoint("TOPLEFT")
+  hero.wash = Style.Fill(hero, { 1, 1, 1, 1 })
+  local rule = Style.Rect(hero, C.line, "BORDER")
+  rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
+  hero.icon = Style.Icon(hero, HERO_ICON)
+  hero.icon:SetPoint("CENTER", hero, "TOPLEFT", PAD + HERO_ICON / 2, -(PAD + HERO_ICON / 2))
+  hero.edge = Style.Border(hero.icon, C.line, "OVERLAY")
+  hero.icon.icon:ClearAllPoints() -- fills its frame at any size, for the way it opens
+  hero.icon.icon:SetPoint("TOPLEFT", 1, -1); hero.icon.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+  hero.who = Style.Text(hero, "GameFontHighlightSmall", C.text)
+  hero.who:SetPoint("TOPLEFT", HERO_X, -PAD)
+  hero.title = pageText(hero, "GameFontNormalHuge", C.text)
+  hero.title:SetPoint("TOPLEFT", HERO_X, -(PAD + 16))
+  hero.text = pageText(hero, "GameFontHighlight", SOFT)
+end
+
+-- Row i of the page: a news below the large one, or the heading of an older version.
+local function rowFrame(i)
+  local r = rows[i]
+  if r then return r end
+  r = CreateFrame("Frame", nil, content)
+  r.fill = Style.Fill(r, C.panel)
+  r.rule = Style.Rect(r, C.line, "BORDER")
+  r.rule:SetPoint("BOTTOMLEFT"); r.rule:SetPoint("BOTTOMRIGHT"); r.rule:SetHeight(1)
+  r.title = Style.Text(r, "GameFontHighlight", C.text)
+  r.text = pageText(r, "GameFontHighlight", SOFT)
+  r.text:SetPoint("TOPLEFT", PAD, -32)
+  r.note = Style.Text(r, "GameFontHighlightSmall", C.dim)
+  r.note:SetPoint("LEFT", PAD, 0)
+  rows[i] = r
+  return r
+end
+
+-- Draws the page of section `s`, `width` wide; returns its height.
+local function drawPage(s, width)
+  local news = Core.News(s.key)
+  local function has(target) return news.targets[target] ~= nil end
+  bigLinks.used, rowLinks.used = 0, 0
+  selected = s.key
+
+  local first = s.entries[1]
+  local lead = first[2]
+  local textW = width - HERO_X - PAD
+  wash(hero.wash, s.accent)
+  hero.icon.icon:SetTexture(news.icon)
+  hero.edge(s.accent[1], s.accent[2], s.accent[3])
+  hero.who:SetText("|cff" .. hexOf(s.accent) .. s.name .. "|r  |cff" .. hexOf(C.dim) .. first[1]
+    .. (isNew(s.key, first) and "" or ", seen before") .. "|r")
+  hero.title:SetWidth(textW)
+  hero.title:SetText(lead[1])
+  local y = PAD + 16 + textHeight(hero.title) + 7
+  hero.text:SetPoint("TOPLEFT", HERO_X, -y)
+  hero.text:SetWidth(textW)
+  hero.text:SetText(News.Plain(lead[2]))
+  y = y + textHeight(hero.text)
+  local x = HERO_X
+  local links = News.Links(lead[2], has)
+  for _, link in ipairs(links) do
+    local b = linkButton(true, link, s.accent, hero)
+    b:SetPoint("TOPLEFT", x, -(y + 11))
+    x = x + b:GetWidth() + 6
+  end
+  if #links > 0 then y = y + 11 + 24 end
+  y = math.max(y, PAD + HERO_ICON) + PAD
+  hero:SetSize(width, y)
+
+  local used = 0
+  local function row(height)
+    local r = rows[used]
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    r:SetSize(width, height)
+    r:Show()
+    y = y + height
+  end
+  local function note(text, asHeading)
+    used = used + 1
+    local r = rowFrame(used)
+    r.title:Hide(); r.text:Hide(); r.note:Show()
+    r.fill:SetShown(asHeading)
+    r.note:SetText(text)
+    row(26)
+  end
+  local function item(line)
+    used = used + 1
+    local r = rowFrame(used)
+    r.title:Show(); r.text:Show(); r.note:Hide(); r.fill:Hide()
+    r.title:ClearAllPoints()
+    r.title:SetPoint("LEFT", r, "TOPLEFT", PAD, -20)
+    r.title:SetText(line[1])
+    r.text:SetWidth(width - 2 * PAD)
+    r.text:SetText(News.Plain(line[2]))
+    local right = -PAD
+    local rowOf = News.Links(line[2], has)
+    for i = #rowOf, 1, -1 do -- from the right edge
+      local b = linkButton(false, rowOf[i], s.accent, r)
+      b:SetPoint("TOPRIGHT", right, -10)
+      right = right - b:GetWidth() - 5
+    end
+    row(32 + textHeight(r.text) + 11)
+  end
+  for n = 3, #first do item(first[n]) end
+  for i = 2, #s.entries do
+    local entry = s.entries[i]
+    note("|cff" .. hexOf(s.accent) .. entry[1] .. "|r   "
+      .. (isNew(s.key, entry) and "You skipped this one, so it is new too" or "Seen before"), true)
+    for n = 2, #entry do item(entry[n]) end
+  end
+  if showAll and #fresh > 0 and not isOlder(s) then note("No older news for " .. s.name .. ".") end
+  for i = used + 1, #rows do rows[i]:Hide() end
+  for _, pool in ipairs({ bigLinks, rowLinks }) do
+    for i = pool.used + 1, #pool do pool[i]:Hide() end
+  end
+  return y
+end
+
+-- The page comes in: the icon grows into its place, the news fade in one after the other.
+local function animate(self, elapsed)
+  self.time = self.time + elapsed
+  local function part(delay, length) return math.max(0, math.min(1, (self.time - delay) / length)) end
+  local grow = part(0, 0.22)
+  hero.icon:SetSize(HERO_ICON * (0.7 + 0.3 * grow), HERO_ICON * (0.7 + 0.3 * grow))
+  hero:SetAlpha(part(0, 0.22))
+  for i, r in ipairs(rows) do r:SetAlpha(part(i * 0.045, 0.22)) end
+  if self.time >= 0.22 + #rows * 0.045 then self:SetScript("OnUpdate", nil) end
+end
+
+local function railButton(i)
+  local b = railRows[i]
+  if b then return b end
+  b = CreateFrame("Button", nil, rail)
+  b.active = Style.Fill(b, { 0.145, 0.176, 0.220, 1 })
+  Style.Highlight(b, 0.06)
+  b.edge = Style.Rect(b, C.accent, "OVERLAY")
+  b.edge:SetPoint("TOPLEFT"); b.edge:SetPoint("BOTTOMLEFT"); b.edge:SetWidth(3)
+  local rule = Style.Rect(b, C.line, "BORDER")
+  rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
+  b.icon = Style.Icon(b, 30)
+  b.name = Style.Text(b, "GameFontHighlightSmall")
+  b.label = Style.Text(b, "GameFontHighlight", C.text) -- the headline
+  for _, fs in ipairs({ b.name, b.label }) do
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    fs:SetWidth(RAIL_W - 53 - 20)
+  end
+  b.dot = Style.Rect(b, C.accent, "OVERLAY")
+  b.dot:SetSize(6, 6)
+  b.dot:SetPoint("RIGHT", -9, 0)
+  b:SetScript("OnClick", function(self) WhatsNew.Select(self.key) end)
+  railRows[i] = b
+  return b
+end
+
+-- The list of Modules and the button to the next one with unread news.
+local function drawRail()
+  local at, nextOne, nextAfter = 1, nil, nil
+  for i, s in ipairs(sections) do if s.key == selected then at = i end end
+  local height = math.min(RAIL_ROW, math.floor(MAX_BODY / math.max(1, #sections)))
+  for i, s in ipairs(sections) do
+    local b = railButton(i)
+    local a, active = s.accent, i == at
+    local unread = isNew(s.key, s.entries[1]) and not read[s.key]
+    if unread then
+      if i > at then nextAfter = nextAfter or s else nextOne = nextOne or s end
+    end
+    b.key = s.key
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", 0, -(i - 1) * height)
+    b:SetSize(RAIL_W - 1, height)
+    b.active:SetShown(active)
+    b.edge:SetVertexColor(a[1], a[2], a[3], active and 1 or 0.35)
+    local size = math.min(30, height - 8)
+    b.icon:SetSize(size, size)
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("CENTER", b, "LEFT", 28, 0)
+    b.icon.icon:SetTexture(Core.News(s.key).icon)
+    b.name:SetText(s.name)
+    paint(b.name, a)
+    b.name:SetPoint("BOTTOMLEFT", b, "LEFT", 53, 2)
+    b.label:SetText(s.entries[1][2][1])
+    paint(b.label, (unread or active) and C.text or SOFT)
+    b.label:SetPoint("TOPLEFT", b, "LEFT", 53, 0)
+    b.dot:SetVertexColor(a[1], a[2], a[3], 1)
+    b.dot:SetShown(unread)
+    b:Show()
+  end
+  for i = #sections + 1, #railRows do railRows[i]:Hide() end
+  nextOne = nextAfter or nextOne
+  nextButton:SetShown(nextOne ~= nil)
+  nextButton.key = nextOne and nextOne.key
+  if nextOne then nextButton.label:SetText("Next: " .. nextOne.name) end
+end
+
+-- Shows the page of Module `key`, or of the first one with news.
+function WhatsNew.Select(key)
+  local s = sections[1]
+  for _, section in ipairs(sections) do if section.key == key then s = section end end
+  if not s then return end
+  read[s.key] = true
+  contentH = drawPage(s, pageW)
+  content:SetHeight(contentH)
+  drawRail()
+  scrollTo(0)
+  content.time = 0
+  content:SetScript("OnUpdate", animate)
+  animate(content, 0)
+end
+
 local function createWindow()
-  window = Style.Window(WIDTH, MIN_H, "What's New", { name = "OmnyForeverWhatsNew", strata = "DIALOG" })
+  window = Style.Window(WIDTH, 200, "What's New", { name = "OmnyForeverWhatsNew", strata = "DIALOG" })
   window:SetPoint("CENTER", 0, 40)
   tinsert(UISpecialFrames, "OmnyForeverWhatsNew") -- Escape closes it
   local logo = window.bar:CreateTexture(nil, "ARTWORK")
@@ -132,6 +412,8 @@ local function createWindow()
   logo:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   window.titleText:ClearAllPoints()
   window.titleText:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+  counter = Style.Text(window.bar, "GameFontHighlightSmall", C.dim)
+  counter:SetPoint("LEFT", window.titleText, "RIGHT", 8, 0)
 
   local foot = CreateFrame("Frame", nil, window)
   foot:SetPoint("BOTTOMLEFT", 1, 1); foot:SetPoint("BOTTOMRIGHT", -1, 1); foot:SetHeight(FOOT_H)
@@ -139,106 +421,73 @@ local function createWindow()
   local rule = Style.Rect(foot, C.line, "BORDER")
   rule:SetPoint("TOPLEFT"); rule:SetPoint("TOPRIGHT"); rule:SetHeight(1)
   WhatsNew.Check(foot):SetPoint("LEFT", PAD, 0)
-  local close = Style.Button(foot, "Close", 80, 24, function() window:Hide() end)
+  local close = Style.Button(foot, "Close", 60, 24, function() window:Hide() end)
   close:SetPoint("RIGHT", -12, 0)
-  older = Style.Button(foot, "Older news", 90, 24, function()
+  older = Style.Button(foot, "Older news", 80, 24, function()
     showAll = not showAll
-    WhatsNew.Refresh()
+    WhatsNew.Refresh(selected)
   end)
   older:SetPoint("RIGHT", close, "LEFT", -8, 0)
+  nextButton = Style.PrimaryButton(foot, "", 150, 24, function(self) WhatsNew.Select(self.key) end)
+  nextButton:SetPoint("RIGHT", older, "LEFT", -8, 0)
+
+  rail = CreateFrame("Frame", nil, window)
+  rail:SetPoint("TOPLEFT", 1, -TITLE_H)
+  rail:SetPoint("BOTTOMLEFT", 1, FOOT_H + 1)
+  rail:SetWidth(RAIL_W)
+  Style.Fill(rail, C.panel)
+  local edge = Style.Rect(rail, C.line, "BORDER")
+  edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
 
   scroll = CreateFrame("ScrollFrame", nil, window)
-  scroll:SetPoint("TOPLEFT", PAD, -(TITLE_H + 6))
-  scroll:SetPoint("BOTTOMRIGHT", -(PAD + BAR_W + 12), FOOT_H + 6)
+  scroll:SetPoint("BOTTOMRIGHT", -1, FOOT_H + 1)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, delta) scrollTo(offset - delta * 42) end)
   content = CreateFrame("Frame", nil, scroll)
-  content:SetSize(TEXT_W, 1)
-  content:EnableMouse(true)
-  content:SetHyperlinksEnabled(true)
-  content:SetScript("OnHyperlinkClick", function(_, link)
-    local key, target = News.Link(link)
-    if key then Core.OpenNewsTarget(key, target) end
-  end)
+  content:SetSize(1, 1)
   scroll:SetScrollChild(content)
+  createHero()
   bar = Style.ScrollBar(window, BAR_W, 100, scrollTo)
-  bar:SetPoint("TOPRIGHT", -10, -(TITLE_H + 6))
-  window.content, window.older = content, older
+  bar:SetPoint("TOPRIGHT", -2, -TITLE_H)
+  window.content, window.older, window.next, window.rail, window.railRows, window.links = content, older, nextButton, rail, railRows, { big = bigLinks, row = rowLinks }
 end
 
-local function hexOf(color)
-  local function byte(v) return math.floor(v * 255 + 0.5) end
-  return string.format("%02x%02x%02x", byte(color[1]), byte(color[2]), byte(color[3]))
-end
-
--- Draws the news: a heading per Module with its newest version, its lines, and any older versions
--- below with their number.
-function WhatsNew.Refresh()
+-- Lays the window out for the news to show and opens the page of Module `key`: as high as the
+-- longest page or the list needs, so that nothing jumps from page to page.
+function WhatsNew.Refresh(key)
   local list = modules()
-  local fresh, all = News.Sections(list, base), News.Sections(list)
+  fresh = News.Sections(list, base)
   if #fresh == 0 then showAll = true end
-  local sections = showAll and all or fresh
-  local y, used = 8, 0
-  local function put(text, font, color, x, gap)
-    used = used + 1
-    local fs = lines[used]
-    if not fs then
-      fs = Style.Text(content, "GameFontHighlight", C.text)
-      fs:SetJustifyH("LEFT")
-      fs:SetJustifyV("TOP")
-      fs:SetSpacing(2)
-      lines[used] = fs
-    end
-    fs:SetFontObject(font)
-    fs:SetTextColor(color[1], color[2], color[3])
-    fs:ClearAllPoints()
-    fs:SetPoint("TOPLEFT", x, -y)
-    fs:SetWidth(TEXT_W - x)
-    fs:SetText(text)
-    fs:Show()
-    y = y + math.max(12, num(fs:GetStringHeight())) + gap
-    return fs
-  end
-  for _, s in ipairs(sections) do
-    local news = Core.News(s.key)
-    local function has(target) return news.targets[target] ~= nil end
-    for i, entry in ipairs(s.entries) do
-      if i == 1 then
-        put(s.name .. "  |cff" .. hexOf(C.dim) .. entry[1] .. "|r", GameFontNormal, s.accent, 0, 6)
-      else
-        put(entry[1], GameFontHighlightSmall, C.dim, 0, 4)
-      end
-      for n = 2, #entry do
-        local top = y
-        put(News.Text(entry[n], s.key, hexOf(s.accent), has), GameFontHighlight, C.text, 14, 5)
-        local below = y
-        y = top
-        put("•", GameFontHighlight, C.dim, 3, 0)
-        y = below
-      end
-      y = y + 3
-    end
-    y = y + 9
-  end
-  if #sections == 0 then put("No news yet.", GameFontHighlight, C.dim, 0, 8) end
-  for i = used + 1, #lines do lines[i]:Hide() end
-
-  contentH = y
-  local chrome = TITLE_H + FOOT_H + 12
-  local height = math.max(MIN_H, math.min(MAX_H, contentH + chrome))
-  viewH = height - chrome
-  window:SetHeight(height)
-  content:SetHeight(contentH)
+  sections = showAll and News.Sections(list) or fresh
+  local alone = #sections == 1
+  local width = alone and ALONE_W or WIDTH
+  pageW = width - 2 - (alone and 0 or RAIL_W)
+  scroll:SetPoint("TOPLEFT", alone and 1 or 1 + RAIL_W, -TITLE_H)
+  content:SetWidth(pageW)
+  rail:SetShown(not alone)
+  counter:SetText(showAll and "all news" or #sections .. " updated")
   older.label:SetText(showAll and "Only new" or "Older news")
   older:SetShown(#fresh > 0)
-  scrollTo(0)
+  viewH = alone and 0 or math.min(RAIL_ROW, math.floor(MAX_BODY / math.max(1, #sections))) * #sections
+  for _, s in ipairs(sections) do viewH = math.max(viewH, drawPage(s, pageW)) end
+  viewH = math.min(viewH, MAX_BODY)
+  window:SetSize(width, viewH + TITLE_H + FOOT_H + 1)
+  -- Older news were asked for on a page that has none: the first page that has.
+  if showAll and #fresh > 0 then
+    local target
+    for _, s in ipairs(sections) do
+      if isOlder(s) and (s.key == key or not target) then target = s.key end
+    end
+    key = target or key
+  end
+  WhatsNew.Select(key)
 end
 
 -- Opens the window on the news of this session's update, or on all news if there is none.
 function WhatsNew.Open()
   if not db then return end
   if not window then createWindow() end
-  showAll = false
+  showAll, read = false, {}
   window:SetFrameStrata("DIALOG")
   window:Show()
   window:Raise()

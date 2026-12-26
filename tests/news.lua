@@ -1,8 +1,9 @@
 -- Checks every News.lua (the What's New window's texts): the newest entry is
 -- the version in the TOC, so no release goes out without one; every link has
--- its target; the lines are short; the CHANGELOG knows each version. A Module
+-- its target; headlines and lines are short; the client has the icon (DingDong's
+-- list of them); the CHANGELOG knows each version. A Module
 -- without a News.lua is only listed. Run from the repo root: luajit tests/news.lua
-local MAX_LINE, MAX_LINES, MAX_ENTRIES = 160, 5, 8
+local MAX_HEAD, MAX_LINE, MAX_LINES, MAX_ENTRIES = 28, 180, 5, 8
 
 local failed = 0
 local function check(cond, msg)
@@ -22,6 +23,7 @@ local ns = {}
 assert(loadfile("OmnyForever/Core.lua"))("OmnyForever", ns)
 assert(loadfile("OmnyForever/Logic/News.lua"))("OmnyForever", ns)
 local Compare = ns.News.Compare
+local iconData = assert(read("OmnyForever_DingDong/Core/IconData.lua")):lower()
 local changelog = assert(read("CHANGELOG.md"))
 
 local folders = {}
@@ -40,6 +42,9 @@ for _, folder in ipairs(folders) do
     local news = OmnyForever.News(key)
     check(news ~= nil, key .. ": News.lua registers under its key")
     local entries, targets = news.entries, news.targets
+    local icon = news.icon:match("^Interface\\Icons\\(.+)$")
+    check(news.icon == OmnyForever.ICON or icon and iconData:find("\n" .. icon:lower() .. "|", 1, true) ~= nil,
+      key .. ": the client has its icon " .. news.icon)
     check(entries[1] and entries[1][1] == version, string.format("%s: the newest entry (%s) is the TOC's version (%s)",
       key, tostring(entries[1] and entries[1][1]), version))
     check(#entries <= MAX_ENTRIES, key .. ": at most " .. MAX_ENTRIES .. " versions, drop the oldest")
@@ -51,11 +56,14 @@ for _, folder in ipairs(folders) do
       check(changelog:find((key == "OmnyForever" and "Core" or key) .. " " .. e[1], 1, true) ~= nil,
         at .. " is in CHANGELOG.md")
       for n = 2, #e do
+        local head, text = e[n][1], e[n][2]
+        check(#e[n] == 2 and #head <= MAX_HEAD, at .. " line " .. (n - 1) .. ": a headline of at most " .. MAX_HEAD .. " letters and a text")
         local bad
-        local plain = ns.News.Text(e[n], key, "ffffff", function(target)
+        ns.News.Links(text, function(target)
           if type(targets[target]) ~= "function" then bad = target end
-          return false
+          return true
         end)
+        local plain = ns.News.Plain(text)
         check(not bad, at .. " line " .. (n - 1) .. ": every link has its target" .. (bad and " (missing: " .. bad .. ")" or ""))
         check(#plain <= MAX_LINE and not plain:find("[%[%]]"), at .. " line " .. (n - 1) .. ": short, no broken link")
       end

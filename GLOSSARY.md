@@ -46,7 +46,7 @@ The Core's window with the **News** of the Core and the **Loaded Modules**. It o
 _Avoid_: Changelog (that is `CHANGELOG.md`), release notes, patch notes
 
 **News**:
-What a **Module** (or the Core) tells the player about its versions, a few short lines each. A coloured word in a line is a link to a **News Target**.
+What a **Module** (or the Core) tells the player about its versions, a few short lines each, every line with a headline. The first one is shown large. A link in a line shows as a button to a **News Target**.
 
 **News Target**:
 A place in a **Module Tab** or the **Overview** that a link in the **News** opens and highlights; each Module names its own.

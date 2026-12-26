@@ -18,13 +18,15 @@ local function itemOrder()
   return detail and detail.order
 end
 
-OmnyForever.RegisterNews("GoldDigger", {
+OmnyForever.RegisterNews("GoldDigger", "INV_Misc_Coin_01", {
   { "0.23.0",
-    "Mobs and bosses have their names without Questie, in old [Sessions](sessions) too. Look under Loot from.",
-    "Click a mob there to see its drop rates over all your Sessions.",
-    "Right-click an item to ignore it or to always use its vendor price. The [Settings](exceptions) list them all.",
-    "[Search](search) the Stock by name. The [Stock](order) and a [Session](items) can be sorted by rarity, too.",
-    "Right-click a row in [Sessions](sessions) to change its farm, reprice it or delete it.",
+    { "Mob names and drop rates", "Mobs and bosses have their names without Questie, in old [Sessions](sessions) too. "
+      .. "Click a mob under Loot from to see its drop rates over all your Sessions." },
+    { "Rules for single items", "Right-click an item to ignore it or to always use its vendor price. The "
+      .. "[Settings](exceptions) list them all." },
+    { "Find and sort", "[Search](search) the Stock by name. The [Stock](order) and a [Session](items) can be sorted by "
+      .. "rarity, too." },
+    { "Change an old Session", "Right-click a row in [Sessions](sessions) to change its farm, reprice it or delete it." },
   },
 }, {
   sessions = function() ns.Tab.Show("sessions") end,
