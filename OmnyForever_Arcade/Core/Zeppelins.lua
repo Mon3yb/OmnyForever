@@ -5,15 +5,17 @@
 -- begins. All twelve parts hit does not win at once: if the one who began is done, the other one still gets
 -- one last salvo, and both done is a draw.
 --
--- Nobody sees the other's map and nobody may move it once the shooting starts, and there is no server to
--- keep either honest. So a fleet is not placed but **drawn from a salt**: Fleet(salt) is pure, which fixes
--- the map the moment the salt does. Every message carries Lock(salt), and once the board is over the salt
--- itself; then the other client draws the same fleet and Checks every answer it was given.
+-- Everybody places the own fleet; zeppelins may lie side by side, never on each other. Nobody sees the other's map and
+-- nobody may move it once the shooting starts, and there is no server to keep either honest. So the map is written
+-- into a **salt**: a code for each zeppelin and some random characters behind them, so nobody can guess it. Every
+-- message carries Lock(salt), the hash of it, and once the board is over the salt itself; then the other client reads
+-- the fleet out of it and Checks every answer it was given.
 --
 -- Both players' shots stand in **one list**, three of one and three of the other, so Side.lua can merge it as
 -- it merges Five in a Row: whose shot number n was follows from the list alone and from nothing else, the
 -- fleets included. What a shot hit only the one shot at knows, so every message carries besides the shots the
--- sender's answers to the receiver's (m miss, h hit, s the last part of a zeppelin). My answers to their shots
+-- sender's answers to the receiver's (m miss, h hit, s the last part of a zeppelin) and, as hits side by side may be
+-- two of them, a code for every zeppelin that is down (Down). My answers to their shots
 -- I work out myself; theirs to mine I keep (told). While the answer to my last salvo is missing I do not know
 -- whether I am done, and the board is not over, whatever I believe I have hit (unsure).
 --
@@ -21,10 +23,10 @@
 --   by[n] (whose shot that was), shots[seat] and shot[seat][field], hits[seat] (parts of the other's fleet
 --   hit, as far as this client knows), unsure[seat], salvo (shots of the running one), lastSalvo (the one who
 --   began is done), winner (1, 2 or "draw"), last (the field shot last)
--- Mine (seat me) is drawn from my own salt; told are their answers to my shots, as far as they are here.
+-- Mine (seat me) is written in my own salt; told are their answers to my shots, as far as they are here.
 local _, ns = ...
 
-local ceil, floor, min = math.ceil, math.floor, math.min
+local ceil, floor = math.ceil, math.floor
 
 local Zeppelins = {}
 ns.Zeppelins = Zeppelins
@@ -34,93 +36,106 @@ local FIELDS = W * H
 Zeppelins.FLEET = { 4, 3, 3, 2 } -- the lengths, laid in this order
 Zeppelins.PARTS = 12 -- their sum: so many hits are a whole fleet
 Zeppelins.SALVO = 3 -- shots a turn
-Zeppelins.SALT = 12 -- characters of a salt
+Zeppelins.SALT = 14 -- characters of a salt: two for each zeppelin, the rest random
 Zeppelins.KIND = { w = W, h = H, shoot = true, parts = Zeppelins.PARTS, salvo = Zeppelins.SALVO }
 
 local PARTS, SALVO = Zeppelins.PARTS, Zeppelins.SALVO
 
 -- The fleet ------------------------------------------------------------------------------------------------
 
-local LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789"
+local LETTERS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
--- A new secret of mine. random(): [0, 1).
-function Zeppelins.Salt(random)
+-- The fields of a zeppelin that long whose first part is at col and row (from 0 on); down: one below the other. nil
+-- when it does not lie in the sky.
+function Zeppelins.Cells(len, col, row, down)
+  if col < 0 or row < 0 or col + (down and 1 or len) > W or row + (down and len or 1) > H then return nil end
+  local cells = {}
+  for i = 0, len - 1 do cells[i + 1] = row * W + col + 1 + i * (down and W or 1) end
+  return cells
+end
+
+-- Where a zeppelin lies: col and row of its first part, and whether it goes down.
+function Zeppelins.At(cells) return (cells[1] - 1) % W, floor((cells[1] - 1) / W), cells[2] - cells[1] == W end
+
+-- Whether cells are free for zeppelin number skip (nil: for another one) of the fleet.
+function Zeppelins.Free(fleet, cells, skip)
+  if not cells then return false end
+  for n, other in ipairs(fleet) do
+    if n ~= skip then
+      for _, a in ipairs(other) do for _, b in ipairs(cells) do if a == b then return false end end end
+    end
+  end
+  return true
+end
+
+-- Zeppelin n turned around its part (1: the first); when there is no room, the nearest place within two fields. nil: none.
+function Zeppelins.Turned(fleet, n, part)
+  local cells = fleet[n]
+  local col, row, down = Zeppelins.At(cells)
+  if down then col, row = col - part + 1, row + part - 1 else col, row = col + part - 1, row - part + 1 end
+  local best, least
+  for x = -2, 2 do
+    for y = -2, 2 do
+      local there, far = Zeppelins.Cells(#cells, col + x, row + y, not down), math.abs(x) + math.abs(y)
+      if (not least or far < least) and Zeppelins.Free(fleet, there, n) then best, least = there, far end
+    end
+  end
+  return best
+end
+
+local BASE = #LETTERS
+-- Zeppelin n of a fleet as two characters: which, where and which way.
+local function code(n, cells)
+  local v = (n - 1) * FIELDS * 2 + (cells[1] - 1) * 2 + (cells[2] - cells[1] == W and 1 or 0)
+  return LETTERS:sub(floor(v / BASE) + 1, floor(v / BASE) + 1) .. LETTERS:sub(v % BASE + 1, v % BASE + 1)
+end
+-- Its number and fields out of that, nil when it is none.
+local function decode(text)
+  local a, b = LETTERS:find(text:sub(1, 1), 1, true), LETTERS:find(text:sub(2, 2), 1, true)
+  local v = a and b and #text == 2 and (a - 1) * BASE + b - 1
+  local n = v and floor(v / (FIELDS * 2)) + 1
+  local len = n and Zeppelins.FLEET[n]
+  if not len then return nil end
+  v = v % (FIELDS * 2)
+  local field = floor(v / 2)
+  local cells = Zeppelins.Cells(len, field % W, floor(field / W), v % 2 == 1)
+  if cells then return n, cells end
+end
+
+-- The secret of this fleet, new every time. random(): [0, 1).
+function Zeppelins.SaltOf(fleet, random)
   local out = {}
-  for i = 1, Zeppelins.SALT do
-    local at = floor(random() * #LETTERS) + 1
+  for n, cells in ipairs(fleet) do out[n] = code(n, cells) end
+  for i = #out + 1, #out + Zeppelins.SALT - 2 * #fleet do
+    local at = floor(random() * BASE) + 1
     out[i] = LETTERS:sub(at, at)
   end
   return table.concat(out)
 end
 
+-- The secret of a fleet that lies anywhere.
+function Zeppelins.Salt(random)
+  local fleet = {}
+  for n, len in ipairs(Zeppelins.FLEET) do
+    local cells
+    repeat cells = Zeppelins.Cells(len, floor(random() * W), floor(random() * H), random() < 0.5) until Zeppelins.Free(fleet, cells)
+    fleet[n] = cells
+  end
+  return Zeppelins.SaltOf(fleet, random)
+end
+
 function Zeppelins.Lock(salt) return ns.Hash.Of(salt) end
 
--- Numbers from the salt, the same ones in every client. Not random enough for anything but a map.
-local M = 2147483648
-local function stream(salt)
-  local hex = ns.Hash.Of(salt)
-  local seed = (tonumber(hex:sub(1, 8), 16) + tonumber(hex:sub(9, 16), 16)) % M
-  return function(n)
-    seed = (seed * 1103515245 + 12345) % M
-    return floor(seed / 65536) % n
-  end
-end
-
--- The fields right beside one: left, right, above, below.
-local function beside(field)
-  local out, col = {}, (field - 1) % W
-  if col > 0 then out[1] = field - 1 end
-  if col < W - 1 then out[#out + 1] = field + 1 end
-  if field > W then out[#out + 1] = field - W end
-  if field <= FIELDS - W then out[#out + 1] = field + W end
-  return out
-end
-
--- Every place a zeppelin of that length still has: across or down, never over or right beside one that lies
--- already (corner to corner they may). So hits side by side are always one zeppelin, and Downed needs no map.
-local function places(used, len)
-  local out = {}
-  for row = 0, H - 1 do
-    for col = 0, W - 1 do
-      for _, way in ipairs({ 1, W }) do
-        if (way == 1 and col + len <= W) or (way == W and row + len <= H) then
-          local cells, free = {}, true
-          for i = 0, len - 1 do
-            cells[i + 1] = row * W + col + 1 + i * way
-            if used[cells[i + 1]] then free = false end
-          end
-          if free then out[#out + 1] = cells end
-        end
-      end
-    end
-  end
-  return out
-end
-
--- Four zeppelins at the left edge, for the one salt in a thousand million that finds no place.
-local PLAIN = { { 1, 2, 3, 4 }, { 17, 18, 19 }, { 33, 34, 35 }, { 49, 50 } }
-
--- The map of that salt: { { field, ... }, ... }, one list of fields for each zeppelin. Always the same.
+-- The map in that salt: { { field, ... }, ... }, one list of fields for each zeppelin. nil when it is none.
 function Zeppelins.Fleet(salt)
-  local rnd = stream(salt)
-  for _ = 1, 50 do
-    local used, fleet, ok = {}, {}, true
-    for _, len in ipairs(Zeppelins.FLEET) do
-      local list = places(used, len)
-      if not list[1] then
-        ok = false
-        break
-      end
-      local cells = list[rnd(#list) + 1]
-      for _, cell in ipairs(cells) do
-        used[cell] = true
-        for _, near in ipairs(beside(cell)) do used[near] = true end
-      end
-      fleet[#fleet + 1] = cells
-    end
-    if ok then return fleet end
+  if type(salt) ~= "string" or #salt ~= Zeppelins.SALT then return nil end
+  local fleet = {}
+  for i = 1, #Zeppelins.FLEET do
+    local n, cells = decode(salt:sub(2 * i - 1, 2 * i))
+    if n ~= i or not Zeppelins.Free(fleet, cells) then return nil end
+    fleet[i] = cells
   end
-  return PLAIN
+  return fleet
 end
 
 -- The zeppelin that field is a part of, nil for the open sky.
@@ -148,6 +163,27 @@ function Zeppelins.Answers(fleet, shots)
   return table.concat(out)
 end
 
+-- What the fleet's owner says of the zeppelins that went down by those shots: their codes, in the order they fell.
+function Zeppelins.Down(fleet, shots)
+  local hit, said, out = {}, {}, {}
+  for _, field in ipairs(shots) do
+    hit[field] = true
+    for n, cells in ipairs(fleet) do
+      local whole = not said[n]
+      for _, cell in ipairs(cells) do whole = whole and hit[cell] end
+      if whole then said[n], out[#out + 1] = true, code(n, cells) end
+    end
+  end
+  return table.concat(out)
+end
+
+-- Whether text is one of n zeppelins that are down.
+function Zeppelins.IsDown(text, n)
+  if #text ~= 2 * n then return false end
+  for i = 1, n do if not decode(text:sub(2 * i - 1, 2 * i)) then return false end end
+  return true
+end
+
 -- The fields of the zeppelins that are down after those shots ({ [field] = true }), for a fleet I know.
 function Zeppelins.Sunk(fleet, shot)
   local sunk = {}
@@ -159,33 +195,24 @@ function Zeppelins.Sunk(fleet, shot)
   return sunk
 end
 
--- The same from the answers alone, for theirs: { [field] = the fields of its zeppelin }, where it is down.
-function Zeppelins.Downed(shots, told)
-  local hit, out = {}, {}
-  for i = 1, min(#shots, #told) do if told:sub(i, i) ~= "m" then hit[shots[i]] = true end end
-  for i = 1, min(#shots, #told) do
-    if told:sub(i, i) == "s" and not out[shots[i]] then
-      local cells, n = { shots[i] }, 1
-      out[shots[i]] = cells
-      while cells[n] do
-        for _, near in ipairs(beside(cells[n])) do
-          if hit[near] and not out[near] then
-            cells[#cells + 1], out[near] = near, cells
-          end
-        end
-        n = n + 1
-      end
-    end
+-- The same out of what Down says, for theirs: { [field] = the fields of its zeppelin }.
+function Zeppelins.Downed(down)
+  local out = {}
+  for i = 1, #down, 2 do
+    local _, cells = decode(down:sub(i, i + 1))
+    for _, cell in ipairs(cells or {}) do out[cell] = cells end
   end
   return out
 end
 
--- Whether salt is the one that was locked in, and whether told fits the fleet it draws. true, or false and
--- why: "lock" (another map) or "answers" (one of them was not true). shots: mine, told: their answers to them.
-function Zeppelins.Checks(lock, salt, shots, told)
-  if type(salt) ~= "string" or #salt == 0 or Zeppelins.Lock(salt) ~= lock then return false, "lock" end
-  local answers = Zeppelins.Answers(Zeppelins.Fleet(salt), shots)
-  if answers:sub(1, #told) ~= told then return false, "answers" end
+-- Whether salt is the one that was locked in, and whether told and down fit the fleet in it. true, or false and
+-- why: "lock" (another map, or none) or "answers" (something was not true). shots: mine, told: their answers to them.
+function Zeppelins.Checks(lock, salt, shots, told, down)
+  local fleet = Zeppelins.Fleet(salt)
+  if not fleet or Zeppelins.Lock(salt) ~= lock then return false, "lock" end
+  local known = {}
+  for i = 1, #told do known[i] = shots[i] end
+  if Zeppelins.Answers(fleet, known) ~= told or Zeppelins.Down(fleet, known) ~= (down or "") then return false, "answers" end
   return true
 end
 

@@ -16,7 +16,7 @@ local SetupStep = {}
 SetupStep.__index = SetupStep
 ns.SetupStep = SetupStep
 
-local ROWS, CHOICES = 8, 3 -- the most a game has
+local ROWS, CHOICES = 8, 4 -- the most a game has
 local ROW_H, BUTTON_H, COLUMN_GAP = 47, 24, 16
 SetupStep.HEIGHT = 5 * ROW_H -- the games for one or two have no more
 

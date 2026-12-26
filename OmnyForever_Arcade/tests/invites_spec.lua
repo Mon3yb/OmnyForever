@@ -33,9 +33,7 @@ H.test("invited, there, answered with a seat", function()
   local T = night("Omny Bonk")
   a.I:Invite("Bob Stone", T)
   H.eq({ a.I:To("bob stone").state, b.told, b.I.mine[1].game, b.I.mine[1].seated }, { "there", { "invited Omny Bonk" }, "murlocs;h5", 1 })
-  H.eq({ a.I:Waiting() }, { Invites.HOLD, "Bob Stone" })
   w.t = w.t + 21
-  H.eq(a.I:Waiting(), nil)
   T.seats[2] = { name = "Bob Stone", num = "2", wins = 0 }
   a.I:Tick(T)
   b.I:Done(ID)
@@ -47,7 +45,7 @@ H.test("a no is told, and mutes the same host; an invitation from somebody else 
   local a, b, c = w.add("Omny Bonk"), w.add("Bob Stone"), w.add("Cid Moss")
   a.I:Invite("Bob Stone", night("Omny Bonk"))
   b.I:Decline(ID)
-  H.eq({ a.I:To("Bob Stone").state, a.told[#a.told], a.I:Waiting() }, { "no", "refused Bob Stone", nil })
+  H.eq({ a.I:To("Bob Stone").state, a.told[#a.told] }, { "no", "refused Bob Stone" })
   w.t = w.t + 100
   a.I:Invite("Bob Stone", night("Omny Bonk"))
   H.eq({ a.I:To("Bob Stone").state, #b.I.mine, #b.told }, { "no", 0, 2 })

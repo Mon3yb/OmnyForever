@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r
-## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; game nights for two to five, in your group or invited from anywhere, with Crazy Murlocs, a Solitaire Race and Racing Demon; and Darkmoon Solitaire with Spider and a daily deal (/oa).
+## Notes: Experimental. Small games against other players with Omny Arcade or a bot: Shove Off, Boomtown Brawl, Tauren Air Hockey, Tic-Tac-Toe, Class Duel; game nights for two to ten, in your group or invited from anywhere, with Crazy Murlocs, a Solitaire Race and Racing Demon; and Darkmoon Solitaire with Spider and a daily deal (/oa).
 ## Author: Omny
-## Version: 0.10.0
+## Version: 0.11.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -75,12 +75,17 @@ UI\Popup.lua
 UI\List.lua
 UI\Poster.lua
 UI\MurlocCard.lua
+UI\NightBar.lua
+UI\NightParts.lua
+UI\Stamps.lua
+UI\MurlocLog.lua
 UI\MurlocTable.lua
 UI\Murlocs.lua
 UI\Opponents.lua
 UI\SetupStep.lua
 UI\Panel.lua
 UI\Shelf.lua
+UI\NightPlayers.lua
 UI\NightWindow.lua
 UI\Night.lua
 UI\Challenge.lua
@@ -97,6 +102,7 @@ UI\SideSky.lua
 UI\SideWindow.lua
 UI\Side.lua
 UI\Tab.lua
+News.lua
 Main.lua
 Wire\Side.lua
 Wire\Profile.lua

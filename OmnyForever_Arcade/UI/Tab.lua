@@ -25,7 +25,7 @@ local VIEWS = { { key = "night", name = "Game night", view = ns.Night }, { key =
   { key = "settings", name = "Settings", view = SETTINGS, still = true } }
 local SWITCHES = {
   { "dnd", "Do not disturb", "Declines every Challenge and invitation at once and tells you nothing of game nights. You can still challenge others." },
-  { "strip", "Small strip for the game night", "While you are in one and its window is closed: what comes next, and Sit out." },
+  { "strip", "Small sign for the game night", "While you are in one and its window is closed. Click opens it, right click offers a break." },
   { "sounds", "Sounds", "Sounds of the games, and one when somebody challenges you." },
   { "emotes", "Auto-emotes", "Your character cheers after a win and bows after a loss. Not in Practice." },
   { "share", "Share my scores", "Others with Omny Arcade can see your scores and your results in the daily." },

@@ -1,6 +1,7 @@
 -- Arcade: the board of Zeppelin Hunt in the small window of the side games (UI/SideWindow.lua): the sky, theirs that
--- I shoot at or mine with my fleet, and below it a strip with the parts of both fleets. Before the first shot the
--- strip has Shuffle and Ready instead. A click on the strip shows the other sky until somebody has shot again.
+-- I shoot at or mine with my fleet, and below it a strip with the parts of both fleets. Before the first shot
+-- everybody places the fleet: dragging moves a zeppelin, a click turns it, and the right button or the wheel turns the one
+-- that is held. The strip has Shuffle and Ready then. A click on the strip shows the other sky until somebody has shot again.
 --   local sky = Sky.New(plate, button, click, over, ink)
 --       button(parent): a button whose clicks go through in a fight; click(field), over(field or nil, left): the mouse;
 --       ink: { mine, theirs } (colours)
@@ -27,6 +28,7 @@ local BACK, AIR = { 0.059, 0.110, 0.188 }, { { 0.106, 0.180, 0.310 }, { 0.133, 0
 local AIM, INK = { 0.255, 0.392, 0.612 }, { 0.063, 0.125, 0.173 }
 local MISS, WHITE = { 0.478, 0.576, 0.722 }, { 1, 1, 1 }
 local HULL = 0.66 -- how thick a zeppelin is, of a field
+local FITS, NOT = { 0.478, 0.855, 0.612 }, { 0.886, 0.353, 0.353 } -- a zeppelin that is held: where it may lie, and where not
 local PALE, DOWN = 0.45, 0.5 -- a part nobody has found; how much darker a zeppelin that is down is, and a part of mine that is hit
 
 local function tint(tex, c, alpha, dark)
@@ -110,13 +112,93 @@ local function newBar(sky)
   return bar
 end
 
+-- Placing the fleet ---------------------------------------------------------------------------------------------
+
+-- The field under the mouse as col and row (from 0 on, also outside the sky).
+local function under(yard, cell)
+  local x, y = GetCursorPosition()
+  local scale = yard:GetEffectiveScale()
+  return floor((x / scale - yard:GetLeft()) / cell), floor((yard:GetTop() - y / scale) / cell)
+end
+
+-- Where the held zeppelin would lie; nil: outside the sky.
+function Sky:_target()
+  local d = self.held
+  return Zeppelins.Cells(#d.cells, d.down and d.col or d.col - d.part + 1, d.down and d.row - d.part + 1 or d.row, d.down)
+end
+
+function Sky:_grab()
+  local g = ns.App.side:Find(self.id)
+  if not g or not ns.App.side:Placing(g) then return end
+  local col, row = under(self.yard, self.cell)
+  local fleet, field = Zeppelins.Fleet(g.salt), row * W + col + 1
+  for n, cells in ipairs(fleet) do
+    for part, cell in ipairs(cells) do
+      if cell == field and col >= 0 and col < W then
+        local _, _, down = Zeppelins.At(cells)
+        self.held = { n = n, cells = cells, part = part, down = down, col = col, row = row, fleet = fleet }
+        self.yard:SetScript("OnUpdate", function()
+          local c, r = under(self.yard, self.cell)
+          local d = self.held
+          if c == d.col and r == d.row then return end
+          d.col, d.row, d.moved = c, r, true
+          ns.SideWindow.Refresh()
+        end)
+        return
+      end
+    end
+  end
+end
+
+function Sky:_turnHeld()
+  if not self.held then return end
+  self.held.down, self.held.moved = not self.held.down, true
+  ns.SideWindow.Refresh()
+end
+
+function Sky:_drop()
+  local d = self.held
+  self:_letGo()
+  if not d then return end
+  local cells
+  if d.moved then
+    self.held = d
+    cells = self:_target()
+    self.held = nil
+  else cells = Zeppelins.Turned(d.fleet, d.n, d.part) end
+  if Zeppelins.Free(d.fleet, cells, d.n) then
+    local fleet = { unpack(d.fleet) }
+    fleet[d.n] = cells
+    ns.App.side:Shuffle(self.id, fleet)
+  end
+  ns.SideWindow.Refresh()
+end
+
+function Sky:_letGo()
+  self.held = nil
+  self.yard:SetScript("OnUpdate", nil)
+end
+
+-- Over the fields while the fleet is placed: a zeppelin is larger than one of them.
+local function newYard(sky)
+  local yard = sky.button(sky.frame)
+  yard:SetFrameLevel((sky.frame:GetFrameLevel() or 1) + 5)
+  yard:SetScript("OnMouseDown", function(_, which) if which == "LeftButton" then sky:_grab() else sky:_turnHeld() end end)
+  yard:SetScript("OnMouseUp", function(_, which) if which == "LeftButton" then sky:_drop() end end)
+  yard:SetScript("OnMouseWheel", function() sky:_turnHeld() end)
+  yard:EnableMouseWheel(true)
+  yard:Hide()
+  yard:SetScript("OnHide", function() sky:_letGo() end)
+  return yard
+end
+
 function Sky.New(plate, button, click, over, ink)
   local sky = setmetatable({ button = button, click = click, over = over, mine = ink[1], theirs = ink[2], fields = {} }, Sky)
   sky.frame = CreateFrame("Frame", nil, plate)
   sky.frame:SetAllPoints()
   Style.Fill(sky.frame, BACK)
   for i = 1, FIELDS do sky.fields[i] = newField(sky, i) end
-  sky.strip, sky.bar = newStrip(sky), newBar(sky)
+  sky.strip, sky.bar, sky.yard = newStrip(sky), newBar(sky), newYard(sky)
   sky.frame:Hide()
   return sky
 end
@@ -153,6 +235,9 @@ function Sky:Layout(cell, x)
     b.ring:SetSize(cell - 1, cell - 1)
   end
   local across = W * cell
+  self.yard:ClearAllPoints()
+  self.yard:SetPoint("TOPLEFT", x, -PAD)
+  self.yard:SetSize(across, Zeppelins.KIND.h * cell)
   for _, f in ipairs({ self.strip, self.bar }) do
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", x, -PAD - Zeppelins.KIND.h * cell - GAP)
@@ -265,11 +350,19 @@ function Sky:Paint(g, hovered, live)
   local own, told = self.own, g.told or ""
   local shots, shot = st.shots[own and 3 - me or me], st.shot[own and 3 - me or me]
   local fleet = g.salt and Zeppelins.Fleet(g.salt) or {}
-  local sunk = Zeppelins.Downed(st.shots[me], told)
+  local sunk = Zeppelins.Downed(g.down or "")
+  local held, there, fits = placing and self.held, nil, nil
+  if held then
+    there, fits = self:_target(), nil
+    fits = Zeppelins.Free(held.fleet, there, held.n)
+    fleet = { unpack(held.fleet) }
+    fleet[held.n] = {}
+  end
   -- What lies there: my fleet; of theirs what is down, and all of it once their map is open.
-  local ships = own and byField(fleet) or g.open and byField(Zeppelins.Fleet(g.open)) or sunk
+  local ships = own and byField(fleet) or g.open and byField(Zeppelins.Fleet(g.open) or {}) or sunk
   local down = own and Zeppelins.Sunk(fleet, shot) or sunk
-  local answer, aimed, last = {}, {}, {}
+  local answer, aimed, last, lifted = {}, {}, {}, {}
+  for _, cell in ipairs(there or {}) do lifted[cell] = true end
   for n, field in ipairs(shots) do
     answer[field] = own and (ships[field] and "h" or "m") or not own and n <= #told and told:sub(n, n) or "?"
   end
@@ -278,7 +371,8 @@ function Sky:Paint(g, hovered, live)
   for i, b in ipairs(self.fields) do
     local said = answer[i]
     local hit = said == "h" or said == "s"
-    self:_hull(b, i, ships[i] or hit and { i } or nil, own and self.mine or self.theirs, (hit or own) and 1 or PALE, (down[i] or own and hit) and DOWN or 1)
+    if lifted[i] then self:_hull(b, i, there, fits and FITS or NOT, 1, 1)
+    else self:_hull(b, i, ships[i] or hit and { i } or nil, own and self.mine or self.theirs, (hit or own) and 1 or PALE, (down[i] or own and hit) and DOWN or 1) end
     b.dot:SetShown(said == "m")
     tint(b.dot, MISS)
     b.cross:SetShown(hit)
@@ -290,6 +384,7 @@ function Sky:Paint(g, hovered, live)
     tint(b.ring, aimed[i] and self.mine or WHITE, aimed[i] and 1 or 0.7)
   end
   self.bar:SetShown(placing)
+  self.yard:SetShown(placing)
   self.strip:SetShown(not placing)
   paintFleet(self.strip.them, self.theirs, hitsOfTheirs(sunk), not own)
   paintFleet(self.strip.me, self.mine, hitsOfMine(fleet, st.shot[3 - me]), own)
@@ -306,7 +401,12 @@ local function lastHits(shots, answers)
 end
 
 function Sky.Line(side, g, name)
-  if side:Placing(g) then return "This is your fleet", "act" end
+  if side:Placing(g) then
+    local held = ns.SideWindow.sky and ns.SideWindow.sky.held
+    if not held or not held.moved then return "Drag to move, click to turn", "act" end
+    if Zeppelins.Free(held.fleet, ns.SideWindow.sky:_target(), held.n) then return "Right click turns it", "act" end
+    return "No room for it there", "warn"
+  end
   if side:Waits4Map(g) then return name .. " still hides a fleet" end
   local st, me = side:Board(g), g.seat
   if side:MyMove(g) then

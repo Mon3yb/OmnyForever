@@ -4,7 +4,7 @@
 --   App.Invite(name)         invites a player to my night, and starts one if there is none. true when it is out
 --   App.Uninvite(name)       takes that back
 --   App.Accept(id), App.Refuse(id)   answers one to me
---   App.InviteWords(i, brief)   what one to me says: "Crazy Murlocs, 2 of 5 there"; brief: the game alone
+--   App.InviteWords(i, brief)   what one to me says: "Crazy Murlocs, 2 there"; brief: the game alone
 --   App.CanInvite(version)   whether a version of the AddOn knows invitations; nil: unknown
 local _, ns = ...
 
@@ -18,7 +18,7 @@ App.INVITES_NEED = ns.Side.NEEDS
 
 function App.InviteWords(i, brief)
   if brief then return i.game and Tables.GameName((Setup.Read(i.game))) or "No game yet" end
-  return (i.game and App.GameWords(i.game) or "no game picked yet") .. ", " .. i.seated .. " of " .. Tables.SEATS .. " there"
+  return (i.game and App.GameWords(i.game) or "no game picked yet") .. ", " .. i.seated .. " there"
 end
 
 -- One line in the chat for each, once I am out of the fight.
@@ -78,6 +78,13 @@ end)
 
 -- What the player asks for ----------------------------------------------------------------------------------
 
+-- Whether nobody else has room in a night: dummies give up their seats.
+function App.NightFull(T)
+  local n = 0
+  for _, seat in ipairs(T.seats) do if not Tables.IsDummy(seat.name) then n = n + 1 end end
+  return n >= Tables.SEATS
+end
+
 function App.Invite(name)
   name = App.ProperName(name)
   if not App.invites or name == "" then return false end
@@ -101,8 +108,8 @@ function App.Invite(name)
   if Tables.SeatOf(T, name) then
     App.Print(short(name) .. " is there already.")
     return false
-  elseif #T.seats >= Tables.SEATS then
-    App.Print("All five seats are taken.")
+  elseif App.NightFull(T) then
+    App.Print("All seats are taken.")
     return false
   elseif not App.tables:Admit(name, true) then
     App.Print("The names at this table are too long together for one more.")

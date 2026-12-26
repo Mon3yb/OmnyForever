@@ -59,7 +59,7 @@ function Places.New(parent)
   self.clock:SetPoint("CENTER", f, "LEFT", floor(CLOCK_W / 2), 6)
   self.sub = Style.Text(f, "GameFontHighlightSmall", C.dim)
   self.sub:SetPoint("CENTER", f, "LEFT", floor(CLOCK_W / 2), -12)
-  for i = 1, Tables.SEATS do self.cells[i] = newCell(f) end
+  for i = 1, Tables.ROOM do self.cells[i] = newCell(f) end
   return self
 end
 
@@ -180,14 +180,17 @@ function Places.Next(tables, hide)
   if not T or not m or T.id ~= m.table then return "Close", hide end
   if not m.over then return "Close", hide, "The others are still playing." end
   if T.state == "run" then return "One moment..." end
-  if T.state == "call" then return "Next one follows", nil, tables:Out() and "You sit out." or nil end
+  if T.state == "call" then return "Next one follows", nil, tables:Out() and "You are taking a break." or nil end
   if T.mine and Tables.CanStart(T) then
-    local n = 0
-    for _, seat in ipairs(T.seats) do if (seat.num == "-" or seat.num:match("^%d")) and not seat.left then n = n + 1 end end
+    local n = select(2, tables:Lineup(T))
     return "Play again with " .. n, function() tables:Start() end
   end
-  if T.mine then return "Close", hide, "Nobody else is there for another round." end
-  return "Close", hide, tables:Out() and "You sit out until you say otherwise." or Style.Short(T.host) .. " picks the next game."
+  local function on()
+    hide()
+    ns.App.OpenNight("play")
+  end
+  if T.mine then return "Go on", on, "Nobody else is there for another round." end
+  return "Go on", on, tables:Out() and "You are taking a break." or Style.Short(T.host) .. " picks the next game."
 end
 
 function Places.Result(tables, hide)
@@ -200,6 +203,8 @@ function Places.Result(tables, hide)
     if x.place == 1 then first = first + 1 end
     if x.seat == m.me then mine = x.place end
   end
+  local cards = Tables.GameOf(m.key).Cards
+  if cards then lines[#lines + 1] = Style.Colored(cards(m) .. " cards played", C.dim) end
   lines[#lines + 1] = tally(tables)
   local title = first > 1 and "DRAW" or "VICTORY"
   if not mine then title = first > 1 and "DRAW" or Places.Name(tables, list[1].seat):upper() .. " WINS" -- I only watched
@@ -209,11 +214,12 @@ function Places.Result(tables, hide)
   local text
   card.main, card.onMain, text = Places.Next(tables, hide)
   if T and T.id == m.table then
-    card.other, card.onOther = T.mine and "Another game" or "Game night", function()
-      hide()
-      ns.App.OpenNight()
+    if T.mine and card.main ~= "Go on" then
+      card.other, card.onOther = "Another game", function()
+        hide()
+        ns.App.OpenNight("play")
+      end
     end
-    card.close = card.onMain ~= hide
     lines[#lines + 1] = text
   end
   card.text = table.concat(lines, "\n")

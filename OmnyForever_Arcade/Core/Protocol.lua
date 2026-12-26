@@ -54,7 +54,7 @@ local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK =
   RUN = 4, FIN = 6, MOV = 4, GOT = 3, DAY = 3,
   VER = 2, ASK = 1, STA = 4, DYS = 1, CRZ = 4,
   SG = 7, PRO = 4,
-  NIT = 14, NIS = 5, NIU = 1, NIQ = 2, INV = 4, INR = 2, INC = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
+  NIT = 15, NIS = 6, NIU = 1, NIQ = 2, INV = 4, INR = 2, INC = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
 Protocol.FIELDS = FIELDS
 
 -- Whether text can be a character's name: letters (bytes from 128 up are parts of one), an apostrophe and at

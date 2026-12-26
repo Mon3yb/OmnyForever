@@ -32,7 +32,7 @@ The **Side Game** of two hidden **Fleets**: three shots a turn, a **Salvo**, int
 _Avoid_: Battleship, Zeppelins (as the game's name)
 
 **Fleet**:
-The four zeppelins of one player in Zeppelin Hunt, drawn from a secret salt and locked in before the first shot.
+The four zeppelins of one player in Zeppelin Hunt, placed by hand or shuffled, and locked in before the first shot.
 _Avoid_: Ships
 
 **Salvo**:
@@ -63,11 +63,11 @@ What can be set before a game and not during it (goals, time per turn, cards dra
 _Avoid_: Setting, rule
 
 **Seat**:
-One of the two places in a Duel; the challenger takes seat 1, which is always shown left. Also one of the up to five places of a **Game night**; it outlasts the games.
+One of the two places in a Duel; the challenger takes seat 1, which is always shown left. Also one of the up to ten places of a **Game night**; it outlasts the games. A game for everybody takes five: the longest without a round play first, the others **look on**.
 
 **Game night**:
-Two to five players, of one group or not, who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
-It has a window of its own; the sub-tab only opens it.
+Two to ten players, of one group or not, who have come together to play, whatever the game: a **Host** starts it, the others join and stay in for every round. In the code: a table (`Tables`).
+It has one window (Play, Players, Tonight), in which its games are played, too; the sub-tab only opens it.
 _Avoid_: Table (in UI text, except "At the table" for who has a seat), lobby (that is who has Omny Arcade), room, party (that is the game's own)
 
 **Access**:
@@ -91,20 +91,28 @@ The time in which the game lets no AddOn message out (a boss fight). The **Line*
 **Sit out**:
 To keep the **Seat** but not play the next rounds: said by the player, or by itself in combat, away, in a **Challenge** or after a round without doing anything.
 
+**Take a break**:
+The button for **Sit out**; during a round "Break after this round".
+
+**Call**:
+The seconds between the **Host**'s start and the round, in which everybody can still take a break. None when nobody else could.
+
 **Suggest**:
 What a player who is not the **Host** does with a poster: the name stands on it, the host decides.
 
 **Play in pairs** / **Winner stays**:
 How a game for two is played in a **Game night**: every pair at the same time, or one match whose loser makes room for the next in line.
 
-**Break**:
-In a round of pairs: the player left over with an odd number.
+**Over**:
+In a round of pairs: the player left over with an odd number, who looks on.
+_Avoid_: Break (that is **Take a break**)
 
 **Look on**:
-To watch a match of others in a **Game night**, turn by turn after each reveal.
+To watch a round or a match of others in a **Game night**: Crazy Murlocs move by move, a match turn by turn after each reveal.
 
-**Strip**:
-The small line on the screen while neither the window of the **Game night** nor a game is open: what the **Game night** does next.
+**Token**:
+The small picture on the screen while the window of the **Game night** is closed: a click opens it, a right-click has a menu. In the code: `Strip`.
+_Avoid_: Strip (in UI text), minimap button
 
 **Host**:
 Who started the **Game night**, or got it handed over: picks the games, seats Training Dummies and starts. When the host goes, the next seat is host; a running round does not need one.
@@ -136,13 +144,16 @@ In Crazy Murlocs: the cards a player holds; also one deal of them. A round is on
 The call that is due with one card left, before the last but one is played or right after it. Forgotten, it costs two cards.
 
 **House Rule**:
-In Crazy Murlocs: an option that changes the rules (stack, jump in, draw until it fits, swap hands, last card). Off at first; the host decides.
+In Crazy Murlocs: an option that changes the rules (stack, jump in, cards you may draw, swap hands, last card). Off at first, and no limit to drawing; the host decides.
 
 **Jump In**:
 A **House Rule** of Crazy Murlocs: playing the very same card as the one on top out of turn. It wins over the move of whose turn it is.
 
+**Penalty**:
+In Crazy Murlocs: the cards of +2 and +4 that wait for whose turn it is. Taken with a click on the stock, or answered where stacking is on.
+
 **Log**:
-In Crazy Murlocs: all moves of a round in their order. Every client has the same one and replays it; there is no client that keeps the round.
+In Crazy Murlocs: all moves of a round in their order, also shown beside the table. Every client has the same one and replays it; there is no client that keeps the round.
 
 **Mark**:
 On a move in the **Log** that another client made for a player it no longer heard. Marked moves win when that player comes back with other ones.

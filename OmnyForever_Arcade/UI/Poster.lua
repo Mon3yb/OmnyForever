@@ -35,15 +35,93 @@ function Poster.Gradient(tex, bottom, top)
   tex:SetVertexColor((bottom[1] + top[1]) / 2, (bottom[2] + top[2]) / 2, (bottom[3] + top[3]) / 2, 1)
 end
 
--- The skyline along the bottom of the picture, zoomed by a whole number and cut to its width.
-local function placeSkyline(tex, width, zoom, up, mirrored)
-  local art = Art.TEXTURE.Skyline
-  local part = math.min(1, width / (art.w * zoom)) * (art.right - art.left)
-  if mirrored then tex:SetTexCoord(art.right, art.right - part, art.top, art.bottom)
-  else tex:SetTexCoord(art.left, art.left + part, art.top, art.bottom) end
-  tex:ClearAllPoints()
-  tex:SetPoint("BOTTOMLEFT", 0, up)
-  tex:SetSize(width, art.h * zoom)
+-- The skyline along the bottom of the picture, zoomed by a whole number: as often beside itself as the width takes, the
+-- last one cut. layer: { new() (another texture), the ones there are }.
+local function placeSkyline(layer, width, zoom, up, mirrored)
+  local art, x, n = Art.TEXTURE.Skyline, 0, 0
+  while x < width do
+    n = n + 1
+    layer[n] = layer[n] or layer.new()
+    local tex, w = layer[n], math.min(art.w * zoom, width - x)
+    local part = w / (art.w * zoom) * (art.right - art.left)
+    if mirrored then tex:SetTexCoord(art.right, art.right - part, art.top, art.bottom)
+    else tex:SetTexCoord(art.left, art.left + part, art.top, art.bottom) end
+    tex:ClearAllPoints()
+    tex:SetPoint("BOTTOMLEFT", x, up)
+    tex:SetSize(w, art.h * zoom)
+    tex:Show()
+    x = x + w
+  end
+  for i = n + 1, #layer do layer[i]:Hide() end
+end
+
+-- The picture alone: a sky, a few stars, the skyline and the sprite. pic:SetArt(art) (Art's "Poster_<art>" and SKY),
+-- pic:Resize(w, h, share (of the width the sprite may take)), pic:Lift(px).
+function Poster.Picture(parent, art)
+  local pic = CreateFrame("Frame", nil, parent)
+  local back = Style.Rect(pic, { 1, 1, 1 }, "BACKGROUND")
+  back:SetAllPoints()
+  local stars = {}
+  for i = 1, #STARS do stars[i] = Style.Rect(pic, { 1, 1, 1, i % 3 == 0 and 0.75 or 0.4 }, "BORDER") end
+  local tints = {} -- of the far and the near skyline
+  local function layer(sub)
+    return { new = function()
+      local tex = pic:CreateTexture(nil, "ARTWORK", nil, sub)
+      Art.Set(tex, "Skyline")
+      local tint = tints[sub]
+      tex:SetVertexColor(tint[1], tint[2], tint[3], 1)
+      return tex
+    end }
+  end
+  local far, near = layer(1), layer(2)
+  local sprite = pic:CreateTexture(nil, "ARTWORK", nil, 3)
+  pic.sprite = sprite
+  local lift, rest, zoom = 0, 0, 1
+
+  local function place()
+    sprite:ClearAllPoints()
+    sprite:SetPoint("BOTTOM", pic, "BOTTOM", 0, rest + lift)
+  end
+  function pic:Lift(px)
+    lift = px
+    place()
+  end
+  local function fit()
+    local picture = Art.TEXTURE["Poster_" .. pic.art]
+    sprite:SetSize(picture.w * zoom, picture.h * zoom)
+    rest = math.floor(((pic.h or 0) - picture.h * zoom) * 0.45)
+    place()
+  end
+  function pic:SetArt(key)
+    if self.art == key then return end
+    self.art = key
+    local sky = Art.SKY[key]
+    Poster.Gradient(back, sky[2], sky[1])
+    tints[1], tints[2] = sky[3], sky[4]
+    for i, skyline in ipairs({ far, near }) do
+      for _, tex in ipairs(skyline) do tex:SetVertexColor(tints[i][1], tints[i][2], tints[i][3], 1) end
+    end
+    Art.Set(sprite, "Poster_" .. key)
+    fit()
+  end
+  function pic:Resize(w, h, share)
+    self.w, self.h = w, h
+    self:SetSize(w, h)
+    zoom = math.max(1, math.floor(math.min(w * (share or 0.82) / SPRITE_W, h * 0.82 / SPRITE_H)))
+    fit()
+    local line = Art.TEXTURE.Skyline
+    local ground = math.max(1, math.min(math.ceil(w / line.w), math.floor(h * 0.6 / (line.h + FAR_UP))))
+    placeSkyline(near, w, ground, 0, false)
+    placeSkyline(far, w, ground, FAR_UP * ground, true)
+    local dot = math.max(1, math.floor(zoom / 2))
+    for i, star in ipairs(stars) do
+      star:SetSize(dot, dot)
+      star:ClearAllPoints()
+      star:SetPoint("TOPLEFT", math.floor(w * STARS[i][1]), -math.floor(h * STARS[i][2]))
+    end
+  end
+  pic:SetArt(art)
+  return pic
 end
 
 -- key: the game's; art: whose picture it has (Art's "Poster_<art>" and SKY), its own by default.
@@ -52,25 +130,10 @@ function Poster.New(parent, key, name, line, onClick, art)
   art = art or key
   local p = CreateFrame("Button", nil, parent)
   p.key = key
-  local sky = Art.SKY[art]
-
   local band = Style.Fill(p, BAND)
-  local pic = CreateFrame("Frame", nil, p)
+  local pic = Poster.Picture(p, art)
   pic:SetPoint("TOPLEFT", 1, -1)
-  local back = Style.Rect(pic, { 1, 1, 1 }, "BACKGROUND")
-  back:SetAllPoints()
-  Poster.Gradient(back, sky[2], sky[1])
-  local stars = {}
-  for i = 1, #STARS do stars[i] = Style.Rect(pic, { 1, 1, 1, i % 3 == 0 and 0.75 or 0.4 }, "BORDER") end
-  local far = pic:CreateTexture(nil, "ARTWORK", nil, 1)
-  local near = pic:CreateTexture(nil, "ARTWORK", nil, 2)
-  for tex, tint in pairs({ [far] = sky[3], [near] = sky[4] }) do
-    Art.Set(tex, "Skyline")
-    tex:SetVertexColor(tint[1], tint[2], tint[3], 1)
-  end
-  local sprite = pic:CreateTexture(nil, "ARTWORK", nil, 3)
-  Art.Set(sprite, "Poster_" .. art)
-  p.sprite = sprite
+  p.sprite = pic.sprite
 
   p.name = Style.Text(p, line and "GameFontHighlight" or "GameFontHighlightSmall", C.text)
   p.name:SetJustifyH("LEFT")
@@ -120,11 +183,7 @@ function Poster.New(parent, key, name, line, onClick, art)
   p.wish:SetWordWrap(false)
   wish:Hide()
 
-  local lift, rest, hovered, chosen = 0, 0, false, false
-  local function placeSprite()
-    sprite:ClearAllPoints()
-    sprite:SetPoint("BOTTOM", pic, "BOTTOM", 0, rest + lift)
-  end
+  local lift, hovered, chosen = 0, false, false
   local function paint()
     local line1 = chosen and C.accent or hovered and EDGE_HOVER or EDGE
     edge(line1[1], line1[2], line1[3], 1)
@@ -139,7 +198,7 @@ function Poster.New(parent, key, name, line, onClick, art)
   local function move(self, dt)
     local goal, step = hovered and LIFT or 0, LIFT * dt / LIFT_TIME
     lift = lift < goal and math.min(goal, lift + step) or math.max(goal, lift - step)
-    placeSprite()
+    pic:Lift(lift)
     if lift == goal then self:SetScript("OnUpdate", nil) end
   end
   local function hover(on)
@@ -152,7 +211,7 @@ function Poster.New(parent, key, name, line, onClick, art)
   p:SetScript("OnHide", function()
     hovered, lift = false, 0
     p:SetScript("OnUpdate", nil)
-    placeSprite()
+    pic:Lift(lift)
     paint()
   end)
   p:SetScript("OnClick", function() onClick(key) end)
@@ -183,7 +242,6 @@ function Poster.New(parent, key, name, line, onClick, art)
     local label = not line and SMALL_LABEL_H or wide and WIDE_LABEL_H or LABEL_H
     local w, h = width - 2, height - 1 - label
     self:SetSize(width, height)
-    pic:SetSize(w, h)
     if line then p.name:SetFontObject(wide and GameFontHighlightLarge or GameFontHighlight) end
     p.name:ClearAllPoints()
     p.name:SetPoint("TOPLEFT", p, "BOTTOMLEFT", wide and 14 or line and 10 or 7, label - (wide and 10 or line and 8 or 7))
@@ -191,20 +249,7 @@ function Poster.New(parent, key, name, line, onClick, art)
     p.line:ClearAllPoints()
     p.line:SetPoint("BOTTOMLEFT", wide and 14 or 10, wide and 11 or 9)
     p.line:SetWidth(w - (wide and 26 or 18))
-    local zoom = math.max(1, math.floor(math.min(w * (line and 0.74 or 0.82) / SPRITE_W, h * 0.82 / SPRITE_H)))
-    local picture = Art.TEXTURE["Poster_" .. art]
-    sprite:SetSize(picture.w * zoom, picture.h * zoom)
-    rest = math.floor((h - picture.h * zoom) * 0.45)
-    placeSprite()
-    local ground = math.ceil(w / Art.TEXTURE.Skyline.w)
-    placeSkyline(near, w, ground, 0, false)
-    placeSkyline(far, w, ground, FAR_UP * ground, true)
-    local dot = math.max(1, math.floor(zoom / 2))
-    for i, star in ipairs(stars) do
-      star:SetSize(dot, dot)
-      star:ClearAllPoints()
-      star:SetPoint("TOPLEFT", math.floor(w * STARS[i][1]), -math.floor(h * STARS[i][2]))
-    end
+    pic:Resize(w, h, line and 0.74 or nil)
   end
 
   paint()

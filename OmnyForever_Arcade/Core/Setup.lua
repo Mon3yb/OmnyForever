@@ -91,8 +91,10 @@ Setup.OPTIONS = {
       "Answer a draw card with another one, and the next player takes them all.\nSame: +2 on +2, +4 on +4.\nAny: also +4 on +2 and +2 on +4, whatever the colour."),
     house("j", "jump", "Jump in", 0, { 0, 1 }, onOff, function() return "jump in with the same card" end,
       "Hold the very same card as the one on top (colour and number or sign)? Play it at any time, also out of turn. Play goes on from you."),
-    house("d", "draw", "Cannot play: draw", 0, { 0, 1 }, function(v) return v == 1 and "Until it fits" or "One" end, function() return "draw until it fits" end,
-      "One card, or as many as it takes until one fits."),
+    -- Up to 0.10 the field was "draw": one card, or until one fits.
+    house("d", "draws", "Cards you may draw", 0, { 0, 1, 3, 9 }, function(v) return ({ "1", [3] = "Up to 3", [0] = "No limit", [9] = "Until it fits" })[v] end,
+      function(v) return v == 1 and "draw one card" or v == 3 and "draw up to 3 cards" or "draw until a card fits" end,
+      "In your turn, before you play or end it. Then play any card that fits, also one you had before.\nUntil it fits: only when you cannot play, and then until you can."),
     house("w", "swap", "Swap hands", 0, { 0, 1, 2 }, function(v) return ({ [0] = "Off", "On 7", "7 and 1" })[v] end,
       function(v) return v == 1 and "a 7 swaps hands" or "7 and 1 swap hands" end,
       "7: swap hands with a player of your choice.\n1: everybody passes the hand on to the next player."),
