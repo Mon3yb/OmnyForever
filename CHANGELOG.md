@@ -1,5 +1,17 @@
 # Omny Forever
 
+## Unreleased
+
+- **Arcade 0.13.0** (fork): a new game for two, **Gadget Gauntlet**, a tower defence. Each of you has a Lane. Every Round both spend their gold in secret: on Towers for the nine Spots of their own Lane, and on Creeps sent down the other one's. Then both Waves run at once, with no dice, and a Creep that gets through costs Lives. Needs a full client restart once (new files).
+  - **Towers**: Arrow, Cannon (hits a group and cracks armour, but cannot hit Flyers), Frost (slows) and Arcane (ignores armour), each in three levels. A Tower sold gives half of its gold back, and all of what you spent on it this Round.
+  - **Creeps**: Runner, Swarm (a Pack of four), Brute and Flyer. You may send 6 in Round 1 and one more each Round, at most 12. Every Creep you send raises your **Income** for the rest of the match, so each Round is a choice between defending, hurting the other one and growing.
+  - **20 Lives, 10 Rounds.** Without Lives you are out; after Round 10 more Lives win, with equal Lives whose Creeps got further. From Round 8 on every Creep that gets through costs one Life more (**Enrage**).
+  - Options before the game: **Wave speed** (x1, x2, x4) and the **time to plan** (45, 60, 90 s). A Wave that lasts longer than 12 s plays its rest four times as fast.
+  - Against the Training Dummy you set its **Difficulty** (Easy, Normal, Hard) with the options under Solo, and you can change the speed while a Wave runs. The Dummy draws its Tactic by itself, a new one for every match.
+  - Against another player with Arcade 0.13.0, against the Training Dummy, and in pairs in a Game night. Somebody with an older Arcade cannot be challenged to it; the other games still work with them.
+  - A won or lost match gives as much XP as Shove Off (30 won, 25 lost or drawn). The Scores keep your fewest Rounds and most Lives left of a win. It does not count for the All-Rounder.
+  - The Challenge view shows its six posters three above three.
+
 ## v0.9.0-beta23
 
 - **Arcade 0.11.0** (experimental): the **Game Night** and **Crazy Murlocs** redone after a first long evening with real players, and your own fleet in Zeppelin Hunt. Needs a full client restart once (new files). **Everybody needs 0.11.0** for Game Nights and Zeppelin Hunt; a Zeppelin Hunt still running from before ends without a result.

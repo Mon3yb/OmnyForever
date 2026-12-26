@@ -9,6 +9,14 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.13.0",
+    { "Gadget Gauntlet", "A new game for two, a tower defence: build Towers on your Lane, send Creeps down the other one's. "
+      .. "Both plan in secret, then both Waves run. In [Challenge](challenge), [Solo](solo) and the Game Night." },
+    { "Send to earn", "Every Creep you send raises your Income for the rest of the match. Defend, hurt or grow: each Round anew." },
+    { "No dice", "A Tower shoots the Creep furthest along. The same plans always give the same Waves." },
+    { "Easy, Normal, Hard", "Against the Training Dummy you set its Difficulty with the options. Its Tactic it draws by itself." },
+    { "Both need 0.13.0", "Somebody with an older Arcade cannot be challenged to it. The other games still work with them." },
+  },
   { "0.11.0",
     { "One window for the night", "[Game Night](night) stays open for the whole evening: Play, Players and Tonight. "
       .. "Up to ten players; a game takes five and the others look on." },
@@ -21,4 +29,6 @@ OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
 }, {
   night = view("night"),
   side = view("side"),
+  challenge = view("challenge"),
+  solo = view("solo"),
 })

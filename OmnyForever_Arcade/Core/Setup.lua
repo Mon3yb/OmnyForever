@@ -119,6 +119,16 @@ Setup.OPTIONS = {
   },
 }
 
+-- What is set for the Training Dummy before a Practice (UI/Solo.lua): never on the wire and no part of a game's
+-- text, so against a player there is nothing of it. Kept with the other choices; Setup.Dummy has the values.
+Setup.DUMMY = {
+  gauntlet = {
+    option("d", "difficulty", "Difficulty", 2, { 1, 2, 3 }, function(v) return ({ "Easy", "Normal", "Hard" })[v] end,
+      function(v) return "the Training Dummy on " .. ({ "Easy", "Normal", "Hard" })[v] end,
+      "How well the Training Dummy plans. It draws its Tactic by itself, a new one for every match."),
+  },
+}
+
 -- The usual values of a game: { [field] = value }; nil for a game without options.
 function Setup.Usual(key)
   local set = {}
@@ -197,9 +207,19 @@ function Setup.Chosen(key)
   return set
 end
 
+-- What is set for the Training Dummy of key: { [field] = value }, the usual for what is broken; nil: nothing can be.
+function Setup.Dummy(key)
+  if not Setup.DUMMY[key] then return nil end
+  local set, saved = {}, kept(key)
+  for _, o in ipairs(Setup.DUMMY[key]) do set[o.field] = allowed(o, saved[o.field]) and saved[o.field] or o.usual end
+  return set
+end
+
 function Setup.Choose(key, field, value)
-  for _, o in ipairs(Setup.OPTIONS[key] or {}) do
-    if o.field == field and allowed(o, value) then kept(key)[field] = value end
+  for _, options in ipairs({ Setup.OPTIONS[key] or {}, Setup.DUMMY[key] or {} }) do
+    for _, o in ipairs(options) do
+      if o.field == field and allowed(o, value) then kept(key)[field] = value end
+    end
   end
 end
 

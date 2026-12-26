@@ -16,7 +16,7 @@ local RULES_ROOM = 150 -- so much free height, and the rules stand below the res
 local GOLD = { 1, 0.808, 0.447 }
 local TICKET, TICKET_EDGE = { 0.180, 0.157, 0.129 }, { 0.396, 0.310, 0.192 }
 local ALONE = { klondike = true, spider = true, daily = true }
-local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "tictactoe", "cards", "race" })
+local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "gauntlet", "tictactoe", "cards", "race" })
 local BLURB = { klondike = "All 52 cards home, Ace to King.", spider = "Eight runs of one suit, King to Ace.", daily = "The same deal for everyone." }
 
 local view, shelf, panel, step
@@ -348,7 +348,7 @@ function Solo.Refresh(ticking)
   if forTwo then practice(key) elseif setting then setUpDeal() elseif key == "daily" then refreshDaily() else refreshDeals(key) end
   if forTwo or setting then
     step:Resize(panel.inner, panel.room)
-    step:Refresh(ns.SetupStep.Rows(forTwo and key or "klondike", ns.Tab.Refresh))
+    step:Refresh(ns.SetupStep.Rows(forTwo and key or "klondike", ns.Tab.Refresh, nil, forTwo))
   end
   local label, text, look, click = racing()
   if label then

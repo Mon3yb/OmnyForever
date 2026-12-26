@@ -19,7 +19,6 @@ H.test("other options are read back as they were set", function()
   H.eq(Setup.Text("hockey", { goals = 5, time = 25, rounds = 16 }), "hockey;g5;t25")
   H.eq({ Setup.Read("hockey;g5;t25") }, { "hockey", { goals = 5, time = 25, rounds = 16 } })
   H.eq(Setup.Words("hockey;g5;t25"), "first to 5 goals, 25 s per turn")
-  -- Gadget Gauntlet is not in Games.ORDER yet: its usual game is the plain key all the same.
   H.eq({ Setup.Text("gauntlet", Setup.Usual("gauntlet")), Setup.Read("gauntlet") }, { "gauntlet", "gauntlet", { speed = 2, time = 60 } })
   H.eq({ Setup.Read("gauntlet;w4;t90") }, { "gauntlet", { speed = 4, time = 90 } })
   for key, options in pairs(Setup.OPTIONS) do

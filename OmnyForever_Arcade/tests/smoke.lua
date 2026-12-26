@@ -395,7 +395,7 @@ do -- the page at the smallest, a middle and a large size
             and nameWidth(p.name.text, font) <= p.sizeW - (font == "small" and 14 or 20) and zoom >= 1 and p.sprite.sizeW <= p.sizeW * 0.85
         end
       end
-      check(fits and n == ({ Challenge = 5, Solo = 8 })[view] and panel().w >= 286 and panel().h == h - top,
+      check(fits and n == ({ Challenge = 6, Solo = 9 })[view] and panel().w >= 286 and panel().h == h - top,
         size[1] .. "x" .. size[2] .. ", " .. view .. ": " .. n .. " posters inside the page with room for their names")
       texts[#texts + 1] = panel().w
     end
@@ -985,7 +985,7 @@ for _, key in ipairs({ "shove", "boom", "hockey" }) do
   check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "Close closes; Practice does not count")
 end
 
-do -- Gadget Gauntlet: the board while a Round is planned and while its Waves are shown. No list offers the game yet; /oa gauntlet is a debug command.
+do -- Gadget Gauntlet: in the tab, then the board while a Round is planned and while its Waves are shown.
   local B, G = ns.Boards.gauntlet, ns.Gauntlet
   local function click(x, y) drag(x, y, x, y) end
   local function untilRound(n, maxSeconds)
@@ -996,13 +996,41 @@ do -- Gadget Gauntlet: the board while a Round is planned and while its Waves ar
   -- The board is tried against a Dummy that builds nothing and sends three Runners every Round; the real
   -- bot comes after it.
   local realBot = G.NewBot
-  G.NewBot = function()
+  local kept -- what the Dummy's bot was handed to keep through the match
+  G.NewBot = function(_, _, _, keep)
+    kept = keep
     return { Step = function() end, Done = function() return true end, Choice = function() return "/rrr" end }
   end
-  oa("gauntlet")
+
+  -- Under Challenge it is a poster like the others; its options are the two that travel, not the Dummy's.
+  local game, solo = App.GameChosen(), OmnyArcadeDB.solo
+  tile("gauntlet"):Click()
+  check(App.GameChosen() == "gauntlet" and tile("gauntlet").badge:IsShown() and seen("Gadget Gauntlet") and seen("TOWER DEFENCE") and seen("EXPERIMENTAL"),
+    "Challenge: Gadget Gauntlet has its poster and its panel")
+  ns.Challenge.SetUp({ key = "gauntlet", label = "Send the Challenge", text = "" })
+  check(seen("Wave speed") and seen("Time to plan") and inPanel("x4") and not seen("Difficulty"), "its options before a Challenge: Wave speed and the time to plan")
+  inPanel("Cancel"):Click()
+  tile(game):Click()
+  -- Under Solo the Training Dummy's difficulty can be set as well; it is the Dummy's for the whole match.
+  button(OmnyForeverHub, "Solo"):Click()
+  go("Solo")
+  tile("gauntlet"):Click()
+  check(big() == "Start" and seen("PRACTICE") and seen("Wave speed") and seen("Time to plan") and seen("Difficulty") and inPanel("Normal").chosen
+    and not seen("usually"), "Solo: Practice with its options and the Dummy's difficulty, Normal at first")
+  inPanel("Hard"):Click()
+  check(inPanel("Hard").chosen and not inPanel("Normal").chosen and seen("usually Normal") and ns.Setup.Next("gauntlet") == "gauntlet",
+    "Hard chosen: it is kept, and is no part of the game as it is sent")
+  press()
   run(1)
-  check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and shows(gameWindow(), "Got it") and s.phase == "round",
-    "/oa gauntlet (debug) opens Gadget Gauntlet with its rules")
+  check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and shows(gameWindow(), "Got it") and s.phase == "round" and s.game == "gauntlet",
+    "Start opens Gadget Gauntlet with its rules")
+  inPanel("Easy"):Click()
+  run(3)
+  check(kept and kept.difficulty == "hard", "the Dummy plays on Hard, also when another difficulty is chosen meanwhile")
+  ns.Setup.Choose("gauntlet", "difficulty", 2)
+  ns.Solo.Choose(solo)
+  button(OmnyForeverHub, "Challenge"):Click()
+  go("Challenge")
   button(gameWindow(), "Got it"):Click()
   run(0.2)
   check(shows(gameWindow(), "Round 1 of 10") and shows(gameWindow(), "Your Lane") and shows(gameWindow(), "'s Lane") and shows(gameWindow(), "+72 next Round")

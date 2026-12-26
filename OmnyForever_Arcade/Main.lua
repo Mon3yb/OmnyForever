@@ -298,7 +298,9 @@ function App.Practice(game)
     return
   end
   newDummy()
-  s:Challenge(Practice.BOT, game or Setup.Next(App.GameChosen()))
+  game = game or Setup.Next(App.GameChosen())
+  dummy.keep = Games.DummyKeep(game) -- what is set for the Dummy (Gadget Gauntlet: its difficulty), fixed for the match
+  s:Challenge(Practice.BOT, game)
 end
 
 -- Challenges a player by name to game (the one chosen under Challenge by default). true when sent.
@@ -966,12 +968,6 @@ end)
 local command = {}
 App.Commands = command -- name -> fn(rest)
 
--- DEBUG (Gadget Gauntlet, ticket 04): /oa gauntlet opens the game's board against the Training Dummy, as
--- /oa practice gauntlet does. No list offers the game yet (ticket 06); this command goes when one does.
-function command.gauntlet()
-  App.Practice(Setup.Next("gauntlet"))
-end
-
 -- Opens my night, with a game or without; also as /oa table, as it was called before.
 function command.night(rest)
   local key = rest:lower()
@@ -1050,7 +1046,7 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, race, cards), "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, gauntlet, race, cards), "
   .. "/oa side - your side games, /oa five [name], /oa zeppelins [name] or /oa tictactoe [name] - invite a player (or your target) to Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe, "
   .. "/oa night [game] - start a game night for two to ten (also murlocs, demon), /oa invite [name] - invite a player (or your target) to it, /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "

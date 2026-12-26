@@ -4,8 +4,8 @@
 --   local step = SetupStep.New(parent)
 --   step:Resize(w, h, columns (1), rowH), step:Refresh(rows)
 --       rows: { { name, hint, tip (on hover), choices = { { label, chosen, pick() (nil: only to read) } } } }
---   SetupStep.Rows(key, changed, set)   the rows of a game's options; changed() after every choice, nil: only to
---       read, with the values of set
+--   SetupStep.Rows(key, changed, set, dummy)   the rows of a game's options; changed() after every choice, nil: only
+--       to read, with the values of set. dummy: also what is set for the Training Dummy (Setup.DUMMY), below them
 local _, ns = ...
 
 local Style, Setup = ns.Style, ns.Setup
@@ -113,10 +113,15 @@ function SetupStep:Refresh(rows)
   end
 end
 
-function SetupStep.Rows(key, changed, set)
-  local rows = {}
+function SetupStep.Rows(key, changed, set, dummy)
+  local rows, options = {}, {}
   set = not changed and set or Setup.Chosen(key)
-  for i, o in ipairs(Setup.OPTIONS[key]) do
+  for _, o in ipairs(Setup.OPTIONS[key]) do options[#options + 1] = o end
+  if dummy and changed and Setup.DUMMY[key] then
+    for _, o in ipairs(Setup.DUMMY[key]) do options[#options + 1] = o end
+    for field, value in pairs(Setup.Dummy(key)) do set[field] = value end
+  end
+  for i, o in ipairs(options) do
     local row = { name = o.name, hint = set[o.field] ~= o.usual and "usually " .. o.label(o.usual, set) or nil, tip = o.tip, choices = {} }
     for n, value in ipairs(o.values) do
       row.choices[n] = { label = o.label(value, set), chosen = set[o.field] == value, pick = changed and function()

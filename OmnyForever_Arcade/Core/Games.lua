@@ -21,6 +21,8 @@
 --   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice(). With BOT_KEEPS it gets a
 --                                      fourth value: a table that is its own through a match (Practice.lua)
 --   THINK_MAX                          optional: seconds its search may take, if not Practice.THINK_MAX
+--   Keep(chosen)                       optional, with BOT_KEEPS: that table, from what is set for the Training Dummy
+--                                      before a Practice (Setup.DUMMY; Games.DummyKeep)
 --   Detail(state, seat, how) -> table  what the scores keep of a finished one (Stats.FIELDS), seat's numbers.
 --                                      how: { gaveUp (either did), usual (no other options than the usual), run (in real time) }
 -- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
@@ -40,7 +42,7 @@ local Games = {}
 ns.Games = Games
 
 Games.DEFAULT = "cards"
-Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
+Games.ORDER = { "shove", "boom", "hockey", "gauntlet", "tictactoe", "cards" }
 Games.SIDE = { "five", "zeppelins", "tictactoe" }
 
 local list = {}
@@ -166,8 +168,7 @@ onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You t
 } end)
 list.tictactoe.side = true
 
--- Gadget Gauntlet has its board (UI/BoardGauntlet.lua) and its bot (Core/GauntletBot.lua) but no scores yet
--- and is not offered anywhere (not in ORDER): it can be challenged, and practised by /oa practice gauntlet.
+-- Gadget Gauntlet: its board is UI/BoardGauntlet.lua, its bot Core/GauntletBot.lua.
 do
   local N = ns.Gauntlet.N
   onBoard("gauntlet", "Gadget Gauntlet", N.PICK_TIME, ns.Gauntlet, "Build Towers on your Lane, send Creeps down the other one's. Both plan in secret, then both Waves run.", function(set) return {
@@ -180,6 +181,15 @@ do
     N.LIVES .. " Lives, " .. N.ROUNDS .. " Rounds. More Lives win; with equal Lives, whose Creeps got further; else it is a draw.",
     "You have " .. set.time .. " seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x" .. set.speed .. " speed.",
   } end)
+  -- What the Training Dummy keeps through a match, from what is set for it (Setup.DUMMY): its difficulty.
+  ns.Gauntlet.Keep = function(chosen) return { difficulty = ns.Gauntlet.Bot.DIFF_ORDER[chosen.difficulty] } end
+end
+
+-- What the Training Dummy of a Practice gets to keep through the match (Practice.keep), from what is set for it
+-- before the game; nil for a game whose bot has nothing to set. text: the game as it is sent.
+function Games.DummyKeep(text)
+  local game = Games.Get(text)
+  return game and game.Keep and game.Keep(Setup.Dummy(game.key)) or nil
 end
 
 -- Tic-Tac-Toe as a side game has other words than as a Duel.

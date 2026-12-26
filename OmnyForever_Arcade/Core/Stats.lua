@@ -46,6 +46,11 @@ Stats.FIELDS = {
     { key = "margin", name = "Highest win, by", head = "Won by", keep = "max" },
     XP,
   },
+  gauntlet = {
+    { key = "rounds", name = "Fewest Rounds of a win", head = "Rounds", keep = "min" },
+    { key = "lives", name = "Most Lives left in a win", head = "Lives", keep = "max" },
+    XP,
+  },
   race = RACE, group = RACE,
   demon = {
     { key = "points", name = "Most points", head = "Points", keep = "max" },

@@ -22,13 +22,15 @@ end
 
 local function why(st, seat, text) return select(2, game.CanPlay(st, seat, text)) end
 
-H.test("the game: a key, a name, experimental, for a Duel, not offered in a list yet", function()
+H.test("the game: a key, a name, experimental, for a Duel and offered as one", function()
   H.eq({ game.key, game.name, game.experimental, game.board, game.side, game.PICK_TIME, game.genre },
     { "gauntlet", "Gadget Gauntlet", true, true, nil, 60, "Tower Defence" })
   H.ok(#game.blurb > 0 and #game.RULES == 8)
   H.ok(Games.ForDuel("gauntlet") == game)
   H.eq(Games.Offered({ "five", "gauntlet", "tictactoe", "hockey" }), { "gauntlet", "hockey" })
-  for _, key in ipairs(Games.ORDER) do H.ok(key ~= "gauntlet", "listed before it has scores and a poster") end
+  local listed = 0
+  for _, key in ipairs(Games.ORDER) do listed = listed + (key == "gauntlet" and 1 or 0) end
+  H.eq(listed, 1)
 end)
 
 H.test("Round 0 is a random number each; both start with 20 Lives, 120 gold and an empty Lane", function()
