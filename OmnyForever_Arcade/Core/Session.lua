@@ -270,8 +270,19 @@ function Session:_idle(seat)
   return idle and self.duel and idle(self.duel, seat) or nil
 end
 
+-- Gives my Pick more time, while the rules are being read: seconds more, in a Round at most `most` in all
+-- (nil: no limit; the other client calls the Duel off after GRACE of silence).
+function Session:Delay(seconds, most)
+  if self.phase ~= "round" or self.mine.lock or not self.deadline then return end
+  local had = self.delayed or 0
+  if most then seconds = math.min(seconds, most - had) end
+  if seconds <= 0 then return end
+  self.delayed, self.deadline = had + seconds, self.deadline + seconds
+end
+
 function Session:_startRound()
   local now = self.now()
+  self.delayed = nil
   self.phase, self.round = "round", self.duel.round
   self.mine, self.theirs, self.draft = {}, {}, nil
   self.heard = now

@@ -92,7 +92,7 @@ local IDLE = 20 -- a round shorter than that says nothing about who is away
 
 Tables.GAMES = {} -- key -> a game for everybody (GroupRace.lua, Middle.lua, Murlocs.lua)
 Tables.ORDER = { "murlocs", "group", "demon" }
-Tables.PAIRS = { "boom", "hockey", "shove", "tictactoe", "cards" } -- the games for two a night can play
+Tables.PAIRS = { "boom", "hockey", "shove", "hooligans", "tictactoe", "cards" } -- the games for two a night can play
 
 local STATE = { open = "o", call = "c", run = "r", gone = "g" }
 local STATE_OF = { o = "open", c = "call", r = "run", g = "gone" }

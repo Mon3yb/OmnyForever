@@ -14,6 +14,7 @@
 -- Sim.Playback while a turn is shown), frame, names, canvas } and has
 --   Reset(v)            a fresh v.plan
 --   Key(v), Back(v, g)  the still part of the picture, redrawn when Key changes
+--   Warn(v)             optional: a text when Lock in should ask first, nil when not
 --   Draw(v, g)          the rest, every frame
 --   Down/Move/Up(v, x, y)   the mouse (Down and Move only while I may plan)
 --   Tools(v)            the buttons: { text, icon, tip, on, off (disabled), width, click }
@@ -49,6 +50,8 @@ local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
 local card -- over the board: rules, question, result
 local v = { names = {} }
 local confirmUntil, showRules, hoverTip
+local askLock -- the board's warning the Lock in question shows (board.Warn), nil: not asked
+local RULES_TIME = 45 -- seconds the rules may hold the timer of a turn against a player
 ns.Resize.Window("gameWindow", { label = "Games", width = W, height = H, y = 20 })
 
 local function S() return ns.App.watch or ns.App.session end
@@ -171,6 +174,8 @@ local function nightCard(s, title, color, lines, width)
   end, namesOf(s), not s.watching and ns.App.GainOf(s.id) or nil)
 end
 
+local lockIn
+
 local function refreshCard(s)
   local game = s:Game()
   if confirmUntil then
@@ -180,6 +185,15 @@ local function refreshCard(s)
       GameWindow.Refresh()
     end, "Keep playing", function()
       confirmUntil = nil
+      GameWindow.Refresh()
+    end)
+  elseif askLock then
+    return showCard("LOCK IN?", C.amber, askLock, 380, "Lock in anyway", function()
+      askLock = nil
+      lockIn(true)
+      GameWindow.Refresh()
+    end, "Back", function()
+      askLock = nil
       GameWindow.Refresh()
     end)
   elseif showRules then
@@ -239,9 +253,17 @@ local function newToolButton(i)
   return b
 end
 
-local function lockIn()
+-- The Lock in button. A board with Warn(v) may have something to say first (Hooligans: room left on the
+-- board); then a card asks, and sure comes from its button. The timer's Pick never asks (Session:Tick).
+lockIn = function(sure)
   local choice = v.canPlan and board.Choice(v)
-  if choice and S():Pick(choice) then ns.App.Sound("pick") end
+  if not choice then return end
+  local warning = not sure and board.Warn and board.Warn(v)
+  if warning then
+    askLock = warning
+    return GameWindow.Refresh()
+  end
+  if S():Pick(choice) then ns.App.Sound("pick") end
 end
 
 local function build()
@@ -282,6 +304,10 @@ local function build()
   canvas:SetPoint("TOPLEFT", PAD, BOARD_Y)
   canvas:EnableMouse(true)
   canvas:SetScript("OnMouseDown", function(_, button)
+    if button == "RightButton" and board.Right and v.canPlan and not v.dragging and not card:IsShown() then -- a board that has a use for it
+      board.Right(v, canvas:Mouse())
+      return v.Changed()
+    end
     if button ~= "LeftButton" or not v.canPlan or card:IsShown() then return end
     v.dragging = true
     board.Down(v, canvas:Mouse())
@@ -297,7 +323,7 @@ local function build()
   buildCard()
 
   toolButtons = {}
-  lockBtn = Style.PrimaryButton(frame, "Lock in", 96, 28, lockIn)
+  lockBtn = Style.PrimaryButton(frame, "Lock in", 96, 28, function() lockIn() end)
   lockBtn:SetPoint("TOPRIGHT", -PAD, TOOLS_Y)
   replayBtn = Style.Button(frame, "Replay", 56, 28, function()
     showTurn(true)
@@ -427,6 +453,7 @@ function GameWindow.Refresh()
     v.state = s.duel or v.state
   end
   v.canPlan = s.phase == "round" and s:CanPick() and not v.play
+  if not v.canPlan then askLock = nil end -- locked by the timer meanwhile, or the turn is over
 
   titleText:SetText(game.name)
   night:Refresh(s.watching or ns.App.InNightMatch(), "play")
@@ -448,6 +475,10 @@ function GameWindow.Tick(dt)
     confirmUntil = nil
     GameWindow.Refresh()
   end
+  -- Nobody's time runs while they read the rules: against the dummy as long as they like, against a
+  -- player for 45 s a turn (the other client waits Session.GRACE before it calls the match off).
+  -- Who only watches holds nobody's time.
+  if showRules and not s.watching and not confirmUntil and frame:IsShown() then s:Delay(dt, s.opponent ~= ns.Practice.BOT and RULES_TIME or nil) end
   if v.play then
     v.play:Advance(dt)
     v.frame = v.play.last.frames[v.play.index]
