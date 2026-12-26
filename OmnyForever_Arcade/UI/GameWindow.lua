@@ -419,7 +419,7 @@ function GameWindow.Refresh()
   end
   if v.play and not v.replay and s.phase ~= "reveal" then stopShowing() end
   if s.phase == "round" and s.duel ~= v.planned then
-    v.planned = s.duel
+    v.planned = s.duel -- the state v.plan is for
     if v.play then v.next = s.duel else v.state = s.duel end
     v.dragging, v.plan = false, {}
     board.Reset(v)
