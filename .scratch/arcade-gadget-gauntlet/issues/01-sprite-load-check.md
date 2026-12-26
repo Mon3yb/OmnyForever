@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human
+**Status:** resolved (checked in a city 2026-12-26, raid not checked)
 
 - [x] A debug command of the Arcade (for example `/oa sprites 100`) opens a game window and moves that many discs along a path for 20 seconds, each with a health bar; a second number adds that many short lines (shots) per second.
 - [x] It prints the average and the worst frame time of the run to chat, and the number drawn.
@@ -27,19 +27,25 @@
 - Closing the window stops the check without a result.
 - Tests: `tests/run.lua` 343 passed, `tests/smoke.lua` passed (new: the command, 100 discs with 30 shots, 150 as icons, closing), `tests/tocs.lua` passed.
 
-**Frame times in game** (fill in; average / worst ms, and the empty canvas for comparison):
+**Frame times in game, 2026-12-26** (Arcade 0.11.0 with the three debug changes; a city, by the chat around the runs; ms):
 
-| Where | Run | Average | Worst | Empty canvas | Smooth? |
-|---|---|---|---|---|---|
-| City | `/oa sprites 50` | | | | |
-| City | `/oa sprites 100` | | | | |
-| City | `/oa sprites 100 30` | | | | |
-| City | `/oa sprites 150` | | | | |
-| City | `/oa sprites 150 30` | | | | |
-| City | `/oa sprites 100 30 icons` | | | | |
-| Raid | `/oa sprites 50` | | | | |
-| Raid | `/oa sprites 100` | | | | |
-| Raid | `/oa sprites 100 30` | | | | |
-| Raid | `/oa sprites 150` | | | | |
-| Raid | `/oa sprites 150 30` | | | | |
-| Raid | `/oa sprites 100 30 icons` | | | | |
+| Where | Run | Shapes | Average | Worst | Empty canvas (average / worst) | Drawing a frame (average / worst) |
+|---|---|---|---|---|---|---|
+| City | `/oa sprites 50` | 150 | 7.4 | 17.0 | 7.5 / 16.0 | 0.25 / 0.72 |
+| City | `/oa sprites 100` | 300 | 7.3 | 21.0 | 7.4 / 10.0 | 0.47 / 0.90 |
+| City | `/oa sprites 100` (second run) | 300 | 7.7 | 43.0 | 7.3 / 9.0 | 0.49 / 1.82 |
+| City | `/oa sprites 100 30` | 308 | 8.3 | 119.0 | 7.5 / 17.0 | 0.67 / 1.17 |
+| City | `/oa sprites 150` | 450 | 7.7 | 18.0 | 7.4 / 10.0 | 0.70 / 1.41 |
+| City | `/oa sprites 150 30` | 455 | 7.8 | 11.0 | 7.5 / 10.0 | 0.88 / 1.33 |
+| City | `/oa sprites 100 30 icons` | 405 | 7.6 | 11.0 | 7.3 / 8.0 | 0.80 / 1.27 |
+| City | `/oa sprites 400 50 icons` | 1609 | 10.3 | 15.0 | 7.4 / 10.0 | 2.61 / 4.03 |
+
+**2026-12-26, result.** The canvas draws a full late Wave with ease.
+
+- A full late Wave with shots (100 discs, 30 shots per second) costs under 1 ms of drawing a frame; the average frame stays within 1 ms of the empty canvas.
+- Icons cost about 0.13 ms a frame more than plain discs at the same load.
+- Four times the late Wave as icons (1609 shapes) still runs at 98 fps.
+- Two single slow frames (43 ms and 119 ms) in the 100-disc runs. The drawing took at most 1.82 ms in those runs and the heavier runs after them had none, so they did not come from the drawing; their cause is not known.
+- Not checked in a raid (Marco's decision). A raid slows the rest of the game, not this drawing; whether a slow frame like the 119 ms one comes back there is open.
+
+**Decision:** the Send limit (12) and the pack size (4) stand. Creeps can be drawn as icons (for ticket 05).
