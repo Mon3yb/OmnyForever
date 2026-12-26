@@ -11,7 +11,7 @@
 --   StartChoice(random)                board games only: made and locked by itself
 --   CanPlay(state, seat, choice)       true, or false and why
 --   Resolve(state, picks) -> state, last   last: what the UI shows of the Round
---   RevealTime(last)                   seconds it takes to show
+--   RevealTime(last)                   seconds it takes to show (board games: of its frames, unless it has its own)
 --   Serialize(state)                   for the checksum
 --   Auto(state, seat)                  the Pick when the time runs out
 --   Open(state, seat)                  whether that seat picks openly this Round
@@ -117,7 +117,7 @@ end
 local function never() return false end
 
 -- What kind of game a board game is, for its poster in the tab.
-local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic" }
+local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic", gauntlet = "Tower Defence" }
 
 local COUNT = { "one", "two", "three", "four", "five" }
 local function upper(text) return text:sub(1, 1):upper() .. text:sub(2) end
@@ -128,7 +128,7 @@ local function onBoard(key, name, pickTime, game, blurb, rules)
   game.Rules, game.RULES = rules, rules(Setup.Usual(key))
   game.board, game.experimental, game.genre = true, true, GENRE[key]
   game.StartChoice, game.ValidStart = Sim.StartChoice, Sim.ValidStart
-  game.RevealTime, game.Concede, game.Open = Sim.Duration, concede, never
+  game.RevealTime, game.Concede, game.Open = game.RevealTime or Sim.Duration, concede, never
   game.Detail = game.Detail or turns
   list[key] = game
 end
@@ -163,6 +163,22 @@ onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You t
   "If your " .. set.time .. " seconds run out, the timer places a mark for you.",
 } end)
 list.tictactoe.side = true
+
+-- Gadget Gauntlet has no board, bot or scores yet and is not offered anywhere (not in ORDER): it can be
+-- challenged and played by the Session, no more.
+do
+  local N = ns.Gauntlet.N
+  onBoard("gauntlet", "Gadget Gauntlet", N.PICK_TIME, ns.Gauntlet, "Build Towers on your Lane, send Creeps down the other one's. Both plan in secret, then both Waves run.", function(set) return {
+    "Each Round both spend their gold in secret: on Towers for the nine Spots of their own Lane, and on Creeps for the other one's Lane.",
+    "Then both Waves run at once. Nothing is rolled: a Tower shoots the Creep furthest along within its range.",
+    "A Creep that gets through costs Lives, from Round " .. N.ENRAGE_ROUND .. " on one more each. Every Creep you send raises your Income for the rest of the match.",
+    "Gold: " .. N.START_GOLD .. " at the start, then " .. N.BASE_INCOME .. " + " .. N.INCOME_STEP .. " x Round + your Income after every Round. Unspent gold is kept.",
+    "A Tower sold gives half of its gold back, and all of what you spent on it this Round.",
+    "You may send " .. N.SEND_START + 1 .. " Creeps in Round 1 and one more each Round, at most " .. N.MAX_SEND .. ". A Swarm pack counts as one.",
+    N.LIVES .. " Lives, " .. N.ROUNDS .. " Rounds. More Lives win; with equal Lives, whose Creeps got further; else it is a draw.",
+    "You have " .. set.time .. " seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x" .. set.speed .. " speed.",
+  } end)
+end
 
 -- Tic-Tac-Toe as a side game has other words than as a Duel.
 Games.SIDE_WORDS = {

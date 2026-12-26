@@ -123,6 +123,17 @@ H.test("a Challenge to a game this client does not know is answered with version
   H.eq((a:Challenge("Bob", "chess")), false)
 end)
 
+H.test("Gadget Gauntlet is a game for a Duel like the others, without a bot yet (its own spec has the rest)", function()
+  local game = Games.ForDuel("gauntlet")
+  H.eq({ game.key, game.board, game.StartChoice == Sim.StartChoice, game.NewBot }, { "gauntlet", true, true })
+  local st = game.Start("1", "2")
+  for seat = 1, 2 do H.eq({ game.CanPlay(st, seat, game.Auto(st, seat)) }, { true }) end
+  H.eq(game.Resolve(st, { game.Auto(st, 1), game.Auto(st, 2) }).round, 2)
+  for _, bad in ipairs({ "", "x", "/x", "1:1", "ball,0,0,0", "5:1,1/", "7:1,1", "1:-400,0", "-" }) do
+    H.eq((game.CanPlay(st, 1, bad)), false, "accepted " .. bad)
+  end
+end)
+
 -- Shove Off ---------------------------------------------------------------------------------
 
 local function empty(st, keep) -- only the pieces in keep = { [id] = { x, y } }

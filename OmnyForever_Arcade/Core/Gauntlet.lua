@@ -1,5 +1,8 @@
--- Arcade: Gadget Gauntlet, the Wave. Pure rules: a Lane with its Towers and a queue of Creeps goes in, the
--- Wave runs in fixed steps, and out come the Lives it cost and how far the Creeps got.
+-- Arcade: Gadget Gauntlet. Pure rules, in two parts.
+-- The Wave: a Lane with its Towers and a queue of Creeps goes in, the Wave runs in fixed steps, and out come
+-- the Lives it cost and how far the Creeps got.
+-- The match (below the Wave): a state, a Pick each Round, both Picks resolved into the next state, a winner at
+-- the end; what Core/Games.lua asks of a board game.
 --
 -- Nothing is rolled, and both clients run the same Wave from the two Picks alone. So everything here is exact
 -- in Lua 5.1 doubles, as in Core/Sim.lua: only + - * / and sqrt (once, for the length of the Flyer line), the
@@ -12,6 +15,15 @@
 --   next (the next to enter), creeps (those on the Lane, in the order they entered: kind, hp, max, d, len, x, y,
 --   fly, slowUntil, slowBy, crackUntil), steps and t (seconds), leak, through[kind], reach, done.
 --   lane.onShot(tower, creep, def), if set, is called for every shot (for the board; the rules do not need it).
+--
+-- State: { round, speed (of the Waves shown, an option), p[1..2], winner }, a player:
+--   { lives, gold, income (what the Creeps sent so far add to every Round's gold), reach (how far my Creeps got
+--     in total, for the tie-break), towers[spot] = { type, level, old, fresh } (gold spent on it in earlier
+--     Rounds and in this one), sent (the queue of the last Round) }
+-- A plan (a Pick decoded): { acts = { { spot, build = type } | { spot, up = true } | { spot, sell = true } },
+--   queue = { kind, ... } }. As text: two characters an act, the Spot and a letter (a c f x: build Arrow, Cannon,
+--   Frost, Arcane; u: upgrade; s: sell), then "/", then a letter a Creep (r s b y: Runner, Swarm, Brute, Flyer):
+--   "1a1u4s/rrsb". "/" is the empty plan.
 local _, ns = ...
 
 local Sim = ns.Sim
@@ -29,6 +41,9 @@ local N = {
   ARMOUR_STEP = 0.15, -- and its armour by this much
   MAX_SEND = 12, SEND_START = 5, -- Creeps a Round: SEND_START + Round, at most MAX_SEND
   PICK_TIME = 60, SELL = 0.5,
+  MAX_ACTS = 36,      -- actions in a Pick: four a Spot (sell, build, upgrade twice)
+  WAVE_SPEED = 2,     -- how fast a Wave is shown, when nothing else is set (Setup.lua)
+  FAST_AFTER = 12, FAST = 4, -- a Wave shown for this many seconds plays the rest this many times faster
   UP_COST = { 0, 1, 1.5 }, -- what level 2 and 3 cost, as a multiple of the Tower's price
   UP_DMG = { 1, 1.8, 3 },  -- damage at level 1, 2, 3
   ENRAGE_ROUND = 8, ENRAGE_EXTRA = 1, -- from this Round a Creep that gets through costs this many more Lives
@@ -253,4 +268,184 @@ function Gauntlet.Run(towers, queue, round)
   local lane = Gauntlet.Lane(towers, queue, round)
   while not lane.done and lane.steps < Gauntlet.MAX_STEPS do Gauntlet.Step(lane) end
   return Gauntlet.Result(lane)
+end
+
+-- The match --------------------------------------------------------------------------
+
+local TOWER_OF = { a = "arrow", c = "cannon", f = "frost", x = "arcane" }
+local CREEP_OF = { r = "runner", s = "swarm", b = "brute", y = "flyer" }
+local LETTER = {}
+for letter, kind in pairs(TOWER_OF) do LETTER[kind] = letter end
+for letter, kind in pairs(CREEP_OF) do LETTER[kind] = letter end
+
+local function newPlayer()
+  return { lives = N.LIVES, gold = N.START_GOLD, income = 0, reach = 0, towers = {}, sent = {} }
+end
+
+local function copyPlayer(p)
+  local out = { lives = p.lives, gold = p.gold, income = p.income, reach = p.reach, towers = {}, sent = p.sent }
+  for spot, t in pairs(p.towers) do out.towers[spot] = { type = t.type, level = t.level, old = t.old, fresh = t.fresh } end
+  return out
+end
+
+-- Round 0 is a random number each, as for every board game; nothing here is rolled, so they are not used.
+-- set: the options chosen before the game (Setup.lua).
+function Gauntlet.Start(_, _, set)
+  return { round = 1, speed = set and set.speed or N.WAVE_SPEED, p = { newPlayer(), newPlayer() } }
+end
+
+-- What the next level of tower costs, and what selling it gives: half of what was spent on it in earlier
+-- Rounds and all of what was spent in this one.
+function Gauntlet.UpCost(tower) return floor(TOWERS[tower.type].cost * N.UP_COST[tower.level + 1] + 0.5) end
+function Gauntlet.SellValue(tower) return floor(tower.old * N.SELL) + tower.fresh end
+
+-- The gold a player gets after Round round.
+function Gauntlet.Gold(player, round) return N.BASE_INCOME + N.INCOME_STEP * round + player.income end
+
+function Gauntlet.Encode(plan)
+  local out = {}
+  for _, a in ipairs(plan.acts) do out[#out + 1] = a.spot .. (a.build and LETTER[a.build] or a.up and "u" or "s") end
+  out[#out + 1] = "/"
+  for _, kind in ipairs(plan.queue) do out[#out + 1] = LETTER[kind] end
+  return table.concat(out)
+end
+
+-- The plan of a Pick's text; nil when it is none.
+function Gauntlet.Decode(text)
+  if type(text) ~= "string" then return nil end
+  local acts, queue = text:match("^([^/]*)/([^/]*)$")
+  if not acts or #acts % 2 == 1 then return nil end
+  local plan = { acts = {}, queue = {} }
+  for i = 1, #acts, 2 do
+    local spot, what = acts:sub(i, i + 1):match("^(%d)([acfxus])$")
+    spot = tonumber(spot)
+    if not spot or spot < 1 or spot > #N.SPOTS then return nil end
+    plan.acts[#plan.acts + 1] = { spot = spot, build = TOWER_OF[what], up = what == "u" or nil, sell = what == "s" or nil }
+  end
+  for i = 1, #queue do
+    local kind = CREEP_OF[queue:sub(i, i)]
+    if not kind then return nil end
+    plan.queue[i] = kind
+  end
+  return plan
+end
+
+-- The plan as the Session keeps it while the time runs (SetDraft): its text, or nil for an empty one, so that
+-- a player who planned nothing counts as having missed the Round.
+function Gauntlet.Draft(plan)
+  return (plan.acts[1] or plan.queue[1]) and Gauntlet.Encode(plan) or nil
+end
+
+-- player after plan in Round round: the actions in their order, then the Creeps paid for and waiting in
+-- .queue. nil and why when the plan cannot be played.
+function Gauntlet.Apply(player, plan, round)
+  if #plan.acts > N.MAX_ACTS then return nil, "too many actions" end
+  if #plan.queue > Gauntlet.SendLimit(round) then return nil, "too many Creeps" end
+  local p = copyPlayer(player)
+  for _, a in ipairs(plan.acts) do
+    local tower, cost = p.towers[a.spot], 0
+    if a.build then
+      if tower then return nil, "Spot taken" end
+      cost = TOWERS[a.build].cost
+      p.towers[a.spot] = { type = a.build, level = 1, old = 0, fresh = cost }
+    elseif not tower then
+      return nil, "no Tower there"
+    elseif a.up then
+      if tower.level >= #N.UP_DMG then return nil, "no level above " .. #N.UP_DMG end
+      cost = Gauntlet.UpCost(tower)
+      tower.level, tower.fresh = tower.level + 1, tower.fresh + cost
+    else
+      cost = -Gauntlet.SellValue(tower)
+      p.towers[a.spot] = nil
+    end
+    if cost > p.gold then return nil, "not enough gold" end
+    p.gold = p.gold - cost
+  end
+  for _, kind in ipairs(plan.queue) do
+    if CREEPS[kind].cost > p.gold then return nil, "not enough gold" end
+    p.gold = p.gold - CREEPS[kind].cost
+  end
+  p.queue = plan.queue
+  return p
+end
+
+function Gauntlet.CanPlay(st, seat, text)
+  local plan = Gauntlet.Decode(text)
+  if not plan then return false, "malformed" end
+  local after, why = Gauntlet.Apply(st.p[seat], plan, st.round)
+  if not after then return false, why end
+  return true
+end
+
+function Gauntlet.Auto() return "/" end
+
+local EMPTY = { acts = {}, queue = {} }
+
+-- Who has won once a Round is settled: a player at 0 Lives or below, or the last Round played. More Lives
+-- win, then whose Creeps got further in total, else it is a Draw.
+local function winner(a, b, round)
+  if a.lives > 0 and b.lives > 0 and round < N.ROUNDS then return nil end
+  if a.lives ~= b.lives then return a.lives > b.lives and 1 or 2 end
+  if a.reach ~= b.reach then return a.reach > b.reach and 1 or 2 end
+  return "draw"
+end
+
+-- Plays one Round: both Picks, both Waves, then Lives, Income and gold. Returns the next state and
+-- { planned[seat] (the player with the Pick applied: towers, queue, gold), waves[seat] (Gauntlet.Result of the
+-- Wave on seat's Lane, the other's Creeps), steps (of the longer Wave), speed, after }.
+function Gauntlet.Resolve(st, picks)
+  local round, planned = st.round, {}
+  for seat = 1, 2 do
+    local plan = Gauntlet.Decode(picks[seat])
+    planned[seat] = plan and Gauntlet.Apply(st.p[seat], plan, round) or Gauntlet.Apply(st.p[seat], EMPTY, round)
+  end
+  local waves = {
+    Gauntlet.Run(planned[1].towers, planned[2].queue, round),
+    Gauntlet.Run(planned[2].towers, planned[1].queue, round),
+  }
+  local next = { round = round + 1, speed = st.speed, p = {} }
+  for seat = 1, 2 do
+    local p = copyPlayer(planned[seat])
+    p.lives = p.lives - waves[seat].lives
+    p.reach = p.reach + waves[3 - seat].reach
+    p.sent = planned[seat].queue
+    for _, kind in ipairs(p.sent) do p.income = p.income + CREEPS[kind].income end
+    for _, tower in pairs(p.towers) do tower.old, tower.fresh = tower.old + tower.fresh, 0 end
+    p.gold = p.gold + Gauntlet.Gold(p, round)
+    next.p[seat] = p
+  end
+  next.winner = winner(next.p[1], next.p[2], round)
+  local steps = waves[1].steps > waves[2].steps and waves[1].steps or waves[2].steps
+  return next, { planned = planned, waves = waves, steps = steps, speed = st.speed, after = next }
+end
+
+-- How long a Wave of steps is shown at speed: its length, and what comes after FAST_AFTER seconds of showing
+-- at FAST times that speed. Only the showing; the Wave itself is the same at every speed.
+function Gauntlet.ShowTime(steps, speed)
+  local t = steps * STEP / speed
+  return t > N.FAST_AFTER and N.FAST_AFTER + (t - N.FAST_AFTER) / N.FAST or t
+end
+
+function Gauntlet.RevealTime(last) return Gauntlet.ShowTime(last.steps, last.speed) end
+
+-- For the scores (Games.lua): the Rounds a win took and the Lives left in it. One the other gave away is
+-- neither. The options only set times, so a win with other ones counts like any.
+function Gauntlet.Detail(st, seat, how)
+  local won = st.winner == seat and not how.gaveUp
+  return { rounds = won and st.round - 1 or nil, lives = won and st.p[seat].lives or nil }
+end
+
+function Gauntlet.Serialize(st)
+  local out = { st.round }
+  for seat = 1, 2 do
+    local p = st.p[seat]
+    out[#out + 1] = string.format("%d,%d,%d,%d", p.lives, p.gold, p.income, p.reach * 1024)
+    local spots = {}
+    for spot = 1, #N.SPOTS do
+      local t = p.towers[spot]
+      spots[spot] = t and string.format("%s%d.%d.%d", LETTER[t.type], t.level, t.old, t.fresh) or "-"
+    end
+    out[#out + 1] = table.concat(spots, ",")
+  end
+  return table.concat(out, ";")
 end

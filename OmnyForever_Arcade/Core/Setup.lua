@@ -63,6 +63,12 @@ Setup.OPTIONS = {
     option("w", "wins", "Boards to win", 1, { 1, 2, 3 }, nil, function(v) return "first to " .. v .. " boards" end),
     time(30, { 10, 30, 60 }),
   },
+  -- Neither changes a result: both Waves are the same at every speed.
+  gauntlet = {
+    option("w", "speed", "Wave speed", 2, { 1, 2, 4 }, function(v) return "x" .. v end, function(v) return "Waves at x" .. v .. " speed" end,
+      "How fast both Waves are shown. A Wave that lasts longer than 12 s plays its rest four times as fast."),
+    option("t", "time", "Time to plan", 60, { 45, 60, 90 }, seconds, function(v) return v .. " s to plan" end),
+  },
   cards = {
     option("h", "health", "Health", 20, { 15, 20, 25 }, nil, function(v) return v .. " health" end),
     time(30, { 15, 30, 60 }),
