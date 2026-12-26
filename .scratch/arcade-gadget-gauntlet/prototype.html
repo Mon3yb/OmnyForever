@@ -299,25 +299,55 @@ function greedyDefence(me, threats, round, rng, maxSteps) {
   return { steps, base: base.leak, baseWorst: base.worst };
 }
 // careful: plans for the worst wave it tested instead of the average, and never accepts a wave that could kill it
+// ---- parts only the Hard bot uses
+// sends with a shape: a full or part wave of one creep, or one kind in front and another behind
+function structuredSends(gold, cap) {
+  const out = [], kinds = Object.keys(CREEPS);
+  for (const f of [1, 0.6, 0.35]) {
+    const b = Math.floor(gold * f);
+    for (const k of kinds) { const n = Math.min(cap, Math.floor(b / CREEPS[k].cost)); if (n > 0) out.push(Array(n).fill(k)); }
+    for (const a of kinds) for (const c of kinds) {
+      if (a === c) continue;
+      const na = Math.min(Math.floor(cap / 2), Math.floor(b / 2 / CREEPS[a].cost)), nc = Math.min(cap - na, Math.floor((b - na * CREEPS[a].cost) / CREEPS[c].cost));
+      if (na > 0 && nc > 0) out.push(Array(na).fill(a).concat(Array(nc).fill(c)));
+    }
+  }
+  return out;
+}
+// the sends that would hurt `target` most as its lane stands now
+function topSends(from, target, round, k) {
+  const scored = structuredSends(Math.floor(from.gold * 0.9), maxSend(round)).map(q => ({ q, leak: simulate(target, q, round).leak })).filter(x => x.leak > 0);
+  scored.sort((a, b) => b.leak - a.leak);
+  return scored.slice(0, k).map(x => x.q);
+}
+// the other's lane as it will probably look after this Round's building: it plans like a bot, with about half its gold
+function predictDefence(opp, me, round, rng) {
+  const p = clone(opp), d = greedyDefence(p, threatWaves(me, round, rng), round, rng, 8), budget = p.gold * 0.5;
+  for (const st of d.steps) { if (st.spent > budget) break; if (st.a.u !== undefined) p.towers[st.a.u].level++; else p.towers[st.a.b] = { type: st.a.t, level: 1, old: 0, fresh: 0 }; }
+  return p;
+}
 function smartPick(me, opp, round, rng, cfg) {
   cfg = cfg === true ? { careful: true } : (cfg || {});
   const careful = cfg.careful, off = cfg.off || 1, inc = cfg.inc || 1, defW = cfg.defW || 1, pref = cfg.pref || {}, noise = cfg.noise || 0;
   let threats = threatWaves(opp, round, rng);
   if (cfg.blind) threats = threats.slice(-2);          // an easy bot only expects what came last round, and one mixed wave
+  if (cfg.counter) for (const q of topSends(opp, me, round, 3)) threats.push(q);   // Hard also expects what would hurt it most right now
+  const oppView = cfg.predict ? predictDefence(opp, me, round, rng) : opp;          // Hard aims at the lane the other will have, not the one it has
   const def = greedyDefence(me, threats, round, rng, cfg.maxSteps);
   if (cfg.lazy && rng() < cfg.lazy) def.steps.length = 0;   // an easy bot sometimes forgets to build
-  const left = N.ROUNDS - round, lifeVal = 15, cap = maxSend(round), sends = [];
-  const add = q => { let cost = 0, income = 0, liking = 0; for (const k of q) { cost += CREEPS[k].cost; income += CREEPS[k].income; liking += (pref[k] || 0) * CREEPS[k].cost; } sends.push({ q, cost, income, liking, raw: q.length ? simulate(opp, q, round).leak : 0 }); };
+  const left = N.ROUNDS - round, lifeVal = 15, cap = maxSend(round), sends = [], hit = cfg.predict ? 0.85 : 0.7;
+  const add = q => { let cost = 0, income = 0, liking = 0; for (const k of q) { cost += CREEPS[k].cost; income += CREEPS[k].income; liking += (pref[k] || 0) * CREEPS[k].cost; } sends.push({ q, cost, income, liking, raw: q.length ? simulate(oppView, q, round).leak : 0 }); };
   add([]);
   for (const k in CREEPS) { const n = Math.min(cap, Math.floor(me.gold / CREEPS[k].cost)); if (n > 0) add(Array(n).fill(k)); if (n > 2) add(Array(Math.ceil(n / 2)).fill(k)); }
+  if (cfg.struct) for (const q of structuredSends(me.gold, cap)) add(q);
   for (let i = 0; i < (cfg.sends || 16); i++) add(randomQueue(Math.floor(me.gold * (0.2 + 0.8 * rng())), rng, cap));
   let best = null, bestScore = -1e9;
   for (let i = 0; i <= def.steps.length; i++) {
     const spent = i ? def.steps[i - 1].spent : 0, worst = i ? def.steps[i - 1].worst : def.baseWorst, myLoss = careful ? worst : (i ? def.steps[i - 1].leak : def.base);
     for (const sd of sends) {
       const goldLeft = me.gold - spent - sd.cost; if (goldLeft < 0) continue;
-      let score = (sd.raw * 0.7 * off - myLoss) * lifeVal + sd.income * left * 0.7 * inc + (left ? goldLeft * 0.85 + spent * 0.75 * defW : 0) + sd.liking;
-      if (me.lives - myLoss <= 0) score -= 1000;
+      let score = (sd.raw * hit * off - myLoss) * lifeVal + sd.income * left * 0.7 * inc + (left ? goldLeft * 0.85 + spent * 0.75 * defW : 0) + sd.liking;
+      if (me.lives - (cfg.guard ? worst : myLoss) <= 0) score -= 1000;
       if (opp.lives - sd.raw <= 0) score += 300;
       if (noise) score += (rng() - 0.5) * 2 * noise;
       if (score > bestScore) { bestScore = score; best = { acts: def.steps.slice(0, i).map(x => x.a), queue: sd.q }; }
@@ -329,7 +359,7 @@ function smartPick(me, opp, round, rng, cfg) {
 const DIFFS = {
   easy:   { label: 'Easy',   noise: 220, maxSteps: 1, sends: 4, blind: true, lazy: 0.35 },   // one tower step a round and sometimes none, expects little, picks loosely
   normal: { label: 'Normal', noise: 20, maxSteps: 8, sends: 12 },               // plans for the average wave
-  hard:   { label: 'Hard',   noise: 0,  maxSteps: 8, sends: 24, careful: true, skip: ['turtle'] } // plans for the worst wave, no loose picks
+  hard:   { label: 'Hard',   noise: 0,  maxSteps: 8, sends: 24, predict: true, counter: true, struct: true, guard: true, skip: ['turtle'] }  // models the other's building and best send, searches shaped sends, never accepts a wave that could kill it
 };
 const TACTICS = {
   balanced: { name: 'Balanced' },

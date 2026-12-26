@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 Terms: Arcade GLOSSARY (Duel, Pick, Round, Session, Training Dummy, Options before a game) and the Omny Forever GLOSSARY (Module, Module Tab). New terms are listed under "New terms" and go into the Arcade GLOSSARY when the game is built. Grilled 2026-12-26 (16 questions), then shaped on a throwaway HTML prototype the same day. Nothing in the AddOn exists yet.
 
-The user played the prototype and judged it fun, and the open questions were gone through with the user the same day (2026-12-26); see "Decided open questions". One task is left from them: a stronger Hard bot.
+The user played the prototype and judged it fun, and the open questions were gone through with the user the same day (2026-12-26); see "Decided open questions". The one task left from them, a stronger Hard bot, was done in the prototype the same day.
 
 ## Problem Statement
 
@@ -118,7 +118,7 @@ One planner, used at three difficulties:
 |---|---|
 | Easy | At most one Tower step a Round and sometimes none; only expects last Round's send; picks loosely |
 | Normal | Plans for the average Wave it tested |
-| Hard | Plans for the worst Wave it tested, never accepts one that could kill it, weighs more sends |
+| Hard | Also expects the sends that would hurt its Lane most right now; aims its own sends at the Lane the other will probably have after building (it plans the other's defence like a bot, with half its gold); tries shaped sends (one kind, or one kind in front and another behind, at three sizes); never accepts a Wave that could kill it |
 
 **Tactic**: drawn at random per match, not chosen by the player, shown after the match. Balanced, Rusher, Banker, Turtle, Air Raid, Stampede, Flood. Hard never draws Turtle (its weakest there, and every Turtle match runs 10 Rounds).
 
@@ -147,8 +147,9 @@ Prototype results on the current numbers (bot against bot):
 | Average length | 7.7 Rounds; 49 of 100 go the full 10 |
 | Ban test, 40 matches each (even would be about 18) | without Arrow 17, Cannon 14, Frost 16, Arcane 13 |
 | Normal beats Easy | 53 of 60 |
-| Hard beats Normal | 32 of 60 (earlier, smaller runs: 24 and 26 of 40) |
-| Hard beats Easy | 39 of 40 |
+| Hard beats Normal | 46 of 60 (the first Hard bot, which only planned for the worst Wave: 32 of 60) |
+| Hard beats the first Hard bot | 20 of 30 |
+| Hard beats Easy | 39 of 40 (measured with the first Hard bot) |
 | Tactics on Normal, wins of 120 | Balanced 76, Banker 70, Rusher 62, Stampede 60, Air Raid 57, Turtle 48, Flood 47 |
 
 ## Out of Scope (first version)
@@ -163,7 +164,7 @@ Prototype results on the current numbers (bot against bot):
 
 1. **Early double knockout** (two Normal bots race each other and both fall in Round 4): accepted. It is a bot habit, not a dominant strategy; a careful bot wins 48 of 80 against it. No rule change.
 2. **Second seat**: no edge. 200 matches on fresh seeds ended 104 : 92; the earlier 53 of 100 came from runs that shared their seeds.
-3. **Difficulty steps**: the user wants them wider, the stronger bot winning about 3 of 4 at each step. Easy to Normal is already there (53 of 60). **Hard over Normal is not** (32 of 60). Making Normal play looser, build less or expect less did not change that in the prototype, so Hard needs a better planner, not other numbers. Open task for the build.
+3. **Difficulty steps**: the user wants them wider, the stronger bot winning about 3 of 4 at each step. Easy to Normal was already there (53 of 60). Hard over Normal was not (32 of 60), and making Normal play looser, build less or expect less did not change that. A better planner for Hard did: it now wins 46 of 60 against Normal (see "Bot"). Which of its three parts carries the gain was not measured.
 4. **Wave length in WoW**: wave speed against a player is ×2 by default, so a Wave lasts about 12 s at most. RevealTime is the Wave's length at that speed.
 5. **Sprite count**: checked first in the build. First ticket: draw about 100 moving sprites in the Arcade canvas in game and measure; if it stutters, lower the send limit or the pack size before anything else is built.
 6. **Announced events**: not in the first version. To be looked at again if matches feel alike.
