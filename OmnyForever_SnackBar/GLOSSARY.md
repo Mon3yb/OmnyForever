@@ -83,7 +83,15 @@ A scroll whose **Buff** a class Buff of the same stat on you replaces (they don'
 The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account (setting `anchor`: start, center, end).
 
 **Preset**:
-A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, Dec 2026), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
+A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, read 2026-12-25 and trimmed to the 12 Snacks of a Setup by one rule), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
+
+**Gains**:
+The stats the **Buffs** (and weapon enchants) of a **Setup**'s Snacks give together, as far as the game's data says (`Core/Gains.lua`): of Snacks that fill one slot (a flask, a Well Fed, alcohol, an attack power drink, a Blasted Lands buff) only the first of the Setup counts, of two elixirs or scrolls of one stat the stronger; of oils or stones, and of imbues, one for each weapon held that takes them (both poisons of a rogue; the only stone of a Setup goes on both weapons and counts twice). Class Buffs are not looked at. Each Snack's show in its row of the Setup (short: Agi, SP, MP5), the sum in the Worth pane.
+_Avoid_: Bonus, stat weights, value
+
+**Wipe Cost**:
+What it costs to buff up again after a death: one of each **Snack** of the **Setup** whose **Buff** ends when you die, at Auctionator's last price ("Per wipe"; a Snack without a price is left out of the sum). The Worth button beside Snacks and Conditions names the cost of full buffs or, after a right-click, this one (setting `worthShows`: full or wipe, for the account); its pane lists the Snacks by what a death does to them. Flasks stay through death and a weapon keeps its enchant: they only count for "Full buffs", one of each Snack with a Buff or enchant (an oil: one charge). A Snack without a lasting Buff (a potion, also one whose Buff lasts a few minutes: Stoneshield, the Protection and slaying potions) counts for neither, nor one whose slot another Snack of the Setup fills.
+_Avoid_: Death cost, upkeep, cost per pull
 
 **Estimate**:
 A **Buff**'s time while the client hides the player's Auras (in combat; on Forever also out of combat in a dungeon): the full time of that Buff seen before, counted from the moment the Snack's count dropped, for a food from the end of its 10 s of eating (counted down first). Shown with "~". Replaced by the real time as soon as the Auras can be read.
