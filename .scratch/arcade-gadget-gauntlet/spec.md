@@ -1,10 +1,10 @@
 # Gadget Gauntlet – a tower defense duel for the Arcade
 
-Status: needs-info
+Status: ready-for-agent
 
 Terms: Arcade GLOSSARY (Duel, Pick, Round, Session, Training Dummy, Options before a game) and the Omny Forever GLOSSARY (Module, Module Tab). New terms are listed under "New terms" and go into the Arcade GLOSSARY when the game is built. Grilled 2026-12-26 (16 questions), then shaped on a throwaway HTML prototype the same day. Nothing in the AddOn exists yet.
 
-The user played the prototype and judged it fun (2026-12-26). Why still needs-info: the points under "Open questions" are undecided.
+The user played the prototype and judged it fun, and the open questions were gone through with the user the same day (2026-12-26); see "Decided open questions". One task is left from them: a stronger Hard bot.
 
 ## Problem Statement
 
@@ -103,8 +103,8 @@ Level 2 costs the Tower's price again (damage ×1.8), level 3 costs ×1.5 of it 
 
 Chosen before the match, fixed until it ends:
 
-- **Pick time**: 60 s. (The prototype also offers "no limit" for learning.)
-- **Wave speed** against a player. The result does not depend on it, but a shared speed means neither waits for the other or gets extra time to think. Against a bot the speed stays free during the match (×1, ×2, ×4).
+- **Pick time**: 60 s in every Round; the user found it enough in the late Rounds too. (The prototype also offers "no limit" for learning.)
+- **Wave speed** against a player: ×2 by default, ×1 and ×4 can be chosen. The result does not depend on it, but a shared speed means neither waits for the other or gets extra time to think. Against a bot the speed stays free during the match (×1, ×2, ×4).
 - **Bot difficulty** in Practice.
 
 ## Bot
@@ -143,10 +143,12 @@ Prototype results on the current numbers (bot against bot):
 | Test | Result |
 |---|---|
 | Seats, 100 matches | 46 : 53, 1 Draw |
+| Seats, 200 matches on fresh seeds | 104 : 92, 4 Draws (no edge for a seat) |
 | Average length | 7.7 Rounds; 49 of 100 go the full 10 |
 | Ban test, 40 matches each (even would be about 18) | without Arrow 17, Cannon 14, Frost 16, Arcane 13 |
-| Normal beats Easy | 27 of 40 |
-| Hard beats Normal | 26 of 40 (after dropping Turtle from Hard) |
+| Normal beats Easy | 53 of 60 |
+| Hard beats Normal | 32 of 60 (earlier, smaller runs: 24 and 26 of 40) |
+| Hard beats Easy | 39 of 40 |
 | Tactics on Normal, wins of 120 | Balanced 76, Banker 70, Rusher 62, Stampede 60, Air Raid 57, Turtle 48, Flood 47 |
 
 ## Out of Scope (first version)
@@ -154,17 +156,18 @@ Prototype results on the current numbers (bot against bot):
 - Three to five players in a Game night. The design should not block it (each sends to the next seat is the working idea).
 - A daily map with par, like the Solitaire daily.
 - More than one map.
+- Announced events each Round (fog, oil spill and the like).
 - Final art and sounds.
 
-## Open questions
+## Decided open questions (2026-12-26)
 
-1. **Early double knockout**: two Normal bots often race each other with little defence and both fall in Round 4 (22 of 100 matches). A careful player beats that, but it may feel bad for two new players.
-2. **Second seat** won 53 of 100 in several runs. The runs shared their seeds, so this may be the same matches each time. Needs a run on fresh seeds.
-3. **Difficulty steps are modest**: Easy still beats Hard about one match in five.
-4. **Wave length in WoW**: a Wave with Brutes runs about 25 s at ×1. RevealTime needs an upper bound, and the default speed against a player needs a decision.
-5. **Sprite count**: a full late Wave is up to 48 Swarm creeps per Lane plus shots. Needs pooling in `UI/Canvas.lua` and a check in game.
-6. **Announced events** (fog, oil spill and the like, one per Round, the same for both, drawn from the Round 0 seed): suggested, not decided.
-7. **Is 60 s enough** in the late Rounds with 9 Spots and 12 Creeps to place?
+1. **Early double knockout** (two Normal bots race each other and both fall in Round 4): accepted. It is a bot habit, not a dominant strategy; a careful bot wins 48 of 80 against it. No rule change.
+2. **Second seat**: no edge. 200 matches on fresh seeds ended 104 : 92; the earlier 53 of 100 came from runs that shared their seeds.
+3. **Difficulty steps**: the user wants them wider, the stronger bot winning about 3 of 4 at each step. Easy to Normal is already there (53 of 60). **Hard over Normal is not** (32 of 60). Making Normal play looser, build less or expect less did not change that in the prototype, so Hard needs a better planner, not other numbers. Open task for the build.
+4. **Wave length in WoW**: wave speed against a player is ×2 by default, so a Wave lasts about 12 s at most. RevealTime is the Wave's length at that speed.
+5. **Sprite count**: checked first in the build. First ticket: draw about 100 moving sprites in the Arcade canvas in game and measure; if it stutters, lower the send limit or the pack size before anything else is built.
+6. **Announced events**: not in the first version. To be looked at again if matches feel alike.
+7. **Pick time**: 60 s is enough, also in the late Rounds.
 
 ## New terms
 
