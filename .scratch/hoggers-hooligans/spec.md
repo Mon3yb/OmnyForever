@@ -80,7 +80,7 @@ It uses what Arcade has: Challenge, Practice against the Training Dummy, the Opt
 
 Abilities that are not always on are set off by **Rage**: it fills with every attack made and every hit taken; when full, the ability replaces the next attack.
 
-**Battle**: no chance. Every Hooligan goes for the nearest enemy, steps one field at a time towards it and attacks when in range. All damage of a tick lands together. Skeletons, raised Ghouls and the small golem fight but are gone after the Battle. The Battle ends when one side is gone, or after 30 seconds as a draw.
+**Battle**: no chance. Every Hooligan goes for the nearest enemy, steps one field at a time along the shortest free way towards it (around others) and attacks when in range. All damage of a tick lands together. Skeletons, raised Ghouls and the small golem fight but are gone after the Battle. The Battle ends when one side is gone, or after 30 seconds as a draw.
 
 **Life**: 20 each. The loser of a Battle loses 1 plus 1 for every two enemy Hooligans still standing, rounded up (raised ones do not count). The prototype's bots needed under 6 Rounds with "2 plus 1 for each"; with this they need about 9. A draw costs both 2.
 

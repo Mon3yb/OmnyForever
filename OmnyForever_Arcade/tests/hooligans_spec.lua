@@ -100,11 +100,35 @@ H.test("Hooligans walk to the nearest enemy, one field at a time", function()
   H.ok(res.ticks > 12 and res.ticks < Battle.TICKS)
 end)
 
+H.test("who stands behind an ally walks around it: three in a line all reach the enemy", function()
+  -- Three Footmen behind each other in one row, a Cairne with three Stars right in front of the first.
+  local res = fight({ { "footman", 1, 3, 3 }, { "footman", 1, 2, 3 }, { "footman", 1, 1, 3 } }, { { "cairne", 3, 3, 3 } })
+  local s = res.snaps
+  local function near(t, id) return math.max(math.abs(s[t][id * 4 - 3] - s[t][13]), math.abs(s[t][id * 4 - 2] - s[t][14])) <= 1 end
+  H.eq({ s[1][1], s[1][5], s[1][9], s[1][13], near(1, 1), near(1, 2), near(1, 3) }, { 3, 2, 1, 4, true, false, false })
+  local reached = {}
+  for t = 2, #s do
+    for id = 2, 3 do
+      if not reached[id] and near(t, id) then reached[id] = { t = t, front = s[t][3] > 0, row = s[t][id * 4 - 2] } end
+    end
+  end
+  H.ok(reached[2] and reached[2].front and reached[2].t <= 8, "the second reaches the enemy while the first still lives")
+  H.ok(reached[3] and reached[3].front and reached[3].t <= 20, "and so does the third, the longer way round")
+  H.ok(reached[2].row ~= 3 and reached[3].row ~= 3, "both have left the row")
+  -- The mirrored line goes the mirrored way.
+  local back = fight({ { "cairne", 3, 3, 3 } }, { { "footman", 1, 3, 3 }, { "footman", 1, 2, 3 }, { "footman", 1, 1, 3 } })
+  H.eq({ back.ticks, back.winner }, { res.ticks, res.winner == 0 and 0 or 3 - res.winner })
+  -- Shut in in a corner there is no way in that tick: it stays, and goes once the others have made room.
+  res = fight({ { "footman", 1, 0, 0 }, { "footman", 1, 1, 0 }, { "footman", 1, 0, 1 } }, { { "cairne", 3, 3, 0 } })
+  H.eq({ res.snaps[2][1], res.snaps[2][2] }, { 0, 0 })
+  H.ok(res.snaps[8][1] + res.snaps[8][2] > 0, "it follows")
+end)
+
 H.test("Footman shrugs off ranged hits; Rifleman shoots from far away", function()
   local res = fight({ { "rifleman", 1, 0, 3 } }, { { "footman", 1, 3, 3 }, { "grunt", 1, 3, 0 } })
-  H.eq(hp(res, 2, 1), 550 - 39) -- 4 fields away, in the first tick: 70% of 56
+  H.eq(hp(res, 2, 1), 550 - 42) -- 4 fields away, in the first tick: 70% of 60
   res = fight({ { "rifleman", 1, 0, 3 } }, { { "grunt", 1, 3, 3 } })
-  H.eq(hp(res, 2, 1), 600 - 56)
+  H.eq(hp(res, 2, 1), 600 - 60)
   res = fight({ { "headhunter", 1, 0, 3 } }, { { "grunt", 1, 3, 3 } })
   H.eq(hp(res, 2, 1), 600) -- three fields are not enough
 end)
@@ -605,12 +629,12 @@ end)
 print("Hogger's Hooligans: the balance (Bot against Bot)")
 
 H.test("400 Duels: every Gang wins 40 to 60 %, no Hooligan stands out, 7 to 11 Rounds, few draws, no Seat ahead", function()
-  local rnd = H.rng(7)
+  local rnd, seeds = H.rng(7), H.rng(7001) -- the Duels' seeds by chance: a row of them in even steps gives Shops that repeat
   local N = 400
   local rounds, draws, seats = 0, 0, { 0, 0 }
   local played, won, gangPlayed, gangWon = {}, {}, {}, {}
   for g = 1, N do
-    local st = Hooligans.Start(tostring(g * 7919), tostring(g * 31 + 5))
+    local st = Hooligans.Start(tostring(math.floor(seeds() * 2e9)), tostring(math.floor(seeds() * 2e9)))
     while not st.winner do
       local picks = {}
       for seat = 1, 2 do

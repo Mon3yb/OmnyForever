@@ -22,14 +22,14 @@ Battle.GANG = {
   A = { name = "Alliance", bonus = { "takes 10% less damage", "takes 25% less damage" }, pct = { 90, 75 } },
   H = { name = "Horde", bonus = { "hits 10% harder", "hits 25% harder" }, pct = { 110, 125 } },
   S = { name = "Scourge", bonus = { "heals 40 on a kill", "heals 100 on a kill" }, heal = { 40, 100 } },
-  O = { name = "Outlaws", bonus = { "attacks 10% faster", "attacks 25% faster" }, pct = { 90, 75 } },
+  O = { name = "Outlaws", bonus = { "attacks 10% faster", "attacks 20% faster" }, pct = { 90, 80 } },
 }
 
 -- hp, dmg, at (ticks between attacks), range (fields), move (ticks a step takes, 3 unless said),
 -- rage (what the ability needs; none: the ability is always on).
 Battle.KIND = {
   footman = { name = "Footman", gang = "A", cost = 1, hp = 550, dmg = 40, at = 10, range = 1, text = "Takes 30% less damage from ranged attacks." },
-  rifleman = { name = "Rifleman", gang = "A", cost = 1, hp = 350, dmg = 56, at = 12, range = 4, text = "Shoots from very far away." },
+  rifleman = { name = "Rifleman", gang = "A", cost = 1, hp = 350, dmg = 60, at = 12, range = 4, text = "Shoots from very far away." },
   uther = { name = "Uther", gang = "A", cost = 2, hp = 750, dmg = 45, at = 10, range = 1, rage = 60, text = "Holy Light: heals the ally with the least health." },
   jaina = { name = "Jaina", gang = "A", cost = 3, hp = 600, dmg = 70, at = 12, range = 3, rage = 50, text = "Blizzard: hurts and slows every enemy around her target." },
   grunt = { name = "Grunt", gang = "H", cost = 1, hp = 600, dmg = 45, at = 10, range = 1, text = "Hits harder the less health he has." },
@@ -182,6 +182,38 @@ function Battle.Run(armies, record)
     return best
   end
 
+  -- The first step of the shortest way from u to a free field within its range of tg, over the fields that
+  -- are free as the tick begins: a search field by field, forwards first, then back, down and up, so
+  -- that a Hooligan and its mirror image go the mirrored way. nil when there is none.
+  local seen, from, queue, stamp = {}, {}, {}, 0
+  local function step(u, tg)
+    local dir, range = u.team == 1 and 1 or -1, u.range
+    local start = u.x * 7 + u.y
+    stamp = stamp + 1
+    seen[start] = stamp
+    queue[1] = start
+    local head, tail = 1, 1
+    while head <= tail do
+      local f = queue[head]
+      head = head + 1
+      local fx, fy = floor(f / 7), f % 7
+      if f ~= start and max(abs(fx - tg.x), abs(fy - tg.y)) <= range then
+        while from[f] ~= start do f = from[f] end
+        return floor(f / 7), f % 7
+      end
+      for i = 1, 4 do
+        local x = fx + (i == 1 and dir or i == 2 and -dir or 0)
+        local y = fy + (i == 3 and 1 or i == 4 and -1 or 0)
+        local n = x * 7 + y
+        if x >= 0 and x <= 7 and y >= 0 and y <= 6 and seen[n] ~= stamp and not occ[n] then
+          seen[n], from[n] = stamp, f
+          tail = tail + 1
+          queue[tail] = n
+        end
+      end
+    end
+  end
+
   local function attackTime(u)
     local t = KIND[u.kind].at * 200
     if u.kind == "hogger" and u.hp * 2 < u.max then t = t / 2 end
@@ -282,18 +314,9 @@ function Battle.Run(armies, record)
             end
           end
         elseif u.mcd <= 0 then
-          -- One field towards the target: forwards, back, down, up, whichever gets closest.
-          local dir = u.team == 1 and 1 or -1
-          local bx, by
-          local bs = cheb(u, tg) * 100 + abs(u.x - tg.x) + abs(u.y - tg.y)
-          for i = 1, 4 do
-            local x = u.x + (i == 1 and dir or i == 2 and -dir or 0)
-            local y = u.y + (i == 3 and 1 or i == 4 and -1 or 0)
-            if x >= 0 and x <= 7 and y >= 0 and y <= 6 and not at(x, y) then
-              local s = max(abs(x - tg.x), abs(y - tg.y)) * 100 + abs(x - tg.x) + abs(y - tg.y)
-              if s < bs then bs, bx, by = s, x, y end
-            end
-          end
+          -- One field along the shortest way to a field the target can be hit from, around whoever
+          -- stands in between; nobody moves when there is no way.
+          local bx, by = step(u, tg)
           if bx then moves[#moves + 1] = { u, bx, by } end
         end
       end
