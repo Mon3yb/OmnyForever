@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Four or Five in a Row, **Zeppelin Hunt** and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Hogger's Hooligans** and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Four or Five in a Row, **Zeppelin Hunt** and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -22,6 +22,52 @@ _Avoid_: Real-time game
 **Tic-Tac-Toe**:
 The game of three in a row. The players take turns; each mark is a **Round** in which the other player's **Pick** is empty and made by itself.
 _Avoid_: TTT, Noughts and Crosses
+
+**Hogger's Hooligans**:
+The autobattler: both buy and place **Hooligans** each **Round**, hidden; then the two armies fight a **Battle** by themselves. Whoever loses it loses **Life**.
+_Avoid_: Autochess, the auto battler
+
+**Hooligan**:
+One fighter of Hogger's Hooligans, a well-known Warcraft character or soldier (Hogger, Uther, a Footman). Bought in the **Shop**.
+_Avoid_: Unit, mini, champion, piece (Shove Off has pieces)
+
+**Gang**:
+The group a **Hooligan** belongs to: Alliance, Horde, Scourge or Outlaws. Two and four different Hooligans of one on the board give the whole Gang a bonus.
+_Avoid_: Family, trait, faction
+
+**Battle**:
+What both armies do by themselves after the **Picks** of a Round of Hogger's Hooligans. It has no chance in it: the same two armies always fight the same Battle.
+_Avoid_: Fight (kept away from **Duel**), combat
+
+**Shop**:
+The five offers a player can buy **Hooligans** from in a Round, new every Round and after a reroll. Each player has their own.
+
+**Reserve**:
+Keeping one **Shop** offer through rerolls and into the next Round. A player has three per Duel; one is used each time the reserved offer is kept.
+_Avoid_: Freeze, lock (a **Lock** is a hidden Pick made)
+
+**Bench**:
+The six places beside the board for **Hooligans** a player owns and does not field.
+
+**Star**:
+How strong a **Hooligan** is: one when bought, two when three copies have merged into one, three when three of those have. Three is the most.
+_Avoid_: Level, tier
+
+**Gold**:
+What a player of Hogger's Hooligans buys and rerolls with: 5 a Round, and 1 more for every 5 kept, up to 2. Nothing to do with the game's gold.
+_Avoid_: Coins, money
+
+**Life**:
+What a player of Hogger's Hooligans loses with a lost **Battle**; at none the **Duel** is lost. The Class Duel and Boomtown have health.
+_Avoid_: Health, hit points (a Hooligan has health)
+
+**Mok'gora**:
+A **Duel** of Hogger's Hooligans without a last **Round**: it goes on until one player has no **Life** left. An **Option**.
+_Avoid_: Endless mode, sudden death
+
+**Rage**:
+What sets off a **Hooligan's** ability: it fills with every attack made and every hit taken, and when full the ability takes the place of the next attack.
+_Avoid_: Mana, energy
 
 **Side Game**:
 Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe played a move now and then in a small window of its own, over days and logouts. It is a series of boards against one player, not a **Duel**.

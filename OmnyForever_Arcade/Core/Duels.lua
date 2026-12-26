@@ -173,7 +173,8 @@ end
 function Duels.Score(game, st)
   if game == "boom" then return st.guns[1].hp, st.guns[2].hp
   elseif game == "cards" then return st.players[1].hp, st.players[2].hp
-  elseif game == "hockey" then return st.score[1], st.score[2] end
+  elseif game == "hockey" then return st.score[1], st.score[2]
+  elseif game == "hooligans" then return st.players[1].life, st.players[2].life end
   return st.wins and st.wins[1] or 0, st.wins and st.wins[2] or 0
 end
 

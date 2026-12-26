@@ -11,7 +11,7 @@ local Challenge = {}
 ns.Challenge = Challenge
 
 local POSTER_GAP = 10
-local ORDER = Games.Offered({ "boom", "hockey", "shove", "tictactoe", "cards", "race" })
+local ORDER = Games.Offered({ "boom", "hockey", "shove", "hooligans", "tictactoe", "cards", "race" })
 local ART = { race = "solitaire" }
 
 local view, panel, who, step
@@ -107,11 +107,13 @@ end
 function Challenge.Resize(width, height)
   view:SetSize(width, height)
   local panelW = Panel.Width(width)
-  -- Two wide ones above, the other three below.
+  -- Two lines: the upper one has the smaller half, so its posters are the wider ones when the number is odd.
   local all, h = width - Panel.GAP - panelW, floor((height - POSTER_GAP) / 2)
-  local w2, w3 = floor((all - POSTER_GAP) / 2), floor((all - 2 * POSTER_GAP) / 3)
+  local above = floor(#posters / 2)
+  local function wide(n) return floor((all - (n - 1) * POSTER_GAP) / n) end
   for i, poster in ipairs(posters) do
-    local w, x, y = i <= 2 and w2 or w3, i <= 2 and i - 1 or i - 3, i <= 2 and 0 or 1
+    local up = i <= above
+    local w, x, y = wide(up and above or #posters - above), up and i - 1 or i - above - 1, up and 0 or 1
     poster:Resize(w, h)
     poster:ClearAllPoints()
     poster:SetPoint("TOPLEFT", x * (w + POSTER_GAP), -y * (h + POSTER_GAP))

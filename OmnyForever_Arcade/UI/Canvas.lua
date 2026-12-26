@@ -122,6 +122,17 @@ function Group:Arrow(x, y, size, way, color, alpha, z)
   centre(t, self.frame, x, y, size, size)
 end
 
+-- One of the Module's own pictures (Art.TEXTURE) by name, size px wide and high around x, y.
+function Group:Image(name, x, y, size, color, alpha, z)
+  local t = take(self, "image", z, newTexture)
+  if t.art ~= name then
+    t.art = name
+    ns.Art.Set(t, name)
+  end
+  t:SetVertexColor(color[1], color[2], color[3], alpha or 1)
+  centre(t, self.frame, x, y, size, size)
+end
+
 -- A game icon by file name; opts: round, flip (looks the other way), alpha, tint.
 local PLAIN, FACE = {}, { round = true }
 function Group:Icon(name, x, y, size, z, opts)

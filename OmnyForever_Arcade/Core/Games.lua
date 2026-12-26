@@ -38,7 +38,7 @@ local Games = {}
 ns.Games = Games
 
 Games.DEFAULT = "cards"
-Games.ORDER = { "shove", "boom", "hockey", "tictactoe", "cards" }
+Games.ORDER = { "shove", "boom", "hockey", "hooligans", "tictactoe", "cards" }
 Games.SIDE = { "five", "zeppelins", "tictactoe" }
 
 local list = {}
@@ -117,7 +117,7 @@ end
 local function never() return false end
 
 -- What kind of game a board game is, for its poster in the tab.
-local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic" }
+local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic", hooligans = "Autobattler" }
 
 local COUNT = { "one", "two", "three", "four", "five" }
 local function upper(text) return text:sub(1, 1):upper() .. text:sub(2) end
@@ -153,6 +153,14 @@ onBoard("hockey", "Tauren Air Hockey", 45, ns.Hockey, "Six Tauren, two goals, on
   "When everything rests, the chicken runs a little away from the nearest Tauren. It will happily run into your goal.",
   "Nobody may park in front of a goal: Tauren in the half circle are moved out.",
   upper(COUNT[set.goals]) .. (set.goals == 1 and " goal wins" or " goals win") .. ". After " .. set.rounds .. " turns the lead wins; if it is a tie, the next goal decides.",
+} end)
+onBoard("hooligans", "Hogger's Hooligans", 30, ns.Hooligans, "Buy a small army of Warcraft's finest and worst. It fights by itself.", function(set) return {
+  "Each Round you get Gold. Drag Hooligans from the Shop to your half or your Bench; drag one onto the Shop to sell it for what it cost.",
+  "Three copies of a Hooligan become one with two Stars, three of those one with three. Two and four different ones of a Gang give the whole Gang a bonus.",
+  "Both plans stay hidden until both are locked in. Then the armies fight by themselves, with no dice: go for the nearest enemy, hit, repeat.",
+  "Losing a Battle costs 1 Life and 1 more for every two enemies still standing. You start with " .. set.life .. "; at none you are out. "
+    .. (set.rounds == 0 and "Mok'gora: there is no last Round." or "After " .. set.rounds .. " Rounds more Life wins."),
+  "Gold you keep earns 1 more for every 5, up to 2. Each Round you may field one Hooligan more, up to seven. You have " .. set.time .. " seconds.",
 } end)
 onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You take turns; chance decides who starts.", function(set) return {
   "Three of your marks in a row win: across, down or diagonally.",
