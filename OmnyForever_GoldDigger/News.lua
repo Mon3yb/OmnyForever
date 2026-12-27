@@ -19,6 +19,10 @@ local function itemOrder()
 end
 
 OmnyForever.RegisterNews("GoldDigger", "INV_Misc_Coin_01", {
+  { "0.24.2",
+    { "Instances in the window", "Farming a dungeon, the Session window shows LockedOut's count: Instances 3/5 and when "
+      .. "the next slot is free. It turns red at 5/5; the compact bar shows 3/5." },
+  },
   { "0.24.1", quiet = true }, -- OmnyForever_GoldDigger.DroppedBy for InstaYoink's lists
   { "0.24.0",
     { "Loot left in a boss", "What InstaYoink leaves in a dungeon boss can count as looted, as the game mails it. "
