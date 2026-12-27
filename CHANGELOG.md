@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **InstaYoink 0.8.5, GoldDigger 0.24.1**: **who dropped it**, in the Yoink lists. Under **Item lists**, each item on Always yoink or Never yoink now names the mob that dropped it, such as `Chief Ukorz Sandscalp`, and `+2` when two more mobs dropped it. Hover the row and the tooltip lists every one of them with its zone, how many you found and its drop rate. New file.
+  - The names come from GoldDigger's Sessions, so it needs GoldDigger and at least one Session in which the item dropped. Without that the lists look as before.
+  - An item you never loot, because it is on Never yoink, shows its mob only for a dungeon boss, with GoldDigger's switch **Count loot left in a boss** on.
 - **GoldDigger 0.24.0, InstaYoink 0.8.4**: **loot left in a boss counts**. Items you leave in a dungeon boss, because they are on InstaYoink's Never Yoink list or BoP, are mailed to you by the game. They were missing from the Haul and the Rate, as taking an item from the mail is no loot. With the new switch **Count loot left in a boss** (Settings, Session; off at first; `/gd left on | off`) GoldDigger counts such an item the moment the loot window closes, for its boss, Place and drop rate. New file.
   - Only what InstaYoink left on purpose (Never Yoink, the BoP rule), so it needs InstaYoink. Items left for the Master Looter or for full bags do not count.
   - Only for the dungeon bosses GoldDigger knows, when you are alone, in a running Session, and for a corpse the game names. Each corpse counts once: opening it again, or taking the item by hand after all, adds nothing.

@@ -12,11 +12,11 @@ function H.loadCore()
   return ns
 end
 
--- The Adapters that only read other AddOns (Auctionator, DustBuster), with
+-- The Adapters that only read other AddOns (Auctionator, DustBuster, GoldDigger), with
 -- Adapter/Game.lua under them.
 function H.loadAdapters()
   local ns = H.loadCore()
-  for _, f in ipairs({ "Adapter/Game.lua", "Adapter/Auctionator.lua", "Adapter/DustBuster.lua" }) do
+  for _, f in ipairs({ "Adapter/Game.lua", "Adapter/Auctionator.lua", "Adapter/DustBuster.lua", "Adapter/GoldDigger.lua" }) do
     local chunk = assert(loadfile(f))
     chunk("OmnyForever_InstaYoink", ns)
   end

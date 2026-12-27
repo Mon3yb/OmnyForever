@@ -93,7 +93,7 @@ What NPCs are called, by their ID, for **Sources** the client hid the name of (i
 _Avoid_: Mob database, NPC cache
 
 **Drop Rate**:
-How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for.
+How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for. Asked the other way round, an item has the mobs that dropped it, each with its count and Drop Rate; InstaYoink's lists show them as Dropped by (the public `OmnyForever_GoldDigger.DroppedBy`).
 _Avoid_: Drop chance, kills
 
 **Dungeon Reset**:

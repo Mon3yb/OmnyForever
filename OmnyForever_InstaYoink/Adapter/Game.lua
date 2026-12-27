@@ -407,11 +407,20 @@ end
 
 -- Shows the game's tooltip of the item `link` at `owner`, with `note` (what
 -- a click does) as its last line; nothing when the client cannot.
-function Game.ShowItemTooltip(owner, link, note)
+function Game.ShowItemTooltip(owner, link, note, lines)
   if type(link) ~= "string" or type(GameTooltip) ~= "table" then return end
   pcall(function()
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:SetHyperlink(link)
+    for i, line in ipairs(type(lines) == "table" and lines or {}) do
+      if i == 1 then GameTooltip:AddLine(" ") end
+      local c = i == 1 and 1 or 0.7 -- the first is their heading
+      if line[2] and line[2] ~= "" and GameTooltip.AddDoubleLine then
+        GameTooltip:AddDoubleLine(line[1], line[2], c, c, c, 0.7, 0.7, 0.7)
+      else
+        GameTooltip:AddLine(line[1] .. (line[2] and line[2] ~= "" and ("  " .. line[2]) or ""), c, c, c)
+      end
+    end
     if note then GameTooltip:AddLine(note, 0.486, 0.549, 1) end
     GameTooltip:Show()
   end)

@@ -60,6 +60,40 @@ H.test("on how many corpses an item was is told only where it was kept", functio
   H.eq({ d.items[2].on, d.items[2].of }, {})
 end)
 
+H.test("who dropped an item: every mob whose corpses held it, the most found first", function()
+  local function mob(id, n, items, more)
+    local e = { kind = "mob", id = id, looted = n, money = 0, items = items }
+    for k, v in pairs(more or {}) do e[k] = v end
+    return e
+  end
+  local sessions = {
+    { sources = { mob(MOB, 20, { [RING] = 1 }, { name = "Troll", zone = "Zul'Farrak" }), mob(MOB, 20, { [CLOTH] = 30 }),
+      mob(9, 4, { [RING] = 3 }, { zone = "Tanaris" }), mob(9, 2, { [RING] = 1 }, { zone = "Zul'Farrak", group = true }),
+      mob(5, 50, { [CLOTH] = 5 }), { kind = "object", id = 3, looted = 1, items = { [RING] = 9 } },
+      { kind = "gather", id = MOB, looted = 5, items = { [RING] = 9 } }, { kind = "hidden", looted = 5, items = { [RING] = 9 } } } },
+    { sources = { mob(MOB, 10, {}, { used = { [RING] = 4 }, zone = "Zul'Farrak" }) } }, { sources = "odd" }, {},
+  }
+  local asked = {}
+  local by = Drops.By(sessions, RING, function(kind, id) asked[#asked + 1] = kind .. id; return id == 9 and "Basilisk" or nil end, isLeather)
+  H.eq(#by, 2, "objects, gathered corpses, hidden windows and mobs without it are none")
+  H.eq({ by[1].npc, by[1].name, by[1].zone, by[1].count, by[1].per100, by[1].unsure }, { MOB, "Troll", "Zul'Farrak", 5, 10, false },
+    "its rate counts every corpse of the mob looted alone, also those without the item")
+  H.eq({ by[2].npc, by[2].name, by[2].zone, by[2].count, by[2].per100 }, { 9, "Basilisk", "Tanaris", 4 },
+    "too few corpses alone: a count, no rate; the zone most were found in")
+  H.eq(asked, { "mob9" }, "only a mob the Sessions do not name is asked for")
+  H.eq(by[1].zones, nil)
+end)
+
+H.test("who dropped an item: nobody for a skin, an item never found or anything odd", function()
+  local sessions = { { sources = { { kind = "mob", id = MOB, looted = 40, items = { [LEATHER] = 40 } } } } }
+  H.eq(Drops.By(sessions, LEATHER, nil, isLeather), {})
+  H.eq(Drops.By(sessions, RING, nil, isLeather), {})
+  H.eq(#Drops.By(sessions, LEATHER), 1, "without a word on leather it counts")
+  H.eq({ Drops.By(sessions, "ring"), Drops.By(nil, RING), Drops.By({}, nil) }, { {}, {}, {} })
+  local group = Drops.By({ { sources = { { kind = "mob", id = MOB, looted = 40, group = true, items = { [RING] = 2 } } } } }, RING)
+  H.eq({ group[1].count, group[1].per100, group[1].name, group[1].zone }, { 2 }, "found only in a group: no rate")
+end)
+
 H.test("a rate as it is written", function()
   H.eq(Drops.RateText({ per100 = 41.5 }), "42%")
   H.eq(Drops.RateText({ per100 = 0.84, unsure = true }), "~0.8%")

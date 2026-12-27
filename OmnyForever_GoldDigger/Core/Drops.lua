@@ -96,6 +96,53 @@ function Drops.Of(sessions, npc, chosen, isLeather)
   return { alone = finish(alone, links, true), group = finish(group, links, false) }
 end
 
+-- Who dropped item `item`: the mobs whose corpses held it in `sessions`, as
+-- { { npc, name (the Session's, else nameOf("mob", npc); nil: none known),
+-- zone (where most of them were found; nil: not kept), count (how many were
+-- found, alone and in a group), per100 and unsure (the Drop Rate as in
+-- Drops.Of, from the corpses looted alone; nil without enough of them) } },
+-- the most found first. A skin or hide (`isLeather(id)`) is no drop.
+function Drops.By(sessions, item, nameOf, isLeather)
+  local mobs, byId = {}, {}
+  if type(item) ~= "number" or (isLeather and isLeather(item)) then return mobs end
+  for _, s in ipairs(type(sessions) == "table" and sessions or {}) do
+    for _, e in ipairs(type(s.sources) == "table" and s.sources or {}) do
+      if e.kind == "mob" and type(e.id) == "number" then
+        local mob = byId[e.id]
+        if not mob then
+          mob = { npc = e.id, count = 0, corpses = 0, alone = 0, zones = {} }
+          byId[e.id] = mob
+        end
+        mob.name = mob.name or (type(e.name) == "string" and e.name) or nil
+        local n = number(type(e.items) == "table" and e.items[item]) + number(type(e.used) == "table" and e.used[item])
+        if n > 0 then
+          if mob.count == 0 then mobs[#mobs + 1] = mob end
+          mob.count = mob.count + n
+          if type(e.zone) == "string" and e.zone ~= "" then mob.zones[e.zone] = (mob.zones[e.zone] or 0) + n end
+        end
+        if not e.group then mob.corpses, mob.alone = mob.corpses + number(e.looted), mob.alone + n end
+      end
+    end
+  end
+  for _, mob in ipairs(mobs) do
+    mob.name = mob.name or (nameOf and nameOf("mob", mob.npc)) or nil
+    local most = 0
+    for zone, n in pairs(mob.zones) do
+      if n > most or (n == most and zone < mob.zone) then mob.zone, most = zone, n end
+    end
+    if mob.alone > 0 and mob.corpses >= Drops.MIN_CORPSES then
+      mob.per100 = mob.alone * 100 / mob.corpses
+      mob.unsure = mob.corpses < Drops.SURE_CORPSES or mob.alone < Drops.SURE_COUNT
+    end
+    mob.zones, mob.corpses, mob.alone = nil, nil, nil
+  end
+  table.sort(mobs, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    return a.npc < b.npc
+  end)
+  return mobs
+end
+
 -- A rate as it is written: "42%", "~0.8%" (unsure);
 -- over 100% when a corpse holds several.
 function Drops.RateText(item)
