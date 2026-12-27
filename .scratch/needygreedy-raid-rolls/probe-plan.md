@@ -70,7 +70,7 @@ The macro line starts with the date; the first true/false after it is the lockdo
 
 ## Part B: the raid (records by itself; done 2026-12-27)
 
-It loaded and recorded by itself: 717 entries, no errors. Leaving the raid and coming back continued the same log. **Not caught:** passing an item on, raid warnings, a link from anybody but the leader, loot lines during a boss fight. None of them blocks building, so another evening is optional.
+It loaded and recorded by itself: 1080 entries, no errors. Leaving the raid and coming back continued the same log. **Not caught:** passing an item on, raid warnings, a link from anybody but the leader, loot lines during the chat lockdown. None of them blocks building, so another evening is optional.
 
 The small addon [RaidLootLog](RaidLootLog/RaidLootLog.lua) does this part, so nobody has to remember it. It is a test tool, not part of OmnyForever. It needs neither the probe nor the switches above.
 
