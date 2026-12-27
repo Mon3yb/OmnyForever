@@ -1,5 +1,12 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.3.10** (fork): the **Shopping** page says when another food gives the same Buff for less.
+  - Under the name of a food you are about to buy stands **Cheaper: Swiftstrike Steak, 60% less** when a food with the very same Well Fed (a **Twin**, for example another +20 Agility food) costs less at Auctionator's last scan. A food without a price names a Twin that is **on sale**.
+  - Hover the line to see every Twin with its price and how many you have. A click puts the cheaper one in the food's place, with its Want: in every Setup, or only in the Setup picked in the menu above. Under All characters the line only tells.
+  - Which foods are Twins comes from Forever's client data (the stat and the amount of their Well Fed). The prices are those of one item at the last scan: see at the auction house how many are really on sale.
+
 ## v0.9.0-beta26-forever
 
 - **Arcade 0.16.0** (experimental): **a new light on the table of Crazy Murlocs**. Needs a full client restart once (new files). Can be played together with 0.15.0. Untested between real clients.
