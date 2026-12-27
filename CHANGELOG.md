@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **GoldDigger 0.24.2** (fork): **LockedOut's count in the Session window**. Once a Session has been in a dungeon, the window has a row `Instances 3/5` with `next free in 12:34` beside it: how many new instances you entered this hour and when the next slot is free again. It stays outside as well, where you decide whether to walk in again, until the Session ends, and turns red at 5/5. The compact bar shows `3/5` behind the Rate, the rest when you hover it. Needs LockedOut 0.4.3; without LockedOut nothing changes. While you stand in your only instance there is no time: its hour starts when you leave.
+- **LockedOut 0.4.3** (fork): other Modules can ask for the count and the time until the next Free Slot (`OmnyForever_LockedOut.Status()`), for GoldDigger's Session window. Nothing looks different in LockedOut itself.
 - **InstaYoink 0.8.5, GoldDigger 0.24.1** (fork): **who dropped it**, in the Yoink lists. Under **Item lists**, each item on Always yoink or Never yoink now names the mob that dropped it, such as `Chief Ukorz Sandscalp`, and `+2` when two more mobs dropped it. Hover the row and the tooltip lists every one of them with its zone, how many you found and its drop rate. New file.
   - The names come from GoldDigger's Sessions, so it needs GoldDigger and at least one Session in which the item dropped. Without that the lists look as before.
   - An item you never loot, because it is on Never yoink, shows its mob only for a dungeon boss, with GoldDigger's switch **Count loot left in a boss** on.
