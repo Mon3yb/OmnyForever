@@ -1,6 +1,6 @@
 # NeedyGreedy raid rolls – remember /roll loot and compare the main raid
 
-Status: needs-info (design agreed with the user 2026-12-25; looked-up answers under "To verify in the game"; the rest needs the [probe](probe-plan.md) before building)
+Status: ready-for-agent (design agreed with the user 2026-12-25; checked in a raid 2026-12-27: **it can be built as designed**, see "Result of the raid check"; what stayed open has a fallback there)
 
 Terms: NeedyGreedy GLOSSARY (Chat Roll, Roll Session, Loot list, Main, Off, Issue, Tie-break). Discussed 2026-12-25. Second step, after [needygreedy-friends](../needygreedy-friends/spec.md), whose Fair share and side-by-side view it uses.
 
@@ -65,28 +65,70 @@ NeedyGreedy starts recording by itself when the raid leader links an item, shows
 - **Can't use**: a mark, never an Issue. It covers the item's own class limit ("Classes: ..."), armour types and weapon types a class can never learn. Level limits (mail and plate at 40) are ignored. When NeedyGreedy can't tell, it shows no mark.
 - **Main raid**: one group, saved for the account by full name. It does not pin anybody.
 
+## Result of the raid check (2026-12-27)
+
+Source **[raid log]**: Raid Loot Log 0.1.0, one evening in The Barrow Deeps (instance map 3052, 10 players, client 1.60.1.71619), 9 boss pulls, 717 entries, no errors, nothing cut off. One raid, one leader who was also the master looter. No player names, chat text or roll values are kept here.
+
+**Verdict: build as designed.** Outside boss fights nothing was hidden, and every linked item was rolled for and handed out there.
+
+| | Between boss fights | During boss fights |
+|---|---|---|
+| Raid leader chat | 10 of 10 readable, each with exactly one item link | none sent |
+| Raid chat | 24 of 24 readable, none had an item link | 1 of 1 hidden (text, sender and GUID) |
+| Raid warnings | none sent | none sent |
+| System lines | 67 of 67 readable, among them 14 `/roll` lines | 26 of 26 hidden, so what they said is unknown |
+| Loot lines | 189 of 189 readable | none came |
+
+What happened to the 10 linked items:
+
+- 7 were rolled for. All 7 went to the highest roll, and the loot line named that player. Four of them had only one roller, so the log shows a real contest three times.
+- 3 got no roll and were handed out anyway. The recording would be dropped without a trace, as designed.
+- First roll 1 to 32 seconds after the link, award 2 to 18 seconds after the last roll. The 60 seconds fit.
+
+What this adds to the design:
+
+- **Compare item IDs, never the link's text.** The leader's links carried the item names in another language than the user's own client; the IDs matched every time.
+- **Only a loot line with the recorded item's ID is an Award.** Loot lines for other items (trash, conjured items) come in while a recording runs.
+- **The same item can drop twice in an evening** (seen once, about 50 minutes apart). A new link starts a new Raid roll, and a later Award belongs to the newest one with that item.
+- **Find the receiver by the loot line's GUID**, the 12th value as in raid chat. It matched a raid member on all 189 lines, also for "You receive loot", which has no name. The text is then only needed for the item and to leave out "creates".
+- **Raid numbers move**: a member's `raidN` changed during the evening. Keep the GUID or the full name, not the number.
+- **A boss fight stops the reading.** Rolls made after the pull are lost, so a recording still open then can only be finished with what it has.
+- Some boss items were handed out without a link. They are not recorded, which is what the design says.
+
+Still open, none of it blocks building:
+
+| Not covered by the log | Until it is seen |
+|---|---|
+| What passing an item on shows. No note was made and no linked item had a second receiver. There is one own "You receive item" line (the `LOOT_ITEM_PUSHED_SELF` text); what caused it is not known | A second Award can be set by hand |
+| Raid warnings: none sent | The docs flag them like raid leader chat, so the same behaviour is likely |
+| A link from an assistant, or from a master looter who is not the leader | Their GUID should do; plain raid chat matched its raid member on all 24 lines |
+| Loot lines during a boss fight | Not needed: the award comes after the fight |
+| An Overruled award, an award to the master looter, a tie | The rules rest on the agreement with the user, not on the log |
+
 ## To verify in the game before building (log first, then build)
 
-Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](probe-plan.md). Sources: **[docs]** Blizzard's API docs for Forever 1.60.1.71619 (`tools/api.py` in wow-data), **[db2]** client tables 1.60.1.71619 (`tools/db2.py`), **[log]** the user's saved LootBoss log, **[addon]** code of an installed addon, which shows how its author expects it to work and proves nothing, **[probe A]** WowDataProbe, alone in a dungeon (instance map 34, The Stockade), 2026-12-25, client 1.60.1.71619.
+Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](probe-plan.md). Sources: **[docs]** Blizzard's API docs for Forever 1.60.1.71619 (`tools/api.py` in wow-data), **[db2]** client tables 1.60.1.71619 (`tools/db2.py`), **[log]** the user's saved LootBoss log, **[addon]** code of an installed addon, which shows how its author expects it to work and proves nothing, **[raid log]** see the section above, **[probe A]** WowDataProbe, alone in a dungeon (instance map 34, The Stockade), 2026-12-25, client 1.60.1.71619.
 
-### 0. Can AddOns read raid chat in a raid at all? OPEN for raids, readable in a dungeon; decides the design
+### 0. Can AddOns read raid chat in a raid at all? SETTLED: yes, except during boss fights
 
+- **In the raid the lockdown was on only during boss fights**: in all 9 pulls it came on 0 to 2 seconds after `ENCOUNTER_START` and was off again in the same second as `ENCOUNTER_END`, after a kill and after a wipe. It is restriction type 5 (Chat), which went on and off together with type 1 (Encounter). [raid log, 2026-12-27]
+- Type 4 (Map) was on the whole time inside, and chat was readable all the same. Normal combat (type 0) hid nothing either: 48 chat, system and loot lines during trash fights were readable. So check `InChatMessagingLockdown()`, not the map or combat. At `ENCOUNTER_END` itself it still says true. [raid log, 2026-12-27]
 - The text and sender of raid chat, raid leader chat, raid warnings and `CHAT_MSG_SYSTEM` (the `/roll` results) are secret during the chat lockdown. Blizzard describes that lockdown as boss fights, and also "when the player is on a communication-restricted map such as a dungeon or raid". [docs: `SecretInChatMessagingLockdown`]
 - **That dungeon did not switch the lockdown on**: `InChatMessagingLockdown()` was false inside, and the own `/roll` line in `CHAT_MSG_SYSTEM` was readable out of combat. Normal combat only switched restriction type 0 (Combat) on and off; types 4 (Map) and 5 (Chat) never fired while recording, but the recording started after entering. [probe A]
-- Not tested: a raid map, a boss fight, chat lines during combat, other players' lines.
-- So "never hidden outside boss fights" holds for that dungeon, not yet for a raid. If Forever restricts raid maps, neither the item link nor the rolls can be read there, and neither this feature nor today's Roll Session can work inside a raid.
 - `C_ChatInfo.InChatMessagingLockdown()` tells whether it is on; `ADDON_RESTRICTION_STATE_CHANGED` fires when it changes. [docs]
 
-### 1. Sender: OPEN (name format), smaller than thought
+### 1. Sender: SETTLED
 
 - `CHAT_MSG_RAID_LEADER` only comes from the leader and `CHAT_MSG_RAID_WARNING` only from the leader or an assistant, so the event alone is enough for those two. Only `CHAT_MSG_RAID` needs its sender matched, for an assistant or the master looter. [how WoW raids work; not checked on Forever]
 - These events also carry the sender's GUID (12th value). Matching it with `UnitGUID("raidN")` needs no name. It is secret in the lockdown like the name; unit identity of raid members is not restricted. [docs]
-- Open: whether the name has the surname.
+- **The name has the surname**, "First Surname" with a space, on every readable raid chat and loot line, and equals `UnitName`'s two results joined. `/roll` lines name the player the same way, the user included. [raid log, 2026-12-27]
+- **The GUID found the raid member** on all 34 readable raid chat lines. System lines carry no GUID, so rolls are matched by name. [raid log, 2026-12-27]
 
-### 2. Master looter: OPEN (values in a raid)
+### 2. Master looter: SETTLED
 
 - `C_PartyInfo.GetLootMethod()` returns the method (`Enum.LootMethod.Masterlooter` = 2), the master looter's party ID and raid ID, both of which can be nil; none is flagged secret. `PARTY_LOOT_METHOD_CHANGED` fires on a change. [docs]
-- It answered in Zul'Farrak: 3 (Group) on the boss kills logged there. [log, 2026-12-24] Alone it is 3 too, with both IDs nil. [probe A] No raid is in the log.
+- It answered in Zul'Farrak: 3 (Group) on the boss kills logged there. [log, 2026-12-24] Alone it is 3 too, with both IDs nil. [probe A] No raid is in that log.
+- **In the raid it was right**: method 2, party ID nil, raid ID 1 from the moment the leader switched to master loot until the end; `"raid"..1` was the player the game's own line named as loot master. `PARTY_LOOT_METHOD_CHANGED` fired on the switch, without values. Before the switch it was 3 with both IDs nil. [raid log, 2026-12-27]
 - LootSnitch and SimpleLootCouncil both take `"raid"..raidID` as the master looter's unit. [addon]
 
 ### 3. Class limit and weapon types: SETTLED
@@ -120,14 +162,16 @@ Looked up 2026-12-25 without the game; what is still open is in [probe-plan.md](
   Every other type (rings, trinkets, off-hands, fishing poles, ...) gets no mark by type; cloaks are cloth, so everybody can use them. Rogues can learn one-handed axes and Druids polearms here, so don't take over a Classic Era list. Shamans have two-handed axes and maces with a special flag (a talent in Classic); they count as able. The idol row rests on the idols' own class limits, as the tables have no skill entry for it.
 - `C_PlayerInfo.CanUseItem` and `C_Item.IsUsableItem` take no player or unit, so they can't answer it for others. [docs]
 
-### 4. The loot line: PARTLY SETTLED
+### 4. The loot line: SETTLED, except passing on
 
-- `CHAT_MSG_LOOT` has **no** secret flag, unlike the raid chat events, so it should stay readable even in the lockdown. [docs] The user's own lines were readable in Zul'Farrak [log, 2026-12-24] and in The Stockade [probe A]. Nobody else's line is in the log yet.
+- `CHAT_MSG_LOOT` has **no** secret flag, unlike the raid chat events, so it should stay readable even in the lockdown. [docs] The user's own lines were readable in Zul'Farrak [log, 2026-12-24] and in The Stockade [probe A]. **Other players' lines were readable too**: 144 "receives loot" lines, each with the receiver's full name. [raid log, 2026-12-27] During a boss fight none came, so that part rests on the docs.
 - Patterns: `LOOT_ITEM` "%s receives loot: %s.", `LOOT_ITEM_MULTIPLE`, and for oneself `LOOT_ITEM_SELF` "You receive loot: %s" / `_SELF_MULTIPLE`. "receives item" is a separate set, `LOOT_ITEM_PUSHED*`. Build them from the globals. [GlobalStrings]
-- Open: other players' lines in a raid, whether the name in them has the surname, and what is shown when an item is passed on. The client has the text for trading a bound item with players who were eligible for it (`BIND_TRADE_TIME_REMAINING`), so passing on is probably a trade. Whether anybody but the two traders sees anything of it is not known.
+- Open: what is shown when an item is passed on. The client has the text for trading a bound item with players who were eligible for it (`BIND_TRADE_TIME_REMAINING`), so passing on is probably a trade. Whether anybody but the two traders sees anything of it is not known.
 - **How the raid hands items out: ANSWERED** by the user, 2026-12-25: "usually they use the masterloot function of wow. meaning it gets awarded and then lands in the persons bags". So the loot line should name the real receiver, and the Award rule stays as agreed. For the exceptions behind "usually", where the master looter takes an item first and trades it on, see "Award to the master looter" under Implementation Decisions (agreed 2026-12-25).
 
 ### What the probe result decides
+
+The first row is what the raid showed (2026-12-27).
 
 | Result in the raid | Then |
 |---|---|

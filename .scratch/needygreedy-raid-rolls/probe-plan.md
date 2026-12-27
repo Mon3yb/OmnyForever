@@ -1,6 +1,6 @@
 # Probe plan: raid chat, master looter and loot lines
 
-For [spec.md](spec.md), points 0, 1, 2 and 4, plus the tooltip look of point 3. Written 2026-12-25 for WowDataProbe 0.4.2 (the version installed then). Part B uses its own small addon instead. Setup and Part A were done on 2026-12-25, results in the spec; **Part B is open**.
+For [spec.md](spec.md), points 0, 1, 2 and 4, plus the tooltip look of point 3. Written 2026-12-25 for WowDataProbe 0.4.2 (the version installed then). Part B uses its own small addon instead. Setup and Part A were done on 2026-12-25, results in the spec. **Part B was done on 2026-12-27**, one raid evening; the answers are in the spec under "Result of the raid check".
 
 Part A took one minute, alone: chat was not hidden in that dungeon. Part B is one raid evening.
 
@@ -68,7 +68,9 @@ Save four tooltips (Helm of Wrath, Benediction, Dreadnaught Breastplate, Spinal 
 
 The macro line starts with the date; the first true/false after it is the lockdown. **True inside** means chat is hidden there: tell Claude before the raid. False is good news, but the raid can still differ.
 
-## Part B: the raid (records by itself)
+## Part B: the raid (records by itself; done 2026-12-27)
+
+It loaded and recorded by itself: 717 entries, no errors. Leaving the raid and coming back continued the same log. **Not caught:** passing an item on, raid warnings, a link from anybody but the leader, loot lines during a boss fight. None of them blocks building, so another evening is optional.
 
 The small addon [RaidLootLog](RaidLootLog/RaidLootLog.lua) does this part, so nobody has to remember it. It is a test tool, not part of OmnyForever. It needs neither the probe nor the switches above.
 
@@ -79,9 +81,9 @@ The small addon [RaidLootLog](RaidLootLog/RaidLootLog.lua) does this part, so no
 - **Optional:** `/rll note passed on`, right after an item that went to the wrong player is passed on. Without the note, a second loot line for the same item still shows it, if the game sends one.
 - `/rll` shows the state, `/rll clear` deletes the logs.
 
-Tests: `luajit test.lua` in its folder. Not tried in the game yet.
+Tests: `luajit test.lua` in its folder. Tried in the game on 2026-12-27.
 
-Then tell Claude. How items are handed out is already answered (user, 2026-12-25): usually with the game's master loot, straight into the winner's bags. Still to check is whether other players' "receives loot" lines can be read in a raid.
+Then tell Claude. How items are handed out is already answered (user, 2026-12-25): usually with the game's master loot, straight into the winner's bags. Other players' "receives loot" lines can be read in a raid (2026-12-27).
 
 ## Reading it (Claude)
 
