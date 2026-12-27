@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.4.2",
+    { "Potion cooldown in numbers", "A healing or mana potion on the Bar counts its cooldown down in numbers, when the "
+      .. "game's own option Show Numbers for Cooldowns (Options > Action Bars) is on." },
+  },
   { "0.4.1",
     { "A cheaper food, same Buff", "On the [Shopping](shopping) page a food says when another one gives the same "
       .. "Well Fed for less. A click on that line swaps it in." },

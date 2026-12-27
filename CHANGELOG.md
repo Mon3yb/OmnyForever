@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **SnackBar 0.4.2** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
+  - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
+  - Only on potions that give health or mana back at once: the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon.
+  - With **Show cooldowns** off there is no swipe and no number.
+
 - **SnackBar 0.4.1** (fork): the **Shopping** page says when another food gives the same Buff for less.
   - Under the name of a food you are about to buy stands **Cheaper: Swiftstrike Steak, 60% less** when a food with the very same Well Fed (a **Twin**, for example another +20 Agility food) costs less at Auctionator's last scan. A food without a price names a Twin that is **on sale**.
   - Hover the line to see every Twin with its price and how many you have. A click puts the cheaper one in the food's place, with its Want: in every Setup, or only in the Setup picked in the menu above. Under All characters the line only tells.
