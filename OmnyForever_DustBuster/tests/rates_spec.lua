@@ -85,3 +85,14 @@ end)
 H.test("a Bucket's name", function()
   H.eq({ T.BucketName("2:armor:41-45"), T.BucketName("4:weapon:61-90") }, { "Green armor 41-45", "Epic weapon 61-90" })
 end)
+
+H.test("a Bucket's row in the table: by kind of Material, what never came with 0", function()
+  local cells = ns.Rates.Cells({ key = "2:armor:41-45", n = 4, materials = {
+    { id = 11137, chance = 0.75, avg = 3 }, { id = 11176, chance = 0.25, avg = 1 } } })
+  H.eq(cells, {
+    Dust = { { id = 11137, chance = 0.75, avg = 3 }, { id = 11176, chance = 0.25, avg = 1 } },
+    Essence = { { id = 11174, chance = 0 } },
+    Shard = { { id = 11177, chance = 0 } },
+  })
+  H.eq({ ns.Table.MaterialKind(20725), ns.Table.MaterialKind(1) }, { "Crystal" })
+end)

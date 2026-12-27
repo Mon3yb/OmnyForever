@@ -1,5 +1,6 @@
 -- DustBuster: tells a Disenchant from the client's events. The cast of
--- Disenchant starts on an item (the one the client locked in the bags), the
+-- Disenchant starts on an item (Main.lua finds which, at the latest when the
+-- loot window opens: Watch:Item), the
 -- cast succeeds, and the loot window holds its Materials: after the success
 -- within Watch.WINDOW seconds, or already while the cast ends (the client may
 -- open it before it says the cast succeeded). A failed or interrupted cast
@@ -27,6 +28,11 @@ end
 function Watch:Start(now, item)
   self:Reset()
   self.item, self.started = item, now
+end
+
+-- The cast under way is on `item`: found only now, or known better.
+function Watch:Item(item)
+  if self.started then self.item = item end
 end
 
 -- The cast succeeded at `now`. Returns { item, materials } when its loot
@@ -59,7 +65,7 @@ function Watch:Loot(now, materials)
   end
   if not self.item then
     self:Reset()
-    return nil, "no item found at the cast's start"
+    return nil, "no item found"
   end
   if now - self.succeeded > Watch.WINDOW then
     self:Reset()

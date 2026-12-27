@@ -160,3 +160,11 @@ end
 function Table.MaterialName(id)
   return NAMES[id]
 end
+
+-- The kinds of Material, in the order the tab shows them, and a Material's
+-- kind ("Dust", "Essence", "Shard", "Crystal"); nil for an unknown id.
+Table.KINDS = { "Dust", "Essence", "Shard", "Crystal" }
+
+function Table.MaterialKind(id)
+  return NAMES[id] and NAMES[id]:match("(%a+)$")
+end
