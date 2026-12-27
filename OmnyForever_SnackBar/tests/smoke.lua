@@ -2390,6 +2390,57 @@ do
     _G.ClickSendMailItemButton, _G.GetSendMailItem, _G.SendMail = nil, nil, nil
   end
 
+  -- A cheaper Twin: the hint under a food's name, and the swap by a click on it.
+  do
+    local FLANK, SWIFT = 250069, 250072
+    ITEMS[FLANK] = { name = "Flank au Poivre", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+    ITEMS[SWIFT] = { name = "Swiftstrike Steak", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+    loaded[FLANK], loaded[SWIFT] = true, true
+    local function hint()
+      for _, w in ipairs(widgets) do
+        if w.kind == "Button" and w:IsVisible() and w.label and type(w.label.text) == "string"
+          and (w.label.text:find("^Cheaper: ") or w.label.text:find("^On sale: ")) then return w end
+      end
+    end
+    snackNs.Shop.Choose()
+    local default = App.Setups()[#App.Setups()].name
+    App.Add(FLANK, #App.Setups())
+    App.SetWant(FLANK, 20)
+    prices[FLANK], prices[SWIFT] = 1000, 400
+    Tab.Refresh()
+    check(hint() and hint().label.text == "Cheaper: Swiftstrike Steak, 60% less" and hint().parent.itemID == FLANK,
+      "a food with a cheaper Twin says so under its name")
+    hint().scripts.OnEnter(hint())
+    check(tooltip[1] == "The same Buff: +20 Agility" and tip("Swiftstrike Steak | " .. snackNs.Style.Coins("4s") .. " each")
+      and tip("Click: Swiftstrike Steak takes its place in every Setup, with its Want."), "its tooltip lists the Twins and their prices")
+    prices[SWIFT] = 1000
+    Tab.Refresh()
+    check(not hint(), "none when the Twin costs as much")
+    prices[SWIFT], bags[FLANK] = 400, 20
+    Tab.Refresh()
+    check(not hint(), "nor when nothing is to be bought")
+    bags[FLANK], prices[FLANK] = nil, nil
+    Tab.Refresh()
+    check(hint() and hint().label.text == "On sale: Swiftstrike Steak", "a food without a price names a Twin that has one")
+    prices[FLANK] = 1000
+    snackNs.Shop.Choose(nil, nil, true)
+    chat = {}
+    click(hint())
+    check(App.Want(FLANK) == 20 and #chat == 0, "for all characters the hint only tells")
+    snackNs.Shop.Choose()
+    chat = {}
+    click(hint())
+    local has = {}
+    for _, id in ipairs(App.List(#App.Setups())) do has[id] = true end
+    check(has[SWIFT] and not has[FLANK] and App.Want(SWIFT) == 20 and App.Want(FLANK) == 0 and not hint()
+      and chatHas("Swiftstrike Steak takes the place of Flank au Poivre in every Setup."), "a click swaps the Twin in, with the Want")
+    check(wantBox(SWIFT) and wantBox(SWIFT):GetText() == "20" and default == App.Setups()[#App.Setups()].name, "the page shows the Twin now")
+    App.SetWant(SWIFT, 0)
+    App.Remove(SWIFT, #App.Setups())
+    prices[FLANK], prices[SWIFT] = nil, nil
+    Tab.Refresh()
+  end
+
   -- A Want of its own for one Setup, typed on the Shopping page.
   do
     local i = store:NewSetupWith(me, "Dive", { POTION })

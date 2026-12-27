@@ -60,6 +60,22 @@ function Shopping.WorkAll(row)
   return row
 end
 
+-- The Twin to buy in place of a Snack that costs `price` each (nil: no price
+-- known), of twins = { { itemID, name, price, notSold } }: the cheapest one
+-- that costs less, as { itemID, name, price, percent = how much less, whole
+-- and at least 1 }; for a Snack without a price the cheapest Twin that has
+-- one (no percent: it is at least on sale). nil when there is none.
+function Shopping.Cheaper(price, twins)
+  local best
+  for _, t in ipairs(twins or {}) do
+    if t.price and not t.notSold and (not price or t.price < price) and (not best or t.price < best.price) then best = t end
+  end
+  if not best then return nil end
+  local percent = price and math.floor((1 - best.price / price) * 100 + 0.5) or nil
+  if percent and percent < 1 then return nil end
+  return { itemID = best.itemID, name = best.name, price = best.price, percent = percent }
+end
+
 -- What to look up at the auction house of worked rows: { buy = list of { itemID,
 -- name, amount } in the order of the rows, notSold = how many are missing but
 -- never sold there, unnamed = how many have no name loaded yet (Auctionator

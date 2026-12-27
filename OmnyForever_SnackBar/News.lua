@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.4.1",
+    { "A cheaper food, same Buff", "On the [Shopping](shopping) page a food says when another one gives the same "
+      .. "Well Fed for less. A click on that line swaps it in." },
+  },
   { "0.4.0",
     { "Setups by talents", "New Condition Talents: a Setup for your Primary or your Secondary talents." },
     { "Mounted", "A Setup can also show while you are on a mount, or while you are not." },

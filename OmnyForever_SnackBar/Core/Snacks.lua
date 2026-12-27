@@ -558,6 +558,45 @@ function Store:SetWant(name, id, amount, setupName)
   return true
 end
 
+-- Puts Snack `to` in the place of Snack `id`, with its Want: in the Setup
+-- named `setupName` alone, or without one in every Setup that holds `id`.
+-- Where `to` already is, `id` just leaves and the higher Want counts. False
+-- when no Setup holds `id`.
+function Store:Swap(name, id, to, setupName)
+  local c = type(id) == "number" and type(to) == "number" and id ~= to and character(self, name, false)
+  if not c then return false end
+  local done = false
+  for _, s in ipairs(c.setups) do
+    if not setupName or s.name == setupName then
+      local at, has
+      for k, v in ipairs(s.snacks) do
+        if v == id then at = k elseif v == to then has = true end
+      end
+      if at then
+        done = true
+        if has then table.remove(s.snacks, at) else s.snacks[at] = to end
+        -- The Want it had here (the Setup's own, or the one for all Setups)
+        -- goes along: as the Setup's own when it is for this Setup alone or
+        -- one of the two had one here.
+        local idOwn, toOwn = wantIn(s.want, id), wantIn(s.want, to)
+        local now = idOwn or wantIn(c.want, id) or 0
+        if has then now = math.max(now, toOwn or wantIn(c.want, to) or 0) end
+        if type(s.want) == "table" then s.want[id] = nil end
+        if setupName or idOwn or toOwn then
+          if type(s.want) ~= "table" then s.want = {} end
+          s.want[to] = now
+        end
+      end
+    end
+  end
+  if done and not setupName then
+    local most = math.max(wantIn(c.want, id) or 0, wantIn(c.want, to) or 0)
+    if type(c.want) ~= "table" then c.want = {} end
+    c.want[id], c.want[to] = nil, most > 0 and most or nil
+  end
+  return done
+end
+
 -- Whether SnackBar has written its list in Auctionator: one of that name from
 -- before is the player's own, not to be replaced.
 function Store:WroteList() return self.db.wroteList == true end

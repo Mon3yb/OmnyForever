@@ -375,6 +375,37 @@ function Gains.Of(itemID)
   return stats
 end
 
+-- The Twins of a food: the other foods whose Well Fed gives the very same
+-- stats (Flank au Poivre for Swiftstrike Steak, both +20 Agility), so one can
+-- be eaten for the other. Item IDs, lowest first; none for an item that is
+-- no food or gives no stat SnackBar knows. Only food: the flasks that look
+-- alike in the client data (the Natural ones) differ in what the server adds.
+local twins
+function Gains.Twins(itemID)
+  if not twins then
+    local groups = {}
+    twins = {}
+    for id, b in pairs(Gains.BUFFS) do
+      local parts = {}
+      for _, key in ipairs(Gains.ORDER) do
+        if b[key] then parts[#parts + 1] = key .. "=" .. b[key] end
+      end
+      if b.one == "food" and #parts > 0 then
+        local stats = table.concat(parts, ",")
+        groups[stats] = groups[stats] or {}
+        table.insert(groups[stats], id)
+        twins[id] = groups[stats]
+      end
+    end
+    for _, group in pairs(groups) do table.sort(group) end
+  end
+  local others = {}
+  for _, id in ipairs(twins[itemID] or {}) do
+    if id ~= itemID then others[#others + 1] = id end
+  end
+  return others
+end
+
 -- Whether the item's Buff stays through death. Not Well Fed, though its spells
 -- have the attribute: it is lost in the game (the user, 2026-12-26).
 function Gains.Keeps(itemID)
