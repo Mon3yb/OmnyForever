@@ -118,3 +118,15 @@ H.test("a Setup's own Want is renamed, copied and deleted with it, and replaced 
   store:SetWant("Omny", 7, 8)
   H.eq({ store:Want("Omny", 7), store:Want("Omny", 7, "Big Raid"), store:Want("Omny", 7, "Default") }, { 8, 8, 8 })
 end)
+
+H.test("the cheapest Twin that costs less is named, with how much less", function()
+  local twins = { { itemID = 2, name = "Bat", price = 600 }, { itemID = 3, name = "Raptor", price = 450 },
+    { itemID = 4, name = "Stew" }, { itemID = 5, name = "Bound", price = 1, notSold = true } }
+  H.eq(Shopping.Cheaper(1000, twins), { itemID = 3, name = "Raptor", price = 450, percent = 55 })
+  H.eq(Shopping.Cheaper(450, twins), nil)
+  H.eq(Shopping.Cheaper(1000, { { itemID = 2, name = "Bat", price = 996 } }), nil) -- less than 1%
+  H.eq({ Shopping.Cheaper(1000, {}), Shopping.Cheaper(1000, nil) }, {})
+  -- A Snack without a price: a Twin that has one is at least on sale.
+  H.eq(Shopping.Cheaper(nil, twins), { itemID = 3, name = "Raptor", price = 450 })
+  H.eq(Shopping.Cheaper(nil, { { itemID = 4, name = "Stew" } }), nil)
+end)
