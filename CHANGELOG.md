@@ -7,6 +7,11 @@
   - Only for the dungeon bosses GoldDigger knows, when you are alone, in a running Session, and for a corpse the game names. Each corpse counts once: opening it again, or taking the item by hand after all, adds nothing.
   - Seen in game: all 23 items left in Zul'Farrak bosses came by mail. What is left in a rare mob stays in its corpse and no mail comes, so other mobs never count.
   - InstaYoink tells other Modules what it left behind (`OmnyForever_InstaYoink.LeftBehind()`); nothing else changes there.
+- **SnackBar 0.3.10** (fork): the **Shopping** page says when another food gives the same Buff for less.
+  - Under the name of a food you are about to buy stands **Cheaper: Swiftstrike Steak, 60% less** when a food with the very same Well Fed (a **Twin**, for example another +20 Agility food) costs less at Auctionator's last scan. A food without a price names a Twin that is **on sale**.
+  - Hover the line to see every Twin with its price and how many you have. A click puts the cheaper one in the food's place, with its Want: in every Setup, or only in the Setup picked in the menu above. Under All characters the line only tells.
+  - Which foods are Twins comes from Forever's client data (the stat and the amount of their Well Fed). The prices are those of one item at the last scan: see at the auction house how many are really on sale.
+
 - **Arcade 0.12.0** (fork): a new game for two, **Hogger's Hooligans**, an autobattler. Each Round you get Gold, buy Hooligans in your Shop (Hogger, Uther, Jaina, Cairne, the Lich King, Edwin VanCleef and ten more) and place them on your half of the board, hidden from the other player. Then both armies fight by themselves, with no dice, and whoever loses the Battle loses Life. Needs a full client restart once (new files).
   - **Buying and placing**: drag an offer onto a field or the Bench, drag a Hooligan onto the Shop to sell it for what it cost. A click on an offer buys it to the Bench. A reroll costs 1 Gold. Gold you keep earns 1 more for every 5, up to 2. Each Round you may field one Hooligan more, up to seven.
   - **Stars and Gangs**: three copies of a Hooligan become one with two Stars, and three of those one with three. Two and four different Hooligans of a Gang (Alliance, Horde, Scourge, Outlaws) give the whole Gang a bonus.

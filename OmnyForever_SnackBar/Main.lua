@@ -739,6 +739,25 @@ local function shopRow(id)
     price = ns.Auction.Price(id) }
 end
 
+-- Adds to a worked row its Twins that have a price or are owned ({ itemID,
+-- name, price, owned, notSold }; owned(id): how many the one shopped for has,
+-- nil when it is for several) and, while some are to be bought, the Twin that
+-- is cheaper (Shopping.Cheaper).
+local function addTwins(row, owned)
+  local twins = {}
+  for _, id in ipairs(ns.Gains.Twins(row.itemID)) do
+    local price, has = ns.Auction.Price(id), owned and owned(id) or 0
+    if price or has > 0 then
+      local item = App.Item(id)
+      twins[#twins + 1] = { itemID = id, name = item.name or ("item " .. id), price = price, owned = has,
+        notSold = ns.Shopping.NotSold(item.bindType) }
+    end
+  end
+  row.twins = twins
+  row.cheaper = row.buy > 0 and ns.Shopping.Cheaper(row.price, twins) or nil
+  return row
+end
+
 -- The rows for every character at once (Shopping.WorkAll): your Snacks first,
 -- then those only others have. The second result: { all = true, unseen = the
 -- characters left out as Syndicator never saw them, noBank = those whose bank
@@ -768,7 +787,7 @@ local function allRows()
       end
     end
   end
-  for _, row in ipairs(list) do ns.Shopping.WorkAll(row) end
+  for _, row in ipairs(list) do addTwins(ns.Shopping.WorkAll(row)) end
   return list, stock
 end
 
@@ -796,9 +815,22 @@ function App.ShoppingRows(target)
       row.bags = Game.Count(id)
       row.bank = math.max(0, owned - row.bags)
     end
-    list[i] = ns.Shopping.Work(row)
+    list[i] = addTwins(ns.Shopping.Work(row), who and function(twin) return (stock.bags[twin] or 0) + (stock.away[twin] or 0) end
+      or Game.Owned)
   end
   return list, stock
+end
+
+-- Puts the Twin `to` in the place of the Snack, with its Want: for the
+-- character (nil: yours), in the Setup named `setup` or in all that hold it.
+function App.SwapSnack(itemID, to, who, setup)
+  if not (App.store and App.store:Swap(who or Game.Character(), itemID, to, setup)) then return false end
+  if not who then
+    readCount(to)
+    readAuras()
+  end
+  changed()
+  return true
 end
 
 -- How many of your own Snacks are to be bought (the Hub's status).
