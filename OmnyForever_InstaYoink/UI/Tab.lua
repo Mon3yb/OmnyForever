@@ -15,7 +15,9 @@
 --                 which: Always yoink (BoP items looted anyway) and Never
 --                 yoink (never looted automatically; it wins). The priority
 --                 order beside the selector. The list (the x or a
---                 right-click removes one), a box to type a name or an item
+--                 right-click removes one; beside an item the mob that
+--                 dropped it, from GoldDigger's Sessions, all of them in
+--                 its tooltip), a box to type a name or an item
 --                 ID or paste a link (Enter or Add; what was wrong, or what
 --                 happened, below it), and the picker: the items in the bags
 --                 as a grid of icons (BoP items, or everything with BoP
@@ -411,6 +413,7 @@ local function bagsH() return cardH() - RECENT_H - GUTTER end
 local function gridCols() return math.max(1, math.floor((pickW() - 2 * IN - 8 + CELL_GAP) / (CELL + CELL_GAP))) end
 local function gridRows() return math.max(1, math.floor((bagsH() - HEAD - 4 - 24 + CELL_GAP) / (CELL + CELL_GAP))) end
 local function gridH() return gridRows() * (CELL + CELL_GAP) - CELL_GAP end
+local function fromW() return math.floor((listW() - 2 * IN - 8) * 0.4) end -- a row's Dropped by
 
 local listFrame, rowsFrame, grid
 local listRowsList, bagCells, recentCells = {}, {}, {}
@@ -485,9 +488,10 @@ local function fillCell(cell, id, given)
   cell:Show()
 end
 
--- One row of the list: icon, name, an x on the right; the item's tooltip on
--- hover; the x or a right-click takes it off the list. Its width follows
--- the list's.
+-- One row of the list: icon, name, who dropped it (dim; only when
+-- GoldDigger knows) and an x on the right; the item's tooltip on hover, with
+-- every mob that dropped it; the x or a right-click takes it off the list.
+-- Its width follows the list's.
 local function listRow(i)
   local row = CreateFrame("Button", nil, rowsFrame)
   row:SetHeight(ROW_H - 2)
@@ -501,6 +505,11 @@ local function listRow(i)
   row.name:SetPoint("RIGHT", -26, 0)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
+  row.from = Style.Text(row, "GameFontDisableSmall", C.dim)
+  row.from:SetPoint("RIGHT", -26, 0)
+  row.from:SetJustifyH("RIGHT")
+  row.from:SetWordWrap(false)
+  row.from:Hide()
   row.remove = Style.Button(row, "x", 18, 18, function() remove(row.id) end)
   row.remove:SetPoint("RIGHT", -1, 0)
   setColor(row.remove.label, C.dim)
@@ -510,7 +519,9 @@ local function listRow(i)
     if mouse == "RightButton" then remove(self.id) elseif ns.Game.CursorItem() then drop() end
   end)
   row:SetScript("OnReceiveDrag", drop)
-  row:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link, "Right-click to remove it.") end)
+  row:SetScript("OnEnter", function(self)
+    ns.Game.ShowItemTooltip(self, self.link, "Right-click to remove it.", ns.Format.DroppedLines(self.droppers))
+  end)
   row:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
   row:EnableMouseWheel(true)
   row:SetScript("OnMouseWheel", function(_, delta) Tab.ScrollList(delta) end)
@@ -557,6 +568,13 @@ showAlways = function()
       row.icon.icon:SetTexture(ns.Game.ItemIcon(id))
       row.name:SetText(name)
       setColor(row.name, color)
+      -- Who dropped it (GoldDigger's Sessions); without it the name has the row.
+      row.droppers = ns.Droppers.Of(id)
+      local from = ns.Format.DroppedBy(row.droppers)
+      row.from:SetText(from or "")
+      row.from:SetWidth(fromW())
+      row.from:SetShown(from ~= nil)
+      row.name:SetPoint("RIGHT", from and -(26 + fromW() + 6) or -26, 0)
       row:Show()
     else
       row:Hide()

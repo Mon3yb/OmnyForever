@@ -2352,6 +2352,14 @@ do
   lineOf("< Loot from"):Click()
   check(not lineOf("< Loot from") and lineOf("Unknown mob") ~= nil, "and back to every Source")
 
+  -- Who dropped an item, for other Modules (InstaYoink's List editor).
+  local by = OmnyForever_GoldDigger.DroppedBy(14047)
+  check(#by == 1 and by[1].npc == 7246 and by[1].name == "Unknown mob 7246" and by[1].boss == false and by[1].count == 23
+    and by[1].rate == "~153%", "OmnyForever_GoldDigger.DroppedBy names the mob that dropped an item, how many and its rate")
+  check(#OmnyForever_GoldDigger.DroppedBy(8170) == 0 and #OmnyForever_GoldDigger.DroppedBy(424242) == 0
+    and #OmnyForever_GoldDigger.DroppedBy("odd") == 0 and #OmnyForever_GoldDigger.DroppedBy() == 0,
+    "nobody for a skin, an item never found or no item ID, without an error")
+
   -- The Stock's last line.
   _G.Syndicator = { API = { GetAllCharacters = function() return { "Omny Bonk-PvE" } end,
     GetByCharacterFullName = function() return { details = { character = "Omny Bonk" }, bank = {}, bankTabs = {},
