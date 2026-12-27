@@ -217,7 +217,7 @@ local function createBarView()
   local v = views.bar
   local intro = Style.Text(v, "GameFontHighlightSmall", C.dim)
   intro:SetPoint("TOPLEFT", PAD, -10)
-  intro:SetText("How the Bar looks and behaves. These settings are the same for every Setup.")
+  intro:SetText("How the Bar looks and behaves. These settings are the same for every Setup and every Bar.")
 
   local f = card("shape", "SHAPE AND SIZE")
   choice(f, "Layout", "layout", {
@@ -239,7 +239,34 @@ local function createBarView()
   stepper(f, "Icon size", "size")
   stepper(f, "Spacing", "gap")
   stepper(f, "Scale", "scale")
-  f.y = f.y + 6
+  f.y = f.y + 4
+  -- Bars: one more, or the last one less (its Snacks are on Bar 1 again).
+  do
+    local text = Style.Text(f, "GameFontHighlightSmall", C.dim)
+    text:SetPoint("TOPLEFT", 12, -f.y - 4)
+    text:SetText("Bars")
+    local minus = Style.Button(f, "-", 20, 20, function() ns.App.RemoveBar() end)
+    minus:SetPoint("TOPLEFT", CONTROL_X, -f.y)
+    tooltip(minus, "Remove the last Bar", "Its Snacks are on Bar 1 again, in every Setup of every character.")
+    local value = Style.Text(f, "GameFontHighlightSmall", C.text)
+    value:SetPoint("LEFT", minus, "RIGHT", 6, 0)
+    value:SetWidth(104)
+    value:SetJustifyH("CENTER")
+    local plus = Style.Button(f, "+", 20, 20, function() ns.App.AddBar() end)
+    plus:SetPoint("LEFT", value, "RIGHT", 6, 0)
+    tooltip(plus, "Add a Bar", "One more Bar, empty at first. A right-click on a Snack of a Setup (Show on) puts it there;"
+      .. " Move... places each Bar on its own.")
+    f.y = f.y + 24
+    note(f, 12, "Each Bar is placed with Move... A Snack's Bar: right-click its row.")
+    f.y = f.y + 2
+    controls[#controls + 1] = function()
+      local n = ns.App.Bars()
+      value:SetText(n .. " of " .. ns.Snacks.MAX_BARS)
+      minus:SetAlpha(n > 1 and 1 or 0.4)
+      plus:SetAlpha(n < ns.Snacks.MAX_BARS and 1 or 0.4)
+    end
+  end
+  f.y = f.y + 4
 
   f = card("warn", "WARNINGS")
   stepper(f, "Low count", "lowCount", "At or below this the count is bigger and orange.")
@@ -508,6 +535,16 @@ local function snackMenu(owner, itemID)
           local k = setupIndex(s.name)
           if k then ns.App.Add(itemID, k) end
         end)
+      end
+    end
+    -- Several Bars: the one this Snack of this Setup sits on.
+    if ns.App.Bars() > 1 then
+      local on = root:CreateButton("Show on")
+      for n = 1, ns.App.Bars() do
+        local function isOn() return index() ~= nil and ns.App.BarOf(itemID, index()) == n end
+        local function set() if index() then ns.App.SetBarOf(itemID, n, index()) end end
+        if on.CreateRadio then on:CreateRadio("Bar " .. n, isOn, set)
+        else on:CreateButton("Bar " .. n .. (isOn() and " (now)" or ""), set) end
       end
     end
     if ns.App.CanForget(itemID) then
@@ -905,6 +942,7 @@ local rows = {}
 local listCount, emptyText
 local sortKind, sortName
 local ROW_BUTTONS = 124 -- what the buttons of a Snack row take on its right
+local ROW_BAR = 22 -- and the Bar's number beside them, with several Bars
 
 local function createRow(i)
   local row = CreateFrame("Frame", nil, itemsPane)
@@ -943,6 +981,14 @@ local function createRow(i)
   row.up = Style.Button(row, "^", 18, 16, function() ns.App.Move(row.itemID, -1, Tab.Selected()) end)
   row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
   tooltip(row.up, "Move left / up on the Bar")
+  -- Several Bars: the number of the Bar it sits on; a click puts it on the next.
+  row.bar = Style.Button(row, "1", 18, 16, function()
+    local n = ns.App.BarOf(row.itemID, Tab.Selected()) % ns.App.Bars() + 1
+    ns.App.SetBarOf(row.itemID, n, Tab.Selected())
+  end)
+  row.bar:SetPoint("RIGHT", row, "RIGHT", -ROW_BUTTONS + 4, 0)
+  tooltip(row.bar, "The Bar it shows on", "Click: the next Bar. The same choice is in the right-click menu (Show on).")
+  row.bar:Hide()
   -- Hovering the row shows the item's own tooltip (the buttons keep theirs).
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self)
@@ -988,10 +1034,27 @@ end
 local function showList()
   local list = ns.App.List(Tab.Selected())
   local worth = ns.App.Worth(Tab.Selected())
+  local several = ns.App.Bars() > 1
+  local barW = several and ROW_BAR or 0
   for i, row in ipairs(rows) do
     local id = list[i]
     row:SetShown(id ~= nil)
     if id then
+      -- With several Bars the Bar's number stands left of the buttons, the price and stats left of it.
+      row.bar:SetShown(several)
+      if several then
+        local n = ns.App.BarOf(id, Tab.Selected())
+        local bc = n > 1 and C.accent or C.dim
+        row.bar.label:SetText(tostring(n))
+        row.bar.label:SetTextColor(bc[1], bc[2], bc[3])
+      end
+      if row.barW ~= barW then
+        row.barW = barW
+        row.price:ClearAllPoints()
+        row.price:SetPoint("BOTTOMRIGHT", row, "RIGHT", -ROW_BUTTONS - barW, 1)
+        row.gains:ClearAllPoints()
+        row.gains:SetPoint("TOPRIGHT", row, "RIGHT", -ROW_BUTTONS - barW, -1)
+      end
       local item = ns.App.Item(id)
       row.itemID = id
       row:SetAlpha(dragged("items", id) and 0.25 or 1)
@@ -1013,7 +1076,7 @@ local function showList()
       row.price:SetTextColor(pc[1], pc[2], pc[3])
       row.gains:SetTextColor(gc[1], gc[2], gc[3])
       -- The name and state end where these begin.
-      local textW = row.textW or 160
+      local textW = (row.textW or 160) - barW
       local priceW = line.price and math.min((row.price:GetStringWidth() or 52) + 8, textW - 60) or 0
       local gainsW = row.gainsW and line.stats and math.min((row.gains:GetStringWidth() or 200) + 8, row.gainsW) or 0
       row.gains:SetShown(gainsW > 0)

@@ -146,6 +146,51 @@ function App.List(i)
   return App.store:List(Game.Character(), i or App.active)
 end
 
+-- Bars: the account has 1 to Snacks.MAX_BARS; each Snack of a Setup sits on one.
+
+function App.Bars() return App.store and App.store:Bars() or 1 end
+
+-- The Bar the Snack sits on: in Setup i, or without i on screen now (in Bag
+-- Mode everything is on the first Bar).
+function App.BarOf(itemID, i)
+  if not App.store or (not i and App.BagMode()) then return 1 end
+  return App.store:BarOf(Game.Character(), itemID, i or App.active)
+end
+
+-- Puts the Snack of Setup i (nil: the one on the Bar) on Bar n.
+function App.SetBarOf(itemID, n, i)
+  if App.store and App.store:SetBarOf(Game.Character(), itemID, n, i or App.active) then App.Changed() return true end
+  return false
+end
+
+-- One more Bar (empty until a Snack is put on it); says so in chat.
+function App.AddBar()
+  if not App.store then return end
+  local n = App.store:AddBar()
+  if not n then
+    App.Print("There are " .. Snacks.MAX_BARS .. " Bars already.")
+    return
+  end
+  App.Changed()
+  App.Print("Bar " .. n .. " is added. Put Snacks on it with a right-click on their row (Show on), then place it with"
+    .. " Move... > Bar " .. n .. "." .. (Game.InCombat() and " It shows when combat ends." or ""))
+  return n
+end
+
+-- Removes the last Bar; its Snacks are on Bar 1 again.
+function App.RemoveBar()
+  if not App.store then return end
+  local n, back = App.store:RemoveBar()
+  if not n then
+    App.Print("The first Bar stays.")
+    return
+  end
+  App.Changed()
+  App.Print("Bar " .. n .. " is removed." .. (back > 0 and (" Its Snacks are on Bar 1 again"
+    .. " (" .. back .. ", in every Setup of every character).") or ""))
+  return n
+end
+
 -- Every Snack of every Setup of the character and of the Bar, each once
 -- (their counts and Buffs are followed whichever Setup shows).
 function App.AllSnacks()
@@ -1174,10 +1219,16 @@ local function debugLines(print)
   end
   print("  layout = " .. settings.layout .. ", " .. settings.orientation .. ", size " .. settings.size
     .. ", scale " .. settings.scale .. "%, locked = " .. tostring(settings.locked))
+  if App.Bars() > 1 then
+    local on = {}
+    for n = 1, App.Bars() do on[n] = "Bar " .. n .. (ns.Bar.IsShown(n) and " shown" or " not shown") end
+    print("  bars = " .. App.Bars() .. ": " .. table.concat(on, ", "))
+  end
   for i, id in ipairs(App.List()) do
     local item = App.Item(id)
     local learned = App.store and App.store:Learned(id)
-    print(string.format("  %d. %s (item %d): spell %s '%s', learned %s, full time %s, %s", i, tostring(item.name), id,
+    print(string.format("  %d. %s (item %d%s): spell %s '%s', learned %s, full time %s, %s", i, tostring(item.name), id,
+      App.Bars() > 1 and (", Bar " .. App.BarOf(id)) or "",
       tostring(item.spellID), tostring(item.spellName), App.LearnedText(id) or "none",
       learned and learned.duration and ns.Format.LongTime(learned.duration) or "unknown", App.Line(id)))
     print("     " .. tracker:Debug(id, Game.Now()))
@@ -1224,7 +1275,7 @@ local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBa
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack bars add|remove - one more Bar or one less, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -1236,8 +1287,15 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "lock" or cmd == "unlock" then App.SetLocked(cmd == "lock")
   elseif cmd == "one" or cmd == "stacked" then App.SetSetting("layout", cmd)
   elseif cmd == "reset" then
-    if ns.Bar.ResetPosition() then App.Print("The Bar is back at its place.")
-    else App.Print("The Bar goes back to its place when combat ends.") end
+    local several = App.Bars() > 1
+    if ns.Bar.ResetPosition() then App.Print(several and "The Bars are back at their places." or "The Bar is back at its place.")
+    else App.Print(several and "The Bars go back to their places when combat ends." or "The Bar goes back to its place when combat ends.") end
+  elseif cmd == "bars" then
+    local word = rest:lower()
+    if word == "add" then App.AddBar()
+    elseif word == "remove" then App.RemoveBar()
+    else App.Print(App.Bars() .. " of " .. Snacks.MAX_BARS .. " Bars. /snack bars add - one more, /snack bars remove - the last one"
+      .. " (its Snacks go back to Bar 1).") end
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
   elseif cmd == "shop" then App.ShopCommand(rest)

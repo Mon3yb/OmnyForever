@@ -15,6 +15,13 @@
 -- change of the Snacks, the Layout or the settings made in combat waits for
 -- its end (Bar.Rebuild); the counts, times and colours change at any time
 -- (Bar.Update).
+--
+-- Several Bars (Snacks.MAX_BARS at most): the Setup that shows is split over
+-- them (View.Split, by the Bar each Snack sits on). Each Bar is a frame of
+-- its own with its own buttons, place and anchor in the layout editor; the
+-- settings are the same for all. The first is "OmnyForeverSnackBar" with the
+-- anchor "SnackBar.Bar" as ever; Bar n is "OmnyForeverSnackBar<n>" with
+-- "SnackBar.Bar<n>". A Bar that was removed keeps its (hidden) frame.
 local _, ns = ...
 
 local Style = ns.Style
@@ -23,12 +30,12 @@ local C = Style.COLOR
 local Bar = {}
 ns.Bar = Bar
 
-local frame, bg, border, mover
-local buttons = {}
+-- The Bars made so far, by number: { n, name, frame, bg, border, mover, buttons,
+-- scale (the scale it has, nil until its first Rebuild), shown (index ->
+-- itemID of its shown buttons, from the last Rebuild), reset (a Reset
+-- position waits for the end of combat) }.
+local bars = {}
 local pending = false -- a Rebuild waits for the end of combat
-local resetPending = false -- a Reset position waits for the end of combat
-local appliedScale -- the scale the Bar has (nil until the first Rebuild)
-local shownCells = {} -- index -> itemID of the shown buttons, from the last Rebuild
 -- The Layout and orientation the buttons were last placed in: a change
 -- made in combat is drawn only once the Rebuild after combat places it.
 local applied = { layout = "one", orientation = "horizontal" }
@@ -45,17 +52,18 @@ Bar.Editor = editor
 
 -- Position ------------------------------------------------------------------------------
 
-local function restorePosition()
+local function restorePosition(bar)
+  local frame = bar.frame
   frame:ClearAllPoints()
-  local p = ns.App.store and ns.App.store:Position()
-  if p then frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
-  else frame:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
+  local p = (ns.App.store and ns.App.store:Position(bar.n)) or ns.Layout.DefaultPlace(bar.n)
+  frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
 end
 
 -- Pins the Bar by its Anchor point (Layout.AnchorPoint) where it is now, so a
 -- change of size keeps that side in place. False when the client can't say
 -- where the Bar is (not drawn yet).
-local function reanchor(settings)
+local function reanchor(bar, settings)
+  local frame = bar.frame
   local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
   if not (left and right and top and bottom) then return false end
   local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor)
@@ -65,10 +73,10 @@ local function reanchor(settings)
   return true
 end
 
-local function savePosition()
-  reanchor(ns.App.Settings())
-  local point, _, relPoint, x, y = frame:GetPoint(1)
-  if ns.App.store and point then ns.App.store:SetPosition(point, relPoint, x, y) end
+local function savePosition(bar)
+  reanchor(bar, ns.App.Settings())
+  local point, _, relPoint, x, y = bar.frame:GetPoint(1)
+  if ns.App.store and point then ns.App.store:SetPosition(point, relPoint, x, y, bar.n) end
 end
 
 -- Buttons -------------------------------------------------------------------------------
@@ -90,9 +98,11 @@ local function tooltip(button)
   GameTooltip:Show()
 end
 
-local function newButton(i)
-  local ok, b = pcall(CreateFrame, "Button", "OmnyForeverSnackBarButton" .. i, frame, "SecureActionButtonTemplate")
-  if not ok or not b then b = CreateFrame("Button", "OmnyForeverSnackBarButton" .. i, frame) end
+local function newButton(bar, i)
+  local frame = bar.frame
+  local name = bar.name .. "Button" .. i
+  local ok, b = pcall(CreateFrame, "Button", name, frame, "SecureActionButtonTemplate")
+  if not ok or not b then b = CreateFrame("Button", name, frame) end
   b:RegisterForClicks("AnyUp", "AnyDown")
   b.fill = Style.Fill(b, C.line)
   b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -163,7 +173,7 @@ local function newButton(i)
     if not plan or plan.kind == "apply" or not self.itemID then return end
     ns.App.WeaponClick(self.itemID, plan)
   end)
-  buttons[i] = b
+  bar.buttons[i] = b
   return b
 end
 
@@ -257,14 +267,17 @@ end
 
 -- Mover ---------------------------------------------------------------------------------
 
-local function createMover()
-  mover = CreateFrame("Frame", nil, frame)
+local function createMover(bar)
+  local frame = bar.frame
+  local title = bar.n == 1 and "SnackBar" or ("SnackBar " .. bar.n)
+  local mover = CreateFrame("Frame", nil, frame)
+  bar.mover = mover
   mover:SetAllPoints()
   mover:SetFrameLevel(frame:GetFrameLevel() + 20)
   Style.Fill(mover, { C.accent[1], C.accent[2], C.accent[3], 0.25 }, "OVERLAY")
   local label = Style.Text(mover, "GameFontHighlightSmall", C.text)
   label:SetPoint("CENTER")
-  label:SetText("SnackBar")
+  label:SetText(title)
   mover:EnableMouse(true)
   mover:RegisterForDrag("LeftButton")
   -- The Bar holds secure buttons: it cannot move in combat.
@@ -282,14 +295,14 @@ local function createMover()
     moving = false
     frame:StopMovingOrSizing()
     frame:SetUserPlaced(false) -- SnackBarDB keeps the position
-    savePosition()
+    savePosition(bar)
   end)
   mover:SetScript("OnMouseUp", function(_, button)
     if button == "RightButton" then ns.App.SetSetting("locked", true) end
   end)
   mover:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine("SnackBar", C.accent[1], C.accent[2], C.accent[3])
+    GameTooltip:AddLine(title, C.accent[1], C.accent[2], C.accent[3])
     GameTooltip:AddLine("Drag to move. Right-click to lock.", 1, 1, 1)
     GameTooltip:Show()
   end)
@@ -298,19 +311,28 @@ end
 
 -- Build ---------------------------------------------------------------------------------
 
-function Bar.Create()
-  if frame then return end
-  frame = CreateFrame("Frame", "OmnyForeverSnackBar", UIParent)
+-- Bar n's frame, hidden at its saved place (never made in combat: Rebuild).
+local function createBar(n)
+  local name = n == 1 and "OmnyForeverSnackBar" or ("OmnyForeverSnackBar" .. n)
+  local frame = CreateFrame("Frame", name, UIParent)
+  local bar = { n = n, name = name, frame = frame, buttons = {}, shown = {} }
   frame:SetFrameStrata("MEDIUM")
   frame:SetMovable(true)
   frame:SetClampedToScreen(true)
-  bg = Style.Fill(frame, C.bg)
-  border = CreateFrame("Frame", nil, frame)
-  border:SetAllPoints()
-  Style.Border(border, C.line)
-  createMover()
-  restorePosition()
+  bar.bg = Style.Fill(frame, C.bg)
+  bar.border = CreateFrame("Frame", nil, frame)
+  bar.border:SetAllPoints()
+  Style.Border(bar.border, C.line)
+  createMover(bar)
+  restorePosition(bar)
   frame:Hide()
+  bars[n] = bar
+  return bar
+end
+
+function Bar.Create()
+  if bars[1] then return end
+  createBar(1)
   -- The tick runs on a frame of its own: with Hide used every Snack can be
   -- off the Bar (hidden), and one must come back when its Buff runs out.
   local ticker = CreateFrame("Frame")
@@ -323,46 +345,43 @@ function Bar.Create()
   end)
 end
 
--- Lays the Bar out anew from the Snacks and settings: the buttons, their
--- places and actions, its size, scale and visibility. In combat it waits
--- for the end (Bar.CombatEnded). Then draws it.
-function Bar.Rebuild()
-  if not frame then return end
-  if ns.Game.InCombat() then
-    pending = true
-    return
-  end
-  pending = false
-  local settings = ns.App.Settings()
-  local cells = ns.View.Shown(ns.App.Cells(), settings)
+-- Lays one Bar out anew for its cells (nil: the Bar was removed, nothing
+-- shows): the buttons, their places and actions, its size, scale and
+-- visibility. Never in combat.
+local function rebuildBar(bar, settings, cells)
+  local frame, buttons = bar.frame, bar.buttons
+  local there = cells ~= nil
+  cells = cells or {}
+  -- A Bar that is back after it was removed starts at its default place again.
+  if there and bar.there == false then restorePosition(bar) end
+  bar.there = there
   local layout = ns.Layout.Compute(settings, #cells)
   -- Keep the Anchor side in place across the change of size and of scale
   -- (and save it). The offsets are in the Bar's own scale: after a change of
   -- Scale they are turned so its place on screen stays. At login the saved
   -- ones already are in the saved scale.
   local scale = settings.scale / 100
-  local placed = reanchor(settings)
+  local placed = reanchor(bar, settings)
   frame:SetScale(scale)
-  if placed and appliedScale and appliedScale ~= scale then
+  if placed and bar.scale and bar.scale ~= scale then
     local point, rel, relPoint, x, y = frame:GetPoint(1)
-    x, y = ns.Layout.Rescale(x, y, appliedScale, scale)
+    x, y = ns.Layout.Rescale(x, y, bar.scale, scale)
     frame:ClearAllPoints()
     frame:SetPoint(point, rel, relPoint, x, y)
   end
-  appliedScale = scale
-  if placed and ns.App.store and ns.App.store:Position() then
+  bar.scale = scale
+  if there and placed and ns.App.store and ns.App.store:Position(bar.n) then
     local point, _, relPoint, x, y = frame:GetPoint(1)
-    ns.App.store:SetPosition(point, relPoint, x, y)
+    ns.App.store:SetPosition(point, relPoint, x, y, bar.n)
   end
   frame:SetSize(layout.width, layout.height)
-  bg:SetShown(settings.background)
-  border:SetShown(settings.background)
+  bar.bg:SetShown(settings.background)
+  bar.border:SetShown(settings.background)
   local stacked = settings.layout == "stacked"
-  applied = { layout = settings.layout, orientation = settings.orientation }
-  shownCells = {}
+  bar.shown = {}
   for i = 1, math.max(#cells, #buttons) do
     local cell, place = cells[i], layout.cells[i]
-    local b = buttons[i] or (cell and newButton(i))
+    local b = buttons[i] or (cell and newButton(bar, i))
     if b then
       if cell then
         b:ClearAllPoints()
@@ -380,7 +399,7 @@ function Bar.Rebuild()
         else
           t:Hide()
         end
-        shownCells[i] = cell.itemID
+        bar.shown[i] = cell.itemID
       else
         setAction(b, nil, false)
         b:Hide()
@@ -389,16 +408,44 @@ function Bar.Rebuild()
     end
   end
   local unlocked = not settings.locked and not editor()
-  mover:SetShown(unlocked)
-  frame:SetShown(settings.shown and #ns.App.List() > 0 and (#cells > 0 or unlocked))
+  bar.mover:SetShown(unlocked)
+  frame:SetShown(there and settings.shown and #ns.App.List() > 0 and (#cells > 0 or unlocked))
+end
+
+-- The cells the Bars show now, by Bar (View.Split), and all cells.
+local function split(settings)
+  local all = ns.App.Cells()
+  return ns.View.Split(ns.View.Shown(all, settings), ns.App.BarOf, ns.App.Bars()), all
+end
+
+local syncAnchors
+
+-- Lays the Bars out anew from the Snacks and settings (rebuildBar), making
+-- the frame of a Bar that was added and emptying that of one removed. In
+-- combat it waits for the end (Bar.CombatEnded). Then draws them.
+function Bar.Rebuild()
+  if not bars[1] then return end
+  syncAnchors()
+  if ns.Game.InCombat() then
+    pending = true
+    return
+  end
+  pending = false
+  local settings = ns.App.Settings()
+  local byBar = split(settings)
+  applied = { layout = settings.layout, orientation = settings.orientation }
+  for n = 1, math.max(#byBar, #bars) do
+    local bar = bars[n] or (byBar[n] and createBar(n))
+    if bar then rebuildBar(bar, settings, byBar[n]) end
+  end
   Bar.Update()
 end
 
 -- Whether cells are the Snacks the Bar shows now, in the same order.
-local function same(cells)
-  if #cells ~= #shownCells then return false end
+local function same(bar, cells)
+  if #cells ~= #bar.shown then return false end
   for i, cell in ipairs(cells) do
-    if shownCells[i] ~= cell.itemID then return false end
+    if bar.shown[i] ~= cell.itemID then return false end
   end
   return true
 end
@@ -427,40 +474,50 @@ end
 
 -- The cooldown swipes of the shown buttons (BAG_UPDATE_COOLDOWN, a use).
 function Bar.UpdateCooldowns()
-  if not frame or not frame:IsShown() then return end
   local show = ns.App.Settings().showCooldown ~= false
-  for i in ipairs(shownCells) do
-    if buttons[i] then drawCooldown(buttons[i], show) end
+  for _, bar in ipairs(bars) do
+    if bar.frame:IsShown() then
+      for i in ipairs(bar.shown) do
+        if bar.buttons[i] then drawCooldown(bar.buttons[i], show) end
+      end
+    end
   end
 end
 
 -- Draws the counts, times and colours of the shown buttons (any time). A
--- Snack that should now appear or go (Hide empty, Hide used) asks for a Rebuild.
+-- Snack that should now appear or go (Hide empty, Hide used, another Bar), or
+-- a Bar added or removed, asks for a Rebuild.
 function Bar.Update()
-  if not frame then return end
+  if not bars[1] then return end
   local settings = ns.App.Settings()
-  local all = ns.App.Cells()
-  local cells = ns.View.Shown(all, settings)
-  if not same(cells) then
+  local byBar, all = split(settings)
+  local differs = false
+  for n = 1, math.max(#byBar, #bars) do
+    differs = differs or not bars[n] or not same(bars[n], byBar[n] or {})
+  end
+  if differs then
     if not ns.Game.InCombat() then return Bar.Rebuild() end
     pending = true
   end
-  if not frame:IsShown() then return end
   -- Each shown button draws its own Snack: in combat a Snack Hide empty
   -- would drop, or one of a Setup no longer chosen, stays until it ends.
   local byID = {}
   for _, cell in ipairs(all) do byID[cell.itemID] = cell end
   local stacked, vertical = applied.layout == "stacked", applied.orientation == "vertical"
   local combat = ns.Game.InCombat()
-  for i, itemID in ipairs(shownCells) do
-    local b, cell = buttons[i], byID[itemID] or ns.App.Cell(itemID)
-    if b and cell then
-      draw(b, cell, stacked, vertical)
-      drawCooldown(b, settings.showCooldown ~= false)
-      -- A weapon Snack's target changes as enchants come and go: out of combat only.
-      if cell.weapon and not combat and settings.clickToUse then
-        local plan = ns.App.WeaponPlan(itemID)
-        if plan and ns.Weapons.PlanKey(plan) ~= b.planKey then setAction(b, itemID, true) end
+  for _, bar in ipairs(bars) do
+    if bar.frame:IsShown() then
+      for i, itemID in ipairs(bar.shown) do
+        local b, cell = bar.buttons[i], byID[itemID] or ns.App.Cell(itemID)
+        if b and cell then
+          draw(b, cell, stacked, vertical)
+          drawCooldown(b, settings.showCooldown ~= false)
+          -- A weapon Snack's target changes as enchants come and go: out of combat only.
+          if cell.weapon and not combat and settings.clickToUse then
+            local plan = ns.App.WeaponPlan(itemID)
+            if plan and ns.Weapons.PlanKey(plan) ~= b.planKey then setAction(b, itemID, true) end
+          end
+        end
       end
     end
   end
@@ -468,37 +525,65 @@ end
 
 -- The end of combat: a Reset position and a Rebuild that waited run now.
 function Bar.CombatEnded()
-  if resetPending and frame then restorePosition() end
-  resetPending = false
+  for _, bar in ipairs(bars) do
+    if bar.reset then restorePosition(bar) end
+    bar.reset = nil
+  end
   if pending then Bar.Rebuild() end
 end
 
--- Puts the Bar back to its default place. In combat it moves when combat
--- ends: false then.
-function Bar.ResetPosition()
-  if ns.App.store then ns.App.store:SetPosition(nil) end
-  if not frame then return true end
-  if ns.Game.InCombat() then
-    resetPending = true
-    return false
+-- Puts Bar n back to its default place (without n: every Bar). In combat
+-- they move when combat ends: false then.
+function Bar.ResetPosition(n)
+  local now = true
+  for k = n or 1, n or ns.App.Bars() do
+    if ns.App.store then ns.App.store:SetPosition(nil, nil, nil, nil, k) end
+    local bar = bars[k]
+    if bar then
+      if ns.Game.InCombat() then
+        bar.reset = true
+        now = false
+      else
+        restorePosition(bar)
+      end
+    end
   end
-  restorePosition()
-  return true
+  return now
 end
 
--- Whether the Bar is on screen (for /snack debug).
-function Bar.IsShown() return frame ~= nil and frame:IsShown() end
+-- Whether Bar n (default: the first) is on screen (for /snack debug).
+function Bar.IsShown(n)
+  local bar = bars[n or 1]
+  return bar ~= nil and bar.frame:IsShown()
+end
 function Bar.Pending() return pending end
 
+-- Bar n's frame (default: the first), or nil while it was never made: for
+-- what docks to a Bar.
+function Bar.Frame(n)
+  local bar = bars[n or 1]
+  return bar and bar.frame
+end
+
 -- Edit layout (OmnyForever.RegisterAnchor) ---------------------------------------------
--- The Bar's place in the Core's layout editor. The editor speaks in
+-- A Bar's place in the Core's layout editor. The editor speaks in
 -- UIParent units; the saved offsets are in the Bar's own scale (Scale), so
 -- they are turned both ways. Its size is the Bar of the Setup shown now (at
 -- least one icon, also while no Snack shows): the editor draws its
 -- stand-in, no button changes. Saved, the Bar is pinned by its Anchor side
 -- again (savePosition), so it keeps growing from there. In combat the Bar
 -- (secure buttons) moves when combat ends.
+--
+-- The first Bar's anchor is registered when this file loads, as the Core
+-- asks. A further Bar's is registered when the Bar first exists (login, or
+-- the player adds it). The Core cannot take an anchor back: one of a removed
+-- Bar loses its `size` and `module`, so the editor (which skips a descriptor
+-- without a size) and the Hub's Move... (which lists a Module's) leave it
+-- out, and gets them back when the Bar is added again.
 Bar.ANCHOR = "SnackBar.Bar"
+
+-- The anchor's id of Bar n.
+function Bar.AnchorID(n) return (not n or n == 1) and Bar.ANCHOR or (Bar.ANCHOR .. n) end
 
 local function scaleNow() return ns.App.Settings().scale / 100 end
 
@@ -506,45 +591,79 @@ local function scaled(p, s)
   return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
 end
 
-function Bar.AnchorSize()
+local function anchorSize(n)
   local settings = ns.App.Settings()
-  local n = #ns.View.Shown(ns.App.Cells(), settings)
-  if n == 0 then n = math.max(1, #ns.App.List()) end
-  local layout = ns.Layout.Compute(settings, n)
+  local count = #(split(settings)[n] or {})
+  -- Nothing shows (Hide empty, Hide used, no Snack on it): the Snacks it holds, one at least.
+  if count == 0 then count = math.max(1, #(ns.View.Split(ns.App.Cells(), ns.App.BarOf, ns.App.Bars())[n] or {})) end
+  local layout = ns.Layout.Compute(settings, count)
   local s = settings.scale / 100
   return layout.width * s, layout.height * s
 end
 
-function Bar.AnchorRead()
-  local p = ns.App.store and ns.App.store:Position()
+local function anchorRead(n)
+  local p = ns.App.store and ns.App.store:Position(n)
   return p and scaled(p, scaleNow()) or nil
 end
 
-function Bar.AnchorDefault() return scaled({ point = "CENTER", relPoint = "CENTER", x = 0, y = -180 }, scaleNow()) end
+local function anchorDefault(n) return scaled(ns.Layout.DefaultPlace(n), scaleNow()) end
 
--- Saves position p (UIParent units; nil: the default place) and moves the Bar there.
-function Bar.AnchorSave(p)
-  if not p then return Bar.ResetPosition() end
+-- Saves position p (UIParent units; nil: the default place) and moves Bar n there.
+local function anchorSave(n, p)
+  if not p then return Bar.ResetPosition(n) end
   local s = scaleNow()
-  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / s, (p.y or 0) / s) end
-  if not frame then return true end
+  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / s, (p.y or 0) / s, n) end
+  local bar = bars[n]
+  if not bar then return true end
   if ns.Game.InCombat() then
-    resetPending = true -- restorePosition when combat ends
+    bar.reset = true -- restorePosition when combat ends
     return false
   end
-  restorePosition()
-  savePosition()
+  restorePosition(bar)
+  savePosition(bar)
   return true
 end
 
-if OmnyForever and OmnyForever.RegisterAnchor then
-  OmnyForever.RegisterAnchor(Bar.ANCHOR, {
+-- The first Bar's, by name (the Reagent Strip and the tests go by them).
+function Bar.AnchorSize() return anchorSize(1) end
+function Bar.AnchorRead() return anchorRead(1) end
+function Bar.AnchorDefault() return anchorDefault(1) end
+function Bar.AnchorSave(p) return anchorSave(1, p) end
+
+local descriptors = {} -- n -> the descriptor registered for Bar n
+
+local function register(n)
+  local size = n == 1 and Bar.AnchorSize or function() return anchorSize(n) end
+  local ok, d = pcall(OmnyForever.RegisterAnchor, Bar.AnchorID(n), {
     module = "SnackBar",
-    label = "Bar",
+    label = n == 1 and "Bar" or ("Bar " .. n),
     accent = { C.accent[1], C.accent[2], C.accent[3] },
-    size = Bar.AnchorSize,
-    read = Bar.AnchorRead,
-    default = Bar.AnchorDefault,
-    save = Bar.AnchorSave,
+    size = size,
+    read = n == 1 and Bar.AnchorRead or function() return anchorRead(n) end,
+    default = n == 1 and Bar.AnchorDefault or function() return anchorDefault(n) end,
+    save = n == 1 and Bar.AnchorSave or function(p) return anchorSave(n, p) end,
   })
+  if ok and d then
+    d.barSize = size
+    descriptors[n] = d
+  end
 end
+
+-- The anchors as the Bars are now: one for each Bar there is, none shown for
+-- a Bar that was removed; the first is "Bar" while it is the only one.
+syncAnchors = function()
+  if not (OmnyForever and OmnyForever.RegisterAnchor) then return end
+  local count = ns.App.Bars()
+  for n = 1, ns.Snacks.MAX_BARS do
+    local there = n <= count
+    if there and not descriptors[n] then register(n) end
+    local d = descriptors[n]
+    if d then
+      d.size = there and d.barSize or nil
+      d.module = there and "SnackBar" or nil
+    end
+  end
+  if descriptors[1] then descriptors[1].label = count > 1 and "Bar 1" or "Bar" end
+end
+
+if OmnyForever and OmnyForever.RegisterAnchor then register(1) end

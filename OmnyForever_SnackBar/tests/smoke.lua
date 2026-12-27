@@ -2711,6 +2711,155 @@ do
   Tab.Select(nil)
 end
 
+-- Several Bars: added by hand, the Setup split over them, each with its own place.
+do
+  local App, Bar, Tab = snackNs.App, snackNs.Bar, snackNs.Tab
+  local ME = "Omny Bonk"
+  OmnyForeverHub:Hide()
+  for _, key in ipairs({ "bags", "hideEmpty", "hideUsed" }) do App.SetSetting(key, false) end
+  App.SetSetting("shown", true)
+  App.SetSetting("clickToUse", true)
+  App.Pin(nil)
+  for _, id in ipairs({ FLASK, FOOD, POTION }) do App.store:Add(ME, id, App.active) end
+  App.Changed()
+  local list = App.List()
+  local a, b, c = list[1], list[2], list[3]
+  local function shownOn(frame)
+    local ids = {}
+    for _, w in ipairs(widgets) do
+      if w.parent == frame and w.template == "SecureActionButtonTemplate" and w:IsShown() then ids[#ids + 1] = w.itemID end
+    end
+    return table.concat(ids, ",")
+  end
+  local placeBefore = SnackBarDB.position
+  check(#list >= 3 and App.Bars() == 1 and OmnyForeverSnackBar2 == nil and SnackBarDB.bars == nil
+    and anchorOf(Bar.AnchorID(2)) == false and anchorOf(Bar.ANCHOR).label == "Bar" and shownOn(bar()) == table.concat(list, ","),
+    "one Bar as ever: every Snack on it, no second frame and no second anchor")
+
+  chat = {}
+  SlashCmdList.SNACKBAR("bars add")
+  local bar2 = OmnyForeverSnackBar2
+  check(App.Bars() == 2 and chatHas("Bar 2 is added") and bar2 ~= nil and not bar2:IsShown()
+    and shownOn(bar()) == table.concat(list, ","), "a Bar added by hand is empty and not on screen; the Snacks stay on the first")
+  local d2 = anchorOf("SnackBar.Bar2")
+  check(d2 and d2.label == "Bar 2" and d2.module == "SnackBar" and anchorOf(Bar.ANCHOR).label == "Bar 1"
+    and bar2.point[1] == "CENTER" and bar2.point[5] == -128 and d2.default().y == -128 and d2.read() == nil,
+    "it has its own anchor in the layout editor and stands a row above the first until moved")
+  local w2, h2 = d2.size()
+  check(w2 > 0 and h2 > 0, "empty, its stand-in in the editor is one icon big")
+
+  check(App.SetBarOf(b, 2) and bar2:IsShown() and shownOn(bar2) == tostring(b) and not shownOn(bar()):find(tostring(b), 1, true)
+    and OmnyForeverSnackBar2Button1.attributes.item == "item:" .. b and barButton(1).itemID == a and barButton(2).itemID == c,
+    "a Snack put on Bar 2 shows there (and is used from there); the others close the gap on the first")
+  check(table.concat(App.List(), ",") == table.concat(list, ","), "the Setup's list and order stay as they are")
+
+  d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 40, y = -50 })
+  check(bar2.point[1] == "TOPLEFT" and bar2.point[4] == 40 and SnackBarDB.positions[2].y == -50 and SnackBarDB.position == placeBefore
+    and bar().point[1] ~= "TOPLEFT" and d2.read().x == 40, "the editor moves Bar 2 alone; the first keeps its place")
+
+  -- In combat nothing secure changes: the Snack moves, and a Bar appears, when it ends.
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  App.SetBarOf(c, 2)
+  SlashCmdList.SNACKBAR("bars add")
+  wait(0.5)
+  check(barButton(2).itemID == c and barButton(2):IsShown() and shownOn(bar2) == tostring(b) and Bar.Pending()
+    and OmnyForeverSnackBar3 == nil and App.Bars() == 3, "in combat a change of Bars waits")
+  check(d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 60, y = -70 }) == false and bar2.point[4] == 40
+    and SnackBarDB.positions[2].x == 60, "... and a Bar moved in the editor keeps its place on screen")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(shownOn(bar2) == b .. "," .. c and shownOn(bar()):find(tostring(a), 1, true) and not shownOn(bar()):find(tostring(c), 1, true)
+    and OmnyForeverSnackBar3 ~= nil and not OmnyForeverSnackBar3:IsShown() and bar2.point[4] == 60 and not Bar.Pending(),
+    "when combat ends the Snack is on Bar 2, Bar 2 at its new place and Bar 3 exists (empty)")
+
+  -- Hide used and Hide empty go by Snack, whichever Bar it is on.
+  local kept = bags[b]
+  bags[b] = 0
+  fireEvent("BAG_UPDATE_DELAYED")
+  App.SetSetting("hideEmpty", true)
+  check(App.Cell(b).active or shownOn(bar2) == tostring(c), "Hide empty leaves a Snack out on its own Bar")
+  check(not App.Cell(b).active, "(the Snack tried had no Buff running)")
+  App.SetSetting("hideEmpty", false)
+  bags[b] = kept
+  fireEvent("BAG_UPDATE_DELAYED")
+
+  -- Bag Mode: everything on the first Bar, the others rest with the Setups.
+  App.SetSetting("bags", true)
+  check(not bar2:IsShown() and bar():IsShown() and App.BarOf(b) == 1 and App.BarOf(b, App.active) == 2,
+    "in Bag Mode everything is on the first Bar; the Setup keeps who sits where")
+  App.SetSetting("bags", false)
+  check(bar2:IsShown() and shownOn(bar2) == b .. "," .. c, "... and the Bars are back with the Setups")
+
+  -- The tab: the Bar's number in the row, the menu, the Bars row on the Bar page.
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  Tab.Select(App.active)
+  local function rowOf(id)
+    for _, w in ipairs(widgets) do
+      if w.kind == "Frame" and w:IsVisible() and rawget(w, "bar") and rawget(w, "remove") and w.itemID == id then return w end
+    end
+  end
+  local row = rowOf(a)
+  check(row and row.bar:IsShown() and row.bar.label.text == "1" and rowOf(b).bar.label.text == "2",
+    "with several Bars each Snack's row names its Bar")
+  click(row.bar)
+  check(App.BarOf(a) == 2 and rowOf(a).bar.label.text == "2", "a click on the number puts the Snack on the next Bar")
+  click(rowOf(a).bar)
+  click(rowOf(a).bar)
+  check(App.BarOf(a) == 1, "... and round to the first again")
+  local root
+  local function node()
+    local nd = { items = {} }
+    function nd:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
+    function nd:CreateButton(text, fn)
+      local child = node()
+      child.text, child.fn = text, fn
+      self.items[#self.items + 1] = child
+      return child
+    end
+    function nd:CreateRadio(text, isOn, set) self.items[#self.items + 1] = { text = text, isOn = isOn, fn = set } end
+    return nd
+  end
+  local function entry(nd, text)
+    for _, e in ipairs(nd.items) do if e.text == text then return e end end
+  end
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  row = rowOf(a)
+  row.scripts.OnMouseUp(row, "RightButton")
+  local on = entry(root, "Show on")
+  check(on and #on.items == 3 and entry(on, "Bar 1").isOn() and not entry(on, "Bar 3").isOn(), "the right-click menu offers Show on > each Bar")
+  entry(on, "Bar 3").fn()
+  check(App.BarOf(a) == 3 and OmnyForeverSnackBar3:IsShown() and shownOn(OmnyForeverSnackBar3) == tostring(a),
+    "picking a Bar there puts the Snack on it")
+  _G.MenuUtil = nil
+
+  subTab("Bar appearance")
+  check(visibleText("3 of 4"), "the Bar page says how many Bars there are")
+  -- Removing the last Bar: its Snacks are on Bar 1 again, its anchor leaves the editor.
+  chat = {}
+  SlashCmdList.SNACKBAR("bars remove")
+  check(App.Bars() == 2 and App.BarOf(a) == 1 and not OmnyForeverSnackBar3:IsShown() and chatHas("Bar 3 is removed")
+    and anchorOf("SnackBar.Bar3").size == nil and anchorOf("SnackBar.Bar3").module == nil and visibleText("2 of 4"),
+    "removing the last Bar puts its Snacks on Bar 1 and takes its anchor out of the editor")
+  SlashCmdList.SNACKBAR("bars remove")
+  check(App.Bars() == 1 and shownOn(bar()) == table.concat(list, ",") and not bar2:IsShown() and SnackBarDB.bars == nil
+    and SnackBarDB.positions == nil and setupOf(App.active).bars == nil and anchorOf(Bar.ANCHOR).label == "Bar"
+    and anchorOf("SnackBar.Bar2").size == nil, "back to one Bar: SnackBarDB is as it was before there were several")
+  chat = {}
+  SlashCmdList.SNACKBAR("bars remove")
+  check(App.Bars() == 1 and chatHas("The first Bar stays"), "the first Bar cannot be removed")
+  SlashCmdList.SNACKBAR("bars add")
+  check(bar2.point[1] == "CENTER" and bar2.point[5] == -128 and not bar2:IsShown() and anchorOf("SnackBar.Bar2").module == "SnackBar"
+    and type(anchorOf("SnackBar.Bar2").size) == "function", "a Bar added again starts empty at its default place, back in the editor")
+  for _ = 1, 2 do SlashCmdList.SNACKBAR("bars add") end
+  chat = {}
+  SlashCmdList.SNACKBAR("bars add")
+  check(App.Bars() == 4 and chatHas("4 Bars already"), "four Bars at most")
+  while App.Bars() > 1 do App.RemoveBar() end
+  OmnyForeverHub:Hide()
+end
+
 do -- What's New: each link of SnackBar's news lands on something on screen
   local news = OmnyForever.News("SnackBar")
   local count = 0

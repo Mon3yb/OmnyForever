@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.3.12",
+    { "Several Bars", "Under Bar appearance, + beside Bars adds a second Bar (up to four). A right-click on a Snack of a "
+      .. "Setup (Show on) puts it there, and Move... places each Bar on its own." },
+  },
   { "0.3.11",
     { "Potion cooldown in numbers", "A healing or mana potion on the Bar counts its cooldown down in numbers, when the "
       .. "game's own option Show Numbers for Cooldowns (Options > Action Bars) is on." },

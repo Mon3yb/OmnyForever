@@ -80,6 +80,19 @@ function View.Shown(cells, settings)
   return shown
 end
 
+-- The shown cells by Bar: a list of `count` lists, each in the cells' order.
+-- barOf(itemID) = the Bar the Snack sits on; one that names no Bar there is
+-- goes on the first.
+function View.Split(cells, barOf, count)
+  local bars = {}
+  for n = 1, math.max(1, count or 1) do bars[n] = {} end
+  for _, c in ipairs(cells) do
+    local list = bars[barOf and barOf(c.itemID) or 1] or bars[1]
+    list[#list + 1] = c
+  end
+  return bars
+end
+
 -- A Snack's state in one line for the tab and the Minimap Button tooltip:
 -- "12 in bags, 1 h 59 min left", "none in bags, no Buff".
 function View.Line(cell, timer)

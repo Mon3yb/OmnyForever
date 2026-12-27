@@ -88,3 +88,9 @@ H.test("Stacked: every row has its own Timer Bar on top, apart from the icons ab
   H.eq(l.cells[13], { x = 4, y = 4 + 56 + 8 + 20, timer = { x = 4, y = 4 + 56 + 8, w = 36, h = 16 } })
   H.eq(l.height, 4 + 56 + 8 + 56 + 4)
 end)
+
+H.test("a Bar's default place: the first as ever, each further one a row above", function()
+  H.eq(Layout.DefaultPlace(), { point = "CENTER", relPoint = "CENTER", x = 0, y = -180 })
+  H.eq(Layout.DefaultPlace(1), Layout.DefaultPlace())
+  H.eq({ Layout.DefaultPlace(2).y, Layout.DefaultPlace(4).y }, { -128, -24 })
+end)

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.12** (fork): **several Bars**. The Snacks of a Setup can be split over up to four Bars, each placed on its own.
+  - **Add a Bar** under Bar appearance (`+` beside **Bars**) or with `/snack bars add`. A new Bar is empty; nothing changes until you put a Snack on it. With one Bar everything looks and works as before.
+  - **Put a Snack on a Bar**: with more than one Bar, each Snack's row in a Setup shows the number of its Bar; a click on it goes to the next Bar, and the right-click menu has **Show on** > Bar 1, Bar 2 ... Which Snack sits where is kept per Setup, so the same flask can be on Bar 1 in one Setup and on Bar 2 in another. The Conditions still choose one Setup, and Shopping, Presets and Wants are as they were.
+  - **Place each Bar** with the Hub's **Move...**, which now lists Bar 1, Bar 2 ... in the layout editor. A new Bar stands a row above the one before until you move it. `/snack reset` puts every Bar back.
+  - **Remove** takes away the last Bar (`-` beside Bars, `/snack bars remove`): its Snacks are on Bar 1 again, in every Setup of every character.
+  - Layout, direction, size, Hide empty and the other settings are the same for every Bar. With **Everything in my bags** on, everything is on Bar 1 and the other Bars rest with the Setups. In combat a change of Bars shows when combat ends.
+  - Not tried in game yet. No new files: a `/reload` is enough.
 - **SnackBar 0.3.11** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
   - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
   - Only on potions that give health or mana back at once: the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon.

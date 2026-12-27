@@ -77,3 +77,15 @@ H.test("Highlight missing marks a Snack with a known Buff that is not running", 
   H.eq(View.Cell(FLASK, 2, nil, on, nil, false).missing, false) -- a healing potion: no Buff known
   H.eq(View.Cell(FLASK, 2, nil, SETTINGS, nil, true).missing, false) -- switched off
 end)
+
+H.test("Split: the shown Snacks by Bar, each in the Setup's order", function()
+  local function cell(id) return { itemID = id } end
+  local cells = { cell(1), cell(2), cell(3), cell(4) }
+  local on = { [2] = 2, [3] = 3, [4] = 2 }
+  local bars = View.Split(cells, function(id) return on[id] or 1 end, 3)
+  H.eq({ #bars, #bars[1], #bars[2], #bars[3] }, { 3, 1, 2, 1 })
+  H.eq({ bars[2][1].itemID, bars[2][2].itemID, bars[3][1].itemID }, { 2, 4, 3 })
+  -- One Bar: all of them, whatever they name; no Bars named: all on the first.
+  H.eq(#View.Split(cells, function(id) return on[id] or 1 end, 1)[1], 4)
+  H.eq({ #View.Split(cells, nil, 2)[1], #View.Split(cells, nil, 2)[2], #View.Split({}, nil)[1] }, { 4, 0, 0 })
+end)

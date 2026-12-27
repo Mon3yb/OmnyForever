@@ -1,6 +1,6 @@
 # SnackBar
 
-A **Module** of Omny Forever that shows the consumables the player picked on one bar on screen: how many are left in the bags and how long their buffs still run.
+A **Module** of Omny Forever that shows the consumables the player picked on a bar on screen (or split over several): how many are left in the bags and how long their buffs still run.
 
 ## Language
 
@@ -33,14 +33,14 @@ _Avoid_: Auto mail, send mail
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
 **Setup**:
-A named set of **Snacks**, per character (the **Layout** and direction are the same for every Setup), at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
+A named set of **Snacks**, per character (the **Layout** and direction are the same for every Setup), at most 8, in an order of priority. Each of its Snacks sits on one **Bar** (the first, unless the player put it on another). The **Bar** shows one Setup (with several Bars: they show it together): the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
 _Avoid_: Profile, loadout, preset, page
 
 **Default Setup**:
 The last **Setup** of a character ("Default"): it has no **Conditions**, cannot be deleted and shows when no other Setup does. The Snacks of SnackBar 0.1 before Setups are its Snacks.
 
 **Bag Mode**:
-The setting "Everything in my bags" (off by default, for the account like the other settings; the switch at the top right of the tab): the **Snacks** on the **Bar** are every consumable in the bags right now but the **Crossed out** ones, with nothing to pick and no limit. Meanwhile the **Setups** rest: whatever their **Conditions** say and whichever is **Pinned**, they don't show; they are kept, can be edited, and choose the Bar again when it is off. What is looted appears, what is used up goes (it never stays with 0; in combat it does until combat ends). Fixed order by kind: flasks, elixirs, food and drink, potions, scrolls, for weapons, bandages, explosives, other; within a kind by item ID, so icons don't jump (`Core/Bags.lua`). The item class Consumable is not enough: enchants, armor kits, scopes, writs, care packages and tools that stay are left out, **Weapon Snacks**, Juju and runes the client files elsewhere are in. More than 12 go on in a second row (or column).
+The setting "Everything in my bags" (off by default, for the account like the other settings; the switch at the top right of the tab): the **Snacks** on the **Bar** are every consumable in the bags right now but the **Crossed out** ones, with nothing to pick and no limit. Meanwhile the **Setups** rest: whatever their **Conditions** say and whichever is **Pinned**, they don't show; they are kept, can be edited, and choose the Bar again when it is off. What is looted appears, what is used up goes (it never stays with 0; in combat it does until combat ends). Fixed order by kind: flasks, elixirs, food and drink, potions, scrolls, for weapons, bandages, explosives, other; within a kind by item ID, so icons don't jump (`Core/Bags.lua`). The item class Consumable is not enough: enchants, armor kits, scopes, writs, care packages and tools that stay are left out, **Weapon Snacks**, Juju and runes the client files elsewhere are in. More than 12 go on in a second row (or column). With several **Bars** everything is on the first; the others rest with the Setups.
 _Avoid_: Automatic (that is the Conditions choosing the Setup), auto mode, Bag Setup
 
 **Crossed out**:
@@ -84,7 +84,7 @@ A **Snack** known to give a **Buff** (one longer than a minute was seen, or one 
 A scroll whose **Buff** a class Buff of the same stat on you replaces (they don't stack): Scroll of Stamina with Power Word: Fortitude, Intellect with Arcane Intellect, Spirit with Divine Spirit (`Core/Overlap.lua`). Single-stat Intellect and Spirit elixirs count the same way; a two-stat elixir is Covered only when both its stats are replaced, else its tooltip says which part no longer counts. The Bar shows it grey with "class". With no such Buff on you but a class that casts it in your group (or you are one), it shows "ask" in blue. Of two elixirs of one stat only the stronger counts (the Strength and Agility scrolls and Juju Power count as elixirs of their stat): a weaker or as strong one is Covered while the other's Buff is on you ("other"), a stronger one's tooltip says it replaces the weaker. Each stat of a two-stat elixir (crit included) is checked on its own. Snacks that don't stack with each other whatever their stat (one attack power drink, one Blasted Lands buff) are Covered while another's Buff is on you: "other". Neither is a **Missing Buff**. Switch: "Show what doesn't stack" (on by default).
 
 **Anchor**:
-The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account (setting `anchor`: start, center, end).
+The side of the **Bar** that stays in place when it grows or shrinks (Hide empty, another **Setup**): Left, Center or Right; Top, Center or Bottom down the screen. One for the account and every Bar (setting `anchor`: start, center, end).
 
 **Preset**:
 A ready list of **Snacks** for a class and spec (`Core/Presets.lua`, from Icy Veins' WoW Forever consumables guides, read 2026-12-25 and trimmed to the 12 Snacks of a Setup by one rule), with a cheap Dungeon list for some. Optional: picking one in the tab's Presets menu (or `/snack preset`) starts a new **Setup** with it, which has no **Conditions** yet.
@@ -106,7 +106,8 @@ Setting (off by default): a **Snack** whose **Buff** (or weapon enchant) is runn
 
 **Bar**:
 The frame on screen that shows the **Snacks**. Moved with the Hub's Move... > Bar (the layout editor) or `/snack unlock`; a click on a Snack uses it when "Click to use" is on. With "Show cooldowns" (on) each icon carries the game's cooldown swipe, as in the bags: the short wait after any use, the shared potion cooldown, a food's own. On a healing or mana potion (`Known.Restores`: also Rejuvenation Potions and Draughts) the game writes the seconds left in numbers too, when its own option "Show Numbers for Cooldowns" is on; SnackBar has no setting for that.
-_Avoid_: Window, frame, tracker
+Since 0.3.12 there can be several, 4 at most (`Snacks.MAX_BARS`): **Bar 1** is always there, the others the player adds by hand (Bar appearance > Bars, `/snack bars add`) and removes again, the last one first; a removed Bar's Snacks are on Bar 1 again. The Bars are the account's, like the settings, which are the same for every Bar; each has its own place (Move... > Bar 2). Which Snack sits on which Bar is the **Setup**'s (the number in the Snack's row, or Show on in its right-click menu); the Setup's order is the order on each Bar. A Bar with no Snack to show is not on screen. "The Bar" alone means all of them together, or the only one.
+_Avoid_: Window, frame, tracker; second bar for the **Timer Bar** of the Stacked **Layout**
 
 **Layout**:
 How the **Bar** shows its **Snacks**, horizontal or vertical:
