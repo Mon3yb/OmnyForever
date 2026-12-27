@@ -1264,6 +1264,7 @@ do
   check(heldCount(14047) == held and bossItems(14047) == 0 and GoldDiggerDB.countLeft == nil,
     "loot left in a corpse is not counted unless the option is on")
   check(has(gd("left on"), "Loot left in a boss counts") and GoldDiggerDB.countLeft == true, "/gd left on switches it on")
+  check(has(gd("left on"), "Loot left in a boss counts") and GoldDiggerDB.countLeft == true, "/gd left on twice leaves it on")
   left = { { slot = 2, id = 14047, reason = "never" } }
   lootWindowCleared({ { id = 8170, guid = LEFT2, q = 1 }, { id = 14047, guid = LEFT2, q = 1 } }, { 1 })
   lootItem(8170, 1, "Unbekannt")
@@ -1291,6 +1292,9 @@ do
   lootItem(8170, 1, "Unbekannt")
   check(heldCount(14047) == held + 1, "an item left for the Master Looter or for full bags is not counted")
   check(has(gd("left off"), "no longer counts") and GoldDiggerDB.countLeft == false, "/gd left off switches it off")
+  check(has(gd("left off"), "no longer counts") and GoldDiggerDB.countLeft == false, "/gd left off twice leaves it off")
+  check(has(gd("left"), "Loot left in a boss counts") and GoldDiggerDB.countLeft == true and has(gd("left"), "no longer counts")
+    and GoldDiggerDB.countLeft == false, "/gd left without a word switches it")
   _G.OmnyForever_InstaYoink = nil
 end
 -- Closed with loot left in it (full bags) and opened again: the same item,

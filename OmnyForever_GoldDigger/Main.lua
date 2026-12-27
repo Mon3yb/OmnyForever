@@ -1462,7 +1462,7 @@ local function resetCommand(arg)
 end
 
 -- The commands that take an argument.
-local WITH_ARGUMENT = { auto = true, away = true, reset = true }
+local WITH_ARGUMENT = { auto = true, away = true, left = true, reset = true }
 
 local COMMANDS = { reset = resetCommand, away = awayCommand, left = leftCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, hoard = openPage("stock"), stock = openPage("stock"), sessions = openPage("sessions"), debug = debugDump }
