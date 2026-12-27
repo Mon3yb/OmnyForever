@@ -460,3 +460,32 @@ H.test("Sort puts one Setup in order by rank, then name; alike ones keep their o
   H.eq(store:Sort("Omny", 1, key), false)
   H.eq(store:Sort("Omny", 7, key), false)
 end)
+
+H.test("Swap puts a Twin in a Snack's place, with its Want", function()
+  local store = ns.Snacks.Open({})
+  for _, id in ipairs({ 1, 2, 3 }) do store:Add("Omny", id) end
+  local raid = store:NewSetupWith("Omny", "Raid", { 2, 9 })
+  store:SetWant("Omny", 2, 20)
+  H.eq(store:Swap("Omny", 2, 7), true)
+  H.eq({ store:List("Omny"), store:List("Omny", raid) }, { { 1, 7, 3 }, { 7, 9 } })
+  H.eq({ store:Want("Omny", 7), store:Want("Omny", 2) }, { 20, 0 })
+  H.eq({ store:Swap("Omny", 2, 7), store:Swap("Omny", 7, 7), store:Swap("Nobody", 7, 2) }, { false, false, false })
+
+  -- In one Setup alone: the others keep the Snack and its Want.
+  H.eq(store:Swap("Omny", 7, 2, "Raid"), true)
+  H.eq({ store:List("Omny"), store:List("Omny", raid) }, { { 1, 7, 3 }, { 2, 9 } })
+  H.eq({ store:Want("Omny", 2, "Raid"), store:Want("Omny", 7, "Default"), store:Want("Omny", 7) }, { 20, 20, 20 })
+  H.eq(store:Swap("Omny", 7, 2, "Nowhere"), false)
+
+  -- Where the Twin already is, the Snack just leaves and the higher Want counts.
+  store:Add("Omny", 2)
+  store:SetWant("Omny", 2, 5, "Default")
+  H.eq(store:Swap("Omny", 7, 2), true)
+  H.eq({ store:List("Omny"), store:Want("Omny", 2, "Default"), store:Want("Omny", 2, "Raid"), store:Want("Omny", 7) }, { { 1, 3, 2 }, 20, 20, 0 })
+
+  -- A Setup's own Want goes along as its own.
+  store:SetWant("Omny", 3, 4)
+  store:SetWant("Omny", 3, 12, "Default")
+  store:Swap("Omny", 3, 8)
+  H.eq({ store:Want("Omny", 8, "Default"), store:SetupWants("Omny", 8)[1].own, store:Want("Omny", 3) }, { 12, true, 0 })
+end)

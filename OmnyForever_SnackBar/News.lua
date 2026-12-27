@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.3.10",
+    { "A cheaper food, same Buff", "On the [Shopping](shopping) page a food says when another one gives the same "
+      .. "Well Fed for less. A click on that line swaps it in." },
+  },
   { "0.3.9",
     { "What full buffs cost", "The new Worth button says what full buffs or a wipe cost. Each Snack's row shows its price "
       .. "and its stats." },

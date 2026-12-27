@@ -1,5 +1,12 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.3.10** (fork): the **Shopping** page says when another food gives the same Buff for less.
+  - Under the name of a food you are about to buy stands **Cheaper: Swiftstrike Steak, 60% less** when a food with the very same Well Fed (a **Twin**, for example another +20 Agility food) costs less at Auctionator's last scan. A food without a price names a Twin that is **on sale**.
+  - Hover the line to see every Twin with its price and how many you have. A click puts the cheaper one in the food's place, with its Want: in every Setup, or only in the Setup picked in the menu above. Under All characters the line only tells.
+  - Which foods are Twins comes from Forever's client data (the stat and the amount of their Well Fed). The prices are those of one item at the last scan: see at the auction house how many are really on sale.
+
 ## v0.9.0-beta24
 
 - **InstaYoink 0.9.0**: **Boss mail**: leave a dungeon boss's blue items in the corpse and let the game mail them to you, so your bags stay free while you farm. Off at first; you choose the dungeons one by one under the new sub-tab **Boss mail** (or type `/yoink mail` inside one). New files: restart the client once.
