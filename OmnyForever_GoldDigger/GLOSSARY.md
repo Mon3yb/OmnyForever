@@ -9,8 +9,12 @@ A measurement the player starts, pauses and stops by hand while farming (or that
 _Avoid_: Run, farm, timer, tracking
 
 **Haul**:
-What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it.
+What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it. With the option on, an item **Left in the corpse** counts as looted.
 _Avoid_: Profit, income, earnings, loot
+
+**Left in the corpse**:
+An item InstaYoink left behind on purpose (its Never Yoink list, its BoP rule) that is still in its slot in a dungeon boss's corpse when the loot window closes. The game mails what stays in a boss's corpse (what stays in a rare or another mob is not mailed, so it never counts), and taking it from the mail is no loot, so with the option "Count loot left in a boss" (off at first) it counts as looted at that moment: in the **Haul**, for its **Source**, **Place** and **Drop Rate**. Only alone, in a running **Session**, for a corpse the game names, and once per corpse: opened again or taken by hand later, it is not counted twice. Not an item left for the Master Looter, for full bags or by a slot that lags.
+_Avoid_: Mailed loot (counted before any mail), skipped, Left Behind (InstaYoink's word for every slot it does not loot)
 
 **Used up**:
 A looted item the player turned into other loot: disenchanted, or a clam, lockbox or satchel opened from the bags. What came out of it is looted and counted, so the item itself counts 0 in the **Haul** (one per loot window), as long as the **Session** runs and holds it. It stays among the Session's items, marked DE or Opened, with what it was worth.

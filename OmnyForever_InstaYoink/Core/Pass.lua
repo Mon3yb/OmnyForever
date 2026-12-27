@@ -44,3 +44,19 @@ function Methods:Round(slots, ctx)
   for _, i in ipairs(take) do self.tries[i] = (self.tries[i] or 0) + 1 end
   return { take = take, wait = wait, left = left, reveal = #left > 0, done = #take == 0 and #wait == 0 }
 end
+
+-- What a Round Left Behind, for other Modules (GoldDigger counts what stays
+-- in the corpse): the items of `plan.left` among `slots`, as { { slot, id,
+-- reason }, ... }, lowest slot first. Only slots that hold an item whose ID
+-- is known.
+function Pass.Left(slots, plan)
+  local bySlot, left = {}, {}
+  for _, s in ipairs(type(slots) == "table" and slots or {}) do bySlot[s.slot] = s end
+  for _, l in ipairs(type(plan) == "table" and plan.left or {}) do
+    local s = bySlot[l.slot]
+    if s and s.kind == "item" and type(s.id) == "number" then
+      left[#left + 1] = { slot = l.slot, id = s.id, reason = l.reason }
+    end
+  end
+  return left
+end

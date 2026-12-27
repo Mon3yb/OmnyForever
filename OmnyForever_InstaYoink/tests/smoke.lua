@@ -461,6 +461,11 @@ ns.App.Settings():Add("never", 2589)
 open({ { id = 2589 }, { id = 4306 } })
 check(list(looted) == "2" and seen() and lootOpen,
   "Own auto-loot: the window is Yoinked with the game's auto-loot off, the Never yoink item stays and shows")
+do
+  local left = OmnyForever_InstaYoink.LeftBehind()
+  check(#left == 1 and left[1].slot == 1 and left[1].id == 2589 and left[1].reason == "never",
+    "other Modules can ask what the window Left Behind: its slot, item and reason")
+end
 LootFrame:Hide()
 modifier = true
 open({ { id = 4306 } })
