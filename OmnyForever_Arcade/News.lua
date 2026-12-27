@@ -9,6 +9,9 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.12.1",
+    { "No more errors at the table", "A Game Night no longer fails with a Lua error while the game hides whether you are away." },
+  },
   { "0.12.0",
     { "Hogger's Hooligans", "A new game for two, an autobattler: buy a small army of Warcraft characters and place it, hidden. "
       .. "Then it fights by itself. In [Challenge](challenge), [Solo](solo) and the Game Night." },

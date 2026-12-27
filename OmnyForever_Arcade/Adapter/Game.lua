@@ -5,12 +5,19 @@ local _, ns = ...
 local Game = {}
 ns.Game = Game
 
+-- Whether the client hides v from AddOns: even comparing such a value is an error.
+local function isSecret(v) return type(issecretvalue) == "function" and issecretvalue(v) == true end
+
 -- Calls the client function fn (a global that may be missing on this
 -- client) protected; its first two results, or nothing when it is missing or errors.
+-- A secret result comes back as nil, so callers may compare what they get.
 local function call(fn, ...)
   if type(fn) ~= "function" then return end
   local ok, a, b = pcall(fn, ...)
-  if ok then return a, b end
+  if not ok then return end
+  if isSecret(a) then a = nil end
+  if isSecret(b) then b = nil end
+  return a, b
 end
 
 function Game.Now() return call(GetTime) or 0 end
@@ -30,13 +37,11 @@ local function separator()
   return c and c.CHARACTERNAME_SURNAME_SEPARATOR or " "
 end
 
-local function isSecret(v) return type(issecretvalue) == "function" and issecretvalue(v) == true end
-
 -- The full name from a UnitName-like function for unit, nil when unreadable.
 local function fullName(fn, unit)
   local first, surname = call(fn, unit)
-  if isSecret(first) or type(first) ~= "string" or first == "" then return nil end
-  if not isSecret(surname) and type(surname) == "string" and surname ~= "" then
+  if type(first) ~= "string" or first == "" then return nil end
+  if type(surname) == "string" and surname ~= "" then
     local tail = separator() .. surname
     if first:sub(-#tail) ~= tail then first = first .. tail end
   end
@@ -53,7 +58,7 @@ function Game.InCombat()
   return call(InCombatLockdown) == true or call(UnitAffectingCombat, "player") == true
 end
 
--- Marked as away (/afk).
+-- Marked as away (/afk); false while the client hides it (UnitIsAFK can be secret).
 function Game.Away() return call(UnitIsAFK, "player") == true end
 
 -- fn(what, id) when somebody clicks a link of ours in the chat; false when this client knows none
@@ -77,7 +82,10 @@ end
 local function unitName(unit) return fullName(UnitName, unit) end
 
 local function isOtherPlayer(unit)
-  return call(UnitExists, unit) == true and call(UnitIsUnit, unit, "player") ~= true
+  if call(UnitExists, unit) ~= true then return false end
+  local me = call(UnitIsUnit, unit, "player")
+  if me == nil then me = unitName(unit) == Game.Me() end -- hidden: by the name
+  return me ~= true
 end
 
 -- The other members of the party or raid: { name, class }, sorted by name.
