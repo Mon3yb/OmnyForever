@@ -2994,6 +2994,31 @@ do
   check(App.Solved().xp == 5, "a solved deal: 5 XP")
 end
 
+-- Secret values: the client hides some answers from AddOns, comparing one is an error there ---------
+
+do
+  local G, isUnit, exists, raid, count = ns.Game, UnitIsUnit, UnitExists, IsInRaid, GetNumGroupMembers
+  local function hidden(fn)
+    _G.issecretvalue = function(v) return v == true end
+    local result = fn()
+    _G.issecretvalue = nil
+    return result
+  end
+  _G.UnitIsAFK = function() return true end
+  check(G.Away() == true and hidden(G.Away) == false, "a secret away flag counts as not away")
+  _G.UnitIsAFK = nil
+  local SECRET = {}
+  local names = UnitName
+  _G.UnitName = function(unit) return names(unit == "raid1" and "player" or unit == "raid2" and "party1" or unit) end
+  _G.UnitExists, _G.IsInRaid, _G.GetNumGroupMembers = function() return true end, function() return true end, function() return 2 end
+  _G.UnitIsUnit = function() return SECRET end
+  _G.issecretvalue = function(v) return v == SECRET end
+  local members = G.GroupMembers()
+  check(#members == 1 and members[1].name == "Bob Stone", "who is me hidden: the raid's members without myself, by the name")
+  _G.issecretvalue, _G.UnitName = nil, names
+  _G.UnitIsUnit, _G.UnitExists, _G.IsInRaid, _G.GetNumGroupMembers = isUnit, exists, raid, count
+end
+
 -- Logout during a Duel -------------------------------------------------------------------------
 
 bobDrives = true
