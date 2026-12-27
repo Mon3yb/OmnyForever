@@ -206,6 +206,39 @@ function Hooligans.Place(d, n, at)
   return true
 end
 
+local ROWS = { 3, 2, 4, 1, 5, 0, 6 } -- the middle first
+local FRONT, BACK = { 3, 2, 1, 0 }, { 1, 0, 2, 3 } -- the columns, best first: melee and who shoots
+
+-- The first free field that suits a kind. used: field -> true.
+local function spot(used, kind)
+  for _, col in ipairs(KIND[kind].range > 1 and BACK or FRONT) do
+    for _, row in ipairs(ROWS) do
+      if not used[col * 7 + row] then return col * 7 + row end
+    end
+  end
+end
+
+-- Where a click puts an offer of that kind: a free field, nil (the Bench) when the army is full. Nobody else moves.
+function Hooligans.Spot(d, kind)
+  if Hooligans.Count(d) >= d.cap then return nil end
+  local used = {}
+  for _, u in ipairs(d.units) do if u.at then used[u.at] = true end end
+  return spot(used, kind)
+end
+
+-- What buying one of that kind would bring: "star" (it is the third copy), "pair" (the second), "gang" (it turns
+-- on a bonus of its Gang when it stands on the board) or nil.
+function Hooligans.Use(d, kind)
+  local same = 0
+  for _, u in ipairs(d.units) do if u.k == kind and u.s == 1 then same = same + 1 end end
+  if same > 0 then return same >= 2 and "star" or "pair" end
+  local army = Hooligans.Army(d)
+  local now = Battle.Levels(army)
+  army[#army + 1] = { k = kind, s = 1 }
+  local g = KIND[kind].gang
+  return Battle.Levels(army)[g] > now[g] and "gang" or nil
+end
+
 function Hooligans.Encode(d)
   local out = {}
   for i, u in ipairs(d.units) do out[i] = u.at and FIELD:sub(u.at + 1, u.at + 1) or "-" end
@@ -312,7 +345,8 @@ function Hooligans.Resolve(st, picks)
     for j = 0, t < #battle.snaps and per - 1 or 0 do frames[#frames + 1] = { t = t, f = j / per } end
   end
   for _, e in ipairs(events) do e.s = first[e.t + 1] end
-  return next, { frames = frames, events = events, lead = 0.8, tail = 1.8, battle = battle, loss = loss, after = next }
+  return next, { frames = frames, events = events, lead = 0.8, tail = 3.5, -- the tail: time to read the report
+     battle = battle, loss = loss, after = next }
 end
 
 function Hooligans.Serialize(st)
@@ -332,8 +366,6 @@ end
 
 -- The bot ----------------------------------------------------------------------------------
 
-local ROWS = { 3, 2, 4, 1, 5, 0, 6 } -- the middle first
-
 -- The best in front and in the middle, who shoots further back, the rest on the Bench.
 local function line(d)
   local order = {}
@@ -346,14 +378,8 @@ local function line(d)
   for n, o in ipairs(order) do
     o.u.at = nil
     if n <= d.cap then
-      for _, col in ipairs(KIND[o.u.k].range > 1 and { 1, 0, 2, 3 } or { 3, 2, 1, 0 }) do
-        for _, row in ipairs(ROWS) do
-          if not o.u.at and not used[col * 7 + row] then
-            o.u.at = col * 7 + row
-            used[o.u.at] = true
-          end
-        end
-      end
+      o.u.at = spot(used, o.u.k)
+      used[o.u.at] = true
     end
   end
 end
