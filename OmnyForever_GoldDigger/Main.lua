@@ -416,6 +416,17 @@ function App.KeepDungeon()
   ns.SessionWindow.Refresh()
 end
 
+-- The window's row of LockedOut's count (Slots.Row), from the Session's
+-- first dungeon on (kept as its `dungeon`), outside too: there the player
+-- decides whether to walk in again. Nil before that and without LockedOut.
+function App.LimitView()
+  local s = App.Session()
+  if not s then return nil end
+  if reset:Inside() then s.dungeon = true end
+  if not s.dungeon then return nil end
+  return ns.Slots.Row(ns.Slots.Status())
+end
+
 -- After a loading screen, and at a new zone should the client know the place
 -- only then: into a dungeon or out of it.
 local function lookAtDungeon()

@@ -96,6 +96,10 @@ _Avoid_: Mob database, NPC cache
 How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for. Asked the other way round, an item has the mobs that dropped it, each with its count and Drop Rate; InstaYoink's lists show them as Dropped by (the public `OmnyForever_GoldDigger.DroppedBy`).
 _Avoid_: Drop chance, kills
 
+**Limit row**:
+What the Session window shows of LockedOut's hourly **Limit** from a **Session**'s first dungeon on, inside and outside, until the Session ends: how many new instances the character entered this hour ("Instances 3/5") and when the next **Free Slot** comes ("next free in 12:34"). Limit and Free Slot are LockedOut's words (its GLOSSARY); without LockedOut there is no row.
+_Avoid_: Lockout, instance counter, ID display
+
 **Dungeon Reset**:
 Resetting the dungeon the character just left, so that the next visit is a new one: after a countdown in the Session window, or on a click. It happens only while a **Session** runs, for a living character that is alone or leads its group, and with the switch "Auto reset instance" on. The switch has one choice for playing alone, which stays, and one for the current group, off at first and forgotten when the group is left. After a death the player is asked instead. The game resets all of the player's instances at once.
 _Avoid_: Auto reset (could mean the Session's numbers), lockout reset

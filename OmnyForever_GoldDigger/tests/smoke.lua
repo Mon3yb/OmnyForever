@@ -2103,6 +2103,72 @@ do
   _G.IsInGroup, _G.UnitIsGroupLeader, _G.UnitIsDeadOrGhost = nil, nil, nil
 end
 
+-- LockedOut's count in the Session window: from the Session's first dungeon
+-- on, in both windows; nothing without LockedOut or with an older one.
+do
+  local OUTSIDE, ZF = { "Kalimdor", "none" }, { "Zul'Farrak", "party" }
+  local here = OUTSIDE
+  _G.GetInstanceInfo = function() return unpack(here) end
+  _G.UnitIsDeadOrGhost = function() return false end
+  _G.IsInGroup = function() return false end
+  reload()
+  GoldDiggerDB.compact, GoldDiggerDB.autoDungeon, GoldDiggerDB.auto = nil, nil, nil
+  if gdNs.App.Session() then gd("stop") end
+  local function go(place) here = place; fireEvent("PLAYER_ENTERING_WORLD", false, false) end
+  local count, nextIn = 3, 754
+  local STATUS = { FreeSlots = function() return 5 - count, 5 end, Status = function() return count, 5, nextIn end }
+  _G.OmnyForever_LockedOut = STATUS
+  gd("start")
+  gd("reset off") -- no Dungeon Reset strip in the way
+  local win = GoldDiggerSessionWindow
+  local plain = win.sizeH
+  check(not has(windowTexts(), "Instances 3/5") and not win.limit:IsShown(), "a Session that saw no dungeon has no count of LockedOut")
+  go(ZF)
+  check(has(windowTexts(), "Instances 3/5") and has(windowTexts(), "next free in 12:34") and win.sizeH == plain + 22 + 16
+    and current().dungeon == true, "in a dungeon the window has LockedOut's count and when the next slot frees up, above the switch")
+  go(OUTSIDE)
+  check(has(windowTexts(), "Instances 3/5") and win.sizeH == plain + 16, "it stays outside, where the switch is gone")
+  count, nextIn = 5, 0.5
+  tick(1)
+  check(win.limit.left.text == "Instances 5/5" and win.limit.right.text == "next free in 0:01" and win.limit.left.textColor[1] > 0.9
+    and win.limit.right.textColor[1] > 0.9, "at the Limit it is red")
+  count, nextIn = 1, nil
+  tick(1)
+  check(win.limit.left.text == "Instances 1/5" and win.limit.right.text == "" and win.limit.left.textColor[1] < 0.9,
+    "no slot counting down: the count alone, dim again")
+  reload()
+  win = GoldDiggerSessionWindow
+  check(has(windowTexts(), "Instances 1/5"), "a /reload keeps it")
+  _G.OmnyForever_LockedOut = { FreeSlots = STATUS.FreeSlots }
+  tick(1)
+  check(not win.limit:IsShown() and win.sizeH == plain, "a LockedOut from before Status: no row")
+  _G.OmnyForever_LockedOut = nil
+  tick(1)
+  check(not win.limit:IsShown() and win.sizeH == plain, "without LockedOut: no row, no error")
+
+  -- The compact bar: "3/5" behind the Rate, the rest in its tooltip.
+  gd("compact")
+  local bar = win.compact
+  local narrow = win.sizeW
+  check(not bar.limit:IsShown(), "the compact bar has none either")
+  count, nextIn = 3, 754
+  _G.OmnyForever_LockedOut = STATUS
+  tick(1)
+  check(bar.limit:IsShown() and bar.limit.text.text == "3/5" and win.sizeW == narrow + 10 + 15, "the compact bar has 3/5 and is wider by it")
+  bar.limit.scripts.OnEnter(bar.limit)
+  check(tooltip.title == "Instances 3/5" and tooltip.lines[1] == "next free in 12:34" and #tooltip.lines == 2,
+    "its tooltip says the rest")
+  count, nextIn = 5, 60
+  tick(1)
+  check(bar.limit.text.textColor[1] > 0.9, "red at the Limit")
+  gd("stop")
+  gd("start")
+  check(not bar.limit:IsShown(), "the next Session starts without it")
+  gd("stop")
+  gd("compact")
+  _G.OmnyForever_LockedOut, _G.GetInstanceInfo, _G.IsInGroup, _G.UnitIsDeadOrGhost = nil, nil, nil, nil
+end
+
 -- Auto-start on dungeon entry (off unless turned on): one Session from the
 -- first step in, over resets and deaths, until the minutes outside are over.
 do
