@@ -416,6 +416,17 @@ function App.KeepDungeon()
   ns.SessionWindow.Refresh()
 end
 
+-- The window's row of LockedOut's count (Slots.Row), from the Session's
+-- first dungeon on (kept as its `dungeon`), outside too: there the player
+-- decides whether to walk in again. Nil before that and without LockedOut.
+function App.LimitView()
+  local s = App.Session()
+  if not s then return nil end
+  if reset:Inside() then s.dungeon = true end
+  if not s.dungeon then return nil end
+  return ns.Slots.Row(ns.Slots.Status())
+end
+
 -- After a loading screen, and at a new zone should the client know the place
 -- only then: into a dungeon or out of it.
 local function lookAtDungeon()
@@ -746,12 +757,12 @@ local function lootOpened()
       end
       from[j] = { source = ns.Source.Key(src), quantity = f.quantity, guid = f.guid }
     end
-    bySlot[i] = { item = slot.item, money = slot.money, from = from, index = slot.index }
+    bySlot[i] = { item = slot.item, link = slot.link, money = slot.money, from = from, index = slot.index }
   end
   -- Where the window was opened: its loot is credited there when its messages come.
   local s = App.Session()
   local group, place = ns.Game.InGroup(), s and s.place
-  ns.Source.Window(pending, bySlot, now, { place = place, group = group })
+  ns.Source.Window(pending, bySlot, now, { place = place, group = group }, memory)
   local n, credited = 0, true
   for _ in pairs(sources) do n = n + 1 end
   for _, src in pairs(counting) do
@@ -777,9 +788,19 @@ local function lootOpened()
   end
 end
 
+-- Whether loot InstaYoink leaves in a corpse counts as looted (off unless
+-- turned on: GoldDiggerDB.countLeft; /gd left on | off).
+function App.CountLeft()
+  return type(GoldDiggerDB) == "table" and GoldDiggerDB.countLeft == true
+end
+
+local countLeft -- defined below, with the looted items
+local lastLeft -- for /gd debug: { left (what InstaYoink said), counted, why }
+
 local function lootClosed()
   if not windowOpen then return end
   windowOpen = false
+  countLeft() -- before Source.Closed drops what was left in the window
   ns.Source.Closed(pending, memory, ns.Game.Now())
 end
 
@@ -791,7 +812,9 @@ local function creditItem(id, count)
   for _, part in ipairs(ns.Source.TakeItem(pending, id, count, ns.Game.Now(), rolls, memory)) do
     local g = part.group
     if g == nil then g = group end
-    sessions:Credit(character, part.source, g, { item = id, count = part.count, drops = part.drops }, part.place)
+    if not part.counted then -- counted when it stayed in its corpse (countLeft)
+      sessions:Credit(character, part.source, g, { item = id, count = part.count, drops = part.drops }, part.place)
+    end
   end
 end
 
@@ -862,11 +885,20 @@ local function lootItem(message)
   if read.kind == "won" then ns.Source.Rolled(rolls, read.id, ns.Game.Now()) end
   if read.kind == "loot" and read.id then active(); autoStart(ns.Source.PeekItem(pending, read.id, ns.Game.Now())) end
   local s = App.Session()
+  -- What was counted when it stayed in its corpse (countLeft) and is taken
+  -- by hand now is not counted again.
+  local before = read.kind == "loot" and read.id and type(read.count) == "number"
+    and ns.Source.PeekCounted(pending, read.id, read.count, ns.Game.Now()) or 0
+  local item = read
+  if before > 0 and before < read.count then
+    item = { id = read.id, link = read.link, count = read.count - before }
+  end
   if read.kind ~= "loot" then read.why = "no loot (" .. tostring(read.kind) .. ")"
   elseif not read.id then read.why = "no item ID in the message"
   elseif not s then read.why = "no Session"
   elseif s.state ~= "running" then read.why = "Session " .. s.state
-  elseif not sessions:AddItem(character, read, prices, ns.Game.Now()) then read.why = "no count"
+  elseif before >= read.count then read.why = "counted when it was left in the corpse"
+  elseif not sessions:AddItem(character, item, prices, ns.Game.Now()) then read.why = "no count"
   else
     read.counted = true
     creditItem(read.id, read.count)
@@ -881,6 +913,34 @@ local function lootItem(message)
     ns.Source.TakeItem(pending, read.id, read.count, ns.Game.Now(), rolls, memory)
   end
   return read
+end
+
+-- The loot window closes: what InstaYoink left in a corpse on purpose (its
+-- Never Yoink list, the BoP rule) in a dungeon boss counts as looted, since
+-- the game mails it; taking it from the mail gives no loot message. Only
+-- with the option on, in a running Session, alone, and once per corpse
+-- (Source.Left). What is left in another mob stays there: not counted.
+countLeft = function()
+  if not App.CountLeft() then lastLeft = nil; return end
+  local left = ns.Yoink.Left()
+  lastLeft = { left = #left, counted = 0 }
+  local s = App.Session()
+  if not ns.Yoink.Has() then lastLeft.why = "no InstaYoink"
+  elseif #left == 0 then lastLeft.why = "nothing left"
+  elseif not (sessions and s) then lastLeft.why = "no Session"
+  elseif s.state ~= "running" then lastLeft.why = "Session " .. s.state end
+  if lastLeft.why then return end
+  local now = ns.Game.Now()
+  for _, part in ipairs(ns.Source.Left(pending, memory, left, ns.Bosses)) do
+    local prices = itemPrices(part.id)
+    if sessions:AddItem(character, { id = part.id, link = part.link, count = part.count }, prices, now) then
+      sessions:Credit(character, part.source, part.group == true, { item = part.id, count = part.count, drops = part.drops }, part.place)
+      if prices then valueWaiting(part.id) else waiting[part.id] = true end
+      lastLeft.counted = lastLeft.counted + part.count
+    end
+  end
+  if lastLeft.counted > 0 then active(); refresh()
+  else lastLeft.why = "no boss, in a group, a hidden corpse, taken, or counted before" end
 end
 
 -- Hoard -------------------------------------------------------------------------
@@ -1017,6 +1077,32 @@ end
 function App.Drops(npc, chosen)
   return ns.Drops.Of(sessions and sessions:All() or {}, npc, chosen, ns.Game.IsLeather)
 end
+
+-- Who dropped item `item` in every Session (Drops.By), for other Modules:
+-- { { npc, name, boss, zone, count, rate }, ... }, the most found first.
+-- name: the mob's, else "Unknown boss 9097" / "Unknown mob 9097"; boss: one
+-- of Core/Bosses.lua; rate: the Drop Rate as written ("42%", "~0.8%"), nil
+-- without enough corpses looted alone. Empty before login.
+function App.DroppedBy(item)
+  local list = {}
+  for i, mob in ipairs(ns.Drops.By(sessions and sessions:All() or {}, item, App.NameOf, ns.Game.IsLeather)) do
+    local boss = ns.Bosses[mob.npc] and true or false
+    list[i] = { npc = mob.npc, name = mob.name or ((boss and "Unknown boss " or "Unknown mob ") .. mob.npc), boss = boss,
+      zone = mob.zone, count = mob.count, rate = mob.per100 and ns.Drops.RateText(mob) or nil }
+  end
+  return list
+end
+
+-- GoldDigger's public face for other Modules (InstaYoink's List editor shows
+-- who dropped an item). Changes nothing and never errors.
+OmnyForever_GoldDigger = {
+  -- DroppedBy(itemID): the mobs whose corpses held the item in the account's
+  -- Sessions, as App.DroppedBy; an empty list when none did or it cannot say.
+  DroppedBy = function(item)
+    local ok, list = pcall(App.DroppedBy, item)
+    return ok and type(list) == "table" and list or {}
+  end,
+}
 
 -- Per account: the Sessions (Core/Sessions.lua), the Ledger (Core/Ledger.lua)
 -- and the window's position (UI/SessionWindow.lua). Opened once, at the first event of a load.
@@ -1302,6 +1388,10 @@ local function debugLines(print)
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
     lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.skinned and ", skinned" or "")
     or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
+  print("  count loot left in a boss = " .. (App.CountLeft() and "on" or "off") .. ", InstaYoink = "
+    .. (ns.Yoink.Has() and "says what it leaves" or "not there") .. ", last window = "
+    .. (lastLeft and string.format("%d left by InstaYoink, %d counted%s", lastLeft.left, lastLeft.counted,
+      lastLeft.why and " (" .. lastLeft.why .. ")" or "") or "none yet"))
   print("  last own cast = " .. (lastCast and string.format("spell %s, %ds ago", tostring(lastCast.spellID),
     ns.Game.Now() - lastCast.at) or "none yet") .. ", cleared slots reported = " .. tostring(memory.clears))
   print("  last item used up = " .. (lastConsumed and string.format("item %s (from %s), %s, left the Haul = %d",
@@ -1362,6 +1452,22 @@ function App.SetAwayChat(on)
   ns.Tab.Refresh()
 end
 
+function App.SetCountLeft(on)
+  if type(GoldDiggerDB) == "table" then GoldDiggerDB.countLeft = on == true end
+  ns.Tab.Refresh()
+end
+
+-- /gd left [on | off] (switched without an argument).
+local function leftCommand(arg)
+  if type(GoldDiggerDB) ~= "table" then return end
+  local on
+  if arg == "on" then on = true elseif arg == "off" then on = false else on = not App.CountLeft() end
+  App.SetCountLeft(on)
+  App.Print(on and ("Loot left in a boss counts: what InstaYoink leaves behind in a dungeon boss is counted as looted, since the game mails it."
+    .. (ns.Yoink.Has() and "" or " InstaYoink is not there, so nothing is counted yet."))
+    or "Loot left in a boss no longer counts.")
+end
+
 -- /gd away [on | off] (switched without an argument).
 local function awayCommand(arg)
   if type(GoldDiggerDB) ~= "table" then return end
@@ -1393,9 +1499,9 @@ local function resetCommand(arg)
 end
 
 -- The commands that take an argument.
-local WITH_ARGUMENT = { auto = true, away = true, reset = true }
+local WITH_ARGUMENT = { auto = true, away = true, left = true, reset = true }
 
-local COMMANDS = { reset = resetCommand, away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
+local COMMANDS = { reset = resetCommand, away = awayCommand, left = leftCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, hoard = openPage("stock"), stock = openPage("stock"), sessions = openPage("sessions"), debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
@@ -1403,5 +1509,5 @@ SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
   elseif COMMANDS[cmd] then COMMANDS[cmd](WITH_ARGUMENT[cmd] and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd stock - what your bags, banks and mail are worth, /gd sessions - the saved Sessions, /gd debug - loot event and Ledger checks") end
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd left [on | off] - count loot InstaYoink leaves in a boss, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd stock - what your bags, banks and mail are worth, /gd sessions - the saved Sessions, /gd debug - loot event and Ledger checks") end
 end

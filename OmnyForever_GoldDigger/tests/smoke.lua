@@ -1248,6 +1248,55 @@ check(de and de.id == 14047 and de.count == 1 and de.value == 0 and de.was == 40
   and mob.items[14047] == 3 and s.sources[3].items[14047] == nil,
   "a disenchanted item stays among the items marked disenchanted, worth 0; its mats are counted")
 check(has(gd("debug"), "last item used up = item 14047 (from GUID), disenchanted, left the Haul = 1"), "/gd debug shows the item used up")
+-- Loot InstaYoink leaves in a corpse on purpose (0.24.0): the game mails
+-- it, so with the option on it counts when the loot window closes.
+do
+  -- 8127 is a dungeon boss (Core/Bosses.lua), 7105 the satyr is none.
+  local LEFT1, LEFT2 = "Creature-0-3110-1-1234-8127-0000ABCE01", "Creature-0-3110-1-1234-8127-0000ABCE02"
+  local function boss() for _, e in ipairs(s.sources) do if e.kind == "mob" and e.id == 8127 then return e end end end
+  local function bossItems(id) local b = boss() return b and b.items[id] or 0 end
+  local left = {}
+  _G.OmnyForever_InstaYoink = { LeftBehind = function() return left end }
+  local held, credited = heldCount(14047), mob.items[14047]
+  left = { { slot = 2, id = 14047, reason = "never" } }
+  lootWindowCleared({ { id = 8170, guid = LEFT1, q = 1 }, { id = 14047, guid = LEFT1, q = 1 } }, { 1 })
+  lootItem(8170, 1, "Unbekannt")
+  check(heldCount(14047) == held and bossItems(14047) == 0 and GoldDiggerDB.countLeft == nil,
+    "loot left in a corpse is not counted unless the option is on")
+  check(has(gd("left on"), "Loot left in a boss counts") and GoldDiggerDB.countLeft == true, "/gd left on switches it on")
+  check(has(gd("left on"), "Loot left in a boss counts") and GoldDiggerDB.countLeft == true, "/gd left on twice leaves it on")
+  left = { { slot = 2, id = 14047, reason = "never" } }
+  lootWindowCleared({ { id = 8170, guid = LEFT2, q = 1 }, { id = 14047, guid = LEFT2, q = 1 } }, { 1 })
+  lootItem(8170, 1, "Unbekannt")
+  check(heldCount(14047) == held + 1 and bossItems(14047) == 1 and boss().looted == 2 and bossItems(8170) == 2
+    and mob.items[14047] == credited,
+    "an item InstaYoink left in a boss's corpse counts when the window closes, credited to the boss")
+  check(has(gd("debug"), "count loot left in a boss = on, InstaYoink = says what it leaves, last window = 1 left by InstaYoink, 1 counted"),
+    "/gd debug shows what was counted")
+  lootWindowCleared({ { id = 14047, guid = LEFT2, q = 1 } }, {}) -- the corpse opened again and closed
+  check(heldCount(14047) == held + 1, "the same corpse opened again does not count it twice")
+  left = {}
+  lootWindowCleared({ { id = 14047, guid = LEFT2, q = 1 } }, { 1 }) -- taken by hand after all
+  lootItem(14047, 1)
+  check(heldCount(14047) == held + 1 and bossItems(14047) == 1 and s.sources[3].items[14047] == nil,
+    "taken by hand later, it is not counted again")
+  left = { { slot = 2, id = 14047, reason = "never" } }
+  local RARE = "Creature-0-3110-1-1234-7105-0000ABCE04"
+  lootWindowCleared({ { id = 8170, guid = RARE, q = 1 }, { id = 14047, guid = RARE, q = 1 } }, { 1 })
+  lootItem(8170, 1, "Unbekannt")
+  check(heldCount(14047) == held + 1 and mob.items[14047] == credited,
+    "an item left in a mob that is no boss is not counted: it stays in the corpse, no mail comes")
+  left = { { slot = 2, id = 14047, reason = "master" } }
+  local LEFT3 = "Creature-0-3110-1-1234-8127-0000ABCE03"
+  lootWindowCleared({ { id = 8170, guid = LEFT3, q = 1 }, { id = 14047, guid = LEFT3, q = 1 } }, { 1 })
+  lootItem(8170, 1, "Unbekannt")
+  check(heldCount(14047) == held + 1, "an item left for the Master Looter or for full bags is not counted")
+  check(has(gd("left off"), "no longer counts") and GoldDiggerDB.countLeft == false, "/gd left off switches it off")
+  check(has(gd("left off"), "no longer counts") and GoldDiggerDB.countLeft == false, "/gd left off twice leaves it off")
+  check(has(gd("left"), "Loot left in a boss counts") and GoldDiggerDB.countLeft == true and has(gd("left"), "no longer counts")
+    and GoldDiggerDB.countLeft == false, "/gd left without a word switches it")
+  _G.OmnyForever_InstaYoink = nil
+end
 -- Closed with loot left in it (full bags) and opened again: the same item,
 -- Used up once; after it was emptied the next one of the stack counts.
 do
@@ -1282,7 +1331,7 @@ fireEvent("PLAYER_FLAGS_CHANGED", "player")
 check(hubStatus() == "Session running", "back from Away the Hub's status says running again")
 check(not awayState:IsShown(), "back from Away it goes")
 wallClock = wallClock + 10
-check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 4") and has(chat, "last loot window = 1 slots, 1 Sources"),
+check(has(gd("debug"), "Places = 2, Away 1:40, Sources = 5") and has(chat, "last loot window = 1 slots, 1 Sources"),
   "/gd debug shows the Place, the Places, the Away time and the Sources")
 -- In an instance: the client hides the loot's origin and gives only the continent's map.
 _G.C_Map.GetMapInfo = function(id) return { mapType = id == 1414 and 2 or 3 } end
@@ -2054,6 +2103,72 @@ do
   _G.IsInGroup, _G.UnitIsGroupLeader, _G.UnitIsDeadOrGhost = nil, nil, nil
 end
 
+-- LockedOut's count in the Session window: from the Session's first dungeon
+-- on, in both windows; nothing without LockedOut or with an older one.
+do
+  local OUTSIDE, ZF = { "Kalimdor", "none" }, { "Zul'Farrak", "party" }
+  local here = OUTSIDE
+  _G.GetInstanceInfo = function() return unpack(here) end
+  _G.UnitIsDeadOrGhost = function() return false end
+  _G.IsInGroup = function() return false end
+  reload()
+  GoldDiggerDB.compact, GoldDiggerDB.autoDungeon, GoldDiggerDB.auto = nil, nil, nil
+  if gdNs.App.Session() then gd("stop") end
+  local function go(place) here = place; fireEvent("PLAYER_ENTERING_WORLD", false, false) end
+  local count, nextIn = 3, 754
+  local STATUS = { FreeSlots = function() return 5 - count, 5 end, Status = function() return count, 5, nextIn end }
+  _G.OmnyForever_LockedOut = STATUS
+  gd("start")
+  gd("reset off") -- no Dungeon Reset strip in the way
+  local win = GoldDiggerSessionWindow
+  local plain = win.sizeH
+  check(not has(windowTexts(), "Instances 3/5") and not win.limit:IsShown(), "a Session that saw no dungeon has no count of LockedOut")
+  go(ZF)
+  check(has(windowTexts(), "Instances 3/5") and has(windowTexts(), "next free in 12:34") and win.sizeH == plain + 22 + 16
+    and current().dungeon == true, "in a dungeon the window has LockedOut's count and when the next slot frees up, above the switch")
+  go(OUTSIDE)
+  check(has(windowTexts(), "Instances 3/5") and win.sizeH == plain + 16, "it stays outside, where the switch is gone")
+  count, nextIn = 5, 0.5
+  tick(1)
+  check(win.limit.left.text == "Instances 5/5" and win.limit.right.text == "next free in 0:01" and win.limit.left.textColor[1] > 0.9
+    and win.limit.right.textColor[1] > 0.9, "at the Limit it is red")
+  count, nextIn = 1, nil
+  tick(1)
+  check(win.limit.left.text == "Instances 1/5" and win.limit.right.text == "" and win.limit.left.textColor[1] < 0.9,
+    "no slot counting down: the count alone, dim again")
+  reload()
+  win = GoldDiggerSessionWindow
+  check(has(windowTexts(), "Instances 1/5"), "a /reload keeps it")
+  _G.OmnyForever_LockedOut = { FreeSlots = STATUS.FreeSlots }
+  tick(1)
+  check(not win.limit:IsShown() and win.sizeH == plain, "a LockedOut from before Status: no row")
+  _G.OmnyForever_LockedOut = nil
+  tick(1)
+  check(not win.limit:IsShown() and win.sizeH == plain, "without LockedOut: no row, no error")
+
+  -- The compact bar: "3/5" behind the Rate, the rest in its tooltip.
+  gd("compact")
+  local bar = win.compact
+  local narrow = win.sizeW
+  check(not bar.limit:IsShown(), "the compact bar has none either")
+  count, nextIn = 3, 754
+  _G.OmnyForever_LockedOut = STATUS
+  tick(1)
+  check(bar.limit:IsShown() and bar.limit.text.text == "3/5" and win.sizeW == narrow + 10 + 15, "the compact bar has 3/5 and is wider by it")
+  bar.limit.scripts.OnEnter(bar.limit)
+  check(tooltip.title == "Instances 3/5" and tooltip.lines[1] == "next free in 12:34" and #tooltip.lines == 2,
+    "its tooltip says the rest")
+  count, nextIn = 5, 60
+  tick(1)
+  check(bar.limit.text.textColor[1] > 0.9, "red at the Limit")
+  gd("stop")
+  gd("start")
+  check(not bar.limit:IsShown(), "the next Session starts without it")
+  gd("stop")
+  gd("compact")
+  _G.OmnyForever_LockedOut, _G.GetInstanceInfo, _G.IsInGroup, _G.UnitIsDeadOrGhost = nil, nil, nil, nil
+end
+
 -- Auto-start on dungeon entry (off unless turned on): one Session from the
 -- first step in, over resets and deaths, until the minutes outside are over.
 do
@@ -2302,6 +2417,14 @@ do
     "its drops in percent of the corpses looted, unsure with few corpses; the scales it dropped, not the skinned leather")
   lineOf("< Loot from"):Click()
   check(not lineOf("< Loot from") and lineOf("Unknown mob") ~= nil, "and back to every Source")
+
+  -- Who dropped an item, for other Modules (InstaYoink's List editor).
+  local by = OmnyForever_GoldDigger.DroppedBy(14047)
+  check(#by == 1 and by[1].npc == 7246 and by[1].name == "Unknown mob 7246" and by[1].boss == false and by[1].count == 23
+    and by[1].rate == "~153%", "OmnyForever_GoldDigger.DroppedBy names the mob that dropped an item, how many and its rate")
+  check(#OmnyForever_GoldDigger.DroppedBy(8170) == 0 and #OmnyForever_GoldDigger.DroppedBy(424242) == 0
+    and #OmnyForever_GoldDigger.DroppedBy("odd") == 0 and #OmnyForever_GoldDigger.DroppedBy() == 0,
+    "nobody for a skin, an item never found or no item ID, without an error")
 
   -- The Stock's last line.
   _G.Syndicator = { API = { GetAllCharacters = function() return { "Omny Bonk-PvE" } end,

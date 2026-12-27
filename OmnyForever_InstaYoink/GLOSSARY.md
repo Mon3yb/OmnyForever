@@ -15,6 +15,10 @@ Fast Loot without the game's auto-loot: InstaYoink turns the game's auto-loot se
 A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off / In a group / Always; an item whose bind type the game has not loaded yet counts as BoP; quest items never), an item master loot hands out (at or above the threshold), an item once the bags are full, or a slot still there after its tries (a leftover). As soon as anything is Left Behind the loot window shows with it, so nothing is swallowed.
 _Avoid_: Skipped, ignored, filtered, kept
 
+**Told to other Modules**:
+What the newest loot window **Left Behind**, as slot, item ID and reason (`never`, `bop`, `master`, `full`, `stuck`), from `OmnyForever_InstaYoink.LeftBehind()`; also after that window closed, until the next one opens. GoldDigger counts the `never` and `bop` ones as looted (its Left in the corpse).
+_Avoid_: API, export
+
 **Always Yoink**:
 The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. Items are added in the **List editor**. `/yoink always`.
 _Avoid_: Whitelist, exceptions, allow list, favourites
@@ -24,8 +28,12 @@ The account-wide list of items (by item ID) that a **Yoink** never loots: they a
 _Avoid_: Blacklist (in code comments only as a synonym), block list, ignore list
 
 **List editor**:
-The tab's Item lists sub-tab: one editor for both lists, a selector on top picks **Always Yoink** or **Never Yoink**, the priorities beside it. The list (the x or a right-click removes an item), a box that takes an item name (only an item the client has seen), an item ID or an item link (Enter or Add; what was wrong or what happened shows below it: nothing typed, a currency or other link, a number that is no item ID, a name not found, already on it, moved from the other list, an ID the client does not know yet), and the **Picker**. It takes the page's size: a wider Hub makes the list and the grid wider, a taller one shows more rows.
+The tab's Item lists sub-tab: one editor for both lists, a selector on top picks **Always Yoink** or **Never Yoink**, the priorities beside it. The list (the x or a right-click removes an item; beside an item who it was **Dropped by**), a box that takes an item name (only an item the client has seen), an item ID or an item link (Enter or Add; what was wrong or what happened shows below it: nothing typed, a currency or other link, a number that is no item ID, a name not found, already on it, moved from the other list, an ID the client does not know yet), and the **Picker**. It takes the page's size: a wider Hub makes the list and the grid wider, a taller one shows more rows.
 _Avoid_: Settings page, manager
+
+**Dropped by**:
+The mobs whose corpses held an item, as GoldDigger's Sessions recorded them (its **Source** of the kind mob; see its GLOSSARY). A row of the **List editor** names the one most were found on and how many more there are (`Chief Ukorz Sandscalp +2`); its tooltip lists each with its zone, how many were found and GoldDigger's **Drop Rate**. InstaYoink only shows it (from `OmnyForever_GoldDigger.DroppedBy`), it keeps no record of its own: without GoldDigger, or for an item it never saw drop, the row names nobody.
+_Avoid_: Dropper, Source (GoldDigger's word, which also covers chests, fishing and bags), origin
 
 **Feed**:
 The stack of **Toasts** at the bottom right (above the bags; the Hub's Move Feed... moves it elsewhere) that shows what the player looted, newest on top, at most 6 (Max Toasts of the **Feed look**). Only the player's own loot from the chat messages "You receive loot" (also roll wins), their money (also their share) and their currency ("You receive currency", the Reals too; Show currency); also what comes out of an opened box ("You receive item"); not items **Handed over** or crafted. Items below the minimum quality get no Toast.

@@ -461,6 +461,11 @@ ns.App.Settings():Add("never", 2589)
 open({ { id = 2589 }, { id = 4306 } })
 check(list(looted) == "2" and seen() and lootOpen,
   "Own auto-loot: the window is Yoinked with the game's auto-loot off, the Never yoink item stays and shows")
+do
+  local left = OmnyForever_InstaYoink.LeftBehind()
+  check(#left == 1 and left[1].slot == 1 and left[1].id == 2589 and left[1].reason == "never",
+    "other Modules can ask what the window Left Behind: its slot, item and reason")
+end
 LootFrame:Hide()
 modifier = true
 open({ { id = 4306 } })
@@ -1116,6 +1121,41 @@ local row = listRowOf("Mote of Unstable Magic")
 row.scripts.OnEnter(row)
 check(tostring(tooltipLink):find("item:1000013", 1, true), "hovering a row shows the item's tooltip")
 row.scripts.OnLeave(row)
+-- Who dropped it: from GoldDigger's public DroppedBy, when it is there.
+check(_G.OmnyForever_GoldDigger == nil and not row.from:IsVisible(), "without GoldDigger a row names no mob")
+local tipLines = {}
+local realAddLine = GameTooltip.AddLine
+GameTooltip.AddLine = function(_, text) tipLines[#tipLines + 1] = text end
+GameTooltip.AddDoubleLine = function(_, left, right) tipLines[#tipLines + 1] = left .. " | " .. right end
+_G.OmnyForever_GoldDigger = { DroppedBy = function(id)
+  if id ~= MOTE then return {} end
+  return { { npc = 7267, name = "Chief Ukorz Sandscalp", boss = true, zone = "Zul'Farrak", count = 3, rate = "12%" },
+    { npc = 7797, name = "Ruuzlu", boss = true, zone = "Zul'Farrak", count = 1 } }
+end }
+ns.Tab.Refresh()
+row = listRowOf("Mote of Unstable Magic")
+check(row.from:IsVisible() and row.from.text == "Chief Ukorz Sandscalp +1" and not listRowOf("Blade of Doom").from:IsVisible(),
+  "with GoldDigger a row names the mob that dropped the item and how many more; an item it never saw drop names none")
+row.scripts.OnEnter(row)
+local tip = table.concat(tipLines, "\n")
+check(tostring(tooltipLink):find("item:1000013", 1, true) and tip:find("Dropped by (GoldDigger's Sessions)", 1, true)
+  and tip:find("Chief Ukorz Sandscalp (Zul'Farrak) | 3 found, 12%", 1, true) and tip:find("Ruuzlu (Zul'Farrak) | 1 found", 1, true)
+  and tip:find("Right-click to remove it.", 1, true), "its tooltip lists every mob with its zone, how many were found and the Drop Rate")
+row.scripts.OnLeave(row)
+tipLines = {}
+row = listRowOf("Blade of Doom")
+row.scripts.OnEnter(row)
+check(#tipLines == 1 and tipLines[1] == "Right-click to remove it.", "a row without one has the tooltip as before")
+row.scripts.OnLeave(row)
+_G.OmnyForever_GoldDigger.DroppedBy = function() error("boom") end
+ns.Droppers.Forget()
+ns.Tab.Refresh()
+check(listRowOf("Mote of Unstable Magic") and not listRowOf("Mote of Unstable Magic").from:IsVisible(),
+  "a GoldDigger that errors: no mob, no error")
+_G.OmnyForever_GoldDigger = nil
+ns.Droppers.Forget()
+GameTooltip.AddLine, GameTooltip.AddDoubleLine = realAddLine, nil
+row = listRowOf("Mote of Unstable Magic")
 row.scripts.OnClick(row, "LeftButton")
 check(InstaYoinkDB.always[MOTE], "a left click on a row does nothing")
 row = listRowOf("Blade of Doom")

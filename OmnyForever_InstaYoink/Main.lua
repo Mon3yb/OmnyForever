@@ -45,6 +45,7 @@ local SAME_WINDOW = 1 -- seconds: LOOT_READY / LOOT_OPENED within this of a wind
 -- new one may start even if LOOT_CLOSED never came.
 local window
 local last -- the last window, for /yoink debug
+local leftBehind = {} -- what the newest loot window Left Behind (Pass.Left), kept after it closed
 local warned -- an error was said in chat (once per session)
 
 -- Settings ------------------------------------------------------------------------------
@@ -589,6 +590,7 @@ local function round()
     local ctx = context(w)
     local plan = w.pass:Round(slots, ctx)
     w.slots, w.plan, w.ctx = slots, plan, ctx
+    leftBehind = Pass.Left(slots, plan)
     for _, i in ipairs(plan.take) do Game.LootSlot(i) end
     if plan.reveal then reveal(w) end
     local okHints, errHints = pcall(hints, slots, plan) -- the Feed never stops a Yoink
@@ -619,6 +621,7 @@ local function opened(event, autoLoot)
   feed:Closed() -- hints of a window whose LOOT_CLOSED never came
   local w = { event = event, autoLoot = autoLoot, pass = Pass.New(), rounds = 0, bagsFull = false, at = now }
   window, last = w, w
+  leftBehind = {} -- a window that is not Yoinked leaves nothing behind
   w.autoLootDefault, w.modifierDown = Game.AutoLootDefault(), Game.ModifierDown()
   w.ownLoot = App.settings:OwnLoot()
   w.yoink = Rules.Gate(App.settings:FastLoot(), w.autoLootDefault, w.modifierDown, w.ownLoot)
@@ -678,6 +681,20 @@ frame:SetScript("OnEvent", function(_, event, ...)
   end, ...)
   if not ok then failed(window, err) end
 end)
+
+-- InstaYoink's public face for other Modules (GoldDigger counts the loot
+-- that stays in the corpse). Changes nothing and never errors.
+OmnyForever_InstaYoink = {
+  -- LeftBehind(): the items the newest loot window Left Behind, as
+  -- { { slot, id, reason }, ... } (reason: "never", "bop", "master", "full",
+  -- "stuck"), also after that window closed, until the next one opens.
+  -- Empty when it was not Yoinked or left nothing.
+  LeftBehind = function()
+    local copy = {}
+    for i, l in ipairs(leftBehind) do copy[i] = { slot = l.slot, id = l.id, reason = l.reason } end
+    return copy
+  end,
+}
 
 -- /yoink debug --------------------------------------------------------------------------
 
