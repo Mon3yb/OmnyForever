@@ -19,6 +19,7 @@ local function itemOrder()
 end
 
 OmnyForever.RegisterNews("GoldDigger", "INV_Misc_Coin_01", {
+  { "0.24.1", quiet = true }, -- OmnyForever_GoldDigger.DroppedBy for InstaYoink's lists
   { "0.24.0",
     { "Loot left in a boss", "What InstaYoink leaves in a dungeon boss can count as looted, as the game mails it. "
       .. "Switch it on in the [Settings](left). It counts only when you are alone." },

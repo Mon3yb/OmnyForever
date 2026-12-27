@@ -1067,6 +1067,32 @@ function App.Drops(npc, chosen)
   return ns.Drops.Of(sessions and sessions:All() or {}, npc, chosen, ns.Game.IsLeather)
 end
 
+-- Who dropped item `item` in every Session (Drops.By), for other Modules:
+-- { { npc, name, boss, zone, count, rate }, ... }, the most found first.
+-- name: the mob's, else "Unknown boss 9097" / "Unknown mob 9097"; boss: one
+-- of Core/Bosses.lua; rate: the Drop Rate as written ("42%", "~0.8%"), nil
+-- without enough corpses looted alone. Empty before login.
+function App.DroppedBy(item)
+  local list = {}
+  for i, mob in ipairs(ns.Drops.By(sessions and sessions:All() or {}, item, App.NameOf, ns.Game.IsLeather)) do
+    local boss = ns.Bosses[mob.npc] and true or false
+    list[i] = { npc = mob.npc, name = mob.name or ((boss and "Unknown boss " or "Unknown mob ") .. mob.npc), boss = boss,
+      zone = mob.zone, count = mob.count, rate = mob.per100 and ns.Drops.RateText(mob) or nil }
+  end
+  return list
+end
+
+-- GoldDigger's public face for other Modules (InstaYoink's List editor shows
+-- who dropped an item). Changes nothing and never errors.
+OmnyForever_GoldDigger = {
+  -- DroppedBy(itemID): the mobs whose corpses held the item in the account's
+  -- Sessions, as App.DroppedBy; an empty list when none did or it cannot say.
+  DroppedBy = function(item)
+    local ok, list = pcall(App.DroppedBy, item)
+    return ok and type(list) == "table" and list or {}
+  end,
+}
+
 -- Per account: the Sessions (Core/Sessions.lua), the Ledger (Core/Ledger.lua)
 -- and the window's position (UI/SessionWindow.lua). Opened once, at the first event of a load.
 local function open()
