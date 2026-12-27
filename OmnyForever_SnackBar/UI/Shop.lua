@@ -55,7 +55,8 @@ local function place(holder, y)
       end
     end
   end
-  if holder.name then holder.name:SetPoint("RIGHT", -(first + 8), 0) end
+  holder.nameRight = first + 8
+  if holder.name then holder.name:SetPoint("RIGHT", -holder.nameRight, holder.nameY or 0) end
 end
 
 -- Keeps what was typed into a Want box, for the Snack it was typed for (the
@@ -165,6 +166,54 @@ local function createWant(row, column)
   row.want = box
 end
 
+local function money(copper) return Style.Coins(Shopping.Money(copper)) end
+
+-- Where a click on the hint swaps: "in every Setup", "in <Setup>", with the character when it is another's.
+local function swapWhere()
+  return (target.setup and ("in " .. target.setup) or "in every Setup") .. (target.who and (" of " .. target.who) or "")
+end
+
+-- The hint under a Snack's name that a Twin is cheaper: its tooltip lists the
+-- Twins, a click swaps the cheaper one in (not for all characters at once).
+local function createHint(row)
+  local hint = CreateFrame("Button", nil, row)
+  hint:SetHeight(12)
+  hint:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -1)
+  hint:SetPoint("TOPRIGHT", row.name, "BOTTOMRIGHT", 0, -1)
+  hint.label = Style.Text(hint, "GameFontDisableSmall", C.accent)
+  hint.label:SetAllPoints(hint)
+  hint.label:SetJustifyH("LEFT")
+  hint.label:SetWordWrap(false)
+  hint:SetScript("OnClick", function()
+    local cheaper = row.cheaper
+    if not cheaper or target.all then return end
+    Shop.Commit()
+    local was = row.name:GetText() -- the swap shows the page anew
+    if ns.App.SwapSnack(row.itemID, cheaper.itemID, target.who, target.setup) then
+      ns.App.Print(cheaper.name .. " takes the place of " .. was .. " " .. swapWhere() .. ".")
+    end
+    GameTooltip:Hide()
+    ns.Tab.Refresh()
+  end)
+  hint:SetScript("OnEnter", function(self)
+    if not row.cheaper then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine("The same Buff" .. (row.gain ~= "" and (": " .. row.gain) or ""), 1, 1, 1)
+    local function line(name, price, owned, color)
+      GameTooltip:AddDoubleLine(name .. (owned > 0 and ("  (you have " .. owned .. ")") or ""),
+        price and (money(price) .. " each") or "no price", color[1], color[2], color[3], color[1], color[2], color[3])
+    end
+    line(row.name:GetText(), row.price, 0, C.dim)
+    for _, twin in ipairs(row.twins) do line(twin.name, twin.price, target.all and 0 or twin.owned, twin.itemID == row.cheaper.itemID and C.accent or C.text) end
+    GameTooltip:AddLine(target.all and "Pick a character in the menu above to swap it."
+      or ("Click: " .. row.cheaper.name .. " takes its place " .. swapWhere() .. ", with its Want."), 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Prices are from Auctionator's last scan: see at the auction house how many are on sale.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  hint:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  row.hint = hint
+end
+
 -- The i-th row on screen (created on first use: a bigger page has more).
 local function rowAt(i)
   local row = rows[i]
@@ -190,6 +239,7 @@ local function rowAt(i)
     end
   end
   place(row)
+  createHint(row)
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self)
     if not self.itemID then return end
@@ -205,10 +255,20 @@ local function rowAt(i)
   return row
 end
 
-local function money(copper) return Style.Coins(Shopping.Money(copper)) end
-
 local function fill(row, r)
   row.itemID, row.parts = r.itemID, r.parts
+  -- A cheaper Twin: the name moves up, the hint stands below it.
+  local cheaper = r.cheaper
+  row.cheaper, row.twins, row.price = cheaper, r.twins, r.price
+  row.gain = cheaper and ns.Gains.Text(ns.Gains.Of(r.itemID)) or ""
+  row.nameY = cheaper and 6 or 0
+  row.name:SetPoint("LEFT", 34, row.nameY)
+  row.name:SetPoint("RIGHT", -row.nameRight, row.nameY)
+  row.hint:SetShown(cheaper ~= nil)
+  if cheaper then
+    row.hint.label:SetText(cheaper.percent and ("Cheaper: " .. cheaper.name .. ", " .. cheaper.percent .. "% less")
+      or ("On sale: " .. cheaper.name))
+  end
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, Style.QUALITY[r.quality or 1] or C.text)
