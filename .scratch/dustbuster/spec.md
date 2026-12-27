@@ -71,7 +71,7 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
   - Always: missing prices, "old prices" when older than 7 days, who can disenchant it.
   - Only with Shift held: the data basis ("default table, verified" / "default table, unverified" / "own rates, n=47"), "prices up to N days old", the Deposit's share, Materials left out.
 - **Disenchant detection**:
-  - Disenchant is spell 13262. When the cast starts, the item in the bags that the client locked is the one being disenchanted.
+  - Disenchant is spell 13262. WoW Forever often locks no item at the cast's start (seen 2026-12-27). Since 0.8.1 the item is the one the loot window's source names, else the disenchantable bag item clicked just before the cast, else the locked one.
   - After the cast succeeds, the next loot window (within a few seconds) holds the Materials.
   - All timings are measured with the game clock, not `C_Timer`.
   - Verified in game later, `/dust debug` shows each step.
@@ -85,7 +85,7 @@ A new Omny Forever Module, **DustBuster** (violet `#A335EE`, `/dust`). For every
   - For each Bucket, n Disenchants. A Material's chance is the share of Disenchants that gave it; its average amount is the mean when it came.
   - They are used when the setting "Use own rates" is on (default on) and n ≥ **Sample Size** (default 30, setting 5–500).
   - A Material outside the Default Table's Yield for its Bucket marks the Bucket "table may be wrong" (naming the Material) and is said in chat when that Disenchant happens.
-- **Module Tab**: the Gain (Session / Today / Total, with counts), the newest Disenchants, the Enchanters, the settings, and the Buckets with Own Rates (n, used or not, "table may be wrong").
+- **Module Tab** (since 0.9.0, ticket 08): sub-tabs Gain (period, chart of 14 days, Materials, Disenchants with their odds), Own Rates (a table) and Settings (with the Enchanters). A Gain keeps the prices of its day; Materials show today's worth, minus the cut.
 - **Minimap Button tooltip**: "Today +1g 20s (14 disenchants)".
 - **Public for other Modules** (0.7.0, for InstaYoink's Verdict chip): the global `OmnyForever_DustBuster = { VerdictFor = function(link, count) }` returns `"AH"`, `"vendor"` or `"DE"` (`Verdict.Public`), nil for no Verdict (not disenchantable, item not loaded yet, Unknown). It appraises the item (link or ID) for the player's character the way the tooltip does, bound by its bind type (a BoP item just looted is bound: its existing rules apply); `count` does not change the Verdict. Side-effect free (it may make the client load the item) and guarded (never errors).
 - **Not in v1**:

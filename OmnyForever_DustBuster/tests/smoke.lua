@@ -44,6 +44,7 @@ function Widget:SetScript(name, fn) self.scripts[name] = fn end
 function Widget:HookScript(name, fn) self.scripts[name] = fn end
 function Widget:Show() self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
 function Widget:Hide() self.shown = false end
+function Widget:SetShown(on) if on then self:Show() else self:Hide() end end
 function Widget:IsShown() return self.shown end
 function Widget:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
 function Widget:SetText(text) self.text = text end
@@ -451,6 +452,7 @@ local bagItems = { ["1:3"] = { itemID = 9881, isBound = true } }
 _G.C_Container = {
   GetContainerNumSlots = function(bag) return bag <= 4 and 16 or 0 end,
   GetContainerItemInfo = function(bag, slot) return bagItems[bag .. ":" .. slot] end,
+  UseContainerItem = function() end, PickupContainerItem = function() end,
 }
 local loot = {}
 _G.GetNumLootItems = function() return #loot end
@@ -507,12 +509,52 @@ loot = {}
 fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 13262)
 check(#logged == 3, "loot before the cast's success: logged at the success")
 table.remove(logged)
+-- No item locked at the cast's start (WoW Forever, 2026-12-27): the click on it, or the loot window, tells.
+local function cast(before, during)
+  if before then before() end
+  fireEvent("UNIT_SPELLCAST_START", "player", "cast-4", 13262)
+  gameClock = gameClock + 3
+  fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 13262)
+  loot = { { id = 11137, count = 2 } }
+  if during then during() end
+  fireEvent("LOOT_READY")
+  fireEvent("LOOT_OPENED")
+  loot = {}
+end
+local function took(n, why)
+  local d = logged[#logged]
+  check(#logged == n and (n == 2 or d.itemID == 9881 and d.bucket == "2:armor:41-45"), why)
+  while #logged > 2 do table.remove(logged) end
+end
+cast(function() C_Container.PickupContainerItem(1, 3) end)
+took(3, "nothing locked, the item clicked with the left button: logged")
+cast(function() C_Container.UseContainerItem(1, 3) end)
+took(3, "nothing locked, the item clicked with the right button: logged")
+bagItems["1:4"] = { itemID = 2589, isLocked = true }
+cast(function() C_Container.PickupContainerItem(1, 3); C_Container.PickupContainerItem(1, 4) end)
+took(3, "a click on Linen Cloth, locked too, does not count as the item disenchanted")
+cast(function() C_Container.PickupContainerItem(1, 3); gameClock = gameClock + 10 end)
+took(2, "an old click and only Linen Cloth locked: nothing logged, no wrong item")
+bagItems["1:4"] = nil
+cast(nil, function() bagItems["1:3"].isLocked = true end)
+bagItems["1:3"].isLocked = nil
+took(3, "the item locked only when the loot window opens: logged")
+_G.GetLootSourceInfo = function() return "Item-1-0-ABC", 2 end
+_G.C_Item.GetItemIDByGUID = function(guid) return guid == "Item-1-0-ABC" and 9881 or nil end
+cast()
+took(3, "the loot window's source names the item: logged")
+_G.GetLootSourceInfo, _G.C_Item.GetItemIDByGUID = nil, nil
+cast()
+took(2, "no way to tell the item: nothing logged")
+disenchant({ loot = { { id = 11137, count = 1 } } }) -- the last cast /dust debug shows below
+table.remove(logged)
+bagItems["1:3"].isLocked = nil
 fireEvent("UNIT_SPELLCAST_START", SECRET, "cast-3", SECRET)
 check(true, "a secret unit or spell: ignored, no error")
 
 chat = {}
 SlashCmdList.DUSTBUSTER("debug")
-check(chatHas("last cast on item 9881, logged, Gain -6s 14c") and chatHas("last loot window = 2x 11137"),
+check(chatHas("last cast on item 9881 (locked), logged, Gain -20s 39c") and chatHas("last loot window = 1x 11137"),
   "/dust debug: the last cast's item and outcome, the last loot window")
 
 -- The totals: a reload keeps the Session, a new login starts a new one; today and total stay.
@@ -550,26 +592,49 @@ end
 OmnyForever.OpenHub("DustBuster")
 local texts = {}
 for _, w in ipairs(widgets) do if w.kind == "FontString" and w.text then texts[#texts + 1] = w.text end end
-check(has(texts, "3x Vision Dust, Lesser Nether Essence") and has(texts, "+31s 86c") and has(texts, ITEMS[9881][2]),
+check(has(texts, "3x Vision Dust, Lesser Nether Essence") and has(texts, "+31s 86c") and not has(texts, "[Sorcerer Mantle]")
+  and has(texts, "Sorcerer Mantle"),
   "the tab lists the newest Disenchants with their Materials and Gain")
-check(has(texts, "2 disenchants"), "the tab's Gain cards")
+check(has(texts, "2 disenchants"), "the tab's number of Disenchants")
 
+-- The sub-tab Gain through its own controls: the periods, a day of the chart, a Disenchant unfolded.
 do
-  local grip = OmnyForeverHubResize
-  grip.scripts.OnMouseDown(grip, "LeftButton")
-  OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1216, 760)
-  local function shrink()
-    OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1016, 560)
-    grip.scripts.OnMouseUp(grip)
-  end
-  local function hasCards(width)
-    for _, widget in ipairs(widgets) do
-      if widget.sizeW == width and widget.sizeH == 58 then return true end
+  local function visible(kind, test)
+    local out = {}
+    for _, w in ipairs(widgets) do
+      if w.kind == kind and w:IsVisible() and test(w) then out[#out + 1] = w end
     end
+    return out
   end
-  check(hasCards(236), "the three gain cards share the extra width")
-  shrink()
-  check(hasCards(170), "gain cards shrink to the initial width")
+  local function press(label)
+    local b = visible("Button", function(w) return rawget(w, "label") and w.label.text == label and w.scripts.OnClick end)[1]
+    check(b ~= nil, "a button " .. label)
+    b.scripts.OnClick(b)
+  end
+  local function rowsShown() return #visible("Button", function(w) return rawget(w, "got") ~= nil end) end
+  local function says(text) return #visible("FontString", function(w) return w.text and w.text:find(text, 1, true) end) > 0 end
+  check(rowsShown() == 2, "Total: both Disenchants")
+  check(says("4 Vision Dust") and says("worth 57s now"), "their Materials at today's worth, minus the cut")
+  press("Session")
+  check(rowsShown() == 0 and says("No Disenchants in this time."), "Session after a new login: none")
+  press("7 days")
+  check(rowsShown() == 2, "7 days: both")
+  press("8")
+  check(rowsShown() == 0 and says("8 Dec, 0 disenchants"), "a click on the 8th: that day only, none")
+  press("Today")
+  check(rowsShown() == 2, "Today: both")
+  local row = visible("Button", function(w) return rawget(w, "got") ~= nil end)[1]
+  row.scripts.OnClick(row)
+  check(says("The usual result") and says("2-5x Vision Dust") and says("75%"), "a click unfolds what its Bucket can give")
+  row.scripts.OnClick(row)
+  check(not says("The usual result"), "a second click folds it")
+  local link = logged[2].link
+  logged[2].bucket = nil
+  row.scripts.OnClick(row)
+  check(says("This item cannot be disenchanted"), "one booked on the wrong item by an older version says so")
+  row.scripts.OnClick(row)
+  logged[2].bucket, logged[2].link = "2:armor:41-45", link
+  press("Total")
 end
 
 -- Own Rates (ticket 05), through the tab's own controls.
@@ -604,8 +669,10 @@ disenchant({ loot = { { id = 11176, count = 1 } } })
 check(chatHas("Dream Dust from Green armor 41-45 is not in the Default Table"), "a surprising Material is said in chat at once")
 button("Own Rates").scripts.OnClick(button("Own Rates"))
 local rateTexts = shownTexts()
-check(has(rateTexts, "Green armor 41-45") and has(rateTexts, "n=6, used"), "the Own Rates view lists the Bucket, n and used")
-check(has(rateTexts, "table may be wrong (Dream Dust)"), "Dream Dust from green armor 41-45: table may be wrong, naming it")
+check(has(rateTexts, "Green armor 41-45") and has(rateTexts, "6 seen") and has(rateTexts, "83%") and has(rateTexts, "3.2 each time")
+  and has(rateTexts, "Vision Dust") and not has(rateTexts, "never"),
+  "the Own Rates table: the Bucket, how many seen, each Material's share and amount")
+check(has(rateTexts, "table may be wrong") and has(rateTexts, "17% Dream Dust"), "Dream Dust from green armor 41-45: table may be wrong, naming it")
 chat = {}
 SlashCmdList.DUSTBUSTER("debug")
 check(chatHas("Own Rates: on, Sample Size 5, 1 Buckets with Disenchants"), "/dust debug: the Own Rates settings")
