@@ -14,7 +14,14 @@
 -- Sim.Playback while a turn is shown), frame, names, canvas } and has
 --   Reset(v)            a fresh v.plan
 --   Key(v), Back(v, g)  the still part of the picture, redrawn when Key changes
---   Warn(v)             optional: a text when Lock in should ask first, nil when not
+--   Look(v, x, y)       optional: a click while I may not plan (a turn is shown, I am locked in, I only watch)
+--   LAYOUT              optional: the board fills the window from the title down to the two lines and draws the score
+--                       and the timer (v.left of v.time seconds, nil: none) itself: { h (its height), lock (where that button goes
+--                       on it: { x, y, w, h }) }. Its Tools get their place the same way, as at, may have more lines
+--                       (sub), and are asked for at any time
+--   ReplayAt(v)         with LAYOUT: where the Replay button goes now
+--   LockNote(v)         with LAYOUT: a small line on the Lock in button
+--   Covers(v)           with LAYOUT: true while something lies over the Lock in and Replay buttons
 --   Draw(v, g)          the rest, every frame
 --   Down/Move/Up(v, x, y)   the mouse (Down and Move only while I may plan)
 --   Tools(v)            the buttons: { text, icon, tip, on, off (disabled), width, click }
@@ -51,7 +58,7 @@ local toolButtons, replayBtn, lockBtn, hintText, tipText, timerBar
 local card -- over the board: rules, question, result
 local v = { names = {} }
 local confirmUntil, showRules, hoverTip
-local askLock -- the board's warning the Lock in question shows (board.Warn), nil: not asked
+local stopShowing
 local RULES_TIME = 45 -- seconds the rules may hold the timer of a turn against a player
 ns.Resize.Window("gameWindow", { label = "Games", width = W, height = H, y = 20 })
 
@@ -80,6 +87,25 @@ end
 
 function v.Sound(what) ns.App.Sound(what) end
 
+-- Ends the Battle being shown early: a replay at once; against the Training Dummy the first time it goes to the
+-- end, the second time to the next turn. nil when the other player still watches it.
+function v.Skip()
+  local p = v.play
+  if not p then return nil end
+  if v.replay then return "Close replay", function() stopShowing() GameWindow.Refresh() end end
+  if S().opponent ~= ns.Practice.BOT or S().watching then return nil end
+  return p.over and "Next " .. (board.TURN or "turn") or "Skip", function()
+    if p.over then
+      canvas:StopEffects()
+      return ns.App.Hurry(0)
+    end
+    p.started, p.over, p.index, p.nextEvent, p.left = true, true, #p.last.frames, #p.last.events + 1, 0
+    canvas:StopEffects()
+    ns.App.Hurry(p.rest)
+    GameWindow.Refresh()
+  end
+end
+
 -- The plan changed: the Session keeps it for when the time runs out.
 function v.Changed()
   S():SetDraft(board.Choice(v))
@@ -88,7 +114,7 @@ end
 
 -- Showing a turn --------------------------------------------------------------------------
 
-local function stopShowing()
+stopShowing = function()
   if not v.play then return end
   v.play, v.frame = nil, nil
   v.state = v.next or v.state
@@ -177,8 +203,6 @@ end
 
 local function turnsWords(n) return n .. " " .. (board.TURN or "turn"):lower() .. (n == 1 and "" or "s") end
 
-local lockIn
-
 local function refreshCard(s)
   local game = s:Game()
   if confirmUntil then
@@ -188,15 +212,6 @@ local function refreshCard(s)
       GameWindow.Refresh()
     end, "Keep playing", function()
       confirmUntil = nil
-      GameWindow.Refresh()
-    end)
-  elseif askLock then
-    return showCard("LOCK IN?", C.amber, askLock, 380, "Lock in anyway", function()
-      askLock = nil
-      lockIn(true)
-      GameWindow.Refresh()
-    end, "Back", function()
-      askLock = nil
       GameWindow.Refresh()
     end)
   elseif showRules then
@@ -244,6 +259,10 @@ end
 
 local function newToolButton(i)
   local b = Style.Button(frame, "", 100, 28, function(self) if self.click then self.click() end end)
+  b:SetFrameLevel((canvas:GetFrameLevel() or 1) + 6) -- over a board that fills the window, below the card
+  b.sub = Style.Text(b, "GameFontHighlightSmall", C.dim)
+  b.sub:SetPoint("TOP", b.label, "BOTTOM", 0, -4)
+  b.sub:SetSpacing(3)
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetSize(20, 20)
   b.icon:SetPoint("LEFT", 4, 0)
@@ -256,17 +275,9 @@ local function newToolButton(i)
   return b
 end
 
--- The Lock in button. A board with Warn(v) may have something to say first (Hooligans: room left on the
--- board); then a card asks, and sure comes from its button. The timer's Pick never asks (Session:Tick).
-lockIn = function(sure)
+local function lockIn()
   local choice = v.canPlan and board.Choice(v)
-  if not choice then return end
-  local warning = not sure and board.Warn and board.Warn(v)
-  if warning then
-    askLock = warning
-    return GameWindow.Refresh()
-  end
-  if S():Pick(choice) then ns.App.Sound("pick") end
+  if choice and S():Pick(choice) then ns.App.Sound("pick") end
 end
 
 local function build()
@@ -311,7 +322,11 @@ local function build()
       board.Right(v, canvas:Mouse())
       return v.Changed()
     end
-    if button ~= "LeftButton" or not v.canPlan or card:IsShown() then return end
+    if button ~= "LeftButton" or card:IsShown() then return end
+    if not v.canPlan then
+      if board.Look and v.state then board.Look(v, canvas:Mouse()) end
+      return
+    end
     v.dragging = true
     board.Down(v, canvas:Mouse())
   end)
@@ -327,12 +342,14 @@ local function build()
 
   toolButtons = {}
   lockBtn = Style.PrimaryButton(frame, "Lock in", 96, 28, function() lockIn() end)
-  lockBtn:SetPoint("TOPRIGHT", -PAD, TOOLS_Y)
+  lockBtn.sub = Style.Text(lockBtn, "GameFontHighlightSmall", { 0.063, 0.125, 0.173 })
+  lockBtn.sub:SetShadowOffset(0, 0)
+  lockBtn.sub:SetPoint("TOP", lockBtn.label, "BOTTOM", 0, -4)
   replayBtn = Style.Button(frame, "Replay", 56, 28, function()
     showTurn(true)
     GameWindow.Refresh()
   end)
-  replayBtn:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+  for _, b in ipairs({ lockBtn, replayBtn }) do b:SetFrameLevel((canvas:GetFrameLevel() or 1) + 6) end
   hintText = Style.Text(frame, "GameFontHighlight", C.text)
   hintText:SetPoint("TOPLEFT", PAD + 2, TOOLS_Y - 36)
   tipText = Style.Text(frame, "GameFontHighlightSmall", C.dim)
@@ -350,6 +367,36 @@ local function build()
 end
 
 -- Refresh -----------------------------------------------------------------------------------
+
+-- Puts a button on a board that fills the window; at: { x, y, w, h } in the board's px.
+local function putOn(b, at)
+  b:ClearAllPoints()
+  b:SetSize(at[3], at[4])
+  b:SetPoint("TOPLEFT", PAD + at[1], -TITLE_H - at[2])
+end
+
+-- The window as the board wants it: see LAYOUT.
+local function arrange()
+  local l = board.LAYOUT
+  canvas:Resize(BOARD_W, l and l.h or BOARD_H)
+  canvas:ClearAllPoints()
+  canvas:SetPoint("TOPLEFT", PAD, l and -TITLE_H or BOARD_Y)
+  lockBtn.sub:SetText("")
+  lockBtn.label:ClearAllPoints()
+  lockBtn.label:SetPoint("CENTER")
+  for i = 1, 3, 2 do
+    scores[i]:SetWidth(l and 144 or 0) -- the Life begins there
+    scores[i]:SetWordWrap(false)
+    scores[i]:SetJustifyH(i == 1 and "LEFT" or "RIGHT")
+  end
+  if l then return putOn(lockBtn, l.lock) end
+  lockBtn:SetSize(96, 28)
+  lockBtn:ClearAllPoints()
+  lockBtn:SetPoint("TOPRIGHT", -PAD, TOOLS_Y)
+  replayBtn:SetSize(56, 28)
+  replayBtn:ClearAllPoints()
+  replayBtn:SetPoint("RIGHT", lockBtn, "LEFT", -4, 0)
+end
 
 -- The two lines under the tools and the timer.
 function GameWindow.Texts()
@@ -378,7 +425,8 @@ function GameWindow.Texts()
   hintText:SetText(hint)
   tipText:SetText(tip)
   local left = s.phase == "round" and not s.mine.lock and s.deadline and math.max(0, s.deadline - ns.Game.Now())
-  timerBar:SetShown(left and true or false)
+  v.left, v.time = left or nil, s:Game().PICK_TIME
+  timerBar:SetShown(left and not board.LAYOUT and true or false)
   local turn = v.state and ((board.TURN or "Turn") .. " " .. v.state.round) or ""
   if left then
     timerBar:SetValue(left, s:Game().PICK_TIME)
@@ -389,17 +437,20 @@ function GameWindow.Texts()
 end
 
 local function refreshTools()
-  local list = v.canPlan and board.Tools(v) or {}
+  local list = (v.canPlan or board.LAYOUT and v.state) and board.Tools(v) or {}
   local x = PAD
   for i, tool in ipairs(list) do
     local b = toolButtons[i] or newToolButton(i)
     local width = tool.width or 100
-    b:SetSize(width, 28)
-    b:ClearAllPoints()
-    b:SetPoint("TOPLEFT", x, TOOLS_Y)
+    if tool.at then putOn(b, tool.at) else
+      b:SetSize(width, 28)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", x, TOOLS_Y)
+    end
+    b.sub:SetText(tool.sub or "")
     b.label:SetText(tool.text or "")
     b.label:ClearAllPoints()
-    b.label:SetPoint("CENTER", tool.icon and tool.text and 11 or 0, 0)
+    b.label:SetPoint("CENTER", tool.icon and tool.text and 11 or 0, tool.sub and 17 or 0)
     b.icon:SetShown(tool.icon ~= nil)
     if tool.icon then b.icon:SetTexture("Interface\\Icons\\" .. tool.icon) end
     paint(b.label, tool.off and C.faint or C.text)
@@ -436,6 +487,7 @@ function GameWindow.Refresh()
     canvas.back:Clear()
     canvas.main:Clear()
     board, v.id, v.key, v.state, v.last, v.lines = ns.Boards[game.key], s.id, nil, nil, nil, {}
+    arrange()
     showRules = not s.watching and not (type(OmnyArcadeDB) == "table" and type(OmnyArcadeDB.knows) == "table" and OmnyArcadeDB.knows[game.key])
   end
   v.seat, v.me, v.names[1], v.names[2] = s.seat, not s.watching and s.seat or nil, Style.Short(s.opponent), Style.Short(s.opponent)
@@ -456,17 +508,23 @@ function GameWindow.Refresh()
     v.state = s.duel or v.state
   end
   v.canPlan = s.phase == "round" and s:CanPick() and not v.play
-  if not v.canPlan then askLock = nil end -- locked by the timer meanwhile, or the turn is over
 
   titleText:SetText(game.name)
   night:Refresh(s.watching or ns.App.InNightMatch(), "play")
   surrenderBtn:SetShown(s:InDuel() and not s.watching and not (s.duel and s.duel.winner))
   refreshScores(s)
   refreshTools()
-  replayBtn:SetShown(not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
-  lockBtn:SetShown(not board.DIRECT and s.phase == "round" and not v.play and not s.watching)
+  if board.LAYOUT then putOn(replayBtn, board.ReplayAt(v)) end
+  local covered = board.Covers and board.Covers(v) or false
+  replayBtn:SetShown(not covered and not board.DIRECT and v.last ~= nil and not v.play and s.phase ~= "reveal")
+  lockBtn:SetShown(not covered and not board.DIRECT and s.phase == "round" and not v.play and not s.watching)
   lockBtn:SetUsable(v.canPlan and board.Choice(v) ~= nil)
   lockBtn.label:SetText(s.mine and s.mine.lock and "Locked" or "Lock in")
+  if board.LockNote then
+    local note = v.canPlan and board.LockNote(v) or ""
+    lockBtn.sub:SetText(note)
+    lockBtn.label:SetPoint("CENTER", 0, note ~= "" and 8 or 0)
+  end
   refreshCard(s)
   GameWindow.Texts()
 end
@@ -488,6 +546,7 @@ function GameWindow.Tick(dt)
     if v.play.over and not v.scratch.over then
       v.scratch.over = true
       if board.Over then board.Over(v) end
+      if board.LAYOUT then refreshTools() end
     end
     if v.play.done then
       -- The turn just revealed stays on show until the Session moves on.

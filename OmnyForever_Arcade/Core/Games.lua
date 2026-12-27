@@ -155,7 +155,7 @@ onBoard("hockey", "Tauren Air Hockey", 45, ns.Hockey, "Six Tauren, two goals, on
   upper(COUNT[set.goals]) .. (set.goals == 1 and " goal wins" or " goals win") .. ". After " .. set.rounds .. " turns the lead wins; if it is a tie, the next goal decides.",
 } end)
 onBoard("hooligans", "Hogger's Hooligans", 30, ns.Hooligans, "Buy a small army of Warcraft's finest and worst. It fights by itself.", function(set) return {
-  "Each Round you get Gold. Drag Hooligans from the Shop to your half or your Bench; drag one onto the Shop to sell it for what it cost.",
+  "Each Round you get Gold. Click an offer to buy it, or drag it to your half or your Bench. Click a Hooligan to read what it does, or to sell it for what it cost.",
   "Three copies of a Hooligan become one with two Stars, three of those one with three. Two and four different ones of a Gang give the whole Gang a bonus.",
   "Both plans stay hidden until both are locked in. Then the armies fight by themselves, with no dice: go for the nearest enemy, hit, repeat.",
   "Losing a Battle costs 1 Life and 1 more for every two enemies still standing. You start with " .. set.life .. "; at none you are out. "

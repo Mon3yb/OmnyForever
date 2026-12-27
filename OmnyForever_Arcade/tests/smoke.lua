@@ -950,12 +950,12 @@ local AIM = {
     local bench = #p.units - board
     for i = 1, 5 do
       local cost = p.shop[i] and ns.Battle.KIND[p.shop[i]].cost
-      local x, y = 82 + (i - 1) * 96 + 46, 372 + 30
+      local x, y = 88 + (i - 1) * 93 + 45, 418 + 30
       if cost and cost <= gold and board < ns.Hooligans.Cap(duel.round) then
         local at = 27
         while used[at] do at = at - 1 end
         local col = math.floor(at / 7)
-        drag(x, y, 160 + (seat == 1 and col or 7 - col) * 40 + 20, 36 + at % 7 * 40 + 20)
+        drag(x, y, 144 + (seat == 1 and col or 7 - col) * 44 + 22, 42 + at % 7 * 44 + 22)
         gold, board, used[at] = gold - cost, board + 1, true
       elseif cost and cost <= gold and bench < 5 then
         drag(x, y, x, y)
@@ -973,8 +973,6 @@ local function playGame(key, maxSeconds)
       AIM[key](s.duel, s.seat)
       local lock = button(gameWindow(), "Lock in")
       if lock and lock.shown then lock:Click() end
-      local sure = button(gameWindow(), "Lock in anyway") -- Hooligans asks when the board has room left
-      if sure and shows(gameWindow(), "LOCK IN?") then sure:Click() end
     end
     run(0.3)
   end
@@ -1018,61 +1016,92 @@ do -- Hogger's Hooligans by mouse: buy, place, bench, reserve, reroll, sell, loc
     local stop = clock + seconds
     while not cond() and clock < stop - 1e-9 do run(0.1) end
   end
-  local function field(col, row) return 160 + (seat == 1 and col or 7 - col) * 40 + 20, 36 + row * 40 + 20 end
-  local function card(i) return 82 + (i - 1) * 96 + 46, 372 + 30 end
+  local function field(col, row) return 144 + (seat == 1 and col or 7 - col) * 44 + 22, 42 + row * 44 + 22 end
+  local function card(i) return 88 + (i - 1) * 93 + 45, 418 + 30 end
+  local BX, BY = 188 + 22, 360 + 22 -- the first place of the Bench
   local function onto(x1, y1, x2, y2) drag(x1, y1, x2, y2) run(0.1) return s.draft end
-  check(shows(gameWindow(), "20 Life") and shows(gameWindow(), "Round 1 of 15") and button(gameWindow(), "Reroll (1 Gold)") and s.draft == nil,
-    "Hogger's Hooligans: both Life totals, the Round and the Reroll button")
+  local function click(x, y) return onto(x, y, x, y) end
+  local function point(x, y) cursorX, cursorY = x, -y run(0.1) end
+  local function gold() return ns.Hooligans.Read(s.duel, seat, s.draft).gold end
+  local reroll, lock = button(gameWindow(), "Reroll"), button(gameWindow(), "Lock in")
+  check(shows(gameWindow(), "Round 1 of 15") and shows(gameWindow(), "Army 0 of 2") and shows(gameWindow(), "Reserves: 3") and lock.sub.text == "2 places free" and s.draft == nil,
+    "Hogger's Hooligans: the Round, the army limit, the Reroll button and the free places on Lock in")
   local x, y = card(1)
   local fx, fy = field(3, 3)
-  check(onto(x, y, fx, fy) == "1/y", "dragging an offer onto my half buys it and puts it there")
+  check(onto(x, y, fx, fy) == "1/y" and lock.sub.text == "1 place free", "dragging an offer onto my half buys it and puts it there")
   check(onto(x, y, field(3, 4)) == "1/y", "a sold offer cannot be bought again")
   local ex, ey = field(4, 3)
   check(onto(fx, fy, ex, ey) == "1/y" and shows(gameWindow(), "That is not your half."), "nobody is placed on the other half")
-  check(onto(fx, fy, 220, 344) == "1/-", "onto the Bench")
-  check(onto(220, 344, field(2, 0)) == "1/o", "and back onto another field")
+  check(onto(fx, fy, BX, BY) == "1/-", "onto the Bench")
+  check(onto(BX, BY, field(2, 0)) == "1/o", "and back onto another field")
   local x2 = card(2)
-  check(onto(x2, 372 + 85, x2, 372 + 85) == "1B/o" and button(gameWindow(), "Reroll (1 Gold + 1 Reserve)") and shows(gameWindow(), "A reroll uses a Reserve"),
+  check(click(x2, 418 + 102) == "1B/o" and shows(gameWindow(), "1 Reserve") and shows(gameWindow(), "RESERVED"),
     "a click on an offer's lower edge reserves it; the Reroll button warns that a reroll costs a Reserve")
   local c = canvas()
   local function rightClick(x, y) cursorX, cursorY = x, -y c.scripts.OnMouseDown(c, "RightButton") c.scripts.OnMouseUp(c, "RightButton") run(0.1) return s.draft end
-  check(rightClick(x2, 372 + 30) == "1BB/o" and not button(gameWindow(), "Reroll (1 Gold + 1 Reserve)"),
-    "a right-click on a reserved offer takes the Reserve off")
-  check(rightClick(card(3)) == "1BBC/o" and rightClick(x2, 372 + 30) == "1BBCB/o" and button(gameWindow(), "Reroll (1 Gold + 1 Reserve)"), "a right-click on an offer reserves it, wherever on it")
-  check(rightClick(x, 372 + 30) == "1BBCB/o" and rightClick(fx, fy) == "1BBCB/o", "a right-click on a sold offer or on the board does nothing")
+  check(rightClick(x2, 418 + 30) == "1BB/o" and not shows(gameWindow(), "RESERVED"), "a right-click on a reserved offer takes the Reserve off")
+  check(rightClick(card(3)) == "1BBC/o" and rightClick(x2, 418 + 30) == "1BBCB/o" and shows(gameWindow(), "RESERVED"), "a right-click on an offer reserves it, wherever on it")
+  check(rightClick(x, 418 + 30) == "1BBCB/o" and rightClick(fx, fy) == "1BBCB/o", "a right-click on a sold offer or on the board does nothing")
   local kept = ns.Hooligans.Read(s.duel, seat, s.draft).shop[2]
-  button(gameWindow(), "Reroll (1 Gold + 1 Reserve)"):Click()
+  reroll:Click()
   run(0.1)
   local d = ns.Hooligans.Read(s.duel, seat, s.draft)
-  check(s.draft == "1BBCBr/o" and d.shop[2] == kept and d.res == 2 and shows(gameWindow(), "Reserves left: 2"), "the reroll keeps the reserved offer and uses a Reserve")
+  check(s.draft == "1BBCBr/o" and d.shop[2] == kept and d.res == 2 and shows(gameWindow(), "1 Reserve"), "the reroll keeps the reserved offer and uses a Reserve")
+  -- One place for each kind of text: what I point at stands on the right, and no Gangs give way for it.
   local sx, sy = field(2, 0)
-  check(onto(sx, sy, 600, 490) == "1BBCBr/o", "let go below the board, over the Lock in button, it is not sold")
-  check(onto(sx, sy, 300, 420) == "1BBCBra/" and ns.Hooligans.Read(s.duel, seat, s.draft).gold == 4, "dragged onto the Shop it is sold for what it cost")
-  check(onto(x2, 372 + 30, x2, 372 + 30) == "1BBCBra2/-", "a click on an offer buys it to the Bench")
-  check(onto(220, 344, fx, fy) == "1BBCBra2/y" and shows(gameWindow(), "ARMY  1 / 2"), "the army limit stands over the board")
-  -- One of two on the board and Gold for an offer: Lock in asks first.
-  button(gameWindow(), "Lock in"):Click()
-  check(shows(gameWindow(), "LOCK IN?") and shows(gameWindow(), "Your army has room: 1 of 2 Hooligans stand on the board.") and shows(gameWindow(), "would buy an offer of the Shop.")
-    and not s.mine.lock, "Lock in with room on the board and Gold for an offer asks first")
-  button(gameWindow(), "Back"):Click()
-  check(not shows(gameWindow(), "LOCK IN?") and not s.mine.lock and onto(fx, fy, field(3, 2)) == "1BBCBra2/x", "Back: nothing is locked, and I can go on planning")
-  local bx, by = field(3, 2)
-  onto(bx, by, fx, fy)
-  button(gameWindow(), "Lock in"):Click()
-  button(gameWindow(), "Lock in anyway"):Click()
-  check(s.mine.lock and not shows(gameWindow(), "LOCK IN?"), "Lock in anyway locks")
+  local mine = ns.Battle.KIND[d.units[1].k]
+  point(5, 300)
+  check(shows(gameWindow(), "Point at a Hooligan") and shows(gameWindow(), "YOUR GANGS") and shows(gameWindow(), "THEIR ARMY"), "nobody pointed at: how to read about one")
+  point(sx, sy)
+  check(shows(gameWindow(), mine.name) and shows(gameWindow(), "Click it to keep this") and shows(gameWindow(), "YOUR GANGS") and shows(gameWindow(), "THEIR ARMY"),
+    "pointed at: its text on the right, and both Gangs stay on the left")
+  local pick = s.draft
+  local function sell() return button(gameWindow(), "Sell for " .. mine.cost .. " Gold") end
+  check(click(sx, sy) == pick and sell().shown, "a click on a Hooligan buys, moves and sells nothing; it brings a button to sell it")
+  point(5, 300)
+  check(shows(gameWindow(), mine.name) and not shows(gameWindow(), "Point at a Hooligan"), "and holds its text")
+  click(sx, sy)
+  check(not sell(), "a second click lets go of it")
+  check(onto(sx, sy, 600, 490) == pick, "let go over the Lock in button it is not sold")
+  local before = gold()
+  click(sx, sy)
+  sell():Click()
+  run(0.1)
+  check(s.draft == "1BBCBra/" and gold() == before + mine.cost and not sell(), "the button sells it for what it cost")
+  local at = ns.Hooligans.Spot(ns.Hooligans.Read(s.duel, seat, s.draft), kept)
+  check(click(x2, 418 + 30) == "1BBCBra2/" .. (at == 24 and "y" or "k"), "a click on an offer buys it onto a field that suits it")
+  local hx, hy = field(math.floor(at / 7), at % 7)
+  check(onto(hx, hy, 300, 450) == "1BBCBra2a/", "dragged onto the Shop it is sold as well")
+  check(onto(card(3), 418 + 30, fx, fy) == "1BBCBra2a3/y" and shows(gameWindow(), "Army 1 of 2") and lock.sub.text == "1 place free", "the army limit stands over the board")
+  lock:Click()
+  check(s.mine.lock and lock.label.text == "Locked", "Lock in locks, also with a place free")
   runUntil(function() return s.phase == "reveal" end, 20)
-  check(s.phase == "reveal" and s.last.picks[seat] == "1BBCBra2/y" and #s.last.battle.snaps > 1, "locked in: the Battle is shown")
-  runUntil(function() return s.phase == "round" end, 60)
+  check(s.phase == "reveal" and s.last.picks[seat] == "1BBCBra2a3/y" and #s.last.battle.snaps > 1, "locked in: the Battle is shown")
+  check(shows(gameWindow(), "Damage done") and shows(gameWindow(), "YOUR GANGS") and shows(gameWindow(), "THEIR GANGS") and not lock.shown, "with who does how much damage below it")
+  local units, snap = s.last.battle.units, s.last.battle.snaps[1]
+  point(144 + snap[1] * 44 + 22, 42 + snap[2] * 44 + 22) -- the first Hooligan, before it has moved
+  check(shows(gameWindow(), snap[3] .. " / " .. units[1].max), "pointed at in the Battle: the health it has left")
+  button(gameWindow(), "Skip"):Click()
+  run(0.2)
+  check(s.phase == "reveal" and (shows(gameWindow(), "still standing.") or shows(gameWindow(), "a draw.")), "against the dummy Skip goes to the end: what the Life was lost for")
+  button(gameWindow(), "Next Round"):Click()
+  run(0.5)
   local a, b = s.duel.players[1].life, s.duel.players[2].life
-  check(s.duel.round == 2 and a + b < 40 and shows(gameWindow(), a .. " Life") and shows(gameWindow(), b .. " Life") and shows(gameWindow(), "Round 2 of 15"),
+  check(s.phase == "round" and s.duel.round == 2 and a + b < 40 and shows(gameWindow(), tostring(a)) and shows(gameWindow(), tostring(b)) and shows(gameWindow(), "Round 2 of 15"),
     "the Battle cost Life: " .. a .. " to " .. b)
   check(#s.duel.players[seat].units == 1 and s.duel.armies[seat][1].at == 24 and button(gameWindow(), "Replay").shown, "my Hooligan is still mine in Round 2")
+  button(gameWindow(), "Last Battle"):Click()
+  run(0.1)
+  check((shows(gameWindow(), "still standing.") or shows(gameWindow(), "a draw.")) and not lock.shown and not button(gameWindow(), "Reroll") and not button(gameWindow(), "Replay"),
+    "Last Battle shows its report again, over the Shop and its buttons")
+  local was = s.draft
+  check(click(card(1)) == was and lock.shown and not shows(gameWindow(), "still standing."), "a click closes it and buys nothing")
   button(gameWindow(), "Replay"):Click()
   run(0.5)
   check(not button(gameWindow(), "Lock in") or not button(gameWindow(), "Lock in").shown, "Replay shows the Battle again")
-  run(40)
-  check(button(gameWindow(), "Lock in").shown, "and then the buy phase is back")
+  button(gameWindow(), "Close replay"):Click()
+  run(0.1)
+  check(button(gameWindow(), "Lock in").shown and s.phase == "round", "Close replay: the buy phase is back")
   button(gameWindow(), "Surrender"):Click()
   button(gameWindow(), "Yes, surrender"):Click()
   button(gameWindow(), "Close"):Click()

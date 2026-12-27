@@ -87,8 +87,8 @@ end
 
 -- Fights it out. record: keep what the playback needs. Returns { winner (1, 2, 0: a draw), left =
 -- { n, n } (bought Hooligans still standing), ticks, timeUp (a draw because the time ran out: both still have somebody) } and with record: units (by id: kind, star, team,
--- max, raised), snaps (one per tick, the first before anything happened: x, y, health and a mark
--- per unit, flat; .hits = { from x, y, to x, y, ranged } flat), events ({ k, t (tick), x, y, ... }).
+-- max, raised, sx, sy: the field it began on, before VanCleef's leap), snaps (one per tick, the first before anything happened: x, y, health and a mark
+-- per unit, flat; .hits = { from x, y, to x, y, ranged } flat; .done = the damage dealt so far by id), events ({ k, t (tick), x, y, ... }).
 function Battle.Run(armies, record)
   local U, occ = {}, {}
   local level = { Battle.Levels(armies[1]), Battle.Levels(armies[2]) }
@@ -102,7 +102,7 @@ function Battle.Run(armies, record)
       rage = 0, cd = 0, mcd = 0, stun = 0, frog = 0, slow = 0, aura = 0, hide = kind == "vancleef" and HIDE or 0,
       ambush = kind == "vancleef", raised = raised or false, alive = true }
     u.max, u.dmg = Battle.Numbers(kind, star)
-    u.hp = u.max
+    u.hp, u.done, u.sx, u.sy = u.max, 0, x, y -- done: the damage it has dealt; sx, sy: where it stood before a leap
     U[u.id], occ[x * 7 + y] = u, u
     return u
   end
@@ -165,8 +165,9 @@ function Battle.Run(armies, record)
 
   local function snap()
     if not record then return end
-    local s = { hits = shots }
+    local s = { hits = shots, done = {} }
     for i, u in ipairs(U) do
+      s.done[i] = u.done
       local n = i * 4
       s[n - 3], s[n - 2], s[n - 1] = u.x, u.y, u.alive and u.hp or 0
       s[n] = u.stun > 0 and 1 or u.frog > 0 and 2 or u.hide > 0 and 3 or u.slow > 0 and 4 or 0
@@ -360,7 +361,9 @@ function Battle.Run(armies, record)
         if v.kind == "footman" and h.ranged then d = floor(d * 70 / 100) end
         local a = gang(v, "A")
         if a > 0 then d = floor(d * GANG.A.pct[a] / 100) end
-        v.hp, v.rage = v.hp - max(1, d), v.rage + 5
+        d = max(1, d)
+        h.from.done = h.from.done + min(v.hp, d)
+        v.hp, v.rage = v.hp - d, v.rage + 5
         if v.hp <= 0 then
           v.alive, v.by = false, h.from
           occ[v.x * 7 + v.y] = nil
@@ -416,7 +419,7 @@ function Battle.Run(armies, record)
   end
   if record then
     out.units, out.snaps, out.events = {}, snaps, events
-    for i, u in ipairs(U) do out.units[i] = { kind = u.kind, star = u.star, team = u.team, max = u.max, raised = u.raised } end
+    for i, u in ipairs(U) do out.units[i] = { kind = u.kind, star = u.star, team = u.team, max = u.max, raised = u.raised, sx = u.sx, sy = u.sy } end
   end
   return out
 end

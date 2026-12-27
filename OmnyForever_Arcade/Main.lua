@@ -277,6 +277,14 @@ local function newDummy()
   dummy = Practice.New(bot, Game.Random)
 end
 
+-- Practice: the turn being shown is over in that many seconds at the latest, for both sides.
+function App.Hurry(seconds)
+  if App.session.opponent ~= Practice.BOT then return end
+  for _, s in ipairs({ App.session, bot }) do
+    if s.phase == "reveal" then s.revealUntil = math.min(s.revealUntil, Game.Now() + seconds) end
+  end
+end
+
 -- Practice vs Bot: a fresh Training Dummy, challenged at once to game (a text of
 -- Setup.lua; the one chosen under Challenge by default).
 function App.Practice(game)

@@ -671,7 +671,7 @@ H.test("with only two Hooligans left the playback runs three times as fast; the 
   local b = last.battle
   H.eq(#last.frames, b.ticks * 2 + 1) -- one against one from the start
   H.eq({ last.frames[1].f, last.frames[2].f, last.frames[3].t, last.frames[#last.frames].t }, { 0, 0.5, 2, b.ticks + 1 })
-  H.ok(math.abs(game.RevealTime(last) - (b.ticks / 30 + 0.8 + 1.8)) < 0.05)
+  H.ok(math.abs(game.RevealTime(last) - (b.ticks / 30 + 0.8 + 3.5)) < 0.05)
   for _, e in ipairs(last.events) do H.ok(last.frames[e.s].t == e.t + 1 and last.frames[e.s].f == 0, "an event stands at its tick's first frame") end
   H.eq(summary(b), summary(Battle.Run({ Hooligans.Army(st.players[1]), Hooligans.Army(st.players[2]) })))
   -- Three against one: slow until two are gone.
@@ -704,6 +704,38 @@ H.test("the bot buys, places within its army size and never leaves the 100 chara
 end)
 
 print("Hogger's Hooligans: the balance (Bot against Bot)")
+
+H.test("a click puts an offer on a field that suits it: melee in front, who shoots further back, the Bench when the army is full", function()
+  local d = Hooligans.Draft(duel(5, FIVE), 1)
+  H.eq({ Hooligans.Spot(d, "footman"), Hooligans.Spot(d, "rifleman") }, { 24, 10 })
+  d.units = { { k = "grunt", s = 1, at = 24 }, { k = "grunt", s = 1, at = 10 }, { k = "ghoul", s = 1 } }
+  d.cap = 3
+  H.eq({ Hooligans.Spot(d, "footman"), Hooligans.Spot(d, "rifleman") }, { 23, 9 })
+  d.cap = 2
+  H.eq(Hooligans.Spot(d, "footman"), nil)
+end)
+
+H.test("what an offer would bring: the third copy, the second, or a bonus of its Gang on the board", function()
+  local d = Hooligans.Draft(duel(5, FIVE), 1)
+  d.units = { { k = "grunt", s = 1, at = 24 }, { k = "ghoul", s = 1 }, { k = "murloc", s = 1 }, { k = "murloc", s = 1, at = 3 }, { k = "uther", s = 2, at = 4 } }
+  H.eq({ Hooligans.Use(d, "murloc"), Hooligans.Use(d, "grunt"), Hooligans.Use(d, "cairne") }, { "star", "pair", "gang" })
+  H.eq(Hooligans.Use(d, "abomination"), nil, "the Ghoul on the Bench does not count for the Gang")
+  H.eq(Hooligans.Use(d, "uther"), nil, "one with two Stars is no copy")
+end)
+
+H.test("the recording says who dealt how much damage, and where VanCleef leapt from", function()
+  local b = Battle.Run({ { { k = "vancleef", s = 1, at = 3 }, { k = "abomination", s = 1, at = 24 } }, { { k = "grunt", s = 1, at = 24 }, { k = "rifleman", s = 2, at = 3 } } }, true)
+  H.eq({ b.units[1].sx, b.units[1].sy, b.units[2].sx, b.units[2].sy, b.units[3].sx }, { 0, 3, 3, 3, 4 })
+  H.ok(b.snaps[1][1] ~= 0, "he stands somewhere else when the Battle begins")
+  H.eq(b.snaps[1].done, { 0, 0, 0, 0 })
+  -- Nobody heals here: what a side has dealt is what the other one has lost.
+  local last, lost, dealt = b.snaps[#b.snaps], { 0, 0 }, { 0, 0 }
+  for id, u in ipairs(b.units) do
+    lost[u.team] = lost[u.team] + u.max - math.max(0, last[id * 4 - 1])
+    dealt[u.team] = dealt[u.team] + last.done[id]
+  end
+  H.eq(dealt, { lost[2], lost[1] })
+end)
 
 H.test("400 Duels: every Gang wins 40 to 60 %, no Hooligan stands out, 7 to 11 Rounds, few draws, no Seat ahead", function()
   local rnd, seeds = H.rng(7), H.rng(7001) -- the Duels' seeds by chance: a row of them in even steps gives Shops that repeat
