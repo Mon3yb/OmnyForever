@@ -438,3 +438,13 @@ H.test("a late Well Fed of a food that knows it, arriving while another food is 
   local learned = t:Read({ SOUP, STEAK }, { aura(2, 1131, "Food", 30, 139, true), aura(3, 1248406, "Well Fed", 900, 1012) }, 112, learnedOf)
   H.eq(learned, {})
 end)
+
+H.test("healing, mana and rejuvenation potions are known as such; other potions and Snacks are not", function()
+  local Known = ns.Known
+  H.eq({ Known.Restores(13446), Known.Restores(13444), Known.Restores(18253) }, { "health", "mana", "both" })
+  H.eq({ Known.Restores(118), Known.Restores(2455), Known.Restores(18839), Known.Restores(282013) },
+    { "health", "mana", "health", "mana" })
+  -- Free Action, Greater Fire Protection, Flask of the Titans, a food, a healthstone, nothing
+  H.eq({ Known.Restores(5634), Known.Restores(13457), Known.Restores(13510), Known.Restores(12210),
+    Known.Restores(5512), Known.Restores(nil) }, {})
+end)

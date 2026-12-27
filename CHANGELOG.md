@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.11** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
+  - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
+  - Only on potions that give health or mana back at once: the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon.
+  - With **Show cooldowns** off there is no swipe and no number.
+
 - **GoldDigger 0.24.2** (fork): **LockedOut's count in the Session window**. Once a Session has been in a dungeon, the window has a row `Instances 3/5` with `next free in 12:34` beside it: how many new instances you entered this hour and when the next slot is free again. It stays outside as well, where you decide whether to walk in again, until the Session ends, and turns red at 5/5. The compact bar shows `3/5` behind the Rate, the rest when you hover it. Needs LockedOut 0.4.3; without LockedOut nothing changes. While you stand in your only instance there is no time: its hour starts when you leave.
 - **LockedOut 0.4.3** (fork): other Modules can ask for the count and the time until the next Free Slot (`OmnyForever_LockedOut.Status()`), for GoldDigger's Session window. Nothing looks different in LockedOut itself.
 - **InstaYoink 0.8.5, GoldDigger 0.24.1** (fork): **who dropped it**, in the Yoink lists. Under **Item lists**, each item on Always yoink or Never yoink now names the mob that dropped it, such as `Chief Ukorz Sandscalp`, and `+2` when two more mobs dropped it. Hover the row and the tooltip lists every one of them with its zone, how many you found and its drop rate. New file.
