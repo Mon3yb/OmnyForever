@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **GoldDigger 0.24.0, InstaYoink 0.8.4**: **loot left in a boss counts**. Items you leave in a dungeon boss, because they are on InstaYoink's Never Yoink list or BoP, are mailed to you by the game. They were missing from the Haul and the Rate, as taking an item from the mail is no loot. With the new switch **Count loot left in a boss** (Settings, Session; off at first; `/gd left on | off`) GoldDigger counts such an item the moment the loot window closes, for its boss, Place and drop rate. New file.
+  - Only what InstaYoink left on purpose (Never Yoink, the BoP rule), so it needs InstaYoink. Items left for the Master Looter or for full bags do not count.
+  - Only for the dungeon bosses GoldDigger knows, when you are alone, in a running Session, and for a corpse the game names. Each corpse counts once: opening it again, or taking the item by hand after all, adds nothing.
+  - Seen in game: all 23 items left in Zul'Farrak bosses came by mail. What is left in a rare mob stays in its corpse and no mail comes, so other mobs never count.
+  - InstaYoink tells other Modules what it left behind (`OmnyForever_InstaYoink.LeftBehind()`); nothing else changes there.
 - **PennyPincher 0.1.0**: a new Module that tells you whether posting an item is worth it, in the auction house's own **Sell** tab. Needs a full client restart once (new AddOn).
   - Below **Create Auction** stand what is left after the 5% cut, what a vendor pays, and your **margin**. Red: the vendor pays as much or more. Yellow: the margin is smaller than the deposit you lose if the item does not sell. Then it also says from which price on it is fine; a click takes that price.
   - The same warnings mark the **prices in the list**.
