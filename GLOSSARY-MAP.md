@@ -14,9 +14,10 @@
 - [InstaYoink](./OmnyForever_InstaYoink/GLOSSARY.md): empties a loot window the moment it opens (a Yoink), leaving some slots Left Behind; the Feed of Toasts shows what was looted, with a BoP hint for what stayed
 - [LootSnitch](./OmnyForever_LootSnitch/GLOSSARY.md): shows the group's Loot Rules on joining and snitches when they change (Join Popup, Change Popup, Reaction, Alarm)
 - [DingDong](./OmnyForever_DingDong/GLOSSARY.md): Reminders the player puts together (Rhythm, Conditions, what makes them Done), announced as a Note, Toast, Banner or on the List. Not LootBoss's Reminder
+- [PennyPincher](./OmnyForever_PennyPincher/GLOSSARY.md): shows in the auction house's Sell tab what a price leaves over the vendor (the Margin and its Rating) and Marks the prices not worth posting at
 - [GoldDigger](./OmnyForever_GoldDigger/GLOSSARY.md): measures the Haul and Rate of a farming Session, keeps the Ledger of the account's gold and values its Hoard (bags, banks and mail)
 
 ## Relationships
 
 - **Core → Modules**: every Module depends on the Core; the Core knows Modules only through what they register (name, Module Tab, Minimap Button tooltip section).
-- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one).
+- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong ↔ PennyPincher**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one).

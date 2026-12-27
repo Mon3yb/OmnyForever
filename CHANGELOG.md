@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **PennyPincher 0.1.0**: a new Module that tells you whether posting an item is worth it, in the auction house's own **Sell** tab. Needs a full client restart once (new AddOn).
+  - Below **Create Auction** stand what is left after the 5% cut, what a vendor pays, and your **margin**. Red: the vendor pays as much or more. Yellow: the margin is smaller than the deposit you lose if the item does not sell. Then it also says from which price on it is fine; a click takes that price.
+  - The same warnings mark the **prices in the list**.
+  - With Auctionator's scans it says when a price is far below or above the **usual** one of the last days.
+  - It only shows: nothing asks, nothing has to be clicked twice. `/penny` opens its settings: what shows, and how careful it is about the deposit.
 - **Arcade 0.12.0** (experimental): a new game for two, **Hogger's Hooligans**, an autobattler. Each Round you get Gold, buy Hooligans in your Shop (Hogger, Uther, Jaina, Cairne, the Lich King, Edwin VanCleef and ten more) and place them on your half of the board, hidden from the other player. Then both armies fight by themselves, with no dice, and whoever loses the Battle loses Life. Needs a full client restart once (new files).
   - **Buying and placing**: a click on an offer buys it and puts it on a field that suits it, melee in front and who shoots further back; or drag it onto a field or the Bench yourself, and the fields it may go to light up. Offers say what they would bring: "2 of 3", "makes" with two suns, or "+ Gang". Click a Hooligan to keep its text open and to sell it for what it cost, or drag it onto the Shop. A reroll costs 1 Gold. Gold you keep earns 1 more for every 5, up to 2. Each Round you may field one Hooligan more, up to seven.
   - **Stars and Gangs**: three copies of a Hooligan become one with two Stars, and three of those one with three. Two and four different Hooligans of a Gang (Alliance, Horde, Scourge, Outlaws) give the whole Gang a bonus.

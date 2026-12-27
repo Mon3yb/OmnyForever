@@ -23,6 +23,7 @@ OmnyForever/                    repo root (GLOSSARY.md, GLOSSARY-MAP.md, docs/, 
   OmnyForever_InstaYoink/       Module (own GLOSSARY.md, tests/), added 2026-12-17
   OmnyForever_LootSnitch/       Module (own GLOSSARY.md, tests/), added 2026-12-17 as LootWatch
   OmnyForever_DingDong/         Module (own GLOSSARY.md, tests/), added 2026-12-22
+  OmnyForever_PennyPincher/     Module (own GLOSSARY.md, tests/), added 2026-12-27
 ```
 
 `install.ps1` (root) copies the Core and every Module folder (without tests, docs, .git) into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` and **deletes the old `BetaCarrot` and `UwUnravelator` folders** there (printing that it did), so nothing runs twice. One command (`test.ps1`) runs the TOC check and the tests of the Core and all Modules (LuaJIT from the PATH, or `-LuaJIT <path>`).
@@ -45,6 +46,7 @@ All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny 
 | `OmnyForever_InstaYoink` | `Omny Forever [InstaYoink]` (periwinkle `#7C8CFF`) | `OmnyForever` (optional: `Auctionator`, `OmnyForever_DustBuster`) | `InstaYoinkDB` (per account: Fast Loot, the BoP setting, the Always Yoink list, the Feed: on, minimum quality, money, prices, Verdict chip, its place, the Feed look) |
 | `OmnyForever_LootSnitch` | `Omny Forever [LootSnitch]` (sand `#E0A458`) | `OmnyForever` | `LootSnitchDB` (per account: on/off, the Popup's place, Show switches, Reactions) |
 | `OmnyForever_DingDong` | `Omny Forever [DingDong]` (blue `#4FA3FF`) | `OmnyForever` (optional: `Auctionator`) | `DingDongDB` (per account: the Reminders, their Progress per account and character, the profession cooldowns per character, the characters seen, the settings, the frames' places) |
+| `OmnyForever_PennyPincher` | `Omny Forever [PennyPincher]` (copper `#D08770`) | `OmnyForever` (optional: `Auctionator`) | `PennyPincherDB` (per account: on/off, what shows, the Caution) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -165,6 +167,13 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 - 0.3.1: in the sidebar's Loot group; the Hub's context row shows its state (Off, not in a group, or the Loot Rules) and **Preview**. The Popup is a notice (strata High), dragged by its title only, with Core's close button, and moved with the Hub's Move… and Edit layout (`LootSnitchDB.popup`); the tab's Reset position button is gone (`/snitch reset` stays).
 - Sand accent `#E0A458`; `/snitch` (`/lootsnitch`) opens the Hub on its tab; `/snitch test|testwarn|status|reset|toggle|debug`. The Minimap Button tooltip shows the Loot Rules.
 - Details: [spec](../.scratch/lootsnitch/spec.md); terms: [LootSnitch GLOSSARY](../OmnyForever_LootSnitch/GLOSSARY.md).
+
+### PennyPincher (new, 2026-12-27)
+
+- In the game's own **Sell tab** (not Auctionator's): under Create Auction what is left after the **Cut**, what a vendor pays and the **Margin**, coloured by its **Rating** (loss, thin, good); when it is not good, from which price on it is (a click writes it into the price); when the price is far from the **Usual Price** (Auctionator's scans), that too. **Marks** on the prices in the list that are not good. It never stops or delays posting.
+- The **Deposit** is always the game's own number for the item, amount and duration. The **Caution** (Off, Normal, High) says how many Deposits the Margin must reach.
+- Copper accent `#D08770`; `/penny` (`/pennypincher`) opens the Hub on its tab; `/penny toggle|debug`. In the sidebar's Economy group. On for a new account.
+- Details: [spec](../.scratch/pennypincher/spec.md); terms: [PennyPincher GLOSSARY](../OmnyForever_PennyPincher/GLOSSARY.md).
 
 ### SnackBar (new, 2026-12-16)
 
