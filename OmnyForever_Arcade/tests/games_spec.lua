@@ -2,7 +2,7 @@ local H = require("harness")
 local ns = H.loadCore()
 local Sim, Games, Session, Protocol, Practice = ns.Sim, ns.Games, ns.Session, ns.Protocol, ns.Practice
 local Shove, Boom, Hockey = ns.Shove, ns.Boom, ns.Hockey
-local BOARD = { "shove", "boom", "hockey", "tictactoe" }
+local BOARD = { "shove", "boom", "hockey", "tictactoe", "hooligans" }
 
 print("Board games")
 

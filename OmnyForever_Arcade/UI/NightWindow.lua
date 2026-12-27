@@ -29,7 +29,7 @@ local MINE = { 0.161, 0.125, 0.224, 1 }
 local CARD = { 0.098, 0.118, 0.153, 1 }
 local CHOSEN = { 0.231, 0.180, 0.329, 1 }
 local INK, STOP = { 0.063, 0.125, 0.173 }, { 0.208, 0.235, 0.275 }
-local SHORT = { boom = "Boomtown", hockey = "Air Hockey", shove = "Shove Off", tictactoe = "Tic-Tac-Toe", cards = "Class Duel" }
+local SHORT = { boom = "Boomtown", hockey = "Air Hockey", shove = "Shove Off", hooligans = "Hooligans", tictactoe = "Tic-Tac-Toe", cards = "Class Duel" }
 Window.SHORT = SHORT
 Window.Named = Parts.Named
 
@@ -287,6 +287,8 @@ local function refreshGames(T)
     local wish = App().tables:Wishes(key)
     local line = Tables.GAMES[key] and "2 to " .. Tables.RoomFor(key) .. " players" or "1 vs 1"
     if wish[1] then line = Parts.List(wish) .. (small and "" or (#wish > 1 or same(wish[1], App().me)) and " want it" or " wants it") end
+    local old = App().tables:Lacking(key)
+    if old[1] then line = Parts.List(old) .. (#old > 1 and " have" or " has") .. " an older Arcade" end
     items[#items + 1] = { kind = "game", h = GAME_H, key = key, line = line, wished = wish[1] ~= nil, on = (look or T.key) == key }
   end
   for _, key in ipairs(Tables.ORDER) do add(key) end
@@ -622,7 +624,7 @@ end
 
 local function offerHost(T, m, note)
   local out = App().tables:Out()
-  if not T.key then return "Choose a game." end
+  if not T.key then return note or "Choose a game." end
   local n, wait, rest = bench(T)
   local asked = {}
   for _, i in ipairs(App().invites.sent) do if i.state == "sent" or i.state == "there" then asked[#asked + 1] = i.name end end

@@ -730,6 +730,36 @@ H.test("the winner stays, the one who has waited longest is next, after three wi
   H.eq(seen, { "AB", "AC", "AD", "BC", "CD", "AD" })
 end)
 
+H.test("a game an older Arcade does not know cannot be picked while one sits there, and makes way when one comes", function()
+  local w, cs = night(3, nil, "boom")
+  local host = cs[1].T
+  H.eq({ host:Lacking("hooligans") }, { {}, {} })
+  -- Bob's client is one of 0.11: it says so with every NIS, and takes no NIT with that game.
+  local function age(c)
+    local send = c.T.send
+    c.T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|12$", "|11") or text, ...) end
+  end
+  age(cs[2])
+  cs[2].T:Wish("shove") -- says something
+  w.run(3)
+  H.eq({ host:Lacking("hooligans") }, { { NAMES[2] }, {} })
+  H.eq({ host:Lacking("shove") }, { {}, {} })
+  H.eq({ host:Pick("hooligans"), host:Table().key, cs[1].notes[#cs[1].notes] }, { false, "boom", "Bob Stone has an older Arcade, without Hogger's Hooligans." })
+  H.eq((cs[3].T:Lacking("hooligans")), { NAMES[2] }) -- the others know it too: one of them may be the next host
+  cs[2].T:Leave()
+  w.run(3)
+  H.eq({ host:Pick("hooligans;l12"), host:Table().key }, { true, "hooligans" })
+  w.run(3)
+  cs[2].T:Await(host:Table().id, NAMES[1])
+  w.run(4)
+  H.eq({ Tables.SeatOf(host:Table(), NAMES[2]) ~= nil, host:Table().key, cs[1].notes[#cs[1].notes] }, { true, nil, "Bob Stone has an older Arcade, without Hogger's Hooligans." })
+  -- Somebody nobody has heard yet.
+  host.s.levels[NAMES[3]:lower()] = nil
+  host.s.levels[NAMES[2]:lower()] = 12
+  H.eq({ host:Lacking("hooligans") }, { {}, { NAMES[3] } })
+  H.eq(host:Pick("hooligans"), false)
+end)
+
 -- Plays the matches of a round in pairs: the first of every pair wins after secs seconds.
 local function fight(w, secs)
   return function(c)

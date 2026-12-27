@@ -59,6 +59,12 @@ Setup.OPTIONS = {
     option("r", "rounds", "Turns at most", 16, { 10, 16, 24 }, nil, function(v) return "at most " .. v .. " turns" end),
     time(45, { 25, 45, 90 }),
   },
+  hooligans = {
+    option("l", "life", "Life", 20, { 12, 20, 30 }, nil, function(v) return v .. " Life" end),
+    option("r", "rounds", "Rounds at most", 15, { 10, 15, 20, 0 }, function(v) return v == 0 and "Mok'gora" or tostring(v) end,
+      function(v) return v == 0 and "Mok'gora, to the last Life" or "at most " .. v .. " Rounds" end, "Mok'gora: no last Round. The Duel goes on until one of you has no Life left."),
+    time(30, { 30, 45, 60 }),
+  },
   tictactoe = {
     option("w", "wins", "Boards to win", 1, { 1, 2, 3 }, nil, function(v) return "first to " .. v .. " boards" end),
     time(30, { 10, 30, 60 }),
