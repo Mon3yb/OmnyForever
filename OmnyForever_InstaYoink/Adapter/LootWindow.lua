@@ -58,3 +58,14 @@ function LootWindow.Show()
   if type(was.strata) == "string" then try(f, "SetFrameStrata", was.strata) end
   if type(was.level) == "number" then try(f, "SetFrameLevel", was.level) end
 end
+
+-- The loot is closed, but the loot window is still on screen: hides it;
+-- whether it had to.
+function LootWindow.Dismiss()
+  local f = frame()
+  if not f or saved then return false end
+  local ok, visible = try(f, "IsVisible")
+  if not ok or not visible then return false end
+  if not (type(HideUIPanel) == "function" and pcall(HideUIPanel, f)) then try(f, "Hide") end
+  return true
+end

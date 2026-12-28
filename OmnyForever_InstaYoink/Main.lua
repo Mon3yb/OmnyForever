@@ -414,6 +414,7 @@ local function slotTaken(slot)
     feed:MailTaken(kept.guid, kept.id)
     ns.Tab.Refresh()
   end
+  if window and window.cleared then window.cleared[slot] = true end
   feed:Taken(slot)
   ns.FeedUI.Render()
 end
@@ -586,6 +587,27 @@ end
 
 local function items(n) return n == 1 and "1 item" or n .. " items" end
 
+-- What the last windows with boss mail did, for a report of a window that
+-- does not close (InstaYoinkDB.mail.log, the newest MAIL_LOG).
+local MAIL_LOG = 20
+local function mailLog(w, what)
+  if not (mail and w and w.mailMap) then return end
+  if not w.log then
+    w.log = { at = Game.Time(), map = w.mailMap, event = w.event, again = w.again, hidden = w.hidden, steps = {} }
+  end
+  if not w.logged and next(w.mailed) then
+    w.logged = true
+    local log = mail.db.log
+    log[#log + 1] = w.log
+    while #log > MAIL_LOG do table.remove(log, 1) end
+  end
+  local left = {}
+  for _, l in ipairs(w.plan and w.plan.left or {}) do left[#left + 1] = l.slot .. l.reason end
+  local now = Game.Now()
+  w.log.steps[#w.log.steps + 1] = string.format("%.2f %s left=%s take=%d wait=%d", now and w.at and now - w.at or -1, what,
+    table.concat(left, ","), w.plan and #w.plan.take or 0, w.plan and #w.plan.wait or 0)
+end
+
 -- The slots of an opening window that hold what was left for the mail before
 -- (the corpse is opened again), as w.mailed: { [slot] = { guid, id } }.
 local function knownMail(w)
@@ -630,10 +652,12 @@ local function keepMail(w, slots, plan)
   end
 end
 
--- Whether window w holds nothing but items for a mail that is known to come,
--- and was not opened again to take them: it need not show.
+-- Whether window w holds nothing but items for a mail that is known to come:
+-- it need not show, also when the corpse is opened again (a second click, or
+-- looting a corpse beside it). With the modifier held there is no Yoink: the
+-- game loots them.
 local function quietMail(w, plan)
-  return plan.mail and not w.again and mail:Proof(w.mailMap) == "ok"
+  return plan.mail and mail:Proof(w.mailMap) == "ok"
 end
 
 -- A Toast for every item a round just left for the mail, whatever the
@@ -783,12 +807,31 @@ local function context(w)
   }
 end
 
+-- Closes window w, which holds only what is mailed: tried CLOSES times; still
+-- open after that it shows.
+local CLOSES = 3
+local function closeQuietly(w, try)
+  after(RECHECK, function()
+    if window ~= w then return end
+    if try < CLOSES then return closeQuietly(w, try + 1) end
+    mailLog(w, "still open: shown")
+    reveal(w)
+  end)
+  mailLog(w, "close " .. try)
+  Game.CloseLoot()
+end
+
 local function round()
   local w = window
   if not (w and w.yoink) then return end
   w.rounds = w.rounds + 1
   local ok, err = pcall(function()
     local slots = Game.Slots()
+    if w.mailMap then -- a slot the game said is empty is, whatever it still tells of it: only the mail's are left
+      for i = #slots, 1, -1 do
+        if w.cleared[slots[i].slot] then table.remove(slots, i) end
+      end
+    end
     local okMail, errMail = pcall(markMail, w, slots) -- Boss mail never stops a Yoink: then all is looted
     if not okMail then w.feedError = tostring(errMail) end
     local ctx = context(w)
@@ -799,6 +842,7 @@ local function round()
     for _, i in ipairs(plan.take) do Game.LootSlot(i) end
     w.quiet = quietMail(w, plan)
     if plan.reveal and not w.quiet then reveal(w) end
+    pcall(mailLog, w, w.quiet and "quiet" or plan.reveal and "shown" or "round")
     local okHints, errHints = pcall(hints, slots, plan) -- the Feed never stops a Yoink
     if not okHints then w.feedError = tostring(errHints) end
     local okToasts, errToasts = pcall(mailToasts, w)
@@ -814,9 +858,7 @@ local function round()
   if window ~= w then return end -- the window closed while looting
   if w.quiet and w.plan.done and w.rounds > 1 then -- not in the first read: the client is still opening the window
     w.finished, w.closing = true, true
-    -- Still open a moment later: the client did not close it, it shows.
-    after(RECHECK * 2, function() if window == w then reveal(w) end end)
-    Game.CloseLoot()
+    closeQuietly(w, 1)
     return
   end
   if w.rounds >= ROUNDS then
@@ -834,7 +876,7 @@ local function opened(event, autoLoot)
   if window and (not window.finished or (now and window.at and now - window.at < SAME_WINDOW)) then return end
   cancel()
   feed:Closed() -- hints of a window whose LOOT_CLOSED never came
-  local w = { event = event, autoLoot = autoLoot, pass = Pass.New(), rounds = 0, bagsFull = false, at = now }
+  local w = { event = event, autoLoot = autoLoot, pass = Pass.New(), rounds = 0, bagsFull = false, at = now, cleared = {} }
   window, last = w, w
   leftBehind = {} -- a window that is not Yoinked leaves nothing behind
   local okMail, errMail = pcall(knownMail, w)
@@ -856,10 +898,17 @@ local function closed()
   if w then
     local ok, err = pcall(mailLeft, w)
     if not ok then feedFailed(err) end
+    pcall(mailLog, w, "closed")
   end
   closedAt = Game.Now()
   cancel()
   LootWindow.Show()
+  -- The game's window fades out, then goes; hidden meanwhile it may miss that.
+  if w and w.closing then
+    after(RECHECK * 2, function()
+      if not window and LootWindow.Dismiss() then pcall(mailLog, w, "left on screen: hidden") end
+    end)
+  end
   feed:Closed()
   ns.FeedUI.Render()
 end

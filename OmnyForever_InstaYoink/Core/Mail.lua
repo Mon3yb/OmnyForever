@@ -4,7 +4,8 @@
 -- reset). This keeps which dungeons are on, what was left (the Receipts) and
 -- matches it with the mailbox. Per account in InstaYoinkDB.mail: { on =
 -- { [mapID] = true }, proof = { [mapID] = "ok" | "bad" | "new" }, places = { [mapID]
--- = name of a dungeon entered }, items = Receipts, oldest first }.
+-- = name of a dungeon entered }, items = Receipts, oldest first,
+-- log = what the last loot windows with boss mail did (for reports) }.
 -- A Receipt: { guid (the corpse), id, link, count, npc, boss, map, who (the
 -- character), at (left when), state ("left", "arrived", "missing"), out (when
 -- the character was first seen outside), visits (mailboxes looked through
@@ -42,6 +43,7 @@ function Mail.Open(db)
       if not good then db[key][map] = nil end
     end
   end
+  tableOf(db, "log")
   local items = {}
   for _, e in ipairs(tableOf(db, "items")) do
     if type(e) == "table" and type(e.guid) == "string" and type(e.id) == "number" and type(e.map) == "number"

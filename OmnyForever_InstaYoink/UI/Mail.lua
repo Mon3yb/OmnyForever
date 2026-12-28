@@ -107,7 +107,7 @@ local function showReceipts()
   elseif ns.Game.InGroup() then
     state, note = "Paused in a group", "In a group everything is looted as usual."
   elseif mail:Proof(map) == "ok" then
-    state, note = "On", "Mail confirmed: the loot window closes by itself."
+    state, note = "On", "Mail confirmed: the window closes by itself. Hold Shift to loot all."
   else
     state, note, color = "On", "Not tested yet: the loot window stays open, take the items or leave them.", WARN
   end

@@ -478,9 +478,35 @@ do
     "then the window closes by itself; the item has its Receipt")
   check(#forMail() == 1, "other Modules are told it was left for the mail")
   open({ ofBoss(12345, "C") })
-  check(#looted == 0 and seen() and #db.items == 1, "the same corpse opened again: the window shows")
+  check(#looted == 0 and not seen() and #db.items == 1, "the same corpse opened again: still not shown")
+  wait(0.3)
+  check(not lootOpen, "and it closes by itself again")
+  open({ ofBoss(2589, "TRASH"), ofBoss(12345, "C") })
+  wait(0.3)
+  check(list(looted) == "1" and not lootOpen and not seen(), "looted together with a corpse beside it: the rest is looted, it closes")
+  local info = _G.GetLootSlotInfo
+  _G.GetLootSlotInfo = function(i) local s = loot[i] if s and s.gone then return "coin", "", 0, nil, 0, false end return info(i) end
+  open({ { money = 5, from = boss(7272, "C") }, ofBoss(12345, "C") })
+  wait(0.3)
+  check(not lootOpen and not seen(), "an emptied slot that still says something does not keep it open")
+  _G.GetLootSlotInfo = info
+  local close, calls = _G.CloseLoot, 0
+  _G.CloseLoot = function() calls = calls + 1 if calls == 2 then close() end end
+  open({ ofBoss(12345, "C") })
+  wait(0.6)
+  check(calls == 2 and not lootOpen and not seen(), "a close the client ignored is tried again")
+  _G.CloseLoot = function() end
+  open({ ofBoss(12345, "C") })
   wait(2)
+  check(lootOpen and seen(), "a window that will not close shows")
+  _G.CloseLoot = close
+  check(#db.log > 0 and table.concat(db.log[#db.log].steps, "|"):find("still open: shown", 1, true), "the log says what happened")
+  LootFrame:Hide()
+  modifier = true
+  open({ ofBoss(12345, "C") })
+  check(seen(), "with Shift held the window is the game's")
   LootSlot(1)
+  modifier = false
   check(not lootOpen and #db.items == 0, "taken by hand: no Receipt")
   wait(1)
   check(not shownText("Will be mailed"), "and its Toast is gone")
