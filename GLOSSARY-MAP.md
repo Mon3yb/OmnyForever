@@ -20,4 +20,4 @@
 ## Relationships
 
 - **Core → Modules**: every Module depends on the Core; the Core knows Modules only through what they register (name, Module Tab, Minimap Button tooltip section).
-- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong ↔ PennyPincher**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one).
+- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong ↔ PennyPincher**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one). A few read one another's public function when the other is there: GoldDigger LockedOut's Free Slots, InstaYoink DustBuster's Verdict and GoldDigger's Dropped by.

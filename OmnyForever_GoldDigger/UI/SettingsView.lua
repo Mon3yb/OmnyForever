@@ -56,11 +56,13 @@ local function cardList()
       { key = "delay", label = "Countdown", hint = "Time to press Keep or to walk back in.",
         make = stepper(function() return App.ResetDelay() .. " s" end, App.StepResetDelay) },
     } },
-    { title = "Session window", options = {
+    { title = "Session", options = {
       { key = "compact", label = "Compact", hint = "One line instead of the window. A right-click on it switches, too.",
         make = onOff(App.Compact, function(on) if on ~= App.Compact() then App.ToggleCompact() end end) },
       { key = "away", label = "Say Away in chat", hint = "A line when the clock stops because you are AFK, and when it goes on.",
         make = onOff(App.AwayChat, App.SetAwayChat) },
+      { key = "left", label = "Count loot left in a boss", hint = "What InstaYoink leaves in a dungeon boss counts as looted: the game mails it. Only when you are alone.",
+        make = onOff(App.CountLeft, App.SetCountLeft) },
     } },
     { title = "Prices", options = {
       { key = "reprice", label = "Saved Sessions", hint = "Values every item again at today's auction and vendor prices.",

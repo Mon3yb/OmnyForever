@@ -15,3 +15,9 @@ _Avoid_: Lockout, instance, run, visit, ID
 **Free Slot**:
 One of the 5 places of the **Limit** that no **Entry** holds: never used, or free again because its Entry was left more than 60 minutes ago.
 _Avoid_: Charge, remaining instance, token
+
+## For other Modules
+
+`OmnyForever_LockedOut` (global, guarded: changes nothing, never errors, nil while the character or the time cannot be read):
+- `FreeSlots()`: the **Free Slots** of the player's character now, and the **Limit**.
+- `Status()` (0.4.3): its **Entries** now, the **Limit**, and the seconds until the next Entry frees its slot (nil when none counts down: no Entry, or only the instance the character stands in).

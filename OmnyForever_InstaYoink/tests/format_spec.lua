@@ -63,6 +63,24 @@ H.test("the Verdict chip: AH, VND or DE for DustBuster's Verdict, nothing withou
     { "AH", "VND", "DE" })
 end)
 
+H.test("who dropped an item, in its row: the mob most were found on, and how many more", function()
+  local ukorz, sul = { name = "Chief Ukorz Sandscalp", zone = "Zul'Farrak", count = 3, rate = "12%" }, { name = "Ruuzlu", count = 1 }
+  H.eq({ Format.DroppedBy({ ukorz }), Format.DroppedBy({ ukorz, sul, sul }), Format.DroppedBy({}), Format.DroppedBy(nil),
+    Format.DroppedBy({ "odd" }), Format.DroppedBy({ {} }) }, { "Chief Ukorz Sandscalp", "Chief Ukorz Sandscalp +2" })
+end)
+
+H.test("who dropped an item, in its tooltip: a heading, each mob with its zone, count and rate", function()
+  local ukorz, sul = { name = "Chief Ukorz Sandscalp", zone = "Zul'Farrak", count = 3, rate = "12%" }, { name = "Ruuzlu", count = 1 }
+  H.eq(Format.DroppedLines({ ukorz, sul, { name = "Odd", rate = "~2%" }, { name = "Bare" } }), {
+    { "Dropped by (GoldDigger's Sessions)" }, { "Chief Ukorz Sandscalp (Zul'Farrak)", "3 found, 12%" }, { "Ruuzlu", "1 found" },
+    { "Odd", "~2%" }, { "Bare", "" } })
+  H.eq({ Format.DroppedLines({}), Format.DroppedLines(nil) }, { {}, {} }, "nobody known: no lines at all")
+  local many = {}
+  for i = 1, 9 do many[i] = { name = "Mob " .. i, count = 10 - i } end
+  local lines = Format.DroppedLines(many)
+  H.eq({ #lines, lines[7][1], lines[8][1], lines[8][2] }, { 8, "Mob 6", "and 3 more" }, "at most 6 mobs, then how many more")
+end)
+
 H.test("a number of the Feed look as the tab shows it", function()
   H.eq({ Format.Look("scale", 1), Format.Look("scale", 0.85), Format.Look("opacity", 0.97), Format.Look("opacity", 0.3),
     Format.Look("width", 290), Format.Look("life", 10), Format.Look("maxToasts", 6) },

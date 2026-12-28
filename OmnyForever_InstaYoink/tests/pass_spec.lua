@@ -68,3 +68,12 @@ H.test("a locked slot waits: not looted, not shown yet, the pass is not done", f
   local later = Pass.New():Round({ { slot = 1, kind = "item", quality = 2, bind = 2, locked = true } }, SOLO)
   H.eq(later.done, false)
 end)
+
+H.test("what a Round Left Behind is told with its slot, item and reason", function()
+  local slots = { money(1), { slot = 2, kind = "item", id = 9467, quality = 3, bind = 2 }, boe(3),
+    { slot = 4, kind = "item", quality = 3, bind = 2 } } -- slot 4: an item the client gave no link for
+  local plan = { left = { { slot = 2, reason = "never" }, { slot = 4, reason = "never" }, { slot = 9, reason = "bop" } } }
+  H.eq(Pass.Left(slots, plan), { { slot = 2, id = 9467, reason = "never" } })
+  H.eq(Pass.Left(slots, { left = {} }), {})
+  H.eq(Pass.Left(nil, nil), {})
+end)

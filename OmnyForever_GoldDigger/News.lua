@@ -19,6 +19,15 @@ local function itemOrder()
 end
 
 OmnyForever.RegisterNews("GoldDigger", "INV_Misc_Coin_01", {
+  { "0.24.2",
+    { "Instances in the window", "Farming a dungeon, the Session window shows LockedOut's count: Instances 3/5 and when "
+      .. "the next slot is free. It turns red at 5/5; the compact bar shows 3/5." },
+  },
+  { "0.24.1", quiet = true }, -- OmnyForever_GoldDigger.DroppedBy for InstaYoink's lists
+  { "0.24.0",
+    { "Loot left in a boss", "What InstaYoink leaves in a dungeon boss can count as looted, as the game mails it. "
+      .. "Switch it on in the [Settings](left). It counts only when you are alone." },
+  },
   { "0.23.0",
     { "Mob names and drop rates", "Mobs and bosses have their names without Questie, in old [Sessions](sessions) too. "
       .. "Click a mob under Loot from to see its drop rates over all your Sessions." },
@@ -34,4 +43,5 @@ OmnyForever.RegisterNews("GoldDigger", "INV_Misc_Coin_01", {
   search = function() return part("stock", "search") end,
   order = function() return part("stock", "order") end,
   exceptions = function() return part("settings", "exceptions") end,
+  left = function() return part("settings", "left") end,
 })

@@ -2,12 +2,12 @@
 ## Title: Omny Forever |cffb8e04a[GoldDigger]|r
 ## Notes: Measures what farming earns (a Session's running time, Haul and Rate) and keeps the Ledger of the account's gold and the worth of what lies in bags and bank.
 ## Author: Omny
-## Version: 0.23.0
+## Version: 0.24.2
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
 ## Dependencies: OmnyForever
-## OptionalDeps: Auctionator, QuestieDB, Syndicator, OmnyForever_LockedOut
+## OptionalDeps: Auctionator, QuestieDB, Syndicator, OmnyForever_LockedOut, OmnyForever_InstaYoink
 ## SavedVariables: GoldDiggerDB
 
 Core\ClientText.lua
@@ -35,6 +35,7 @@ Adapter\Game.lua
 Adapter\Auctionator.lua
 Adapter\Syndicator.lua
 Adapter\LockedOut.lua
+Adapter\InstaYoink.lua
 UI\Style.lua
 UI\SplitBar.lua
 UI\SessionWindow.lua
