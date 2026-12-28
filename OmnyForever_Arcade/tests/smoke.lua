@@ -2583,6 +2583,35 @@ do
   BobTables:Leave()
   inGroup = false
   run(6)
+
+  -- A Solitaire Race against dummies alone, with Moving cards as chosen in the window: a click on a card moves it, or nothing.
+  local function byClick(choice, moved)
+    oa("table race")
+    dummy1()
+    inPanel(choice):Click()
+    check(inPanel(choice).chosen and t:Table().set.move == (moved and 0 or 1), choice .. ": set for the night")
+    panel().button:Click()
+    run(10)
+    local game = W.Table()
+    check(W.TableShown() and game.st, choice .. ": the round against a dummy runs")
+    local st = game.st
+    st.stock, st.waste, st.found, st.tab = {}, {}, { {}, {}, {}, {} }, { {}, {}, {}, {}, {}, {}, {} }
+    for suit = 1, 4 do for r = 13, 1, -1 do table.insert(st.tab[suit], { s = suit, r = r, up = true }) end end
+    game:Layout()
+    local x, y = game:Box({ "t", 1 }, 1)
+    cursorX, cursorY = x + 2, -y - 2
+    game.frame.scripts.OnMouseDown(game.frame, "LeftButton")
+    run(0.1)
+    game.frame.scripts.OnMouseUp(game.frame, "LeftButton")
+    check(ns.Solitaire.Home(game.st) == (moved and 1 or 0), choice .. ": a click on an ace against dummies")
+    check(shows(OmnyArcadeSolitaireWindow, "Drag the card to where it should go.") == not moved, choice .. ": and what it says")
+    W.Hide()
+    t:Leave()
+    run(6)
+  end
+  byClick("Click or drag", true)
+  byClick("Drag only", false)
+  ns.Setup.Choose("group", "move", 0)
   UIParent.GetWidth, UIParent.GetHeight = nil, nil
 end
 tile("cards"):Click()
