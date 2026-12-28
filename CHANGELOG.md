@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **DingDong 0.2.5** (fork): the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
 - **SnackBar 0.3.11** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
   - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
   - Only on potions that give health or mana back at once: the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon.

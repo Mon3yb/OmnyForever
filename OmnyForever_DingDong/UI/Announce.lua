@@ -4,7 +4,8 @@
 --           right-click = later
 --   Banner  big text near the top, click-through, 6 s; one at a time
 --   List    "To do here": what was put away or ran out and is still Due here;
---           click = done, right-click = later
+--           click = done, right-click = later. A Reminder on profession
+--           cooldowns has a row for each that is ready.
 -- For a profession cooldown a click puts away instead: using it is what counts.
 -- Announce.Show(notes, toasts, banner, list, ...) draws lists of Reminders. Answers
 -- go to ns.App.Answer(id, "Done" | "Later" | "Away"); a Toast or Banner that
@@ -130,7 +131,8 @@ local function newRow(parent, i)
   b:SetScript("OnClick", clicked)
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(self.title:GetText() or "", 1, 1, 1)
+    GameTooltip:AddLine(self.of or self.title:GetText() or "", 1, 1, 1)
+    if self.of then GameTooltip:AddLine(self.title:GetText() or "", 1, 1, 1) end -- the cooldown of this row
     if self.note and self.note ~= "" then GameTooltip:AddLine(self.note, 0.7, 0.7, 0.7, true) end
     GameTooltip:AddLine(self.onTimer and "Goes away when you use it. Right-click: later." or "Click: done. Right-click: later.", C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
     GameTooltip:Show()
@@ -215,6 +217,21 @@ local function below(r)
   return table.concat(parts, "\n")
 end
 
+-- The List's rows: a Reminder, or one for each of its cooldowns that are ready,
+-- named after the cooldown (`of` = the Reminder's own name). Such a row reads
+-- as its Reminder otherwise, so an answer on any of them is for all.
+local function rows(list)
+  local all = {}
+  for _, r in ipairs(list) do
+    local names = ns.App.Ready(r, math.huge)
+    for _, name in ipairs(names) do
+      all[#all + 1] = setmetatable({ name = name, of = r.name }, { __index = r })
+    end
+    if #names == 0 then all[#all + 1] = r end
+  end
+  return all
+end
+
 local function color(r) return r.sound == "alarm" and C.alarm or C.accent end
 
 -- settings: DingDongDB.settings (`layer` the strata of all but the List, `later` minutes);
@@ -250,9 +267,10 @@ function Announce.Show(notes, toasts, big, list, settings, previews)
     f.edge:SetVertexColor(line[1], line[2], line[3], 1)
     if fresh then f.left = Announce.TOAST_SECONDS end
   end)
-  local n = fill("list", newRow, list, ROWS, function(f, r) f.note = below(r) end)
+  local all = rows(list)
+  local n = fill("list", newRow, all, ROWS, function(f, r) f.note, f.of = r.text, r.of end)
   holders.list:SetHeight(HEAD_H + n * ROW_H + 3)
-  holders.list.count:SetText(#list)
+  holders.list.count:SetText(#all)
   if big then
     if banner.id ~= big.id or not banner:IsShown() then
       banner.id, banner.age = big.id, 0
