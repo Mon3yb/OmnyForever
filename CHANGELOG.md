@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **DingDong 0.2.5** (fork): the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
 - **SnackBar 0.4.3** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.4.2.
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.
   - Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions', so a potion and a healthstone count down separately.
