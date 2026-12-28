@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta24
 
 - **InstaYoink 0.9.0**: **Boss mail**: leave a dungeon boss's blue items in the corpse and let the game mail them to you, so your bags stay free while you farm. Off at first; you choose the dungeons one by one under the new sub-tab **Boss mail** (or type `/yoink mail` inside one). New files: restart the client once.
   - Only when you are alone, only blue items, only bosses InstaYoink knows. Quest items and everything else are looted as before. **Always yoink** wins: an item on that list is looted. It needs Fast Loot and Own auto-loot, otherwise the game takes everything first; the sub-tab tells you and turns them on with one click.
