@@ -660,6 +660,16 @@ local function quietMail(w, plan)
   return plan.mail and mail:Proof(w.mailMap) == "ok"
 end
 
+-- One item in the Feed as left for the mail or, `arrived`, in the mailbox: a
+-- Receipt or a leave ({ guid, link, id, quality, count, boss }).
+local function toastMail(e, arrived)
+  local quality, vendor = Game.ItemInfo(e.link or e.id)
+  feed:Mail({ guid = e.guid, link = e.link, id = e.id, quality = e.quality or quality or Mail.RARE, count = e.count,
+    boss = e.boss, vendor = vendor, arrived = arrived })
+  feed:Appraised(e.id, appraise(e))
+  hookScans()
+end
+
 -- A Toast for every item a round just left for the mail, whatever the
 -- minimum quality: it is about where the item went.
 local function mailToasts(w)
@@ -668,14 +678,10 @@ local function mailToasts(w)
   for _, l in ipairs(w.leaves) do
     if not l.shown then
       l.shown, changed = true, true
-      local _, vendor = Game.ItemInfo(l.link or l.id)
-      feed:Mail({ guid = l.guid, link = l.link, id = l.id, quality = l.quality, count = l.count, boss = l.boss, vendor = vendor })
-      feed:Appraised(l.id, appraise(l))
+      toastMail(l)
     end
   end
-  if not changed then return end
-  hookScans()
-  ns.FeedUI.Render()
+  if changed then ns.FeedUI.Render() end
 end
 
 -- The window closed: with the Feed off, chat says what it left for the mail.
@@ -715,8 +721,20 @@ local function readMailbox()
   if whole then mailbox.read = true end
   local news = mail:Read(who, now, mails)
   for _, r in ipairs(news) do
-    note({ title = "Boss mail: " .. items(r.arrived) .. " arrived", text = App.DungeonName(r.map)
-      .. (r.first and ": confirmed, the loot window now closes by itself" or "") }, r.first)
+    local name = App.DungeonName(r.map)
+    if feedOn() then
+      -- A Toast per item; more than the Feed holds: the rest in one.
+      local room = feed:Max() - (r.first and 1 or 0)
+      local shown = r.arrived <= room and r.arrived or math.max(room - 1, 0)
+      if shown < r.arrived then
+        feed:Note({ title = (shown > 0 and "+ " .. (r.arrived - shown) .. " more" or items(r.arrived)) .. " arrived", text = name, arrived = true })
+      end
+      for i = 1, shown do toastMail(r.items[i], true) end
+      ns.FeedUI.Render()
+    else
+      App.Print("Boss mail: " .. items(r.arrived) .. " arrived - " .. name)
+    end
+    if r.first then note({ title = name .. " confirmed", text = "The loot window now closes by itself.", arrived = true }, true) end
   end
   if #news > 0 then ns.Tab.Refresh() end
 end

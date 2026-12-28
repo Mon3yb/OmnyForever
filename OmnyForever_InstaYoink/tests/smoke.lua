@@ -567,7 +567,22 @@ do
   chat = {}
   visit()
   check(db.items[1].state == "arrived" and db.items[2].state == "arrived" and db.proof[329] == "ok"
-    and shownText("Boss mail: 2 items arrived") and chatHas("Stratholme: confirmed"), "both arrived: Stratholme is confirmed")
+    and shownText("Arrived") and shownText("Shiny Ring") and shownText("Blade of Doom") and chatHas("Stratholme confirmed"),
+    "both arrived: each has its Toast, Stratholme is confirmed")
+  wait(20)
+  ns.App.SetLook("maxToasts", 3)
+  local kept = db.items
+  db.items = {}
+  for i = 1, 5 do
+    db.items[i] = { guid = "g" .. i, id = 7000, link = link(7000), boss = "Baron Rivendare", map = 329, who = kept[1].who, at = math.floor(clock), state = "left" }
+  end
+  local before = mails
+  mails = { { from = "Steamwheedle Lost and Found", days = 30, items = { 7000, 7000, 7000, 7000, 7000 } } }
+  visit()
+  check(shownText("+ 3 more arrived") and shownText("Shiny Ring"), "more than the Feed holds: the rest in one Toast")
+  mails, db.items = before, kept
+  ns.App.SetLook("maxToasts", 6)
+  wait(20)
   place = { "Stratholme", "party", 329 }
   open({ ofBoss(7000, "T", 10440) })
   wait(0.3)

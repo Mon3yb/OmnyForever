@@ -210,7 +210,7 @@ end
 -- ... } }, ... }, only mail that no player sent. An item is a Receipt's when
 -- it was sent after it was left, each once: also one that already arrived and
 -- still lies there. Returns what arrived just now, per dungeon: { { map,
--- arrived, first (this proves the dungeon) }, ... }.
+-- arrived, items (their Receipts), first (this proves the dungeon) }, ... }.
 function Methods:Read(who, now, mails)
   local units = {}
   for _, m in ipairs(mails) do
@@ -237,10 +237,11 @@ function Methods:Read(who, now, mails)
         e.state, e.sent, e.visits = "arrived", u.sent, nil
         local r = byMap[e.map]
         if not r then
-          r = { map = e.map, arrived = 0, first = self:Proof(e.map) ~= "ok" }
+          r = { map = e.map, arrived = 0, items = {}, first = self:Proof(e.map) ~= "ok" }
           byMap[e.map], result[#result + 1] = r, r
         end
         r.arrived = r.arrived + 1
+        r.items[r.arrived] = e
         self.db.proof[e.map] = "ok"
       end
     end
