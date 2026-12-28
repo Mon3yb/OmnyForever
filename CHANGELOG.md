@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Arcade 0.17.0** (fork): a new game for two, **Gadget Gauntlet**, a tower defence. Each of you has a Lane. Every Round both spend their gold in secret: on Towers for the nine Spots of their own Lane, and on Creeps sent down the other one's. Then both Waves run at once, with no dice, and a Creep that gets through costs Lives. Needs a full client restart once (new files).
+  - **Towers**: Arrow, Cannon (hits a group and cracks armour, but cannot hit Flyers), Frost (slows) and Arcane (ignores armour), each in three levels. A Tower sold gives half of its gold back, and all of what you spent on it this Round.
+  - **Creeps**: Runner, Swarm (a Pack of four), Brute and Flyer. You may send 6 in Round 1 and one more each Round, 20 in Round 15. Every Creep you send raises your **Income** for the rest of the match (Runner and Swarm by 1.5, Flyer 3, Brute 4.5; half a gold is not paid out), so each Round is a choice between defending, hurting the other one and growing.
+  - **20 Lives, fought to the end.** Without Lives you are out. From Round 8 on every Creep that gets through costs one Life more, and one more again with every Round after it (**Enrage**), so nearly every match ends that way. Round 15 is the last there can be; only then do more Lives decide, with equal Lives whose Creeps got further.
+  - Options before the game: **Wave speed** (x1, x2, x4) and the **time to plan** (45, 60, 90 s). A Wave that lasts longer than 12 s plays its rest four times as fast.
+  - Against the Training Dummy you set its **Difficulty** (Easy, Normal, Hard) with the options under Solo, and you can change the speed while a Wave runs. The Dummy draws its Tactic by itself, a new one for every match, and the result names it once the match is over.
+  - Against another player with Arcade 0.17.0, against the Training Dummy, and in pairs in a Game night. Somebody with an older Arcade cannot be challenged to it; the other games still work with them.
+  - A won or lost match gives as much XP as Shove Off (30 won, 25 lost or drawn). The Scores keep your fewest Rounds and most Lives left of a win. It does not count for the All-Rounder.
+  - A Game night can pick it only when everybody there has Arcade 0.17.0; the list says who has not.
+  - The Challenge view shows its seven posters three above four, the three longest names above. Under Solo the seven Practice posters are as wide as their names ask.
+
 - **DingDong 0.2.5** (fork): the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
 - **SnackBar 0.3.13** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.3.11.
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.

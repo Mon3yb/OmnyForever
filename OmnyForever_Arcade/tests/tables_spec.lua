@@ -760,6 +760,29 @@ H.test("a game an older Arcade does not know cannot be picked while one sits the
   H.eq(host:Pick("hooligans"), false)
 end)
 
+H.test("Gadget Gauntlet needs 0.17: an Arcade of upstream's 0.16 keeps it out of the night, else it goes out with its level", function()
+  local w, cs = night(3, nil, "boom")
+  local host, sent = cs[1].T, {}
+  local say, answer = host.send, cs[2].T.send
+  host.send = function(key, text, ...)
+    if text:find("|NIT|", 1, true) then sent[#sent + 1] = text end
+    return say(key, text, ...)
+  end
+  cs[2].T.send = function(key, text, ...) return answer(key, text:find("|NIS|", 1, true) and text:gsub("|%d+$", "|15") or text, ...) end
+  cs[2].T:Wish("shove") -- says something
+  w.run(3)
+  H.eq({ host:Lacking("gauntlet") }, { { NAMES[2] }, {} })
+  H.eq({ host:Lacking("murlocs") }, { {}, {} })
+  H.eq({ host:Pick("gauntlet;w4"), host:Table().key, cs[1].notes[#cs[1].notes] }, { false, "boom", "Bob Stone has an older Arcade, without Gadget Gauntlet." })
+  cs[2].T:Leave()
+  w.run(3)
+  H.eq(host:Pick("gauntlet;w4"), true)
+  w.run(4)
+  H.ok(sent[#sent]:find("|gauntlet;w4;v17|", 1, true), sent[#sent])
+  local T = cs[3].T:Table()
+  H.eq({ T.key, T.set.speed, T.stale, nums(cs[3]) }, { "gauntlet", 4, nil, "in in" })
+end)
+
 H.test("Crazy Murlocs of a host with an older Arcade: I sit out, and play the next game", function()
   local w, cs = night(3, nil, "boom")
   local host, guest = cs[1].T, cs[3].T
@@ -805,7 +828,7 @@ end)
 
 H.test("Drag only: in a night with an older Arcade clicks stay on, and it says so", function()
   local Setup = ns.Setup
-  H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon") }, { 0, 13, 13, 12, 0 })
+  H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon"), Tables.Needs("gauntlet"), Tables.Needs("gauntlet;w4"), Tables.LEVEL }, { 0, 13, 13, 12, 0, 17, 17, 17 })
   local w, cs = night(3, nil, "boom")
   local host = cs[1].T
   H.eq({ host:Pick("group;m1"), host:Table().game }, { true, "group;m1" })

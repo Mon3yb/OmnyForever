@@ -278,6 +278,17 @@ function App.Hurry(seconds)
   end
 end
 
+-- Practice vs Bot: the turn being shown ends in so many seconds, for the Dummy too. For a board that lets the
+-- speed of its showing be changed meanwhile (Gadget Gauntlet); against a player the agreed time stands.
+function App.RevealIn(seconds)
+  local s = App.session
+  if s.opponent ~= Practice.BOT or s.phase ~= "reveal" then return false end
+  local at = Game.Now() + (seconds > 0 and seconds or 0)
+  s.revealUntil = at
+  if bot and bot.phase == "reveal" then bot.revealUntil = at end
+  return true
+end
+
 -- Practice vs Bot: a fresh Training Dummy, challenged at once to game (a text of
 -- Setup.lua; the one chosen under Challenge by default).
 function App.Practice(game)
@@ -288,7 +299,17 @@ function App.Practice(game)
     return
   end
   newDummy()
-  s:Challenge(Practice.BOT, game or Setup.Next(App.GameChosen()))
+  game = game or Setup.Next(App.GameChosen())
+  dummy.keep = Games.DummyKeep(game) -- what is set for the Dummy (Gadget Gauntlet: its difficulty), fixed for the match
+  s:Challenge(Practice.BOT, game)
+end
+
+-- A line about the Training Dummy for the result of the Practice that just ended (Gadget Gauntlet: its Tactic);
+-- nil while the match runs, so nothing of it shows before.
+function App.DummyNote()
+  local s = App.session
+  if s.phase ~= "over" or s.opponent ~= Practice.BOT or not dummy or not bot or bot.id ~= s.id then return nil end
+  return Games.DummyNote(s.game, dummy.keep)
 end
 
 -- Challenges a player by name to game (the one chosen under Challenge by default). true when sent.
@@ -1049,7 +1070,7 @@ end
 local function debugDump(...) OmnyForever.Debug("Arcade", "OmnyForever_Arcade", App.Print, debugLines, ...) end
 
 local HELP = "/oa - open the Arcade tab, /oa duel [game] [name] - challenge a player (or your target), "
-  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, hooligans, race, cards), "
+  .. "/oa practice [game] - Practice vs Bot (games: shove, boom, hockey, hooligans, gauntlet, race, cards), "
   .. "/oa side - your side games, /oa five [name], /oa zeppelins [name] or /oa tictactoe [name] - invite a player (or your target) to Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe, "
   .. "/oa night [game] - start a game night for two to ten (also murlocs, demon), /oa invite [name] - invite a player (or your target) to it, /oa join [name] - join one, /oa leave - leave it, /oa stats [name] - your scores, or somebody else's, /oa profile - your icon and level, /oa solitaire - Darkmoon Solitaire, "
   .. "/oa show - show the running game's window, /oa ping [name] - test the line (yourself by default), "

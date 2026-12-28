@@ -11,7 +11,8 @@ local Challenge = {}
 ns.Challenge = Challenge
 
 local POSTER_GAP = 10
-local ORDER = Games.Offered({ "boom", "hockey", "shove", "hooligans", "tictactoe", "cards", "race" })
+-- Seven posters stand three above four: the three longest names go above, where a poster is wider.
+local ORDER = Games.Offered({ "hockey", "hooligans", "gauntlet", "boom", "shove", "tictactoe", "cards", "race" })
 local ART = { race = "solitaire" }
 
 local view, panel, who, step

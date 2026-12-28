@@ -11,14 +11,20 @@
 --   StartChoice(random)                board games only: made and locked by itself
 --   CanPlay(state, seat, choice)       true, or false and why
 --   Resolve(state, picks) -> state, last   last: what the UI shows of the Round
---   RevealTime(last)                   seconds it takes to show
+--   RevealTime(last)                   seconds it takes to show (board games: of its frames, unless it has its own)
 --   Serialize(state)                   for the checksum
 --   Auto(state, seat)                  the Pick when the time runs out
 --   Open(state, seat)                  whether that seat picks openly this Round
 --   Concede(state, seat) -> state      seat gives up
 --   Idle(state, seat)                  optional, games with alternating turns: the Pick of the seat whose
 --                                      turn it is not (locked by itself), nil for the other
---   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice()
+--   NewBot(state, seat, random)        board games: :Step(), :Done(), :Choice(). With BOT_KEEPS it gets a
+--                                      fourth value: a table that is its own through a match (Practice.lua)
+--   THINK_MAX                          optional: seconds its search may take, if not Practice.THINK_MAX
+--   Keep(chosen)                       optional, with BOT_KEEPS: that table, from what is set for the Training Dummy
+--                                      before a Practice (Setup.DUMMY; Games.DummyKeep)
+--   BotNote(keep) -> text or nil       optional, with BOT_KEEPS: a line about the bot for the result of a Practice
+--                                      (Games.DummyNote)
 --   Detail(state, seat, how) -> table  what the scores keep of a finished one (Stats.FIELDS), seat's numbers.
 --                                      how: { gaveUp (either did), usual (no other options than the usual), run (in real time) }
 -- A game in real time (live = true, Race.lua) has only Round 0 (Start, ValidStart, StartChoice),
@@ -38,7 +44,7 @@ local Games = {}
 ns.Games = Games
 
 Games.DEFAULT = "cards"
-Games.ORDER = { "shove", "boom", "hockey", "hooligans", "tictactoe", "cards" }
+Games.ORDER = { "shove", "boom", "hockey", "hooligans", "gauntlet", "tictactoe", "cards" }
 Games.SIDE = { "five", "zeppelins", "tictactoe" }
 
 local list = {}
@@ -117,7 +123,7 @@ end
 local function never() return false end
 
 -- What kind of game a board game is, for its poster in the tab.
-local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic", hooligans = "Autobattler" }
+local GENRE = { shove = "Survival", boom = "Artillery", hockey = "Sports", tictactoe = "Classic", hooligans = "Autobattler", gauntlet = "Tower Defence" }
 
 local COUNT = { "one", "two", "three", "four", "five" }
 local function upper(text) return text:sub(1, 1):upper() .. text:sub(2) end
@@ -128,7 +134,7 @@ local function onBoard(key, name, pickTime, game, blurb, rules)
   game.Rules, game.RULES = rules, rules(Setup.Usual(key))
   game.board, game.experimental, game.genre = true, true, GENRE[key]
   game.StartChoice, game.ValidStart = Sim.StartChoice, Sim.ValidStart
-  game.RevealTime, game.Concede, game.Open = Sim.Duration, concede, never
+  game.RevealTime, game.Concede, game.Open = game.RevealTime or Sim.Duration, concede, never
   game.Detail = game.Detail or turns
   list[key] = game
 end
@@ -171,6 +177,43 @@ onBoard("tictactoe", "Tic-Tac-Toe", 30, ns.TicTacToe, "Three in a row win. You t
   "If your " .. set.time .. " seconds run out, the timer places a mark for you.",
 } end)
 list.tictactoe.side = true
+
+-- Gadget Gauntlet: its board is UI/BoardGauntlet.lua, its bot Core/GauntletBot.lua.
+do
+  local N = ns.Gauntlet.N
+  onBoard("gauntlet", "Gadget Gauntlet", N.PICK_TIME, ns.Gauntlet, "Build Towers on your Lane, send Creeps down the other one's. Both plan in secret, then both Waves run.", function(set) return {
+    "Each Round both spend their gold in secret: on Towers for the nine Spots of their own Lane, and on Creeps for the other one's Lane.",
+    "Then both Waves run at once. Nothing is rolled: a Tower shoots the Creep furthest along within its range.",
+    "A Creep that gets through costs Lives. Every Creep you send raises your Income for the rest of the match.",
+    "Enrage: from Round " .. N.ENRAGE_ROUND .. " a Creep that gets through costs 1 more Life, and 1 more again with every Round after it.",
+    "Gold: " .. N.START_GOLD .. " at the start, then " .. N.BASE_INCOME .. " + " .. N.INCOME_STEP .. " x Round + your Income after every Round. Unspent gold is kept.",
+    "A Tower sold gives half of its gold back, and all of what you spent on it this Round.",
+    "You may send " .. N.SEND_START + 1 .. " Creeps in Round 1 and one more each Round. A Swarm pack counts as one.",
+    N.LIVES .. " Lives. Who has none left loses. If both still stand after Round " .. N.ROUNDS .. ", or both fall in one Round: more Lives win; with equal Lives, whose Creeps got further; else it is a draw.",
+    "You have " .. set.time .. " seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x" .. set.speed .. " speed.",
+  } end)
+  -- What the Training Dummy keeps through a match, from what is set for it (Setup.DUMMY): its difficulty.
+  ns.Gauntlet.Keep = function(chosen) return { difficulty = ns.Gauntlet.Bot.DIFF_ORDER[chosen.difficulty] } end
+  -- Its Tactic, said once the match is over; nil when it never planned a Round and so drew none.
+  ns.Gauntlet.BotNote = function(keep)
+    local tactic = ns.Gauntlet.Bot.TACTICS[keep.tactic]
+    return tactic and "The Training Dummy's Tactic: " .. tactic.name .. "." or nil
+  end
+end
+
+-- What the Training Dummy of a Practice gets to keep through the match (Practice.keep), from what is set for it
+-- before the game; nil for a game whose bot has nothing to set. text: the game as it is sent.
+function Games.DummyKeep(text)
+  local game = Games.Get(text)
+  return game and game.Keep and game.Keep(Setup.Dummy(game.key)) or nil
+end
+
+-- What a finished Practice says about its Training Dummy, from what it kept through the match (Gadget Gauntlet:
+-- the Tactic it drew); nil for a game with nothing to say. Only to be shown once the match is over.
+function Games.DummyNote(text, keep)
+  local game = Games.Get(text)
+  return game and game.BotNote and type(keep) == "table" and game.BotNote(keep) or nil
+end
 
 -- Tic-Tac-Toe as a side game has other words than as a Duel.
 Games.SIDE_WORDS = {

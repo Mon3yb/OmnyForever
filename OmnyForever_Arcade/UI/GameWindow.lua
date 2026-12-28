@@ -26,12 +26,20 @@
 --   Down/Move/Up(v, x, y)   the mouse (Down and Move only while I may plan)
 --   Tools(v)            the buttons: { text, icon, tip, on, off (disabled), width, click }
 --   Choice(v)           the plan as a Pick, nil when there is none yet
+--   Draft(v)            the plan as the Session keeps it for when the time runs out, if that is not
+--                       Choice(v) (optional; Gadget Gauntlet: nil for an empty plan, which Lock in may still send)
 --   Hint(v), Tip(v)     what to do now, and one more line
 --   Score(v)            my text, the middle one, theirs
 --   Event(v, e)         something happened in the turn being shown
 --   Over(v)             that turn has come to rest (optional)
 --   DIRECT              true: letting go of the mouse is the Pick at once, no Lock in and no Replay (optional)
+--   Playback(v, last)   a turn of a game without frames: what Sim.Playback gives (:Advance(dt), .last, .index,
+--                       .started, .over, .done), made by the board itself (optional)
 --   TURN                what a turn is called, "Turn" when it does not say (optional)
+--   TOOLS_ALWAYS        true: Tools(v) is also asked while I cannot plan (optional; Gadget Gauntlet: the speed
+--                       of the Waves against the Training Dummy)
+-- and may use, besides what stands in v: v.Colors, v.Whose, v.Name, v.Say, v.Sound, v.Changed, v.practice (the
+-- other one is the Training Dummy) and v.RevealIn(seconds).
 --   Wait(v)             DIRECT games: the text while the other player is to act
 local _, ns = ...
 
@@ -108,8 +116,14 @@ end
 
 -- The plan changed: the Session keeps it for when the time runs out.
 function v.Changed()
-  S():SetDraft(board.Choice(v))
+  S():SetDraft((board.Draft or board.Choice)(v))
   GameWindow.Refresh()
+end
+
+-- Against the Training Dummy: the turn being shown is over in so many seconds, whatever its RevealTime said
+-- (a board that lets the speed be changed while it shows a turn). Not for a Replay, which nothing waits for.
+function v.RevealIn(seconds)
+  if v.play and not v.replay then ns.App.RevealIn(seconds) end
 end
 
 -- Showing a turn --------------------------------------------------------------------------
@@ -130,8 +144,8 @@ local function showTurn(replay)
   v.lines, v.scratch, v.replay = {}, {}, replay
   v.next = v.state
   v.state = last.before
-  v.play = Sim.Playback(last, function(e) board.Event(v, e) end)
-  v.frame = last.frames[1]
+  v.play = board.Playback and board.Playback(v, last) or Sim.Playback(last, function(e) board.Event(v, e) end)
+  v.frame = last.frames and last.frames[1]
 end
 
 -- The card over the board ----------------------------------------------------------------
@@ -240,6 +254,7 @@ local function refreshCard(s)
       lines[#lines + 1] = (s.result == "win" and them or "You") .. " " .. ns.Duel.REASON[s.endReason]
     end
     if ns.App.InNightMatch() then return nightCard(s, r[1], C[r[2]], lines, 340) end
+    lines[#lines + 1] = ns.App.DummyNote()
     local theirs, gain = s.incoming and s.incoming.rematch, ns.App.GainOf(s.id)
     local more = gain and (gain.up or gain.feats[1])
     return showCard(r[1], C[r[2]], table.concat(lines, "\n"), 340,
@@ -437,7 +452,7 @@ function GameWindow.Texts()
 end
 
 local function refreshTools()
-  local list = (v.canPlan or board.LAYOUT and v.state) and board.Tools(v) or {}
+  local list = (v.canPlan or board.LAYOUT and v.state or board.TOOLS_ALWAYS) and board.Tools(v) or {}
   local x = PAD
   for i, tool in ipairs(list) do
     local b = toolButtons[i] or newToolButton(i)
@@ -492,6 +507,7 @@ function GameWindow.Refresh()
   end
   v.seat, v.me, v.names[1], v.names[2] = s.seat, not s.watching and s.seat or nil, Style.Short(s.opponent), Style.Short(s.opponent)
   if s.watching then v.names[1] = s.names[1] end
+  v.practice = not s.watching and s.opponent == ns.Practice.BOT
   if s.last and s.last ~= v.last then
     stopShowing()
     v.last = s.last
@@ -542,7 +558,7 @@ function GameWindow.Tick(dt)
   if showRules and not s.watching and not confirmUntil and frame:IsShown() then s:Delay(dt, s.opponent ~= ns.Practice.BOT and RULES_TIME or nil) end
   if v.play then
     v.play:Advance(dt)
-    v.frame = v.play.last.frames[v.play.index]
+    v.frame = v.play.last.frames and v.play.last.frames[v.play.index]
     if v.play.over and not v.scratch.over then
       v.scratch.over = true
       if board.Over then board.Over(v) end
