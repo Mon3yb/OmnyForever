@@ -198,6 +198,24 @@ function Methods:Taken(guid, id)
   return true
 end
 
+-- Takes Receipt `e` off the list, unless it arrived; whether it did.
+function Methods:Forget(e)
+  if e.state == "arrived" then return false end
+  for i, other in ipairs(self.db.items) do
+    if other == e then table.remove(self.db.items, i) return true end
+  end
+  return false
+end
+
+-- Whether other items of the run Receipt `e` is from arrived: the dungeon's
+-- mail works, this one was rather taken by hand unseen.
+local function restArrived(items, e)
+  for _, o in ipairs(items) do
+    if o.state == "arrived" and o.who == e.who and o.map == e.map and o.out == e.out then return true end
+  end
+  return false
+end
+
 -- Character `who` stands in map `map` at `now` (nil: outside): what it left
 -- elsewhere can be in the mail from now on.
 function Methods:Moved(who, map, now)
@@ -251,7 +269,8 @@ end
 
 -- `who` closed a mailbox that was read to its end: what is still not there
 -- after VISITS of them, each OUT_MIN after the dungeon was left, is missing,
--- and its dungeon goes off. Returns { { map, missing }, ... }.
+-- and its dungeon goes off, unless the rest of that run arrived. Returns
+-- { { map, missing, off (the dungeon went off) }, ... }.
 function Methods:Closed(who, now)
   local result, byMap = {}, {}
   for _, e in ipairs(self.db.items) do
@@ -265,7 +284,9 @@ function Methods:Closed(who, now)
           byMap[e.map], result[#result + 1] = r, r
         end
         r.missing = r.missing + 1
-        self.db.on[e.map], self.db.proof[e.map] = nil, "bad"
+        if not restArrived(self.db.items, e) then
+          self.db.on[e.map], self.db.proof[e.map], r.off = nil, "bad", true
+        end
       end
     end
   end

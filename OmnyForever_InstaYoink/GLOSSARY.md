@@ -20,7 +20,7 @@ What the newest loot window **Left Behind**, as slot, item ID and reason (`never
 _Avoid_: API, export
 
 **Boss mail**:
-In the dungeons the player ticked, the blue items of a known boss are **Left Behind** so that the game mails them when the character leaves the dungeon. Only alone, only with **Own auto-loot**, never a quest item; **Never Yoink** and **Always Yoink** both win over it, it wins over master loot, full bags and the BoP rule. Off for every dungeon at first. In a **Confirmed** dungeon the window closes by itself, also when the corpse is opened again; the modifier (Shift) held while looting takes everything. Each item gets a **Toast** with a bright MAIL field at once: "Will be mailed", its boss and what it is worth; found in the mailbox it gets a green one, "Arrived". `/yoink mail`.
+In the dungeons the player ticked, the blue items of a known boss are **Left Behind** so that the game mails them when the character leaves the dungeon. Only alone, only with **Own auto-loot**, never a quest item; **Never Yoink** and **Always Yoink** both win over it, it wins over master loot, full bags and the BoP rule. Off for every dungeon at first. In a **Confirmed** dungeon the window closes by itself; a corpse opened again shows it. The modifier (Shift) held while looting takes everything. Each item gets a **Toast** with a bright MAIL field at once: "Will be mailed", its boss and what it is worth; found in the mailbox it gets a green one, "Arrived". `/yoink mail`.
 _Avoid_: Mail loot, auto-mail, loot mail
 
 **Receipt**:
@@ -28,7 +28,7 @@ One item left for the **Boss mail**, in the sub-tab's table: Expected (left, not
 _Avoid_: Entry, log, order
 
 **Confirmed**:
-A dungeon whose **Boss mail** was seen to arrive (Zul'Farrak from the start); there the loot window closes by itself. A dungeon that is New has not been tested: the window stays open until its first mail came. A Missing **Receipt** turns its dungeon off.
+A dungeon whose **Boss mail** was seen to arrive (Zul'Farrak from the start); there the loot window closes by itself. A dungeon that is New has not been tested: the window stays open until its first mail came. A Missing **Receipt** turns its dungeon off, unless the rest of that run arrived.
 _Avoid_: Proven (in code only), verified, safe
 
 **Always Yoink**:

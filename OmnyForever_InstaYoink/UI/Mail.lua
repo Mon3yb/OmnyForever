@@ -25,10 +25,10 @@ local RULES = "Solo only  ·  Blue boss items only  ·  Always yoink wins"
 local METRICS = {
   { key = "all", label = "All items", color = C.dim, note = "Every item left in a boss (the last " .. ns.Mail.MAX .. ")." },
   { key = "left", label = "Expected", color = WARN, note = "Left in a boss, not seen in your mailbox yet. The game mails them when "
-    .. "you leave the dungeon." },
+    .. "you leave the dungeon. Right-click an item to take it off the list." },
   { key = "arrived", label = "Arrived", color = GOOD, note = "Seen in your mailbox." },
   { key = "missing", label = "Missing", color = BAD, note = "Not in the mail at two visits to the mailbox after you left the dungeon. "
-    .. "Boss mail then goes off there." },
+    .. "Boss mail then goes off there, unless the rest of that run arrived. Right-click an item to take it off the list." },
 }
 local STATUS = {}
 for _, m in ipairs(METRICS) do STATUS[m.key] = m end
@@ -70,6 +70,10 @@ local function newRow(parent, i)
   end
   row:SetScript("OnEnter", function(self) if self.link then ns.Game.ShowItemTooltip(self, self.link) end end)
   row:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
+  row:EnableMouse(true)
+  row:SetScript("OnMouseUp", function(self, button)
+    if button == "RightButton" and self.receipt then ns.App.ForgetReceipt(self.receipt) end
+  end)
   return row
 end
 
@@ -128,7 +132,7 @@ local function showReceipts()
     if e then
       local name, quality, link = ns.Game.ItemDisplay(e.link or e.id)
       placeCells(row, row.cells)
-      row.link = e.link or link
+      row.link, row.receipt = e.link or link, e
       row.cells[1]:SetText((name or ns.Format.LinkName(e.link)) .. ns.Format.Count(e.count))
       setColor(row.cells[1], Style.QUALITY[quality or 3] or C.text)
       row.cells[2]:SetText(ns.App.DungeonName(e.map))

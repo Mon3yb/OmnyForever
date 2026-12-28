@@ -478,30 +478,39 @@ do
     "then the window closes by itself; the item has its Receipt")
   check(#forMail() == 1, "other Modules are told it was left for the mail")
   open({ ofBoss(12345, "C") })
-  check(#looted == 0 and not seen() and #db.items == 1, "the same corpse opened again: still not shown")
-  wait(0.3)
-  check(not lootOpen, "and it closes by itself again")
-  open({ ofBoss(2589, "TRASH"), ofBoss(12345, "C") })
-  wait(0.3)
-  check(list(looted) == "1" and not lootOpen and not seen(), "looted together with a corpse beside it: the rest is looted, it closes")
+  check(#looted == 0 and seen() and #db.items == 1, "the same corpse opened again: the window shows")
+  LootFrame:Hide()
   local info = _G.GetLootSlotInfo
   _G.GetLootSlotInfo = function(i) local s = loot[i] if s and s.gone then return "coin", "", 0, nil, 0, false end return info(i) end
-  open({ { money = 5, from = boss(7272, "C") }, ofBoss(12345, "C") })
+  open({ { money = 5, from = boss(7272, "C2") }, ofBoss(12345, "C2") })
   wait(0.3)
   check(not lootOpen and not seen(), "an emptied slot that still says something does not keep it open")
   _G.GetLootSlotInfo = info
   local close, calls = _G.CloseLoot, 0
   _G.CloseLoot = function() calls = calls + 1 if calls == 2 then close() end end
-  open({ ofBoss(12345, "C") })
+  open({ ofBoss(12345, "C3") })
   wait(0.6)
   check(calls == 2 and not lootOpen and not seen(), "a close the client ignored is tried again")
   _G.CloseLoot = function() end
-  open({ ofBoss(12345, "C") })
+  open({ ofBoss(12345, "C4") })
   wait(2)
   check(lootOpen and seen(), "a window that will not close shows")
   _G.CloseLoot = close
   check(#db.log > 0 and table.concat(db.log[#db.log].steps, "|"):find("still open: shown", 1, true), "the log says what happened")
   LootFrame:Hide()
+  open({ ofBoss(12345, "C4") }) -- the last item: the window closes before the game says its slot is empty
+  loot[1].gone = true
+  _G.CloseLoot()
+  local n = #db.items
+  fireEvent("LOOT_SLOT_CLEARED", 1)
+  check(#db.items == n - 1, "the last item taken by hand, told after the window closed: no Receipt")
+  open({ ofBoss(12345, "C3") })
+  loot[1].gone = true
+  _G.CloseLoot()
+  fireEvent("CHAT_MSG_LOOT", "You receive loot: " .. link(12345) .. ".")
+  check(#db.items == n - 2, "or told by the loot message alone")
+  db.items[#db.items] = nil
+  wait(15)
   modifier = true
   open({ ofBoss(12345, "C") })
   check(seen(), "with Shift held the window is the game's")
@@ -608,8 +617,11 @@ do
   check(shownCount("Baron Rivendare") >= 3 and shownText("Blade of Doom") and shownText("Missing"), "it lists the Receipts")
   click(button("Missing"))
   check(not shownText("Blade of Doom") and shownText("Shiny Ring"), "a click on Missing shows only those")
-  click(button("Expected"))
-  check(shownText("No item with this status."), "no Receipt with that status: it says so")
+  local before = #db.items
+  for _, w in ipairs(widgets) do
+    if w.receipt and w.scripts.OnMouseUp and w:IsVisible() then w.scripts.OnMouseUp(w, "RightButton"); break end
+  end
+  check(#db.items == before - 1 and shownText("No item with this status."), "a right-click takes it off the list; none left with that status: it says so")
   click(button("All items"))
   click(button("Choose dungeons (2 on)"))
   check(shownText("2 of 28 selected") and shownText("Scholomance") and not shownText("Boss mail receipts"), "Choose dungeons lists every dungeon")

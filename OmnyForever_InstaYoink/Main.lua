@@ -328,6 +328,26 @@ local function hints(slots, plan)
   if changed then ns.FeedUI.Render() end
 end
 
+-- An item that was left for the mail is taken by hand: no Receipt. By its slot
+-- in window w or, `id`, by the loot message. Taking the last item closes the
+-- window first, so the window just closed counts too.
+local TAKEN_AFTER = 3 -- seconds
+local mailedWindow -- the last window closed with something for the mail in it: { mailed, closedAt }
+local function takenByHand(slot, id)
+  local w, now = window, Game.Now()
+  if not w and mailedWindow and now and mailedWindow.closedAt and now - mailedWindow.closedAt <= TAKEN_AFTER then w = mailedWindow end
+  if not (w and w.mailed) then return end
+  if not slot then
+    for i, kept in pairs(w.mailed) do if kept.id == id then slot = i; break end end
+  end
+  local kept = slot and w.mailed[slot]
+  if not kept then return end
+  w.mailed[slot] = nil
+  mail:Taken(kept.guid, kept.id)
+  feed:MailTaken(kept.guid, kept.id)
+  ns.Tab.Refresh()
+end
+
 local function chatLoot(message)
   local item = Game.LootedItem(message)
   if not item then return end
@@ -341,6 +361,7 @@ local function chatLoot(message)
   end
   local id = item.id or itemID(item.link)
   if id then
+    takenByHand(nil, id)
     yoinked:Add({ id = id, link = item.link })
     ns.Tab.ItemsChanged()
   end
@@ -406,14 +427,7 @@ end
 
 local function slotTaken(slot)
   if type(slot) ~= "number" or Game.IsSecret(slot) then return end
-  -- An item that was left for the mail is taken by hand: no Receipt.
-  local kept = window and window.mailed[slot]
-  if kept then
-    window.mailed[slot] = nil
-    mail:Taken(kept.guid, kept.id)
-    feed:MailTaken(kept.guid, kept.id)
-    ns.Tab.Refresh()
-  end
+  takenByHand(slot)
   if window and window.cleared then window.cleared[slot] = true end
   feed:Taken(slot)
   ns.FeedUI.Render()
@@ -525,6 +539,11 @@ end
 -- window closes by itself; elsewhere it shows, so they can still be taken.
 
 function App.Mail() return mail end
+
+-- A Receipt that is no longer waited for (the player took the item, or knows better).
+function App.ForgetReceipt(e)
+  if mail and mail:Forget(e) then ns.Tab.Refresh() end
+end
 
 -- Whether InstaYoink loots every window by itself: else the game's auto-loot
 -- takes the items before they can be left.
@@ -653,11 +672,9 @@ local function keepMail(w, slots, plan)
 end
 
 -- Whether window w holds nothing but items for a mail that is known to come:
--- it need not show, also when the corpse is opened again (a second click, or
--- looting a corpse beside it). With the modifier held there is no Yoink: the
--- game loots them.
+-- it need not show. A corpse opened again shows: the player may want them.
 local function quietMail(w, plan)
-  return plan.mail and mail:Proof(w.mailMap) == "ok"
+  return plan.mail and not w.again and mail:Proof(w.mailMap) == "ok"
 end
 
 -- One item in the Feed as left for the mail or, `arrived`, in the mailbox: a
@@ -747,7 +764,8 @@ local function mailboxClosed()
   local lost = mail:Closed(who, now)
   for _, r in ipairs(lost) do
     note({ title = "Boss mail: " .. items(r.missing) .. " missing", bad = true,
-      text = "Boss mail is off in " .. App.DungeonName(r.map) .. " again" }, true)
+      text = r.off and "Boss mail is off in " .. App.DungeonName(r.map) .. " again"
+        or App.DungeonName(r.map) .. ": the rest of that run arrived" }, true)
   end
   if #lost > 0 then ns.Tab.Refresh() end
 end
@@ -919,6 +937,7 @@ local function closed()
     pcall(mailLog, w, "closed")
   end
   closedAt = Game.Now()
+  if w and w.mailed and next(w.mailed) then mailedWindow = w; w.closedAt = closedAt end
   cancel()
   LootWindow.Show()
   -- The game's window fades out, then goes; hidden meanwhile it may miss that.

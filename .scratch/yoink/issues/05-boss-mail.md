@@ -16,9 +16,9 @@ Asked 2026-12-28, in place of the switch "Count loot left in a boss" of GoldDigg
 
 - Only blue, non-quest items out of one corpse of a boss in `Core/Bosses.lua`: nothing else was seen to be mailed.
 - Order: Never Yoink, Always Yoink, Boss mail, then master loot, full bags, BoP.
-- The window closes by itself only in a Confirmed dungeon (`Mail.PROVEN`, or a mail arrived). It is closed up to three times, 0.25 s apart; still open after that it is shown. A corpse opened again closes as well (first it was shown on purpose; in the Stockade the user met that as "does not close"); Shift takes everything.
+- The window closes by itself only in a Confirmed dungeon (`Mail.PROVEN`, or a mail arrived). It is closed up to three times, 0.25 s apart; still open after that it is shown. A corpse opened again shows the window (user's decision); Shift takes everything.
 - The list of dungeons: the group finder's own list (one entry per map), plus those of `Core/Bosses.lua` (Ragefire Chasm is not in the finder) and those entered. A dungeon without known bosses can't be ticked.
-- A Receipt is matched by item ID and by when the mail was sent; mail from players and COD is ignored. Missing after two complete looks at the mailbox, each 10 minutes or more after leaving: the dungeon goes off.
+- A Receipt is matched by item ID and by when the mail was sent; mail from players and COD is ignored. Missing after two complete looks at the mailbox, each 10 minutes or more after leaving: the dungeon goes off, unless the rest of that run arrived. A right-click takes a Receipt off the list.
 - GoldDigger counts the reason `mail` when the window closes and does not take it back if the mail never comes.
 
 ## To test in game
