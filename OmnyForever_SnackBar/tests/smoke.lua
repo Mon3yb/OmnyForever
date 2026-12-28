@@ -223,7 +223,7 @@ _G.C_Item = {
     end
     local i = ITEMS[id]
     if not i or not loaded[id] then return nil end
-    return i.name, "link", i.quality, 1, 1, "Consumable", "x", 20, "", "icon" .. id, 0, i.class, i.sub or 0, i.bind or 0
+    return i.name, "link", i.quality, 1, i.level or 1, "Consumable", "x", 20, "", "icon" .. id, 0, i.class, i.sub or 0, i.bind or 0
   end,
   GetItemIconByID = function(id) return "icon" .. id end,
   GetItemSpell = function(id) local i = ITEMS[id]; if i then return i.spellName, i.spell end end,
@@ -2349,7 +2349,7 @@ do
   do
     local FLANK, SWIFT = 250069, 250072
     ITEMS[FLANK] = { name = "Flank au Poivre", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
-    ITEMS[SWIFT] = { name = "Swiftstrike Steak", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+    ITEMS[SWIFT] = { name = "Swiftstrike Steak", sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1, level = 45 }
     loaded[FLANK], loaded[SWIFT] = true, true
     local function hint()
       for _, w in ipairs(widgets) do
@@ -2358,6 +2358,7 @@ do
       end
     end
     snackNs.Shop.Choose()
+    App.SetSetting("twins", false) -- only the food picked counts: the hint offers the swap
     local default = App.Setups()[#App.Setups()].name
     App.Add(FLANK, #App.Setups())
     App.SetWant(FLANK, 20)
@@ -2393,6 +2394,98 @@ do
     App.SetWant(SWIFT, 0)
     App.Remove(SWIFT, #App.Setups())
     prices[FLANK], prices[SWIFT] = nil, nil
+    App.SetSetting("twins", true)
+    Tab.Refresh()
+  end
+
+  -- Twins count as one: a food stands for every food of the very same Well Fed.
+  do
+    local FLANK, SWIFT = 250069, 250072
+    local function hint(text)
+      for _, w in ipairs(widgets) do
+        if w.kind == "Button" and w:IsVisible() and w.label and w.label.text == text then return w end
+      end
+    end
+    local function row()
+      for _, r in ipairs((App.ShoppingRows())) do if r.itemID == FLANK then return r end end
+    end
+    local function onBar()
+      for i = 1, 40 do
+        local b = barButton(i)
+        if b and b:IsShown() and b.itemID == FLANK then return b end
+      end
+    end
+    snackNs.Shop.Choose()
+    check(snackNs.Snacks.DEFAULTS.twins == true and App.Settings().twins == true, "Twins count as one is on at first")
+    App.Add(FLANK, App.active)
+    App.SetWant(FLANK, 20)
+    prices[FLANK], prices[SWIFT] = 1000, 400
+    bags[SWIFT] = 5
+    fireEvent("BAG_UPDATE_DELAYED")
+    Tab.Refresh()
+    -- The Shopping page: counted together, the cheapest bought.
+    local r = row()
+    check(r.bags == 5 and r.buy == 15 and r.cost == 15 * 400 and r.buys.itemID == SWIFT, "the Twin in the bags counts, and the cheapest is bought")
+    check(hint("Buys the cheapest: Swiftstrike Steak") and not hint("Cheaper: Swiftstrike Steak, 60% less"), "the page says which food is bought")
+    hint("Buys the cheapest: Swiftstrike Steak").scripts.OnEnter(hint("Buys the cheapest: Swiftstrike Steak"))
+    check(tooltip[1] == "The same Buff: +20 Agility" and tip("Swiftstrike Steak  (you have 5) | " .. snackNs.Style.Coins("4s") .. " each")
+      and tip("Flank au Poivre | " .. snackNs.Style.Coins("10s") .. " each"), "its tooltip lists the Twins, their prices and how many you have")
+    local plan = snackNs.Shopping.Plan((App.ShoppingRows()))
+    local bought
+    for _, b in ipairs(plan.buy) do if b.itemID == SWIFT then bought = b end end
+    check(bought and bought.name == "Swiftstrike Steak" and bought.amount == 15, "the Shopping List looks the cheapest Twin up")
+    bags[FLANK] = 20
+    fireEvent("BAG_UPDATE_DELAYED")
+    Tab.Refresh()
+    check(row().buy == 0 and hint("Counts 5 Swiftstrike Steak"), "with enough of them together nothing is bought; the page names the Twin counted")
+    -- The Bar: one count, and a click eats the leftovers first.
+    local b = onBar()
+    check(b and b.count.text == "25", "the Bar counts the food and its Twin together")
+    check(b:GetAttribute("item") == "item:" .. SWIFT and b.icon.texture == "icon" .. SWIFT, "a click eats the Twin there are fewer of, and its icon shows")
+    b.scripts.OnEnter(b)
+    check(tip("25 in bags (20 Flank au Poivre, 5 Swiftstrike Steak), no Buff"), "the tooltip names what is in the bags")
+    b.scripts.OnLeave(b)
+    -- In combat the button keeps its food; after it the next one.
+    inCombat = true
+    bags[SWIFT] = nil
+    fireEvent("BAG_UPDATE_DELAYED")
+    check(b:GetAttribute("item") == "item:" .. SWIFT and b.count.text == "20" and b.icon.texture == "icon" .. SWIFT,
+      "in combat the button keeps its food and icon")
+    inCombat = false
+    fireEvent("PLAYER_REGEN_ENABLED")
+    b = onBar()
+    check(b:GetAttribute("item") == "item:" .. FLANK and b.icon.texture == "icon" .. FLANK, "after combat a click eats the food picked, the last left")
+    -- Both on the Setup: one icon.
+    App.Add(SWIFT, App.active)
+    local shown = 0
+    for _, id in ipairs(App.List()) do if id == FLANK or id == SWIFT then shown = shown + 1 end end
+    check(shown == 1 and #App.List(App.active) == #App.List() + 1, "two Twins on a Setup are one icon on the Bar")
+    App.Remove(SWIFT, App.active)
+    -- Well Fed from the Twin is the Snack's Buff.
+    bags[SWIFT] = 2
+    fireEvent("BAG_UPDATE_DELAYED")
+    addBuff(1248420, "Well Fed", 900)
+    b = onBar()
+    check(App.Cell(FLANK).active and b.time:IsShown() and b.time.text == "15m", "Well Fed of its stat is its Buff")
+    dropBuff("Well Fed")
+    -- A Twin the character can't eat yet (its level) is neither counted nor eaten.
+    _G.UnitLevel = function() return 40 end
+    fireEvent("BAG_UPDATE_DELAYED")
+    b = onBar()
+    check(b.count.text == "20" and b:GetAttribute("item") == "item:" .. FLANK, "a Twin above the character's level is left out on the Bar")
+    _G.UnitLevel = nil
+    fireEvent("BAG_UPDATE_DELAYED")
+    check(onBar().count.text == "22" and onBar():GetAttribute("item") == "item:" .. SWIFT, "and counts again once it can be eaten")
+    -- Off: only the food picked counts.
+    App.SetSetting("twins", false)
+    b = onBar()
+    check(b.count.text == "20" and b:GetAttribute("item") == "item:" .. FLANK and App.ShoppingRows()[#App.ShoppingRows()].counted == nil,
+      "with the switch off only the food picked counts")
+    App.SetSetting("twins", true)
+    bags[FLANK], bags[SWIFT], prices[FLANK], prices[SWIFT] = nil, nil, nil, nil
+    App.SetWant(FLANK, 0)
+    App.Remove(FLANK, App.active)
+    fireEvent("BAG_UPDATE_DELAYED")
     Tab.Refresh()
   end
 

@@ -406,6 +406,22 @@ function Gains.Twins(itemID)
   return others
 end
 
+-- The food with its Twins, as one list of item IDs (lowest first), or nil for
+-- an item without a Twin. With "Twins count as one" a Snack stands for all of
+-- them; the list is shared, not to be changed.
+function Gains.Group(itemID)
+  if not twins then Gains.Twins(itemID) end
+  local group = twins[itemID]
+  return group and #group > 1 and group or nil
+end
+
+-- One ID for the Snack and its Twins alike (the lowest of them); the item's
+-- own for one without a Twin.
+function Gains.Key(itemID)
+  local group = Gains.Group(itemID)
+  return group and group[1] or itemID
+end
+
 -- Whether the item's Buff stays through death. Not Well Fed, though its spells
 -- have the attribute: it is lost in the game (the user, 2026-12-26).
 function Gains.Keeps(itemID)

@@ -261,6 +261,11 @@ local function createBarView()
   switch(f, "Hide used", "hideUsed", "Leaves out a Snack while its Buff runs, until it runs out.",
     "A Snack whose Buff is running is left off the Bar and comes back once the Buff has as little time left as"
       .. " Running out says (or has ended, with Running out at never). Changes in combat show once it ends.")
+  switch(f, "Twins count as one", "twins", "A food stands for every food with the very same Well Fed.",
+    "A food Snack stands for every food that gives the very same Well Fed (its Twins, for example each +20"
+      .. " Agility food). The Bar counts all of them in your bags and a click eats what is there: leftovers"
+      .. " first, the food you picked last. Well Fed from any of them is its Buff. The Shopping page counts"
+      .. " them together and buys the cheapest. Off: only the food you picked counts.")
   switch(f, "Ask before replacing", "askReplace", "Weapon Snacks ask which enchant to replace.",
     "Stones, oils and poisons go on the main hand, then on the off hand. When every weapon already has an"
       .. " enchant, a click opens a popup with the time each has left and asks which to replace (not in"

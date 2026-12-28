@@ -18,7 +18,11 @@ What the character is short of: each **Snack** of every **Setup** whose **Want**
 _Avoid_: Restock list, order
 
 **Twin**:
-Another food whose Well Fed gives the very same stats as a **Snack**'s (Swiftstrike Steak for Flank au Poivre, both +20 Agility), so one can be eaten for the other; from Forever's client data (`Gains.Twins`). Only food: flasks, elixirs and scrolls have none. On the Shopping page a Snack that is to be bought names the Twin that costs less (Auctionator's last scan, by how much), or for a Snack without a price a Twin that is on sale; its tooltip lists the Twins with price and how many are owned. A click puts that Twin in the Snack's place with its **Want**, in every **Setup** or in the one picked; for all characters at once it only tells. Nothing is counted or bought across Twins: the Bar and the **Shopping List** go by the Snack picked.
+Another food whose Well Fed gives the very same stats as a **Snack**'s (Swiftstrike Steak for Flank au Poivre, both +20 Agility), so one can be eaten for the other; from Forever's client data (`Gains.Twins`). Only food: flasks, elixirs and scrolls have none. On the Shopping page a Snack that is to be bought names the Twin that costs less (Auctionator's last scan, by how much), or for a Snack without a price a Twin that is on sale; its tooltip lists the Twins with price and how many are owned. A click puts that Twin in the Snack's place with its **Want**, in every **Setup** or in the one picked; for all characters at once it only tells. That hint shows only while **Twins count as one** is off: then nothing is counted or bought across Twins, and the Bar and the **Shopping List** go by the Snack picked.
+
+**Twins count as one**:
+A setting (`twins`, on at first, for the account): a food **Snack** stands for itself and its **Twins** (`Gains.Group`). The **Bar** counts all of them in the bags, Well Fed from any of them is its Buff, and a click eats the one with the fewest left, the food picked last (`View.Use`); one the character's level does not allow is left out; the button changes its food only out of combat. Two Twins on one **Setup** are one icon. On the Shopping page bags, bank and what others own are summed over them, the highest **Want** of them counts, the cheapest one sold is the one bought (`Shopping.Cheapest`), and what is sent by mail is taken from any of them (`Mail.Receivers`). Not in **Bag Mode**.
+_Avoid_: Group, family, merge
 _Avoid_: Alternative, substitute, equivalent
 
 **Send**:

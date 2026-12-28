@@ -10,6 +10,12 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.3.14",
+    { "Same Buff, one Snack", "A food on the Bar now stands for every food with the very same Well Fed: it counts all of "
+      .. "them in your bags and eats what is there, leftovers first." },
+    { "Shopping counts them too", "The [Shopping](shopping) page counts those foods together and buys the cheapest. "
+      .. "Switch: Twins count as one, under Bar appearance." },
+  },
   { "0.3.13",
     { "Healthstones and runes too", "Healthstones and the Demonic and Dark Rune count their cooldown down in numbers too, "
       .. "like healing and mana potions." },

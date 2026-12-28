@@ -60,3 +60,26 @@ H.test("one Setup takes only its Snacks; one of two Setups counts in both", func
   H.eq(got, { { "Raid", 7, 13, 2 }, { "World", 2, 2, 1 }, { "Default", 0, 0, 0 } })
   H.eq(Mail.Only(receivers[1].needs, { [3] = 1, [1] = 99 }), { receivers[1].needs[1], receivers[1].needs[3] })
 end)
+
+H.test("what is sent of a Snack and its Twins is shared out over the foods you own", function()
+  -- 12 to send to Mate, 4 to Alt; you own 10 Steak, 5 Flank and 3 Stew.
+  local row = { itemID = 1, name = "Flank", key = 1, mail = { { itemID = 1, name = "Flank", owned = 5 },
+    { itemID = 2, name = "Steak", owned = 10 }, { itemID = 3, name = "Stew", owned = 3 } },
+    parts = { { name = "Me", send = 0 }, { name = "Mate", send = 12 }, { name = "Alt", send = 4 } } }
+  local list = Mail.Receivers({ row })
+  H.eq(list[1], { name = "Mate", needs = { { itemID = 2, name = "Steak", amount = 10, snack = 1 }, { itemID = 1, name = "Flank", amount = 2, snack = 1 } } })
+  H.eq(list[2], { name = "Alt", needs = { { itemID = 1, name = "Flank", amount = 3, snack = 1 }, { itemID = 3, name = "Stew", amount = 1, snack = 1 } } })
+  -- For one character, by the row's send.
+  row.send = 6
+  H.eq(Mail.Receivers({ row }, "Mate")[1].needs, { { itemID = 2, name = "Steak", amount = 6, snack = 1 } })
+  -- A row without Twins is as ever (its key is its item).
+  H.eq(Mail.Receivers({ { itemID = 7, name = "Potion", key = 7, send = 2 } }, "Mate")[1].needs, { { itemID = 7, name = "Potion", amount = 2, snack = 7 } })
+end)
+
+H.test("one Setup takes of a Snack's Twins together only what it misses", function()
+  local items = { { itemID = 2, name = "Steak", amount = 10, inBags = 10, snack = 1 }, { itemID = 1, name = "Flank", amount = 2, inBags = 0, snack = 1 },
+    { itemID = 7, name = "Potion", amount = 5, inBags = 5 } }
+  H.eq(Mail.Only(items, { [1] = 11, [7] = 2 }), { { itemID = 2, name = "Steak", amount = 10, inBags = 10, snack = 1 },
+    { itemID = 1, name = "Flank", amount = 1, inBags = 0, snack = 1 }, { itemID = 7, name = "Potion", amount = 2, inBags = 2 } })
+  H.eq(Mail.Only(items, { [1] = 4 }), { { itemID = 2, name = "Steak", amount = 4, inBags = 4, snack = 1 } })
+end)

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.14** (fork): a food Snack stands for every food with the very same Well Fed (its **Twins**, for example each +20 Agility food), on the Bar, the Shopping page and by mail. New switch **Twins count as one** under Bar appearance, on at first; off, only the food you picked counts, as before.
+  - **Bar**: the count is all of them in your bags, and a click eats what is there: the one you have the fewest of first, so leftovers go, and the food you picked last. The icon shows the food a click eats; the tooltip names what is in the bags. Well Fed from any of them is the Snack's Buff. Two Twins on one Setup show as one icon. A Twin your character can't eat yet (its required level) is neither counted nor eaten.
+  - The food a click eats changes only out of combat; in combat the button keeps its food and icon until it ends.
+  - **Shopping**: Bags and Bank count the Twins together, so less is missing, and what is still missing is bought as the cheapest of them at Auctionator's last scan. The line under the name says **Buys the cheapest: …** or which Twins are counted; its tooltip lists them with price and how many you have. The **Cheaper: …** line with its swap shows only with the switch off.
+  - **Mail**: what is to send to another character is taken from any of the Twins you own, the one you own most of first.
+  - Not in Bag Mode (Everything in my bags), where every item keeps its own icon and count.
+
 - **SnackBar 0.3.13** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.3.11.
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.
   - Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions', so a potion and a healthstone count down separately.

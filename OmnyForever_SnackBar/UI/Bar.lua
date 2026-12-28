@@ -77,7 +77,8 @@ local function tooltip(button)
   local item = button.itemID and ns.App.Item(button.itemID)
   if not item then return end
   GameTooltip:SetOwner(button, "ANCHOR_TOP")
-  local ok = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, item.itemID)
+  -- A Snack that stands for its Twins shows the food a click eats.
+  local ok = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, button.useID or item.itemID)
   if not ok then GameTooltip:AddLine(item.name or ("item " .. item.itemID), 1, 1, 1) end
   GameTooltip:AddLine(ns.App.Line(item.itemID), C.accent[1], C.accent[2], C.accent[3])
   local weapon = ns.App.WeaponLines(item.itemID)
@@ -171,14 +172,16 @@ end
 -- the weapon its plan names (target-slot: main hand first, the off hand once
 -- the main hand has an enchant); when it would replace an enchant (and asks
 -- first) or no weapon takes it, the button uses nothing and PostClick opens
--- the Replace popup instead. Not in combat (Bar.Rebuild, Bar.Update).
-local function setAction(b, itemID, clickToUse)
-  b.itemID = itemID
+-- the Replace popup instead. A food that stands for its Twins (Twins count
+-- as one) uses `useID`, the one of them View.Use names; b.itemID stays the
+-- Snack. Not in combat (Bar.Rebuild, Bar.Update).
+local function setAction(b, itemID, clickToUse, useID)
+  b.itemID, b.useID = itemID, itemID and (useID or itemID) or nil
   local plan = clickToUse and itemID and ns.App.WeaponPlan(itemID) or nil
   b.plan, b.planKey = plan, plan and ns.Weapons.PlanKey(plan) or nil
   if clickToUse and itemID and (not plan or plan.kind == "apply") then
     b:SetAttribute("type", "item")
-    b:SetAttribute("item", "item:" .. itemID)
+    b:SetAttribute("item", "item:" .. b.useID)
     b:SetAttribute("target-slot", plan and plan.slot or nil)
   else
     b:SetAttribute("type", nil)
@@ -189,7 +192,7 @@ end
 
 -- Draws a button's cell (count, time, colours): safe in combat.
 local function draw(b, cell, stacked, vertical)
-  b.icon:SetTexture(cell.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+  b.icon:SetTexture(cell.useIcon or cell.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
   b.icon:SetDesaturated(cell.stock == "empty" or cell.covered == true)
   b.icon:SetAlpha((cell.stock == "empty" or cell.covered) and 0.6 or 1)
   -- Doesn't stack: a class Buff replaces it ("class") or one can be asked for ("ask").
@@ -369,7 +372,7 @@ function Bar.Rebuild()
         b:SetSize(settings.size, settings.size)
         b:SetPoint("TOPLEFT", frame, "TOPLEFT", place.x, -place.y)
         b.strip:SetHeight(math.max(10, math.floor(settings.size * 0.36)))
-        setAction(b, cell.itemID, settings.clickToUse)
+        setAction(b, cell.itemID, settings.clickToUse, cell.use)
         b:Show()
         local t = b.timer
         if stacked then
@@ -416,7 +419,7 @@ local function drawCooldown(b, show)
   local numbers = b.itemID ~= nil and ns.Known.Restores(b.itemID) ~= nil
   if cd.numbers ~= numbers and pcall(cd.SetHideCountdownNumbers, cd, not numbers) then cd.numbers = numbers end
   local start, duration = nil, nil
-  if show and b.itemID then start, duration = ns.Game.Cooldown(b.itemID) end
+  if show and b.itemID then start, duration = ns.Game.Cooldown(b.useID or b.itemID) end
   if start then
     pcall(cd.SetCooldown, cd, start, duration)
     cd:Show()
@@ -458,6 +461,18 @@ function Bar.Update()
     if b and cell then
       draw(b, cell, stacked, vertical)
       drawCooldown(b, settings.showCooldown ~= false)
+      -- The food a click eats changes as the Twins in the bags come and go
+      -- (Twins count as one): out of combat only; in combat the button keeps
+      -- its food and icon until it ends.
+      local use = cell.use or itemID
+      if use ~= b.useID then
+        if combat then
+          pending = true
+          b.icon:SetTexture(ns.App.Item(b.useID).icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        else
+          setAction(b, itemID, settings.clickToUse, use)
+        end
+      end
       -- A weapon Snack's target changes as enchants come and go: out of combat only.
       if cell.weapon and not combat and settings.clickToUse then
         local plan = ns.App.WeaponPlan(itemID)

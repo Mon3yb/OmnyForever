@@ -30,6 +30,7 @@ Snacks.DEFAULTS = {
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
   worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
+  twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
