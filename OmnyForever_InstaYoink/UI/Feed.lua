@@ -8,8 +8,8 @@
 -- icon, name and count with how much the player has below; a BoP
 -- hint has a dashed accent border, as has what Boss mail says (arrived; red
 -- when something is missing). An item left for the mail stands out from the
--- looted ones: a tinted background, a solid accent border with a wide edge,
--- and below its name an envelope, "Will be mailed" and its boss. The Feed look (Settings.Look, applied
+-- looted ones: a bright field with an envelope and MAIL at its left, a tint that
+-- fades to the right, and "Will be mailed" and its boss below its name. The Feed look (Settings.Look, applied
 -- live by FeedUI.ApplyLook) sets its scale, the Toasts' background opacity,
 -- width, Max Toasts (the height of its place), the grow direction (up: the
 -- newest at the bottom of its place, older above; down: the newest at the
@@ -34,8 +34,10 @@ local GOLD = { 1, 0.82, 0 } -- the money Toast's edge
 local BAD = { 1, 0.45, 0.42 } -- Boss mail: something is missing
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
-local MAIL_TINT = 0.22 -- how much accent is in the background of an item left for the mail
-local ENVELOPE = "|TInterface\\Icons\\INV_Letter_15:13:13:0:0:64:64:5:59:5:59|t "
+local STAMP_W, MAIL_ICON = 36, 22 -- an item left for the mail: the MAIL field, its icon
+local STAMP, STAMP_INK = { 0.647, 0.694, 1 }, { 0.063, 0.082, 0.169 }
+local MAIL_SUB = "|cffc8d0ff"
+local ENVELOPE = "Interface\\Icons\\INV_Letter_15"
 
 local frame, mover, feed
 local rows = {} -- rows[1] is the bottom one (the oldest), so a new Toast on top moves no row
@@ -50,7 +52,6 @@ local function hex(color)
 end
 local DIM = "|cff" .. hex(C.dim)
 local FAINT = "|cff" .. hex(C.faint)
-local ACCENT = "|cff" .. hex(C.accent)
 
 local function qualityColor(q) return Style.QUALITY[q] or Style.QUALITY[1] end
 
@@ -92,6 +93,29 @@ local function showTooltip(row)
   if t and t.link then ns.Game.ShowItemTooltip(row, t.link) else ns.Game.HideTooltip() end
 end
 
+-- The MAIL field at the left of an item left for the mail, and its tint.
+local function newStamp(row)
+  local s = { bg = Style.Rect(row, STAMP, "ARTWORK"), tint = Style.Rect(row, C.accent, "BORDER"),
+    letter = row:CreateTexture(nil, "OVERLAY"), text = Style.Text(row, "GameFontHighlightSmall", STAMP_INK) }
+  s.bg:SetPoint("TOPLEFT", 1, -1)
+  s.bg:SetPoint("BOTTOMLEFT", 1, 1)
+  s.bg:SetWidth(STAMP_W)
+  s.tint:SetPoint("TOPLEFT", STAMP_W + 1, -1)
+  s.tint:SetPoint("BOTTOMRIGHT", -1, 1)
+  local r, g, b = C.accent[1], C.accent[2], C.accent[3]
+  if not (s.tint.SetGradient and CreateColor
+    and pcall(s.tint.SetGradient, s.tint, "HORIZONTAL", CreateColor(r, g, b, 0.35), CreateColor(r, g, b, 0.04))) then
+    s.tint:SetVertexColor(r, g, b, 0.18)
+  end
+  s.letter:SetTexture(ENVELOPE)
+  s.letter:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  s.letter:SetSize(20, 20)
+  s.letter:SetPoint("TOP", s.bg, "TOP", 0, -3)
+  s.text:SetText("MAIL")
+  if s.text.SetShadowColor then s.text:SetShadowColor(0, 0, 0, 0) end
+  return s
+end
+
 local function newRow()
   local row = CreateFrame("Button", nil, frame)
   row:SetSize(look.width, ITEM_H)
@@ -122,6 +146,7 @@ local function newRow()
   row.chip.text = Style.Text(row.chip, "GameFontHighlightSmall", C.accent)
   row.chip.text:SetPoint("CENTER", 0, 0)
   row.chip:Hide()
+  row.stamp = newStamp(row)
   row.money = Style.Text(row, "GameFontHighlight", C.text)
   row.money:SetPoint("LEFT", 12, 0)
   row:SetScript("OnEnter", function(self)
@@ -168,8 +193,19 @@ local function shape(row, t)
   local w = look.width
   row:SetSize(w, heightOf(t))
   dashesFor(row, w)
-  local textX = look.icons and (10 + (small and COMPACT_ICON or ICON) + 8) or 10
-  row.icon:SetSize(small and COMPACT_ICON or ICON, small and COMPACT_ICON or ICON)
+  local mailed = t.kind == "mail"
+  local iconX, size = 10, small and COMPACT_ICON or ICON
+  if mailed then
+    iconX, size = STAMP_W + 7, MAIL_ICON
+    row.stamp.text:ClearAllPoints()
+    if look.icons then row.stamp.text:SetPoint("BOTTOM", row.stamp.bg, "BOTTOM", 0, 2)
+    else row.stamp.text:SetPoint("CENTER", row.stamp.bg, "CENTER", 0, 0) end
+  end
+  for key, part in pairs(row.stamp) do part:SetShown(mailed and (key ~= "letter" or look.icons)) end
+  local textX = look.icons and (iconX + size + 8) or iconX
+  row.icon:SetSize(size, size)
+  row.icon:ClearAllPoints()
+  row.icon:SetPoint("LEFT", iconX, 0)
   row.value:ClearAllPoints()
   row.name:ClearAllPoints()
   row.prices:ClearAllPoints()
@@ -201,7 +237,7 @@ local function draw(row, t)
   row.prices:SetShown(not money and not small)
   row.value:SetShown(not money and not hint and not currency and not note)
   row.money:SetShown(money)
-  row.edge:SetShown(not hint and not note)
+  row.edge:SetShown(not hint and not note and not mailed)
   local chip = ns.Feed.HasWorth(t) and chipOn and not small and Format.Chip(t.verdict) or nil
   row.chip:SetShown(chip ~= nil)
   if changed then
@@ -237,7 +273,7 @@ local function draw(row, t)
         row.name:SetText(Format.LinkName(t.link) .. DIM .. Format.Count(t.count) .. "|r")
         local best = Format.Best(t, prices)
         row.value:SetText(best and Format.Coins(best) or "")
-        row.prices:SetText(mailed and (ENVELOPE .. ACCENT .. "Will be mailed|r" .. (t.boss and ("  ·  " .. t.boss) or ""))
+        row.prices:SetText(mailed and (MAIL_SUB .. "Will be mailed|r" .. (t.boss and ("  ·  " .. t.boss) or ""))
           or Format.Detail(t, prices, FAINT))
         if chip then row.chip.text:SetText(chip) end
       end
@@ -247,8 +283,6 @@ local function draw(row, t)
   -- a Merge flashes the background in the accent.
   local line = mailed and C.accent or C.line
   row.border(line[1], line[2], line[3], dashes and 0 or 1)
-  row.edge:SetWidth(mailed and 4 or 2)
-  if mailed then row.edge:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1) end
   if hint then
     local a = 0.65 + 0.35 * math.cos((t.age or 0) * math.pi)
     for _, d in ipairs(row.dashes) do d:SetAlpha(a) end
@@ -260,7 +294,7 @@ local function draw(row, t)
       if not hint then d:SetAlpha(1) end
     end
   end
-  local f = math.max((t.flash or 0) / ns.Feed.FLASH * 0.35, mailed and MAIL_TINT or 0)
+  local f = (t.flash or 0) / ns.Feed.FLASH * 0.35
   row.bg:SetVertexColor(C.bg[1] + (C.accent[1] - C.bg[1]) * f, C.bg[2] + (C.accent[2] - C.bg[2]) * f,
     C.bg[3] + (C.accent[3] - C.bg[3]) * f, look.opacity)
   row:SetAlpha(feed:Alpha(t))

@@ -20,7 +20,7 @@ What the newest loot window **Left Behind**, as slot, item ID and reason (`never
 _Avoid_: API, export
 
 **Boss mail**:
-In the dungeons the player ticked, the blue items of a known boss are **Left Behind** so that the game mails them when the character leaves the dungeon. Only alone, only with **Own auto-loot**, never a quest item; **Never Yoink** and **Always Yoink** both win over it, it wins over master loot, full bags and the BoP rule. Off for every dungeon at first. A corpse opened again always shows the loot window. Each item gets a tinted **Toast** in the accent colour at once: "Will be mailed", its boss and what it is worth. `/yoink mail`.
+In the dungeons the player ticked, the blue items of a known boss are **Left Behind** so that the game mails them when the character leaves the dungeon. Only alone, only with **Own auto-loot**, never a quest item; **Never Yoink** and **Always Yoink** both win over it, it wins over master loot, full bags and the BoP rule. Off for every dungeon at first. A corpse opened again always shows the loot window. Each item gets a **Toast** with a bright MAIL field at once: "Will be mailed", its boss and what it is worth. `/yoink mail`.
 _Avoid_: Mail loot, auto-mail, loot mail
 
 **Receipt**:
