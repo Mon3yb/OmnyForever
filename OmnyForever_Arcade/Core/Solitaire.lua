@@ -17,7 +17,7 @@ Solitaire.RANKS = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q",
 Solitaire.RULES = {
   "Build columns downwards, red on black and black on red (Darkmoon cards: warm on cold). Only a King goes into an empty column.",
   "Bring every suit home from Ace to King. Draw one card at a time, or three: then only the last one can be played.",
-  "Click a card to send it where it fits, or drag it.",
+  "Click a card to send it where it fits, or drag it. With \"Drag only\", set before the game, a click does nothing.",
   "Hearthstone, once per game: shuffles all face-down cards and the stock.",
 }
 

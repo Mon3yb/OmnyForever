@@ -69,8 +69,9 @@ ns.Tables = Tables
 
 Tables.SEATS = 10 -- in a night
 Tables.ROOM = 5 -- and in a round of a game for everybody
-Tables.LEVEL = 12 -- what this Arcade's nights know, said with every NIS
+Tables.LEVEL = 13 -- what this Arcade's nights know, said with every NIS
 Tables.NEEDS = { hooligans = 12 } -- key -> the level a game needs; the others need none
+Tables.DRAG_NEEDS = 13 -- and a Solitaire with "Drag only"
 Tables.CALL = 5 -- seconds to say "a break" before a round
 Tables.ROUNDS = 20 -- so many rounds of tonight are remembered
 Tables.COUNTDOWN = 3 -- seconds from the start to the first card
@@ -310,12 +311,27 @@ local function mine(self, pausing, open)
   return T and T.mine and T.state ~= "gone" and not (pausing and T.state == "run") and not (open and T.state == "call") and T or nil
 end
 
--- Who in my night keeps the game of key from being picked: the names whose Arcade is too old for it, and those whose
+-- The level a game with its options (a text of Setup.lua) needs.
+function Tables.Needs(game)
+  local key, set = Setup.Read(game)
+  return max(Tables.NEEDS[key] or 0, set and set.move == 1 and Tables.DRAG_NEEDS or 0)
+end
+
+-- The same game with cards moved by clicks too, for an older Arcade; what I choose next follows. nil when it is that already.
+local function withClicks(game)
+  local key, set = Setup.Read(game)
+  if not set or set.move ~= 1 then return nil end
+  set.move = 0
+  Setup.Choose(key, "move", 0)
+  return Setup.Text(key, set)
+end
+
+-- Who in my night keeps the game (its key or a text of Setup.lua) from being picked: the names whose Arcade is too old for it, and those whose
 -- answer has not come yet. An older client takes no NIT that names a game it does not know: it would go deaf, and
 -- take the night over because it hears nothing of the host.
-function Tables:Lacking(key)
-  local old, unheard, T, needs = {}, {}, self:Table(), Tables.NEEDS[key]
-  for _, seat in ipairs(needs and T and T.seats or {}) do
+function Tables:Lacking(game)
+  local old, unheard, T, needs = {}, {}, self:Table(), Tables.Needs(game)
+  for _, seat in ipairs(needs > 0 and T and T.seats or {}) do
     if not seat.left and not Tables.IsDummy(seat.name) and not same(seat.name, self.me) then
       local level = self.s.levels[seat.name:lower()]
       if not level then unheard[#unheard + 1] = seat.name elseif level < needs then old[#old + 1] = seat.name end
@@ -327,6 +343,7 @@ end
 local function tooOld(self, key, name)
   self:Tell(plain(name) .. " has an older Arcade, without " .. Tables.GameName(key) .. ".", true)
 end
+local function noDrag(self, name) self:Tell(plain(name) .. " has an older Arcade, without \"Drag only\": clicks move cards too.", true) end
 
 -- The next game with its options (a text of Setup.lua). It is only picked, not started. Once a round is called
 -- its game, options and players stay as they are.
@@ -334,7 +351,15 @@ function Tables:Pick(game)
   local T, key, set = mine(self, true, true), Setup.Read(game)
   if not T or not key or not Tables.GameOf(key) then return false end
   if game == T.game then return true end
-  local old, unheard = self:Lacking(key)
+  local old, unheard = self:Lacking(game)
+  local clicks = (old[1] or unheard[1]) and withClicks(game)
+  if clicks then -- the game goes on without that option
+    local picked = self:Pick(clicks)
+    if old[1] then noDrag(self, old[1])
+    else self:Tell("No answer from " .. plain(unheard[1]) .. " yet, so no \"Drag only\" for now.", true) end
+    self.notify("changed")
+    return picked
+  end
   if old[1] then
     tooOld(self, key, old[1])
     return false
@@ -989,7 +1014,7 @@ function receive.NIS(self, from, f)
   local seat = seatNamed(T, from)
   if not seat or seat.left then
     -- Too old for the game picked: it makes way while nothing has begun, else they are told the night is full, a word they know.
-    local lacks = T.key and (s.levels[from:lower()] or 0) < (Tables.NEEDS[T.key] or 0)
+    local lacks = T.key and (s.levels[from:lower()] or 0) < Tables.Needs(T.game)
     local why = not self:Admits(from) and "private" or (lacks and T.state ~= "open" or not seat and not makeSeat(T)) and "full"
     if why then
       if T.out[from] or self.now() - (T.refusedAt or -100) < 1 then return end
@@ -997,8 +1022,14 @@ function receive.NIS(self, from, f)
       return self.send("NIQ", Protocol.Encode("NIQ", T.id, why), { from })
     end
     if lacks then
-      tooOld(self, T.key, from)
-      T.game, T.key, T.set = nil, nil, nil
+      local clicks = withClicks(T.game)
+      if clicks then
+        noDrag(self, from)
+        T.game, T.key, T.set = clicks, Setup.Read(clicks)
+      else
+        tooOld(self, T.key, from)
+        T.game, T.key, T.set = nil, nil, nil
+      end
     end
     T.guests[from:lower()], T.out[from], T.dirty = true, nil, true
     if seat then seat.left = nil -- back before the round they left is over: they look on, and play the next one

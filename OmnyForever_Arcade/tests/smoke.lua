@@ -584,7 +584,11 @@ do -- Solo: Solitaire
   tile("spider"):Click()
   row("Spider, 2 suits"):Click()
   check(Book.Variant() == "s2" and row("Spider, 2 suits").chosen and not row("Klondike, draw 1") and bigNote():find("Not every Spider deal"), "Spider: a click chooses the variant")
-  check(click() == "new s2", "Spider has nothing to set: dealt at once")
+  check(click() == "new k1" and big() == "Deal" and seen("Moving cards") and inPanel("Click or drag").chosen and not seen("Which deals"), "Play asks how the cards are moved")
+  inPanel("Drag only"):Click()
+  check(inPanel("Drag only").chosen and ns.Setup.Chosen("spider").move == 1 and ns.Setup.Chosen("klondike").move == 0, "chosen for Spider alone")
+  ns.Setup.Choose("spider", "move", 0)
+  check(click() == "new s2", "and Deal deals")
 
   local st = ns.Solitaire.Deal(1, 3)
   ns.Solitaire.Draw(st)
@@ -612,12 +616,17 @@ do -- Solo: Solitaire
   check(seen("DAILY #" .. number) and seen("Not played yet") and seen("par " .. par)
     and seen("next in ") and big() == "Play today's deal" and not seen("101 moves") and not inPanel("Share in chat"),
     "the ticket before: number, par, time to the next; no results of others")
-  check(click() == "show daily", "and it opens today's")
+  click()
+  check(calls[#calls] ~= "show daily" and big() == "Deal" and seen("Moving cards") and not seen("Not played yet") and bigNote() == "Your first solution counts.", "the daily: first how the cards are moved")
+  inPanel("Cancel"):Click()
+  check(big() == "Play today's deal" and seen("Not played yet"), "Cancel goes back")
+  click()
+  check(click() == "show daily" and big() == "Play today's deal", "and Deal opens today's")
   st = ns.Solitaire.Deal((ns.Deals.Daily(number)))
   ns.Solitaire.Draw(st)
   Book.Put("daily", { game = ns.Solitaire.Save(st), secs = 9, number = number })
   ns.Tab.Refresh()
-  check(seen("Under way") and big() == "Continue: 1 move, 0 of 52 home", "under way")
+  check(seen("Under way") and big() == "Continue: 1 move, 0 of 52 home" and click() == "show daily", "under way: goes on at once")
   Book.Put("daily", { game = ns.Solitaire.Save(st), secs = 9, number = number + 6 })
   ns.Tab.Refresh()
   check(big() == "Play today's deal" and bigNote() == "Opening it drops your unfinished Daily #" .. number + 6 .. ".", "another day's unfinished daily: the button says what becomes of it")
@@ -1576,6 +1585,22 @@ do
     for s = 1, 4 do for r = 13, 1, -1 do table.insert(st.tab[s], { s = s, r = r, up = true }) end end
     click({ "t", 1 }, 1)
     check(Solitaire.Home(T.st) == 1 and button(solitaire, "Finish"), "without the option Finish is offered")
+    -- Drag only: kept with the game, whatever is chosen meanwhile.
+    ns.Setup.Choose("klondike", "move", 1)
+    button(solitaire, "New deal"):Click()
+    button(solitaire, "Drop this game?"):Click()
+    ns.Setup.Choose("klondike", "move", 0)
+    check(Book.Slot("klondike").dragOnly and shows(solitaire, "Drag each card to where it should go."), "Drag only: saved with the game, and the line below says so")
+    click(stock)
+    check(T.st.moves == 1 and #T.st.waste == 1, "the stock is still clicked")
+    st = T.st
+    st.stock, st.waste, st.found, st.tab = {}, {}, { {}, {}, {}, {} }, { {}, {}, {}, {}, {}, {}, {} }
+    for s = 1, 4 do for r = 13, 1, -1 do table.insert(st.tab[s], { s = s, r = r, up = true }) end end
+    T:Layout()
+    click({ "t", 1 }, 1)
+    check(Solitaire.Home(T.st) == 0 and T.st.moves == 1 and shows(solitaire, "Drag the card to where it should go."), "a click on a card moves nothing and says why")
+    dragTo({ "t", 1 }, 1, { "f", 1 })
+    check(Solitaire.Home(T.st) == 1 and T.st.moves == 2 and button(solitaire, "Finish").shown, "a drag does, and Finish is offered all the same")
     button(solitaire, "Finish"):Click()
     run(15)
     check(shows(solitaire, "SOLVED") and shows(solitaire, "52/52 home"), "and walks the rest home")
@@ -1685,6 +1710,14 @@ do
   check(shows(solitaire, "1 move ") and shows(solitaire, "0:12") and shows(solitaire, "Klondike, draw 1") and Book.Record("k1").played == 3,
     "an old game goes on, the old results stand")
 
+  -- Drag only in a race.
+  App.Practice("race;m1")
+  run(4)
+  check(s.phase == "race" and s.race.dragOnly and s.game == "race;m1", "a race with Drag only")
+  s:Surrender()
+  run(1)
+  W.AskClose()
+  check(s.phase == "idle" and not solitaire:IsShown(), "and out of it again")
   -- The race against the Training Dummy.
   W.Hide()
   oa("practice race")
