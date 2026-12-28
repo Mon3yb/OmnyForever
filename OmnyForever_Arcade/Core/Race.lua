@@ -235,7 +235,7 @@ for ended, letter in pairs(LETTER) do ENDED[letter] = ended end
 -- changed(), theyEnded(theirs), finish(winner, reason), callOff(reason).
 function Race.NewRun(opts)
   local now, set = opts.now(), opts.set or Setup.Usual("race")
-  local run = setmetatable({ seed = opts.seed, draw = set.draw, safe = set.safe == 1, seat = opts.seat, limit = set.limit, startAt = now + Race.COUNTDOWN,
+  local run = setmetatable({ seed = opts.seed, draw = set.draw, safe = set.safe == 1, dragOnly = set.move == 1, seat = opts.seat, limit = set.limit, startAt = now + Race.COUNTDOWN,
     mine = { home = 0, down = DOWN }, theirs = { home = 0, down = DOWN },
     now = opts.now, send = opts.send, out = opts, heard = now, parts = {} }, Run)
   -- Every board seen, with the one before it and the step between: from any of them a

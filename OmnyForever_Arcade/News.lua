@@ -9,6 +9,11 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.13.0",
+    { "Place every card yourself", "Set Moving cards to Drag only before a game of Solitaire: a click on a card then does nothing. Finish still works." },
+    { "Each game on its own", "Klondike, Spider and the daily in [Solo](solo), and the Solitaire Race, where it counts for everybody. "
+      .. "The others then need 0.13.0." },
+  },
   { "0.12.1",
     { "No more errors at the table", "A Game Night no longer fails with a Lua error while the game hides whether you are away." },
   },

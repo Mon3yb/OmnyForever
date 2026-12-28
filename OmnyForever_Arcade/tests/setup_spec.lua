@@ -142,6 +142,17 @@ H.test("only drawn boards: it ends all the same", function()
   H.eq({ st.winner, n }, { "draw", 7 })
 end)
 
+H.test("Moving cards: every Solitaire for itself, never Racing Demon or Crazy Murlocs", function()
+  OmnyArcadeDB = {}
+  Setup.Choose("spider", "move", 1)
+  for _, key in ipairs({ "klondike", "spider", "daily", "race", "group" }) do H.eq(Setup.Chosen(key).move, key == "spider" and 1 or 0) end
+  for key in pairs(Setup.OPTIONS) do
+    if not ({ klondike = 1, spider = 1, daily = 1, race = 1, group = 1 })[key] then H.eq(Setup.Usual(key).move, nil) end
+  end
+  H.eq({ Setup.Text("race", { move = 1 }), Setup.Words("group;m1") }, { "race;m1", "cards moved by dragging only" })
+  OmnyArcadeDB = nil
+end)
+
 H.test("a race drawing three cards can be replayed", function()
   local Race, Solitaire = ns.Race, ns.Solitaire
   local clock = 0
