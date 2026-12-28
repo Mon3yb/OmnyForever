@@ -62,12 +62,6 @@ H.test("no Disenchants: all totals are zero", function()
   H.eq(Log.Totals(nil, { character = "x", since = 0, today = "d" }).today, { gain = 0, count = 0 })
 end)
 
-H.test("the newest Disenchants first", function()
-  local list = { d(1, "a", "c", 1), d(2, "a", "c", 2), d(3, "a", "c", 3) }
-  local newest = Log.Newest(list, 2)
-  H.eq({ newest[1].at, newest[2].at, #newest }, { 3, 2, 2 })
-end)
-
 print("Watch")
 
 H.test("cast start, success, then the loot window: one Disenchant", function()
@@ -117,7 +111,7 @@ H.test("a cast without a known item is left out", function()
   local w = Watch.New()
   w:Start(10, nil)
   w:Succeeded(13)
-  H.eq({ w:Loot(14, { { id = 11137, count = 1 } }) }, { nil, "no item found at the cast's start" })
+  H.eq({ w:Loot(14, { { id = 11137, count = 1 } }) }, { nil, "no item found" })
 end)
 
 H.test("an empty loot window keeps waiting (auto loot may open it twice)", function()
@@ -135,4 +129,49 @@ H.test("what the watch is waiting for, for /dust debug", function()
   H.eq(w:State(), "casting")
   w:Succeeded(13)
   H.eq(w:State(), "waiting for loot")
+end)
+
+H.test("the last days, over the ends of months and years", function()
+  H.eq(Log.Days("2027-01-02", 4), { "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02" })
+  H.eq(Log.Days("2028-03-01", 3), { "2028-02-28", "2028-02-29", "2028-03-01" })
+  H.eq(Log.Days("2027-03-01", 2), { "2027-02-28", "2027-03-01" })
+  H.eq(Log.Days(nil, 3), {})
+  local days = Log.Days("2026-12-27", 1500)
+  local ok = #days == 1500
+  for i = 2, #days do if days[i] <= days[i - 1] then ok = false end end
+  H.eq({ ok, days[1500] }, { true, "2026-12-27" })
+end)
+
+local PERIODS = {
+  { day = "2026-12-10", at = 10, character = "A", gain = 5, materials = { { id = 11137, count = 3 } } },
+  { day = "2026-12-20", at = 20, character = "A", gain = -2, materials = { { id = 11137, count = 1 }, { id = 11174, count = 1 } } },
+  { day = "2026-12-26", at = 26, character = "B", gain = 7, materials = { { id = 11176, count = 2 } } },
+  { day = "2026-12-26", at = 27, character = "A", gain = 1, materials = { { id = 11176, count = 1 } } },
+}
+
+H.test("the Disenchants of a period or one day, newest first", function()
+  local function gains(q)
+    q.today, q.character, q.since = "2026-12-26", "A", 15
+    local out = {}
+    for i, d in ipairs(Log.Select(PERIODS, q)) do out[i] = d.gain end
+    return out
+  end
+  H.eq(gains({ period = "total" }), { 1, 7, -2, 5 })
+  H.eq(gains({ period = "week" }), { 1, 7, -2 })
+  H.eq(gains({ period = "today" }), { 1, 7 })
+  H.eq(gains({ period = "session" }), { 1, -2 })
+  H.eq(gains({ period = "today", day = "2026-12-10" }), { 5 })
+  H.eq(Log.Select(nil, { period = "total" }), {})
+end)
+
+H.test("their sum and the Gain per day", function()
+  H.eq(Log.Sum(PERIODS), { gain = 11, count = 4 })
+  H.eq(Log.PerDay(PERIODS, { "2026-12-25", "2026-12-26" }),
+    { { day = "2026-12-25", gain = 0, count = 0 }, { day = "2026-12-26", gain = 8, count = 2 } })
+end)
+
+H.test("their Materials at today's worth, minus the cut, the most worth first", function()
+  local prices = { [11137] = 100, [11176] = 1000 }
+  H.eq(Log.Materials(PERIODS, function(id) return prices[id] end),
+    { { id = 11176, count = 3, worth = 2850 }, { id = 11137, count = 4, worth = 380 }, { id = 11174, count = 1 } })
 end)

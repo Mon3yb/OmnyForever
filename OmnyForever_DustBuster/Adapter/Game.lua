@@ -149,14 +149,22 @@ function Game.Today()
   if ok then return readable(d, "string") end
 end
 
+-- Whether item `id` can be what a Disenchant was cast on: a Disenchantable
+-- Item, or one the client does not know yet.
+function Game.MayDisenchant(id)
+  local item = Game.Item(id)
+  return item == nil or ns.Table.Bucket(item) ~= nil
+end
+
 -- The ID of the bag item the client has locked (the one a cast like
--- Disenchant is on): the first locked Disenchantable Item in bags 0-4, else
--- the first locked item at all (one whose info is not loaded yet); nil when
--- none. Another item locked at the same time (being moved) may be taken.
+-- Disenchant is on): the first locked one in bags 0-4 that can be
+-- disenchanted; nil when none. WoW Forever often locks none at the cast's
+-- start (seen 2026-12-27), so this is only one of the ways to find the item
+-- (Main.lua). Another item locked at the same time (being moved) may be taken.
 function Game.LockedItem()
   if not (C_Container and type(C_Container.GetContainerNumSlots) == "function"
     and type(C_Container.GetContainerItemInfo) == "function") then return nil end
-  local first
+  local unknown
   for bag = 0, 4 do
     local okN, n = pcall(C_Container.GetContainerNumSlots, bag)
     for slot = 1, (okN and readable(n, "number")) or 0 do
@@ -164,11 +172,42 @@ function Game.LockedItem()
       if ok and type(info) == "table" and readable(info.isLocked, "boolean") then
         local id = readable(info.itemID, "number")
         if id and ns.Table.Bucket(Game.Item(id)) then return id end
-        first = first or id
+        if id and not unknown and Game.MayDisenchant(id) then unknown = id end
       end
     end
   end
-  return first
+  return unknown
+end
+
+-- Calls `fn(itemID)` after every click on a bag item: a right click
+-- (UseContainerItem) or a left click (PickupContainerItem); either aims a
+-- waiting Disenchant at the item. Returns whether it could hook.
+function Game.OnBagItemClicked(fn)
+  if type(hooksecurefunc) ~= "function" or not C_Container then return false end
+  local function clicked(bag, slot)
+    if type(C_Container.GetContainerItemInfo) ~= "function" then return end
+    local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+    local id = ok and Game.SlotInfo(info)
+    if id then fn(id) end
+  end
+  local hooked = false
+  for _, name in ipairs({ "UseContainerItem", "PickupContainerItem" }) do
+    if type(C_Container[name]) == "function" then
+      hooked = pcall(hooksecurefunc, C_Container, name, clicked) or hooked
+    end
+  end
+  return hooked
+end
+
+-- The ID of the item the open loot window came out of (the one disenchanted),
+-- by the GUID the client gives as its source; nil when it does not say.
+function Game.LootedFrom()
+  if type(GetLootSourceInfo) ~= "function" or not (C_Item and type(C_Item.GetItemIDByGUID) == "function") then return nil end
+  local okGUID, guid = pcall(GetLootSourceInfo, 1)
+  guid = okGUID and readable(guid, "string")
+  if not guid or not guid:find("^Item%-") then return nil end
+  local ok, id = pcall(C_Item.GetItemIDByGUID, guid)
+  return ok and readable(id, "number") or nil
 end
 
 -- What the open loot window holds: { { id, count }, ... } (items only, no
@@ -192,6 +231,20 @@ function Game.Now()
   local ok, now = pcall(time)
   if ok and readable(now, "number") then return now end
   return 0
+end
+
+-- The icon of an item; nil when the client does not say.
+function Game.Icon(id)
+  local icon = C_Item and C_Item.GetItemIconByID
+  if type(icon) ~= "function" or type(id) ~= "number" then return nil end
+  local ok, texture = pcall(icon, id)
+  return ok and (readable(texture, "number") or readable(texture, "string")) or nil
+end
+
+-- The local time of day "17:52" of `at` (time()); nil when the client gives none.
+function Game.TimeOfDay(at)
+  local ok, text = pcall(date, "%H:%M", at)
+  return ok and readable(text, "string") or nil
 end
 
 -- Registers `event` on `frame` when this client knows it; returns whether it did.

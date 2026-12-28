@@ -9,8 +9,12 @@ A measurement the player starts, pauses and stops by hand while farming (or that
 _Avoid_: Run, farm, timer, tracking
 
 **Haul**:
-What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it.
+What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it. An item **Left in the corpse** for the mail counts as looted.
 _Avoid_: Profit, income, earnings, loot
+
+**Left in the corpse**:
+An item InstaYoink left in a dungeon boss's corpse for the mail (its Boss mail) that is still in its slot when the loot window closes. The game mails it, and taking it from the mail is no loot, so it counts as looted at that moment: in the **Haul**, for its **Source**, **Place** and **Drop Rate**; the Session window shows its share as "of which left for mail". Only in a running **Session**, for a corpse the game names, and once per corpse: opened again or taken by hand later, it is not counted twice. Not an item left for any other reason (Never Yoink, BoP, Master Looter, full bags, lag). An item whose mail never comes stays counted.
+_Avoid_: Mailed loot (counted before any mail), skipped, Left Behind (InstaYoink's word for every slot it does not loot)
 
 **Used up**:
 A looted item the player turned into other loot: disenchanted, or a clam, lockbox or satchel opened from the bags. What came out of it is looted and counted, so the item itself counts 0 in the **Haul** (one per loot window), as long as the **Session** runs and holds it. It stays among the Session's items, marked DE or Opened, with what it was worth.
@@ -89,8 +93,12 @@ What NPCs are called, by their ID, for **Sources** the client hid the name of (i
 _Avoid_: Mob database, NPC cache
 
 **Drop Rate**:
-How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for.
+How many of an item a mob's corpses held, in percent of the corpses the player looted while alone, over all **Sessions** of the account. Per corpse looted, not per kill (an empty corpse cannot be looted), and an average, not a chance (one corpse can hold several, so it can be over 100%). Corpses looted in a group have counts but no rate: others loot too, and items are rolled for. Asked the other way round, an item has the mobs that dropped it, each with its count and Drop Rate; InstaYoink's lists show them as Dropped by (the public `OmnyForever_GoldDigger.DroppedBy`).
 _Avoid_: Drop chance, kills
+
+**Limit row**:
+What the Session window shows of LockedOut's hourly **Limit** from a **Session**'s first dungeon on, inside and outside, until the Session ends: how many new instances the character entered this hour ("Instances 3/5") and when the next **Free Slot** comes ("next free in 12:34"). Limit and Free Slot are LockedOut's words (its GLOSSARY); without LockedOut there is no row.
+_Avoid_: Lockout, instance counter, ID display
 
 **Dungeon Reset**:
 Resetting the dungeon the character just left, so that the next visit is a new one: after a countdown in the Session window, or on a click. It happens only while a **Session** runs, for a living character that is alone or leads its group, and with the switch "Auto reset instance" on. The switch has one choice for playing alone, which stays, and one for the current group, off at first and forgotten when the group is left. After a death the player is asked instead. The game resets all of the player's instances at once.

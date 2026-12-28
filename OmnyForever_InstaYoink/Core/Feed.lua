@@ -213,6 +213,34 @@ function Methods:Hint(item)
     quality = item.quality, age = 0, flash = 0, life = item.life })
 end
 
+-- An item Boss mail leaves in its corpse: { guid (the corpse), link, id,
+-- quality, count, boss, vendor, ah, verdict (as in Item), arrived (it is in
+-- the mailbox now) }. A Toast of its
+-- own that fades as an item's does and never Merges.
+function Methods:Mail(item)
+  return add(self, { kind = "mail", key = item.guid, link = item.link, id = item.id, quality = item.quality,
+    count = item.count or 1, boss = item.boss, vendor = item.vendor, ah = item.ah, verdict = item.verdict,
+    arrived = item.arrived == true, age = 0, flash = 0, life = self.life })
+end
+
+-- Item `id` was taken out of corpse `guid` by hand: it is not mailed, its Toast fades.
+function Methods:MailTaken(guid, id)
+  for _, t in ipairs(self.toasts) do
+    if t.kind == "mail" and t.key == guid and t.id == id then t.life = math.min(t.life, t.age) end
+  end
+end
+
+-- Whether Toast t shows what an item is worth.
+function Feed.HasWorth(t) return t.kind == "item" or t.kind == "mail" end
+
+-- What Boss mail has to say of the mailbox (arrived, missing): { title,
+-- text, link, id, quality (of the item whose icon and tooltip it has), bad
+-- (something is missing) }. It fades as an item does and never Merges.
+function Methods:Note(note)
+  return add(self, { kind = "note", key = {}, title = note.title, text = note.text, link = note.link, id = note.id,
+    quality = note.quality, bad = note.bad == true, arrived = note.arrived == true, age = 0, flash = 0, life = self.life })
+end
+
 -- Slot `slot` of the loot window was taken: its hint fades.
 function Methods:Taken(slot)
   finish(lastingHint(self, "slot", slot))
@@ -246,7 +274,7 @@ function Methods:Price(id, vendor)
   if type(vendor) ~= "number" then return false end
   local changed = false
   for _, t in ipairs(self.toasts) do
-    if t.kind == "item" and t.id == id and t.vendor == nil then t.vendor, changed = vendor, true end
+    if Feed.HasWorth(t) and t.id == id and t.vendor == nil then t.vendor, changed = vendor, true end
   end
   return changed
 end
@@ -257,7 +285,7 @@ end
 function Methods:Appraised(id, values)
   local changed = false
   for _, t in ipairs(self.toasts) do
-    if t.kind == "item" and t.id == id and (t.ah ~= values.ah or t.verdict ~= values.verdict) then
+    if Feed.HasWorth(t) and t.id == id and (t.ah ~= values.ah or t.verdict ~= values.verdict) then
       t.ah, t.verdict, changed = values.ah, values.verdict, true
     end
   end

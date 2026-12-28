@@ -12,6 +12,7 @@
 --   text, undo  the board as text, and those before it (one per click, whatever it set off)
 --   slot        its save (nil in a race and once solved);  variant;  secs once solved
 --   safe        safe cards go home by themselves
+--   dragOnly    a click on a card does nothing
 --   number, seed, practice   the daily: its number, its deal, solved before
 --   session, run             the race
 --   tables, match            the race at a table (Core/Tables.lua, Core/GroupRace.lua)
@@ -125,7 +126,7 @@ end
 
 local function start(g)
   g.undo, g.text = {}, g.rules.Save(g.st)
-  g.slot = { variant = g.variant, number = g.number, game = g.text, secs = 0, safe = g.safe or nil }
+  g.slot = { variant = g.variant, number = g.number, game = g.text, secs = 0, safe = g.safe or nil, dragOnly = g.dragOnly or nil }
   games[g.kind] = g
   Book.Put(g.kind, g.slot)
   ns.App.Sound("reveal")
@@ -138,7 +139,7 @@ local function randomSeed() return floor(ns.Game.Random() * 2147483645) + 1 end
 -- Deals a variant into the place of its kind.
 local function deal(key)
   local variant = Book.Get(key)
-  local g = { kind = variant.kind, variant = key, rules = Book.Rules(variant.kind) }
+  local g = { kind = variant.kind, variant = key, rules = Book.Rules(variant.kind), dragOnly = Setup.Chosen(variant.kind).move == 1 }
   if g.kind == "spider" then
     g.st = Spider.Deal(randomSeed(), variant.suits)
   else
@@ -159,7 +160,7 @@ end
 local function dealDaily(n)
   local seed = Deals.Daily(n)
   start({ kind = "daily", variant = "k1", rules = Solitaire, number = n, seed = seed, st = fixedDeal(seed),
-    practice = Book.Daily(n) ~= nil })
+    practice = Book.Daily(n) ~= nil, dragOnly = Setup.Chosen("daily").move == 1 })
 end
 
 -- The save of a kind on the table; false when there is none.
@@ -170,7 +171,7 @@ local function resume(kind)
     local st = Book.Board(kind)
     if not st then return false end
     g = { kind = kind, variant = slot.variant, rules = Book.Rules(kind), st = st, text = slot.game, undo = {}, slot = slot,
-      safe = slot.safe == true }
+      safe = slot.safe == true, dragOnly = slot.dragOnly == true }
     slot.secs = tonumber(slot.secs) or 0
     if kind == "daily" then
       g.number, g.seed, g.practice = slot.number, Deals.Daily(slot.number), Book.Daily(slot.number) ~= nil
@@ -346,6 +347,10 @@ local function release()
   grab = nil
   if not d then return end
   if not d.moved then
+    if cur.dragOnly then
+      ns.App.Sound("no")
+      return say("Drag the card to where it should go.")
+    end
     if not act(function(st) return cur.rules.Auto(st, d.place, d.n) end) then ns.App.Sound("no") end
     return
   end
@@ -572,7 +577,8 @@ function noteText()
     if cur.practice then return wide and "Practice. Your first solution stays the result." or "Practice" end
     return "Par " .. par .. (wide and ". Your first solution counts." or "")
   end
-  return wide and not won(cur) and "Click a card to send it where it fits, or drag it." or ""
+  if not wide or won(cur) then return "" end
+  return cur.dragOnly and "Drag each card to where it should go." or "Click a card to send it where it fits, or drag it."
 end
 
 local function titleNow()
@@ -969,7 +975,8 @@ end
 local function newRace(session)
   lastCount = nil
   local run = session.race
-  enter({ kind = "race", rules = Solitaire, undo = {}, session = session, run = run, safe = run ~= nil and run.safe })
+  enter({ kind = "race", rules = Solitaire, undo = {}, session = session, run = run, safe = run ~= nil and run.safe,
+    dragOnly = run ~= nil and run.dragOnly })
 end
 
 function Window.RaceShown() return Window.IsShown() and cur ~= nil and cur.kind == "race" end
@@ -1007,7 +1014,8 @@ function Window.ShowTable(tables)
     leaveRace()
     over:Quiet()
     lastCount = nil
-    return enter({ kind = "group", rules = Solitaire, undo = {}, tables = tables, match = m, safe = m.set.safe == 1 })
+    return enter({ kind = "group", rules = Solitaire, undo = {}, tables = tables, match = m, safe = m.set.safe == 1,
+      dragOnly = m.set.move == 1 })
   end
   Window.Refresh()
 end

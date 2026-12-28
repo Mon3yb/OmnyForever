@@ -122,6 +122,17 @@ function Group:Arrow(x, y, size, way, color, alpha, z)
   centre(t, self.frame, x, y, size, size)
 end
 
+-- One of the Module's own pictures (Art.TEXTURE) by name, size px wide and high around x, y.
+function Group:Image(name, x, y, size, color, alpha, z)
+  local t = take(self, "image", z, newTexture)
+  if t.art ~= name then
+    t.art = name
+    ns.Art.Set(t, name)
+  end
+  t:SetVertexColor(color[1], color[2], color[3], alpha or 1)
+  centre(t, self.frame, x, y, size, size)
+end
+
 -- A game icon by file name; opts: round, flip (looks the other way), alpha, tint.
 local PLAIN, FACE = {}, { round = true }
 function Group:Icon(name, x, y, size, z, opts)
@@ -208,6 +219,12 @@ function Canvas.New(parent, w, h)
   return c
 end
 
+function methods.Resize(self, w, h)
+  self.w, self.h = w, h
+  self:SetSize(w, h)
+  self.stage:SetSize(w, h)
+end
+
 -- The mouse in the canvas's px.
 function methods.Mouse(self)
   local x, y = GetCursorPosition()
@@ -215,9 +232,10 @@ function methods.Mouse(self)
   return x / scale - (self:GetLeft() or 0), (self:GetTop() or 0) - y / scale
 end
 
-function methods.Float(self, text, x, y, color)
+-- size: of its letters, 24 px unless said.
+function methods.Float(self, text, x, y, color, size)
   table.insert(self.labels, { text = text, x = math.max(80, math.min(self.w - 80, x)), y = math.max(24, math.min(self.h - 20, y)),
-    color = color, a = 1 })
+    color = color, size = size or 24, a = 1 })
 end
 
 function methods.Burst(self, x, y, count, color, speed)
@@ -257,7 +275,7 @@ function methods.UpdateEffects(self, dt)
   end
   for _, l in ipairs(self.labels) do
     l.y = l.y - 30 * dt
-    g:Text(l.text, l.x, l.y, 24, l.color, math.min(1, l.a * 1.6))
+    g:Text(l.text, l.x, l.y, l.size, l.color, math.min(1, l.a * 1.6))
   end
   g:Finish()
 end

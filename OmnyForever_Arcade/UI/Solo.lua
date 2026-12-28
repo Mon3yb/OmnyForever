@@ -16,12 +16,13 @@ local RULES_ROOM = 150 -- so much free height, and the rules stand below the res
 local GOLD = { 1, 0.808, 0.447 }
 local TICKET, TICKET_EDGE = { 0.180, 0.157, 0.129 }, { 0.396, 0.310, 0.192 }
 local ALONE = { klondike = true, spider = true, daily = true }
-local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "tictactoe", "cards", "race" })
+local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "hooligans", "tictactoe", "cards", "race" })
 local BLURB = { klondike = "All 52 cards home, Ace to King.", spider = "Eight runs of one suit, King to Ace.", daily = "The same deal for everyone." }
 
 local view, shelf, panel, step
 local deals, daily = {}, {}
-local setting -- a new deal of Klondike is being set up (its variant)
+local setting -- a new deal is being set up: its variant, or DAILY
+local DAILY = { kind = "daily", name = "Daily Solitaire" }
 local dailyShown -- the number of the daily the view shows
 
 local short = Style.Short
@@ -56,10 +57,9 @@ local function homeText(game) return game.home .. " of " .. game.total .. " home
 local function movesText(game) return game.moves .. (game.moves == 1 and " move" or " moves") end
 local function continueText(game) return "Continue: " .. movesText(game) .. ", " .. homeText(game) end
 
--- A new deal. Klondike has something to set.
+-- A new deal: first what can be set.
 local function deal(v)
   ns.Book.SetVariant(v.key)
-  if v.kind ~= "klondike" then return window().New(v.key) end
   setting = v
   ns.Tab.Refresh()
 end
@@ -151,8 +151,8 @@ local function refreshDeals(kind)
 end
 
 local function setUpDeal()
-  local v, game = setting, ns.Book.Game("klondike")
-  panel:Head("SET UP THE GAME", v.name, "A new deal.", "klondike")
+  local v, game = setting, ns.Book.Game(setting.kind)
+  panel:Head("SET UP THE GAME", v.name, "A new deal.", v.kind)
   panel:Beside("Cancel", function() setting = nil ns.Tab.Refresh() end)
   panel:Act("Deal", game and "Replaces your " .. ns.Book.Get(game.variant).name .. " game. You will be asked first." or "New deal in the window deals another one like it.", "go", function()
     setting = nil
@@ -254,16 +254,30 @@ end
 
 local function refreshNext() daily.next:SetText("next in " .. Solo.Left(ns.Daily.Left(ns.Game.ServerTime()))) end
 
+-- The button for today's deal, or the step before it.
 local function dailyAction(number, solved)
   local slot, saved = ns.Book.Slot("daily"), ns.Book.Game("daily")
   local drops = saved and slot.number ~= number and "Opening it drops your unfinished Daily #" .. slot.number .. "."
   if drops then saved = nil end
-  local function go() window().Show("daily") end
+  local function show() window().Show("daily") end
+  local function go()
+    setting = DAILY
+    ns.Tab.Refresh()
+  end
+  if setting then
+    panel:Head("SET UP THE GAME", DAILY.name, BLURB.daily, "daily")
+    panel:Beside("Cancel", function() setting = nil ns.Tab.Refresh() end)
+    return panel:Act("Deal", drops or solved and "Practice: your first solution stands." or "Your first solution counts.", "go", function()
+      setting = nil
+      show()
+      ns.Tab.Refresh()
+    end)
+  end
   if solved then
     panel:Second("Share in chat", function() window().Share() end)
-    return panel:Act(saved and continueText(saved) or "Play it again", drops or "Practice: your first solution stands.", "go", go)
+    return panel:Act(saved and continueText(saved) or "Play it again", drops or "Practice: your first solution stands.", "go", saved and show or go)
   end
-  if saved then return panel:Act(continueText(saved), "Undo and Restart are free, but moves and time run on.", "go", go) end
+  if saved then return panel:Act(continueText(saved), "Undo and Restart are free, but moves and time run on.", "go", show) end
   panel:Act("Play today's deal", drops or "Your first solution counts.", "go", go)
 end
 
@@ -337,18 +351,18 @@ function Solo.Refresh(ticking)
     if key ~= "daily" or racing() then return end
     if dailyShown == Solo.Today() then return refreshNext() end
   end
-  if setting and (key ~= "klondike" or racing()) then setting = nil end
+  if setting and (key ~= setting.kind or racing()) then setting = nil end
   for name, poster in pairs(shelf.posters) do poster:SetChosen(name == key) end
   panel:Second(nil)
   panel:Beside(nil)
   local forTwo = not ALONE[key]
   deals.frame:SetShown(not forTwo and key ~= "daily" and not setting)
-  daily.frame:SetShown(key == "daily")
+  daily.frame:SetShown(key == "daily" and not setting)
   step.frame:SetShown(forTwo or setting ~= nil)
-  if forTwo then practice(key) elseif setting then setUpDeal() elseif key == "daily" then refreshDaily() else refreshDeals(key) end
+  if forTwo then practice(key) elseif key == "daily" then refreshDaily() elseif setting then setUpDeal() else refreshDeals(key) end
   if forTwo or setting then
     step:Resize(panel.inner, panel.room)
-    step:Refresh(ns.SetupStep.Rows(forTwo and key or "klondike", ns.Tab.Refresh))
+    step:Refresh(ns.SetupStep.Rows(key, ns.Tab.Refresh))
   end
   local label, text, look, click = racing()
   if label then

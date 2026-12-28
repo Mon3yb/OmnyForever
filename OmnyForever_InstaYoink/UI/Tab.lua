@@ -1,5 +1,5 @@
 -- InstaYoink: its Module Tab in the Omny Forever Hub. What InstaYoink does
--- right now is the Hub's status; the page has four sub-tabs, the chosen one in
+-- right now is the Hub's status; the page has five sub-tabs, the chosen one in
 -- the accent with a line under it (as NeedyGreedy's History | Stats); no
 -- view opens over the page and nothing has a Back button:
 --   Loot          Fast Loot, the BoP setting (Off / In a group / Always) and
@@ -15,13 +15,17 @@
 --                 which: Always yoink (BoP items looted anyway) and Never
 --                 yoink (never looted automatically; it wins). The priority
 --                 order beside the selector. The list (the x or a
---                 right-click removes one), a box to type a name or an item
+--                 right-click removes one; beside an item the mob that
+--                 dropped it, from GoldDigger's Sessions, all of them in
+--                 its tooltip), a box to type a name or an item
 --                 ID or paste a link (Enter or Add; what was wrong, or what
 --                 happened, below it), and the picker: the items in the bags
 --                 as a grid of icons (BoP items, or everything with BoP
 --                 first) and the items of this session (Always: the BoP
 --                 items Left Behind; Never: the items looted); a click adds
 --                 one. An item dragged onto the sub-tab is added too.
+--   Boss mail     the dungeons where a boss' blue items stay for the mail and
+--                 what became of them (UI/Mail.lua).
 -- Each sub-tab groups its settings in cards (a darker panel with a heading).
 --
 -- The page grows with the Hub: the Hub calls page.OmnyResize(w, h) (at least
@@ -88,7 +92,7 @@ local LIST_CHOICES = {
     note = "Items never looted automatically: they stay in the loot window, which shows, for you to loot by hand. "
       .. "Wins over Always yoink." },
 }
-local SUBTAB_W = { loot = 52, feed = 52, look = 80, always = 100 }
+local SUBTAB_W = { loot = 52, feed = 52, look = 80, always = 100, mail = 84 }
 
 local page
 local view = ns.Text.View(nil) -- the sub-tab shown (this session)
@@ -411,6 +415,7 @@ local function bagsH() return cardH() - RECENT_H - GUTTER end
 local function gridCols() return math.max(1, math.floor((pickW() - 2 * IN - 8 + CELL_GAP) / (CELL + CELL_GAP))) end
 local function gridRows() return math.max(1, math.floor((bagsH() - HEAD - 4 - 24 + CELL_GAP) / (CELL + CELL_GAP))) end
 local function gridH() return gridRows() * (CELL + CELL_GAP) - CELL_GAP end
+local function fromW() return math.floor((listW() - 2 * IN - 8) * 0.4) end -- a row's Dropped by
 
 local listFrame, rowsFrame, grid
 local listRowsList, bagCells, recentCells = {}, {}, {}
@@ -485,9 +490,10 @@ local function fillCell(cell, id, given)
   cell:Show()
 end
 
--- One row of the list: icon, name, an x on the right; the item's tooltip on
--- hover; the x or a right-click takes it off the list. Its width follows
--- the list's.
+-- One row of the list: icon, name, who dropped it (dim; only when
+-- GoldDigger knows) and an x on the right; the item's tooltip on hover, with
+-- every mob that dropped it; the x or a right-click takes it off the list.
+-- Its width follows the list's.
 local function listRow(i)
   local row = CreateFrame("Button", nil, rowsFrame)
   row:SetHeight(ROW_H - 2)
@@ -501,6 +507,11 @@ local function listRow(i)
   row.name:SetPoint("RIGHT", -26, 0)
   row.name:SetJustifyH("LEFT")
   row.name:SetWordWrap(false)
+  row.from = Style.Text(row, "GameFontDisableSmall", C.dim)
+  row.from:SetPoint("RIGHT", -26, 0)
+  row.from:SetJustifyH("RIGHT")
+  row.from:SetWordWrap(false)
+  row.from:Hide()
   row.remove = Style.Button(row, "x", 18, 18, function() remove(row.id) end)
   row.remove:SetPoint("RIGHT", -1, 0)
   setColor(row.remove.label, C.dim)
@@ -510,7 +521,9 @@ local function listRow(i)
     if mouse == "RightButton" then remove(self.id) elseif ns.Game.CursorItem() then drop() end
   end)
   row:SetScript("OnReceiveDrag", drop)
-  row:SetScript("OnEnter", function(self) ns.Game.ShowItemTooltip(self, self.link, "Right-click to remove it.") end)
+  row:SetScript("OnEnter", function(self)
+    ns.Game.ShowItemTooltip(self, self.link, "Right-click to remove it.", ns.Format.DroppedLines(self.droppers))
+  end)
   row:SetScript("OnLeave", function() ns.Game.HideTooltip() end)
   row:EnableMouseWheel(true)
   row:SetScript("OnMouseWheel", function(_, delta) Tab.ScrollList(delta) end)
@@ -557,6 +570,13 @@ showAlways = function()
       row.icon.icon:SetTexture(ns.Game.ItemIcon(id))
       row.name:SetText(name)
       setColor(row.name, color)
+      -- Who dropped it (GoldDigger's Sessions); without it the name has the row.
+      row.droppers = ns.Droppers.Of(id)
+      local from = ns.Format.DroppedBy(row.droppers)
+      row.from:SetText(from or "")
+      row.from:SetWidth(fromW())
+      row.from:SetShown(from ~= nil)
+      row.name:SetPoint("RIGHT", from and -(26 + fromW() + 6) or -26, 0)
       row:Show()
     else
       row:Hide()
@@ -723,6 +743,10 @@ local function buildAlways()
     .. "always (or never) and shift-click it into chat.")
 end
 
+local function buildMail()
+  ns.MailView.Build(newView("mail"), { at = at, tooltip = tooltip, CARD = CARD, size = function() return W, H end })
+end
+
 -- An item loaded or the bags changed: the item lists show anew at the next
 -- frame (many such events come at once).
 function Tab.ItemsChanged() alwaysDirty = true end
@@ -762,7 +786,7 @@ local function showView()
   for key, frame in pairs(views) do frame:SetShown(key == view) end
 end
 
--- Shows sub-tab `key` ("loot", "feed", "look", "always"; anything else: Loot).
+-- Shows sub-tab `key` ("loot", "feed", "look", "always", "mail"; anything else: Loot).
 -- Also before the tab was built: it then opens on that sub-tab.
 function Tab.Show(key)
   view = ns.Text.View(key)
@@ -796,6 +820,7 @@ function Tab.Refresh()
   end
   showView()
   if view == "always" then showAlways() end
+  if view == "mail" then ns.MailView.Refresh() end
 end
 
 -- The page's size now (the Hub's page.OmnyResize; never below PAGE_W x
@@ -820,6 +845,7 @@ function Tab.Build(p)
   buildFeed()
   buildLook()
   buildAlways()
+  buildMail()
   page.OmnyResize = resize
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
 end

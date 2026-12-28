@@ -175,6 +175,24 @@ OmnyForever_LockedOut = {
     end)
     if ok and free then return free, Entries.LIMIT end
   end,
+  -- Status(): how many Entries the player's character has now, the Limit,
+  -- and the seconds until the next Entry frees its slot; that is nil when
+  -- none counts down (no Entry, or only the instance the character stands
+  -- in, whose hour starts when it is left). Nil while the character or the
+  -- time cannot be read.
+  Status = function()
+    local ok, count, nextFreeIn = pcall(function()
+      local store, character, now = state()
+      if not store then return nil end
+      local list = store:List(character, now)
+      local soonest
+      for _, entry in ipairs(list) do
+        if (entry.left or entry.manual) and (not soonest or entry.freesAt < soonest) then soonest = entry.freesAt end
+      end
+      return #list, soonest and math.max(0, soonest - now) or nil
+    end)
+    if ok and count then return count, Entries.LIMIT, nextFreeIn end
+  end,
 }
 
 -- /lo debug -------------------------------------------------------------------------

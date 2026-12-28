@@ -30,6 +30,9 @@ local function draw(usual)
   return option("d", "draw", "Cards drawn at a time", usual, { 1, 3 }, nil, function(v) return "drawing " .. (v == 1 and "one card" or "three cards") end)
 end
 local SAFE = option("a", "safe", "Auto-play safe cards", 0, { 0, 1 }, onOff, function() return "safe cards go home by themselves" end)
+-- How the cards of a Solitaire are moved. 1: a click on one does nothing; Finish and safe cards are not touched by it.
+local MOVE = option("m", "move", "Moving cards", 0, { 0, 1 }, function(v) return v == 1 and "Drag only" or "Click or drag" end,
+  function() return "cards moved by dragging only" end, "Drag only: a click on a card does nothing, you put each one where it goes. The stock is still clicked, and Finish still works.")
 local function limit(usual, values) return option("l", "limit", "Time limit", usual, values, minutes, function(v) return minutes(v) end) end
 -- The board of Five in a Row: what the choice is in columns and rows, which depends on how many win.
 local function size(v, set)
@@ -59,6 +62,12 @@ Setup.OPTIONS = {
     option("r", "rounds", "Turns at most", 16, { 10, 16, 24 }, nil, function(v) return "at most " .. v .. " turns" end),
     time(45, { 25, 45, 90 }),
   },
+  hooligans = {
+    option("l", "life", "Life", 20, { 12, 20, 30 }, nil, function(v) return v .. " Life" end),
+    option("r", "rounds", "Rounds at most", 15, { 10, 15, 20, 0 }, function(v) return v == 0 and "Mok'gora" or tostring(v) end,
+      function(v) return v == 0 and "Mok'gora, to the last Life" or "at most " .. v .. " Rounds" end, "Mok'gora: no last Round. The Duel goes on until one of you has no Life left."),
+    time(30, { 30, 45, 60 }),
+  },
   tictactoe = {
     option("w", "wins", "Boards to win", 1, { 1, 2, 3 }, nil, function(v) return "first to " .. v .. " boards" end),
     time(30, { 10, 30, 60 }),
@@ -78,9 +87,11 @@ Setup.OPTIONS = {
   klondike = {
     option("s", "solvable", "Which deals", 1, { 1, 0 }, function(v) return v == 1 and "Can be solved" or "Any" end,
       function() return "any deal, also hopeless ones" end),
-    SAFE,
+    SAFE, MOVE,
   },
-  race = { draw(1), limit(600, { 300, 600, 900 }), SAFE },
+  spider = { MOVE },
+  daily = { MOVE },
+  race = { draw(1), limit(600, { 300, 600, 900 }), SAFE, MOVE },
   -- The games at a table (Tables.lua).
   murlocs = {
     option("p", "points", "Points", 0, { 0, 100, 200 }, function(v) return v == 0 and "1 hand" or v .. " pts" end, function(v) return "first to " .. v .. " points" end),
@@ -105,7 +116,7 @@ Setup.OPTIONS = {
     draw(1), limit(600, { 300, 600, 900 }),
     option("c", "call", "After first finish", 60, { 0, 60, 120 }, function(v) return v == 0 and "End" or "+" .. v .. " s" end,
       function(v) return v == 0 and "over with the first solution" or v .. " s last call" end),
-    SAFE,
+    SAFE, MOVE,
   },
   demon = {
     option("c", "cards", "Cards in the demon", 13, { 7, 10, 13 }, nil, function(v) return v .. " cards in the demon" end),

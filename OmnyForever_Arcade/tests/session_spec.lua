@@ -125,6 +125,30 @@ H.test("the timer plays the free Block; three in a row is giving up", function()
   H.eq({ t.Ann.result, t.Ann.endReason, t.Bob.result }, { "loss", "afk", "win" })
 end)
 
+H.test("reading the rules holds my timer: as long as asked, or up to a limit a Round", function()
+  local t = line()
+  t.start()
+  local due = t.Ann.deadline
+  t.Ann:Delay(10)
+  t.Ann:Delay(30, 45)
+  t.Ann:Delay(30, 45) -- only 5 of these are left
+  H.eq(t.Ann.deadline - due, 45)
+  t.Ann:Delay(30, 45)
+  H.eq(t.Ann.deadline - due, 45)
+  t.tick(CARDS.PICK_TIME + 44)
+  H.eq(t.Ann.mine.lock, nil)
+  t.Bob:PickCard("frostbolt"); t.flush()
+  t.tick(1)
+  H.eq(t.Ann.last.auto[1], true)
+  t.tick(CARDS.REVEAL_TIME) -- the next Round has its own allowance
+  due = t.Ann.deadline
+  t.Ann:Delay(45, 45)
+  H.eq(t.Ann.deadline - due, 45)
+  t.Ann:PickCard("holystrike")
+  t.Ann:Delay(5) -- nothing to hold once I have locked in
+  H.eq(t.Ann.deadline - due, 45)
+end)
+
 H.test("a Pick made by hand resets the missed count", function()
   local t = line()
   t.start()

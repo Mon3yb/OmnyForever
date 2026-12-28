@@ -171,3 +171,7 @@ Module `OmnyForever_GoldDigger`: a farming Session's Haul and Rate, and the Ledg
   1. `/gd debug` after looting an item with a Lone Listing names it in the prices line; `/dump Auctionator.Database:GetPriceHistory("4424")` gives days with `minSeen` and `available` on Forever.
   2. `Reprice all` at the right of the Saved Sessions heading (hidden without saved Sessions), nothing overlapping; it asks first; Cancel changes nothing; Reprice drops the Spirit scroll's Session by about 30g, chat says before -> after, rows / Best / total / order follow.
   3. An opened Session's own `Reprice` (legend line, right) reprices only that one, without asking; the row tooltip ends with `Repriced <date>`; `/reload` keeps the values; `/gd reprice` works too.
+
+# PennyPincher (prototypes 2026-12-27)
+
+Module `OmnyForever_PennyPincher` 0.1.0: the Margin over the vendor in the auction house's Sell tab, and Marks in its price list. Built 2026-12-27, tests green, seen in game with a single item; the rest is open. Spec with the in-game checklist: [.scratch/pennypincher/spec.md](../.scratch/pennypincher/spec.md).

@@ -19,6 +19,11 @@ local function itemOrder()
 end
 
 OmnyForever.RegisterNews("GoldDigger", "INV_Misc_Coin_01", {
+  { "0.25.0",
+    { "Boss loot from the mail", "What InstaYoink's new Boss mail leaves in a boss counts at once. The Session window shows how much of the Haul that is." },
+    { "Instances in the window", "Farming a dungeon, the Session window shows LockedOut's count: Instances 3/5 and when "
+      .. "the next slot is free. It turns red at 5/5; the compact bar shows 3/5." },
+  },
   { "0.23.0",
     { "Mob names and drop rates", "Mobs and bosses have their names without Questie, in old [Sessions](sessions) too. "
       .. "Click a mob under Loot from to see its drop rates over all your Sessions." },

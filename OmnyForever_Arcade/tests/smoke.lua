@@ -395,7 +395,7 @@ do -- the page at the smallest, a middle and a large size
             and nameWidth(p.name.text, font) <= p.sizeW - (font == "small" and 14 or 20) and zoom >= 1 and p.sprite.sizeW <= p.sizeW * 0.85
         end
       end
-      check(fits and n == ({ Challenge = 5, Solo = 8 })[view] and panel().w >= 286 and panel().h == h - top,
+      check(fits and n == ({ Challenge = 6, Solo = 9 })[view] and panel().w >= 286 and panel().h == h - top,
         size[1] .. "x" .. size[2] .. ", " .. view .. ": " .. n .. " posters inside the page with room for their names")
       texts[#texts + 1] = panel().w
     end
@@ -584,7 +584,11 @@ do -- Solo: Solitaire
   tile("spider"):Click()
   row("Spider, 2 suits"):Click()
   check(Book.Variant() == "s2" and row("Spider, 2 suits").chosen and not row("Klondike, draw 1") and bigNote():find("Not every Spider deal"), "Spider: a click chooses the variant")
-  check(click() == "new s2", "Spider has nothing to set: dealt at once")
+  check(click() == "new k1" and big() == "Deal" and seen("Moving cards") and inPanel("Click or drag").chosen and not seen("Which deals"), "Play asks how the cards are moved")
+  inPanel("Drag only"):Click()
+  check(inPanel("Drag only").chosen and ns.Setup.Chosen("spider").move == 1 and ns.Setup.Chosen("klondike").move == 0, "chosen for Spider alone")
+  ns.Setup.Choose("spider", "move", 0)
+  check(click() == "new s2", "and Deal deals")
 
   local st = ns.Solitaire.Deal(1, 3)
   ns.Solitaire.Draw(st)
@@ -612,12 +616,17 @@ do -- Solo: Solitaire
   check(seen("DAILY #" .. number) and seen("Not played yet") and seen("par " .. par)
     and seen("next in ") and big() == "Play today's deal" and not seen("101 moves") and not inPanel("Share in chat"),
     "the ticket before: number, par, time to the next; no results of others")
-  check(click() == "show daily", "and it opens today's")
+  click()
+  check(calls[#calls] ~= "show daily" and big() == "Deal" and seen("Moving cards") and not seen("Not played yet") and bigNote() == "Your first solution counts.", "the daily: first how the cards are moved")
+  inPanel("Cancel"):Click()
+  check(big() == "Play today's deal" and seen("Not played yet"), "Cancel goes back")
+  click()
+  check(click() == "show daily" and big() == "Play today's deal", "and Deal opens today's")
   st = ns.Solitaire.Deal((ns.Deals.Daily(number)))
   ns.Solitaire.Draw(st)
   Book.Put("daily", { game = ns.Solitaire.Save(st), secs = 9, number = number })
   ns.Tab.Refresh()
-  check(seen("Under way") and big() == "Continue: 1 move, 0 of 52 home", "under way")
+  check(seen("Under way") and big() == "Continue: 1 move, 0 of 52 home" and click() == "show daily", "under way: goes on at once")
   Book.Put("daily", { game = ns.Solitaire.Save(st), secs = 9, number = number + 6 })
   ns.Tab.Refresh()
   check(big() == "Play today's deal" and bigNote() == "Opening it drops your unfinished Daily #" .. number + 6 .. ".", "another day's unfinished daily: the button says what becomes of it")
@@ -940,6 +949,29 @@ local AIM = {
     local p, c = duel.p[seat == 1 and 1 or 4], duel.c
     drag(p[1], p[2], p[1] + (c[1] - p[1]) * 1.6, p[2] + (c[2] - p[2]) * 1.6)
   end,
+  -- Buys what the Gold allows, onto free fields of the own half while the army has room, else to the Bench.
+  hooligans = function(duel, seat)
+    local p = duel.players[seat]
+    local gold, board, used = p.gold, 0, {}
+    for _, u in ipairs(p.units) do
+      if u.at then board, used[u.at] = board + 1, true end
+    end
+    local bench = #p.units - board
+    for i = 1, 5 do
+      local cost = p.shop[i] and ns.Battle.KIND[p.shop[i]].cost
+      local x, y = 88 + (i - 1) * 93 + 45, 418 + 30
+      if cost and cost <= gold and board < ns.Hooligans.Cap(duel.round) then
+        local at = 27
+        while used[at] do at = at - 1 end
+        local col = math.floor(at / 7)
+        drag(x, y, 144 + (seat == 1 and col or 7 - col) * 44 + 22, 42 + at % 7 * 44 + 22)
+        gold, board, used[at] = gold - cost, board + 1, true
+      elseif cost and cost <= gold and bench < 5 then
+        drag(x, y, x, y)
+        gold, bench = gold - cost, bench + 1
+      end
+    end
+  end,
 }
 local function playGame(key, maxSeconds)
   local stop = clock + maxSeconds
@@ -958,7 +990,7 @@ end
 inGroup = false
 bobDrives = false
 Bob:Close()
-for _, key in ipairs({ "shove", "boom", "hockey" }) do
+for _, key in ipairs({ "shove", "boom", "hockey", "hooligans" }) do
   local name = ns.Games.Get(key).name
   local before = App.stats:Totals().games
   oa("practice " .. key)
@@ -984,6 +1016,124 @@ for _, key in ipairs({ "shove", "boom", "hockey" }) do
   button(gameWindow(), "Close"):Click()
   check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "Close closes; Practice does not count")
 end
+
+do -- Hogger's Hooligans by mouse: buy, place, bench, reserve, reroll, sell, lock in, the Battle and what it costs
+  oa("practice hooligans")
+  run(1)
+  local seat = s.seat
+  local function runUntil(cond, seconds) -- how long the dummy thinks and a Battle lasts is not fixed
+    local stop = clock + seconds
+    while not cond() and clock < stop - 1e-9 do run(0.1) end
+  end
+  local function field(col, row) return 144 + (seat == 1 and col or 7 - col) * 44 + 22, 42 + row * 44 + 22 end
+  local function card(i) return 88 + (i - 1) * 93 + 45, 418 + 30 end
+  local BX, BY = 188 + 22, 360 + 22 -- the first place of the Bench
+  local function onto(x1, y1, x2, y2) drag(x1, y1, x2, y2) run(0.1) return s.draft end
+  local function click(x, y) return onto(x, y, x, y) end
+  local function point(x, y) cursorX, cursorY = x, -y run(0.1) end
+  local function gold() return ns.Hooligans.Read(s.duel, seat, s.draft).gold end
+  local reroll, lock = button(gameWindow(), "Reroll"), button(gameWindow(), "Lock in")
+  check(shows(gameWindow(), "Round 1 of 15") and shows(gameWindow(), "Army 0 of 2") and shows(gameWindow(), "Reserves: 3") and lock.sub.text == "2 places free" and s.draft == nil,
+    "Hogger's Hooligans: the Round, the army limit, the Reroll button and the free places on Lock in")
+  local x, y = card(1)
+  local fx, fy = field(3, 3)
+  check(onto(x, y, fx, fy) == "1/y" and lock.sub.text == "1 place free", "dragging an offer onto my half buys it and puts it there")
+  check(onto(x, y, field(3, 4)) == "1/y", "a sold offer cannot be bought again")
+  local ex, ey = field(4, 3)
+  check(onto(fx, fy, ex, ey) == "1/y" and shows(gameWindow(), "That is not your half."), "nobody is placed on the other half")
+  check(onto(fx, fy, BX, BY) == "1/-", "onto the Bench")
+  check(onto(BX, BY, field(2, 0)) == "1/o", "and back onto another field")
+  local x2 = card(2)
+  check(click(x2, 418 + 102) == "1B/o" and shows(gameWindow(), "1 Reserve") and shows(gameWindow(), "RESERVED"),
+    "a click on an offer's lower edge reserves it; the Reroll button warns that a reroll costs a Reserve")
+  local c = canvas()
+  local function rightClick(x, y) cursorX, cursorY = x, -y c.scripts.OnMouseDown(c, "RightButton") c.scripts.OnMouseUp(c, "RightButton") run(0.1) return s.draft end
+  check(rightClick(x2, 418 + 30) == "1BB/o" and not shows(gameWindow(), "RESERVED"), "a right-click on a reserved offer takes the Reserve off")
+  check(rightClick(card(3)) == "1BBC/o" and rightClick(x2, 418 + 30) == "1BBCB/o" and shows(gameWindow(), "RESERVED"), "a right-click on an offer reserves it, wherever on it")
+  check(rightClick(x, 418 + 30) == "1BBCB/o" and rightClick(fx, fy) == "1BBCB/o", "a right-click on a sold offer or on the board does nothing")
+  local kept = ns.Hooligans.Read(s.duel, seat, s.draft).shop[2]
+  reroll:Click()
+  run(0.1)
+  local d = ns.Hooligans.Read(s.duel, seat, s.draft)
+  check(s.draft == "1BBCBr/o" and d.shop[2] == kept and d.res == 2 and shows(gameWindow(), "1 Reserve"), "the reroll keeps the reserved offer and uses a Reserve")
+  -- One place for each kind of text: what I point at stands on the right, and no Gangs give way for it.
+  local sx, sy = field(2, 0)
+  local mine = ns.Battle.KIND[d.units[1].k]
+  point(5, 300)
+  check(shows(gameWindow(), "Point at a Hooligan") and shows(gameWindow(), "YOUR GANGS") and shows(gameWindow(), "THEIR ARMY"), "nobody pointed at: how to read about one")
+  point(sx, sy)
+  check(shows(gameWindow(), mine.name) and shows(gameWindow(), "Click it to keep this") and shows(gameWindow(), "YOUR GANGS") and shows(gameWindow(), "THEIR ARMY"),
+    "pointed at: its text on the right, and both Gangs stay on the left")
+  local pick = s.draft
+  local function sell() return button(gameWindow(), "Sell for " .. mine.cost .. " Gold") end
+  check(click(sx, sy) == pick and sell().shown, "a click on a Hooligan buys, moves and sells nothing; it brings a button to sell it")
+  point(5, 300)
+  check(shows(gameWindow(), mine.name) and not shows(gameWindow(), "Point at a Hooligan"), "and holds its text")
+  click(sx, sy)
+  check(not sell(), "a second click lets go of it")
+  check(onto(sx, sy, 600, 490) == pick, "let go over the Lock in button it is not sold")
+  local before = gold()
+  click(sx, sy)
+  sell():Click()
+  run(0.1)
+  check(s.draft == "1BBCBra/" and gold() == before + mine.cost and not sell(), "the button sells it for what it cost")
+  local at = ns.Hooligans.Spot(ns.Hooligans.Read(s.duel, seat, s.draft), kept)
+  check(click(x2, 418 + 30) == "1BBCBra2/" .. (at == 24 and "y" or "k"), "a click on an offer buys it onto a field that suits it")
+  local hx, hy = field(math.floor(at / 7), at % 7)
+  check(onto(hx, hy, 300, 450) == "1BBCBra2a/", "dragged onto the Shop it is sold as well")
+  check(onto(card(3), 418 + 30, fx, fy) == "1BBCBra2a3/y" and shows(gameWindow(), "Army 1 of 2") and lock.sub.text == "1 place free", "the army limit stands over the board")
+  lock:Click()
+  check(s.mine.lock and lock.label.text == "Locked", "Lock in locks, also with a place free")
+  runUntil(function() return s.phase == "reveal" end, 20)
+  check(s.phase == "reveal" and s.last.picks[seat] == "1BBCBra2a3/y" and #s.last.battle.snaps > 1, "locked in: the Battle is shown")
+  check(shows(gameWindow(), "Damage done") and shows(gameWindow(), "YOUR GANGS") and shows(gameWindow(), "THEIR GANGS") and not lock.shown, "with who does how much damage below it")
+  local units, snap = s.last.battle.units, s.last.battle.snaps[1]
+  point(144 + snap[1] * 44 + 22, 42 + snap[2] * 44 + 22) -- the first Hooligan, before it has moved
+  check(shows(gameWindow(), snap[3] .. " / " .. units[1].max), "pointed at in the Battle: the health it has left")
+  button(gameWindow(), "Skip"):Click()
+  run(0.2)
+  check(s.phase == "reveal" and (shows(gameWindow(), "still standing.") or shows(gameWindow(), "a draw.")), "against the dummy Skip goes to the end: what the Life was lost for")
+  button(gameWindow(), "Next Round"):Click()
+  run(0.5)
+  local a, b = s.duel.players[1].life, s.duel.players[2].life
+  check(s.phase == "round" and s.duel.round == 2 and a + b < 40 and shows(gameWindow(), tostring(a)) and shows(gameWindow(), tostring(b)) and shows(gameWindow(), "Round 2 of 15"),
+    "the Battle cost Life: " .. a .. " to " .. b)
+  check(#s.duel.players[seat].units == 1 and s.duel.armies[seat][1].at == 24 and button(gameWindow(), "Replay").shown, "my Hooligan is still mine in Round 2")
+  button(gameWindow(), "Last Battle"):Click()
+  run(0.1)
+  check((shows(gameWindow(), "still standing.") or shows(gameWindow(), "a draw.")) and not lock.shown and not button(gameWindow(), "Reroll") and not button(gameWindow(), "Replay"),
+    "Last Battle shows its report again, over the Shop and its buttons")
+  local was = s.draft
+  check(click(card(1)) == was and lock.shown and not shows(gameWindow(), "still standing."), "a click closes it and buys nothing")
+  button(gameWindow(), "Replay"):Click()
+  run(0.5)
+  check(not button(gameWindow(), "Lock in") or not button(gameWindow(), "Lock in").shown, "Replay shows the Battle again")
+  button(gameWindow(), "Close replay"):Click()
+  run(0.1)
+  check(button(gameWindow(), "Lock in").shown and s.phase == "round", "Close replay: the buy phase is back")
+  button(gameWindow(), "Surrender"):Click()
+  button(gameWindow(), "Yes, surrender"):Click()
+  button(gameWindow(), "Close"):Click()
+  -- The rules hold the timer, and a Mok'gora has no last Round.
+  OmnyArcadeDB.knows.hooligans = nil
+  App.Practice("hooligans;r0")
+  run(1)
+  check(shows(gameWindow(), "Got it") and shows(gameWindow(), "Mok'gora: there is no last Round.") and s.phase == "round", "a Mok'gora says so in its rules")
+  run(40)
+  local left = s.deadline - clock
+  check(s.phase == "round" and not s.mine.lock and s.duel.round == 1 and left > 29 and left < 31, "while the rules are open the timer of the Round stands still: " .. math.floor(left + 0.5) .. " s left after 40")
+  button(gameWindow(), "Got it"):Click()
+  check(shows(gameWindow(), "Round 1, Mok'gora") and not shows(gameWindow(), "Round 1 of"), "the board names the Round without a last one")
+  run(10)
+  left = s.deadline - clock
+  check(left > 19 and left < 21, "and runs once they are closed")
+  runUntil(function() return s.duel.round == 2 and s.phase == "round" end, 90)
+  check(s.duel.round == 2 and shows(gameWindow(), "Round 2, Mok'gora"), "the time ran out: the Round was played without me")
+  button(gameWindow(), "Surrender"):Click()
+  button(gameWindow(), "Yes, surrender"):Click()
+  button(gameWindow(), "Close"):Click()
+end
+
 
 do -- The last turn blew my cannon to the edge of the island; the plan still holds that turn's roll.
   local st = ns.Boom.Start("5", "9")
@@ -1117,7 +1267,9 @@ do
   bobDrives = false
   Bob:Close()
   s:Close()
-  for text, words in pairs({ ["tictactoe;w2"] = "first to 2", ["hockey;g5;t25"] = "First to 5", ["shove;w3"] = "First to 3", ["boom;h150;r20"] = "Turn 1 of 20", ["cards;h15"] = "/ 15" }) do
+  -- In a fixed order: the games draw from the same chance, so another order would change every deal after this.
+  for _, pair in ipairs({ { "tictactoe;w2", "first to 2" }, { "hockey;g5;t25", "First to 5" }, { "shove;w3", "First to 3" }, { "boom;h150;r20", "Turn 1 of 20" }, { "cards;h15", "/ 15" } }) do
+    local text, words = pair[1], pair[2]
     App.Practice(text)
     run(0.5)
     if s.phase == "class" and button(window(), "Ready") then button(window(), "Ready"):Click() end
@@ -1433,6 +1585,22 @@ do
     for s = 1, 4 do for r = 13, 1, -1 do table.insert(st.tab[s], { s = s, r = r, up = true }) end end
     click({ "t", 1 }, 1)
     check(Solitaire.Home(T.st) == 1 and button(solitaire, "Finish"), "without the option Finish is offered")
+    -- Drag only: kept with the game, whatever is chosen meanwhile.
+    ns.Setup.Choose("klondike", "move", 1)
+    button(solitaire, "New deal"):Click()
+    button(solitaire, "Drop this game?"):Click()
+    ns.Setup.Choose("klondike", "move", 0)
+    check(Book.Slot("klondike").dragOnly and shows(solitaire, "Drag each card to where it should go."), "Drag only: saved with the game, and the line below says so")
+    click(stock)
+    check(T.st.moves == 1 and #T.st.waste == 1, "the stock is still clicked")
+    st = T.st
+    st.stock, st.waste, st.found, st.tab = {}, {}, { {}, {}, {}, {} }, { {}, {}, {}, {}, {}, {}, {} }
+    for s = 1, 4 do for r = 13, 1, -1 do table.insert(st.tab[s], { s = s, r = r, up = true }) end end
+    T:Layout()
+    click({ "t", 1 }, 1)
+    check(Solitaire.Home(T.st) == 0 and T.st.moves == 1 and shows(solitaire, "Drag the card to where it should go."), "a click on a card moves nothing and says why")
+    dragTo({ "t", 1 }, 1, { "f", 1 })
+    check(Solitaire.Home(T.st) == 1 and T.st.moves == 2 and button(solitaire, "Finish").shown, "a drag does, and Finish is offered all the same")
     button(solitaire, "Finish"):Click()
     run(15)
     check(shows(solitaire, "SOLVED") and shows(solitaire, "52/52 home"), "and walks the rest home")
@@ -1542,6 +1710,14 @@ do
   check(shows(solitaire, "1 move ") and shows(solitaire, "0:12") and shows(solitaire, "Klondike, draw 1") and Book.Record("k1").played == 3,
     "an old game goes on, the old results stand")
 
+  -- Drag only in a race.
+  App.Practice("race;m1")
+  run(4)
+  check(s.phase == "race" and s.race.dragOnly and s.game == "race;m1", "a race with Drag only")
+  s:Surrender()
+  run(1)
+  W.AskClose()
+  check(s.phase == "idle" and not solitaire:IsShown(), "and out of it again")
   -- The race against the Training Dummy.
   W.Hide()
   oa("practice race")
@@ -1867,6 +2043,10 @@ do
   press()
   check(App.watch and gameWindow():IsShown() and shows(gameWindow(), "You are watching.") and shows(gameWindow(), "Bob Stone") and not button(gameWindow(), "Surrender")
     and not button(gameWindow(), "Lock in"), "I watch in the same window, with nothing to press")
+  button(gameWindow(), "Rules"):Click()
+  run(1)
+  check(shows(gameWindow(), "Got it"), "the rules open while I watch: nobody's time is mine to hold")
+  button(gameWindow(), "Got it"):Click()
   local bobDriving, turns = bobNs.Practice.New(Bob, rng(8)), 0
   for _ = 1, 1500 do
     if Bob.phase == "over" and App.watch and App.watch.phase == "over" then break end
@@ -2377,6 +2557,19 @@ do
   run(1)
   check(m.over and shows(window, "VICTORY") and shows(window, "no cards left") and shows(window, "worth"), "the last card: the result")
 
+  -- The next round without the last seat: the history still holds the lines of who has left.
+  local last = m
+  m.st.events[#m.st.events + 1] = { what = "draw", seat = 3, turn = m.st.turns, n = 1 }
+  T:Layout(true)
+  check(T.log.rows[#T.log.rows].seat == 3, "the third seat is in the history")
+  m = setmetatable({ names = { m.names[1], m.names[2] }, over = false, st = Cards.New({ seed = 5, human = { true, true }, size = 7, stack = 3, goal = 0 }) }, { __index = last })
+  t.s.match = m
+  local ok, err = pcall(T.SetGame, T, t, m)
+  check(ok, "a round with fewer players than the one before: " .. tostring(err))
+  check(#T.log.rows == #ns.MurlocLog.Rows(m.st), "its history begins anew")
+  m = last
+  t.s.match = m
+
   -- Whoever only watches sees everybody around the table and no hand.
   m.me, m.hands, m.over, m.st = nil, {}, false, Cards.New({ seed = 5, human = { true, true, false }, size = 7, stack = 3, goal = 0 })
   m.log = {}
@@ -2832,6 +3025,31 @@ do
   -- A deal of Solitaire solved by hand counts at once.
   ns.Book.Played("k1") ns.Book.Solved("k1", 100, 200)
   check(App.Solved().xp == 5, "a solved deal: 5 XP")
+end
+
+-- Secret values: the client hides some answers from AddOns, comparing one is an error there ---------
+
+do
+  local G, isUnit, exists, raid, count = ns.Game, UnitIsUnit, UnitExists, IsInRaid, GetNumGroupMembers
+  local function hidden(fn)
+    _G.issecretvalue = function(v) return v == true end
+    local result = fn()
+    _G.issecretvalue = nil
+    return result
+  end
+  _G.UnitIsAFK = function() return true end
+  check(G.Away() == true and hidden(G.Away) == false, "a secret away flag counts as not away")
+  _G.UnitIsAFK = nil
+  local SECRET = {}
+  local names = UnitName
+  _G.UnitName = function(unit) return names(unit == "raid1" and "player" or unit == "raid2" and "party1" or unit) end
+  _G.UnitExists, _G.IsInRaid, _G.GetNumGroupMembers = function() return true end, function() return true end, function() return 2 end
+  _G.UnitIsUnit = function() return SECRET end
+  _G.issecretvalue = function(v) return v == SECRET end
+  local members = G.GroupMembers()
+  check(#members == 1 and members[1].name == "Bob Stone", "who is me hidden: the raid's members without myself, by the name")
+  _G.issecretvalue, _G.UnitName = nil, names
+  _G.UnitIsUnit, _G.UnitExists, _G.IsInRaid, _G.GetNumGroupMembers = isUnit, exists, raid, count
 end
 
 -- Logout during a Duel -------------------------------------------------------------------------

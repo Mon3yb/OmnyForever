@@ -38,7 +38,7 @@ local RACE = {
   XP,
 }
 Stats.FIELDS = {
-  shove = { TURNS, XP }, boom = { TURNS, XP }, cards = { TURNS, XP }, tictactoe = { TURNS, XP },
+  shove = { TURNS, XP }, boom = { TURNS, XP }, cards = { TURNS, XP }, tictactoe = { TURNS, XP }, hooligans = { TURNS, XP },
   five = { { key = "stones", name = "Fewest stones of a win", head = "Stones", keep = "min" }, XP },
   zeppelins = { { key = "salvos", name = "Fewest salvos of a win", head = "Salvos", keep = "min" }, XP },
   hockey = {

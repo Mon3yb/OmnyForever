@@ -429,6 +429,30 @@ function Session.AddItem(s, item, prices, now)
   return true
 end
 
+-- `count` of item `id`, counted by Session.AddItem, stayed in a boss's corpse
+-- for the mail (InstaYoink's Boss mail); negative: taken by hand after all.
+function Session.LeaveForMail(s, id, count)
+  if s.state ~= "running" or type(id) ~= "number" or type(count) ~= "number" then return end
+  if type(s.mailed) ~= "table" then s.mailed = {} end
+  local n = (s.mailed[id] or 0) + count
+  s.mailed[id] = n > 0 and n or nil
+end
+
+-- The part of the Haul that was left for the mail, in copper; nil when
+-- nothing was. An item held for more than what was left counts by its share.
+function Session.MailValue(s)
+  if type(s.mailed) ~= "table" or next(s.mailed) == nil then return nil end
+  local total = 0
+  for id, n in pairs(s.mailed) do
+    local count, value = 0, 0
+    for _, e in ipairs(s.items) do
+      if e.id == id and not Session.USED[e.source] then count, value = count + e.count, value + (e.value or 0) end
+    end
+    if count > 0 then total = total + value * math.min(n, count) / count end
+  end
+  return math.floor(total + 0.5)
+end
+
 -- The marks of an item Used up (Session.Consume), in place of a price source.
 Session.USED = { disenchanted = true, opened = true }
 

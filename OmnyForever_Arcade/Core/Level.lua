@@ -13,7 +13,7 @@ ns.Level = Level
 Level.WORTH = {
   tictactoe = { 2, 2 }, five = { 15, 18 }, zeppelins = { 15, 18 },
   cards = { 20, 24 }, murlocs = { 20, 24 }, demon = { 20, 24 },
-  boom = { 25, 30 }, hockey = { 25, 30 }, shove = { 25, 30 },
+  boom = { 25, 30 }, hockey = { 25, 30 }, shove = { 25, 30 }, hooligans = { 25, 30 },
   race = { 30, 36 }, group = { 30, 36 },
 }
 Level.SOLVED = 5 -- a Solitaire or a Daily solved

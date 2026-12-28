@@ -145,6 +145,7 @@ end
 
 -- Load ---------------------------------------------------------------------------------
 
+local lo -- LockedOut's namespace, as loaded last
 local function loadAddOn(dir, addonName)
   local ns = {}
   for line in io.lines(dir .. addonName .. ".toc") do
@@ -160,7 +161,7 @@ local function login(isInitialLogin)
   loadAddOn("../OmnyForever/", "OmnyForever")
   -- The Debug Window's lines go to chat, so the checks below read them there.
   OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
-  loadAddOn("", "OmnyForever_LockedOut")
+  lo = loadAddOn("", "OmnyForever_LockedOut")
   fireEvent("PLAYER_LOGIN")
   fireEvent("PLAYER_ENTERING_WORLD", isInitialLogin, not isInitialLogin)
 end
@@ -550,13 +551,27 @@ check(#entries() == 5 and saidTimes("Instances 5/5: the Limit is reached. Next F
 do
   local free, limit = OmnyForever_LockedOut.FreeSlots()
   check(free == 0 and limit == 5, "OmnyForever_LockedOut.FreeSlots: no Free Slot of 5 at the Limit")
+  local count, of, nextIn = OmnyForever_LockedOut.Status()
+  local lines = lo.App.StatusLines()
+  check(count == 5 and of == 5 and type(nextIn) == "number" and lines[2] == "next free in " .. lo.Entries.Duration(nextIn),
+    "OmnyForever_LockedOut.Status: 5 Entries of 5 and the seconds until the next slot frees up, as the tooltip says")
   clock = clock + 7200
   zone(WORLD, 0)
   clock = clock + 3601
   check(OmnyForever_LockedOut.FreeSlots() == 5, "... all 5 once the hour is over")
+  count, of, nextIn = OmnyForever_LockedOut.Status()
+  check(count == 0 and of == 5 and nextIn == nil, "... Status: no Entry, nothing counting down")
+  zone(STRAT, 0)
+  count, of, nextIn = OmnyForever_LockedOut.Status()
+  check(count == 1 and nextIn == nil, "... standing in the only instance: one Entry, its hour starts when it is left")
+  zone(WORLD, 0)
+  clock = clock + 600
+  count, of, nextIn = OmnyForever_LockedOut.Status()
+  check(count == 1 and nextIn == 3000, "... left 10 minutes ago: free in 50")
   local name = UnitName
   _G.UnitName = function() return SECRET end
   check(OmnyForever_LockedOut.FreeSlots() == nil, "... nil while the character cannot be read")
+  check(OmnyForever_LockedOut.Status() == nil, "... Status too")
   _G.UnitName = name
 end
 

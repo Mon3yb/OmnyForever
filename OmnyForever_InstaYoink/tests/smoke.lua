@@ -36,7 +36,7 @@ local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLA
 for _, e in ipairs({ "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
   "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "CHAT_MSG_CURRENCY",
   "CURRENCY_DISPLAY_UPDATE", "MERCHANT_SHOW", "MERCHANT_CLOSED", "TRADE_SHOW", "TRADE_CLOSED", "MAIL_SHOW",
-  "MAIL_CLOSED", "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_TURNED_IN" }) do
+  "MAIL_CLOSED", "PLAYER_ENTERING_WORLD", "MAIL_INBOX_UPDATE", "LFG_LIST_AVAILABILITY_UPDATE", "QUEST_COMPLETE", "QUEST_FINISHED", "QUEST_TURNED_IN" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -446,6 +446,213 @@ LootFrame.shown = false
 open({ { id = 4306 } })
 check(list(looted) == "1" and not lootOpen, "a lost LOOT_CLOSED: the next window is Yoinked all the same")
 
+-- Boss mail: in a dungeon that is on, a boss' blue items stay in the corpse.
+do
+  local place = { "Zul'Farrak", "party", 209 }
+  _G.GetInstanceInfo = function() return place[1], place[2], 1, "", 5, 0, false, place[3] end
+  _G.UnitGUID = function() return "Player-1-0001" end
+  _G.time = function() return math.floor(clock) end
+  _G.GetLootSourceInfo = function(i) return loot[i].from, 1 end
+  local function boss(id, n) return "Creature-0-1-209-5-" .. id .. "-00000000" .. (n or "A") end
+  local function ofBoss(id, n, npc) return { id = id, from = boss(npc or 7272, n) } end
+  local function forMail() local l = {} for _, e in ipairs(OmnyForever_InstaYoink.LeftBehind()) do if e.reason == "mail" then l[#l + 1] = e.id end end return l end
+  local db = InstaYoinkDB.mail
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  check(db.places[209] == "Zul'Farrak" and next(db.on) == nil, "Boss mail is off at first; the dungeon entered is known by its name")
+  open({ ofBoss(12345), ofBoss(2589) })
+  check(not lootOpen and #forMail() == 0, "off: a boss is looted empty")
+  SlashCmdList.INSTAYOINK("mail")
+  check(db.on[209] == true and chatHas("Boss mail is on in Zul'Farrak") and chatHas("It needs Fast Loot and Own auto-loot"),
+    "/yoink mail turns the dungeon on and says what is missing")
+  open({ ofBoss(12345, "B") })
+  check(not lootOpen, "without Own auto-loot nothing stays")
+  ns.App.SetOwnLoot(true)
+
+  -- Zul'Farrak's mail is proven: the window closes by itself.
+  open({ ofBoss(12345, "C"), ofBoss(2589, "C"), { money = 5, from = boss(7272, "C") } })
+  check(list(looted) == "3,2" and lootOpen and not seen(), "the blue item stays, the rest is looted, the window is not shown")
+  check(shownText("Will be mailed") and shownText("Theka the Martyr") and shownText("Blade of Doom"),
+    "the Feed shows it at once: the item, that it will be mailed and whose it was")
+  wait(0.3)
+  check(not lootOpen and #db.items == 1 and db.items[1].state == "left" and db.items[1].boss == "Theka the Martyr",
+    "then the window closes by itself; the item has its Receipt")
+  check(#forMail() == 1, "other Modules are told it was left for the mail")
+  open({ ofBoss(12345, "C") })
+  check(#looted == 0 and seen() and #db.items == 1, "the same corpse opened again: the window shows")
+  LootFrame:Hide()
+  local info = _G.GetLootSlotInfo
+  _G.GetLootSlotInfo = function(i) local s = loot[i] if s and s.gone then return "coin", "", 0, nil, 0, false end return info(i) end
+  open({ { money = 5, from = boss(7272, "C2") }, ofBoss(12345, "C2") })
+  wait(0.3)
+  check(not lootOpen and not seen(), "an emptied slot that still says something does not keep it open")
+  _G.GetLootSlotInfo = info
+  local close, calls = _G.CloseLoot, 0
+  _G.CloseLoot = function() calls = calls + 1 if calls == 2 then close() end end
+  open({ ofBoss(12345, "C3") })
+  wait(0.6)
+  check(calls == 2 and not lootOpen and not seen(), "a close the client ignored is tried again")
+  _G.CloseLoot = function() end
+  open({ ofBoss(12345, "C4") })
+  wait(2)
+  check(lootOpen and seen(), "a window that will not close shows")
+  _G.CloseLoot = close
+  check(#db.log > 0 and table.concat(db.log[#db.log].steps, "|"):find("still open: shown", 1, true), "the log says what happened")
+  LootFrame:Hide()
+  open({ ofBoss(12345, "C4") }) -- the last item: the window closes before the game says its slot is empty
+  loot[1].gone = true
+  _G.CloseLoot()
+  local n = #db.items
+  fireEvent("LOOT_SLOT_CLEARED", 1)
+  check(#db.items == n - 1, "the last item taken by hand, told after the window closed: no Receipt")
+  open({ ofBoss(12345, "C3") })
+  loot[1].gone = true
+  _G.CloseLoot()
+  fireEvent("CHAT_MSG_LOOT", "You receive loot: " .. link(12345) .. ".")
+  check(#db.items == n - 2, "or told by the loot message alone")
+  db.items[#db.items] = nil
+  wait(15)
+  modifier = true
+  open({ ofBoss(12345, "C") })
+  check(seen(), "with Shift held the window is the game's")
+  LootSlot(1)
+  modifier = false
+  check(not lootOpen and #db.items == 0, "taken by hand: no Receipt")
+  wait(1)
+  check(not shownText("Will be mailed"), "and its Toast is gone")
+
+  -- Not left: a rare's items, on Always yoink, in a group, with Shift.
+  open({ ofBoss(12345, "R", 10081) })
+  check(not lootOpen, "a rare is looted")
+  InstaYoinkDB.always[12345] = true
+  open({ ofBoss(12345, "D") })
+  check(not lootOpen, "Always yoink wins")
+  InstaYoinkDB.always[12345] = nil
+  inGroup = true
+  open({ ofBoss(7000, "E") })
+  check(not lootOpen, "in a group everything is looted as usual")
+  inGroup = false
+  open({ { id = 7000, from = nil } })
+  check(not lootOpen and #db.items == 0, "a hidden corpse is looted")
+
+  -- A dungeon not tested yet: the window shows.
+  place = { "Stratholme", "party", 329 }
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  chat = {}
+  SlashCmdList.INSTAYOINK("mail")
+  check(chatHas("Not tested there yet"), "/yoink mail says that the dungeon is not tested yet")
+  open({ ofBoss(7000, "S", 10440), ofBoss(12345, "S", 10440) })
+  wait(2)
+  check(seen() and lootOpen and #db.items == 2, "not tested yet: the window stays open with the items")
+  check(shownText("Will be mailed") and shownText("Baron Rivendare"), "while it is open the Feed shows them")
+  LootFrame:Hide()
+  chat = {}
+  InstaYoinkDB.feed = false
+  open({ ofBoss(7000, "T", 10440) })
+  LootFrame:Hide()
+  check(chatHas("Left for mail: ") and chatHas("Baron Rivendare"), "with the Feed off chat says it")
+  InstaYoinkDB.feed = true
+  table.remove(db.items)
+
+  -- The mailbox, outside.
+  place = { "Kalimdor", "none", 1 }
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  check(db.items[1].out ~= nil, "outside the mail can come")
+  local mails = {}
+  _G.GetInboxNumItems = function() return #mails, #mails end
+  _G.GetInboxHeaderInfo = function(i)
+    local m = mails[i]
+    return nil, "icon", m.from, "Lost Item", 0, 0, m.days, #m.items, false, false, false, m.player == true, false
+  end
+  _G.GetInboxItem = function(i, j) local id = mails[i].items[j] if id then return "x", id, "icon", 1, 3 end end
+  local function visit()
+    fireEvent("MAIL_SHOW")
+    fireEvent("MAIL_INBOX_UPDATE")
+    fireEvent("MAIL_CLOSED")
+  end
+  mails = { { from = "Bob", player = true, days = 29.999, items = { 7000 } } }
+  visit()
+  check(db.items[1].state == "left", "a player's mail with the same item does not count")
+  mails[2] = { from = "Steamwheedle Lost and Found", days = 30, items = { 7000, 12345 } }
+  chat = {}
+  visit()
+  check(db.items[1].state == "arrived" and db.items[2].state == "arrived" and db.proof[329] == "ok"
+    and shownText("Arrived") and shownText("Shiny Ring") and shownText("Blade of Doom") and chatHas("Stratholme confirmed"),
+    "both arrived: each has its Toast, Stratholme is confirmed")
+  wait(20)
+  ns.App.SetLook("maxToasts", 3)
+  local kept = db.items
+  db.items = {}
+  for i = 1, 5 do
+    db.items[i] = { guid = "g" .. i, id = 7000, link = link(7000), boss = "Baron Rivendare", map = 329, who = kept[1].who, at = math.floor(clock), state = "left" }
+  end
+  local before = mails
+  mails = { { from = "Steamwheedle Lost and Found", days = 30, items = { 7000, 7000, 7000, 7000, 7000 } } }
+  visit()
+  check(shownText("+ 3 more arrived") and shownText("Shiny Ring"), "more than the Feed holds: the rest in one Toast")
+  mails, db.items = before, kept
+  ns.App.SetLook("maxToasts", 6)
+  wait(20)
+  place = { "Stratholme", "party", 329 }
+  open({ ofBoss(7000, "T", 10440) })
+  wait(0.3)
+  check(not lootOpen and #db.items == 3, "from now on its window closes by itself")
+  place = { "Kalimdor", "none", 1 }
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  clock = clock + 700
+  mails[2].days = 30 - 700 / 86400 -- the old mail still lies there
+  visit()
+  check(db.items[3].state == "left" and db.on[329], "not there at the first visit: still expected")
+  chat = {}
+  visit()
+  check(db.items[3].state == "missing" and not db.on[329] and db.proof[329] == "bad" and chatHas("Boss mail: 1 item missing"),
+    "nor at the second: missing, the dungeon goes off and chat says so")
+
+  -- The sub-tab (the Toasts are gone by then).
+  wait(20)
+  ns.App.SetMail({ [329] = true })
+  check(db.on[329] and ns.App.Mail():Proof(329) == nil, "turned on again it has to prove itself anew")
+  SlashCmdList.INSTAYOINK("mail")
+  check(ns.Tab.View() == "mail" and shownText("Boss mail receipts") and shownText("Choose dungeons (2 on)") and shownText("Outside a dungeon"),
+    "/yoink mail outside a dungeon opens the sub-tab")
+  check(shownCount("Baron Rivendare") >= 3 and shownText("Blade of Doom") and shownText("Missing"), "it lists the Receipts")
+  click(button("Missing"))
+  check(not shownText("Blade of Doom") and shownText("Shiny Ring"), "a click on Missing shows only those")
+  local before = #db.items
+  for _, w in ipairs(widgets) do
+    if w.receipt and w.scripts.OnMouseUp and w:IsVisible() then w.scripts.OnMouseUp(w, "RightButton"); break end
+  end
+  check(#db.items == before - 1 and shownText("No item with this status."), "a right-click takes it off the list; none left with that status: it says so")
+  click(button("All items"))
+  click(button("Choose dungeons (2 on)"))
+  check(shownText("2 of 28 selected") and shownText("Scholomance") and not shownText("Boss mail receipts"), "Choose dungeons lists every dungeon")
+  local function box(name) local fs = shownText(name) return fs and fs.parent end
+  click(box("Scholomance"))
+  check(shownText("3 of 28 selected") and not db.on[289], "a tick changes nothing yet")
+  click(button("Cancel"))
+  check(shownText("Boss mail receipts") and not db.on[289], "Cancel: as it was")
+  click(button("Choose dungeons (2 on)"))
+  click(box("Scholomance"))
+  click(box("Stratholme"))
+  click(button("Save choices"))
+  check(db.on[289] and not db.on[329] and db.on[209] and shownText("Choose dungeons (2 on)"), "Save choices: Scholomance on, Stratholme off")
+  ns.App.SetOwnLoot(false)
+  check(shownText("Needs Fast Loot and Own auto-loot"), "without Own auto-loot it says what it needs")
+  click(button("Turn on"))
+  check(InstaYoinkDB.ownLoot and not button("Turn on"), "and turns it on")
+  chat = {}
+  SlashCmdList.INSTAYOINK("debug")
+  check(chatHas("Boss mail: on in 2 dungeons"), "/yoink debug: Boss mail")
+
+  -- As it was for the checks below.
+  ns.App.SetOwnLoot(false)
+  SlashCmdList.INSTAYOINK("")
+  if OmnyForeverHub then OmnyForeverHub:Hide() end
+  InstaYoinkDB.mail.on = {}
+  _G.GetInstanceInfo, _G.GetInboxNumItems, _G.GetInboxHeaderInfo, _G.GetInboxItem, _G.GetLootSourceInfo = nil, nil, nil, nil, nil
+  wait(20)
+  chat = {}
+end
+
 -- Fast Loot off.
 InstaYoinkDB.fastLoot = false
 open({ { id = 2589 } })
@@ -461,6 +668,11 @@ ns.App.Settings():Add("never", 2589)
 open({ { id = 2589 }, { id = 4306 } })
 check(list(looted) == "2" and seen() and lootOpen,
   "Own auto-loot: the window is Yoinked with the game's auto-loot off, the Never yoink item stays and shows")
+do
+  local left = OmnyForever_InstaYoink.LeftBehind()
+  check(#left == 1 and left[1].slot == 1 and left[1].id == 2589 and left[1].reason == "never",
+    "other Modules can ask what the window Left Behind: its slot, item and reason")
+end
 LootFrame:Hide()
 modifier = true
 open({ { id = 4306 } })
@@ -1116,6 +1328,41 @@ local row = listRowOf("Mote of Unstable Magic")
 row.scripts.OnEnter(row)
 check(tostring(tooltipLink):find("item:1000013", 1, true), "hovering a row shows the item's tooltip")
 row.scripts.OnLeave(row)
+-- Who dropped it: from GoldDigger's public DroppedBy, when it is there.
+check(_G.OmnyForever_GoldDigger == nil and not row.from:IsVisible(), "without GoldDigger a row names no mob")
+local tipLines = {}
+local realAddLine = GameTooltip.AddLine
+GameTooltip.AddLine = function(_, text) tipLines[#tipLines + 1] = text end
+GameTooltip.AddDoubleLine = function(_, left, right) tipLines[#tipLines + 1] = left .. " | " .. right end
+_G.OmnyForever_GoldDigger = { DroppedBy = function(id)
+  if id ~= MOTE then return {} end
+  return { { npc = 7267, name = "Chief Ukorz Sandscalp", boss = true, zone = "Zul'Farrak", count = 3, rate = "12%" },
+    { npc = 7797, name = "Ruuzlu", boss = true, zone = "Zul'Farrak", count = 1 } }
+end }
+ns.Tab.Refresh()
+row = listRowOf("Mote of Unstable Magic")
+check(row.from:IsVisible() and row.from.text == "Chief Ukorz Sandscalp +1" and not listRowOf("Blade of Doom").from:IsVisible(),
+  "with GoldDigger a row names the mob that dropped the item and how many more; an item it never saw drop names none")
+row.scripts.OnEnter(row)
+local tip = table.concat(tipLines, "\n")
+check(tostring(tooltipLink):find("item:1000013", 1, true) and tip:find("Dropped by (GoldDigger's Sessions)", 1, true)
+  and tip:find("Chief Ukorz Sandscalp (Zul'Farrak) | 3 found, 12%", 1, true) and tip:find("Ruuzlu (Zul'Farrak) | 1 found", 1, true)
+  and tip:find("Right-click to remove it.", 1, true), "its tooltip lists every mob with its zone, how many were found and the Drop Rate")
+row.scripts.OnLeave(row)
+tipLines = {}
+row = listRowOf("Blade of Doom")
+row.scripts.OnEnter(row)
+check(#tipLines == 1 and tipLines[1] == "Right-click to remove it.", "a row without one has the tooltip as before")
+row.scripts.OnLeave(row)
+_G.OmnyForever_GoldDigger.DroppedBy = function() error("boom") end
+ns.Droppers.Forget()
+ns.Tab.Refresh()
+check(listRowOf("Mote of Unstable Magic") and not listRowOf("Mote of Unstable Magic").from:IsVisible(),
+  "a GoldDigger that errors: no mob, no error")
+_G.OmnyForever_GoldDigger = nil
+ns.Droppers.Forget()
+GameTooltip.AddLine, GameTooltip.AddDoubleLine = realAddLine, nil
+row = listRowOf("Mote of Unstable Magic")
 row.scripts.OnClick(row, "LeftButton")
 check(InstaYoinkDB.always[MOTE], "a left click on a row does nothing")
 row = listRowOf("Blade of Doom")

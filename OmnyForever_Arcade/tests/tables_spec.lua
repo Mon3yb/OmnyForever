@@ -730,6 +730,59 @@ H.test("the winner stays, the one who has waited longest is next, after three wi
   H.eq(seen, { "AB", "AC", "AD", "BC", "CD", "AD" })
 end)
 
+H.test("a game an older Arcade does not know cannot be picked while one sits there, and makes way when one comes", function()
+  local w, cs = night(3, nil, "boom")
+  local host = cs[1].T
+  H.eq({ host:Lacking("hooligans") }, { {}, {} })
+  -- Bob's client is one of 0.11: it says so with every NIS, and takes no NIT with that game.
+  local function age(c)
+    local send = c.T.send
+    c.T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|13$", "|11") or text, ...) end
+  end
+  age(cs[2])
+  cs[2].T:Wish("shove") -- says something
+  w.run(3)
+  H.eq({ host:Lacking("hooligans") }, { { NAMES[2] }, {} })
+  H.eq({ host:Lacking("shove") }, { {}, {} })
+  H.eq({ host:Pick("hooligans"), host:Table().key, cs[1].notes[#cs[1].notes] }, { false, "boom", "Bob Stone has an older Arcade, without Hogger's Hooligans." })
+  H.eq((cs[3].T:Lacking("hooligans")), { NAMES[2] }) -- the others know it too: one of them may be the next host
+  cs[2].T:Leave()
+  w.run(3)
+  H.eq({ host:Pick("hooligans;l12"), host:Table().key }, { true, "hooligans" })
+  w.run(3)
+  cs[2].T:Await(host:Table().id, NAMES[1])
+  w.run(4)
+  H.eq({ Tables.SeatOf(host:Table(), NAMES[2]) ~= nil, host:Table().key, cs[1].notes[#cs[1].notes] }, { true, nil, "Bob Stone has an older Arcade, without Hogger's Hooligans." })
+  -- Somebody nobody has heard yet.
+  host.s.levels[NAMES[3]:lower()] = nil
+  host.s.levels[NAMES[2]:lower()] = 12
+  H.eq({ host:Lacking("hooligans") }, { {}, { NAMES[3] } })
+  H.eq(host:Pick("hooligans"), false)
+end)
+
+H.test("Drag only: in a night with an older Arcade clicks stay on, and it says so", function()
+  local Setup = ns.Setup
+  H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon") }, { 0, 13, 13, 12, 0 })
+  local w, cs = night(3, nil, "boom")
+  local host = cs[1].T
+  H.eq({ host:Pick("group;m1"), host:Table().game }, { true, "group;m1" })
+  w.run(3)
+  H.eq({ cs[2].T:Table().game, cs[2].T:Table().set.move }, { "group;m1", 1 })
+  cs[2].T:Leave()
+  w.run(3)
+  local send = cs[2].T.send
+  cs[2].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|13$", "|12") or text, ...) end
+  OmnyArcadeDB = { setups = { group = { move = 1 } } }
+  cs[2].T:Await(host:Table().id, NAMES[1])
+  w.run(4)
+  local told = "Bob Stone has an older Arcade, without \"Drag only\": clicks move cards too."
+  H.eq({ Tables.SeatOf(host:Table(), NAMES[2]) ~= nil, host:Table().game, cs[1].notes[#cs[1].notes], Setup.Next("group") }, { true, "group", told, "group" })
+  H.eq({ host:Pick("group;d3;m1"), host:Table().game, cs[1].notes[#cs[1].notes], Setup.Next("group") }, { true, "group;d3", told, "group" })
+  w.run(3)
+  H.eq(cs[2].T:Table().game, "group;d3")
+  OmnyArcadeDB = nil
+end)
+
 -- Plays the matches of a round in pairs: the first of every pair wins after secs seconds.
 local function fight(w, secs)
   return function(c)

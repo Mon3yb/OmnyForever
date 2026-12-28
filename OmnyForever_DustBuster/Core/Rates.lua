@@ -113,3 +113,24 @@ function Rates.Buckets(index)
   end)
   return out
 end
+
+-- A Bucket's row in the Own Rates table: { [kind] = { { id, chance, avg },
+-- ... } } by kind of Material (Table.KINDS), the most likely first. `own` is
+-- one of Rates.Buckets. What the Default Table lists but never came is there
+-- with chance 0 and no avg.
+function Rates.Cells(own)
+  local cells, seen = {}, {}
+  local function add(id, chance, avg)
+    local kind = Table.MaterialKind(id)
+    seen[id] = true
+    if not kind then return end
+    cells[kind] = cells[kind] or {}
+    table.insert(cells[kind], { id = id, chance = chance, avg = avg })
+  end
+  for _, m in ipairs(own.materials) do add(m.id, m.chance, m.avg) end -- the most likely first
+  local yield = Table.Yield(own.key)
+  for _, m in ipairs(yield and yield.materials or {}) do
+    if not seen[m.id] then add(m.id, 0) end
+  end
+  return cells
+end

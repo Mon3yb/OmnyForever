@@ -21,7 +21,7 @@ local EXPECTED = {
     Title = "Omny Forever |cffb98cf5[Arcade]|r |cff808080(experimental)|r", Dependencies = "OmnyForever", SavedVariables = "OmnyArcadeDB",
   },
   OmnyForever_GoldDigger = {
-    Title = "Omny Forever |cffb8e04a[GoldDigger]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator, QuestieDB, Syndicator, OmnyForever_LockedOut",
+    Title = "Omny Forever |cffb8e04a[GoldDigger]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator, QuestieDB, Syndicator, OmnyForever_LockedOut, OmnyForever_InstaYoink",
     SavedVariables = "GoldDiggerDB",
   },
   OmnyForever_DustBuster = {
@@ -44,6 +44,10 @@ local EXPECTED = {
   OmnyForever_DingDong = {
     Title = "Omny Forever |cff4fa3ff[DingDong]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator",
     SavedVariables = "DingDongDB",
+  },
+  OmnyForever_PennyPincher = {
+    Title = "Omny Forever |cffd08770[PennyPincher]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator",
+    SavedVariables = "PennyPincherDB",
   },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",

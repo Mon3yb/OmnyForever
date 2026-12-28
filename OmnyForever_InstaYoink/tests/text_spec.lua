@@ -46,7 +46,7 @@ H.test("the sub-tab a name stands for: its key, Loot for anything else", functio
   H.eq({ Text.View("loot"), Text.View("feed"), Text.View("look"), Text.View("always"), Text.View("stats"), Text.View(nil) },
     { "loot", "feed", "look", "always", "loot", "loot" })
   H.eq(Text.VIEWS, { { key = "loot", label = "Loot" }, { key = "feed", label = "Feed" },
-    { key = "look", label = "Feed look" }, { key = "always", label = "Item lists" } })
+    { key = "look", label = "Feed look" }, { key = "always", label = "Item lists" }, { key = "mail", label = "Boss mail" } })
 end)
 
 H.test("another AddOn: detected or not", function()

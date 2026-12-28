@@ -147,20 +147,40 @@ function App.Totals()
   return ns.Log.Totals(db and db.disenchants, { character = character, since = since, today = Game.Today() })
 end
 
--- The newest `n` Disenchants, newest first.
-function App.Newest(n)
-  return ns.Log.Newest(db and db.disenchants, n)
+-- Every Disenchant, oldest first.
+function App.Disenchants()
+  return db and db.disenchants or {}
+end
+
+-- The Disenchants of a `period` or one `day`, newest first (Log.Select).
+function App.Select(period, day)
+  local character = Game.Character()
+  return ns.Log.Select(App.Disenchants(), { period = period, day = day, today = Game.Today(), character = character,
+    since = db and character and db.sessions[character] or 0 })
 end
 
 local function outcome(text)
   if seen.cast then seen.cast.outcome = text end
 end
 
--- The cast started: the item it is on is the one the client locked. Its
--- info is read when the Disenchant is logged (it may not be loaded yet now).
+-- The bag item clicked last that a Disenchant can be on, { id, at }, and how
+-- long (seconds) before the cast's start that click may be (the server's answer).
+local clicked
+local CLICK_AGE = 2
+
+local function bagItemClicked(id)
+  if Game.MayDisenchant(id) then clicked = { id = id, at = Game.Clock() } end
+end
+
+-- The cast started: the item it is on is the one just clicked, else the one
+-- the client locked, else the loot window tells (lootOpened). Its info is
+-- read when the Disenchant is logged (it may not be loaded yet now).
 local function castStarted()
-  local id = Game.LockedItem()
-  seen.cast = { item = id, outcome = "started" }
+  local id, how
+  if clicked and Game.Clock() - clicked.at <= CLICK_AGE then id, how = clicked.id, "clicked" end
+  clicked = nil
+  if not id then id, how = Game.LockedItem(), "locked" end
+  seen.cast = { item = id, how = id and how, outcome = "started" }
   watch:Start(Game.Clock(), id and { id = id } or nil)
 end
 
@@ -193,6 +213,16 @@ end
 local function lootOpened()
   local materials = Game.LootMaterials()
   seen.loot = materials
+  if watch:State() ~= "idle" and #materials > 0 then
+    -- The item the loot came out of, when the client says; else, when none
+    -- was found at the cast's start, the one locked now.
+    local id, how = Game.LootedFrom(), "loot source"
+    if not id and not watch.item then id, how = Game.LockedItem(), "locked at the loot" end
+    if id then
+      watch:Item({ id = id })
+      if seen.cast then seen.cast.item, seen.cast.how = id, how end
+    end
+  end
   local done, why = watch:Loot(Game.Clock(), materials)
   if done then logDisenchant(done) elseif why ~= "no cast" then outcome(why) end
 end
@@ -244,7 +274,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     -- Every AddOn is loaded now: the bags to put Badges on, Auctionator's scans.
     ns.Badges.Hook()
-    Auction.OnUpdate(function() ns.Badges.Repaint() end)
+    App.clicksSeen = Game.OnBagItemClicked(bagItemClicked)
+    Auction.OnUpdate(function() ns.Badges.Repaint(); ns.Tab.Refresh() end)
     DustBusterDB = type(DustBusterDB) == "table" and DustBusterDB or {}
     db = DustBusterDB
     db.version = 1
@@ -276,7 +307,8 @@ local function debugLines(print, link)
     .. tostring(tip.outcome)) or "none seen"))
   local cast = seen.cast
   print("  Disenchant: " .. watch:State() .. "; last cast "
-    .. (cast and ("on item " .. tostring(cast.item) .. ", " .. cast.outcome) or "none seen"))
+    .. (cast and ("on item " .. tostring(cast.item) .. (cast.how and (" (" .. cast.how .. ")") or "") .. ", " .. cast.outcome) or "none seen")
+    .. "; bag clicks " .. (App.clicksSeen and "seen" or "NOT seen"))
   local loot = {}
   for _, m in ipairs(seen.loot or {}) do loot[#loot + 1] = m.count .. "x " .. m.id end
   print("  last loot window = " .. (seen.loot and (#loot > 0 and table.concat(loot, ", ") or "empty") or "none seen"))
