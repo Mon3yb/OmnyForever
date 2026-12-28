@@ -1,7 +1,7 @@
 -- Arcade: the book of Darkmoon Solitaire: the saved games, one per kind, the results, the
 -- chosen variant and the options. Everything lives in OmnyArcadeDB.solitaire:
 --   v = 2, variant (key), options = { faces, clock },
---   saves = { [kind] = { variant, game (Solitaire.Save or Spider.Save), secs, counted, safe (safe cards go home by themselves), number (daily) } },
+--   saves = { [kind] = { variant, game (Solitaire.Save or Spider.Save), secs, counted, safe (safe cards go home by themselves), dragOnly (a click moves no card), number (daily) } },
 --   results = { [variant] = { played, won, bestMoves, bestTime } },
 --   daily = { [number] = { moves, secs } } (the first solution of each, the 60 newest)
 --   dailies = { n (all ever solved), seen = { [number] = true } (which of daily are among them) }
@@ -91,6 +91,7 @@ local function clean(d)
   for kind, slot in pairs(saves) do
     if type(slot) == "table" then
       slot.secs, slot.counted, slot.safe, slot.number = numberOf(slot.secs) or 0, slot.counted == true or nil, slot.safe == true or nil, wholeOf(slot.number, 1)
+      slot.dragOnly = slot.dragOnly == true or nil
     end
     if (kind ~= "klondike" and kind ~= "spider" and kind ~= "daily") or not Book.Board(kind) or (kind == "daily" and not slot.number) then
       saves[kind] = nil
