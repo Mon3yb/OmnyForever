@@ -439,12 +439,19 @@ H.test("a late Well Fed of a food that knows it, arriving while another food is 
   H.eq(learned, {})
 end)
 
-H.test("healing, mana and rejuvenation potions are known as such; other potions and Snacks are not", function()
+H.test("healing, mana and rejuvenation potions, healthstones and runes are known as such; other Snacks are not", function()
   local Known = ns.Known
   H.eq({ Known.Restores(13446), Known.Restores(13444), Known.Restores(18253) }, { "health", "mana", "both" })
   H.eq({ Known.Restores(118), Known.Restores(2455), Known.Restores(18839), Known.Restores(282013) },
     { "health", "mana", "health", "mana" })
-  -- Free Action, Greater Fire Protection, Flask of the Titans, a food, a healthstone, nothing
-  H.eq({ Known.Restores(5634), Known.Restores(13457), Known.Restores(13510), Known.Restores(12210),
-    Known.Restores(5512), Known.Restores(nil) }, {})
+  -- Minor and Major Healthstone, a Major Healthstone of the talent, Demonic Rune, Dark Rune
+  H.eq({ Known.Restores(5512), Known.Restores(9421), Known.Restores(19012), Known.Restores(12662), Known.Restores(20520) },
+    { "health", "health", "health", "mana", "mana" })
+  -- Free Action, Greater Fire Protection, Flask of the Titans, a food, nothing
+  H.eq({ Known.Restores(5634), Known.Restores(13457), Known.Restores(13510), Known.Restores(12210), Known.Restores(nil) }, {})
+  -- Frozen Rune, Mana Ruby, Thistle Tea, Whipper Root Tuber, Wildvine Potion: left out on purpose
+  H.eq({ Known.Restores(22682), Known.Restores(8008), Known.Restores(7676), Known.Restores(11951), Known.Restores(9144) }, {})
+  local n = 0
+  for _ in pairs(Known.RESTORES) do n = n + 1 end
+  H.eq(n, 57)
 end)
