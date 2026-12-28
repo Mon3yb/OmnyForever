@@ -749,3 +749,11 @@ function Store:SetReplacePosition(point, relPoint, x, y)
   if point == nil then self.db.replacePosition = nil return end
   self.db.replacePosition = { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 }
 end
+
+-- The Missing window's position (UIParent units); nil: its default place.
+function Store:MissingPosition() return readPosition(self.db.missingPosition) end
+
+function Store:SetMissingPosition(point, relPoint, x, y)
+  if point == nil then self.db.missingPosition = nil return end
+  self.db.missingPosition = { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 }
+end

@@ -62,6 +62,7 @@ local function changed()
   end
   ns.Bar.Rebuild()
   ns.Tab.Refresh()
+  ns.Missing.Queue() -- a Want may have changed
 end
 App.Changed = changed
 
@@ -894,14 +895,27 @@ local function setupMissing(who, setup, stock)
   return missing
 end
 
+-- How much of what the rows for all characters send is at hand (Mail.Cover):
+-- in the bags, or in the mail being written.
+local function cover(rows)
+  local counts, attached, to = {}, nil, nil
+  for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
+  if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
+  return ns.Mail.Cover(ns.Mail.Receivers(rows), counts, attached, to)
+end
+
+-- What is not at hand for each character mail goes to (Mail.Missing): what is
+-- still in your bank, and what is to be bought. For the Missing window.
+function App.MailMissing()
+  local rows = App.ShoppingRows({ all = true })
+  return ns.Mail.Missing(rows, cover(rows))
+end
+
 -- Everyone something is to be sent to, for the tab at the mailbox (see
 -- Mail.Cover for what each has). One with more than one Setup has setups too:
 -- the same for each of them (Mail.BySetup).
 function App.MailReceivers()
-  local counts, attached, to = {}, nil, nil
-  for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
-  if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
-  local list = ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+  local list = cover((App.ShoppingRows({ all = true })))
   for _, receiver in ipairs(list) do
     local setups = App.store:Setups(receiver.name)
     local stock = #setups > 1 and ns.Stock.Of(receiver.name)
@@ -956,7 +970,10 @@ function App.FillMail(target, only, setup)
         if problem == "full" then line = line .. " Splitting a stack needs a free bag slot."
         elseif put < plan.items then line = line .. " " .. (plan.items - put) .. " could not be put in." end
         if put > 0 and (plan.later > 0 or i < #receivers) then line = line .. " Then fill the next one." end
-        if plan.short > 0 then line = line .. " Not in your bags: " .. plan.short .. "." end
+        if plan.short > 0 then
+          line = line .. " Not in your bags: " .. plan.short .. " (see the Missing window)."
+          ns.Missing.Open()
+        end
         App.Print(line)
       end)
       return
@@ -964,7 +981,8 @@ function App.FillMail(target, only, setup)
     if plan.later > 0 then return App.Print("The mail is full. Send it, then fill the next one.") end
     short = short + plan.short
   end
-  App.Print(short > 0 and ("Not in your bags: " .. short .. (short == 1 and " item" or " items") .. " to mail. Take them out of the bank first.")
+  if short > 0 then ns.Missing.Open() end
+  App.Print(short > 0 and ("Not in your bags: " .. short .. (short == 1 and " item" or " items") .. " to mail. Take them out of the bank first: the Missing window lists them.")
     or "All there is to mail is in the mail already.")
 end
 
@@ -1084,7 +1102,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Replace.Create()
     ns.MailMenu.Create()
     ns.AuctionMenu.Create()
-    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue() end)
+    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue(); ns.Missing.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
@@ -1224,7 +1242,7 @@ local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBa
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack missing - what is to take out of the bank or to buy for your other characters, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -1241,6 +1259,8 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
   elseif cmd == "shop" then App.ShopCommand(rest)
+  elseif cmd == "missing" then
+    if App.ShopTargets().all then ns.Missing.Open() else App.Print("The Missing window is about what your other characters are to get by mail: none is known yet.") end
   elseif cmd == "use" then
     if rest == "" or rest:lower() == "auto" then
       App.Pin(nil)

@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.3.15",
+    { "What is missing to send", "When Fill mail finds items that are not in your bags, a window lists them for each "
+      .. "character: still in your bank, or to buy. Also: /snack missing." },
+  },
   { "0.3.13",
     { "Healthstones and runes too", "Healthstones and the Demonic and Dark Rune count their cooldown down in numbers too, "
       .. "like healing and mana potions." },

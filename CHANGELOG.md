@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **SnackBar 0.3.15** (fork): a **Missing window** lists what is not at hand of what your other characters are to get by mail. New file: restart the client once.
+  - Until now **Fill mail** only said in chat that some items are not in your bags. Now the window opens and lists them under each character: **Bank** is how many are still in the bank of the character you play, **Buy** how many it misses beyond what you can send, to be bought at the auction house.
+  - It stays open away from the mailbox and follows your bags: a line goes when its items are taken out of the bank, and Buy turns into something to send once the items are bought. Drag it by its title; Escape or the x closes it.
+  - Also opened by a new last line in the list of the SnackBar tab at the mail window ("Missing: 12 in the bank, 5 to buy") and by `/snack missing`.
+  - Numbered 0.3.15, as 0.3.14 is the Twins change on its own branch.
+  - It counts every Setup of a character together, also after Fill mail for one Setup. Left out: the character you play, characters your mail does not reach, and items that are bound.
+
 - **SnackBar 0.3.13** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.3.11.
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.
   - Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions', so a potion and a healthstone count down separately.

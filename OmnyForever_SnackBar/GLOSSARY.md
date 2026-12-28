@@ -29,6 +29,10 @@ _Avoid_: Transfer, spare, here
 Puts what is to **Send** from the bags into the game's open Send Mail page, with the receiver. It never sends the mail: that is the player's click. Also on the SnackBar tab of the mail window, one line for each character; there, and on the Shopping page, it can be only for one **Setup** of the receiver: what it misses for that Setup, by its **Want** there.
 _Avoid_: Auto mail, send mail
 
+**Missing window**:
+A window of its own that lists what is not at hand of what the other characters are to get by mail, one line for each item under its character. **Bank**: how many of what is to **Send** are neither in the bags nor in the mail being written, so in the bank of the character you play. **Buy**: how many the character misses beyond what can be sent. Opened by **Fill mail** when items are not in the bags, by the last line of the SnackBar tab's list at the mail window and by `/snack missing`; it stays open away from the mailbox and reads the bags anew as they change. All **Setups** of a character together; not the character you play, one mail does not reach, or bound items.
+_Avoid_: Bank list, to-do list
+
 **Common Snacks**:
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
