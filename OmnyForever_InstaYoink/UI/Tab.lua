@@ -1,5 +1,5 @@
 -- InstaYoink: its Module Tab in the Omny Forever Hub. What InstaYoink does
--- right now is the Hub's status; the page has four sub-tabs, the chosen one in
+-- right now is the Hub's status; the page has five sub-tabs, the chosen one in
 -- the accent with a line under it (as NeedyGreedy's History | Stats); no
 -- view opens over the page and nothing has a Back button:
 --   Loot          Fast Loot, the BoP setting (Off / In a group / Always) and
@@ -24,6 +24,8 @@
 --                 first) and the items of this session (Always: the BoP
 --                 items Left Behind; Never: the items looted); a click adds
 --                 one. An item dragged onto the sub-tab is added too.
+--   Boss mail     the dungeons where a boss' blue items stay for the mail and
+--                 what became of them (UI/Mail.lua).
 -- Each sub-tab groups its settings in cards (a darker panel with a heading).
 --
 -- The page grows with the Hub: the Hub calls page.OmnyResize(w, h) (at least
@@ -90,7 +92,7 @@ local LIST_CHOICES = {
     note = "Items never looted automatically: they stay in the loot window, which shows, for you to loot by hand. "
       .. "Wins over Always yoink." },
 }
-local SUBTAB_W = { loot = 52, feed = 52, look = 80, always = 100 }
+local SUBTAB_W = { loot = 52, feed = 52, look = 80, always = 100, mail = 84 }
 
 local page
 local view = ns.Text.View(nil) -- the sub-tab shown (this session)
@@ -741,6 +743,10 @@ local function buildAlways()
     .. "always (or never) and shift-click it into chat.")
 end
 
+local function buildMail()
+  ns.MailView.Build(newView("mail"), { at = at, tooltip = tooltip, CARD = CARD, size = function() return W, H end })
+end
+
 -- An item loaded or the bags changed: the item lists show anew at the next
 -- frame (many such events come at once).
 function Tab.ItemsChanged() alwaysDirty = true end
@@ -780,7 +786,7 @@ local function showView()
   for key, frame in pairs(views) do frame:SetShown(key == view) end
 end
 
--- Shows sub-tab `key` ("loot", "feed", "look", "always"; anything else: Loot).
+-- Shows sub-tab `key` ("loot", "feed", "look", "always", "mail"; anything else: Loot).
 -- Also before the tab was built: it then opens on that sub-tab.
 function Tab.Show(key)
   view = ns.Text.View(key)
@@ -814,6 +820,7 @@ function Tab.Refresh()
   end
   showView()
   if view == "always" then showAlways() end
+  if view == "mail" then ns.MailView.Refresh() end
 end
 
 -- The page's size now (the Hub's page.OmnyResize; never below PAGE_W x
@@ -838,6 +845,7 @@ function Tab.Build(p)
   buildFeed()
   buildLook()
   buildAlways()
+  buildMail()
   page.OmnyResize = resize
   page:SetScript("OnShow", Tab.Refresh) -- the Hub shows the page right after building it
 end

@@ -18,6 +18,12 @@ ns.Game = Game
 Game.EVENTS = { "PLAYER_LOGIN", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "UI_ERROR_MESSAGE", "CHAT_MSG_LOOT",
   "CHAT_MSG_MONEY", "LOOT_SLOT_CLEARED", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "CHAT_MSG_CURRENCY",
   "CURRENCY_DISPLAY_UPDATE" }
+-- Boss mail (Core/Mail.lua): where the character is, what is in the mailbox,
+-- the group finder's dungeons. MAIL_SHOW and MAIL_CLOSED come with
+-- the windows below.
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "MAIL_INBOX_UPDATE", "LFG_LIST_AVAILABILITY_UPDATE" }) do
+  Game.EVENTS[#Game.EVENTS + 1] = event
+end
 -- The windows that hand items over (Core/Feed.lua, Feed.Handover).
 for event in pairs(ns.Feed.Handover.EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = event end
 -- The bags the picker reads: the backpack and the four bags (not the bank).
@@ -221,6 +227,7 @@ function Game.Slots()
       local questID = plain(info[9], "number")
       local s = {
         slot = i, kind = slotKind(i, link, currencyID), link = link, name = plain(info[3], "string"),
+        count = plain(info[4], "number") or 1,
         quality = plain(info[6], "number"), locked = flag(info[7]) == true,
         quest = flag(info[8]) == true or (questID ~= nil and questID > 0),
       }
@@ -238,6 +245,105 @@ end
 -- popup is the game's, InstaYoink never confirms for them).
 function Game.LootSlot(i)
   return (call({ "LootSlot" }, i))
+end
+
+-- Boss mail -------------------------------------------------------------------------------
+
+-- The corpses (GUIDs) the item in loot slot i comes from; nil when there is
+-- none or one of them is hidden.
+function Game.LootSources(i)
+  local results = { call({ "GetLootSourceInfo" }, i) }
+  if not results[1] then return nil end
+  local guids = {}
+  for j = 2, #results, 2 do -- GUID, quantity, GUID, quantity, ...
+    local guid = plain(results[j], "string")
+    if not guid then return nil end
+    guids[#guids + 1] = guid
+  end
+  return #guids > 0 and guids or nil
+end
+
+-- Closes the loot window as its x does.
+function Game.CloseLoot() return (call({ "CloseLoot" })) end
+
+-- The wall clock (seconds since 1970): what is saved outlives a session.
+function Game.Time()
+  local ok, now = call({ "time" })
+  return ok and plain(now, "number") or nil
+end
+
+-- The character's GUID (its mailbox is its own); nil when not readable.
+function Game.Character()
+  local ok, guid = call({ "UnitGUID" }, "player")
+  return ok and plain(guid, "string") or nil
+end
+
+-- Where the character is: { name, kind ("none": outside, "party": a dungeon,
+-- "raid", ...), map (the instance's map ID) }, nil when not readable.
+function Game.Place()
+  local ok, name, kind, _, _, _, _, _, map = call({ "GetInstanceInfo" })
+  kind, map = ok and plain(kind, "string"), plain(map, "number")
+  if not kind then return nil end
+  return { name = plain(name, "string"), kind = kind, map = map }
+end
+
+-- The client's name of the instance with map ID `map`, nil for none.
+function Game.MapName(map)
+  local ok, name = call({ "GetRealZoneText" }, map)
+  name = ok and plain(name, "string")
+  return name and name ~= "" and name or nil
+end
+
+local DUNGEONS = 2 -- the group finder's category of dungeons
+local askedFinder
+
+-- The group finder's dungeons: { { map, name }, ... }, one per wing; empty
+-- until the client has them (LFG_LIST_AVAILABILITY_UPDATE).
+function Game.FinderDungeons()
+  if not askedFinder then
+    askedFinder = true
+    call({ "C_LFGList.RequestAvailableActivities" })
+  end
+  local ok, ids = call({ "C_LFGList.GetAvailableActivities" }, DUNGEONS)
+  local list = {}
+  for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
+    local okInfo, info = call({ "C_LFGList.GetActivityInfoTable" }, id)
+    if okInfo and type(info) == "table" then
+      local map, name = plain(info.mapID, "number"), plain(info.fullName, "string")
+      if map and map > 0 and name and name ~= "" then list[#list + 1] = { map = map, name = name } end
+    end
+  end
+  return list
+end
+
+-- The mails in the open mailbox no player sent, without cash on delivery,
+-- that hold items: { { daysLeft, items = { { id, count }, ... } }, ... }.
+-- Second result: whether that is the whole mailbox (the client shows 50
+-- mails at most) and every item in it could be read.
+function Game.Inbox()
+  local ok, shown, total = call({ "GetInboxNumItems" })
+  shown = ok and plain(shown, "number")
+  if not shown then return {}, false end
+  total = plain(total, "number")
+  local mails, whole = {}, total == nil or total <= shown
+  for i = 1, shown do
+    local h = { call({ "GetInboxHeaderInfo" }, i) } -- ok, then the header's values
+    local cod, daysLeft = plain(h[7], "number") or 0, plain(h[8], "number")
+    if h[1] and daysLeft and cod == 0 and flag(h[13]) ~= true then
+      local items, held = {}, plain(h[9], "number") or 0
+      for j = 1, held > 0 and (plain(_G.ATTACHMENTS_MAX_RECEIVE, "number") or 16) or 0 do
+        local okItem, name, id, _, count = call({ "GetInboxItem" }, i, j)
+        id = okItem and plain(id, "number")
+        if id then items[#items + 1] = { id = id, count = plain(count, "number") or 1 }
+        elseif okItem and name ~= nil then whole = false end
+      end
+      if #items < held then whole = false end
+      if #items > 0 then mails[#mails + 1] = { daysLeft = daysLeft, items = items } end
+    elseif not h[1] or not daysLeft then
+      whole = false
+    end
+  end
+  return mails, whole
 end
 
 -- The client's texts for full bags (Rules.BagFull).

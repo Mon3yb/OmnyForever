@@ -6,7 +6,8 @@
 -- right DustBuster's Verdict chip when it gives one; a money Toast has a
 -- gold edge and the sum with coin icons; a currency Toast (a Real) its
 -- icon, name and count with how much the player has below; a BoP
--- hint has a dashed accent border. The Feed look (Settings.Look, applied
+-- hint has a dashed accent border, as has what Boss mail says (left for the
+-- mail, arrived; red when something is missing). The Feed look (Settings.Look, applied
 -- live by FeedUI.ApplyLook) sets its scale, the Toasts' background opacity,
 -- width, Max Toasts (the height of its place), the grow direction (up: the
 -- newest at the bottom of its place, older above; down: the newest at the
@@ -28,6 +29,7 @@ local ICON, COMPACT_ICON = 26, 18
 local CHIP_W = 32 -- room kept on the right for the Verdict chip
 local CHIP_H = 13
 local GOLD = { 1, 0.82, 0 } -- the money Toast's edge
+local BAD = { 1, 0.45, 0.42 } -- Boss mail: something is missing
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
 
@@ -140,7 +142,7 @@ end
 
 local function signature(t, prices, chip)
   return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality),
-    tostring(t.total), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
+    tostring(t.total), tostring(t.title), tostring(t.text), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
 end
 
 -- Whether item Toast t is one compact line (the price line off).
@@ -175,7 +177,7 @@ local function shape(row, t)
   end
   row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
   row.prices:SetPoint("BOTTOMLEFT", textX, 6)
-  local chipless = t.kind == "hint" or t.kind == "currency" -- no chip: the line may be longer
+  local chipless = t.kind == "hint" or t.kind == "note" or t.kind == "currency" -- no chip: the line may be longer
   row.prices:SetWidth(w - textX - 8 - (chipless and 0 or CHIP_W))
 end
 
@@ -185,15 +187,15 @@ local function draw(row, t)
   local changed = row.toast ~= t or row.drawn ~= sig
   row.toast, row.drawn = t, sig
   local money, hint, small = t.kind == "money", t.kind == "hint", compact(t)
-  local currency = t.kind == "currency"
+  local currency, note = t.kind == "currency", t.kind == "note"
   shape(row, t)
-  setShown(row.dashes, hint)
+  setShown(row.dashes, hint or note)
   row.icon:SetShown(not money and look.icons)
   row.name:SetShown(not money)
   row.prices:SetShown(not money and not small)
-  row.value:SetShown(not money and not hint and not currency)
+  row.value:SetShown(not money and not hint and not currency and not note)
   row.money:SetShown(money)
-  row.edge:SetShown(not hint)
+  row.edge:SetShown(not hint and not note)
   local chip = t.kind == "item" and chipOn and not small and Format.Chip(t.verdict) or nil
   row.chip:SetShown(chip ~= nil)
   if changed then
@@ -212,6 +214,12 @@ local function draw(row, t)
         row.name:SetText((t.name or Format.LinkName(t.link)) .. DIM .. Format.Count(t.count) .. "|r")
         row.prices:SetText(FAINT .. "Currency|r" .. (t.total and ("  ·  you have " .. t.total) or ""))
         row.value:SetText("")
+      elseif note then
+        local c = t.bad and BAD or C.text
+        row.name:SetTextColor(c[1], c[2], c[3])
+        row.name:SetText(t.title or "")
+        row.prices:SetText(t.text or "")
+        row.value:SetText("")
       elseif hint then
         row.name:SetTextColor(C.text[1], C.text[2], C.text[3])
         row.name:SetText("BoP still here: |cff" .. hex(q) .. "[" .. Format.LinkName(t.link) .. "]|r")
@@ -229,10 +237,17 @@ local function draw(row, t)
   end
   -- The border: dashed accent for a hint (pulsing), else the line colour;
   -- a Merge flashes the background in the accent.
-  row.border(C.line[1], C.line[2], C.line[3], hint and 0 or 1)
+  row.border(C.line[1], C.line[2], C.line[3], (hint or note) and 0 or 1)
   if hint then
     local a = 0.65 + 0.35 * math.cos((t.age or 0) * math.pi)
     for _, d in ipairs(row.dashes) do d:SetAlpha(a) end
+  end
+  if hint or note then
+    local c = t.bad and BAD or C.accent
+    for _, d in ipairs(row.dashes) do
+      d:SetVertexColor(c[1], c[2], c[3], 1)
+      if note then d:SetAlpha(1) end
+    end
   end
   local f = (t.flash or 0) / ns.Feed.FLASH * 0.35
   row.bg:SetVertexColor(C.bg[1] + (C.accent[1] - C.bg[1]) * f, C.bg[2] + (C.accent[2] - C.bg[2]) * f,

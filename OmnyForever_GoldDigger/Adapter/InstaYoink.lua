@@ -1,4 +1,4 @@
--- GoldDigger: what InstaYoink left in the open loot window on purpose, from
+-- GoldDigger: what InstaYoink left in the open loot window for the mail, from
 -- its public OmnyForever_InstaYoink.LeftBehind (an optional dependency), for
 -- the loot that stays in the corpse and comes by mail. Read at the time of
 -- asking; guarded: it may be missing, error or give something else.
@@ -7,10 +7,10 @@ local _, ns = ...
 local Yoink = {}
 ns.Yoink = Yoink
 
--- Why InstaYoink left an item for good: it is on the Never Yoink list, or
--- BoP by the BoP setting. Not master loot, full bags or a slot that lags:
--- those items are still to be looted.
-Yoink.REASONS = { never = true, bop = true }
+-- Why InstaYoink left an item for good: its Boss mail, only in dungeon bosses
+-- whose loot the game mails. What stays for another reason (Never Yoink, BoP,
+-- master loot, full bags) is not known to come and is not counted.
+Yoink.REASONS = { mail = true }
 
 local function leftBehind()
   local yoink = rawget(_G, "OmnyForever_InstaYoink")

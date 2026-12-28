@@ -27,6 +27,8 @@ OmnyForever.RegisterModule({
 })
 
 local Game, Rules, Pass, LootWindow, Auction, Dust = ns.Game, ns.Rules, ns.Pass, ns.LootWindow, ns.Auction, ns.Dust
+local Mail = ns.Mail
+local mail -- Boss mail: the dungeons that are on and the Receipts (Mail.Open), from login on
 local feed = ns.Feed.New()
 local recent = ns.Always.Recent.New() -- the BoP items recently Left Behind (this session)
 local yoinked = ns.Always.Recent.New() -- the items recently looted (this session), for Never Yoink's picker
@@ -404,6 +406,13 @@ end
 
 local function slotTaken(slot)
   if type(slot) ~= "number" or Game.IsSecret(slot) then return end
+  -- An item that was left for the mail is taken by hand: no Receipt.
+  local kept = window and window.mailed[slot]
+  if kept then
+    window.mailed[slot] = nil
+    mail:Taken(kept.guid, kept.id)
+    ns.Tab.Refresh()
+  end
   feed:Taken(slot)
   ns.FeedUI.Render()
 end
@@ -508,6 +517,178 @@ function App.ResetLook()
   applyLook()
 end
 
+-- Boss mail --------------------------------------------------------------------------------
+-- In the dungeons that are on (Core/Mail.lua) the blue items of a boss stay in
+-- its corpse, the game mails them. Where the mail was seen to arrive the loot
+-- window closes by itself; elsewhere it shows, so they can still be taken.
+
+function App.Mail() return mail end
+
+-- Whether InstaYoink loots every window by itself: else the game's auto-loot
+-- takes the items before they can be left.
+function App.MailReady()
+  return App.settings ~= nil and App.settings:FastLoot() and App.settings:OwnLoot()
+end
+
+-- Where the character is and the dungeon it is in (its map ID, nil outside).
+function App.Place()
+  local place = Game.Place()
+  return place, place and place.kind == "party" and place.map or nil
+end
+
+local finder -- the group finder's dungeons, kept once the client gave them
+function App.Dungeons()
+  if not mail then return {} end
+  if not finder or #finder == 0 then finder = Game.FinderDungeons() end
+  return mail:Dungeons(finder, Game.MapName)
+end
+function App.DungeonName(map)
+  return Game.MapName(map) or mail and mail.db.places[map] or ns.Bosses[map] and ns.Bosses[map].name
+    or ("dungeon " .. tostring(map))
+end
+
+-- Turns the dungeons of `choice` ({ [mapID] = true or false }) on or off.
+function App.SetMail(choice)
+  if not mail then return end
+  for map, on in pairs(choice) do mail:Set(map, on) end
+  ns.Tab.Refresh()
+end
+
+-- /yoink mail: the dungeon the character stands in on or off; outside: the tab.
+function App.ToggleMail()
+  local _, map = App.Place()
+  if not mail or not map then return false end
+  local name = App.DungeonName(map)
+  if not Mail.Known(map) then
+    App.Print("Boss mail: InstaYoink knows no boss of " .. name .. " yet, so everything is looted there.")
+    return true
+  end
+  local on = not mail:On(map)
+  App.SetMail({ [map] = on })
+  if not on then App.Print("Boss mail is off in " .. name .. ": everything is looted again.")
+  else
+    App.Print("Boss mail is on in " .. name .. ": blue boss items stay in the corpse for the mail while you are alone."
+      .. (mail:Proof(map) == "ok" and "" or " Not tested there yet: the loot window stays open, so you can still take them.")
+      .. (App.MailReady() and "" or " It needs Fast Loot and Own auto-loot (/yoink)."))
+  end
+  return true
+end
+
+-- One Toast (when the Feed is on) and the same in chat when it is off or `chat`.
+local function note(n, chat)
+  if feedOn() then
+    feed:Note(n)
+    ns.FeedUI.Render()
+  end
+  if chat or not feedOn() then App.Print(n.title .. " - " .. n.text) end
+end
+
+local function items(n) return n == 1 and "1 item" or n .. " items" end
+
+-- The slots of an opening window that hold what was left for the mail before
+-- (the corpse is opened again), as w.mailed: { [slot] = { guid, id } }.
+local function knownMail(w)
+  w.mailed, w.leaves = {}, {}
+  if not mail then return end
+  local _, map = App.Place()
+  if not map then return end
+  w.mailMap = mail:Here(Game.Place(), Game.InGroup(), App.MailReady())
+  for _, s in ipairs(Game.Slots()) do
+    local guids = s.id and Game.LootSources(s.slot)
+    if guids then
+      if mail:Opened(guids[1]) then w.again = true end
+      local e = mail:Find(guids[1], s.id)
+      if e and e.state == "left" then w.mailed[s.slot] = { guid = e.guid, id = e.id } end
+    end
+  end
+end
+
+-- Marks the slots that stay for the mail (slot.mail, Rules.LeftBehind).
+local function markMail(w, slots)
+  if not w.mailMap then return end
+  for _, s in ipairs(slots) do
+    s.mail = Mail.Keeps(s, s.id and Game.LootSources(s.slot), w.mailMap)
+  end
+end
+
+-- What a round left for the mail gets its Receipt at once (a crash loses nothing).
+local function keepMail(w, slots, plan)
+  if not w.mailMap then return end
+  local bySlot = {}
+  for _, s in ipairs(slots) do bySlot[s.slot] = s end
+  for _, l in ipairs(plan.left) do
+    local s = l.reason == "mail" and bySlot[l.slot]
+    if s and not w.mailed[s.slot] then
+      w.mailed[s.slot] = { guid = s.mail.guid, id = s.id }
+      if mail:Leave({ guid = s.mail.guid, id = s.id, link = s.link, count = s.count, npc = s.mail.npc, boss = s.mail.boss,
+        map = w.mailMap, who = Game.Character() }, Game.Time()) then
+        w.leaves[#w.leaves + 1] = { slot = s.slot, link = s.link, id = s.id, quality = s.quality, boss = s.mail.boss }
+      end
+    end
+  end
+end
+
+-- Whether window w holds nothing but items for a mail that is known to come,
+-- and was not opened again to take them: it need not show.
+local function quietMail(w, plan)
+  return plan.mail and not w.again and mail:Proof(w.mailMap) == "ok"
+end
+
+-- The window closed: one Toast for what it left for the mail.
+local function mailLeft(w)
+  local n, first, bosses, named = 0, nil, {}, {}
+  for _, l in ipairs(w.leaves) do
+    if w.mailed[l.slot] then
+      n, first = n + 1, first or l
+      if not named[l.boss] then named[l.boss] = true; bosses[#bosses + 1] = l.boss end
+    end
+  end
+  if n == 0 then return end
+  note({ title = "Left for mail: " .. (n == 1 and ns.Format.LinkName(first.link) or items(n)),
+    text = table.concat(bosses, ", "), link = first.link, id = first.id, quality = first.quality })
+  ns.Tab.Refresh()
+end
+
+-- The character moved between the world and a dungeon.
+local function moved()
+  if not mail then return end
+  local place, map = App.Place()
+  if map then mail:Entered(map, place.name) end
+  local now = Game.Time()
+  if place and now then mail:Moved(Game.Character(), map, now) end
+  ns.Tab.Refresh()
+end
+
+local mailbox -- the open mailbox: { read (its whole content was seen) }
+
+local function readMailbox()
+  if not mail then return end
+  mailbox = mailbox or {}
+  local now, who = Game.Time(), Game.Character()
+  if not (now and who) then return end
+  local mails, whole = Game.Inbox()
+  if whole then mailbox.read = true end
+  local news = mail:Read(who, now, mails)
+  for _, r in ipairs(news) do
+    note({ title = "Boss mail: " .. items(r.arrived) .. " arrived", text = App.DungeonName(r.map)
+      .. (r.first and ": confirmed, the loot window now closes by itself" or "") }, r.first)
+  end
+  if #news > 0 then ns.Tab.Refresh() end
+end
+
+local function mailboxClosed()
+  local box = mailbox
+  mailbox = nil
+  local now, who = Game.Time(), Game.Character()
+  if not (mail and box and box.read and now and who) then return end
+  local lost = mail:Closed(who, now)
+  for _, r in ipairs(lost) do
+    note({ title = "Boss mail: " .. items(r.missing) .. " missing", bad = true,
+      text = "Boss mail is off in " .. App.DungeonName(r.map) .. " again" }, true)
+  end
+  if #lost > 0 then ns.Tab.Refresh() end
+end
+
 -- Sample Toasts (/yoink test, the tab's Test button): items, a Merge, money
 -- and a BoP hint that goes by itself.
 local REAL = "|cnIQ2:|Hcurrency:3469:0|h[Tarnished Undermine Real]|h|r"
@@ -587,12 +768,16 @@ local function round()
   w.rounds = w.rounds + 1
   local ok, err = pcall(function()
     local slots = Game.Slots()
+    local okMail, errMail = pcall(markMail, w, slots) -- Boss mail never stops a Yoink: then all is looted
+    if not okMail then w.feedError = tostring(errMail) end
     local ctx = context(w)
     local plan = w.pass:Round(slots, ctx)
     w.slots, w.plan, w.ctx = slots, plan, ctx
     leftBehind = Pass.Left(slots, plan)
+    keepMail(w, slots, plan)
     for _, i in ipairs(plan.take) do Game.LootSlot(i) end
-    if plan.reveal then reveal(w) end
+    w.quiet = quietMail(w, plan)
+    if plan.reveal and not w.quiet then reveal(w) end
     local okHints, errHints = pcall(hints, slots, plan) -- the Feed never stops a Yoink
     if not okHints then w.feedError = tostring(errHints) end
     local okRecent, errRecent = pcall(remember, slots, plan) -- nor does Always Yoink
@@ -604,6 +789,13 @@ local function round()
   end)
   if not ok then return failed(w, err) end
   if window ~= w then return end -- the window closed while looting
+  if w.quiet and w.plan.done and w.rounds > 1 then -- not in the first read: the client is still opening the window
+    w.finished, w.closing = true, true
+    -- Still open a moment later: the client did not close it, it shows.
+    after(RECHECK * 2, function() if window == w then reveal(w) end end)
+    Game.CloseLoot()
+    return
+  end
   if w.rounds >= ROUNDS then
     w.finished = true
     reveal(w)
@@ -622,6 +814,8 @@ local function opened(event, autoLoot)
   local w = { event = event, autoLoot = autoLoot, pass = Pass.New(), rounds = 0, bagsFull = false, at = now }
   window, last = w, w
   leftBehind = {} -- a window that is not Yoinked leaves nothing behind
+  local okMail, errMail = pcall(knownMail, w)
+  if not okMail then w.feedError, w.mailMap = tostring(errMail), nil end
   w.autoLootDefault, w.modifierDown = Game.AutoLootDefault(), Game.ModifierDown()
   w.ownLoot = App.settings:OwnLoot()
   w.yoink = Rules.Gate(App.settings:FastLoot(), w.autoLootDefault, w.modifierDown, w.ownLoot)
@@ -634,7 +828,12 @@ local function opened(event, autoLoot)
 end
 
 local function closed()
+  local w = window
   window = nil
+  if w then
+    local ok, err = pcall(mailLeft, w)
+    if not ok then feedFailed(err) end
+  end
   closedAt = Game.Now()
   cancel()
   LootWindow.Show()
@@ -650,9 +849,17 @@ local FEED_EVENTS = {
   GET_ITEM_INFO_RECEIVED = itemInfo,
   BAG_UPDATE_DELAYED = function() ns.Tab.ItemsChanged() end, -- the picker shows the bags
   CHAT_MSG_CURRENCY = chatCurrency, CURRENCY_DISPLAY_UPDATE = currencyUpdate,
+  PLAYER_ENTERING_WORLD = moved, MAIL_INBOX_UPDATE = readMailbox,
+  LFG_LIST_AVAILABILITY_UPDATE = function()
+    finder = nil -- the client has the dungeons now
+    if ns.Tab.View() == "mail" then ns.Tab.Refresh() end
+  end,
 }
 for event in pairs(ns.Feed.Handover.EVENTS) do
-  FEED_EVENTS[event] = function() handover:Event(event, Game.Now()) end
+  FEED_EVENTS[event] = function()
+    handover:Event(event, Game.Now())
+    if event == "MAIL_SHOW" then mailbox = mailbox or {} elseif event == "MAIL_CLOSED" then mailboxClosed() end
+  end
 end
 frame:SetScript("OnEvent", function(_, event, ...)
   if FEED_EVENTS[event] then
@@ -664,6 +871,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then
       if type(InstaYoinkDB) ~= "table" then InstaYoinkDB = {} end
       App.settings = ns.Settings.Open(InstaYoinkDB)
+      mail = Mail.Open(InstaYoinkDB.mail)
       local look = App.settings:Look()
       feed:SetLife(look.life)
       feed:SetMax(look.maxToasts)
@@ -686,8 +894,8 @@ end)
 -- that stays in the corpse). Changes nothing and never errors.
 OmnyForever_InstaYoink = {
   -- LeftBehind(): the items the newest loot window Left Behind, as
-  -- { { slot, id, reason }, ... } (reason: "never", "bop", "master", "full",
-  -- "stuck"), also after that window closed, until the next one opens.
+  -- { { slot, id, reason }, ... } (reason: "never", "mail" (Boss mail: the
+  -- game mails it), "bop", "master", "full", "stuck"), also after that window closed, until the next one opens.
   -- Empty when it was not Yoinked or left nothing.
   LeftBehind = function()
     local copy = {}
@@ -735,6 +943,14 @@ local function debugLines(print)
     print("  Always yoink = " .. #settings:Always() .. " items, recently left behind = " .. #recent:List()
       .. ", Never yoink = " .. #settings:Never() .. " items, recently looted = " .. #yoinked:List())
   end
+  if mail then
+    local place, map = App.Place()
+    local _, counts = mail:Receipts()
+    print("  Boss mail: on in " .. mail:CountOn() .. " dungeons, here = " .. (map and (App.DungeonName(map) .. " (" .. map .. ", "
+      .. (mail:On(map) and "on" or "off") .. ", " .. (mail:Proof(map) or "not tested") .. ")") or "no dungeon ("
+      .. (place and place.kind or "not readable") .. ")") .. ", expected " .. counts.left .. ", arrived " .. counts.arrived
+      .. ", missing " .. counts.missing .. ", group finder dungeons = " .. #(finder or {}))
+  end
   print("  in a group = " .. tostring(Game.InGroup()) .. ", loot method = " .. Game.Text(Game.LootMethod())
     .. " (master loot " .. tostring(Game.MasterLoot()) .. "), threshold = " .. Game.Text(Game.LootThreshold()))
   print("  " .. ns.Text.Detected("Auctionator", Game.Loaded("Auctionator")) .. ", "
@@ -758,7 +974,7 @@ local function debugLines(print)
     last.yoink and "Yoinked" or "not Yoinked"))
   if last.yoink then
     print(string.format("  reads %d, hidden %s, shown %s, bags full %s%s", last.rounds, tostring(last.hidden),
-      tostring(last.revealed == true), tostring(last.bagsFull), last.error and (", error: " .. last.error) or "")
+      tostring(last.revealed == true) .. (last.closing and " (closed for the mail)" or ""), tostring(last.bagsFull), last.error and (", error: " .. last.error) or "")
       .. (last.feedError and (", hint error: " .. last.feedError) or ""))
     for _, s in ipairs(last.slots or {}) do print(slotText(s, last.plan, last.ctx)) end
   end
@@ -782,7 +998,7 @@ local function editList(kind, rest)
 end
 
 -- Opens the Hub on InstaYoink's tab, on its sub-tab `view` ("loot", "feed",
--- "look", "always": the item lists, on list `list`).
+-- "look", "mail", "always": the item lists, on list `list`).
 local function openTab(view, list)
   if list then ns.Tab.ShowList(list) end
   ns.Tab.Show(view)
@@ -801,13 +1017,16 @@ SlashCmdList.INSTAYOINK = function(msg)
   elseif cmd == "test" then App.Test()
   elseif cmd == "look" then openTab("look")
   elseif cmd == "feed" then openTab("feed")
+  elseif cmd == "mail" then
+    if rest:lower() == "list" or not App.ToggleMail() then openTab("mail") end
   -- Moving the Feed: the layout editor (or, without one, the Feed's own mover), as /snack lock|unlock|reset.
   elseif cmd == "unlock" or cmd == "lock" then App.SetUnlocked(cmd == "unlock")
   elseif cmd == "reset" then
     App.ResetPosition()
     App.Print("The Feed is back at the bottom right, above the bags.")
   else
-    App.Print("/yoink - open the InstaYoink tab, /yoink feed - its Feed settings, /yoink look - the Feed's look "
+    App.Print("/yoink - open the InstaYoink tab, /yoink mail - Boss mail on or off in the dungeon you are in (outside, or "
+      .. "/yoink mail list: its sub-tab), /yoink feed - its Feed settings, /yoink look - the Feed's look "
       .. "(scale, width, time, strata...), /yoink tab - the item lists and their picker, /yoink always [remove] "
       .. "<link|id|name> - BoP items looted anyway (no name: the list), /yoink never [remove] <link|id|name> - items "
       .. "never looted automatically (wins over always; no name: the list), /yoink test - sample Toasts in the Feed, "

@@ -156,6 +156,14 @@ H.test("Always Yoink: no list or a broken one changes nothing", function()
   H.eq(Rules.LeftBehind(item({ id = MOTE, bind = BOP }), ctx({ inGroup = true, always = "junk" })), "bop")
 end)
 
+H.test("Boss mail: Never Yoink first, then the mail, over full bags; Always Yoink loots it", function()
+  local function mailed(change) return item({ id = MOTE, bind = BOP, mail = change }) end
+  H.eq(Rules.LeftBehind(mailed({}), ctx({ bagsFull = true })), "mail")
+  H.eq(Rules.LeftBehind(mailed({}), ctx({ always = { [MOTE] = true } })), nil)
+  H.eq(Rules.LeftBehind(mailed({}), ctx({ never = { [MOTE] = true } })), "never")
+  H.eq(Rules.LeftBehind(mailed(nil), ctx({})), nil)
+end)
+
 -- Full bags -----------------------------------------------------------------------------
 
 local BAG_TEXTS = { "Inventory is full.", "You can't carry any more of those items." }

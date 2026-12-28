@@ -47,7 +47,15 @@ end)
 
 H.test("an empty window is done with nothing to show", function()
   local plan = Pass.New():Round({}, SOLO)
-  H.eq(plan, { take = {}, wait = {}, left = {}, reveal = false, done = true })
+  H.eq(plan, { take = {}, wait = {}, left = {}, reveal = false, mail = false, done = true })
+end)
+
+H.test("mail: everything left stays for the mail, nothing else", function()
+  local function mailed(i) return { slot = i, kind = "item", quality = 3, bind = 1, mail = {} } end
+  H.eq(Pass.New():Round({ mailed(1), boe(2) }, SOLO).mail, true)
+  local never = boe(3)
+  never.id = 7
+  H.eq(Pass.New():Round({ mailed(1), never }, { bop = "off", never = { [7] = true } }).mail, false)
 end)
 
 H.test("bags full in a later round: the items left are Left Behind, money still taken", function()

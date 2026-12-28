@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Omny Forever |cff7c8cff[InstaYoink]|r
-## Notes: Empties every loot window the moment it opens, leaves BoP items behind in a group and shows what you looted.
+## Notes: Empties every loot window the moment it opens, leaves BoP items behind in a group, boss loot for the mail, and shows what you looted.
 ## Author: Omny
-## Version: 0.8.5
+## Version: 0.9.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -21,6 +21,8 @@ Core\Format.lua
 Core\Feed.lua
 Core\Currency.lua
 Core\Always.lua
+Core\Bosses.lua
+Core\Mail.lua
 Adapter\Game.lua
 Adapter\LootWindow.lua
 Adapter\Auctionator.lua
@@ -28,5 +30,7 @@ Adapter\DustBuster.lua
 Adapter\GoldDigger.lua
 UI\Style.lua
 UI\Feed.lua
+UI\Mail.lua
 UI\Tab.lua
+News.lua
 Main.lua

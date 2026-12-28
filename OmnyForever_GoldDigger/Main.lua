@@ -427,6 +427,13 @@ function App.LimitView()
   return ns.Slots.Row(ns.Slots.Status())
 end
 
+-- What of the Haul was left for the mail (InstaYoink's Boss mail), in copper;
+-- nil when nothing was.
+function App.MailValue()
+  local s = App.Session()
+  return s and ns.Session.MailValue(s) or nil
+end
+
 -- After a loading screen, and at a new zone should the client know the place
 -- only then: into a dungeon or out of it.
 local function lookAtDungeon()
@@ -788,12 +795,6 @@ local function lootOpened()
   end
 end
 
--- Whether loot InstaYoink leaves in a corpse counts as looted (off unless
--- turned on: GoldDiggerDB.countLeft; /gd left on | off).
-function App.CountLeft()
-  return type(GoldDiggerDB) == "table" and GoldDiggerDB.countLeft == true
-end
-
 local countLeft -- defined below, with the looted items
 local lastLeft -- for /gd debug: { left (what InstaYoink said), counted, why }
 
@@ -897,7 +898,10 @@ local function lootItem(message)
   elseif not read.id then read.why = "no item ID in the message"
   elseif not s then read.why = "no Session"
   elseif s.state ~= "running" then read.why = "Session " .. s.state
-  elseif before >= read.count then read.why = "counted when it was left in the corpse"
+  elseif before >= read.count then
+    read.why = "counted when it was left in the corpse"
+    ns.Session.LeaveForMail(s, read.id, -before)
+    refresh()
   elseif not sessions:AddItem(character, item, prices, ns.Game.Now()) then read.why = "no count"
   else
     read.counted = true
@@ -915,13 +919,11 @@ local function lootItem(message)
   return read
 end
 
--- The loot window closes: what InstaYoink left in a corpse on purpose (its
--- Never Yoink list, the BoP rule) in a dungeon boss counts as looted, since
--- the game mails it; taking it from the mail gives no loot message. Only
--- with the option on, in a running Session, alone, and once per corpse
--- (Source.Left). What is left in another mob stays there: not counted.
+-- The loot window closes: what InstaYoink left in a dungeon boss for the mail
+-- (its Boss mail) counts as looted, since the game mails it; taking it from
+-- the mail gives no loot message. In a running Session, alone, and once per
+-- corpse (Source.Left).
 countLeft = function()
-  if not App.CountLeft() then lastLeft = nil; return end
   local left = ns.Yoink.Left()
   lastLeft = { left = #left, counted = 0 }
   local s = App.Session()
@@ -931,16 +933,17 @@ countLeft = function()
   elseif s.state ~= "running" then lastLeft.why = "Session " .. s.state end
   if lastLeft.why then return end
   local now = ns.Game.Now()
-  for _, part in ipairs(ns.Source.Left(pending, memory, left, ns.Bosses)) do
+  for _, part in ipairs(ns.Source.Left(pending, memory, left, now)) do
     local prices = itemPrices(part.id)
     if sessions:AddItem(character, { id = part.id, link = part.link, count = part.count }, prices, now) then
       sessions:Credit(character, part.source, part.group == true, { item = part.id, count = part.count, drops = part.drops }, part.place)
       if prices then valueWaiting(part.id) else waiting[part.id] = true end
+      ns.Session.LeaveForMail(s, part.id, part.count)
       lastLeft.counted = lastLeft.counted + part.count
     end
   end
   if lastLeft.counted > 0 then active(); refresh()
-  else lastLeft.why = "no boss, in a group, a hidden corpse, taken, or counted before" end
+  else lastLeft.why = "in a group, a hidden corpse, taken, or counted before" end
 end
 
 -- Hoard -------------------------------------------------------------------------
@@ -1114,6 +1117,11 @@ local function open()
   hoardLedger = ns.Ledger.Open(GoldDiggerDB, "hoard")
   exceptions = ns.Exceptions.Open(GoldDiggerDB)
   openNames()
+  -- The corpses whose loot left for the mail was counted: a /reload beside
+  -- one does not count it again.
+  GoldDiggerDB.countLeft = nil -- the switch of an unreleased version
+  GoldDiggerDB.leftForMail = ns.Source.KeptLeft(GoldDiggerDB.leftForMail, ns.Game.Now())
+  memory.left = GoldDiggerDB.leftForMail
   local name, firstName = ns.Game.Character()
   character = name or "?"
   -- Up to 0.5.0 a character was kept under its first name alone.
@@ -1388,7 +1396,7 @@ local function debugLines(print)
   print("  last loot window = " .. (lastWindow and string.format("%d slots, %d Sources%s", lastWindow.slots,
     lastWindow.sources, lastWindow.fishing and ", fishing" or "") .. (lastWindow.skinned and ", skinned" or "")
     or "none yet") .. ", windows waiting = " .. #pending .. ", rolls waiting = " .. #rolls)
-  print("  count loot left in a boss = " .. (App.CountLeft() and "on" or "off") .. ", InstaYoink = "
+  print("  loot left for the mail: InstaYoink = "
     .. (ns.Yoink.Has() and "says what it leaves" or "not there") .. ", last window = "
     .. (lastLeft and string.format("%d left by InstaYoink, %d counted%s", lastLeft.left, lastLeft.counted,
       lastLeft.why and " (" .. lastLeft.why .. ")" or "") or "none yet"))
@@ -1452,22 +1460,6 @@ function App.SetAwayChat(on)
   ns.Tab.Refresh()
 end
 
-function App.SetCountLeft(on)
-  if type(GoldDiggerDB) == "table" then GoldDiggerDB.countLeft = on == true end
-  ns.Tab.Refresh()
-end
-
--- /gd left [on | off] (switched without an argument).
-local function leftCommand(arg)
-  if type(GoldDiggerDB) ~= "table" then return end
-  local on
-  if arg == "on" then on = true elseif arg == "off" then on = false else on = not App.CountLeft() end
-  App.SetCountLeft(on)
-  App.Print(on and ("Loot left in a boss counts: what InstaYoink leaves behind in a dungeon boss is counted as looted, since the game mails it."
-    .. (ns.Yoink.Has() and "" or " InstaYoink is not there, so nothing is counted yet."))
-    or "Loot left in a boss no longer counts.")
-end
-
 -- /gd away [on | off] (switched without an argument).
 local function awayCommand(arg)
   if type(GoldDiggerDB) ~= "table" then return end
@@ -1499,9 +1491,9 @@ local function resetCommand(arg)
 end
 
 -- The commands that take an argument.
-local WITH_ARGUMENT = { auto = true, away = true, left = true, reset = true }
+local WITH_ARGUMENT = { auto = true, away = true, reset = true }
 
-local COMMANDS = { reset = resetCommand, away = awayCommand, left = leftCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
+local COMMANDS = { reset = resetCommand, away = awayCommand, auto = autoCommand, start = App.Start, pause = App.Pause, resume = App.Resume, stop = App.Stop, compact = toggleCompact,
   reprice = App.Reprice, hoard = openPage("stock"), stock = openPage("stock"), sessions = openPage("sessions"), debug = debugDump }
 
 SLASH_GOLDDIGGER1 = "/gd"
@@ -1509,5 +1501,5 @@ SlashCmdList.GOLDDIGGER = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "" then OmnyForever.OpenHub("GoldDigger")
   elseif COMMANDS[cmd] then COMMANDS[cmd](WITH_ARGUMENT[cmd] and arg or nil)
-  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd left [on | off] - count loot InstaYoink leaves in a boss, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd stock - what your bags, banks and mail are worth, /gd sessions - the saved Sessions, /gd debug - loot event and Ledger checks") end
+  else App.Print("/gd - open the GoldDigger tab, /gd start | pause | resume | stop - the Session, /gd away [on | off] - say Away and back in chat, /gd auto [on | off | minutes] - start Sessions at the first loot, stop them after minutes without loot, /gd auto dungeon [on | off] - start them on entering a dungeon, /gd reset on | off | seconds - reset a dungeon when you leave it, /gd compact - the Session window as one line or normal, /gd reprice - every saved Session at today's prices, /gd stock - what your bags, banks and mail are worth, /gd sessions - the saved Sessions, /gd debug - loot event and Ledger checks") end
 end

@@ -34,6 +34,9 @@
 -- above the switch and the buttons, "Instances 3/5" left, "next free in
 -- 12:34" right; in the compact bar "3/5" behind the Rate, the rest in its
 -- tooltip. Red at the Limit.
+-- With loot left for the mail (InstaYoink's Boss mail; App.MailValue) the
+-- normal window has one more row above that one, "of which left for mail" and
+-- its worth.
 -- Movable (left button) by the title bar or the bar; the position is kept in
 -- GoldDiggerDB.window (per account), the same for both modes.
 local _, ns = ...
@@ -73,7 +76,7 @@ local RESET_BAR_H, RESET_BAR_BUTTON_H = 24, 16 -- the same below the compact bar
 local ZONE_W = WIDTH - PAD - DOT - 6 - 8 - 46 - PAD -- the zone left of the time ("1:00:00" is about 40 px)
 
 local frame, normal, bar
-local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, autoReset, limitRow, body
+local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, autoReset, limitRow, mailRow, body
 local lines = {}
 
 -- Position ----------------------------------------------------------------------------
@@ -305,10 +308,19 @@ local function renderNormal(s, now, color)
     limitRow:SetPoint("BOTTOMLEFT", PAD, y)
     limitRow:SetPoint("BOTTOMRIGHT", -PAD, y)
   end
+  local mailed = ns.App.MailValue()
+  mailRow:SetShown(mailed ~= nil)
+  if mailed then
+    mailRow.right:SetText(shownMoney(mailed, mono))
+    local y = PAD + BUTTON_H + (auto ~= nil and SWITCH_ROW_H or 0) + (limit and LIMIT_ROW_H or 0) + LIMIT_ROW_H - LIMIT_TEXT_H
+    mailRow:ClearAllPoints()
+    mailRow:SetPoint("BOTTOMLEFT", PAD, y)
+    mailRow:SetPoint("BOTTOMRIGHT", -PAD, y)
+  end
   local n = #shown + (more and 1 or 0)
   rule:SetShown(n > 0)
-  frame:SetSize(WIDTH, HEIGHT + top + (limit and LIMIT_ROW_H or 0) + (auto ~= nil and SWITCH_ROW_H or 0)
-    + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
+  frame:SetSize(WIDTH, HEIGHT + top + (limit and LIMIT_ROW_H or 0) + (mailed and LIMIT_ROW_H or 0)
+    + (auto ~= nil and SWITCH_ROW_H or 0) + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
 end
 
 -- The strip below the compact bar; returns its width and height (0, 0 when
@@ -597,15 +609,21 @@ end
 -- LockedOut's row: the count left, when the next slot frees up right.
 local LIMIT_NOTE = "New instances this hour against the Limit, from LockedOut."
 
+local function textRow()
+  local row = CreateFrame("Frame", nil, normal)
+  row:SetHeight(LIMIT_TEXT_H)
+  row.left = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.left:SetPoint("LEFT")
+  row.right = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.right:SetPoint("RIGHT")
+  row:Hide()
+  return row
+end
+
 local function createLimit()
-  limitRow = CreateFrame("Frame", nil, normal)
-  limitRow:SetHeight(LIMIT_TEXT_H)
-  limitRow.left = Style.Text(limitRow, "GameFontHighlightSmall", C.dim)
-  limitRow.left:SetPoint("LEFT")
-  limitRow.right = Style.Text(limitRow, "GameFontHighlightSmall", C.dim)
-  limitRow.right:SetPoint("RIGHT")
-  limitRow:Hide()
-  frame.limit = limitRow
+  limitRow, mailRow = textRow(), textRow()
+  mailRow.left:SetText("of which left for mail")
+  frame.limit, frame.mail = limitRow, mailRow
 end
 
 local function createButtons()

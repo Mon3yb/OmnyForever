@@ -12,12 +12,24 @@ _Avoid_: Auto-loot (that is the game's setting), fast loot (the switch), sweep, 
 Fast Loot without the game's auto-loot: InstaYoink turns the game's auto-loot setting (autoLootDefault) off and Yoinks every loot window itself, unless the modifier is held (then the game loots everything by itself). Needed for the Never yoink list and the BoP rule to hold, because the game's own auto-loot takes every slot. Off again (or Fast Loot off): the game's setting is put back as it was.
 
 **Left Behind**:
-A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off / In a group / Always; an item whose bind type the game has not loaded yet counts as BoP; quest items never), an item master loot hands out (at or above the threshold), an item once the bags are full, or a slot still there after its tries (a leftover). As soon as anything is Left Behind the loot window shows with it, so nothing is swallowed.
+A slot a **Yoink** does not loot on purpose: a BoP item by the BoP setting (Off / In a group / Always; an item whose bind type the game has not loaded yet counts as BoP; quest items never), an item master loot hands out (at or above the threshold), an item once the bags are full, an item of the **Boss mail**, or a slot still there after its tries (a leftover). As soon as anything is Left Behind the loot window shows with it, so nothing is swallowed; only when everything left is for the mail, in a **Confirmed** dungeon, it closes instead.
 _Avoid_: Skipped, ignored, filtered, kept
 
 **Told to other Modules**:
-What the newest loot window **Left Behind**, as slot, item ID and reason (`never`, `bop`, `master`, `full`, `stuck`), from `OmnyForever_InstaYoink.LeftBehind()`; also after that window closed, until the next one opens. GoldDigger counts the `never` and `bop` ones as looted (its Left in the corpse).
+What the newest loot window **Left Behind**, as slot, item ID and reason (`never`, `mail`, `bop`, `master`, `full`, `stuck`), from `OmnyForever_InstaYoink.LeftBehind()`; also after that window closed, until the next one opens. GoldDigger counts the `mail` ones as looted (its Left in the corpse).
 _Avoid_: API, export
+
+**Boss mail**:
+In the dungeons the player ticked, the blue items of a known boss are **Left Behind** so that the game mails them when the character leaves the dungeon. Only alone, only with **Own auto-loot**, never a quest item; **Never Yoink** and **Always Yoink** both win over it, it wins over master loot, full bags and the BoP rule. Off for every dungeon at first. A corpse opened again always shows the loot window. `/yoink mail`.
+_Avoid_: Mail loot, auto-mail, loot mail
+
+**Receipt**:
+One item left for the **Boss mail**, in the sub-tab's table: Expected (left, not seen in the mailbox yet), Arrived (found in a mail no player sent, sent after the item was left) or Missing (not there on two complete looks at the mailbox, each at least 10 minutes after leaving). Belongs to the character that left it. Taking the item out of the corpse by hand removes it.
+_Avoid_: Entry, log, order
+
+**Confirmed**:
+A dungeon whose **Boss mail** was seen to arrive (Zul'Farrak from the start); there the loot window closes by itself. A dungeon that is New has not been tested: the window stays open until its first mail came. A Missing **Receipt** turns its dungeon off.
+_Avoid_: Proven (in code only), verified, safe
 
 **Always Yoink**:
 The account-wide list of items (by item ID) that are never **Left Behind** for being BoP, e.g. Forever's BoP crafting mats; empty at first. Only the BoP rule: master loot, full bags and locked slots still leave them, and an item on the list whose bind type is not known yet is looted. Items are added in the **List editor**. `/yoink always`.

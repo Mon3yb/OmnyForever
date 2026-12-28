@@ -213,6 +213,14 @@ function Methods:Hint(item)
     quality = item.quality, age = 0, flash = 0, life = item.life })
 end
 
+-- What Boss mail has to say (left for the mail, arrived, missing): { title,
+-- text, link, id, quality (of the item whose icon and tooltip it has), bad
+-- (something is missing) }. It fades as an item does and never Merges.
+function Methods:Note(note)
+  return add(self, { kind = "note", key = {}, title = note.title, text = note.text, link = note.link, id = note.id,
+    quality = note.quality, bad = note.bad == true, age = 0, flash = 0, life = self.life })
+end
+
 -- Slot `slot` of the loot window was taken: its hint fades.
 function Methods:Taken(slot)
   finish(lastingHint(self, "slot", slot))

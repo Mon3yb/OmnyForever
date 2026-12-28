@@ -104,7 +104,7 @@ end
 -- opened: which were counted as looted (Source.Open) and which were emptied
 -- (Source.Closed), which items were found on them (`dropped`, by GUID:
 -- Source.TakeItem), which items were counted while they stayed in the corpse
--- (`left`, by GUID: Source.Left), which items were closed with loot left in
+-- (`left`, by GUID: Source.Left; Main.lua keeps it over a /reload), which items were closed with loot left in
 -- them, and whether the client reports cleared slots at all.
 -- Started afresh when it holds Source.MEMORY_MAX GUIDs.
 Source.MEMORY_MAX = 500
@@ -116,7 +116,7 @@ end
 local function note(memory, list, key)
   if memory[list][key] then return end
   if memory.size >= Source.MEMORY_MAX then
-    memory.counted, memory.emptied, memory.dropped, memory.left, memory.size = {}, {}, {}, {}, 0
+    memory.counted, memory.emptied, memory.dropped, memory.size = {}, {}, {}, 0
   end
   memory[list][key], memory.size = true, memory.size + 1
 end
@@ -254,26 +254,23 @@ end
 
 -- What stays in the corpse when the open (newest) window closes, to be
 -- counted as looted (the game mails it; call before Source.Closed). `left`:
--- the slots another Module left on purpose, { { slot, id }, ... }
--- (InstaYoink's Left Behind). Returns { { id, link, count, source, drops,
+-- the slots InstaYoink left for the mail (its Boss mail), { { slot, id }, ... };
+-- it leaves only what lies in a dungeon boss. Returns { { id, link, count, source, drops,
 -- place, group }, ... } as Source.TakeItem does, for each that is still in
--- its slot, lies in the corpse of a boss (`bosses`: { [npcID] = true }) whose
--- GUID the client gave, and was not counted before. Only a boss: what is
--- left in another mob stays there and is not mailed (in game 2026-12-27).
+-- its slot, lies in a corpse whose GUID the client gave, and was not counted
+-- before.
 -- A window opened in a group gives none: others loot there, too. `memory`
 -- (Source.Memory) keeps what was counted, so the same corpse opened again,
 -- or the item taken by hand later, does not count it twice.
-function Source.Left(pending, memory, left, bosses)
+function Source.Left(pending, memory, left, now)
   local window = pending[#pending]
   local result = {}
-  if not window or window.closedAt or window.group == true or type(left) ~= "table" or not memory
-    or type(bosses) ~= "table" then return result end
+  if not window or window.closedAt or window.group == true or type(left) ~= "table" or not memory then return result end
   for _, l in ipairs(left) do
     if type(l) == "table" and type(l.slot) == "number" and not window.cleared[l.slot] then
       for _, e in ipairs(window.items[l.id] or {}) do
-        if e.slot == l.slot and e.left > 0 and not e.counted and type(e.guid) == "string" and e.source.kind == "mob"
-          and bosses[e.source.id] == true then
-          memory.left[e.guid] = memory.left[e.guid] or {}
+        if e.slot == l.slot and e.left > 0 and not e.counted and type(e.guid) == "string" and e.source.kind == "mob" then
+          memory.left[e.guid] = memory.left[e.guid] or { at = now }
           memory.left[e.guid][l.id] = true
           memory.dropped[e.guid] = memory.dropped[e.guid] or {}
           local first = not memory.dropped[e.guid][l.id]
@@ -286,6 +283,20 @@ function Source.Left(pending, memory, left, bosses)
     end
   end
   return result
+end
+
+-- How long (seconds) a corpse is remembered over a /reload.
+Source.LEFT_AGE = 86400
+
+-- `left` (memory.left) as saved, junk and corpses older than LEFT_AGE out.
+function Source.KeptLeft(left, now)
+  local kept = {}
+  for guid, e in pairs(type(left) == "table" and left or {}) do
+    if type(guid) == "string" and type(e) == "table" and type(e.at) == "number" and now - e.at < Source.LEFT_AGE then
+      kept[guid] = e
+    end
+  end
+  return kept
 end
 
 -- How many of `count` of item `id` a loot message at `now` would take from

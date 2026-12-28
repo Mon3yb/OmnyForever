@@ -9,11 +9,11 @@ A measurement the player starts, pauses and stops by hand while farming (or that
 _Avoid_: Run, farm, timer, tracking
 
 **Haul**:
-What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it. With the option on, an item **Left in the corpse** counts as looted.
+What a **Session** earned: the money looted plus the **Item Value** of every item looted. Vendor sales, auctions, mail, trades, quest rewards and repairs are not part of it. An item **Left in the corpse** for the mail counts as looted.
 _Avoid_: Profit, income, earnings, loot
 
 **Left in the corpse**:
-An item InstaYoink left behind on purpose (its Never Yoink list, its BoP rule) that is still in its slot in a dungeon boss's corpse when the loot window closes. The game mails what stays in a boss's corpse (what stays in a rare or another mob is not mailed, so it never counts), and taking it from the mail is no loot, so with the option "Count loot left in a boss" (off at first) it counts as looted at that moment: in the **Haul**, for its **Source**, **Place** and **Drop Rate**. Only alone, in a running **Session**, for a corpse the game names, and once per corpse: opened again or taken by hand later, it is not counted twice. Not an item left for the Master Looter, for full bags or by a slot that lags.
+An item InstaYoink left in a dungeon boss's corpse for the mail (its Boss mail) that is still in its slot when the loot window closes. The game mails it, and taking it from the mail is no loot, so it counts as looted at that moment: in the **Haul**, for its **Source**, **Place** and **Drop Rate**; the Session window shows its share as "of which left for mail". Only in a running **Session**, for a corpse the game names, and once per corpse: opened again or taken by hand later, it is not counted twice. Not an item left for any other reason (Never Yoink, BoP, Master Looter, full bags, lag). An item whose mail never comes stays counted.
 _Avoid_: Mailed loot (counted before any mail), skipped, Left Behind (InstaYoink's word for every slot it does not loot)
 
 **Used up**:
