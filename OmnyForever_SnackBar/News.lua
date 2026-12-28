@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.4.3",
+    { "Healthstones and runes too", "Healthstones and the Demonic and Dark Rune count their cooldown down in numbers too, "
+      .. "like healing and mana potions." },
+  },
   { "0.4.2",
     { "Potion cooldown in numbers", "A healing or mana potion on the Bar counts its cooldown down in numbers, when the "
       .. "game's own option Show Numbers for Cooldowns (Options > Action Bars) is on." },

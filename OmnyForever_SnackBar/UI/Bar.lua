@@ -130,7 +130,7 @@ local function newButton(i)
   -- The item's cooldown (the game's swipe, as in the bags). On the button's
   -- own frame level so the count and time stay readable over it; the
   -- game's countdown numbers are off (the count sits there) but on a
-  -- healing or mana potion (drawCooldown).
+  -- healing or mana potion, a healthstone or a rune (drawCooldown).
   local okCd, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
   if okCd and cd then
     cd:SetAllPoints(b.icon)
@@ -421,7 +421,8 @@ local function same(cells)
 end
 
 -- Sets a button's cooldown swipe from the client (Game.Cooldown), or clears it.
--- On a healing or mana potion (Known.Restores) the game may write the seconds
+-- On a healing or mana potion, a healthstone or a Demonic or Dark Rune
+-- (Known.Restores) the game may write the seconds
 -- left on it: the client draws them itself, and only while its own option
 -- "Show Numbers for Cooldowns" (CVar countdownForCooldowns) is on, so there is
 -- nothing to read or listen to here. A button serves another Snack after a
