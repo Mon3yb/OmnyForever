@@ -7,6 +7,7 @@
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.
   - Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions', so a potion and a healthstone count down separately.
   - Nothing else got numbers: not the mana gems, teas, Whipper Root Tuber or the Frozen Rune.
+
 - **SnackBar 0.3.11** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
   - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
   - Only on potions that give health or mana back at once: the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon.
