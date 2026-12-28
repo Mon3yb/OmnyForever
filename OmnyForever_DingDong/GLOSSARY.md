@@ -62,4 +62,4 @@ A strip at the edge of the screen for 10 seconds: a click is **Done** (for a **P
 Big text near the top for 6 seconds, one at a time; clicks go through it.
 
 **List**:
-"To do here": the **Reminders** that are **Due** where the player is and were **Put away** (or only ever show here).
+"To do here": the **Reminders** that are **Due** where the player is and were **Put away** (or only ever show here). A Reminder on profession cooldowns has a row for each cooldown that is ready, named "Salt Shaker: Tobin Salt".
