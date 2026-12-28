@@ -69,8 +69,8 @@ ns.Tables = Tables
 
 Tables.SEATS = 10 -- in a night
 Tables.ROOM = 5 -- and in a round of a game for everybody
-Tables.LEVEL = 13 -- what this Arcade's nights know, said with every NIS
-Tables.NEEDS = { hooligans = 12 } -- key -> the level a game needs; the others need none
+Tables.LEVEL = 14 -- what this Arcade's nights know, said with every NIS
+Tables.NEEDS = { hooligans = 12, gauntlet = 14 } -- key -> the level a game needs; the others need none
 Tables.DRAG_NEEDS = 13 -- and a Solitaire with "Drag only"
 Tables.CALL = 5 -- seconds to say "a break" before a round
 Tables.ROUNDS = 20 -- so many rounds of tonight are remembered
@@ -94,7 +94,7 @@ local IDLE = 20 -- a round shorter than that says nothing about who is away
 
 Tables.GAMES = {} -- key -> a game for everybody (GroupRace.lua, Middle.lua, Murlocs.lua)
 Tables.ORDER = { "murlocs", "group", "demon" }
-Tables.PAIRS = { "boom", "hockey", "shove", "hooligans", "tictactoe", "cards" } -- the games for two a night can play
+Tables.PAIRS = { "boom", "hockey", "shove", "hooligans", "gauntlet", "tictactoe", "cards" } -- the games for two a night can play
 
 local STATE = { open = "o", call = "c", run = "r", gone = "g" }
 local STATE_OF = { o = "open", c = "call", r = "run", g = "gone" }

@@ -13,6 +13,7 @@ Shelf.__index = Shelf
 ns.Shelf = Shelf
 
 local HEAD_H, GAP, SMALL_GAP = 17, 10, 8
+local CROWDED, CROWDED_GAP = 6, 6 -- more small posters than that stand a little closer
 local LARGE = 0.58 -- of the height is the large row's
 
 function Shelf.New(parent, def)
@@ -33,7 +34,7 @@ function Shelf:Resize(w, h)
   local large = floor(room * (self.def.share or LARGE))
   local y = 0
   for n, row in ipairs({ self.def.large, self.def.small }) do
-    local gap, high = n == 1 and GAP or SMALL_GAP, n == 1 and large or room - large
+    local gap, high = n == 1 and GAP or #row.posters > CROWDED and CROWDED_GAP or SMALL_GAP, n == 1 and large or room - large
     self.heads[n]:ClearAllPoints()
     self.heads[n]:SetPoint("TOPLEFT", 0, -y - 1)
     local shares = 0
@@ -41,7 +42,7 @@ function Shelf:Resize(w, h)
     local each, x = (w - gap * (#row.posters - 1)) / shares, 0
     for i, p in ipairs(row.posters) do
       local poster = self.posters[p.key]
-      local wide = i == #row.posters and w - x or floor(each * (p.share or 1))
+      local wide = i == #row.posters and w - x or floor(each * (p.share or 1) + 0.5)
       poster:Resize(wide, high)
       poster:ClearAllPoints()
       poster:SetPoint("TOPLEFT", x, -y - HEAD_H)

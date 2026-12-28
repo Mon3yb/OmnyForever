@@ -16,7 +16,7 @@ local RULES_ROOM = 150 -- so much free height, and the rules stand below the res
 local GOLD = { 1, 0.808, 0.447 }
 local TICKET, TICKET_EDGE = { 0.180, 0.157, 0.129 }, { 0.396, 0.310, 0.192 }
 local ALONE = { klondike = true, spider = true, daily = true }
-local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "hooligans", "tictactoe", "cards", "race" })
+local PRACTICE = Games.Offered({ "boom", "hockey", "shove", "hooligans", "gauntlet", "tictactoe", "cards", "race" })
 local BLURB = { klondike = "All 52 cards home, Ace to King.", spider = "Eight runs of one suit, King to Ace.", daily = "The same deal for everyone." }
 
 local view, shelf, panel, step
@@ -323,7 +323,10 @@ function Solo.Build(parent)
   view = CreateFrame("Frame", nil, parent)
   local small = {}
   for i, key in ipairs(PRACTICE) do
-    small[i] = { key = key, name = key == "race" and "Race" or ns.NightWindow.SHORT[key], art = key == "race" and "solitaire" or nil }
+    local name = key == "race" and "Race" or ns.NightWindow.SHORT[key]
+    -- Seven in a row are too narrow for the longer names at the smallest window when all are equally wide: each
+    -- gets room by the length of its name, a short one that of eight and a half letters (for its picture, which else gets smaller than the others).
+    small[i] = { key = key, name = name, art = key == "race" and "solitaire" or nil, share = math.max(#name, 8.6) + 2.5 }
   end
   shelf = Shelf.New(view, { large = { head = "Alone", posters = { { key = "klondike", name = "Klondike", line = "Draw 1 or 3", art = "solitaire" },
     { key = "spider", name = "Spider", line = "1, 2 or 4 suits" }, { key = "daily", name = "Daily", line = "One deal a day" } } },
@@ -362,7 +365,7 @@ function Solo.Refresh(ticking)
   if forTwo then practice(key) elseif key == "daily" then refreshDaily() elseif setting then setUpDeal() else refreshDeals(key) end
   if forTwo or setting then
     step:Resize(panel.inner, panel.room)
-    step:Refresh(ns.SetupStep.Rows(key, ns.Tab.Refresh))
+    step:Refresh(ns.SetupStep.Rows(key, ns.Tab.Refresh, nil, forTwo))
   end
   local label, text, look, click = racing()
   if label then

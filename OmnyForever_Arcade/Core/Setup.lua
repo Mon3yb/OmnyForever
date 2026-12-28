@@ -72,6 +72,12 @@ Setup.OPTIONS = {
     option("w", "wins", "Boards to win", 1, { 1, 2, 3 }, nil, function(v) return "first to " .. v .. " boards" end),
     time(30, { 10, 30, 60 }),
   },
+  -- Neither changes a result: both Waves are the same at every speed.
+  gauntlet = {
+    option("w", "speed", "Wave speed", 2, { 1, 2, 4 }, function(v) return "x" .. v end, function(v) return "Waves at x" .. v .. " speed" end,
+      "How fast both Waves are shown. A Wave that lasts longer than 12 s plays its rest four times as fast."),
+    option("t", "time", "Time to plan", 60, { 45, 60, 90 }, seconds, function(v) return v .. " s to plan" end),
+  },
   cards = {
     option("h", "health", "Health", 20, { 15, 20, 25 }, nil, function(v) return v .. " health" end),
     time(30, { 15, 30, 60 }),
@@ -121,6 +127,16 @@ Setup.OPTIONS = {
   demon = {
     option("c", "cards", "Cards in the demon", 13, { 7, 10, 13 }, nil, function(v) return v .. " cards in the demon" end),
     draw(3), limit(360, { 240, 360, 600 }),
+  },
+}
+
+-- What is set for the Training Dummy before a Practice (UI/Solo.lua): never on the wire and no part of a game's
+-- text, so against a player there is nothing of it. Kept with the other choices; Setup.Dummy has the values.
+Setup.DUMMY = {
+  gauntlet = {
+    option("d", "difficulty", "Difficulty", 2, { 1, 2, 3 }, function(v) return ({ "Easy", "Normal", "Hard" })[v] end,
+      function(v) return "the Training Dummy on " .. ({ "Easy", "Normal", "Hard" })[v] end,
+      "How well the Training Dummy plans. It draws its Tactic by itself, a new one for every match."),
   },
 }
 
@@ -202,9 +218,19 @@ function Setup.Chosen(key)
   return set
 end
 
+-- What is set for the Training Dummy of key: { [field] = value }, the usual for what is broken; nil: nothing can be.
+function Setup.Dummy(key)
+  if not Setup.DUMMY[key] then return nil end
+  local set, saved = {}, kept(key)
+  for _, o in ipairs(Setup.DUMMY[key]) do set[o.field] = allowed(o, saved[o.field]) and saved[o.field] or o.usual end
+  return set
+end
+
 function Setup.Choose(key, field, value)
-  for _, o in ipairs(Setup.OPTIONS[key] or {}) do
-    if o.field == field and allowed(o, value) then kept(key)[field] = value end
+  for _, options in ipairs({ Setup.OPTIONS[key] or {}, Setup.DUMMY[key] or {} }) do
+    for _, o in ipairs(options) do
+      if o.field == field and allowed(o, value) then kept(key)[field] = value end
+    end
   end
 end
 

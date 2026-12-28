@@ -1,0 +1,73 @@
+# Gadget Gauntlet: hand-over (2026-12-28)
+
+Where the work stands, for whoever picks it up next. The design is in `spec.md`, the reference behaviour in
+`prototype.html`, the scope of each piece in `issues/`.
+
+## Where the code is
+
+- **`feature/arcade-gadget-gauntlet-beta24` holds everything, as one commit on the fork's master `72ee070`**
+  (upstream v0.9.0-beta24 with upstream's Hogger's Hooligans and Arcade 0.13.0). Gadget Gauntlet is
+  **Arcade 0.14.0** there. Local only on 2026-12-28, not pushed.
+- `feature/arcade-gadget-gauntlet-tab` (22 commits on beta23, last `68745d1`; the fork has it up to `639dcc5`)
+  is the same work before the move, kept for its history. It has no Hooligans and is not to be built from.
+- The older ticket branches (`-sim`, `-rules`, `-board`, `-wave`, `-bot`, `-poster`) are stepping stones and
+  can be deleted, as can `feature/arcade-gadget-gauntlet` on the fork (spec, prototype, tickets only, older).
+- `feature/arcade-gadget-gauntlet-sprites` is the debug check of ticket 01 and stands alone.
+
+## Tickets
+
+| Ticket | State |
+|---|---|
+| 01 sprite load check | done, checked in a city (not in a raid) |
+| 02 Wave simulation | done |
+| 03 match rules and Picks | done |
+| 04 planning board | done, seen in game |
+| 05 Wave playback | done, seen in game |
+| 06 tab, options, Scores, XP | done, **in-game result not reported yet** |
+| 07 bot planner | done, seen in game on Normal |
+| 08 difficulties and Tactics | done (the result card of a Practice names the Tactic); **not seen in game** |
+| 09 balance spec | not started |
+| 10 two players in game | not started; needs a second client with the same build |
+
+## Open
+
+1. **Nothing of it is in the game.** An upstream update on 2026-12-28 replaced the test build. A new install
+   from the beta24 branch is a plain copy of the Module folder now (it has Hooligans); new files, so a client
+   restart.
+2. **In-game check, never reported:** the poster under Challenge and Solo, the Difficulty row and whether Easy
+   and Hard feel apart, XP on the result card, the line under Scores, the Tactic on the result card (ticket
+   08), how long the bot plans in a late Round, the fast forward of a long Wave.
+3. **Made at the move, for the user to look at:**
+   - Version 0.14.0 (upstream took 0.13.0), news entry above upstream's.
+   - A Game night picks it only when everybody has level 14 (`Tables.LEVEL = 14`, `Tables.NEEDS.gauntlet`),
+     as upstream does for Hooligans. Against upstream clients this only raises the level this client says.
+   - Challenge: seven posters, three above four; the order is Air Hockey, Hooligans, Gadget Gauntlet above and
+     Boomtown, Shove Off, Class Duel, Race below, so the long names have the wide posters.
+   - Solo: the seven Practice posters stay in one row, each as wide as its name asks, with a gap of 6 px
+     instead of 8 (`UI/Shelf.lua`). Two lines were tried and dropped: the pictures got half as big.
+   - The result card says "3 rounds" in small letters, as upstream's card does for Hooligans.
+   - `tests/smoke.lua` scrolls the Scores list to find a row; the list is longer than the smallest page.
+4. **Ticket 09 hint.** A small sample of the six Tactics on Hard (8 matches a pair) had Rusher, Stampede and
+   Flood clearly behind Air Raid, Balanced and Banker.
+5. **Debug leftovers.** The sprite check (`UI/SpriteCheck.lua`, `/oa sprites`) is on its own branch only.
+6. **Not looked at:** a late watcher of a match sees no Waves (the game window's rule for watchers).
+
+## Decisions made after the spec was written
+
+All are in `spec.md` or the tickets; listed here so nobody reopens them by accident.
+
+- XP 25 lost or drawn, 30 won. The game is not in the All-Rounder list.
+- The map stays as it is: Flyers were measured to leak as much as or more than ground Creeps in every setup.
+- A sword marks the Lives a Creep costs, a heart a player's own Lives, a breastplate armour.
+- The tie-break counts a Creep that got through as the Lives it costs.
+- A Wave shown for longer than 12 s plays the rest at four times the agreed speed (showing only).
+- The simulation steps at 1/60 s. A 1.5 s pause follows every Wave.
+- Plan time 45, 60 or 90 s; Wave speed x1, x2 or x4; fixed once agreed against a player.
+- The bot's Difficulty is the player's choice, its Tactic is not. In a Game night the Dummy plays Normal.
+
+## Working notes
+
+- Run the tests from the whole repository tree; an export of the Module folder alone fails falsely.
+- The bot's specs make `tests/run.lua` take over a minute.
+- Never copy the Module folder of `feature/arcade-gadget-gauntlet-tab` over the game's: it has no Hogger's
+  Hooligans. The beta24 branch's folder is whole.

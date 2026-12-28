@@ -737,7 +737,7 @@ H.test("a game an older Arcade does not know cannot be picked while one sits the
   -- Bob's client is one of 0.11: it says so with every NIS, and takes no NIT with that game.
   local function age(c)
     local send = c.T.send
-    c.T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|13$", "|11") or text, ...) end
+    c.T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|" .. Tables.LEVEL .. "$", "|11") or text, ...) end
   end
   age(cs[2])
   cs[2].T:Wish("shove") -- says something
@@ -762,7 +762,7 @@ end)
 
 H.test("Drag only: in a night with an older Arcade clicks stay on, and it says so", function()
   local Setup = ns.Setup
-  H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon") }, { 0, 13, 13, 12, 0 })
+  H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon"), Tables.Needs("gauntlet"), Tables.Needs("gauntlet;w4"), Tables.LEVEL }, { 0, 13, 13, 12, 0, 14, 14, 14 })
   local w, cs = night(3, nil, "boom")
   local host = cs[1].T
   H.eq({ host:Pick("group;m1"), host:Table().game }, { true, "group;m1" })
@@ -771,7 +771,7 @@ H.test("Drag only: in a night with an older Arcade clicks stay on, and it says s
   cs[2].T:Leave()
   w.run(3)
   local send = cs[2].T.send
-  cs[2].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|13$", "|12") or text, ...) end
+  cs[2].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|" .. Tables.LEVEL .. "$", "|12") or text, ...) end
   OmnyArcadeDB = { setups = { group = { move = 1 } } }
   cs[2].T:Await(host:Table().id, NAMES[1])
   w.run(4)

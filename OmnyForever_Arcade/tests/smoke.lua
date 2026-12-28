@@ -395,7 +395,7 @@ do -- the page at the smallest, a middle and a large size
             and nameWidth(p.name.text, font) <= p.sizeW - (font == "small" and 14 or 20) and zoom >= 1 and p.sprite.sizeW <= p.sizeW * 0.85
         end
       end
-      check(fits and n == ({ Challenge = 6, Solo = 9 })[view] and panel().w >= 286 and panel().h == h - top,
+      check(fits and n == ({ Challenge = 7, Solo = 10 })[view] and panel().w >= 286 and panel().h == h - top,
         size[1] .. "x" .. size[2] .. ", " .. view .. ": " .. n .. " posters inside the page with room for their names")
       texts[#texts + 1] = panel().w
     end
@@ -666,8 +666,26 @@ do -- Solo: Solitaire
   App.stats:Record({ result = "draw", game = "cards", opponent = "Cid Moss", rounds = 7, myClass = "MAGE", theirClass = "ROGUE" })
   ns.Tab.Refresh()
   local function navRow(name) -- a line of the list on the left, or a player of the list beside it
-    for _, w in ipairs(widgets) do
-      if w.SetChosen and w.index and w:IsVisible() and tostring(w.left.text):find(name, 1, true) then return w end
+    local lists = {}
+    local function find()
+      for _, w in ipairs(widgets) do
+        if w.SetChosen and w.index and w.left and w:IsVisible() then
+          if tostring(w.left.text):find(name, 1, true) then return w end
+          if w.parent and w.parent.scripts and w.parent.scripts.OnMouseWheel then lists[w.parent] = true end
+        end
+      end
+    end
+    local row = find()
+    if row then return row end
+    -- With seven games for two the list is longer than the smallest page: it scrolls.
+    for list in pairs(lists) do
+      for _, delta in ipairs({ -1, 1 }) do
+        for _ = 1, 40 do
+          list.scripts.OnMouseWheel(list, delta)
+          row = find()
+          if row then return row end
+        end
+      end
     end
   end
   local function tableRow(name) -- a line of a table
@@ -1134,6 +1152,305 @@ do -- Hogger's Hooligans by mouse: buy, place, bench, reserve, reroll, sell, loc
   button(gameWindow(), "Close"):Click()
 end
 
+do -- Gadget Gauntlet: in the tab, then the board while a Round is planned and while its Waves are shown.
+  local B, G = ns.Boards.gauntlet, ns.Gauntlet
+  local function click(x, y) drag(x, y, x, y) end
+  local function untilRound(n, maxSeconds)
+    local stop = clock + maxSeconds
+    while not (s.phase == "round" and s.duel.round == n) and s.phase ~= "over" and clock < stop do run(0.5) end
+    return s.phase == "round" and s.duel.round == n
+  end
+  -- The board is tried against a Dummy that builds nothing and sends three Runners every Round; the real
+  -- bot comes after it.
+  local realBot = G.NewBot
+  local kept -- what the Dummy's bot was handed to keep through the match
+  G.NewBot = function(_, _, _, keep)
+    kept = keep
+    return { Step = function() end, Done = function() return true end, Choice = function() return "/rrr" end }
+  end
+
+  -- Under Challenge it is a poster like the others; its options are the two that travel, not the Dummy's.
+  local game, solo = App.GameChosen(), OmnyArcadeDB.solo
+  tile("gauntlet"):Click()
+  check(App.GameChosen() == "gauntlet" and tile("gauntlet").badge:IsShown() and seen("Gadget Gauntlet") and seen("TOWER DEFENCE") and seen("EXPERIMENTAL"),
+    "Challenge: Gadget Gauntlet has its poster and its panel")
+  ns.Challenge.SetUp({ key = "gauntlet", label = "Send the Challenge", text = "" })
+  check(seen("Wave speed") and seen("Time to plan") and inPanel("x4") and not seen("Difficulty"), "its options before a Challenge: Wave speed and the time to plan")
+  inPanel("Cancel"):Click()
+  tile(game):Click()
+  -- Under Solo the Training Dummy's difficulty can be set as well; it is the Dummy's for the whole match.
+  button(OmnyForeverHub, "Solo"):Click()
+  go("Solo")
+  tile("gauntlet"):Click()
+  check(big() == "Start" and seen("PRACTICE") and seen("Wave speed") and seen("Time to plan") and seen("Difficulty") and inPanel("Normal").chosen
+    and not seen("usually"), "Solo: Practice with its options and the Dummy's difficulty, Normal at first")
+  inPanel("Hard"):Click()
+  check(inPanel("Hard").chosen and not inPanel("Normal").chosen and seen("usually Normal") and ns.Setup.Next("gauntlet") == "gauntlet",
+    "Hard chosen: it is kept, and is no part of the game as it is sent")
+  press()
+  run(1)
+  check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and shows(gameWindow(), "Got it") and s.phase == "round" and s.game == "gauntlet",
+    "Start opens Gadget Gauntlet with its rules")
+  inPanel("Easy"):Click()
+  run(3)
+  check(kept and kept.difficulty == "hard", "the Dummy plays on Hard, also when another difficulty is chosen meanwhile")
+  ns.Setup.Choose("gauntlet", "difficulty", 2)
+  ns.Solo.Choose(solo)
+  button(OmnyForeverHub, "Challenge"):Click()
+  go("Challenge")
+  button(gameWindow(), "Got it"):Click()
+  run(0.2)
+  check(shows(gameWindow(), "Round 1 of 10") and shows(gameWindow(), "Your Lane") and shows(gameWindow(), "'s Lane") and shows(gameWindow(), "+72 next Round")
+    and shows(gameWindow(), "0 of 6"), "both Lanes with gold and the next Round's, and a Send limit of 6")
+  click(B.Spot(1, 1))
+  run(0.2)
+  check(shows(gameWindow(), "Spot 1: build a Tower") and shows(gameWindow(), "Cannon") and s.draft == nil, "a click on a Spot of mine offers the four Towers")
+  click(B.Row(1))
+  run(0.2)
+  check(s.draft == "1a/" and shows(gameWindow(), "Arrow, level 1") and shows(gameWindow(), "Upgrade to level 2"), "a click builds an Arrow; the Spot now offers upgrade and sell")
+  click(B.Row(2))
+  check(s.draft == "1a1u/", "upgraded to level 2")
+  click(B.Row(2))
+  check(s.draft == "1a1u/", "level 3 costs more than the 40 gold left: greyed, a click does nothing")
+  click(B.Row(3))
+  run(0.2)
+  check(s.draft == nil and shows(gameWindow(), "Spot 1: build a Tower"), "selling a Tower built this Round takes it out of the plan, no sale in the Pick")
+  click(B.Row(2))
+  click(B.Send(1))
+  click(B.Send(2))
+  run(0.2)
+  check(s.draft == "1c/rs" and shows(gameWindow(), "2 of 6"), "a Cannon, then a Runner and a Swarm in the queue")
+  click(B.Chip(1))
+  check(s.draft == "1c/s", "a click on a queued Creep takes it back")
+  for _ = 1, 5 do click(B.Send(1)) end
+  check(s.draft == "1c/srrrrr", "five Runners more")
+  click(B.Send(1))
+  check(s.draft == "1c/srrrrr", "the queue is at the Send limit: the send buttons are greyed")
+  click(B.Send(3))
+  check(s.draft == "1c/srrrrr", "and a Brute costs more than the gold left")
+  button(gameWindow(), "Reset plan"):Click()
+  run(0.2)
+  check(s.draft == nil and shows(gameWindow(), "0 of 6") and shows(gameWindow(), "Click one of the nine round Spots"), "Reset plan puts the Round back to its start")
+  click(B.Spot(1, 3))
+  click(B.Row(1))
+  click(B.Send(1))
+  check(s.draft == "3a/r" and not s.mine.lock, "planned again; nothing is locked before Lock in")
+  button(gameWindow(), "Lock in"):Click()
+  check(s.mine.lock ~= nil and s.mine.choice == "3a/r", "Lock in sends the Pick")
+  click(B.Send(1))
+  check(s.mine.choice == "3a/r", "a locked plan cannot be changed")
+  check(button(gameWindow(), "x1") and button(gameWindow(), "x2") and button(gameWindow(), "x4") and not button(gameWindow(), "Reset plan"),
+    "against the Training Dummy the speed buttons stay while I wait locked in")
+  -- Both Waves: my Runner on the Dummy's empty Lane, its three on mine.
+  local function waitFor(text, maxSeconds)
+    local stop = clock + maxSeconds
+    while not shows(gameWindow(), text) and clock < stop do run(0.1) end
+    return shows(gameWindow(), text)
+  end
+  check(waitFor("Both Waves run at once.", 20) and s.phase == "reveal" and shows(gameWindow(), "Speed x2") and shows(gameWindow(), "Round 1: the Waves are running.")
+    and not shows(gameWindow(), "Round 1: You lost"), "both Picks are in: the Waves run at the speed set, what they cost is not said yet")
+  check(button(gameWindow(), "x4") and not button(gameWindow(), "Lock in") and not button(gameWindow(), "Replay"), "the speed buttons are there during the Wave")
+  local agreed = s.revealUntil
+  button(gameWindow(), "x4"):Click()
+  run(0.2)
+  local quick = s.revealUntil
+  check(quick < agreed - 1 and shows(gameWindow(), "Speed x4"), "x4: the Round ends sooner than agreed")
+  button(gameWindow(), "x1"):Click()
+  run(0.2)
+  check(s.revealUntil > agreed + 1 and shows(gameWindow(), "Speed x1"), "x1: later")
+  button(gameWindow(), "x4"):Click()
+  run(0.2)
+  check(math.abs(s.revealUntil - quick) < 1, "and x4 again")
+  check(waitFor("Both Waves are over.", 20) and s.phase == "reveal" and shows(gameWindow(), "Round 1: You lost") and shows(gameWindow(), "-1 Life"),
+    "the Waves end before the Round does; then the board says what they cost")
+  check(untilRound(2, 60) and s.duel.p[s.seat].towers[3].type == "arrow" and s.duel.p[3 - s.seat].lives == 19, "both Picks are resolved: the Arrow stands, my Runner got through")
+  run(0.3)
+  check(shows(gameWindow(), "Round 1: You lost") and shows(gameWindow(), "Round 2 of 10") and shows(gameWindow(), "Sent to you last Round:"),
+    "a line says what each side lost in Round 1")
+  check(not shows(gameWindow(), "Turn 2") and shows(gameWindow(), "Round 2   ") and not shows(gameWindow(), "Creeps walk here"),
+    "the title bar counts Rounds, not turns; the line over a Lane is short")
+  click(B.Spot(1, 3))
+  click(B.Row(3))
+  check(s.draft == "3s/", "a Tower of an earlier Round is sold by the Pick")
+  check(button(gameWindow(), "Replay") ~= nil, "Replay is there once a Round has been shown")
+  button(gameWindow(), "Replay"):Click()
+  run(0.3)
+  check(s.phase == "round" and shows(gameWindow(), "Both Waves run at once.") and shows(gameWindow(), "Replay") and not button(gameWindow(), "Lock in"),
+    "Replay runs the Waves of Round 1 again while Round 2 waits")
+  local before = s.deadline
+  check(waitFor("Sent to you last Round:", 20) and s.phase == "round" and s.deadline == before and s.draft == "3s/" and button(gameWindow(), "Lock in") ~= nil,
+    "then the plan is as it was; the Pick time was not held up")
+  check(untilRound(3, 90) and s.duel.p[s.seat].towers[3] == nil and s.missed == 0, "the Pick time runs out: the plan so far is the Pick")
+  check(untilRound(4, 90) and s.missed == 1, "no plan at all counts as a missed Round")
+  button(gameWindow(), "Lock in"):Click()
+  check(s.mine.choice == "/" and s.missed == 0, "an empty plan can be locked in by hand")
+  button(gameWindow(), "Surrender"):Click()
+  button(gameWindow(), "Yes, surrender"):Click()
+  run(0.3)
+  check(s.result == "loss" and shows(gameWindow(), "DEFEAT") and shows(gameWindow(), "3 rounds"), "surrendered; the card counts Rounds")
+  button(gameWindow(), "Close"):Click()
+  check(not gameWindow():IsShown() and s.phase == "idle", "closed")
+  G.NewBot = realBot
+
+  -- /oa practice gauntlet: the Training Dummy plans with the game's bot. A frame is one step of its planning
+  -- here, so a step is made the whole of it.
+  do
+    local chunk, before = G.Bot.CHUNK, App.stats:Totals().games
+    G.Bot.CHUNK = 1e9
+    oa("practice gauntlet")
+    run(1)
+    check(gameWindow():IsShown() and shows(gameWindow(), "Gadget Gauntlet") and s.phase == "round" and s.opponent == ns.Practice.BOT,
+      "/oa practice gauntlet starts a match against the Training Dummy")
+    click(B.Spot(1, 3))
+    click(B.Row(1))
+    button(gameWindow(), "Lock in"):Click()
+    local first = s.duel
+    check(untilRound(2, 60), "the Dummy locks in by itself: Round 1 is played")
+    local pick = s.last and s.last.picks and s.last.picks[3 - s.seat]
+    check(pick and pick ~= "/" and G.CanPlay(first, 3 - s.seat, pick) == true and s.last.auto[3 - s.seat] == false,
+      "its Pick is the bot's and a legal one: " .. tostring(pick))
+    button(gameWindow(), "Lock in"):Click()
+    check(untilRound(3, 60) and s.last.picks[3 - s.seat] ~= "/", "and so in Round 2: " .. tostring(s.last.picks[3 - s.seat]))
+    check(App.DummyNote() == nil and not shows(gameWindow(), "Tactic"), "the Dummy's Tactic is not said while the match runs")
+    button(gameWindow(), "Surrender"):Click()
+    button(gameWindow(), "Yes, surrender"):Click()
+    run(0.3)
+    local note = App.DummyNote()
+    check(note and note:find("^The Training Dummy's Tactic: %a[%a ]+%.$") and shows(gameWindow(), note), "the result names its Tactic: " .. tostring(note))
+    button(gameWindow(), "Close"):Click()
+    check(not gameWindow():IsShown() and s.phase == "idle" and App.stats:Totals().games == before, "closed; Practice does not count")
+    G.Bot.CHUNK = chunk
+  end
+
+  -- Drawn for somebody who only watches, while a Round is shown and once the match is over. The pen counts
+  -- what is drawn, by kind, and keeps the texts.
+  local drawn, texts = {}, {}
+  local pen = setmetatable({}, { __index = function(_, kind)
+    return function(_, a)
+      drawn[kind] = (drawn[kind] or 0) + 1
+      if kind == "Text" then texts[#texts + 1] = a end
+    end
+  end })
+  local said = {}
+  local view = { seat = 2, names = { "Ann", "Bob" }, plan = {}, Colors = function() return {}, {} end,
+    Whose = function(_, what) return "Ann's " .. what end, Name = function() return "Ann" end, Say = function(text) said[#said + 1] = text end }
+  local function draw()
+    drawn, texts = {}, {}
+    B.Draw(view, pen)
+    return table.concat(texts, " | ")
+  end
+  -- Plays last on the board in frames of dt, drawing every one; returns the most shapes one frame took.
+  local function play(last, dt, each)
+    view.state, view.play = last.before, B.Playback(view, last)
+    local most, frames = 0, 0
+    while not view.play.done and frames < 5000 do
+      frames = frames + 1
+      view.play:Advance(dt)
+      local seen = draw()
+      local shapes = 0
+      for _, n in pairs(drawn) do shapes = shapes + n end
+      most = math.max(most, shapes)
+      if each then each(view.play, seen) end
+    end
+    return most
+  end
+  local function resolved(st, picks)
+    local after, last = G.Resolve(st, picks)
+    last.before = st
+    return after, last
+  end
+  local function same(last)
+    local lanes = view.play.show.lanes
+    for seat = 1, 2 do
+      local got, want = G.Result(lanes[seat]), last.waves[seat]
+      for _, key in ipairs({ "lives", "leak", "reach", "steps" }) do if got[key] ~= want[key] then return false end end
+      for _, kind in ipairs({ "runner", "swarm", "brute", "flyer" }) do if got.through[kind] ~= want.through[kind] then return false end end
+    end
+    return true
+  end
+
+  local st = G.Start()
+  view.state = st
+  check(pcall(B.Draw, view, pen) and pcall(B.Back, view, pen), "Gadget Gauntlet draws for a watcher")
+  draw()
+  local flowing = drawn.Arrow or 0
+  check(flowing > 20 and (drawn.Line or 0) > 40, "while a Round is planned the arrows run along the path and the Flyer line is there")
+
+  -- A Round with every Tower on the first Lane and every Creep on it; the second Lane has one Arrow and lets Creeps through.
+  st.round = 6
+  for seat = 1, 2 do st.p[seat].gold = 400 end
+  for spot, tower in pairs({ [1] = { "arrow", 2 }, [2] = { "cannon", 1 }, [6] = { "frost", 3 }, [7] = { "arcane", 1 } }) do
+    st.p[1].towers[spot] = { type = tower[1], level = tower[2], old = 100, fresh = 0 }
+  end
+  st.p[2].towers[3] = { type = "arrow", level = 1, old = 40, fresh = 0 }
+  local after, last = resolved(st, { "8c/rsbyrs", "/yybsrrs" })
+  local kinds, firstFrame, mid = {}, nil, nil
+  local most = play(last, 0.1, function(p, seen)
+    firstFrame = firstFrame or { arrows = drawn.Arrow or 0, lines = drawn.Line or 0 }
+    for kind, n in pairs(drawn) do kinds[kind] = (kinds[kind] or 0) + n end
+    if not p.show.over and p.show.shown > 2 and not mid then mid = seen end
+  end)
+  check(firstFrame.arrows == 0 and firstFrame.lines < 10, "from the first step of the Wave the arrows and the Flyer line are gone")
+  check(same(last) and view.play.show.steps == last.steps and last.waves[2].lives > 2,
+    "a Round with every kind of Creep and Tower plays to its end and leaves what Resolve left: " .. last.steps .. " steps")
+  check(kinds.Disc > 0 and kinds.Rect > 0 and kinds.Arrow > 0 and kinds.ThinRing > 0 and kinds.DashRing > 0 and kinds.Line > 0 and kinds.Ring > 0,
+    "discs, squares and arrowheads walk; slow and crack rings, shots, splash rings and Lives lost are drawn")
+  check(mid:find("Both Waves run at once.", 1, true) and mid:find("Speed x2, as agreed", 1, true) and not mid:find("lost", 1, true),
+    "who watches sees the same playback, at the agreed speed")
+  check(#said == 1 and said[1]:find("^Round 6: Ann lost"), "what the Round cost is said once, when the Waves are over")
+  check(most < 450, "a frame of it takes " .. most .. " shapes and texts at most")
+  check(draw():find("Both Waves are over.", 1, true) and draw():find("-" .. last.waves[2].lives .. " Lives", 1, true), "it stays on the board until the Round ends")
+
+  -- Lives lost so far, per Lane, while the Wave runs.
+  local counts = {}
+  play(last, 0.1, function(p, seen)
+    local n = math.floor(p.show.lanes[2].leak)
+    if n > 0 and not counts[n] then counts[n] = seen:find("-" .. n .. (n == 1 and " Life" or " Lives"), 1, true) ~= nil end
+  end)
+  local all, some = true, false
+  for _, ok in pairs(counts) do all, some = all and ok, true end
+  check(some and all, "the Lives a Wave has cost so far stand over its Lane while it runs")
+
+  -- A stalled Wave: ten Brutes against three Frosts of level 3.
+  local slowSt = G.Start()
+  slowSt.round = 5
+  slowSt.p[2].gold = 400
+  for _, spot in ipairs({ 1, 6, 9 }) do slowSt.p[1].towers[spot] = { type = "frost", level = 3, old = 100, fresh = 0 } end
+  local _, long = resolved(slowSt, { "/", "/bbbbbbbbbb" })
+  local signAt, overAt, early
+  play(long, 0.1, function(p, seen)
+    local sign = seen:find("Fast forward x4", 1, true) ~= nil
+    if sign and not signAt then signAt = p.show.shown end
+    if sign and p.show.shown < 12 then early = true end
+    if p.show.over and not overAt then overAt = p.show.shown end
+  end)
+  local wave = G.ShowTime(long.steps, 2)
+  check(wave > 12 and signAt and not early and math.abs(signAt - 12) < 0.11, "a stalled Wave: after 12 s shown the fast-forward sign comes on")
+  check(same(long) and math.abs(overAt - wave) < 0.11 and math.abs(view.play.show.shown - G.RevealTime(long)) < 0.11 and wave < long.steps / 120 - 5,
+    ("the rest runs four times as fast and ends at RevealTime (%.1f s, not %.1f) with the result Resolve gave"):format(G.RevealTime(long), long.steps / 120 + 1.5))
+
+  -- A Round in which nobody sends a Creep stays for a moment.
+  local _, empty = resolved(G.Start(), { "1a/", "/" })
+  play(empty, 0.1)
+  check(G.RevealTime(empty) == 1.5 and math.abs(view.play.show.shown - 1.5) < 0.11 and #said == 4, "a Round without Creeps is shown for 1.5 s")
+
+  -- The fullest Wave: twelve Swarm packs on both Lanes, nine Towers each, at x4. Ticket 01 measured 455
+  -- shapes at under 1 ms a frame in game, and 1609 at 2.6 ms.
+  local full = G.Start()
+  full.round, full.speed = 10, 4
+  for seat = 1, 2 do
+    full.p[seat].gold = 400
+    for spot, kind in ipairs({ "arrow", "cannon", "frost", "arrow", "frost", "cannon", "arrow", "arcane", "frost" }) do
+      full.p[seat].towers[spot] = { type = kind, level = 1, old = 40, fresh = 0 }
+    end
+  end
+  local _, flood = resolved(full, { "/ssssssssssss", "/ssssssssssss" })
+  local shapes = play(flood, 1 / 60)
+  check(same(flood) and shapes < 700, "the fullest Wave (12 Swarm packs on both Lanes, x4) takes " .. shapes .. " shapes and texts a frame at most")
+
+  after.winner, view.play, view.state, view.last = 1, nil, after, last
+  check(pcall(B.Draw, view, pen) and B.Score(view) ~= nil, "and a finished match")
+end
 
 do -- The last turn blew my cannon to the edge of the island; the plan still holds that turn's roll.
   local st = ns.Boom.Start("5", "9")

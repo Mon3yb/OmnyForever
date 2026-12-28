@@ -1,4 +1,5 @@
-"""Draws Zeppelin Hunt's two pictures: the poster's sprite and the small sign on a side game's tab.
+"""Draws Zeppelin Hunt's two pictures (the poster's sprite and the small sign on a side game's tab) and
+Gadget Gauntlet's poster sprite.
 Writes 32-bit TGA files with the same header and footer as the Arcade's other shapes (no library needed).
   python docs/media.py        (from the Module folder)
 """
@@ -81,6 +82,102 @@ def poster():
     save("Poster_zeppelins", 32, 32, px)
 
 
+# Gadget Gauntlet's poster: a gadget Tower shoots at a Creep that steps out of the portal.
+# Every part is a block of letters; stamp() draws the ink line around it, also over what stands behind.
+PARTS = {
+    "K": INK, "H": "#14152b", "W": "#fff9da", "Y": "#ffce53", "O": "#ff873d", "R": "#e64b45", "D": "#8e2940",
+    "G": "#939fbd", "S": "#434764", "E": "#8fd45a", "F": "#4f9a3a", "P": "#9a63e6", "V": "#5a2f9e", "L": "#f0e2ff",
+}
+PORTAL = [   # a stone arch, the purple swirl inside
+    ".GGGGS.",
+    "GGVVVSS",
+    "GVPPPVS",
+    "GVPLPVS",
+    "GVLLPVS",
+    "GVPLLVS",
+    "GVPPLVS",
+    "GVPLLVS",
+    "GVLLPVS",
+    "GVPLPVS",
+    "GVPPLVS",
+    "GVPLLVS",
+    "GVLLPVS",
+    "GVPLPVS",
+    "GVPPLVS",
+    "GVPLLVS",
+    "GVLLPVS",
+    "GVPLPVS",
+    "GVPPPVS",
+    "GGVVVSS",
+    "GGGGGSS",
+]
+CREEP = [    # green, two horns, looks at the Tower
+    "E....E",
+    "EE..EE",
+    ".EEEE.",
+    "EEEEEF",
+    "HWEHWF",
+    "EEEEEF",
+    "EHHHFF",
+    "EEEEFF",
+    "EEEEFF",
+    ".EEFF.",
+    ".E..F.",
+    "EE..FF",
+]
+TOWER = [    # a red roof on a stone lookout, the brass gun housing, a stone foot
+    "...R...",
+    "..RRD..",
+    ".RRRDD.",
+    "RRRRDDD",
+    ".GGGSS.",
+    ".GWHSS.",
+    ".GGGSS.",
+    "..GSS..",
+    ".YYYOO.",
+    "YYWYYOO",
+    "YWYWYOO",
+    "YYWYYOO",
+    ".YYYOO.",
+    "..GSS..",
+    ".GGGSS.",
+    ".GGGSS.",
+    "GGGGSSS",
+    "GGSGSSS",
+    "GGGGSSS",
+    "GSGGSSS",
+    "GGGGSSS",
+    "GGGGSSS",
+]
+BARREL = ["GS", "SH"]
+SHOT = {     # the hit, on the Creep's edge; no ink line around it
+    (12, 10): "Y", (11, 11): "Y", (12, 11): "W", (11, 12): "W", (12, 12): "W",
+    (11, 13): "W", (12, 13): "W", (11, 14): "Y", (12, 14): "W", (12, 15): "Y",
+}
+
+
+def stamp(px, at, lines):
+    cells = {(at[0] + x, at[1] + y): c for y, line in enumerate(lines) for x, c in enumerate(line) if c != "."}
+    for x, y in cells:
+        for near in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if near not in cells:
+                px[near] = INK
+    for cell, c in cells.items():
+        px[cell] = PARTS[c]
+
+
+def gauntlet():
+    px = {}
+    stamp(px, (17, 2), PORTAL)
+    stamp(px, (13, 11), CREEP)
+    stamp(px, (1, 1), TOWER)
+    stamp(px, (8, 12), BARREL)
+    for cell, c in SHOT.items():
+        px[cell] = PARTS[c]
+    # One pixel in from the top left, as every picture here.
+    save("Poster_gauntlet", 32, 32, {(x + 1, y + 1): col for (x, y), col in px.items()})
+
+
 # The sign on a tab: 8 x 8, white, tinted by whoever draws it. Drawn by hand, every pixel counts at this size.
 GLYPH = [
     "..####..",
@@ -105,4 +202,5 @@ def glyph():
 
 poster()
 glyph()
-print("Poster_zeppelins.tga and Glyph_zeppelins.tga written to " + OUT)
+gauntlet()
+print("Poster_zeppelins.tga, Glyph_zeppelins.tga and Poster_gauntlet.tga written to " + OUT)

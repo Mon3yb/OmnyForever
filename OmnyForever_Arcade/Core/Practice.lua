@@ -18,7 +18,7 @@ ns.Practice = Practice
 Practice.BOT = "<Training Dummy>"
 -- Seconds the Dummy thinks before a Pick: THINK_MIN plus up to THINK_SPREAD.
 Practice.THINK_MIN, Practice.THINK_SPREAD = 1, 2
-Practice.THINK_MAX = 10 -- seconds a board game's search may take at most
+Practice.THINK_MAX = 10 -- seconds a board game's search may take at most (a game may have its own THINK_MAX)
 -- Solitaire Race: seconds for a move (MOVE_MIN plus up to MOVE_SPREAD), how often the Dummy
 -- overlooks what it could play and draws instead (so it takes about six minutes for a deal,
 -- and solves two of three), and how many moves without a better count until it is done.
@@ -39,7 +39,10 @@ function Practice:Think()
   if s.phase == "race" then return self.race == s.race and s.race:Playing() and self.hint:Step() end
   if s.phase ~= "round" or not s:Game().board or not s:CanPick() then return false end
   if self.duel ~= s.duel then
-    self.duel, self.search = s.duel, s:Game().NewBot(s.duel, s.seat, self.random)
+    -- A bot that remembers something through a match (Gadget Gauntlet: its Tactic) gets a table for it.
+    local game = s:Game()
+    self.keep = self.keep or {}
+    self.duel, self.search = s.duel, game.NewBot(s.duel, s.seat, self.random, game.BOT_KEEPS and self.keep or nil)
   end
   if self.search:Done() then return false end
   self.search:Step()
@@ -86,7 +89,7 @@ function Practice:Tick(now)
     local thinking = self:Think()
     if not self.pickAt then self.pickAt = now + Practice.THINK_MIN + self.random() * Practice.THINK_SPREAD end
     if s:Game().board then
-      if now >= self.pickAt and (not thinking or now >= self.pickAt + Practice.THINK_MAX) then
+      if now >= self.pickAt and (not thinking or now >= self.pickAt + (s:Game().THINK_MAX or Practice.THINK_MAX)) then
         self.pickAt = nil
         if not s:Pick(self.search:Choice()) then s:Pick(s:Game().Auto(s.duel, s.seat)) end
       end

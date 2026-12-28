@@ -12,12 +12,14 @@ function H.loadAll()
   return ns
 end
 
-function H.loadCore()
+-- after(ns, file), if given, is called when each file is loaded.
+function H.loadCore(after)
   local ns = {}
-  for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Battle", "Hooligans", "Five", "Solitaire", "Setup", "Games", "Hash", "Protocol", "Session",
+  for _, f in ipairs({ "Rules", "Bot", "Sim", "Shove", "Boom", "Hockey", "TicTacToe", "Battle", "Hooligans", "Gauntlet", "GauntletBot", "Five", "Solitaire", "Setup", "Games", "Hash", "Protocol", "Session",
     "Practice", "Level", "Stats", "Lobby", "Narrate" }) do
     local chunk = assert(loadfile("Core/" .. f .. ".lua"))
     chunk("OmnyForever_Arcade", ns)
+    if after then after(ns, f) end
   end
   return ns
 end

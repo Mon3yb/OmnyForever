@@ -1,6 +1,6 @@
 # Arcade
 
-A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Hogger's Hooligans** and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Four or Five in a Row, **Zeppelin Hunt** and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
+A **Module** of Omny Forever for games against other players who have it. The games for two: **Class Duel**, the **Physics Games** Shove Off, Boomtown Brawl and Tauren Air Hockey, **Hogger's Hooligans**, **Gadget Gauntlet** and the **Race** of Darkmoon Solitaire. Beside something else, over days: the **Side Games** Four or Five in a Row, **Zeppelin Hunt** and **Tic-Tac-Toe**. For two to five in a **Game night**: **Crazy Murlocs**, the **Group Race** and **Racing Demon**. For one: Darkmoon Solitaire.
 
 ## Language
 
@@ -69,6 +69,62 @@ _Avoid_: Endless mode, sudden death
 What sets off a **Hooligan's** ability: it fills with every attack made and every hit taken, and when full the ability takes the place of the next attack.
 _Avoid_: Mana, energy
 
+**Gadget Gauntlet**:
+The tower defence for two: each **Round** both secretly build **Towers** on their own **Lane** and send **Creeps** down the other one's, then both **Waves** run. Nothing is rolled.
+_Avoid_: Tower defense (US spelling), TD, Gauntlet (alone, as the game's name in a sentence)
+
+**Lane** (Gadget Gauntlet):
+A player's side of the board: one fixed path from the portal to the workshop with nine **Spots** beside it, the same for both. The Creeps the other one sends walk it. Not the **Lane** of the **Line**, which is what waits for one receiver; where both could be meant, say "the player's Lane" or "the Line's Lane".
+_Avoid_: Track, map, board (that is both Lanes)
+
+**Spot**:
+One of the nine fixed places beside a **Lane** where a **Tower** can stand.
+_Avoid_: Slot, field, tile
+
+**Tower**:
+What a player builds on a **Spot** to shoot **Creeps**: Arrow, Cannon, Frost or Arcane, each in three levels. It can be raised and sold.
+_Avoid_: Turret, building, defence
+
+**Creep**:
+What a player sends down the other one's **Lane**: Runner, Swarm, Brute or Flyer. One that gets through costs the defender **Lives**.
+_Avoid_: Mob, enemy, unit, minion
+
+**Pack**:
+The four Swarm Creeps that are bought and sent as one, and count as one against the **Send limit**.
+_Avoid_: Group, squad
+
+**Wave**:
+All the Creeps one player sent in a **Round**, running down the other one's **Lane**. Both Waves of a Round run at once.
+_Avoid_: Attack, rush, round
+
+**Send limit**:
+How many Creeps a player may send in a **Round**: 6 in Round 1, one more each Round, at most 12.
+_Avoid_: Cap, supply
+
+**Lives**:
+What a player has left in Gadget Gauntlet: 20 at the start. A **Creep** that gets through takes some; who has none after a Round has lost.
+_Avoid_: Health, hit points, hearts (the heart is only the sign)
+
+**Income**:
+The gold a player gets on top after every **Round**, for the rest of the match. Every **Creep** sent raises it.
+_Avoid_: Interest, economy
+
+**Enrage**:
+From Round 8 on every **Creep** that gets through costs one Life more (a Swarm Creep half a Life more), so that a match ends.
+_Avoid_: Sudden death, overtime
+
+**Crack**:
+What a Cannon's hit does to a **Creep**: it has no armour for two seconds.
+_Avoid_: Shred, break
+
+**Difficulty**:
+How well the **Training Dummy** plans in Gadget Gauntlet: Easy, Normal or Hard. The player sets it before a **Practice**; it is no option of the game and never travels.
+_Avoid_: Level (that is the Arcade level, or a Tower's), skill
+
+**Tactic**:
+What the **Training Dummy** leans towards in one match of Gadget Gauntlet (Balanced, Rusher, Banker, Turtle, Air Raid, Stampede, Flood). Drawn by chance, never chosen by the player, and named on the result once the match is over.
+_Avoid_: Strategy, personality, build
+
 **Side Game**:
 Four or Five in a Row, Zeppelin Hunt or Tic-Tac-Toe played a move now and then in a small window of its own, over days and logouts. It is a series of boards against one player, not a **Duel**.
 _Avoid_: Correspondence game, background game
@@ -125,7 +181,7 @@ What everything Omny Arcade says to other clients goes over: a **Lane** for each
 _Avoid_: Queue, connection, channel (that is the game's own)
 
 **Lane**:
-What waits for one receiver on the **Line**, or for the whole group.
+What waits for one receiver on the **Line**, or for the whole group. (Gadget Gauntlet has a **Lane** of its own: a player's side of the board.)
 
 **Cast**:
 A state said to several players: the newest one counts, an older one that has not gone out is replaced. A **one-shot** is the opposite: it goes out once, in order.
@@ -277,11 +333,11 @@ _Avoid_: Invite request, duel request
 
 **Round**:
 Both players make one **Pick**, then both are revealed and resolved together.
-In the Physics Games the player reads "turn".
+In the Physics Games the player reads "turn"; in Gadget Gauntlet it is a Round for the player, too.
 _Avoid_: Turn (in code and for Class Duel: both act at once)
 
 **Pick**:
-The card (or, before Round 1, the class) a player chooses for a **Round**; in a Physics Game the whole plan (before Round 1 a random number, half of the seed). Hidden until both are made, unless it is an **Open Pick**.
+The card (or, before Round 1, the class) a player chooses for a **Round**; in a Physics Game the whole plan (before Round 1 a random number, half of the seed); in Gadget Gauntlet what is built, raised and sold and the Creeps sent, in their order. Hidden until both are made, unless it is an **Open Pick**.
 _Avoid_: Move, play, choice
 
 **Open Pick**:
