@@ -6,8 +6,10 @@
 -- right DustBuster's Verdict chip when it gives one; a money Toast has a
 -- gold edge and the sum with coin icons; a currency Toast (a Real) its
 -- icon, name and count with how much the player has below; a BoP
--- hint has a dashed accent border, as has what Boss mail says (left for the
--- mail, arrived; red when something is missing). The Feed look (Settings.Look, applied
+-- hint has a dashed accent border, as has what Boss mail says (arrived; red
+-- when something is missing). An item left for the mail stands out from the
+-- looted ones: a tinted background, a solid accent border with a wide edge,
+-- and below its name an envelope, "Will be mailed" and its boss. The Feed look (Settings.Look, applied
 -- live by FeedUI.ApplyLook) sets its scale, the Toasts' background opacity,
 -- width, Max Toasts (the height of its place), the grow direction (up: the
 -- newest at the bottom of its place, older above; down: the newest at the
@@ -32,6 +34,8 @@ local GOLD = { 1, 0.82, 0 } -- the money Toast's edge
 local BAD = { 1, 0.45, 0.42 } -- Boss mail: something is missing
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
+local MAIL_TINT = 0.22 -- how much accent is in the background of an item left for the mail
+local ENVELOPE = "|TInterface\\Icons\\INV_Letter_15:13:13:0:0:64:64:5:59:5:59|t "
 
 local frame, mover, feed
 local rows = {} -- rows[1] is the bottom one (the oldest), so a new Toast on top moves no row
@@ -46,6 +50,7 @@ local function hex(color)
 end
 local DIM = "|cff" .. hex(C.dim)
 local FAINT = "|cff" .. hex(C.faint)
+local ACCENT = "|cff" .. hex(C.accent)
 
 local function qualityColor(q) return Style.QUALITY[q] or Style.QUALITY[1] end
 
@@ -142,7 +147,7 @@ end
 
 local function signature(t, prices, chip)
   return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality),
-    tostring(t.total), tostring(t.title), tostring(t.text), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
+    tostring(t.total), tostring(t.title), tostring(t.text), tostring(t.boss), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
 end
 
 -- Whether item Toast t is one compact line (the price line off).
@@ -187,16 +192,17 @@ local function draw(row, t)
   local changed = row.toast ~= t or row.drawn ~= sig
   row.toast, row.drawn = t, sig
   local money, hint, small = t.kind == "money", t.kind == "hint", compact(t)
-  local currency, note = t.kind == "currency", t.kind == "note"
+  local currency, note, mailed = t.kind == "currency", t.kind == "note", t.kind == "mail"
+  local dashes = hint or note
   shape(row, t)
-  setShown(row.dashes, hint or note)
+  setShown(row.dashes, dashes)
   row.icon:SetShown(not money and look.icons)
   row.name:SetShown(not money)
   row.prices:SetShown(not money and not small)
   row.value:SetShown(not money and not hint and not currency and not note)
   row.money:SetShown(money)
   row.edge:SetShown(not hint and not note)
-  local chip = t.kind == "item" and chipOn and not small and Format.Chip(t.verdict) or nil
+  local chip = ns.Feed.HasWorth(t) and chipOn and not small and Format.Chip(t.verdict) or nil
   row.chip:SetShown(chip ~= nil)
   if changed then
     if money then
@@ -226,30 +232,35 @@ local function draw(row, t)
         row.prices:SetText("Stays in the loot window. Always yoink: /yoink tab.")
         row.value:SetText("")
       else
-        row.name:SetTextColor(q[1], q[2], q[3])
+        local c = mailed and C.text or q -- always a blue item: white reads better on the tint
+        row.name:SetTextColor(c[1], c[2], c[3])
         row.name:SetText(Format.LinkName(t.link) .. DIM .. Format.Count(t.count) .. "|r")
         local best = Format.Best(t, prices)
         row.value:SetText(best and Format.Coins(best) or "")
-        row.prices:SetText(Format.Detail(t, prices, FAINT))
+        row.prices:SetText(mailed and (ENVELOPE .. ACCENT .. "Will be mailed|r" .. (t.boss and ("  ·  " .. t.boss) or ""))
+          or Format.Detail(t, prices, FAINT))
         if chip then row.chip.text:SetText(chip) end
       end
     end
   end
   -- The border: dashed accent for a hint (pulsing), else the line colour;
   -- a Merge flashes the background in the accent.
-  row.border(C.line[1], C.line[2], C.line[3], (hint or note) and 0 or 1)
+  local line = mailed and C.accent or C.line
+  row.border(line[1], line[2], line[3], dashes and 0 or 1)
+  row.edge:SetWidth(mailed and 4 or 2)
+  if mailed then row.edge:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1) end
   if hint then
     local a = 0.65 + 0.35 * math.cos((t.age or 0) * math.pi)
     for _, d in ipairs(row.dashes) do d:SetAlpha(a) end
   end
-  if hint or note then
+  if dashes then
     local c = t.bad and BAD or C.accent
     for _, d in ipairs(row.dashes) do
       d:SetVertexColor(c[1], c[2], c[3], 1)
-      if note then d:SetAlpha(1) end
+      if not hint then d:SetAlpha(1) end
     end
   end
-  local f = (t.flash or 0) / ns.Feed.FLASH * 0.35
+  local f = math.max((t.flash or 0) / ns.Feed.FLASH * 0.35, mailed and MAIL_TINT or 0)
   row.bg:SetVertexColor(C.bg[1] + (C.accent[1] - C.bg[1]) * f, C.bg[2] + (C.accent[2] - C.bg[2]) * f,
     C.bg[3] + (C.accent[3] - C.bg[3]) * f, look.opacity)
   row:SetAlpha(feed:Alpha(t))

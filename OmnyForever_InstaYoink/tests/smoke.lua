@@ -471,16 +471,19 @@ do
   -- Zul'Farrak's mail is proven: the window closes by itself.
   open({ ofBoss(12345, "C"), ofBoss(2589, "C"), { money = 5, from = boss(7272, "C") } })
   check(list(looted) == "3,2" and lootOpen and not seen(), "the blue item stays, the rest is looted, the window is not shown")
+  check(shownText("Will be mailed") and shownText("Theka the Martyr") and shownText("Blade of Doom"),
+    "the Feed shows it at once: the item, that it will be mailed and whose it was")
   wait(0.3)
   check(not lootOpen and #db.items == 1 and db.items[1].state == "left" and db.items[1].boss == "Theka the Martyr",
     "then the window closes by itself; the item has its Receipt")
-  check(shownText("Left for mail: Blade of Doom") and shownText("Theka the Martyr"), "a Toast names what was left and whose it was")
   check(#forMail() == 1, "other Modules are told it was left for the mail")
   open({ ofBoss(12345, "C") })
   check(#looted == 0 and seen() and #db.items == 1, "the same corpse opened again: the window shows")
   wait(2)
   LootSlot(1)
   check(not lootOpen and #db.items == 0, "taken by hand: no Receipt")
+  wait(1)
+  check(not shownText("Will be mailed"), "and its Toast is gone")
 
   -- Not left: a rare's items, on Always yoink, in a group, with Shift.
   open({ ofBoss(12345, "R", 10081) })
@@ -505,8 +508,15 @@ do
   open({ ofBoss(7000, "S", 10440), ofBoss(12345, "S", 10440) })
   wait(2)
   check(seen() and lootOpen and #db.items == 2, "not tested yet: the window stays open with the items")
+  check(shownText("Will be mailed") and shownText("Baron Rivendare"), "while it is open the Feed shows them")
   LootFrame:Hide()
-  check(shownText("Left for mail: 2 items") and shownText("Baron Rivendare"), "closed by hand: both were left")
+  chat = {}
+  InstaYoinkDB.feed = false
+  open({ ofBoss(7000, "T", 10440) })
+  LootFrame:Hide()
+  check(chatHas("Left for mail: ") and chatHas("Baron Rivendare"), "with the Feed off chat says it")
+  InstaYoinkDB.feed = true
+  table.remove(db.items)
 
   -- The mailbox, outside.
   place = { "Kalimdor", "none", 1 }

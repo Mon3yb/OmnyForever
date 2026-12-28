@@ -266,7 +266,7 @@ end
 local function reappraise(id)
   local changed, done = false, {}
   for _, t in ipairs(feed:Toasts()) do
-    if t.kind == "item" and t.id and not done[t.id] and (id == nil or t.id == id) then
+    if ns.Feed.HasWorth(t) and t.id and not done[t.id] and (id == nil or t.id == id) then
       done[t.id] = true
       if feed:Appraised(t.id, appraise(t)) then changed = true end
     end
@@ -391,7 +391,7 @@ local function itemInfo(id, success)
   if type(id) ~= "number" or Game.IsSecret(id) then return end
   local changed = false
   for _, t in ipairs(feed:Toasts()) do
-    if t.id == id and t.kind == "item" and t.vendor == nil then
+    if t.id == id and ns.Feed.HasWorth(t) and t.vendor == nil then
       local _, vendor = Game.ItemInfo(t.link or id)
       changed = feed:Price(id, vendor)
       break
@@ -411,6 +411,7 @@ local function slotTaken(slot)
   if kept then
     window.mailed[slot] = nil
     mail:Taken(kept.guid, kept.id)
+    feed:MailTaken(kept.guid, kept.id)
     ns.Tab.Refresh()
   end
   feed:Taken(slot)
@@ -622,7 +623,8 @@ local function keepMail(w, slots, plan)
       w.mailed[s.slot] = { guid = s.mail.guid, id = s.id }
       if mail:Leave({ guid = s.mail.guid, id = s.id, link = s.link, count = s.count, npc = s.mail.npc, boss = s.mail.boss,
         map = w.mailMap, who = Game.Character() }, Game.Time()) then
-        w.leaves[#w.leaves + 1] = { slot = s.slot, link = s.link, id = s.id, quality = s.quality, boss = s.mail.boss }
+        w.leaves[#w.leaves + 1] = { slot = s.slot, guid = s.mail.guid, link = s.link, id = s.id, quality = s.quality,
+          count = s.count, boss = s.mail.boss }
       end
     end
   end
@@ -634,7 +636,25 @@ local function quietMail(w, plan)
   return plan.mail and not w.again and mail:Proof(w.mailMap) == "ok"
 end
 
--- The window closed: one Toast for what it left for the mail.
+-- A Toast for every item a round just left for the mail, whatever the
+-- minimum quality: it is about where the item went.
+local function mailToasts(w)
+  if not feedOn() then return end
+  local changed = false
+  for _, l in ipairs(w.leaves) do
+    if not l.shown then
+      l.shown, changed = true, true
+      local _, vendor = Game.ItemInfo(l.link or l.id)
+      feed:Mail({ guid = l.guid, link = l.link, id = l.id, quality = l.quality, count = l.count, boss = l.boss, vendor = vendor })
+      feed:Appraised(l.id, appraise(l))
+    end
+  end
+  if not changed then return end
+  hookScans()
+  ns.FeedUI.Render()
+end
+
+-- The window closed: with the Feed off, chat says what it left for the mail.
 local function mailLeft(w)
   local n, first, bosses, named = 0, nil, {}, {}
   for _, l in ipairs(w.leaves) do
@@ -644,8 +664,9 @@ local function mailLeft(w)
     end
   end
   if n == 0 then return end
-  note({ title = "Left for mail: " .. (n == 1 and ns.Format.LinkName(first.link) or items(n)),
-    text = table.concat(bosses, ", "), link = first.link, id = first.id, quality = first.quality })
+  if not feedOn() then
+    App.Print("Left for mail: " .. (n == 1 and ns.Format.LinkName(first.link) or items(n)) .. " - " .. table.concat(bosses, ", "))
+  end
   ns.Tab.Refresh()
 end
 
@@ -780,6 +801,8 @@ local function round()
     if plan.reveal and not w.quiet then reveal(w) end
     local okHints, errHints = pcall(hints, slots, plan) -- the Feed never stops a Yoink
     if not okHints then w.feedError = tostring(errHints) end
+    local okToasts, errToasts = pcall(mailToasts, w)
+    if not okToasts then w.feedError = tostring(errToasts) end
     local okRecent, errRecent = pcall(remember, slots, plan) -- nor does Always Yoink
     if okRecent then
       if plan.reveal then pcall(ns.Tab.Refresh) end
