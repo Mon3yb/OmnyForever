@@ -75,13 +75,14 @@ end
 Rules.DEFAULT_THRESHOLD = 2
 
 -- The priorities, highest first: a locked slot waits; Never Yoink leaves an
--- item (also a quest item, also one on Always Yoink); master loot and full
+-- item (also a quest item, also one on Always Yoink); Boss mail leaves what the
+-- game mails (alone only; not an item on Always Yoink); master loot and full
 -- bags leave it; quest items are looted; Always Yoink loots a BoP item; the
 -- BoP setting decides the rest.
--- Why `slot` is Left Behind ("locked", "never", "master", "full", "bop"), nil when it
+-- Why `slot` is Left Behind ("locked", "never", "mail", "master", "full", "bop"), nil when it
 -- is Yoinked. slot = { kind ("item", "money", "currency", "other"), id (the
 -- item ID, nil when not known), quality, quest, bind (GetItemInfo's bind
--- type, nil when not known), locked }; ctx = { bop (the BoP setting),
+-- type, nil when not known), locked, mail (Boss mail keeps it: Mail.Keeps) }; ctx = { bop (the BoP setting),
 -- inGroup, master (master loot is on), threshold (the loot threshold),
 -- bagsFull (the game said so in this window), always (the Always Yoink list,
 -- { [itemID] = true }: BoP items on it are looted anyway; nil: none), never
@@ -90,6 +91,7 @@ function Rules.LeftBehind(slot, ctx)
   if slot.locked == true then return "locked" end
   if slot.kind ~= "item" then return nil end
   if onNever(slot, ctx) then return "never" end
+  if slot.mail ~= nil and not onList(slot, ctx) then return "mail" end
   -- Master loot: what the Master Looter hands out is never touched.
   if ctx.master == true then
     local threshold = ctx.threshold or Rules.DEFAULT_THRESHOLD

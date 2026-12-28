@@ -29,6 +29,14 @@
 -- the normal window below the title bar (and the state strip), 52 px with its
 -- two buttons, 20 px without; in the compact one a 24 px line below the bar.
 -- At its right LockedOut's Free Slots ("3/5 free", red at 0), when it runs.
+-- From the Session's first dungeon on, with LockedOut (App.LimitView), the
+-- window has its count against the hourly Limit: in the normal window a row
+-- above the switch and the buttons, "Instances 3/5" left, "next free in
+-- 12:34" right; in the compact bar "3/5" behind the Rate, the rest in its
+-- tooltip. Red at the Limit.
+-- With loot left for the mail (InstaYoink's Boss mail; App.MailValue) the
+-- normal window has one more row above that one, "of which left for mail" and
+-- its worth.
 -- Movable (left button) by the title bar or the bar; the position is kept in
 -- GoldDiggerDB.window (per account), the same for both modes.
 local _, ns = ...
@@ -62,12 +70,13 @@ local DOT_X = 1 + STRIPE_W + 6 -- the square's left (the border is 1 px)
 local RENDER_EVERY = 1 -- seconds between renders of the running time
 local STRIP_H = 16 -- the state strip below the title bar while the clock stands
 local SWITCH_H, SWITCH_ROW_H = 16, 22 -- the switch Auto reset instance; its row above the buttons with the gap below
+local LIMIT_ROW_H, LIMIT_TEXT_H = 16, 10 -- LockedOut's row above the switch and the buttons, its text
 local RESET_H, RESET_LINE_H, RESET_BUTTON_H = 52, 20, 18 -- the reset strip with buttons, without, its buttons
 local RESET_BAR_H, RESET_BAR_BUTTON_H = 24, 16 -- the same below the compact bar, its content 1 px up, off the countdown's line
 local ZONE_W = WIDTH - PAD - DOT - 6 - 8 - 46 - PAD -- the zone left of the time ("1:00:00" is about 40 px)
 
 local frame, normal, bar
-local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, autoReset, body
+local dot, zoneText, timeText, rateText, haulText, splitBar, pauseButton, resumeButton, rule, strip, resetStrip, autoReset, limitRow, mailRow, body
 local lines = {}
 
 -- Position ----------------------------------------------------------------------------
@@ -286,9 +295,32 @@ local function renderNormal(s, now, color)
   local auto = ns.App.AutoReset()
   autoReset:SetShown(auto ~= nil)
   if auto ~= nil then autoReset:Set(auto) end
+  local limit = ns.App.LimitView()
+  limitRow:SetShown(limit ~= nil)
+  if limit then
+    local c = limit.full and C.full or C.dim
+    for _, side in ipairs({ "left", "right" }) do
+      limitRow[side]:SetText(limit[side])
+      limitRow[side]:SetTextColor(c[1], c[2], c[3])
+    end
+    local y = PAD + BUTTON_H + (auto ~= nil and SWITCH_ROW_H or 0) + LIMIT_ROW_H - LIMIT_TEXT_H
+    limitRow:ClearAllPoints()
+    limitRow:SetPoint("BOTTOMLEFT", PAD, y)
+    limitRow:SetPoint("BOTTOMRIGHT", -PAD, y)
+  end
+  local mailed = ns.App.MailValue()
+  mailRow:SetShown(mailed ~= nil)
+  if mailed then
+    mailRow.right:SetText(shownMoney(mailed, mono))
+    local y = PAD + BUTTON_H + (auto ~= nil and SWITCH_ROW_H or 0) + (limit and LIMIT_ROW_H or 0) + LIMIT_ROW_H - LIMIT_TEXT_H
+    mailRow:ClearAllPoints()
+    mailRow:SetPoint("BOTTOMLEFT", PAD, y)
+    mailRow:SetPoint("BOTTOMRIGHT", -PAD, y)
+  end
   local n = #shown + (more and 1 or 0)
   rule:SetShown(n > 0)
-  frame:SetSize(WIDTH, HEIGHT + top + (auto ~= nil and SWITCH_ROW_H or 0) + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
+  frame:SetSize(WIDTH, HEIGHT + top + (limit and LIMIT_ROW_H or 0) + (mailed and LIMIT_ROW_H or 0)
+    + (auto ~= nil and SWITCH_ROW_H or 0) + (n > 0 and (TICKER_TOP + n * LINE_H) or 0))
 end
 
 -- The strip below the compact bar; returns its width and height (0, 0 when
@@ -353,9 +385,20 @@ local function renderCompact(s, now, color)
   local auto = ns.App.AutoReset()
   bar.autoReset:SetShown(auto ~= nil)
   if auto ~= nil then bar.autoReset:Set(auto) end
+  local limit, limitW = ns.App.LimitView(), 0
+  bar.limit:SetShown(limit ~= nil)
+  if limit then
+    local c = limit.full and C.full or C.dim
+    bar.limit.text:SetText(limit.short)
+    bar.limit.text:SetTextColor(c[1], c[2], c[3])
+    bar.limit.title, bar.limit.next = limit.left, limit.right
+    local w = math.max(1, math.ceil(bar.limit.text:GetStringWidth() or 0))
+    bar.limit:SetWidth(w)
+    limitW = GAP + w
+  end
   local resetW, resetH, resetView = renderBarReset()
   local buttons = (auto ~= nil and 3 or 2) * (ICON_BUTTON + BUTTON_GAP) - BUTTON_GAP
-  local width = math.max(DOT_X + lead + 6 + texts + 3 * GAP + buttons + EDGE, resetW)
+  local width = math.max(DOT_X + lead + 6 + texts + limitW + 3 * GAP + buttons + EDGE, resetW)
   if resetView then fillCountdown(bar.reset, resetView, width) end
   frame:SetSize(width, COMPACT_H + resetH)
 end
@@ -563,6 +606,26 @@ local function createAutoReset()
   frame.autoReset = autoReset
 end
 
+-- LockedOut's row: the count left, when the next slot frees up right.
+local LIMIT_NOTE = "New instances this hour against the Limit, from LockedOut."
+
+local function textRow()
+  local row = CreateFrame("Frame", nil, normal)
+  row:SetHeight(LIMIT_TEXT_H)
+  row.left = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.left:SetPoint("LEFT")
+  row.right = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.right:SetPoint("RIGHT")
+  row:Hide()
+  return row
+end
+
+local function createLimit()
+  limitRow, mailRow = textRow(), textRow()
+  mailRow.left:SetText("of which left for mail")
+  frame.limit, frame.mail = limitRow, mailRow
+end
+
 local function createButtons()
   local w = (WIDTH - 3 * PAD) / 2
   pauseButton = Style.Button(normal, "Pause", w, BUTTON_H, function() ns.App.TogglePause() end)
@@ -618,6 +681,22 @@ local function createCompact()
     return s and s.state == "paused" and "Resume the Session" or "Pause the Session"
   end)
   bar.pause:SetPoint("RIGHT", bar.stop, "LEFT", -BUTTON_GAP, 0)
+  -- LockedOut's count behind the Rate, "3/5"; the rest in its tooltip. It
+  -- moves and switches the window as the bar under it does.
+  local limit = CreateFrame("Frame", nil, bar)
+  makeHandle(limit)
+  limit:SetHeight(COMPACT_H - 2)
+  limit:SetPoint("LEFT", bar.rate, "RIGHT", GAP, 0)
+  limit.text = Style.Text(limit, "GameFontHighlightSmall", C.dim)
+  limit.text:SetPoint("LEFT")
+  limit:SetScript("OnEnter", function(self)
+    local lines = { LIMIT_NOTE }
+    if self.next and self.next ~= "" then table.insert(lines, 1, self.next) end
+    ns.Game.ShowTextTooltip(self, self.title or "", lines)
+  end)
+  limit:SetScript("OnLeave", ns.Game.HideTooltip)
+  limit:Hide()
+  bar.limit = limit
   -- Auto reset instance: "R", filled while it is on.
   local auto = Style.Button(bar, "R", ICON_BUTTON, ICON_BUTTON, function(self)
     ns.Game.HideTooltip()
@@ -664,6 +743,7 @@ local function create()
   createTicker()
   createButtons()
   createAutoReset()
+  createLimit()
   createCompact()
   frame.sinceRender = 0
   frame:SetScript("OnUpdate", function(_, elapsed)

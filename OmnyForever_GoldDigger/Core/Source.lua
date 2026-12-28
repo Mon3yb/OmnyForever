@@ -103,13 +103,14 @@ end
 -- The memory of one load (Main.lua keeps it) of the corpses and objects
 -- opened: which were counted as looted (Source.Open) and which were emptied
 -- (Source.Closed), which items were found on them (`dropped`, by GUID:
--- Source.TakeItem), which items were closed with loot left in them, and
--- whether the client reports cleared slots at all.
+-- Source.TakeItem), which items were counted while they stayed in the corpse
+-- (`left`, by GUID: Source.Left; Main.lua keeps it over a /reload), which items were closed with loot left in
+-- them, and whether the client reports cleared slots at all.
 -- Started afresh when it holds Source.MEMORY_MAX GUIDs.
 Source.MEMORY_MAX = 500
 
 function Source.Memory()
-  return { counted = {}, emptied = {}, dropped = {}, unfinished = {}, size = 0, clears = false }
+  return { counted = {}, emptied = {}, dropped = {}, left = {}, unfinished = {}, size = 0, clears = false }
 end
 
 local function note(memory, list, key)
@@ -177,8 +178,11 @@ end
 -- is credited there, even when the character moved or left the group meanwhile. `slots`:
 -- { { item = item ID or nil, money = true for coin, from = { { source, quantity }, ... } } }
 -- (quantity: the count of the item, or the copper, from that Source; nil
--- when the client does not say).
-function Source.Window(pending, slots, now, at)
+-- when the client does not say; `link`: the item's link, for Source.Left).
+-- `memory` (Source.Memory, optional): an item it counted while it stayed in
+-- this corpse (Source.Left) is `counted`, so its loot message is not
+-- counted once more.
+function Source.Window(pending, slots, now, at, memory)
   Source.Prune(pending, now)
   at = type(at) == "table" and at or {}
   local window = { at = now, place = at.place, group = at.group, items = {}, money = {}, cleared = {}, guids = {}, dropped = {} }
@@ -194,7 +198,9 @@ function Source.Window(pending, slots, now, at)
         window.money[#window.money + 1] = { source = f.source, amount = q, slot = slot.index }
       elseif type(slot.item) == "number" then
         local list = window.items[slot.item] or {}
-        list[#list + 1] = { source = f.source, left = q or 1, slot = slot.index, guid = f.guid }
+        local counted = memory and type(f.guid) == "string" and memory.left[f.guid] and memory.left[f.guid][slot.item]
+        list[#list + 1] = { source = f.source, left = q or 1, slot = slot.index, guid = f.guid, link = slot.link,
+          counted = counted or nil }
         window.items[slot.item] = list
       end
     end
@@ -246,6 +252,71 @@ function Source.Closed(pending, memory, now)
   window.money = money
 end
 
+-- What stays in the corpse when the open (newest) window closes, to be
+-- counted as looted (the game mails it; call before Source.Closed). `left`:
+-- the slots InstaYoink left for the mail (its Boss mail), { { slot, id }, ... };
+-- it leaves only what lies in a dungeon boss. Returns { { id, link, count, source, drops,
+-- place, group }, ... } as Source.TakeItem does, for each that is still in
+-- its slot, lies in a corpse whose GUID the client gave, and was not counted
+-- before.
+-- A window opened in a group gives none: others loot there, too. `memory`
+-- (Source.Memory) keeps what was counted, so the same corpse opened again,
+-- or the item taken by hand later, does not count it twice.
+function Source.Left(pending, memory, left, now)
+  local window = pending[#pending]
+  local result = {}
+  if not window or window.closedAt or window.group == true or type(left) ~= "table" or not memory then return result end
+  for _, l in ipairs(left) do
+    if type(l) == "table" and type(l.slot) == "number" and not window.cleared[l.slot] then
+      for _, e in ipairs(window.items[l.id] or {}) do
+        if e.slot == l.slot and e.left > 0 and not e.counted and type(e.guid) == "string" and e.source.kind == "mob" then
+          memory.left[e.guid] = memory.left[e.guid] or { at = now }
+          memory.left[e.guid][l.id] = true
+          memory.dropped[e.guid] = memory.dropped[e.guid] or {}
+          local first = not memory.dropped[e.guid][l.id]
+          memory.dropped[e.guid][l.id] = true
+          result[#result + 1] = { id = l.id, link = e.link, count = e.left, source = e.source, drops = first and 1 or nil,
+            place = window.place, group = window.group }
+          e.left = 0 -- no later loot message is about it
+        end
+      end
+    end
+  end
+  return result
+end
+
+-- How long (seconds) a corpse is remembered over a /reload.
+Source.LEFT_AGE = 86400
+
+-- `left` (memory.left) as saved, junk and corpses older than LEFT_AGE out.
+function Source.KeptLeft(left, now)
+  local kept = {}
+  for guid, e in pairs(type(left) == "table" and left or {}) do
+    if type(guid) == "string" and type(e) == "table" and type(e.at) == "number" and now - e.at < Source.LEFT_AGE then
+      kept[guid] = e
+    end
+  end
+  return kept
+end
+
+-- How many of `count` of item `id` a loot message at `now` would take from
+-- what was counted while it stayed in its corpse (Source.Left): the corpse
+-- was opened again and the item taken by hand. Takes nothing.
+function Source.PeekCounted(pending, id, count, now)
+  Source.Prune(pending, now)
+  local counted, left = 0, count
+  for _, window in ipairs(pending) do
+    for _, e in ipairs(window.items[id] or {}) do
+      if left <= 0 then break end
+      local take = math.min(e.left, left)
+      left = left - take
+      if e.counted then counted = counted + take end
+    end
+    if left <= 0 then break end
+  end
+  return counted
+end
+
 -- How long (seconds) a window that never closed (no LOOT_CLOSED seen) waits.
 Source.MAX_OPEN = 120
 
@@ -270,7 +341,8 @@ function Source.Prune(pending, now)
 end
 
 -- Whose `count` of item `id` a loot message at `now` is: { { source, count,
--- drops, place, group }, ... } (place and group: of the window; drops: 1 when
+-- drops, place, group, counted }, ... } (counted: true for what Source.Left
+-- counted before; place and group: of the window; drops: 1 when
 -- this is the first of the item from that corpse, nil otherwise; with `memory`,
 -- Source.Memory, also when its window was closed and opened again), taken from the
 -- pending windows, oldest first; what no window holds comes from
@@ -293,7 +365,8 @@ function Source.TakeItem(pending, id, count, now, rolls, memory)
           first = not seen[e.guid][id]
           seen[e.guid][id] = true
         end
-        result[#result + 1] = { source = e.source, count = take, drops = first and 1 or nil, place = window.place, group = window.group }
+        result[#result + 1] = { source = e.source, count = take, drops = first and 1 or nil, place = window.place,
+          group = window.group, counted = e.counted }
       end
     end
     if left <= 0 then break end

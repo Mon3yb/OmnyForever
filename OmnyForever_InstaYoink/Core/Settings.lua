@@ -5,7 +5,8 @@
 -- Always Yoink list (BoP items looted anyway), the Never Yoink list (items
 -- never auto-looted; it wins over Always Yoink) and the Feed look (scale,
 -- background, width, Toast time, Max Toasts, grow direction, icons, the
--- price line); a missing or broken value is its default.
+-- price line) and Boss mail (Core/Mail.lua: `mail`); a missing or broken
+-- value is its default.
 local _, ns = ...
 
 local Settings = {}
@@ -124,6 +125,7 @@ function Settings.Open(db)
   db.never = cleanList(db.never)
   for id in pairs(db.never) do db.always[id] = nil end
   db.look = cleanLook(db.look)
+  if type(db.mail) ~= "table" then db.mail = {} end
   db.version = Settings.VERSION
   return setmetatable({ db = db }, Methods)
 end

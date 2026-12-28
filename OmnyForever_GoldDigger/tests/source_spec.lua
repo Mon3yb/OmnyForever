@@ -214,3 +214,75 @@ H.test("without an item ID from the GUID, it is the bag item used last, if just 
   H.eq(Source.ConsumedItem(nil, { id = 5523, at = 1000 }, 1000 + Source.USED_AGE + 1), nil)
   H.eq(Source.ConsumedItem(nil, nil, 1000), nil)
 end)
+
+-- Loot left in a corpse on purpose (InstaYoink's Boss mail): the game mails it.
+local BOSS = "Creature-0-33127-209-13801923-8127-21A3C8DEE5"
+local boss = { kind = "mob", id = 8127 }
+local function bossWindow(pending, memory, now, group)
+  Source.Window(pending, {
+    { index = 1, item = 1520, from = { { source = boss, quantity = 1, guid = BOSS } } },
+    { index = 2, item = 9639, link = "[Hand]", from = { { source = boss, quantity = 1, guid = BOSS } } },
+  }, now, { place = "ZF", group = group }, memory)
+end
+
+H.test("an item left in a boss's corpse on purpose counts when the window closes, once", function()
+  local pending, memory = {}, Source.Memory()
+  bossWindow(pending, memory, 1000)
+  Source.Cleared(pending, 1)
+  H.eq(Source.Left(pending, memory, { { slot = 2, id = 9639 } }, 1000),
+    { { id = 9639, link = "[Hand]", count = 1, source = boss, drops = 1, place = "ZF" } })
+  H.eq(Source.Left(pending, memory, { { slot = 2, id = 9639 } }, 1000), {}, "asked twice")
+  Source.Closed(pending, memory, 1001)
+  -- The same corpse opened again with the item still in it, closed again.
+  Source.Window(pending, { { index = 1, item = 9639, from = { { source = boss, quantity = 1, guid = BOSS } } } }, 1020, {}, memory)
+  H.eq(Source.Left(pending, memory, { { slot = 1, id = 9639 } }, 1000), {}, "the corpse opened again")
+end)
+
+H.test("an item counted in its corpse and taken by hand later is not counted again", function()
+  local pending, memory = {}, Source.Memory()
+  bossWindow(pending, memory, 1000)
+  Source.Left(pending, memory, { { slot = 2, id = 9639 } }, 1000)
+  Source.Closed(pending, memory, 1001)
+  Source.Window(pending, { { index = 1, item = 9639, from = { { source = boss, quantity = 1, guid = BOSS } } } }, 1020, {}, memory)
+  H.eq(Source.PeekCounted(pending, 9639, 1, 1021), 1)
+  Source.Cleared(pending, 1)
+  H.eq(Source.TakeItem(pending, 9639, 1, 1021, nil, memory), { { source = boss, count = 1, counted = true } })
+  H.eq(Source.PeekCounted(pending, 9639, 1, 1022), 0, "taken")
+end)
+
+H.test("not counted: a slot looted after all, another item in the slot, a group, a hidden corpse, a chest", function()
+  local pending, memory = {}, Source.Memory()
+  bossWindow(pending, memory, 1000)
+  Source.Cleared(pending, 2)
+  H.eq(Source.Left(pending, memory, { { slot = 2, id = 9639 } }, 1000), {}, "taken by hand before the window closed")
+  H.eq(Source.Left(pending, memory, { { slot = 1, id = 9639 } }, 1000), {}, "the slot holds another item")
+  pending = {}
+  bossWindow(pending, memory, 1500)
+  H.eq(Source.PeekCounted(pending, 9639, 1, 1000), 0)
+  pending = {}
+  bossWindow(pending, memory, 2000, true)
+  H.eq(Source.Left(pending, memory, { { slot = 2, id = 9639 } }, 1000), {}, "in a group")
+  pending = {}
+  Source.Window(pending, { { index = 1, item = 9639, from = { { source = { kind = "hidden" } } } } }, 3000, {}, memory)
+  H.eq(Source.Left(pending, memory, { { slot = 1, id = 9639 } }, 1000), {}, "the client hides the corpse")
+  pending = {}
+  Source.Window(pending, { { index = 1, item = 9639, from = { { source = vein, guid = VEIN } } } }, 4000, {}, memory)
+  H.eq(Source.Left(pending, memory, { { slot = 1, id = 9639 } }, 1000), {}, "no mob")
+  H.eq(Source.Left(pending, memory, nil, 1000), {})
+  H.eq(Source.Left({}, memory, { { slot = 1, id = 9639 } }, 1000), {})
+end)
+
+H.test("a corpse counted before a /reload is not counted again; one of the day before is forgotten", function()
+  local pending, memory = {}, Source.Memory()
+  bossWindow(pending, memory, 1000)
+  Source.Left(pending, memory, { { slot = 2, id = 9639 } }, 1000)
+  local again = Source.Memory()
+  again.left = Source.KeptLeft(memory.left, 1100)
+  pending = {}
+  bossWindow(pending, again, 1100)
+  H.eq(Source.Left(pending, again, { { slot = 2, id = 9639 } }, 1100), {})
+  H.eq(Source.PeekCounted(pending, 9639, 1, 1100), 1, "taken by hand after the /reload")
+  H.eq(Source.KeptLeft(memory.left, 1000 + Source.LEFT_AGE), {})
+  H.eq(Source.KeptLeft("odd", 1000), {})
+  H.eq(Source.KeptLeft({ [1] = {}, a = 2, b = {} }, 1000), {})
+end)

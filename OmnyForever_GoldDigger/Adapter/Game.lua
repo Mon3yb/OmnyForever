@@ -394,6 +394,7 @@ function Game.LootSlots()
       local okLink, link = pcall(GetLootSlotLink, i)
       link = okLink and text(link)
       slot.item = link and tonumber(link:match("item:(%d+)"))
+      slot.link = slot.item and link or nil
     end
     local results = { pcall(GetLootSourceInfo, i) }
     if results[1] then

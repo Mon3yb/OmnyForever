@@ -6,7 +6,11 @@
 -- right DustBuster's Verdict chip when it gives one; a money Toast has a
 -- gold edge and the sum with coin icons; a currency Toast (a Real) its
 -- icon, name and count with how much the player has below; a BoP
--- hint has a dashed accent border. The Feed look (Settings.Look, applied
+-- hint has a dashed accent border. What Boss mail says has the MAIL field
+-- without an item (red when something is missing). An item left for the mail stands out from the
+-- looted ones: a bright field with an envelope and MAIL at its left, a tint that
+-- fades to the right, and "Will be mailed" and its boss below its name; once it lies in the
+-- mailbox the same in green, "Arrived". The Feed look (Settings.Look, applied
 -- live by FeedUI.ApplyLook) sets its scale, the Toasts' background opacity,
 -- width, Max Toasts (the height of its place), the grow direction (up: the
 -- newest at the bottom of its place, older above; down: the newest at the
@@ -28,8 +32,14 @@ local ICON, COMPACT_ICON = 26, 18
 local CHIP_W = 32 -- room kept on the right for the Verdict chip
 local CHIP_H = 13
 local GOLD = { 1, 0.82, 0 } -- the money Toast's edge
+local BAD = { 1, 0.45, 0.42 } -- Boss mail: something is missing
 local DEFAULT = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -24, y = 96 } -- above the bags
 local DASH, DASH_GAP = 4, 3
+local STAMP_W, MAIL_ICON = 36, 22 -- an item left for the mail: the MAIL field, its icon
+local STAMP, STAMP_INK = { 0.647, 0.694, 1 }, { 0.063, 0.082, 0.169 }
+local ARRIVED = { 0.49, 0.85, 0.56 } -- the MAIL field once the item is in the mailbox
+local MAIL_SUB, ARRIVED_SUB = "|cffc8d0ff", "|cff7dd98f"
+local ENVELOPE = "Interface\\Icons\\INV_Letter_15"
 
 local frame, mover, feed
 local rows = {} -- rows[1] is the bottom one (the oldest), so a new Toast on top moves no row
@@ -85,6 +95,36 @@ local function showTooltip(row)
   if t and t.link then ns.Game.ShowItemTooltip(row, t.link) else ns.Game.HideTooltip() end
 end
 
+-- The MAIL field at the left of an item left for the mail, and its tint.
+local function newStamp(row)
+  local s = { bg = Style.Rect(row, STAMP, "ARTWORK"), tint = Style.Rect(row, C.accent, "BORDER"),
+    letter = row:CreateTexture(nil, "OVERLAY"), text = Style.Text(row, "GameFontHighlightSmall", STAMP_INK) }
+  s.bg:SetPoint("TOPLEFT", 1, -1)
+  s.bg:SetPoint("BOTTOMLEFT", 1, 1)
+  s.bg:SetWidth(STAMP_W)
+  s.tint:SetPoint("TOPLEFT", STAMP_W + 1, -1)
+  s.tint:SetPoint("BOTTOMRIGHT", -1, 1)
+  s.letter:SetTexture(ENVELOPE)
+  s.letter:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  s.letter:SetSize(20, 20)
+  s.letter:SetPoint("TOP", s.bg, "TOP", 0, -3)
+  s.text:SetText("MAIL")
+  if s.text.SetShadowColor then s.text:SetShadowColor(0, 0, 0, 0) end
+  return s
+end
+
+-- Colours the MAIL field for Toast t: waiting, arrived or missing.
+local function colorStamp(s, t)
+  local field = t.bad and BAD or t.arrived and ARRIVED or STAMP
+  local c = t.bad and BAD or t.arrived and ARRIVED or C.accent
+  s.bg:SetVertexColor(field[1], field[2], field[3], 1)
+  if not (s.tint.SetGradient and CreateColor
+    and pcall(s.tint.SetGradient, s.tint, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.35), CreateColor(c[1], c[2], c[3], 0.04))) then
+    s.tint:SetVertexColor(c[1], c[2], c[3], 0.18)
+  end
+  return c
+end
+
 local function newRow()
   local row = CreateFrame("Button", nil, frame)
   row:SetSize(look.width, ITEM_H)
@@ -115,6 +155,7 @@ local function newRow()
   row.chip.text = Style.Text(row.chip, "GameFontHighlightSmall", C.accent)
   row.chip.text:SetPoint("CENTER", 0, 0)
   row.chip:Hide()
+  row.stamp = newStamp(row)
   row.money = Style.Text(row, "GameFontHighlight", C.text)
   row.money:SetPoint("LEFT", 12, 0)
   row:SetScript("OnEnter", function(self)
@@ -140,7 +181,7 @@ end
 
 local function signature(t, prices, chip)
   return table.concat({ t.kind, tostring(t.count), tostring(t.copper), tostring(t.vendor), tostring(t.quality),
-    tostring(t.total), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
+    tostring(t.total), tostring(t.title), tostring(t.text), tostring(t.boss), tostring(t.arrived), tostring(t.ah), tostring(t.verdict), prices, tostring(chip), lookStamp }, ":")
 end
 
 -- Whether item Toast t is one compact line (the price line off).
@@ -161,8 +202,19 @@ local function shape(row, t)
   local w = look.width
   row:SetSize(w, heightOf(t))
   dashesFor(row, w)
-  local textX = look.icons and (10 + (small and COMPACT_ICON or ICON) + 8) or 10
-  row.icon:SetSize(small and COMPACT_ICON or ICON, small and COMPACT_ICON or ICON)
+  local mailed = t.kind == "mail" or t.kind == "note"
+  local iconX, size = 10, small and COMPACT_ICON or ICON
+  if mailed then
+    iconX, size = STAMP_W + 7, MAIL_ICON
+    row.stamp.text:ClearAllPoints()
+    if look.icons then row.stamp.text:SetPoint("BOTTOM", row.stamp.bg, "BOTTOM", 0, 2)
+    else row.stamp.text:SetPoint("CENTER", row.stamp.bg, "CENTER", 0, 0) end
+  end
+  for key, part in pairs(row.stamp) do part:SetShown(mailed and (key ~= "letter" or look.icons)) end
+  local textX = look.icons and t.kind ~= "note" and (iconX + size + 8) or iconX
+  row.icon:SetSize(size, size)
+  row.icon:ClearAllPoints()
+  row.icon:SetPoint("LEFT", iconX, 0)
   row.value:ClearAllPoints()
   row.name:ClearAllPoints()
   row.prices:ClearAllPoints()
@@ -175,7 +227,7 @@ local function shape(row, t)
   end
   row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
   row.prices:SetPoint("BOTTOMLEFT", textX, 6)
-  local chipless = t.kind == "hint" or t.kind == "currency" -- no chip: the line may be longer
+  local chipless = t.kind == "hint" or t.kind == "note" or t.kind == "currency" -- no chip: the line may be longer
   row.prices:SetWidth(w - textX - 8 - (chipless and 0 or CHIP_W))
 end
 
@@ -185,16 +237,17 @@ local function draw(row, t)
   local changed = row.toast ~= t or row.drawn ~= sig
   row.toast, row.drawn = t, sig
   local money, hint, small = t.kind == "money", t.kind == "hint", compact(t)
-  local currency = t.kind == "currency"
+  local currency, note, mailed = t.kind == "currency", t.kind == "note", t.kind == "mail"
+  local stamped = mailed or note
   shape(row, t)
   setShown(row.dashes, hint)
-  row.icon:SetShown(not money and look.icons)
+  row.icon:SetShown(not money and not note and look.icons)
   row.name:SetShown(not money)
   row.prices:SetShown(not money and not small)
-  row.value:SetShown(not money and not hint and not currency)
+  row.value:SetShown(not money and not hint and not currency and not note)
   row.money:SetShown(money)
-  row.edge:SetShown(not hint)
-  local chip = t.kind == "item" and chipOn and not small and Format.Chip(t.verdict) or nil
+  row.edge:SetShown(not hint and not note and not mailed)
+  local chip = ns.Feed.HasWorth(t) and chipOn and not small and Format.Chip(t.verdict) or nil
   row.chip:SetShown(chip ~= nil)
   if changed then
     if money then
@@ -212,24 +265,33 @@ local function draw(row, t)
         row.name:SetText((t.name or Format.LinkName(t.link)) .. DIM .. Format.Count(t.count) .. "|r")
         row.prices:SetText(FAINT .. "Currency|r" .. (t.total and ("  ·  you have " .. t.total) or ""))
         row.value:SetText("")
+      elseif note then
+        local c = t.bad and BAD or C.text
+        row.name:SetTextColor(c[1], c[2], c[3])
+        row.name:SetText(t.title or "")
+        row.prices:SetText(t.text or "")
+        row.value:SetText("")
       elseif hint then
         row.name:SetTextColor(C.text[1], C.text[2], C.text[3])
         row.name:SetText("BoP still here: |cff" .. hex(q) .. "[" .. Format.LinkName(t.link) .. "]|r")
         row.prices:SetText("Stays in the loot window. Always yoink: /yoink tab.")
         row.value:SetText("")
       else
-        row.name:SetTextColor(q[1], q[2], q[3])
+        local c = mailed and C.text or q -- always a blue item: white reads better on the tint
+        row.name:SetTextColor(c[1], c[2], c[3])
         row.name:SetText(Format.LinkName(t.link) .. DIM .. Format.Count(t.count) .. "|r")
         local best = Format.Best(t, prices)
         row.value:SetText(best and Format.Coins(best) or "")
-        row.prices:SetText(Format.Detail(t, prices, FAINT))
+        row.prices:SetText(mailed and ((t.arrived and ARRIVED_SUB .. "Arrived" or MAIL_SUB .. "Will be mailed") .. "|r" .. (t.boss and ("  ·  " .. t.boss) or ""))
+          or Format.Detail(t, prices, FAINT))
         if chip then row.chip.text:SetText(chip) end
       end
     end
   end
   -- The border: dashed accent for a hint (pulsing), else the line colour;
   -- a Merge flashes the background in the accent.
-  row.border(C.line[1], C.line[2], C.line[3], hint and 0 or 1)
+  local line = stamped and colorStamp(row.stamp, t) or C.line
+  row.border(line[1], line[2], line[3], hint and 0 or 1)
   if hint then
     local a = 0.65 + 0.35 * math.cos((t.age or 0) * math.pi)
     for _, d in ipairs(row.dashes) do d:SetAlpha(a) end
