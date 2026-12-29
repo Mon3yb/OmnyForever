@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 120107
 ## Title: Omny Forever |cff8cd3f5[Core]|r
 ## Notes: Home of the Omny Forever AddOns: the Hub (/omny), the Minimap Button and the shared look of its Modules.
 ## Author: Omny

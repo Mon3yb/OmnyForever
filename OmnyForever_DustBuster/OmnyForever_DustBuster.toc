@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffa335ee[DustBuster]|r
 ## Notes: Disenchant, vendor or auction house? Marks each disenchantable item with what earns the most.
 ## Author: Omny

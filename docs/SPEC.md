@@ -30,7 +30,7 @@ OmnyForever/                    repo root (GLOSSARY.md, GLOSSARY-MAP.md, docs/, 
 
 ## TOCs
 
-All of them: `## Interface: 16001`, `## Group: OmnyForever`, `## Category: Omny Forever`, `## IconTexture: Interface\AddOns\OmnyForever\Media\Icon` (the logo, a 64x64 TGA in the Core folder; every Module needs the Core anyway).
+The Core and Arcade also run on Retail: `## Interface: 16001, 120107`. Every other Module: `## Interface: 16001`, `## AllowLoadGameType: camelot`, `## ExcludeLoadGameType: standard, classic`, so that Retail, which gets the same ZIP, neither lists nor loads it. All of them: `## Group: OmnyForever`, `## Category: Omny Forever`, `## IconTexture: Interface\AddOns\OmnyForever\Media\Icon` (the logo, a 64x64 TGA in the Core folder; every Module needs the Core anyway).
 
 | Folder | Title | Dependencies | SavedVariables |
 |---|---|---|---|

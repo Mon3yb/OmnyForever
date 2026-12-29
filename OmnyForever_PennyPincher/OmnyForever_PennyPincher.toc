@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffd08770[PennyPincher]|r
 ## Notes: Shows in the auction house's Sell tab what selling leaves over the vendor, and warns when it is not worth it.
 ## Author: Omny
