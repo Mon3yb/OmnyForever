@@ -760,6 +760,49 @@ H.test("a game an older Arcade does not know cannot be picked while one sits the
   H.eq(host:Pick("hooligans"), false)
 end)
 
+H.test("Crazy Murlocs of a host with an older Arcade: I sit out, and play the next game", function()
+  local w, cs = night(3, nil, "boom")
+  local host, guest = cs[1].T, cs[3].T
+  local send, bare = host.send, true
+  host.send = function(key, text, ...) return send(key, bare and text:find("|NIT|", 1, true) and text:gsub(";v14", "") or text, ...) end
+  host:AddDummy()
+  H.eq(host:Pick("murlocs;p100"), true)
+  w.run(4)
+  local T = guest:Table()
+  H.eq({ T.game, T.stale, nums(cs[1]), nums(cs[3]) }, { "murlocs;p100", true, "in x x in", "in x x in" })
+  H.eq({ #cs[3].notes, cs[3].notes[1] }, { 1, "Omny Bonk has an older Arcade: you sit out while Crazy Murlocs is on." })
+  H.eq(host:Start(), true)
+  w.run(20)
+  H.eq({ guest:Table().state, guest:Match(), #host:Match().names, guest:Playing(), cs[3].T.s.at == host.s.at }, { "run", nil, 2, false, true })
+  host:Quit()
+  w.run(5)
+  H.eq({ host:Table().state, host:Pick("boom") }, { "open", true })
+  w.run(4)
+  H.eq({ guest:Table().stale, nums(cs[1]), #cs[3].notes }, { nil, "in in in in", 1 })
+  -- With an Arcade like mine the game goes out with its level, and nobody sits out.
+  bare = false
+  host:Pick("murlocs")
+  w.run(4)
+  H.eq({ guest:Table().game, guest:Table().stale, nums(cs[3]) }, { "murlocs", nil, "in in in in" })
+end)
+
+H.test("the game of a host with an older Arcade does not outlast them: the next host asks everybody's Arcade first", function()
+  local w, cs = night(3, nil, "murlocs")
+  local host, heir = cs[1].T, cs[2].T
+  local send = cs[3].T.send
+  cs[3].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|%d+$", "|13") or text, ...) end
+  cs[3].T:Wish("shove")
+  w.run(3)
+  -- Such a host has picked it and starts it, whoever is there; this one does not.
+  H.eq({ host:Table().game, host:Start(), cs[1].notes[#cs[1].notes] }, { "murlocs", false, "Marigold Quickfoot has an older Arcade, without Crazy Murlocs." })
+  host.s.levels[NAMES[3]:lower()] = nil
+  H.eq({ host:Start(), cs[1].notes[#cs[1].notes] }, { false, "No answer from Marigold Quickfoot yet. Try again in a moment." })
+  host:MakeHost(NAMES[2])
+  w.run(4)
+  H.eq({ heir:Table().mine, heir:Table().game, cs[2].notes[#cs[2].notes] }, { true, nil, "Marigold Quickfoot has an older Arcade, without Crazy Murlocs." })
+  H.eq({ cs[3].T:Table().host, cs[3].T:Table().game }, { NAMES[2] })
+end)
+
 H.test("Drag only: in a night with an older Arcade clicks stay on, and it says so", function()
   local Setup = ns.Setup
   H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon") }, { 0, 13, 13, 12, 0 })

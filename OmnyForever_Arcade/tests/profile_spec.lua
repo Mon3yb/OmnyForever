@@ -198,11 +198,13 @@ H.test("mine goes to who is there, when no game runs, and not twice", function()
   w.playing.Ann = false
   p:Tick()
   H.eq({ #w.log, w.log[1].text }, { 1, "2|PRO|1|m-" .. ANN .. "|-|0" })
+  H.eq({ p:Told("Bob"), p:Told("Cid") }, { true, false })
   w.deliver()
   H.eq(w.Bob.p:Of("Ann").icon, "m-" .. ANN)
   p:Owe("Bob") p:Tick()
   H.eq(#w.log, 0) -- they have it
   p:Set("icon", "a_boom")
+  H.eq(p:Told("Bob"), false)
   p:Owe("Bob") p:Tick()
   H.eq(w.deliver(), 1)
   w.t = w.t + 601
@@ -210,6 +212,7 @@ H.test("mine goes to who is there, when no game runs, and not twice", function()
   H.eq(w.deliver(), 1)
   w.t = w.t + 601
   w.Ann.share = false
+  H.eq(p:Told("Cid"), true) -- not to be told at all
   p:Owe("Bob") p:Tick()
   H.eq({ #w.log, next(p.owed) }, { 0 })
   w.Ann.share, w.there.Bob = true, false

@@ -56,7 +56,7 @@ end
 -- The stock: one card, all that are pending, or (nothing left in it) the end of my turn.
 local function clickStock()
   if over:IsShown() or not tbl.myTurn or tbl.picking then return end
-  if Cards.CanDraw(match.st) then act("draw") elseif Cards.CanEnd(match.st) then act("pass") end
+  if Cards.CanDraw(match.st) then act("draw") elseif #match.st.stock == 0 and Cards.CanEnd(match.st) then act("pass") end -- else a click too many would end the turn
 end
 
 -- Building ----------------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ local function refreshCard()
     return over:Card({ title = "YOU LEFT THE ROUND", color = C.dim, text = "A dummy plays on for you.", main = "Close", onMain = Window.Hide })
   elseif tables:Countdown() > 0 then
     return over:Big(tostring(ceil(tables:Countdown())), match.me and "Your cards are below." or "You look on. You play from the next round.")
-  elseif match.st.over then return over:Card(handCard()) end
+  elseif match.st.over and not match.st.done then return over:Card(handCard()) end
   over:Hide()
 end
 

@@ -269,6 +269,12 @@ function Profile:Owe(name)
   if name:lower() ~= self.me:lower() then self.owed[name:lower()] = { name = name, at = self.now() } end
 end
 
+-- Whether name has had it as it is now, or is not to have it at all.
+function Profile:Told(name)
+  local text, sent = self:_message(), self.sent[name:lower()]
+  return not text or sent ~= nil and sent.text == text
+end
+
 -- Call it often.
 function Profile:Tick()
   if not next(self.owed) or self.playing() then return end

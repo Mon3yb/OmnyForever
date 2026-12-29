@@ -49,7 +49,8 @@ OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
     { "Everybody needs 0.11.0", "Game nights and Zeppelin Hunt do not work with an older version." },
   },
 }, {
-  profile = view("profile"), night = view("night"),
+  night = view("night"),
+  profile = view("profile"),
   side = view("side"),
   challenge = view("challenge"),
   solo = view("solo"),

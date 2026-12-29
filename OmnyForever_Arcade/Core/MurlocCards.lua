@@ -18,7 +18,7 @@
 -- House rules, 0 is the usual:
 --   stack   answering a draw card: 0 no, 2 with its like (a Pair on a Pair, a Swarm on a Swarm), 3 with any draw card, whatever its colour
 --   jump    1: who holds the very same card as the one on top (colour and number or sign) may play it out of turn; play goes on from
---           there. In the larger deck there may be two who can: the first one counts
+--           there. In the larger deck there may be two who can: of two at once the one whose move has the greater number (Murlocs.lua)
 --   draws   how many cards one may draw in a turn: 0 as many as one likes, 1, 3, 9: until one fits, and no more. Afterwards any
 --           card that fits may be played
 --   swap    1: a 7 swaps hands with a player of one's choice; 2: a 1 also passes all hands on, the way play runs

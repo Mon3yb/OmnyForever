@@ -321,7 +321,8 @@ end
 -- Goes over to another log that is the same as mine up to n - 1. false when mine goes on.
 local function switch(c, m, n, moves, at)
   local st, fresh = replay(m, n - 1), {}
-  local mine = m.me and Cards.Due(st) == m.me -- the move that may go was mine
+  local gone = m.log[n] or MARK
+  local mine = m.me and gone < MARK and (gone < JUMP and Cards.Due(st) or gone >= JUMP and Cards.Holder(st, MOVES[gone].id)) == m.me -- the move that may go was mine
   for i = at, #moves do
     if not apply(st, moves[i]) then break end
     fresh[#fresh + 1] = moves[i]

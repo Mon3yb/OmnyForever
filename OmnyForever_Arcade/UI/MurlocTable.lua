@@ -725,7 +725,7 @@ function MurlocTable:_middle()
   local can, stop = free and Cards.CanDraw(st), free and Cards.CanEnd(st)
   local rests = max(0, #st.stock - (pend and min(count, BILL) or 0))
   self.stock:SetShown(rests > 0)
-  self.stock:EnableMouse(can or stop)
+  self.stock:EnableMouse(can or (stop and empty))
   self.stock:Glow(can and (pend and RED or none and GOLD or TEAL) or nil)
   for i, under in ipairs(self.stock.under) do under:SetShown(rests > 4 - i) end
   self.hole:SetShown(rests == 0)

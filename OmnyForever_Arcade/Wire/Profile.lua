@@ -56,16 +56,12 @@ end, { via = "WHISPER" })
 
 -- Everybody with a seat in my night hears it, too, once for every change: my murloc sits at the table with them.
 local TELL_EVERY = 3
-local toldAt, told = 0, {} -- by name: the profile they had from me
+local toldAt = 0
 local function tellNight()
   local T = App.tables:Table()
   if not T or T.blank or playing() then return end
-  local text = App.profile:Text()
   for _, seat in ipairs(T.seats) do
-    if not seat.left and not ns.Tables.IsDummy(seat.name) and told[seat.name] ~= text then
-      told[seat.name] = text
-      App.profile:Owe(seat.name)
-    end
+    if not seat.left and not ns.Tables.IsDummy(seat.name) and not App.profile:Told(seat.name) then App.profile:Owe(seat.name) end
   end
 end
 

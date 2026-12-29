@@ -733,6 +733,33 @@ H.test("somebody jumps in while the next one plays: the jump counts, the other m
   H.eq({ #m.log, m.st.pile[2], #m.st.hands[jumper] }, { 1, twin, 6 })
 end)
 
+H.test("two jump in with the same card at once: one goes on, the other one hears why the card is back", function()
+  local seen = 0
+  for seed = 1, 400 do
+    local w = table_({ n = 6, seed = seed, lat = 0.3, set = { jump = 1 } })
+    local st, two = w.clients[1].c:Match().st, {}
+    for seat = 1, 6 do if Cards.Twin(st, seat) and Cards.Due(st) ~= seat then two[#two + 1] = seat end end
+    if two[2] then
+      seen = seen + 1
+      for _, T in ipairs(w.clients) do T.idle = true end
+      w.run(4)
+      for _, seat in ipairs(two) do
+        local T = w.clients[seat]
+        H.ok(T.c:Act("jump", Cards.Twin(T.c:Match().st, seat), 1), "jump of " .. seat)
+      end
+      w.run(4)
+      local told = 0
+      for _, T in ipairs(w.clients) do
+        H.eq(T.c:Match().log[1], w.clients[1].c:Match().log[1])
+        for _, note in ipairs(T.notes) do if note:find("jumped in first") then told = told + 1 end end
+      end
+      H.eq(told, 1)
+      if seen == 5 then return end
+    end
+  end
+  H.ok(false, "only " .. seen)
+end)
+
 H.test("two moves for one place: whoever hears whom first, all come to the jump", function()
   local parted, back = 0, 0
   for seed = 1, 40 do
