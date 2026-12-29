@@ -1,5 +1,16 @@
 # Omny Forever
 
+## v0.9.0-beta26-forever
+
+- **Arcade 0.16.0** (experimental): **a new light on the table of Crazy Murlocs**. Needs a full client restart once (new files). Can be played together with 0.15.0. Untested between real clients.
+  - **A lamp shows whose turn it is**: the table lies in the dark, and a cone of light swings to whoever is on. On your turn it falls on the stock, the pile and your hand, and a golden line lies above your cards, a red one when there are cards to take.
+  - **Your turn**: the sign YOUR TURN stands in the middle above your hand, with your murloc before it and your mug behind it. The sign also says PICK A COLOUR, PICK A PLAYER and ONE CARD LEFT. The sentence with what happens when the time is up is gone: every mug has its seconds as a number.
+  - **How many cards the others hold** stands in large numbers beside their murlocs, red at one or two.
+  - **A carpet** with the woven sign of the colour that counts fills the middle of the table. The ring on it, behind the stock and the pile, shows the way play runs; the arrow at the upper right and the NEXT pennants of the others are gone. Your own NEXT stays.
+  - **Swapping hands with a 7**: the numbers beside the murlocs become cards to click, the smallest hand has a star.
+  - **Mrgl!**: when you have to call, the bubble beside your hand turns red. It no longer covers the middle of the table.
+  - Murlocs at the sides always look to the table; only those at the far end look the way play runs.
+
 ## v0.9.0-beta25-forever
 
 - **Arcade 0.15.0** (experimental): **Crazy Murlocs for the whole Game Night**, two to ten players in one round, at a new table. Needs a full client restart once (new files). Untested between real clients.
