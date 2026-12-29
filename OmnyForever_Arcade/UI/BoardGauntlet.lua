@@ -89,12 +89,17 @@ end
 -- panel (an empty Spot: the four Towers; a Tower: 2 upgrade, 3 sell), of a send button and of a queued Creep.
 local function rowBox(n) return PX + 4, PY + 22 + (n - 1) * 37, PW - 8, 35 end -- four end 21 px above the panel's edge
 local function sendBox(n) return QX + 4 + (n - 1) * 95, PY + 22, 91, 80 end
-local function chipBox(n) return QX + 6 + (n - 1) * 31, PY + 108, 26, 26 end
+-- Queued Creeps stand in one row: up to twelve as large as ever, more of them closer and smaller.
+local function chipStep(limit) return limit > 12 and floor(372 / limit) or 31 end
+local function chipBox(n, limit)
+  local step = chipStep(limit or 12)
+  return QX + 6 + (n - 1) * step, PY + 108, step - 5 > 26 and 26 or step - 2, 26
+end
 local function middle(x, y, w, h) return x + w / 2, y + h / 2 end
 function Board.Spot(i, spot) return at(i, N.SPOTS[spot][1], N.SPOTS[spot][2]) end
 function Board.Row(n) return middle(rowBox(n)) end
 function Board.Send(n) return middle(sendBox(n)) end
-function Board.Chip(n) return middle(chipBox(n)) end
+function Board.Chip(n, limit) return middle(chipBox(n, limit)) end
 
 -- The plan ---------------------------------------------------------------------------
 
@@ -180,7 +185,8 @@ local function controls(v)
   for n, kind in ipairs(CREEP_ORDER) do
     add({ what = "send", kind = kind, off = not live or full or N.CREEPS[kind].cost > p.gold }, sendBox(n))
   end
-  for n, kind in ipairs(plan.queue) do add({ what = "chip", kind = kind, n = n, off = not live }, chipBox(n)) end
+  local limit = Gauntlet.SendLimit(v.planned.round)
+  for n, kind in ipairs(plan.queue) do add({ what = "chip", kind = kind, n = n, off = not live }, chipBox(n, limit)) end
   return list
 end
 
@@ -271,7 +277,9 @@ end
 function Board.Score(v)
   local st = v.state
   local round = st.winner and st.round - 1 or st.round
-  return "", "Round " .. round .. " of " .. N.ROUNDS .. (round >= N.ENRAGE_ROUND and "   ENRAGE" or ""), ""
+  -- No "of 15": the match goes on until somebody has no Lives left, and Round 15 is rarely reached.
+  local enrage = Gauntlet.Enrage(round)
+  return "", "Round " .. round .. (enrage > 0 and "   ENRAGE +" .. enrage or ""), ""
 end
 
 -- Both Waves of a Round, shown as they run: .show is the rules' own (Gauntlet.Show, its lanes by seat), .fx
@@ -507,7 +515,7 @@ local function header(v, g, i, seat, p, round)
   if not v.state.winner then
     local income = Gauntlet.Gold(p, round)
     for _, kind in ipairs(p.queue or {}) do income = income + N.CREEPS[kind].income end -- what I am about to send counts already
-    text(g, "+" .. income .. " next Round", x + 125, 28, 12, DIM)
+    text(g, "+" .. floor(income) .. " next Round", x + 125, 28, 12, DIM)
   end
 end
 
@@ -564,7 +572,7 @@ local function panels(v, g, p)
       g:Icon(look.icon, c.x + 14, c.y + 14, 20, 16, c.off and FADED or ROUND)
       text(g, look.name .. (def.count and " x" .. def.count or ""), c.x + 28, c.y + 14, 12, look.color, a)
       text(g, def.cost .. " gold", c.x + 6, c.y + 31, 11, GOLD, a)
-      text(g, "+" .. def.income .. " Income", c.x + 6, c.y + 44, 11, GREEN, a)
+      text(g, "+" .. tostring(def.income) .. " Income", c.x + 6, c.y + 44, 11, GREEN, a)
       -- The Lives it costs the defender are its damage, so a sword; armour is a breastplate. Each on a line
       -- of its own: "1/2 each" beside the breastplate ran into it.
       g:Icon(SWORD, c.x + 12, c.y + 58, 12, 16, c.off and FADED or ROUND)
@@ -574,9 +582,10 @@ local function panels(v, g, p)
     else -- a queued Creep
       local look = CREEP[c.kind]
       local x, y = middle(c.x, c.y, c.w, c.h)
-      g:Disc(x, y, 13, look.color, 1, 15)
-      g:Icon(look.icon, x, y, 22, 16, ROUND)
-      if hover then g:Ring(x, y, 13, WHITE, 1, 17) end
+      local r = c.w / 2
+      g:Disc(x, y, r, look.color, 1, 15)
+      g:Icon(look.icon, x, y, r * 1.7, 16, ROUND)
+      if hover then g:Ring(x, y, r, WHITE, 1, 17) end
     end
   end
   if plan.queue[1] then
@@ -587,7 +596,8 @@ local function panels(v, g, p)
   local sent = v.state.p[3 - v.seat].sent
   if round > 1 then
     text(g, "Sent to you last Round:" .. (sent[1] and "" or " nothing"), QX + 8, PY + 166, 10, DIM)
-    for n, kind in ipairs(sent) do g:Icon(CREEP[kind].icon, QX + 138 + (n - 1) * 17, PY + 166, 15, 16, ROUND) end
+    local step = #sent > 14 and floor(238 / #sent) or 17 -- a long send closer together, so that it ends in the panel
+    for n, kind in ipairs(sent) do g:Icon(CREEP[kind].icon, QX + 138 + (n - 1) * step, PY + 166, 15, 16, ROUND) end
   end
 end
 
@@ -620,9 +630,10 @@ local function sentBy(v, g)
     local y = PY - 10 + n * 48
     local queue = last.planned[seat].queue
     text(g, v.Name(seat) .. " sent" .. (queue[1] and "" or " nothing"), QX + 8, y, 12, DIM)
+    local step = #queue > 16 and floor(360 / #queue) or 22
     for k, kind in ipairs(queue) do
-      g:Disc(QX + 18 + (k - 1) * 22, y + 21, 10, CREEP[kind].color, 1, 15)
-      g:Icon(CREEP[kind].icon, QX + 18 + (k - 1) * 22, y + 21, 17, 16, ROUND)
+      g:Disc(QX + 18 + (k - 1) * step, y + 21, 10 > step / 2 and step / 2 or 10, CREEP[kind].color, 1, 15)
+      g:Icon(CREEP[kind].icon, QX + 18 + (k - 1) * step, y + 21, 17 > step - 1 and step - 1 or 17, 16, ROUND)
     end
   end
 end

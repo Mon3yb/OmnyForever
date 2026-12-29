@@ -52,15 +52,15 @@ Numbers are the prototype's (`N`, `TOWERS`, `CREEPS` at the top of its script). 
 
 ### Match
 
-- **20 Lives** each, **10 Rounds**. A player at 0 Lives or below loses at the end of that Round.
-- After Round 10, or when both fall in the same Round: more Lives wins. Equal Lives: the player whose Creeps **got further in total** over the match wins (each Creep counts how far along the path it came, as a part of the whole path; one that got through counts the Lives it costs instead: Runner 1, Brute and Flyer 2, a Swarm creep half. This is what the prototype does and what was balanced; `Core/Gauntlet.lua` follows it). Equal there too: a Draw.
-- **Enrage** from Round 8: every Creep that gets through costs 1 more Life (a Swarm creep half a Life more).
+- **20 Lives** each. A player at 0 Lives or below loses at the end of that Round. The match goes on until that happens; **Round 15** is the last there can be (since 0.14.1; before, 10 Rounds).
+- After Round 15, or when both fall in the same Round: more Lives wins. Equal Lives: the player whose Creeps **got further in total** over the match wins (each Creep counts how far along the path it came, as a part of the whole path; one that got through counts the Lives it costs instead: Runner 1, Brute and Flyer 2, a Swarm creep half. This is what the prototype does and what was balanced; `Core/Gauntlet.lua` follows it). Equal there too: a Draw.
+- **Enrage** from Round 8: every Creep that gets through costs 1 more Life, and 1 more again with every Round after it: +2 in Round 9, +3 in Round 10, +8 in Round 15 (a Swarm creep half as much). Since 0.14.1; before, a flat +1.
 - **No chance.** Towers shoot the Creep furthest along within range. Frost prefers one that is not slowed yet.
 
 ### Gold
 
 - 120 gold at the start. After each Round: 60 + 12 × Round + my Income.
-- **Income** rises by a fixed amount for every Creep I send, for the rest of the match. No gold for kills.
+- **Income** rises by a fixed amount for every Creep I send, for the rest of the match. No gold for kills. It counts in halves; half a gold is not paid out.
 - Unspent gold is kept. There is no other comeback help.
 
 ### A Round
@@ -70,7 +70,7 @@ Numbers are the prototype's (`N`, `TOWERS`, `CREEPS` at the top of its script). 
 3. **Wave**: both Lanes run at once. Creeps enter in queue order, 0.5 s apart.
 4. Lives, Income and gold are settled; next Round.
 
-**Send limit**: 6 Creeps in Round 1, one more each Round, at most 12 (from Round 7). A Swarm pack counts as one.
+**Send limit**: 6 Creeps in Round 1, one more each Round, 20 in Round 15 (since 0.14.1; before, at most 12). A Swarm pack counts as one.
 
 ### Lane
 
@@ -91,10 +91,10 @@ Level 2 costs the Tower's price again (damage ×1.8), level 3 costs ×1.5 of it 
 
 | Creep | Cost | Health | Armour | Speed | Lives | Income | Note |
 |---|---|---|---|---|---|---|---|
-| Runner | 8 | 30 | 3 | 110 | 1 | +1 | fast |
-| Swarm | 12 | 14 each | 0 | 75 | ½ each | +1 | a pack of 4; Lives are counted in pairs per Round, a single leftover costs nothing |
-| Brute | 25 | 90 | 7 | 50 | 2 | +3 | slow, heavy |
-| Flyer | 20 | 32 | 0 | 70 | 2 | +2 | flies straight across; Cannon cannot hit it |
+| Runner | 8 | 30 | 3 | 110 | 1 | +1.5 | fast |
+| Swarm | 12 | 14 each | 0 | 75 | ½ each | +1.5 | a pack of 4; Lives are counted in pairs per Round, a single leftover costs nothing |
+| Brute | 25 | 90 | 7 | 50 | 2 | +4.5 | slow, heavy |
+| Flyer | 20 | 32 | 0 | 70 | 2 | +3 | flies straight across; Cannon cannot hit it |
 
 - Health grows 30 % of its base each Round, armour 15 %.
 - **Armour** is taken off every hit; at least 1 damage stays. Many light shots do little to a Brute, a few heavy ones do a lot.
@@ -171,6 +171,20 @@ Prototype results on the current numbers (bot against bot):
 | Hard against Easy, 40 | Hard wins 34; 4.8 Rounds on average |
 | Normal against Easy, 40 | Normal wins 32; 4.4 Rounds on average |
 | Six tactics on Hard, every pair 8 matches (wins of 40) | Air Raid 29, Balanced 26, Banker 26, Rusher 13, Stampede 13, Flood 13; no draw, 7.1 Rounds on average |
+
+**The end of a match, 0.14.1 (2026-12-29).** In game the user lost three matches that all ran to Round 10 and were decided by 1 or 2 Lives ("feels a bit off for me to loose by round count"). Measured with the bot in the game's code, 40 matches each unless said, "capped" = both alive after the last Round:
+
+| Rules | Defensive (Turtle on Normal) against Normal | Normal against Normal |
+|---|---|---|
+| 0.14.0 | 82 % capped, loser with 13.1 Lives, 9.4 Rounds | 43 % capped (60), 7.2 Rounds |
+| Enrage from Round 6, or +2 | 78 %, 70 % capped | 42 % |
+| 15 or 12 Lives | 62 %, 12 % capped; 12 Lives ends many matches in Rounds 1 to 3 | 5 % with 12 |
+| Send limit growing past 12 | 62 % capped | 48 % |
+| Income x1.5 / x2 / x3 | 50 %, 25 %, 20 % capped; x2 ends 13 of 40 by Round 3 | 22 %, 18 % |
+| 15 Rounds, growing Enrage | 8 % capped, 11.1 Rounds, Turtle wins 15 : 25 | 8 %, 9.1 Rounds |
+| **0.14.1: all three (Income x1.5, growing Enrage to Round 15, send limit to 20)** | **0 % capped of 60, 8.2 Rounds, longest 13, 34 : 26** | **2 % of 60, 6.7 Rounds, 33 : 26, 1 draw** |
+
+More with 0.14.1: Hard against Hard 0 % capped of 30, 7.2 Rounds; Easy against Easy 3.0 Rounds (2.9 before); Normal beats Easy 32 of 40, Hard beats Normal 19 of 30; Banker on Hard against Turtle on Normal 22 : 8, 10.5 Rounds. The bot reckons Income to Round 10 until Round 10 (`Bot.PLAN_ROUNDS`): reckoning to Round 15 from the start made it send too much early (many matches over in Rounds 2 and 3). A Hard Pick in Rounds 10 to 12 took 143k to 943k steps of a Wave (Round 1: 521k).
 
 - The step size does not move the balance: same share of full-length matches, same length, both seats near even.
 - The difficulty steps hold at about 4 of 5.

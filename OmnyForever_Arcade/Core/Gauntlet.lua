@@ -36,10 +36,11 @@ ns.Gauntlet = Gauntlet
 -- The only place they stand; the tables of the spec's "Rules" are their source.
 
 local N = {
-  LIVES = 20, ROUNDS = 10, START_GOLD = 120, BASE_INCOME = 60, INCOME_STEP = 12,
+  LIVES = 20, ROUNDS = 15, -- ROUNDS: the last one there can be; Enrage ends nearly every match before it
+  START_GOLD = 120, BASE_INCOME = 60, INCOME_STEP = 12,
   HP_STEP = 0.30,     -- a Creep's health grows by this much of its base every Round
   ARMOUR_STEP = 0.15, -- and its armour by this much
-  MAX_SEND = 12, SEND_START = 5, -- Creeps a Round: SEND_START + Round, at most MAX_SEND
+  MAX_SEND = 20, SEND_START = 5, -- Creeps a Round: SEND_START + Round, at most MAX_SEND (the last Round's)
   PICK_TIME = 60, SELL = 0.5,
   MAX_ACTS = 36,      -- actions in a Pick: four a Spot (sell, build, upgrade twice)
   WAVE_SPEED = 2,     -- how fast a Wave is shown, when nothing else is set (Setup.lua)
@@ -47,7 +48,8 @@ local N = {
   SHOW_AFTER = 1.5,   -- seconds a Round stays on the board after its Waves, to read what it cost
   UP_COST = { 0, 1, 1.5 }, -- what level 2 and 3 cost, as a multiple of the Tower's price
   UP_DMG = { 1, 1.8, 3 },  -- damage at level 1, 2, 3
-  ENRAGE_ROUND = 8, ENRAGE_EXTRA = 1, -- from this Round a Creep that gets through costs this many more Lives
+  ENRAGE_ROUND = 8, ENRAGE_EXTRA = 1, -- from this Round a Creep that gets through costs this many more Lives,
+                                      -- and as many more again with every Round after it
   STEP = 1 / 60,      -- seconds a step lasts
   FIRST_SPAWN = 0.5, SPAWN_GAP = 0.5, SWARM_GAP = 0.15, -- seconds: before the first Creep, between two, inside a pack
 
@@ -61,10 +63,10 @@ local N = {
   },
   -- leak: Lives when it gets through. count: Creeps in a pack. fly: takes the Flyer line.
   CREEPS = {
-    runner = { cost = 8, hp = 30, armour = 3, speed = 110, leak = 1, income = 1 },
-    swarm = { cost = 12, hp = 14, armour = 0, speed = 75, leak = 0.5, income = 1, count = 4 },
-    brute = { cost = 25, hp = 90, armour = 7, speed = 50, leak = 2, income = 3 },
-    flyer = { cost = 20, hp = 32, armour = 0, speed = 70, leak = 2, income = 2, fly = true },
+    runner = { cost = 8, hp = 30, armour = 3, speed = 110, leak = 1, income = 1.5 },
+    swarm = { cost = 12, hp = 14, armour = 0, speed = 75, leak = 0.5, income = 1.5, count = 4 },
+    brute = { cost = 25, hp = 90, armour = 7, speed = 50, leak = 2, income = 4.5 },
+    flyer = { cost = 20, hp = 32, armour = 0, speed = 70, leak = 2, income = 3, fly = true },
   },
 
   WIDTH = 430, HEIGHT = 330, -- a Lane
@@ -104,6 +106,11 @@ end
 function Gauntlet.FlyAt(d)
   local f = d / FLY_LENGTH
   return FLY[1] + (FLY[3] - FLY[1]) * f, FLY[2] + (FLY[4] - FLY[2]) * f
+end
+
+-- The Lives a Creep that gets through costs more in Round round: none before Enrage, then one more each Round.
+function Gauntlet.Enrage(round)
+  return round >= N.ENRAGE_ROUND and (round - N.ENRAGE_ROUND + 1) * N.ENRAGE_EXTRA or 0
 end
 
 -- How many Creeps may be sent in a Round; a Swarm pack counts as one.
@@ -149,7 +156,7 @@ function Gauntlet.Lane(towers, queue, round)
   return {
     towers = built, spawns = spawns, next = 1, creeps = {}, steps = 0, t = 0, round = round,
     health = 1 + N.HP_STEP * (round - 1), armour = 1 + N.ARMOUR_STEP * (round - 1),
-    extra = round >= N.ENRAGE_ROUND and N.ENRAGE_EXTRA or 0,
+    extra = Gauntlet.Enrage(round),
     leak = 0, through = {}, reach = 0, done = #spawns == 0,
   }
 end
@@ -189,7 +196,7 @@ function Gauntlet.Step(lane)
     local def = CREEPS[c.kind]
     c.d = c.d + def.speed * (t < c.slowUntil and c.slowBy or 1) * STEP
     if c.d >= c.len then -- through
-      -- Enrage adds a whole Life, for a Swarm creep half of one.
+      -- Enrage adds whole Lives, for a Swarm creep half as many.
       lane.leak = lane.leak + def.leak + lane.extra * weight(def)
       -- As the prototype has it: a Creep that got through counts its Lives, not 1 (see ticket 02).
       lane.reach = lane.reach + def.leak
@@ -300,8 +307,8 @@ end
 function Gauntlet.UpCost(tower) return floor(TOWERS[tower.type].cost * N.UP_COST[tower.level + 1] + 0.5) end
 function Gauntlet.SellValue(tower) return floor(tower.old * N.SELL) + tower.fresh end
 
--- The gold a player gets after Round round.
-function Gauntlet.Gold(player, round) return N.BASE_INCOME + N.INCOME_STEP * round + player.income end
+-- The gold a player gets after Round round. Income counts in halves; half a gold is not paid out.
+function Gauntlet.Gold(player, round) return floor(N.BASE_INCOME + N.INCOME_STEP * round + player.income) end
 
 function Gauntlet.Encode(plan)
   local out = {}
@@ -489,7 +496,7 @@ function Gauntlet.Serialize(st)
   local out = { st.round }
   for seat = 1, 2 do
     local p = st.p[seat]
-    out[#out + 1] = string.format("%d,%d,%d,%d", p.lives, p.gold, p.income, p.reach * 1024)
+    out[#out + 1] = string.format("%d,%d,%d,%d", p.lives, p.gold, p.income * 2, p.reach * 1024)
     local spots = {}
     for spot = 1, #N.SPOTS do
       local t = p.towers[spot]

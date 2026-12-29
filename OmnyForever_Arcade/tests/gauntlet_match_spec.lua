@@ -25,7 +25,7 @@ local function why(st, seat, text) return select(2, game.CanPlay(st, seat, text)
 H.test("the game: a key, a name, experimental, for a Duel and offered as one", function()
   H.eq({ game.key, game.name, game.experimental, game.board, game.side, game.PICK_TIME, game.genre },
     { "gauntlet", "Gadget Gauntlet", true, true, nil, 60, "Tower Defence" })
-  H.ok(#game.blurb > 0 and #game.RULES == 8)
+  H.ok(#game.blurb > 0 and #game.RULES == 9)
   H.ok(Games.ForDuel("gauntlet") == game)
   H.eq(Games.Offered({ "five", "gauntlet", "tictactoe", "hockey" }), { "gauntlet", "hockey" })
   local listed = 0
@@ -61,11 +61,11 @@ H.test("a Pick is text: the actions in order, then the Creeps; the longest stays
   end
   for i = 1, N.MAX_SEND do longest.queue[i] = "brute" end
   local text = G.Encode(longest)
-  H.eq({ #longest.acts, #text }, { N.MAX_ACTS, 85 })
+  H.eq({ #longest.acts, #text }, { N.MAX_ACTS, 93 })
   H.ok(#text < 100 and #Protocol.Encode("SHOW", "12345678", 10, text, "12345678", "0") <= 255)
   local lanes = {}
   for spot = 1, #N.SPOTS do lanes[spot] = "a1" end
-  H.eq({ game.CanPlay(state(10, 9999, { lanes }), 1, text) }, { true })
+  H.eq({ game.CanPlay(state(N.ROUNDS, 9999, { lanes }), 1, text) }, { true })
 end)
 
 H.test("CanPlay refuses what is no Pick", function()
@@ -102,8 +102,8 @@ H.test("CanPlay refuses, with a reason, what the rules do not allow", function()
   H.eq(why(rich, 1, ("1a1s"):rep(18) .. "1a/"), "too many actions")
 end)
 
-H.test("the Send limit: 6 Creeps in Round 1, one more each Round, at most 12", function()
-  for round, limit in pairs({ 6, 7, 8, 9, 10, 11, 12, 12, 12, 12 }) do
+H.test("the Send limit: 6 Creeps in Round 1, one more each Round, 20 in the last", function()
+  for round, limit in pairs({ 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }) do
     local st = state(round, 1000)
     H.eq({ game.CanPlay(st, 2, "/" .. ("s"):rep(limit)) }, { true })
     H.eq({ game.CanPlay(st, 2, "/" .. ("s"):rep(limit + 1)) }, { false, "too many Creeps" })
@@ -126,20 +126,23 @@ end)
 H.test("Resolve runs both Waves and settles Lives, Income and gold; unspent gold is kept", function()
   local st = game.Start("1", "2")
   local after, last = game.Resolve(st, { "1a/rr", "/" })
-  -- Seat 2 has no Tower: both Runners get through. Seat 1 keeps 64 and gets 60 + 12 x 1 + 2.
+  -- Seat 2 has no Tower: both Runners get through. Seat 1 keeps 64 and gets 60 + 12 x 1 + 3.
   H.eq({ after.round, after.winner, after.p[1].lives, after.p[2].lives }, { 2, nil, 20, 18 })
-  H.eq({ after.p[1].gold, after.p[1].income, after.p[1].sent, after.p[1].reach }, { 64 + 74, 2, { "runner", "runner" }, 2 })
+  H.eq({ after.p[1].gold, after.p[1].income, after.p[1].sent, after.p[1].reach }, { 64 + 75, 3, { "runner", "runner" }, 2 })
   H.eq({ after.p[2].gold, after.p[2].income, after.p[2].sent, after.p[2].reach }, { 120 + 72, 0, {}, 0 })
   H.eq({ last.waves[2].lives, last.waves[1].lives, last.waves[1].steps, last.steps == last.waves[2].steps, last.speed }, { 2, 0, 0, true, 2 })
   H.eq({ last.planned[1].gold, last.planned[1].queue, last.planned[1].towers[1].fresh, last.after == after }, { 64, { "runner", "runner" }, 40, true })
   H.eq({ st.p[1].gold, next(st.p[1].towers) }, { 120 }) -- the state before is left as it was
-  -- Income stays for the rest of the match, and grows with every Creep sent: Brute 3, Flyer 2, Swarm 1.
+  -- Income stays for the rest of the match, and grows with every Creep sent: Brute 4.5, Flyer 3, Swarm 1.5.
+  -- It counts in halves; half a gold is not paid out.
   after = game.Resolve(after, { "/", "/" })
-  H.eq({ after.p[1].gold, after.p[1].income, after.p[2].gold }, { 138 + 60 + 24 + 2, 2, 192 + 84 })
+  H.eq({ after.p[1].gold, after.p[1].income, after.p[2].gold }, { 139 + 60 + 24 + 3, 3, 192 + 84 })
   after = game.Resolve(after, { "/bys", "/" })
-  H.eq({ after.p[1].income, after.p[1].gold }, { 8, 224 - 57 + 60 + 36 + 8 })
+  H.eq({ after.p[1].income, after.p[1].gold }, { 12, 226 - 57 + 60 + 36 + 12 })
+  after = game.Resolve(after, { "/r", "/" })
+  H.eq({ after.p[1].income, after.p[1].gold }, { 13.5, 277 - 8 + 60 + 48 + 13 })
   -- The same Picks give the same state.
-  H.eq(game.Serialize(game.Resolve(st, { "1a/rr", "/" })), "2;20,138,2,2048;a1.40.0,-,-,-,-,-,-,-,-;18,192,0,0;-,-,-,-,-,-,-,-,-")
+  H.eq(game.Serialize(game.Resolve(st, { "1a/rr", "/" })), "2;20,139,6,2048;a1.40.0,-,-,-,-,-,-,-,-;18,192,0,0;-,-,-,-,-,-,-,-,-")
 end)
 
 H.test("a Pick that is none counts as an empty one", function()
@@ -161,7 +164,7 @@ H.test("a whole match from Picks alone: Lives run out, the other one wins", func
   H.eq({ game.Detail(st, 2, {}), game.Detail(st, 1, {}), game.Detail(st, 2, { gaveUp = true }) }, { { rounds = 3, lives = 20 }, {}, {} })
 end)
 
-H.test("a whole match of ten Rounds: built, raised, sold and sent, the same on both sides twice over", function()
+H.test("a whole match of fifteen Rounds: built, raised, sold and sent, the same on both sides twice over", function()
   local script = {
     { "1a2a/sr", "2c/rrrr" }, { "3f/rrb", "1a/ssss" }, { "1u/yy", "6a/bb" }, { "7c/bb", "3x/yy" }, { "2u/ssss", "1u5f/rrrrrr" },
     { "3s3c/bbyy", "7c/bbb" }, { "9a/", "3u/yyyy" }, { "7u/rrrr", "/" }, { "8a8u/bbb", "8a8u/ssssssssssss" }, { "/yyyy", "9x/bbbb" },
@@ -177,34 +180,36 @@ H.test("a whole match of ten Rounds: built, raised, sold and sent, the same on b
     H.ok(game.RevealTime(last) > N.SHOW_AFTER and game.RevealTime(last) < 32)
     H.ok(not game.Serialize(st):find("nan") and not game.Serialize(st):find("%.%d+e"))
   end
-  H.eq(st.round, 11)
-  H.ok(st.winner ~= nil, "over after Round 10")
+  H.eq({ st.round, st.winner }, { 11 }) -- Round 10 does not end it
+  while not st.winner do st = game.Resolve(st, { "/", "/" }) end
+  H.eq(st.round, N.ROUNDS + 1, "over after the last Round")
   H.ok(st.p[1].lives > 0 and st.p[2].lives > 0, "nobody fell: " .. game.Serialize(st))
   local more = st.p[1].lives == st.p[2].lives and (st.p[1].reach > st.p[2].reach and 1 or 2) or (st.p[1].lives > st.p[2].lives and 1 or 2)
   H.eq(st.winner, more)
 end)
 
-H.test("after Round 10 more Lives win; equal Lives: whose Creeps got further; equal there: a Draw", function()
-  local st = state(10)
+H.test("after the last Round more Lives win; equal Lives: whose Creeps got further; equal there: a Draw", function()
+  local st = state(N.ROUNDS)
   st.p[2].lives = 19
   H.eq(game.Resolve(st, { "/", "/" }).winner, 1)
   st.p[2].lives = 20
   H.eq(game.Resolve(st, { "/", "/" }).winner, "draw")
-  H.eq(game.Resolve(state(9), { "/", "/" }).winner, nil)
+  H.eq({ game.Resolve(state(10), { "/", "/" }).winner, game.Resolve(state(N.ROUNDS - 1), { "/", "/" }).winner }, {})
   -- A Runner that is shot on its way still got somewhere.
-  st = state(10, nil, { {}, { [1] = "x3" } })
+  st = state(N.ROUNDS, nil, { {}, { [1] = "x3" } })
   local after, last = game.Resolve(st, { "/r", "/" })
   H.eq({ after.p[1].lives, after.p[2].lives, last.waves[2].lives, after.winner }, { 20, 20, 0, 1 })
   H.ok(after.p[1].reach > 0 and after.p[1].reach < 1 and after.p[2].reach == 0)
   -- Reach is counted over the whole match, and the smallest lead decides.
-  st = state(10)
+  st = state(N.ROUNDS)
   st.p[1].reach, st.p[2].reach = 3.5, 3.5 + 1 / 1024
   H.eq(game.Resolve(st, { "/", "/" }).winner, 2)
   -- One that got through counts the Lives it costs: a Brute (2) more than a Runner (1); Lives lost decide first.
-  st = state(10)
+  st = state(N.ROUNDS)
+  -- In Round 15 Enrage adds 8: the Brute costs 10, the Runner 9.
   st.p[1].lives, st.p[2].lives = 12, 11
   after = game.Resolve(st, { "/r", "/b" })
-  H.eq({ after.p[1].lives, after.p[2].lives, after.p[1].reach, after.p[2].reach, after.winner }, { 9, 9, 1, 2, 2 })
+  H.eq({ after.p[1].lives, after.p[2].lives, after.p[1].reach, after.p[2].reach, after.winner }, { 2, 2, 1, 2, 2 })
 end)
 
 H.test("both fall in the same Round: more Lives win, also below nothing", function()
@@ -240,8 +245,8 @@ H.test("the options: Pick time and wave speed, on the wire and in the game", fun
   for _, bad in ipairs({ "gauntlet;w3", "gauntlet;t90;w4", "gauntlet;w2", "gauntlet;t30", "gauntlet;x1" }) do H.eq(Games.ForDuel(bad), nil) end
   local quick = Games.ForDuel("gauntlet;w4;t45")
   H.eq({ quick.key, quick.name, quick.PICK_TIME, quick.Start("1", "2").speed, game.Start("1", "2").speed }, { "gauntlet", "Gadget Gauntlet", 45, 4, 2 })
-  H.eq(quick.RULES[8], "You have 45 seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x4 speed.")
-  H.eq(game.RULES[8], "You have 60 seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x2 speed.")
+  H.eq(quick.RULES[9], "You have 45 seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x4 speed.")
+  H.eq(game.RULES[9], "You have 60 seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x2 speed.")
   -- The speed is the state's and changes nothing but how long a Wave is shown.
   local slow, fast = Games.Get("gauntlet;w1").Start("1", "2"), quick.Start("1", "2")
   local a, lastA = game.Resolve(slow, { "/", "/r" })
@@ -258,7 +263,7 @@ H.test("RevealTime: the longer Wave at the agreed speed; after 12 s shown the re
   H.eq({ last.steps, game.RevealTime(last) }, { last.waves[1].steps, G.ShowTime(last.waves[1].steps, 2) + N.SHOW_AFTER })
   -- The longest Wave there can be (ticket 02).
   local x1, x2, x4 = G.ShowTime(G.MAX_STEPS, 1), G.ShowTime(G.MAX_STEPS, 2), G.ShowTime(G.MAX_STEPS, 4)
-  H.ok(x1 > 30 and x1 < 31, "x1: " .. x1)
+  H.ok(x1 > 31 and x1 < 32, "x1: " .. x1)
   H.ok(x2 < 21 and x4 < 15 and x4 > 12, "x2: " .. x2 .. ", x4: " .. x4)
 end)
 

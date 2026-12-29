@@ -1200,7 +1200,7 @@ do -- Gadget Gauntlet: in the tab, then the board while a Round is planned and w
   go("Challenge")
   button(gameWindow(), "Got it"):Click()
   run(0.2)
-  check(shows(gameWindow(), "Round 1 of 10") and shows(gameWindow(), "Your Lane") and shows(gameWindow(), "'s Lane") and shows(gameWindow(), "+72 next Round")
+  check(shows(gameWindow(), "Round 1") and shows(gameWindow(), "Your Lane") and shows(gameWindow(), "'s Lane") and shows(gameWindow(), "+72 next Round")
     and shows(gameWindow(), "0 of 6"), "both Lanes with gold and the next Round's, and a Send limit of 6")
   click(B.Spot(1, 1))
   run(0.2)
@@ -1265,7 +1265,7 @@ do -- Gadget Gauntlet: in the tab, then the board while a Round is planned and w
     "the Waves end before the Round does; then the board says what they cost")
   check(untilRound(2, 60) and s.duel.p[s.seat].towers[3].type == "arrow" and s.duel.p[3 - s.seat].lives == 19, "both Picks are resolved: the Arrow stands, my Runner got through")
   run(0.3)
-  check(shows(gameWindow(), "Round 1: You lost") and shows(gameWindow(), "Round 2 of 10") and shows(gameWindow(), "Sent to you last Round:"),
+  check(shows(gameWindow(), "Round 1: You lost") and shows(gameWindow(), "Round 2") and shows(gameWindow(), "Sent to you last Round:"),
     "a line says what each side lost in Round 1")
   check(not shows(gameWindow(), "Turn 2") and shows(gameWindow(), "Round 2   ") and not shows(gameWindow(), "Creeps walk here"),
     "the title bar counts Rounds, not turns; the line over a Lane is short")

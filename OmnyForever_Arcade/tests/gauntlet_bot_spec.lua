@@ -69,7 +69,7 @@ H.test("three difficulties and seven Tactics; Hard never draws Turtle", function
 end)
 
 H.test("every Pick is legal, in every Round, at every difficulty; every match ends", function()
-  -- Turtles on both sides: the match that goes the full ten Rounds.
+  -- A Turtle against a Banker: a long match.
   for i, pair in ipairs({ { "easy", "easy" }, { "normal", "hard" }, { "hard", "easy" }, { "easy", "normal" } }) do
     local tactic = i == 2 and "turtle" or nil
     local st = match(i * 31, { { difficulty = pair[1], tactic = tactic }, { difficulty = pair[2], tactic = i == 2 and "banker" or nil } })
@@ -204,7 +204,7 @@ H.test("the steps of a Wave a Pick takes in Round 1, 5 and 10", function()
       end
     end
   end)
-  H.eq(st.round, N.ROUNDS + 1, "two Turtles go the whole length")
+  H.ok(st.round > 11, "two Turtles go past Round 10")
   for _, d in ipairs(Bot.DIFF_ORDER) do
     local line = {}
     for _, round in ipairs({ 1, 5, 10 }) do

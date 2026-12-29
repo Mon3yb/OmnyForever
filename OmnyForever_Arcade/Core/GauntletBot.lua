@@ -25,6 +25,9 @@ local Bot = {}
 Gauntlet.Bot = Bot
 
 Bot.CHUNK = 24 -- steps of a Wave in one :Step()
+-- Until this Round the bot reckons Income as if the match ended with it (most do, around it); from it on, to
+-- the last Round there can be. Measured: reckoning to Round 15 from the start makes it send far too much early.
+Bot.PLAN_ROUNDS = 10
 
 -- In the order the prototype goes through them; it decides between two steps or sends of the same worth.
 local KINDS = { "runner", "swarm", "brute", "flyer" }
@@ -289,7 +292,8 @@ local function choose(job)
   if job.forgot then steps = {} end
   if #sends == 0 then sends = { { q = {}, cost = 0, income = 0, liking = 0, raw = 0 } } end
   local off, inc, defW, noise = cfg.off or 1, cfg.inc or 1, cfg.defW or 1, cfg.noise or 0
-  local left, hit = N.ROUNDS - job.ctx.round, cfg.predict and 0.85 or 0.7
+  local last = job.ctx.round < Bot.PLAN_ROUNDS and Bot.PLAN_ROUNDS or N.ROUNDS
+  local left, hit = last - job.ctx.round, cfg.predict and 0.85 or 0.7
   local best, bestScore = nil, -1e9
   for i = 0, #steps do
     local st = steps[i]

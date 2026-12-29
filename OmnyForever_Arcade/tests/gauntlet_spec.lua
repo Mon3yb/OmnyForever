@@ -36,14 +36,15 @@ H.test("the numbers are the spec's: Towers, Creeps, the Send limit, the path", f
   H.eq({ T.cannon.cost, T.cannon.dmg, T.cannon.rate, T.cannon.range, T.cannon.splash, T.cannon.crack, T.cannon.air }, { 60, 18, 1, 80, 32, 2 })
   H.eq({ T.frost.cost, T.frost.dmg, T.frost.rate, T.frost.range, T.frost.splash, T.frost.slow, T.frost.slowTime }, { 40, 1, 1.5, 80, 28, { 0.5, 0.4, 0.3 }, 1.5 })
   H.eq({ T.arcane.cost, T.arcane.dmg, T.arcane.rate, T.arcane.range, T.arcane.pierce }, { 85, 110, 0.625, 100, true })
-  H.eq({ C.runner.cost, C.runner.hp, C.runner.armour, C.runner.speed, C.runner.leak, C.runner.income }, { 8, 30, 3, 110, 1, 1 })
-  H.eq({ C.swarm.cost, C.swarm.hp, C.swarm.armour, C.swarm.speed, C.swarm.leak, C.swarm.income, C.swarm.count }, { 12, 14, 0, 75, 0.5, 1, 4 })
-  H.eq({ C.brute.cost, C.brute.hp, C.brute.armour, C.brute.speed, C.brute.leak, C.brute.income }, { 25, 90, 7, 50, 2, 3 })
-  H.eq({ C.flyer.cost, C.flyer.hp, C.flyer.armour, C.flyer.speed, C.flyer.leak, C.flyer.income, C.flyer.fly }, { 20, 32, 0, 70, 2, 2, true })
-  H.eq({ N.LIVES, N.ROUNDS, N.START_GOLD, N.BASE_INCOME, N.INCOME_STEP, N.ENRAGE_ROUND, #N.SPOTS }, { 20, 10, 120, 60, 12, 8, 9 })
+  H.eq({ C.runner.cost, C.runner.hp, C.runner.armour, C.runner.speed, C.runner.leak, C.runner.income }, { 8, 30, 3, 110, 1, 1.5 })
+  H.eq({ C.swarm.cost, C.swarm.hp, C.swarm.armour, C.swarm.speed, C.swarm.leak, C.swarm.income, C.swarm.count }, { 12, 14, 0, 75, 0.5, 1.5, 4 })
+  H.eq({ C.brute.cost, C.brute.hp, C.brute.armour, C.brute.speed, C.brute.leak, C.brute.income }, { 25, 90, 7, 50, 2, 4.5 })
+  H.eq({ C.flyer.cost, C.flyer.hp, C.flyer.armour, C.flyer.speed, C.flyer.leak, C.flyer.income, C.flyer.fly }, { 20, 32, 0, 70, 2, 3, true })
+  H.eq({ N.LIVES, N.ROUNDS, N.START_GOLD, N.BASE_INCOME, N.INCOME_STEP, N.ENRAGE_ROUND, #N.SPOTS }, { 20, 15, 120, 60, 12, 8, 9 })
   local limits = {}
-  for round = 1, 10 do limits[round] = G.SendLimit(round) end
-  H.eq(limits, { 6, 7, 8, 9, 10, 11, 12, 12, 12, 12 })
+  for round = 1, N.ROUNDS do limits[round] = G.SendLimit(round) end
+  H.eq(limits, { 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 })
+  H.eq(N.MAX_SEND, G.SendLimit(N.ROUNDS))
   H.eq(G.PATH_LENGTH, 1180)
   H.eq(G.FLY_LENGTH * G.FLY_LENGTH, 430 * 430 + 210 * 210)
   H.eq({ G.At(0) }, { 0, 50 })
@@ -226,12 +227,14 @@ H.test("Flyers fly the straight line, and a Cannon cannot hit them", function()
   H.ok(G.Run({}, { "flyer" }, 1).steps < G.Run({}, { "swarm" }, 1).steps / 2)
 end)
 
-H.test("Lives: a Creep that gets through costs its Lives; from Round 8 Enrage adds one, half a one for a Swarm creep", function()
+H.test("Lives: a Creep that gets through costs its Lives; from Round 8 Enrage adds one more every Round, half for a Swarm creep", function()
   local lives = {}
   for _, kind in ipairs({ "runner", "swarm", "brute", "flyer" }) do
     lives[#lives + 1] = { G.Run({}, { kind }, 7).lives, G.Run({}, { kind }, 8).lives, G.Run({}, { kind }, 10).lives }
   end
-  H.eq(lives, { { 1, 2, 2 }, { 2, 4, 4 }, { 2, 3, 3 }, { 2, 3, 3 } })
+  H.eq(lives, { { 1, 2, 4 }, { 2, 4, 8 }, { 2, 3, 5 }, { 2, 3, 5 } })
+  H.eq({ G.Enrage(1), G.Enrage(7), G.Enrage(8), G.Enrage(9), G.Enrage(15) }, { 0, 0, 1, 2, 8 })
+  H.eq(G.Run({}, { "runner" }, 15).lives, 9)
   local r = G.Run({}, { "swarm", "runner", "flyer" }, 8)
   H.eq({ r.lives, r.leak, r.through }, { 9, 9, { swarm = 4, runner = 1, flyer = 1 } })
 end)
@@ -267,7 +270,7 @@ H.test("an empty queue ends at once", function()
 end)
 
 H.test("the longest possible Wave ends within Gauntlet.MAX_STEPS", function()
-  H.eq(G.MAX_STEPS, 5082) -- 12 Brutes, the last entering after 6 s, at 30 % of 50 over 1180: 84.7 s
+  H.eq(G.MAX_STEPS, 5322) -- 20 Brutes, the last entering after 10 s, at 30 % of 50 over 1180: 88.7 s
   local frost = towers(times("frost", 9), times(3, 9))
   local longest = 0
   for _, kind in ipairs({ "runner", "swarm", "brute", "flyer" }) do
@@ -279,5 +282,6 @@ H.test("the longest possible Wave ends within Gauntlet.MAX_STEPS", function()
     end
   end
   H.eq(longest, 4626) -- Brutes; the Frosts do not reach all of the path
-  H.ok(G.Run({}, times("swarm", N.MAX_SEND), 10).steps < 1700, "without Frost a Wave is about 1500 steps")
+  local plain = G.Run({}, times("swarm", N.MAX_SEND), 10).steps
+  H.ok(plain > 1800 and plain < 2200, "without Frost a Wave of 20 packs is about 2000 steps: " .. plain)
 end)

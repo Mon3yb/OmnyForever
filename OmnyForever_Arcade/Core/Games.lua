@@ -184,11 +184,12 @@ do
   onBoard("gauntlet", "Gadget Gauntlet", N.PICK_TIME, ns.Gauntlet, "Build Towers on your Lane, send Creeps down the other one's. Both plan in secret, then both Waves run.", function(set) return {
     "Each Round both spend their gold in secret: on Towers for the nine Spots of their own Lane, and on Creeps for the other one's Lane.",
     "Then both Waves run at once. Nothing is rolled: a Tower shoots the Creep furthest along within its range.",
-    "A Creep that gets through costs Lives, from Round " .. N.ENRAGE_ROUND .. " on one more each. Every Creep you send raises your Income for the rest of the match.",
+    "A Creep that gets through costs Lives. Every Creep you send raises your Income for the rest of the match.",
+    "Enrage: from Round " .. N.ENRAGE_ROUND .. " a Creep that gets through costs 1 more Life, and 1 more again with every Round after it.",
     "Gold: " .. N.START_GOLD .. " at the start, then " .. N.BASE_INCOME .. " + " .. N.INCOME_STEP .. " x Round + your Income after every Round. Unspent gold is kept.",
     "A Tower sold gives half of its gold back, and all of what you spent on it this Round.",
-    "You may send " .. N.SEND_START + 1 .. " Creeps in Round 1 and one more each Round, at most " .. N.MAX_SEND .. ". A Swarm pack counts as one.",
-    N.LIVES .. " Lives, " .. N.ROUNDS .. " Rounds. More Lives win; with equal Lives, whose Creeps got further; else it is a draw.",
+    "You may send " .. N.SEND_START + 1 .. " Creeps in Round 1 and one more each Round. A Swarm pack counts as one.",
+    N.LIVES .. " Lives. Who has none left loses. If both still stand after Round " .. N.ROUNDS .. ", or both fall in one Round: more Lives win; with equal Lives, whose Creeps got further; else it is a draw.",
     "You have " .. set.time .. " seconds to plan. When they run out, your plan as it stands counts. Waves are shown at x" .. set.speed .. " speed.",
   } end)
   -- What the Training Dummy keeps through a match, from what is set for it (Setup.DUMMY): its difficulty.

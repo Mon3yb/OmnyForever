@@ -54,6 +54,11 @@ Where the work stands, for whoever picks it up next. The design is in `spec.md`,
 
 ## Decisions made after the spec was written
 
+- **0.14.1, the end of a match** (user, 2026-12-29: "Build all three", after three matches that ran to Round 10
+  and were lost by 1 or 2 Lives): Income x1.5 (in halves), Enrage one more every Round from Round 8, the match
+  runs to Round 15 at most, the send limit grows to 20. Numbers in `spec.md`, "The end of a match". Built on
+  feature/arcade-gadget-gauntlet-beta24; not seen in game when this was written.
+
 All are in `spec.md` or the tickets; listed here so nobody reopens them by accident.
 
 - XP 25 lost or drawn, 30 won. The game is not in the All-Rounder list.

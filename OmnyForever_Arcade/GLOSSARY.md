@@ -98,7 +98,7 @@ All the Creeps one player sent in a **Round**, running down the other one's **La
 _Avoid_: Attack, rush, round
 
 **Send limit**:
-How many Creeps a player may send in a **Round**: 6 in Round 1, one more each Round, at most 12.
+How many Creeps a player may send in a **Round**: 6 in Round 1, one more each Round, 20 in Round 15.
 _Avoid_: Cap, supply
 
 **Lives**:
@@ -106,11 +106,11 @@ What a player has left in Gadget Gauntlet: 20 at the start. A **Creep** that get
 _Avoid_: Health, hit points, hearts (the heart is only the sign)
 
 **Income**:
-The gold a player gets on top after every **Round**, for the rest of the match. Every **Creep** sent raises it.
+The gold a player gets on top after every **Round**, for the rest of the match. Every **Creep** sent raises it: a Runner or a Swarm pack by 1.5, a Flyer by 3, a Brute by 4.5.
 _Avoid_: Interest, economy
 
 **Enrage**:
-From Round 8 on every **Creep** that gets through costs one Life more (a Swarm Creep half a Life more), so that a match ends.
+From Round 8 on every **Creep** that gets through costs one Life more, and one more again with every Round after it (a Swarm Creep half as much), so that a match ends by **Lives** and not by the last Round, which is Round 15.
 _Avoid_: Sudden death, overtime
 
 **Crack**:

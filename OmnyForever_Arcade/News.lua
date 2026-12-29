@@ -9,6 +9,13 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.14.1",
+    { "Gauntlet: fought to the end", "A match no longer stops after Round 10. Enrage grows instead: from Round 8 a Creep "
+      .. "that gets through costs 1 more Life with every Round. Round 15 is the last there can be." },
+    { "Sending pays more", "A Creep you send raises your Income by half as much again. Who only defends falls behind in gold." },
+    { "Bigger Waves late", "One more Creep each Round all the way: 13 in Round 8, 20 in Round 15." },
+    { "Both need 0.14.1", "With 0.14.0 on the other side the Duel is called off after the first Round, as the gold differs." },
+  },
   { "0.14.0",
     { "Gadget Gauntlet", "A new game for two, a tower defence: build Towers on your Lane, send Creeps down the other one's. "
       .. "Both plan in secret, then both Waves run. In [Challenge](challenge), [Solo](solo) and the Game Night." },
