@@ -44,6 +44,7 @@ Core\MurlocCards.lua
 Core\Murlocs.lua
 Core\Dummies.lua
 Core\Level.lua
+Core\Murloc.lua
 Core\Stats.lua
 Core\Others.lua
 Core\Profile.lua
@@ -54,6 +55,8 @@ Adapter\Comm.lua
 Adapter\Game.lua
 UI\Style.lua
 UI\Art.lua
+UI\MurlocArt.lua
+UI\MurlocPic.lua
 UI\Avatar.lua
 UI\Gain.lua
 UI\Resize.lua

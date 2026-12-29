@@ -321,8 +321,19 @@ The **Stats**, Solitaire results and dailies another player's client told on req
 _Avoid_: Leaderboard, ranking, sync
 
 **Profile**:
-How a player shows themselves: icon, **Frame** and title, and whether the **Level** is seen. Only out of lists, never typed.
+How a player shows themselves: **Murloc** or another icon, **Frame** and title, and whether the **Level** is seen. Only out of lists, never typed.
 _Avoid_: Account, character
+
+**Murloc** (of a player):
+A colour and five **Parts** (head, eyes, mouth, clothes, extra), dressed in the **Profile**. Everybody has one: until they dress it, the one of their name. It is their icon, and who they are at the table of Crazy Murlocs, where it looks as if it waits, has its turn, shouts Mrgl! or sleeps.
+_Avoid_: character, skin
+
+**Part**:
+One thing a **Murloc** wears. Some come with a feat.
+_Avoid_: item, cosmetic
+
+**Costume**:
+A ready-made look: a colour and all five **Parts**.
 
 **Avatar**:
 The drawing of a **Profile** at any size: the icon in its **Frame**, with the **Level** where there is room.

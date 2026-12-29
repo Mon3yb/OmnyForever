@@ -1,14 +1,20 @@
--- Arcade: how a player shows himself: { icon, title, frame, hideLevel }, all of it out of the lists here, for
+-- Arcade: how a player shows himself: { look, icon, title, frame, hideLevel }, all of it out of the lists here, for
 -- others get only their keys and never see a text or a path somebody else has written. What others say, what
 -- is known of whom, who still has to hear of mine, and what a result has brought. Pure: the client is injected.
 --
--- Kept in db.profile = { icon, title, frame, hideLevel, feats = { [key] = true } (once earned, always earned) }
+-- Everybody has a murloc (Murloc.lua), the one of their name until they dress it. It is their icon wherever they stand, unless
+-- they have chosen another one of the list; at the table of Crazy Murlocs it is always the murloc.
+--
+-- Kept in db.profile = { look (its text), icon, title, frame, hideLevel, feats = { [key] = true } (once
+-- earned, always earned) }
 -- and db.faces = { [name in small letters] = { name, level (nil: hidden), pro, at } }, the FACES heard last.
 -- The text of a profile, as it stands in STA (Others.lua): "icon.title.frame", with ".h" when the level is hidden.
+-- The icon is "m-" and the text of the look; or the key of another icon, with "-" and the look behind it when it was dressed. A client
+-- from before 0.14 does not know such a key and shows the class.
 -- The message PRO|level|icon|title|frame has the same, so a popup need not wait for the scores ("-": none, hidden).
 local _, ns = ...
 
-local Level, Protocol = ns.Level, ns.Protocol
+local Level, Murloc, Protocol = ns.Level, ns.Murloc, ns.Protocol
 local max, min = math.max, math.min
 
 local Profile = {}
@@ -62,13 +68,23 @@ for _, title in ipairs(Profile.TITLES) do Profile.TITLES[title.key] = title end
 
 -- Reading ------------------------------------------------------------------------------------------------
 
--- { icon, title, frame, hidden } out of the text of a profile, nil when it is none. A key this version does not know
+-- An icon's key and the text of a look out of what a profile says of them; each nil when it is none this version knows.
+local function readIcon(text)
+  local key, look = text:match("^(.-)%-(%a%a%a%a%a%a)$")
+  look = look and Murloc.Text(Murloc.Read(look))
+  if key == "m" then return "m-" .. look, look end
+  key = key or text
+  return Profile.ICONS[key] and key or nil, look
+end
+
+-- { icon, look, title, frame, hidden } out of the text of a profile, nil when it is none. A key this version does not know
 -- is left out: a later one may have more of them.
 function Profile.Read(text)
   if type(text) ~= "string" or #text > 60 then return nil end
   local key, title, frame, rest = text:match("^([%w_%-]+)%.([%w_%-]+)%.(%d%d?)(.*)$")
   if not key or rest ~= "" and rest:sub(1, 1) ~= "." then return nil end
-  return { icon = Profile.ICONS[key] and key or nil, title = Profile.TITLES[title] and title or nil, frame = min(tonumber(frame), #Level.FRAMES),
+  local icon, look = readIcon(key)
+  return { icon = icon, look = look, title = Profile.TITLES[title] and title or nil, frame = min(tonumber(frame), #Level.FRAMES),
     hidden = rest:sub(1, 2) == ".h" or nil }
 end
 
@@ -110,20 +126,29 @@ end
 
 local function open(self, def) return def ~= nil and (not def.feat or self.mine.feats[def.feat.key] == true) end
 
--- Whether I may take an icon, a title, a frame (a number).
+-- Whether I may take an icon, a part of the murloc, a title, a frame (a number).
 function Profile:HasIcon(key) return type(key) == "string" and open(self, Profile.ICONS[key]) end
+function Profile:HasPart(slot, id)
+  local feat = Murloc.Part(slot, id).feat
+  return Murloc.Has(slot, id) and (not feat or self.mine.feats[feat] == true)
+end
 function Profile:HasTitle(key) return type(key) == "string" and open(self, Profile.TITLES[key]) end
 function Profile:HasFrame(n) return Level.FRAMES[n] ~= nil and Level.FRAMES[n].level <= self.mine.level end
 
 function Profile:_clean()
   local p = self.db.profile
-  if not self:HasIcon(p.icon) then p.icon = nil end -- none: my class
+  local look = Murloc.Read(p.look)
+  for _, slot in ipairs(look and Murloc.SLOTS or {}) do
+    if not self:HasPart(slot.id, look[slot.id]) then look[slot.id] = Murloc.PARTS[slot.id][1].id end
+  end
+  p.look = look and Murloc.Text(look) or nil -- none: the one of my name
+  if not self:HasIcon(p.icon) then p.icon = nil end -- none: my murloc
   if not self:HasTitle(p.title) then p.title = nil end
   if not self:HasFrame(p.frame) then p.frame = nil end -- none: the best there is
   p.hideLevel = p.hideLevel == true or nil
 end
 
--- Changes one of icon, title, frame, hideLevel (nil: as at first). false: not open to me.
+-- Changes one of icon (nil: my murloc), title, frame, hideLevel (nil: as at first). false: not open to me.
 function Profile:Set(what, value)
   local p = self.db.profile
   local old = p[what]
@@ -136,29 +161,67 @@ function Profile:Set(what, value)
   return true
 end
 
--- Mine as others see it: { name, me, class, icon, title, frame, level }.
+-- My murloc: a look of Murloc.lua, mine to change.
+function Profile:Look() return Murloc.Read(self.db.profile.look) or Murloc.For(self.me) end
+
+-- Dresses it, in as much of look as is open to me: a part that is not stays as it was. It is my icon again. false: nothing has changed.
+function Profile:Wear(look)
+  local p, new = self.db.profile, Murloc.With(look)
+  local old = self:Look()
+  for _, slot in ipairs(Murloc.SLOTS) do if not self:HasPart(slot.id, new[slot.id]) then new[slot.id] = old[slot.id] end end
+  if Murloc.Same(old, new) and not p.icon then return false end
+  p.look, p.icon = Murloc.Text(new), nil
+  return true
+end
+
+-- A look at random out of what is open to me.
+function Profile:Surprise(random)
+  local function any(list) return list[math.floor(random() * #list) + 1].id end
+  local look = { color = any(Murloc.COLORS) }
+  for _, slot in ipairs(Murloc.SLOTS) do
+    local open = {}
+    for _, part in ipairs(Murloc.PARTS[slot.id]) do if self:HasPart(slot.id, part.id) then open[#open + 1] = part end end
+    look[slot.id] = any(open)
+  end
+  return look
+end
+
+-- The look of anybody: mine, what somebody has said, or the one of the name.
+function Profile:LookOf(name)
+  if name:lower() == self.me:lower() then return self:Look() end
+  return Murloc.Read(self:Of(name).look) or Murloc.For(name)
+end
+
+-- Mine as others see it: { name, me, class, icon, look, title, frame, level }.
 function Profile:Own()
   local p = self.db.profile
-  return { me = true, name = self.me, class = self.class, icon = p.icon or "c_" .. tostring(self.class), title = p.title,
+  local look = Murloc.Text(self:Look())
+  return { me = true, name = self.me, class = self.class, icon = p.icon or "m-" .. look, look = look, title = p.title,
     frame = p.frame or (Level.Frame(self.mine.level)), level = not p.hideLevel and self.mine.level or nil }
+end
+
+-- With another icon the look goes along once I have dressed it: else everybody knows it by my name.
+local function said(self, own)
+  if self.db.profile.icon and self.db.profile.look then own.icon = own.icon .. "-" .. own.look end
+  return own
 end
 
 -- The text of it for STA.
 function Profile:Text()
-  local own = self:Own()
+  local own = said(self, self:Own())
   own.hidden = not own.level
   return textOf(own)
 end
 
 function Profile:_message()
   if not self.share() then return nil end
-  local own = self:Own()
+  local own = said(self, self:Own())
   return Protocol.Encode("PRO", own.level or "-", own.icon, own.title or "-", own.frame)
 end
 
 -- Others --------------------------------------------------------------------------------------------------
 
--- What is known of a player: { name, me, class, icon, title, frame, level }; icon nil: only the class is known. guess: the level
+-- What is known of a player: { name, me, class, icon, look, title, frame, level }; icon nil: only the class is known. guess: the level
 -- of somebody who has said nothing about it (0.6.0), reckoned from the scores. class: what the caller knows of it.
 function Profile:Of(name, class)
   if name:lower() == self.me:lower() then return self:Own() end
@@ -175,7 +238,7 @@ function Profile:Of(name, class)
     out.guess = out.level and true or nil
     return out
   end
-  out.icon, out.title = p.icon, p.title
+  out.icon, out.look, out.title = p.icon, p.look, p.title
   out.frame = out.level and min(p.frame, (Level.Frame(out.level))) or p.frame
   if p.hidden then out.level = nil end
   return out

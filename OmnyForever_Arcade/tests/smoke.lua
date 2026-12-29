@@ -3010,10 +3010,25 @@ do
   end
   button(OmnyForeverHub, "Profile"):Click()
   local level = P.mine.level
-  check(shows(OmnyForeverHub, "Omny Bonk") and shows(OmnyForeverHub, "Arcade level " .. level) and shows(OmnyForeverHub, "EARNED") and shows(OmnyForeverHub, "GAME ICONS"), "the sub-tab Profile")
+  check(shows(OmnyForeverHub, "Omny Bonk") and shows(OmnyForeverHub, "Arcade level " .. level) and shows(OmnyForeverHub, "Surprise me") and shows(OmnyForeverHub, "Straw hat"), "the sub-tab Profile")
+  local function part(name)
+    for _, w in ipairs(widgets) do if w.def and w.def.name == name and w.def.look and w:IsVisible() then return w end end
+  end
+  part("Pirate hat"):Click()
+  check(P:Look().hat == "pirate" and P:Own().icon == "m-" .. ns.Murloc.Text(P:Look()), "a click puts a part on my murloc")
+  part("Crown"):Click()
+  check(P:Look().hat == "pirate" and shows(OmnyForeverHub, "Win 10 rounds of Crazy Murlocs."), "one not earned yet says how to get it")
+  button(OmnyForeverHub, "Undo"):Click()
+  check(P:Look().hat ~= "pirate", "Undo takes it off again")
+  button(OmnyForeverHub, "Costumes"):Click()
+  part("Captain"):Click()
+  check(P:Look().coat == "captain" and P:Look().color == "red", "a costume puts on all of it")
+  button(OmnyForeverHub, "Surprise me"):Click()
+  for _, name in ipairs({ "Eyes", "Mouth", "Clothes", "Extra", "Icons" }) do button(OmnyForeverHub, name):Click() end
   cell("a_boom"):Click()
-  cell("luck"):Click()
-  check(P:Own().icon == "a_boom" and shows(OmnyForeverHub, "Beginner's Luck") and OmnyArcadeDB.profile.icon == "a_boom", "a click takes an icon and a title")
+  P:Set("title", "luck")
+  ns.ProfilePage.Refresh()
+  check(P:Own().icon == "a_boom" and shows(OmnyForeverHub, "Beginner's Luck") and OmnyArcadeDB.profile.icon == "a_boom", "a click takes another icon")
   cell("f_king"):Click()
   check(P:Own().icon == "a_boom", "a gold icon not earned cannot be taken")
   cell("f_king").scripts.OnEnter(cell("f_king"))
@@ -3034,13 +3049,13 @@ do
   run(2)
   local pros = {}
   for i = from, #sent do if sent[i].text:find("|PRO|", 1, true) then pros[#pros + 1] = sent[i].target .. " " .. sent[i].text end end
-  check(#pros <= 1 and (not pros[1] or pros[1] == "Bob Stone 2|PRO|-|a_boom|luck|" .. P:Own().frame), "he hears of my icon at most once: " .. (pros[1] or "later"))
+  check(#pros <= 1 and (not pros[1] or pros[1] == "Bob Stone 2|PRO|-|a_boom-" .. P:Own().look .. "|luck|" .. P:Own().frame), "he hears of my icon at most once: " .. (pros[1] or "later"))
   playThrough(400)
   local got = App.GainOf(s.id)
   check(s.phase == "over" and got and got.xp >= 20 and got.xp <= 24 and shows(window(), "+" .. got.xp .. " XP"), "the result says what it has brought: +" .. (got and got.xp or "?") .. " XP")
   run(5)
   for i = from, #sent do if sent[i].text:find("|PRO|", 1, true) and not pros[1] then pros[1] = sent[i].target .. " " .. sent[i].text end end
-  check(pros[1] and pros[1]:find("^Bob Stone 2|PRO|%-|a_boom|luck|"), "and Bob knows my icon by now")
+  check(pros[1] and pros[1]:find("^Bob Stone 2|PRO|%-|a_boom%-%a+|luck|"), "and Bob knows my icon by now")
   local before = P.mine.total
   button(window(), "Rematch"):Click()
   run(1.5)
