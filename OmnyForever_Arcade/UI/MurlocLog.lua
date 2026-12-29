@@ -1,10 +1,12 @@
--- Arcade: the history of a round of Crazy Murlocs, beside its piles: who did what, a line for each turn, the last one
+-- Arcade: the history of a round of Crazy Murlocs, a drawer over the table: who did what, a line for each turn, the last one
 -- at the bottom. The wheel or the bar scrolls back; then it stays there, and a button leads to the latest.
 --   local log = MurlocLog.New(parent)     the caller places log.frame
 --   log:Resize(w, h)
 --   log:Clear()                           before another round: its players may be others
---   log:Set(st, name, color)              the round; name(seat), color(seat): how a player is written
---   MurlocLog.Rows(st)                    the lines: { line } (a word across), or { seat, turn, drew, took, forgot, card,
+--   log:Set(rows, name, color)            the lines of a round; name(seat), color(seat): how a player is written
+--   log:Relevel(level)
+--   MurlocLog.Chip(parent)                a card in small: chip:Set(id, color) (color: what a wild one was made) returns its width
+--   MurlocLog.Rows(st)                    the lines: { line, deal (a new hand) } (a word across), or { seat, turn, drew, took, forgot, card,
 --                                         color, jump, sum (cards to take so far), swap (a seat), round, call }
 local _, ns = ...
 
@@ -53,9 +55,34 @@ function Log.Rows(st)
     elseif what == "round" and last then last.round = true
     elseif what == "quit" then rows[#rows + 1] = { seat = e.seat, turn = -1, left = true }
     elseif what == "shuffle" then rows[#rows + 1] = { line = "Reshuffled, " .. e.n .. " cards" }
-    elseif what == "deal" then rows[#rows + 1] = { line = "Hand " .. e.n } end
+    elseif what == "deal" then rows[#rows + 1] = { line = "Hand " .. e.n .. (st.n > 2 and ", new seats" or ""), deal = true } end
   end
   return rows
+end
+
+function Log.Chip(parent)
+  local chip = CreateFrame("Frame", nil, parent)
+  chip:SetHeight(15)
+  Style.Fill(chip, { 0.039, 0.027, 0.086 })
+  chip.sky = Style.Rect(chip, { 1, 1, 1 }, "BORDER")
+  chip.sky:SetPoint("TOPLEFT", 1, -1)
+  chip.sky:SetPoint("BOTTOMRIGHT", -1, 1)
+  chip.sign = chip:CreateTexture(nil, "ARTWORK")
+  chip.sign:SetSize(11, 11)
+  chip.sign:SetPoint("LEFT", 3, 0)
+  chip.text = Style.Text(chip, "GameFontHighlightSmall", { 1, 1, 1 })
+  chip.text:SetPoint("LEFT", 17, 0)
+  function chip:Set(id, color)
+    local card = Cards.ALL[id]
+    local school = Art.SCHOOL[card.s > 0 and card.s or color] or WILD
+    Gradient(self.sky, school[2], school[1])
+    Art.Set(self.sign, school[4] or "Card_arcane")
+    self.text:SetText(tostring(card.r or Log.SHORT[card.k]))
+    local w = floor(self.text:GetStringWidth() or 8) + 22
+    self:SetWidth(w)
+    return w
+  end
+  return chip
 end
 
 local function newRow(row)
@@ -71,18 +98,7 @@ local function newRow(row)
   row.who, row.before, row.after, row.line = text(C.text), text(C.dim), text(C.dim), text(C.faint)
   row.who:SetPoint("LEFT", 7, 0)
   row.line:SetPoint("CENTER")
-  local chip = CreateFrame("Frame", nil, row)
-  chip:SetHeight(15)
-  Style.Fill(chip, { 0.039, 0.027, 0.086 })
-  chip.sky = Style.Rect(chip, { 1, 1, 1 }, "BORDER")
-  chip.sky:SetPoint("TOPLEFT", 1, -1)
-  chip.sky:SetPoint("BOTTOMRIGHT", -1, 1)
-  chip.sign = chip:CreateTexture(nil, "ARTWORK")
-  chip.sign:SetSize(11, 11)
-  chip.sign:SetPoint("LEFT", 3, 0)
-  chip.text = Style.Text(chip, "GameFontHighlightSmall", { 1, 1, 1 })
-  chip.text:SetPoint("LEFT", 17, 0)
-  row.chip = chip
+  row.chip = Log.Chip(row)
 end
 
 local function show(self, row, i)
@@ -108,13 +124,7 @@ local function show(self, row, i)
   row.before:SetPoint("LEFT", x, 0)
   if before[1] then x = x + floor(row.before:GetStringWidth() or 0) + 5 end
   if r.card then
-    local card = Cards.ALL[r.card]
-    local school = Art.SCHOOL[card.s > 0 and card.s or r.color] or WILD
-    Gradient(row.chip.sky, school[2], school[1])
-    Art.Set(row.chip.sign, school[4])
-    row.chip.text:SetText(tostring(card.r or Log.SHORT[card.k]))
-    local w = floor(row.chip.text:GetStringWidth() or 8) + 22
-    row.chip:SetWidth(w)
+    local w = row.chip:Set(r.card, r.color)
     row.chip:ClearAllPoints()
     row.chip:SetPoint("LEFT", x, 0)
     x = x + w + 5
@@ -131,8 +141,10 @@ end
 
 function Log.New(parent)
   local frame = CreateFrame("Frame", nil, parent)
-  Style.Fill(frame, { 0.047, 0.055, 0.078, 0.6 })
-  Style.Border(frame, C.line)
+  frame:EnableMouse(true)
+  Style.Fill(frame, { 0.059, 0.075, 0.110, 0.98 })
+  Style.Border(frame, C.accent)
+  frame:Hide()
   local head = Style.Text(frame, "GameFontHighlightSmall", C.dim)
   head:SetPoint("TOPLEFT", 8, -6)
   head:SetText("History")
@@ -146,6 +158,12 @@ function Log.New(parent)
   self.latest:SetPoint("TOPRIGHT", -2, -1)
   self.latest:Hide()
   return self
+end
+
+function Log:Relevel(level)
+  self.frame:SetFrameLevel(level)
+  self.list.frame:SetFrameLevel(level + 1)
+  self.latest:SetFrameLevel(level + 3)
 end
 
 function Log:_atEnd() return self.list.first >= #self.rows - self.list.fits end
@@ -171,9 +189,9 @@ function Log:Clear()
   self.list.first = 0
 end
 
-function Log:Set(st, name, color)
+function Log:Set(rows, name, color)
   local atEnd = self:_atEnd()
-  self.rows, self.name, self.color = Log.Rows(st), name, color
+  self.rows, self.name, self.color = rows, name, color
   if atEnd then self.list.first = #self.rows end
   self:_refresh()
 end

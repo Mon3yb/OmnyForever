@@ -31,6 +31,7 @@ add("Poster_five", 25, 24, 32, 32)
 add("Poster_zeppelins", 25, 23, 32, 32)
 add("Poster_hooligans", 23, 24, 32, 32)
 add("Skyline", 80, 23, 128, 32)
+add("Cove", 224, 91, 256, 128) -- behind my murloc in the profile
 
 -- The gold icons no poster has a picture for (Core/Profile.lua).
 add("Icon_star", 23, 21, 32, 32)

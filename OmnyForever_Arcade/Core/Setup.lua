@@ -40,7 +40,7 @@ local function size(v, set)
   return w and w .. " x " .. h or tostring(v)
 end
 
--- A house rule: its values from 0 on, the first one the usual.
+-- A house rule: the first of its values is the usual one.
 local function house(...)
   local o = option(...)
   o.house = true
@@ -100,8 +100,10 @@ Setup.OPTIONS = {
     house("s", "stack", "Stack +2 and +4", 0, { 0, 2, 3 }, function(v) return ({ [0] = "Off", [2] = "Same", [3] = "Any" })[v] end,
       function(v) return v == 2 and "+2 on +2 and +4 on +4" or "+2 and +4 on each other" end,
       "Answer a draw card with another one, and the next player takes them all.\nSame: +2 on +2, +4 on +4.\nAny: also +4 on +2 and +2 on +4, whatever the colour."),
-    house("j", "jump", "Jump in", 0, { 0, 1 }, onOff, function() return "jump in with the same card" end,
-      "Hold the very same card as the one on top (colour and number or sign)? Play it at any time, also out of turn. Play goes on from you."),
+    -- Up to 0.13 there were only on and off, off the usual.
+    house("j", "jump", "Jump in", 2, { 2, 1, 0 }, function(v) return v == 2 and "With 6+" or onOff(v) end,
+      function(v) return v == 1 and "jump in with the same card" or "no jumping in" end,
+      "Usually on with six or more players.\nHold the very same card as the one on top (colour and number or sign)? Play it at any time, also out of turn. Play goes on from you."),
     -- Up to 0.10 the field was "draw": one card, or until one fits.
     house("d", "draws", "Cards you may draw", 0, { 0, 1, 3, 9 }, function(v) return ({ "1", [3] = "Up to 3", [0] = "No limit", [9] = "Until it fits" })[v] end,
       function(v) return v == 1 and "draw one card" or v == 3 and "draw up to 3 cards" or "draw until a card fits" end,

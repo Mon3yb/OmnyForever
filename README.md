@@ -1,6 +1,6 @@
 # Omny Forever
 
-A suite of small AddOns for **WoW Forever** (Interface 16001). One Core, several Modules, one window: the **Hub** (`/omny` or the Minimap Button), where every Module has its own tab.
+A suite of small AddOns for **WoW Forever** (Interface 16001); the Core and **Arcade** also run on **Retail** (Interface 120107). One Core, several Modules, one window: the **Hub** (`/omny` or the Minimap Button), where every Module has its own tab.
 
 | AddOn | What it does | Slash |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ After an update the What's New window shows once what changed; `/omny news` open
 
 ## Install
 
-Unpack the ZIP into `World of Warcraft\_forever_\Interface\AddOns\`. You get one folder per AddOn: `OmnyForever` and one `OmnyForever_<Module>` each. Switch off the Modules you do not want in the AddOn list (they are grouped under "Omny Forever"); only the Core has to stay on.
+Unpack the ZIP into `World of Warcraft\_forever_\Interface\AddOns\`, or for Retail into `World of Warcraft\_retail_\Interface\AddOns\` (the same ZIP; Retail only lists the Core and Arcade). You get one folder per AddOn: `OmnyForever` and one `OmnyForever_<Module>` each. Switch off the Modules you do not want in the AddOn list (they are grouped under "Omny Forever"); only the Core has to stay on.
 
 UwUnravelator only loads when AtlasLootClassic and Auctionator are installed. Everything else works without them (GoldDigger values items at the vendor price without Auctionator, and its Stock needs Syndicator).
 

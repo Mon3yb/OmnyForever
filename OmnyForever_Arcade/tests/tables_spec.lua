@@ -737,7 +737,7 @@ H.test("a game an older Arcade does not know cannot be picked while one sits the
   -- Bob's client is one of 0.11: it says so with every NIS, and takes no NIT with that game.
   local function age(c)
     local send = c.T.send
-    c.T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|13$", "|11") or text, ...) end
+    c.T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|%d+$", "|11") or text, ...) end
   end
   age(cs[2])
   cs[2].T:Wish("shove") -- says something
@@ -760,6 +760,49 @@ H.test("a game an older Arcade does not know cannot be picked while one sits the
   H.eq(host:Pick("hooligans"), false)
 end)
 
+H.test("Crazy Murlocs of a host with an older Arcade: I sit out, and play the next game", function()
+  local w, cs = night(3, nil, "boom")
+  local host, guest = cs[1].T, cs[3].T
+  local send, bare = host.send, true
+  host.send = function(key, text, ...) return send(key, bare and text:find("|NIT|", 1, true) and text:gsub(";v15", "") or text, ...) end
+  host:AddDummy()
+  H.eq(host:Pick("murlocs;p100"), true)
+  w.run(4)
+  local T = guest:Table()
+  H.eq({ T.game, T.stale, nums(cs[1]), nums(cs[3]) }, { "murlocs;p100", true, "in x x in", "in x x in" })
+  H.eq({ #cs[3].notes, cs[3].notes[1] }, { 1, "Omny Bonk has an older Arcade: you sit out while Crazy Murlocs is on." })
+  H.eq(host:Start(), true)
+  w.run(20)
+  H.eq({ guest:Table().state, guest:Match(), #host:Match().names, guest:Playing(), cs[3].T.s.at == host.s.at }, { "run", nil, 2, false, true })
+  host:Quit()
+  w.run(5)
+  H.eq({ host:Table().state, host:Pick("boom") }, { "open", true })
+  w.run(4)
+  H.eq({ guest:Table().stale, nums(cs[1]), #cs[3].notes }, { nil, "in in in in", 1 })
+  -- With an Arcade like mine the game goes out with its level, and nobody sits out.
+  bare = false
+  host:Pick("murlocs")
+  w.run(4)
+  H.eq({ guest:Table().game, guest:Table().stale, nums(cs[3]) }, { "murlocs", nil, "in in in in" })
+end)
+
+H.test("the game of a host with an older Arcade does not outlast them: the next host asks everybody's Arcade first", function()
+  local w, cs = night(3, nil, "murlocs")
+  local host, heir = cs[1].T, cs[2].T
+  local send = cs[3].T.send
+  cs[3].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|%d+$", "|13") or text, ...) end
+  cs[3].T:Wish("shove")
+  w.run(3)
+  -- Such a host has picked it and starts it, whoever is there; this one does not.
+  H.eq({ host:Table().game, host:Start(), cs[1].notes[#cs[1].notes] }, { "murlocs", false, "Marigold Quickfoot has an older Arcade, without Crazy Murlocs." })
+  host.s.levels[NAMES[3]:lower()] = nil
+  H.eq({ host:Start(), cs[1].notes[#cs[1].notes] }, { false, "No answer from Marigold Quickfoot yet. Try again in a moment." })
+  host:MakeHost(NAMES[2])
+  w.run(4)
+  H.eq({ heir:Table().mine, heir:Table().game, cs[2].notes[#cs[2].notes] }, { true, nil, "Marigold Quickfoot has an older Arcade, without Crazy Murlocs." })
+  H.eq({ cs[3].T:Table().host, cs[3].T:Table().game }, { NAMES[2] })
+end)
+
 H.test("Drag only: in a night with an older Arcade clicks stay on, and it says so", function()
   local Setup = ns.Setup
   H.eq({ Tables.Needs("race"), Tables.Needs("race;m1"), Tables.Needs("group;d3;m1"), Tables.Needs("hooligans"), Tables.Needs("demon") }, { 0, 13, 13, 12, 0 })
@@ -771,7 +814,7 @@ H.test("Drag only: in a night with an older Arcade clicks stay on, and it says s
   cs[2].T:Leave()
   w.run(3)
   local send = cs[2].T.send
-  cs[2].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|13$", "|12") or text, ...) end
+  cs[2].T.send = function(key, text, ...) return send(key, text:find("|NIS|", 1, true) and text:gsub("|%d+$", "|12") or text, ...) end
   OmnyArcadeDB = { setups = { group = { move = 1 } } }
   cs[2].T:Await(host:Table().id, NAMES[1])
   w.run(4)
@@ -845,7 +888,7 @@ end)
 
 local MANY = { NAMES[1], NAMES[2], NAMES[3], NAMES[4], NAMES[5], "Cid Moss", "Tessa Brightwell", "Gorm Ashfell", "Rixa Coil", "Wilhelmina Copperkettle" }
 
-H.test("ten in a night: five play, the others look on and are first next time", function()
+H.test("ten in a night: five play Racing Demon, the others look on and are first next time", function()
   Tables.CALL = CALL
   for _, loss in ipairs({ 0, 0.2 }) do
     local w, cs = world({ loss = loss, seed = 5 }), {}
@@ -858,14 +901,14 @@ H.test("ten in a night: five play, the others look on and are first next time", 
     end
     w.run(10)
     for _, c in ipairs(cs) do H.eq({ #c.T:Table().seats, Tables.Ready(c.T:Table()) }, { 10, 10 }) end
-    cs[1].T:Pick("murlocs;p200;h5;x143")
+    cs[1].T:Pick("demon")
     local played = {}
     for round = 1, 3 do
       w.run(8)
       cs[1].T:Start()
-      w.run(12)
+      w.run(16)
       local m = cs[1].T:Match()
-      H.eq({ #m.names, m.round, m.key }, { 5, round, "murlocs" })
+      H.eq({ #m.names, m.round, m.key }, { 5, round, "demon" })
       for _, name in ipairs(m.names) do played[name] = (played[name] or 0) + 1 end
       for i, c in ipairs(cs) do
         H.eq({ c.T:Match().names, c.T:Match().seed, c.T:Playing() }, { m.names, m.seed, Tables.SeatOf({ seats = { { name = m.names[1] }, { name = m.names[2] }, { name = m.names[3] }, { name = m.names[4] }, { name = m.names[5] } } }, MANY[i]) ~= nil })
@@ -873,6 +916,14 @@ H.test("ten in a night: five play, the others look on and are first next time", 
       for _, c in ipairs(cs) do c.T:Finished() end
     end
     for _, name in ipairs(MANY) do H.ok(played[name] == 1 or played[name] == 2, name .. " " .. tostring(played[name])) end
+    cs[1].T:Pick("murlocs;p200;h5;x215") -- all ten
+    w.run(8)
+    cs[1].T:Start()
+    w.run(16)
+    for _, c in ipairs(cs) do
+      local m = c.T:Match()
+      H.eq({ #m.names, m.key, c.T:Playing(), #m.st.order, m.st.order }, { 10, "murlocs", true, 10, cs[1].T:Match().st.order })
+    end
     H.ok(w.longest <= 255, w.longest)
   end
 end)
@@ -888,6 +939,8 @@ H.test("a dummy makes room: at the table when all seats are taken, and in the ro
   H.ok(late.T:Sit(a:Table().id))
   w.run(3)
   H.eq({ #a:Table().seats, Tables.SeatOf(a:Table(), NAMES[3]), Tables.SeatOf(a:Table(), "<Dummy 8>") }, { 10, 10, nil })
+  H.ok(a:Pick("demon"))
+  w.run(1)
   a:Start()
   w.run(8)
   H.eq(late.T:Match().names, { NAMES[1], NAMES[2], "<Dummy 1>", "<Dummy 2>", NAMES[3] })

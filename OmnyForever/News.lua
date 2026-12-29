@@ -3,6 +3,9 @@
 local _, ns = ...
 
 OmnyForever.RegisterNews("OmnyForever", OmnyForever.ICON, {
+  { "0.5.2",
+    { "Omny Forever on Retail", "Arcade can run on Retail too: the same games, with friends of your realm or anybody in your group. That release comes separately; nothing changes here." },
+  },
   { "0.5.1",
     { "News for your Modules", "New: this window. It shows what changed after an update, only for the Modules you use." },
     { "Open it or switch it off", "Open it any time with /omny news. The switch is below and in the [Overview](news)." },

@@ -3,6 +3,16 @@
 local Core = {}
 OmnyForever = Core
 
+-- Which game this is. Ask for what differs, not for the client: realms (names are "Name-Realm" and there are no
+-- surnames). WoW Forever is what everything is written for, so whatever is not known to be Retail counts as it.
+-- Here and not in a file of its own: a new file is missing after an update until the client restarts.
+local interface = type(GetBuildInfo) == "function" and select(4, GetBuildInfo()) or 0
+local retail = WOW_PROJECT_ID ~= nil and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and (tonumber(interface) or 0) >= 100000
+Core.Flavor = {
+  realms = retail,
+  subtitle = retail and "Retail Edition" or "Your WoW Forever AddOns",
+}
+
 -- Descriptors are registered at file load. Only inspect saved variables and
 -- live frames when editing, after login, including for lazily built windows.
 local anchors, byId = {}, {}

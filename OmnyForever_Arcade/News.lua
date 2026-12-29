@@ -9,6 +9,17 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.15.0",
+    { "Crazy Murlocs for ten", "The whole Game Night plays one round, for two to ten, with a larger deck from six on. "
+      .. "Every hand has new seats, and the winner of the last one begins." },
+    { "A new table", "A tavern by the harbour. Whoever is on turn has a mug of beer, and it runs empty as their time does. "
+      .. "NEXT shows who follows, and all murlocs look the way play runs." },
+    { "Dress up your murloc", "Everybody has one now. Pick its colour, hat, eyes, mouth, clothes and extra in your [profile](profile): "
+      .. "it sits at the table for you and is your icon, unless you chose another one." },
+    { "The history has moved", "Click History at the upper left of the table for all moves. What somebody did last stands below their cards." },
+    { "Everybody needs 0.15.0", "In a Game Night with an older Arcade, Crazy Murlocs cannot be picked. The other games still work." },
+  },
+  { "0.14.0", quiet = true },
   { "0.13.0",
     { "Place every card yourself", "Set Moving cards to Drag only before a game of Solitaire: a click on a card then does nothing. Finish still works." },
     { "Each game on its own", "Klondike, Spider and the daily in [Solo](solo), and the Solitaire Race, where it counts for everybody. "
@@ -40,6 +51,7 @@ OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
   },
 }, {
   night = view("night"),
+  profile = view("profile"),
   side = view("side"),
   challenge = view("challenge"),
   solo = view("solo"),

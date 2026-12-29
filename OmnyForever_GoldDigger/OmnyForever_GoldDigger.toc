@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffb8e04a[GoldDigger]|r
 ## Notes: Measures what farming earns (a Session's running time, Haul and Rate) and keeps the Ledger of the account's gold and the worth of what lies in bags and bank.
 ## Author: Omny

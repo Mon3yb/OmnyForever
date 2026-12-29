@@ -28,6 +28,8 @@ foreach ($addon in $folders) {
     # Runs the module's smoke test first, then exercises the populated page.
     Invoke-Lua $addon.Name "../tests/module_resize.lua"
   }
+  # A Module that also runs on Retail: the same client stub as Retail answers.
+  if (Test-Path (Join-Path $addon.FullName "tests/retail.lua")) { Invoke-Lua $addon.Name "tests/retail.lua" }
 }
 
 Write-Host ""

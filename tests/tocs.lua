@@ -53,9 +53,14 @@ local EXPECTED = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",
   },
 }
-local SHARED = { Interface = "16001", Group = "OmnyForever", Category = "Omny Forever", IconTexture = ICON }
+-- The Core and Arcade run on WoW Forever and on Retail. The one ZIP brings every Module to both, so all
+-- others are locked to Forever (game type camelot): Retail does not even list them.
+local RETAIL = { OmnyForever = true, OmnyForever_Arcade = true }
+local BOTH = { Interface = "16001, 120107" }
+local FOREVER = { Interface = "16001", AllowLoadGameType = "camelot", ExcludeLoadGameType = "standard, classic" }
+local SHARED = { Group = "OmnyForever", Category = "Omny Forever", IconTexture = ICON }
 local CHECKED = { "Title", "Interface", "Group", "Category", "IconTexture", "Dependencies", "OptionalDeps", "SavedVariables",
-  "SavedVariablesPerCharacter", "LoadOnDemand" }
+  "SavedVariablesPerCharacter", "LoadOnDemand", "AllowLoadGameType", "ExcludeLoadGameType" }
 
 local failed = 0
 local function check(cond, msg)
@@ -81,6 +86,7 @@ for _, folder in ipairs(folders) do
   end
   local want = {}
   for k, v in pairs(SHARED) do want[k] = v end
+  for k, v in pairs(RETAIL[folder] and BOTH or FOREVER) do want[k] = v end
   for k, v in pairs(EXPECTED[folder]) do want[k] = v end
   for _, key in ipairs(CHECKED) do
     check(fields[key] == want[key], string.format("%s: %s = %s", folder, key, tostring(want[key])))
