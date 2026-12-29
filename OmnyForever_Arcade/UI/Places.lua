@@ -223,7 +223,7 @@ function Places.Result(tables, hide)
     if x.seat == m.me then mine = x.place end
   end
   local cards = Tables.GameOf(m.key).Cards
-  if cards then lines[#lines + 1] = Style.Colored(cards(m) .. " cards played", C.dim) end
+  if cards then lines[#lines + 1] = Style.Colored(cards(m) .. (cards(m) == 1 and " card played" or " cards played"), C.dim) end
   lines[#lines + 1] = tally(tables)
   local title = first > 1 and "DRAW" or "VICTORY"
   if not mine then title = first > 1 and "DRAW" or Places.Name(tables, list[1].seat):upper() .. " WINS" -- I only watched

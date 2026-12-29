@@ -85,6 +85,8 @@ UI\NightBar.lua
 UI\NightParts.lua
 UI\Stamps.lua
 UI\MurlocLog.lua
+UI\MurlocBoard.lua
+UI\MurlocSeat.lua
 UI\MurlocTable.lua
 UI\Murlocs.lua
 UI\Opponents.lua
