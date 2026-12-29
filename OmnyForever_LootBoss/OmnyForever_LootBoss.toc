@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cff5fd38d[LootBoss]|r
 ## Notes: Reminds you to loot the daily Tarnished Undermine Real after a dungeon boss kill, learns which bosses pay one and shows which of them paid you today. Can collect a log of boss kills and loot ("Collect data", off by default).
 ## Author: Omny

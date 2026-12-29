@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffffd24a[NeedyGreedy]|r
 ## Notes: Shows who picked what (Need, Greed, Pass) for each Drop your group rolls on.
 ## Author: Omny

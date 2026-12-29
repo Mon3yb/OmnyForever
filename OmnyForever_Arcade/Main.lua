@@ -84,15 +84,8 @@ local DECLINED = {
   noanswer = "No answer from %s (offline, or no Omny Arcade?).",
 }
 
--- A typed name as the game writes it: "un  ravell" -> "Un Ravell" (each
--- word capitalised, single spaces; a "-Realm" dropped: Forever has none).
-local function properName(name)
-  local words = {}
-  for word in ((name or ""):match("^([^%-]*)") or ""):gmatch("%S+") do
-    words[#words + 1] = word:sub(1, 1):upper() .. word:sub(2)
-  end
-  return table.concat(words, " ")
-end
+-- A typed name as the game writes it: "un  ravell" -> "Un Ravell" (Core/Names.lua).
+local properName = ns.Names.Typed
 
 App.ProperName = properName
 
@@ -301,7 +294,7 @@ end
 -- Challenges a player by name to game (the one chosen under Challenge by default). true when sent.
 function App.Challenge(name, game)
   name = properName(name)
-  if name == "" or not mayDuel() then return false end
+  if name == "" or not mayDuel() or not App.MayReach(name) then return false end
   local ok, why = App.session:Challenge(name, game or Setup.Next(App.GameChosen()))
   if ok then
     if App.session.phase == "challenging" then App.Print("Challenge to " .. App.GameWords(App.session.game) .. " sent to " .. short(name) .. ".") end
@@ -322,6 +315,7 @@ function App.Rematch()
   local s = App.session
   if not mayDuel() then return end
   if s.opponent == Practice.BOT then return App.Practice(s.game) end
+  if not App.MayReach(s.opponent) then return end
   s:Rematch()
 end
 
@@ -383,11 +377,25 @@ function App.ChooseOpponent(name)
       App.Print("You cannot challenge yourself (try /oa ping to test the line).")
       return false
     end
+    if not App.MayReach(name) then return false end
   end
   chosen = name and { name = name } or nil
   if name then App.AskGroup(true) end
   ns.Tab.Refresh()
   return true
+end
+
+-- Whether no message of ours gets to name: they are on another realm and not in my group (Retail). On Forever
+-- nobody knows that of a whole name.
+function App.Unreachable(name)
+  return ns.Names.realms and not ns.Names.Whisperable(name) and memberNamed(name) == nil or nil
+end
+
+-- The same for a name about to be asked something, and says so.
+function App.MayReach(name)
+  if not App.Unreachable(name) then return true end
+  App.Print(short(name) .. " is on another realm. Arcade reaches them once you are in a group together.")
+  return false
 end
 
 function App.GroupChanged()
@@ -402,7 +410,7 @@ function App.IsFriend(name)
   local now = Game.Now()
   if not friendsAt or now - friendsAt >= FRIENDS_FOR then
     friends, friendsAt = {}, now
-    for _, f in ipairs(Game.Friends()) do if not f.unreachable then friends[f.name:lower()] = true end end
+    for _, f in ipairs(Game.Friends()) do if not f.unreachable or ns.Names.realms then friends[f.name:lower()] = true end end
   end
   return friends[name:lower()] == true
 end
@@ -806,7 +814,7 @@ end
 function App.LookUp(name)
   name = properName(name)
   if name == "" or Session.SameName(name, App.me) then return nil end
-  App.others:LookUp(name)
+  if not App.Unreachable(name) then App.others:LookUp(name) end
   return name
 end
 
@@ -834,7 +842,7 @@ local function onMessage(channel, from, text)
     return
   end
   if not h.any and (msg.version ~= Protocol.VERSION or Session.SameName(from, App.me)) then return end -- /oa ping to myself
-  if h.via and h.via ~= ((channel == "PARTY" or channel == "RAID") and "GROUP" or channel) then return end
+  if h.via and h.via ~= ((channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT") and "GROUP" or channel) then return end
   h.fn(from, msg.fields, channel, msg)
 end
 
@@ -1069,6 +1077,7 @@ SlashCmdList.OMNYARCADE = function(msg)
     else App.ShowWindow() end
   elseif cmd == "ping" then
     local name = rest ~= "" and properName(rest) or App.me
+    if not App.MayReach(name) then return end
     pings[name] = Game.Now()
     Comm.Whisper(name, Protocol.Encode("PING"))
     App.Print("Ping sent to " .. short(name) .. "...")
