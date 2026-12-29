@@ -322,7 +322,7 @@ local function createTitle()
   name:SetText("Omny Forever")
   local sub = Style.Text(title, "GameFontDisableSmall", C.dim)
   sub:SetPoint("LEFT", name, "RIGHT", 10, 0)
-  sub:SetText("Your WoW Forever AddOns")
+  sub:SetText(Core.Flavor.subtitle)
 
   local close = Style.CloseButton(title, function() window:Hide() end)
   close:SetPoint("RIGHT", -6, 0)

@@ -4,9 +4,12 @@
 --   SendAddonMessage and its result; InChatMessagingLockdown and ADDON_RESTRICTION_STATE_CHANGED (messages are
 --   locked in a boss fight); the chat's "No player named ... is currently playing.", which says that a whisper of
 --   ours reached nobody: noticed, and hidden when it is about one of ours.
+-- Retail: a whisper does not get to another realm or faction. A member of my group there gets it over the group's
+-- channel, under a prefix of their own (Comm.PrefixOf): only they have registered it, so only their client hands
+-- it on, and it counts as a whisper.
 local _, ns = ...
 
-local Line, Protocol = ns.Line, ns.Protocol
+local Line, Protocol, Names = ns.Line, ns.Protocol, ns.Names
 
 local Comm = {}
 ns.Comm = Comm
@@ -25,14 +28,32 @@ local function remember(line)
 end
 
 -- The sender's name as whispers need it: "Un Ravell" (Forever has no
--- realms, so any "-Realm" is dropped; names hold no hyphen).
+-- realms, so any "-Realm" is dropped; names hold no hyphen). Retail: "Bob-Realm", also from my own.
 function Comm.Short(name)
   if type(name) ~= "string" then return name end
+  if Names.realms then return Names.Full(name) end
   if type(Ambiguate) == "function" then
     local ok, short = pcall(Ambiguate, name, "none")
     if ok and type(short) == "string" then name = short end
   end
   return name:match("^([^%-]+)") or name
+end
+
+local function groupChannel()
+  if Names.realms and ns.Game.InInstanceGroup() then return "INSTANCE_CHAT" end
+  return (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
+end
+
+-- The prefix under which only the player of that name listens (a prefix has at most 16 bytes).
+function Comm.PrefixOf(name) return "OA" .. ns.Hash.Of(name:lower()):sub(1, 14) end
+
+-- Whether name is in my group and no whisper gets to them.
+local function isFar(name)
+  if not Names.realms then return false end
+  for _, member in ipairs(ns.App and ns.App.Members and ns.App.Members() or {}) do
+    if member.far and ns.Session.SameName(member.name, name) then return true end
+  end
+  return false
 end
 
 local whispered = {} -- [name in small letters] = when I last did
@@ -41,12 +62,17 @@ local whispered = {} -- [name in small letters] = when I last did
 local function post(text, channel, target)
   local api = C_ChatInfo and C_ChatInfo.SendAddonMessage
   if not api then return 1 end
+  local prefix = Protocol.PREFIX
+  if target and isFar(target) then
+    local far = groupChannel()
+    if far then prefix, channel, target = Comm.PrefixOf(target), far, nil end
+  end
   if target then
     local now = ns.Game.Now()
     for name, at in pairs(whispered) do if now - at > OURS then whispered[name] = nil end end
     whispered[target:lower()] = now
   end
-  local ok, result = pcall(api, Protocol.PREFIX, text, channel, target)
+  local ok, result = pcall(api, prefix, text, channel, target)
   if not ok then result = "error" end
   local failed = result == "error" or result == false or (type(result) == "number" and result ~= 0)
   remember(string.format("out %s%s: %s%s", channel, target and (" " .. target) or "", text, failed and " (result " .. tostring(result) .. ")" or ""))
@@ -58,10 +84,6 @@ local function locked()
   if type(ask) ~= "function" then return false end
   local ok, on = pcall(ask)
   return ok and on == true
-end
-
-local function groupChannel()
-  return (IsInRaid and IsInRaid()) and "RAID" or (IsInGroup and IsInGroup()) and "PARTY" or nil
 end
 
 local function group()
@@ -129,6 +151,11 @@ function Comm.Init(onMessage)
   if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
     local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Protocol.PREFIX)
     Comm.registered = ok and tostring(result) or ("error: " .. tostring(result))
+    local me = Names.realms and ns.Game.Me()
+    if me then
+      Comm.mine = Comm.PrefixOf(me)
+      pcall(C_ChatInfo.RegisterAddonMessagePrefix, Comm.mine)
+    end
   else
     Comm.registered = "no C_ChatInfo"
   end
@@ -136,13 +163,16 @@ function Comm.Init(onMessage)
   frame:RegisterEvent("CHAT_MSG_ADDON")
   Comm.watching = pcall(frame.RegisterEvent, frame, "CHAT_MSG_SYSTEM")
   Comm.restrictions = pcall(frame.RegisterEvent, frame, "ADDON_RESTRICTION_STATE_CHANGED") -- else the Line asks once a second
+  local secret = type(issecretvalue) == "function" and issecretvalue or function() return false end
   frame:SetScript("OnEvent", function(_, event, prefix, text, channel, sender)
     if event == "ADDON_RESTRICTION_STATE_CHANGED" then
       line:Gate()
     elseif event == "CHAT_MSG_SYSTEM" then
       local ok, name = pcall(nobodyNamed, prefix)
       if ok and name then line:Offline(name) end
-    elseif prefix == Protocol.PREFIX then
+    elseif secret(prefix) or secret(text) or secret(sender) then return
+    elseif prefix == Protocol.PREFIX or prefix == Comm.mine then
+      if prefix == Comm.mine then channel = "WHISPER" end -- to me alone
       local from = Comm.Short(sender)
       remember(string.format("in  %s %s: %s", tostring(channel), tostring(from), tostring(text)))
       if type(from) == "string" then line:Heard(from) end
