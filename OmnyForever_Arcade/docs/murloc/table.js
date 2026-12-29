@@ -1,24 +1,31 @@
-// Paints the table of Crazy Murlocs into Media/MurlocTable.tga and Media/MurlocThings.tga.
+// Paints the table of Crazy Murlocs into Media/MurlocTable.tga and Media/MurlocThings.tga, and the lamp's light into Media/MurlocLight1.tga to 6.
 //   node docs/murloc/table.js        (from the Module folder; needs nothing but node)
 //
-// MurlocTable.tga (512 x 512): the tavern and its table for the usual window, 440 x 305 at 1, 1; below it the signs with smooth edges and the things
-// that stand about. MurlocThings.tga (512 x 512): the same tavern for a small window, 310 x 225 at 1, 1; below it the left half of the runner under
-// the cards, 100 x 152, once for each school. Where a piece lies is written at PLACE; UI/MurlocBoard.lua has the same numbers and stretches the pieces.
+// MurlocTable.tga (512 x 512): the tavern and its table for the usual window, 440 x 305 at 1, 1; below it the things that stand about. MurlocThings.tga
+// (512 x 512): the same tavern for a small window, 310 x 225 at 1, 1; below it what the carpet and its ring are made of, white where the game tints it.
+// Where a piece lies is written at PLACE; UI/MurlocBoard.lua has the same numbers.
+// MurlocLight*.tga: darkness with a pool of light and the cone that falls into it cut out; see LIGHT.
 const fs = require("fs"), path = require("path");
 const S = 512, ROOT = path.join(__dirname, "..", "..");
 const PLACE = {
   table: { sheet: 0, x: 1, y: 1, w: 440, h: 305 }, small: { sheet: 1, x: 1, y: 1, w: 310, h: 225 },
-  wind: { sheet: 0, x: 1, y: 309, w: 128, h: 100 }, // which way play runs
-  tip: { sheet: 0, x: 133, y: 309, w: 64, h: 64 }, rim: { sheet: 0, x: 201, y: 309, w: 64, h: 64 }, // the point of a pennant to the right, and its edge
-  down: { sheet: 0, x: 269, y: 309, w: 64, h: 64 }, downRim: { sheet: 0, x: 337, y: 309, w: 64, h: 64 },
-  shells: { sheet: 0, x: 33, y: 413, w: 26, h: 13 },
-  chair: { sheet: 0, x: 63, y: 413, w: 38, h: 40 }, tenon: { sheet: 0, x: 105, y: 413, w: 69, h: 22 },
-  mug: { sheet: 0, x: 178, y: 413, w: 24, h: 24 }, foam: { sheet: 0, x: 206, y: 413, w: 12, h: 4 }, // the clock: an empty mug; the beer in it is 12 x 15 at 3, 4
-  mat: { sheet: 1, x: 1, y: 229, w: 100, h: 152, next: 102 }, // + next for every further school
+  tip: { sheet: 0, x: 1, y: 309, w: 64, h: 64 }, // the point of my murloc's bubble
+  chair: { sheet: 0, x: 69, y: 309, w: 38, h: 40 }, mug: { sheet: 0, x: 111, y: 309, w: 20, h: 22 }, // the clock: an empty mug; the beer in it is 12 x 15 at 2, 4
+  foam: { sheet: 0, x: 135, y: 309, w: 12, h: 4 }, star: { sheet: 0, x: 151, y: 309, w: 11, h: 11 }, // on the smallest hand
+  grain: { sheet: 0, x: 1, y: 377, w: 508, h: 32 }, // of the board above my hand
+  signs: { sheet: 1, x: 1, y: 229, w: 476, h: 11, next: 13 }, // 17 signs of a school, 28 apart; + next for every further school
+  dots: { sheet: 1, x: 1, y: 282, w: 508, h: 128 },
+  ring: { sheet: 1, x: 1, y: 413, w: 92, h: 46 }, ringEdge: { sheet: 1, x: 97, y: 413, w: 92, h: 46 }, // its lower right quarter, for the usual window
+  ringSmall: { sheet: 1, x: 193, y: 413, w: 64, h: 32 }, ringSmallEdge: { sheet: 1, x: 261, y: 413, w: 64, h: 32 },
+  arrow: { sheet: 1, x: 329, y: 413, w: 28, h: 21 }, arrowSmall: { sheet: 1, x: 361, y: 413, w: 20, h: 15 }, // downwards
 };
-const SCHOOLS = [{ sign: "#ffc24d", flat: "#e8693a", near: "#8c2a24" }, { sign: "#dff5ff", flat: "#4fa8e6", near: "#1f5f9c" },
-  { sign: "#d9f58a", flat: "#7db83c", near: "#2f6e2c" }, { sign: "#ffd6ff", flat: "#b46ae0", near: "#5d2b93" }];
-
+// The signs of the four schools, as on the cards: c is woven.
+const SIGNS = [
+  [".....k.....", "....kck....", "....kcck...", "..k.kcck...", ".kckccck.k.", ".kccccckkck", "kcccckcccck", "kccckkkccck", "kccckkkccck", ".kccckkcck.", "..kkkkkkk.."],
+  ["....kkk....", ".kk.kck.kk.", ".kckkckkck.", "..kckckck..", "kkkkccckkkk", "kcccccccck.", "kkkkccckkkk", "..kckckck..", ".kckkckkck.", ".kk.kck.kk.", "....kkk...."],
+  [".......kkkk", "....kkkccck", "...kccccck.", "..kcccckck.", ".kccccckck.", ".kccckkcck.", ".kcckccck..", ".kckcccck..", "..kckkkk...", ".kck.......", "kkk........"],
+  [".....k.....", "....kck....", "....kck....", "...kccck...", "kkkkccckkkk", "kcccccccck.", ".kkccccckk.", "..kccccck..", "..kcckcck..", ".kckk.kkck.", ".kk.....kk."],
+];
 const sheets = [0, 1].map(() => new Float64Array(S * S * 4)); // r g b a, 0 to 255, 0 to 1
 const rgba = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)).concat(c.length > 7 ? parseInt(c.substr(7, 2), 16) / 255 : 1);
 const mix = (a, b, t) => "#" + rgba(a).slice(0, 3).map((v, i) => Math.round(v * (1 - t) + rgba(b)[i] * t).toString(16).padStart(2, "0")).join("");
@@ -143,23 +150,6 @@ function tavern(p, { rim, front, shoulder, toe, depth }) {
   for (const y of [rim + 4, front - 6]) for (const x of [inset(y) + 4, w - inset(y) - 5]) { oval(x, y, 3, 3, dark); oval(x, y, 2, 2, brass); rect(x - 1, y - 1, 2, 2, light); dot(x + 1, y + 1, oak); }
 }
 
-// The woven runner in the colour that counts, its left half; the right one is the same mirrored.
-function weave({ rect, dot, rnd, w: half, h }, s) {
-  const w = half * 2, thread = mix(s.sign, "#d49c47", .43), trim = mix(s.flat, "#ffd275", .33), field = mix(s.near, "#211829", .28);
-  for (let y = 0; y < h; y++) {
-    const x = Math.max(0, 8 - y, 9 - h + y);
-    rect(x + 1, y, w, 1, "#32141b85");
-    if (y >= h - 2) continue;
-    rect(x, y, w, 1, "#331e27");
-    if (y === 0 || y === h - 3) continue;
-    rect(x + 1, y, w, 1, y === 1 || y === h - 4 ? thread : field);
-    dot(x + 2, y, trim); if (y % 3 === 0) dot(x + 2, y, thread);
-  }
-  for (let i = 0; i < half * h / 42; i++) rect(6 + rnd(half - 7), 5 + rnd(h - 10), 1 + rnd(3), 1, rnd(2) ? "#fff1c313" : "#12091a1c");
-  for (let y = 10; y < h - 9; y += 8) { for (let i = -2; i <= 2; i++) rect(6 - 2 + Math.abs(i), y + i, 5 - Math.abs(i) * 2, 1, trim); dot(6, y, field); }
-  for (const y of [3, h - 6]) for (let x = 10; x < half; x += 4) rect(x, y, 2, 1, trim);
-}
-
 // Smooth shapes: polygons in a box of vw x vh, filled and with an edge as thick as told.
 function shape(place, vw, vh, list) {
   const N = 5, { sheet, x: X, y: Y, w, h } = place;
@@ -177,16 +167,31 @@ function shape(place, vw, vh, list) {
   }
 }
 
-// See-through pixels are dark, so no shrunk piece gets a bright rim; those of the white pennants stay white.
-sheets.forEach((p, n) => { for (let i = 0; i < S * S; i++) { p[i * 4] = 43; p[i * 4 + 1] = 22; p[i * 4 + 2] = 27; } if (n === 0) for (let y = 307; y < 376; y++) for (let x = 131; x < 405; x++) p.fill(255, (y * S + x) * 4, (y * S + x) * 4 + 3); });
+// See-through pixels are dark, so no shrunk piece gets a bright rim; those of what the game tints stay white.
+sheets.forEach((p, n) => { for (let i = 0; i < S * S; i++) { p[i * 4] = 43; p[i * 4 + 1] = 22; p[i * 4 + 2] = 27; } });
+const white = ({ sheet, x: X, y: Y, w, h }) => { for (let y = Y - 1; y <= Y + h; y++) for (let x = X - 1; x <= X + w; x++) sheets[sheet].fill(255, (y * S + x) * 4, (y * S + x) * 4 + 3); };
 paint(PLACE.table, p => tavern(p, { rim: 34, front: 189, shoulder: 47, toe: 28, depth: 27 }));
 paint(PLACE.small, p => tavern(p, { rim: 25, front: 134, shoulder: 33, toe: 20, depth: 23 }));
-SCHOOLS.forEach((s, i) => { const at = { ...PLACE.mat, x: PLACE.mat.x + i * PLACE.mat.next }; paint(at, p => weave(p, s)); });
-paint(PLACE.shells, ({ oval, art }) => {
-  oval(13, 10, 11, 2, "#30151c75");
-  art(2, 1, { k: "#603127", p: "#cf7960", a: "#ebb071", h: "#ffda8b", b: "#9c4d39" }, [
-    "....kkkkk.........", "..kkahhahkk.......", ".khphahaphak......", "kahpahpahphk......", "kapapahapapk......", "kbpapapappbk...kk.", ".kbppapppbk...khak", "..kkbppbkk....kapk", "....kaak...kk..kk.", "....kkkk..kpak...."]);
+SIGNS.forEach((rows, i) => {
+  const at = { ...PLACE.signs, y: PLACE.signs.y + i * PLACE.signs.next }; white(at);
+  paint(at, ({ dot }) => { for (let k = 0; k < 17; k++) rows.forEach((row, y) => [...row].forEach((p, x) => { if (p === "c") dot(8 + k * 28 + x, y, "#ffffff"); })); });
 });
+white(PLACE.dots); paint(PLACE.dots, ({ dot, w, h }) => { for (let y = 1; y < h; y += 2) for (let x = y % 4; x < w; x += 4) dot(x, y, "#ffffff"); });
+// The ring behind stock and pile: a quarter of an ellipse and its dark edge. rx, ry: to its middle; th: how thick.
+for (const [name, rx, ry, th] of [["ring", 88, 42, 5], ["ringSmall", 60, 28.5, 3.5]]) {
+  const band = (x, y, t) => ((x + .5) / (rx + t)) ** 2 + ((y + .5) / (ry + t)) ** 2 <= 1 && ((x + .5) / (rx - t)) ** 2 + ((y + .5) / (ry - t)) ** 2 > 1;
+  for (const edge of [false, true]) {
+    const at = PLACE[name + (edge ? "Edge" : "")]; white(at);
+    paint(at, ({ dot, w, h }) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const on = band(x, y, th / 2); if (edge ? !on && band(x, y, th / 2 + 1) : on) dot(x, y, "#ffffff"); } });
+  }
+}
+for (const [name, a] of [["arrow", 12.5], ["arrowSmall", 8.5]]) paint(PLACE[name], ({ dot, w, h }) => {
+  const cx = w / 2, cy = a * .6 + 1, q = [[cx - a, cy - a * .6], [cx, cy + a * .85], [cx + a, cy - a * .6], [cx, cy - a * .15]];
+  const on = (x, y) => { let odd = false; for (let i = 0, j = 3; i < 4; j = i++) { const [a, b] = q[i], [d, e] = q[j]; if ((b > y + .5) !== (e > y + .5) && x + .5 < (d - a) * (y + .5 - b) / (e - b) + a) odd = !odd; } return odd; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) dot(x, y, on(x, y - 1) ? "#ffd55e" : "#fff4c4"); else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) dot(x, y, "#1a0d16");
+});
+paint(PLACE.grain, ({ rect, rnd, w, h }) => { for (let i = 0; i < w / 5 * 1.4; i++) rect(rnd(w), rnd(h), 6 + rnd(22), 1, rnd(2) ? "#48282a" : "#331a1e"); }, 77);
+paint(PLACE.star, ({ art }) => art(0, 0, { k: "#1a0d16", c: "#ffe08a" }, SIGNS[3]));
 paint(PLACE.chair, ({ rect, dot, oval, w, h }) => { // it stands behind a player at the side
   const cx = (w - 1) / 2 | 0, rx = cx - 2, cy = 19, ry = 18;
   oval(cx, cy + ry - 1, rx + 2, 3, "#21101b9c");
@@ -194,29 +199,42 @@ paint(PLACE.chair, ({ rect, dot, oval, w, h }) => { // it stands behind a player
   for (const x of [cx - rx + 1, cx + rx - 1]) { rect(x - 1, cy - ry + 2, 3, ry * 2, dark); rect(x, cy - ry + 3, 1, ry * 2 - 2, oak); rect(x - 1, cy - ry + 1, 3, 3, brass); dot(x - 1, cy - ry + 1, light); }
   rect(cx - rx, cy + ry - 1, rx * 2 + 1, 3, dark); rect(cx - rx + 1, cy + ry - 1, rx * 2 - 1, 1, brass);
 });
-paint(PLACE.tenon, ({ rect, dot, w, h }) => { // my own place in the rail
-  rect(0, 0, w, h, dark); rect(1, 1, w - 2, h - 2, "#502724"); rect(1, 1, w - 2, 1, brass); rect(1, h - 2, w - 2, 1, "#90502d");
-  for (const y of [3, h - 5]) for (const x of [3, w - 5]) { rect(x, y, 2, 2, "#a76d37"); dot(x, y, light); }
-});
-paint(PLACE.mug, ({ rect, dot }) => {
-  const pale = "#d3ebe8", glass = "#8fb3b8", deep = "#557880";
-  rect(17, 5, 5, 4, dark); rect(17, 14, 5, 4, dark); rect(19, 6, 5, 11, dark); // the handle, open in the middle
-  rect(17, 6, 4, 2, pale); rect(20, 7, 3, 2, pale); rect(21, 9, 2, 6, glass); rect(17, 15, 4, 2, glass); rect(20, 14, 3, 2, glass);
-  rect(1, 2, 16, 21, dark); rect(2, 3, 14, 19, "#33232b");
-  rect(2, 2, 1, 20, pale); rect(15, 2, 1, 20, glass); rect(1, 2, 1, 2, dark);
-  rect(2, 19, 14, 1, pale); rect(2, 20, 14, 2, glass); for (const x of [4, 7, 10, 13]) rect(x, 20, 1, 2, deep);
+paint(PLACE.mug, ({ dot, w, h }) => {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const wall = y >= 2 && y <= 20, handle = x >= 16 && y >= 6 && y <= 16, end = y === 6 || y === 16, bend = y === 7 || y === 15;
+    const c = wall && (x === 0 || x === 15) || y === 21 && x > 0 && x < 15 ? "#2a121a" : wall && x === 1 ? "#c9e4e2" : wall && x === 14 ? "#8fb3b8"
+      : (y === 19 || y === 20) && x > 1 && x < 14 ? (y === 19 ? "#8fb3b8" : "#3f5a63")
+      : handle ? (end ? x < 19 && "#2a121a" : bend ? (x < 19 ? "#8fb3b8" : "#2a121a") : x === 19 || x === 16 ? "#2a121a" : "#8fb3b8") : x > 1 && x < 14 && y >= 2 && y < 19 && "#2d2226";
+    if (c) dot(x, y, c);
+  }
 });
 paint(PLACE.foam, ({ art }) => art(0, 0, { w: "#fffbe8", c: "#ecdcb4" }, ["..ww...www..", ".wwwwwwwwwww", "wwwwwwwwwwww", "wcwwwcwwwcww"]));
-const arrow = [[6, 38], [6, 21], [18, 9], [41, 9], [41, 1], [60, 15], [41, 29], [41, 21], [22, 21], [17, 26], [17, 38]], back = [[58, 25], [58, 35], [48, 45], [11, 45], [11, 37], [45, 37], [50, 32], [50, 31]];
-shape(PLACE.wind, 64, 50, [{ q: arrow, fill: "#ffda76", line: 3, stroke: "#382020" }, { q: back, fill: "#b78144", line: 2, stroke: "#382020" }]);
-// The point of a pennant, drawn as it is in the usual window: 19 x 49 to the right, 74 x 16 downwards; its edge is 2 thick, on the inside.
-const right = [[0, 0], [19, 24.5], [0, 49]], down = [[0, 0], [74, 0], [37, 16]];
-shape(PLACE.tip, 19, 49, [{ q: right, fill: "#ffffff" }]); shape(PLACE.rim, 19, 49, [{ q: right, open: true, line: 4.4, stroke: "#ffffff", within: right }]);
-shape(PLACE.down, 74, 16, [{ q: down, fill: "#ffffff" }]); shape(PLACE.downRim, 74, 16, [{ q: [[0, 0], [37, 16], [74, 0]], open: true, line: 4.4, stroke: "#ffffff", within: down }]);
-for (const [name, at] of Object.entries(PLACE)) if (["table", "small", "mat", "tip", "rim", "down", "downRim"].includes(name)) for (let i = 0; i < (at.next ? 4 : 1); i++) bleed({ ...at, x: at.x + i * (at.next || 0) });
+white(PLACE.tip); shape(PLACE.tip, 19, 49, [{ q: [[0, 0], [19, 24.5], [0, 49]], fill: "#ffffff" }]);
+for (const name of ["table", "small", "tip"]) bleed(PLACE[name]);
 
-["MurlocTable", "MurlocThings"].forEach((name, n) => {
-  const head = Buffer.alloc(18), px = Buffer.alloc(S * S * 4), p = sheets[n]; head[2] = 2; head.writeUInt16LE(S, 12); head.writeUInt16LE(S, 14); head[16] = 32; head[17] = 8;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = (y * S + x) * 4, b = ((S - 1 - y) * S + x) * 4; px[b] = Math.round(p[a + 2]); px[b + 1] = Math.round(p[a + 1]); px[b + 2] = Math.round(p[a]); px[b + 3] = Math.round(p[a + 3] * 255); }
+function save(name, p, S, H = S) {
+  const head = Buffer.alloc(18), px = Buffer.alloc(S * H * 4); head[2] = 2; head.writeUInt16LE(S, 12); head.writeUInt16LE(H, 14); head[16] = 32; head[17] = 8;
+  for (let y = 0; y < H; y++) for (let x = 0; x < S; x++) { const a = (y * S + x) * 4, b = ((H - 1 - y) * S + x) * 4; px[b] = Math.round(p[a + 2]); px[b + 1] = Math.round(p[a + 1]); px[b + 2] = Math.round(p[a]); px[b + 3] = Math.round(p[a + 3] * 255); }
   fs.writeFileSync(path.join(ROOT, "Media", name + ".tga"), Buffer.concat([head, px, Buffer.alloc(8), Buffer.from("TRUEVISION-XFILE.\0", "latin1")]));
+}
+save("MurlocTable", sheets[0], S); save("MurlocThings", sheets[1], S);
+
+// The light. A picture shows a round pool and above it the lamp, so many radii away; the game lays it over the table bent as it needs it, and beyond its
+// edges the darkness goes on by itself. One for each distance, the last one is the wide light on me. l0, l1, soft: half the cone's width at the lamp and
+// at the pool, how far its edges fade; all in radii.
+const LIGHT = [{ far: 1.4 }, { far: 2.4 }, { far: 4 }, { far: 6.5 }, { far: 11 }, { far: 1.57, l0: .145, l1: .64, soft: .1, w: 256 }];
+const STEPS = [[11, 6, 24, 152], [11, 6, 24, 126], [12, 6, 20, 96], [20, 9, 16, 60], [40, 18, 10, 26], [255, 190, 90, 20]], BEAM = .7;
+LIGHT.forEach(({ far, l0 = .15, l1 = .85, soft = .4, w = 128 }, n) => {
+  const h = 256, p = new Float64Array(w * h * 4), rx = w / 2.9, ry = h / (far + 1.45), cy = far * ry; // the lamp: at the upper edge
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sum = [0, 0, 0, 0], N = 3;
+    for (let m = 0; m < N * N; m++) {
+      const u = (x + (m % N + .5) / N - w / 2) / rx, v = (y + (Math.floor(m / N) + .5) / N - cy) / ry, r = Math.hypot(u, v), along = (v + far) / far, half = l0 + (l1 - l0) * along;
+      const L = Math.max(r < 1 ? 1 : 1 - (r - 1) * 2.6, along < 1 ? BEAM - Math.max(0, Math.abs(u) - half) / soft : 0);
+      const q = STEPS[L >= .98 ? 5 : L > .76 ? 4 : L > .54 ? 3 : L > .32 ? 2 : L > .1 ? 1 : 0];
+      for (let k = 0; k < 3; k++) sum[k] += q[k] * q[3]; sum[3] += q[3];
+    }
+    const at = (y * w + x) * 4; for (let k = 0; k < 3; k++) p[at + k] = sum[k] / sum[3]; p[at + 3] = sum[3] / N / N / 255;
+  }
+  save("MurlocLight" + (n + 1), p, w, h);
 });

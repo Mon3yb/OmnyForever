@@ -9,6 +9,14 @@ local function view(name)
 end
 
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
+  { "0.16.0",
+    { "Follow the light", "The table of Crazy Murlocs lies in the dark now, and a lamp swings to whoever is on. "
+      .. "On your turn it lights the stock, the pile and your hand." },
+    { "Whose turn, how long", "YOUR TURN stands in the middle above your hand, with your mug behind it. Every mug has its seconds as a number." },
+    { "Easier to read", "Large numbers beside the murlocs count their cards, red at one or two. "
+      .. "The carpet has the colour that counts, and the ring on it turns the way play runs." },
+    { "Take a hand", "Playing a 7 that swaps turns each number into a card to click. The smallest hand has a star." },
+  },
   { "0.15.0",
     { "Crazy Murlocs for ten", "The whole Game Night plays one round, for two to ten, with a larger deck from six on. "
       .. "Every hand has new seats, and the winner of the last one begins." },

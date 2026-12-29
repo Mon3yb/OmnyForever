@@ -654,7 +654,7 @@ H.test("nothing by itself: 15 s to take cards, a card drawn leaves at least 9 s,
       if st.owes == 1 then T.c:Act("call")
       elseif st.pending > 0 then
         local due = st.pending
-        H.eq({ select(2, Murlocs.Clock(T.c, m)), Murlocs.Threat(m), select(2, Murlocs.Threat(m)) }, { 15, "take", due })
+        H.eq((select(2, Murlocs.Clock(T.c, m))), 15)
         local held = #st.hands[1]
         w.run(14)
         H.eq({ #m.log, #st.hands[1] }, { n, held })

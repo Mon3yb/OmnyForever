@@ -2413,16 +2413,17 @@ do
   for others = 1, 10 do
     for _, size in ipairs({ { 620, 480 }, { 880, 640 }, { 1300, 900 }, { 620, 1100 }, { 1900, 480 } }) do
       local g = ns.MurlocBoard.Measure(size[1] - 2, size[2] - 31, others, others < 10)
-      fit = fit and #g.seats == others and g.mat.y >= g.farH - 8 and g.pileY + g.ph + 6 + g.plate <= g.front and g.front < g.statusY and g.ph >= 60 and g.sayW >= 300
+      fit = fit and #g.seats == others and g.carpet.y >= g.farH and g.label.y >= g.carpet.y and g.ring.rx > g.pw and g.ring.ry > 20 and g.bar.h >= 28 and g.pileY + g.ph + 6 + g.plate <= g.front and g.front < g.statusY and g.ph >= 60 and g.sayW >= 300
       for k, place in ipairs(g.seats) do
-        fit = fit and place.x >= 0 and place.x + place.w <= g.w and place.y >= 0 and place.y + place.h <= g.front and place.w >= 75 and g.tag.w >= 48 and (place.pos == 0 or place.x + place.w <= g.billX + 14 or place.x >= g.tag.x + g.tag.w)
+        fit = fit and place.x >= 0 and place.x + place.w <= g.w and place.y >= 0 and place.y + place.h <= g.front and place.w >= 75 and (place.pos == 0 or place.x + place.w <= g.carpet.x or place.x >= g.carpet.x + g.carpet.w)
         for i = k + 1, #g.seats do -- nobody sits on another
           local other = g.seats[i]
           fit = fit and (place.x + place.w <= other.x or other.x + other.w <= place.x or place.y + place.h <= other.y or other.y + other.h <= place.y)
         end
         for _, n in ipairs({ 0, 1, 7, 40 }) do -- their cards and the number stay with them
-          local x, _, count = ns.MurlocBoard.Fan(g, place, n)
-          fit = fit and x >= place.start and count + (n > 9 and 18 or 9) <= place.start + place.room + 6
+          local x, step = ns.MurlocBoard.Fan(g, place, n)
+          local to = x + 88 * place.mh / 126 + math.max(0, n - 1) * step
+          fit = fit and x >= place.start - 1 and to <= place.start + place.room + 1 and (place.pos == 0 or x >= place.count.x + place.count.w or to <= place.count.x + 1)
         end
       end
       if not fit then check(false, others .. " others at " .. size[1] .. " x " .. size[2]) break end
@@ -2467,7 +2468,8 @@ do
   end
   local function card(name) for _, id in ipairs(m.st.hands[m.me]) do if Cards.Name(id) == name then return T.on[id] end end end
   rig("Fire 6", { "Fire 2", "Nature 5", "Arcane 6", "Polymorph" })
-  check(shows(window, "YOUR TURN") and shows(window, "Play Fire or a 6.") and neat(), "it says what fits")
+  check(shows(T.sign, "YOUR TURN") and T.mug:IsShown() and T.todo.text == "" and shows(T.fits, "Fire / 6") and neat(), "my turn: a sign, my mug, what fits; no sentence")
+  check(T.board.at == "me", "the lamp shines on me")
   check(card("Fire 2").y < card("Nature 5").y and not card("Fire 2").dim and card("Nature 5").dim and not card("Arcane 6").dim, "and shows it: raised, the others dark")
   local moves = #m.log
   card("Nature 5"):Click()
@@ -2477,7 +2479,7 @@ do
   card("Fire 2"):GetScript("OnLeave")(card("Fire 2"))
   check(not T.hovered, "and gone again")
   card("Polymorph"):Click()
-  check(T.chooser:IsShown() and shows(window, "Pick a colour.") and shows(window, "you hold 1") and #m.log == moves, "a wild card asks for the colour")
+  check(T.chooser:IsShown() and shows(T.sign, "PICK A COLOUR") and shows(window, "you hold 1") and #m.log == moves, "a wild card asks for the colour")
   card("Polymorph"):Click()
   check(not T.chooser:IsShown(), "the card again: never mind")
   card("Polymorph"):Click()
@@ -2491,7 +2493,7 @@ do
 
   -- Drawing, the pending cards, the call.
   rig("Fire 6", { "Nature 5", "Arcane 9", "Frost 1" })
-  check(shows(window, "Nothing fits: draw a card.") and shows(T.draw, "DRAW") and not T.stop:IsShown(), "nothing fits")
+  check(shows(T.draw, "DRAW") and T.draw.look == "wanted" and not T.stop:IsShown(), "nothing fits")
   local stock = #m.st.stock
   T.stock:Click()
   check(#m.st.hands[m.me] == 4 and #m.st.stock == stock - 1 and Cards.Due(m.st) == m.me and T.stop:IsShown() and shows(T.draw, "AGAIN"), "a click on the stock draws one, and nothing else happens")
@@ -2512,16 +2514,16 @@ do
   run(0.5)
   check(shows(window, "+12") and shows(window, "cards") and not shows(window, "now "), "and says so")
   rig("Fire 6", { "Fire 2", "Nature 5" })
-  check(shows(T.mrgl, "CALL MRGL!") and not T.must:IsShown(), "two cards left: the bubble beside my hand comes up")
+  check(shows(T.mrgl, "CALL MRGL!") and T.mrgl.state == "call", "two cards left: the bubble beside my hand comes up")
   T.mrgl:Click()
-  check(m.calling and shows(T.mrgl, "Called") and shows(window, "Mrgl! is called."), "the call before the last but one card")
+  check(m.calling and shows(T.mrgl, "Called"), "the call before the last but one card")
   card("Fire 2"):Click()
   check(m.st.called[m.me] and m.st.owes == 0, "goes along with it")
   rig("Fire 6", { "Fire 2", "Nature 5" })
   card("Fire 2"):Click()
-  check(m.st.owes == m.me and shows(window, "call it, or take two!") and T.must:IsShown(), "without it: three seconds to call, the murloc large")
-  T.must:Click()
-  check(m.st.called[m.me] and #m.st.hands[m.me] == 1 and not T.must:IsShown(), "in time")
+  check(m.st.owes == m.me and T.mrgl:IsShown() and T.mrgl.state == "must" and shows(T.sign, "ONE CARD LEFT"), "without it: three seconds to call, the bubble in red")
+  T.mrgl:Click()
+  check(m.st.called[m.me] and #m.st.hands[m.me] == 1 and T.mrgl.state == "called", "in time")
   rig("Fire 6", { "Frost 2", "Nature 5" })
   check(not T.mrgl:IsShown(), "nothing to play: nothing to call")
 
@@ -2530,11 +2532,14 @@ do
   m.set.jump, m.set.swap = 1, 1
   rig("Fire 6", { "Fire 6", "Fire 7", "Nature 5", "Arcane 9", "Frost 1" })
   card("Fire 7"):Click()
-  check(not T.chooser:IsShown() and shows(window, "Whose hand do you take?") and shows(T.seats[1], "Take") and shows(T.seats[2], "Take"), "a 7 asks whose hand: the others light up, their cards stay in sight")
+  check(not T.chooser:IsShown() and shows(T.sign, "PICK A PLAYER") and T.seats[1].back:IsShown() and T.seats[2].back:IsShown() and not T.seats[1].count:IsShown() and T.board.at == nil, "a 7 asks whose hand: light everywhere, the numbers become backs to take")
+  T.seats[1]:GetScript("OnEnter")(T.seats[1])
+  check(shows(T.seats[1], "Take") and not shows(T.seats[2], "Take"), "the mouse on one: Take")
+  T.seats[1]:GetScript("OnLeave")(T.seats[1])
   card("Fire 7"):Click()
   for _, st in ipairs({ m.st, BobTables:Match().st }) do st.turn = m.me % 3 + 1 end
   M.Refresh()
-  check(not T.myTurn and T.jump == card("Fire 6").id and not shows(window, "jump in"), "out of turn: the same card glows, no words about it")
+  check(not T.myTurn and type(T.board.at) == "number" and not T.seats[1].back:IsShown() and T.jump == card("Fire 6").id and not shows(window, "jump in"), "out of turn: the same card glows, no words about it")
   moves = #m.log
   card("Nature 5"):Click()
   check(#m.log == moves, "no other one")

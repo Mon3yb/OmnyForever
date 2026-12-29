@@ -414,13 +414,6 @@ local function timeout(c, m)
   c.notify("changed")
 end
 
--- What happens to me when the time is up: "take", cards; "draw"; "pass". For the words beside the clock.
-function Murlocs.Threat(m)
-  local st = m.st
-  if st.pending > 0 then return "take", min(st.pending, #st.stock + #st.pile - 1) end
-  return Cards.CanEnd(st) and "pass" or "draw"
-end
-
 local function think(c, m)
   local what, id, pick = Cards.Think(m.st, c.random)
   if what ~= "play" then return make(c, m, what == "draw" and DRAW or PASS) end
