@@ -1,17 +1,13 @@
--- Arcade: a player at the table of Crazy Murlocs: their murloc, their name, the backs of their cards and how many, their last move. Whoever
--- is on turn sits on a golden plate, with a mug of beer beside them: it is the clock, and drunk empty. Whoever comes next has a hollow pennant,
--- it points the way play runs.
---   local p = Seat.Pennant(parent)     a frame without a mouse; the caller places it
---   p:Set(def)       kind ("turn": the plate, "soon": the pennant, nil: only the murloc), pos (0: lies along the table, -1 or 1: hangs at the left
---                    or right side), forward (1: to the right or down, -1), w, h, z (0 the smallest window, 1 the usual one), head (the murloc's
---                    size), foot (room below the murloc, on the plate), look, face, dir, label
+-- Arcade: a player at the table of Crazy Murlocs: their murloc, their name, the backs of their cards and in large how many, their last move. Whoever
+-- is on turn is larger, has the name on gold and a mug of beer: it is the clock, and drunk empty; the others sit in the dark.
 --   local m = Seat.Mug(parent)         a frame without a mouse
 --   m:Fit(zoom, left)                  so large are its pixels; left: the handle is on that side
---   m:Time(share, seconds)             how full it is; m.text (Seat.Words) of the caller gets the seconds
+--   m:Time(share, seconds)             how full it is; m.text (Seat.Words) gets the seconds: on the mug, unless the caller places it
 --   local s = Seat.New(parent, onPick) a Button
 --   s:Place(g, seat)                   a seat of Board.Measure
---   s:Set(def)       look, face, color, name, short, points (nil: none), cards (number), open (their ids, once all is over), few, kind, dir, pick
---                    (then a click gives it to onPick), move { before, card, color, after }
+--   s:Set(def)       look, face, color, name, short, points (nil: none), cards (number), open (their ids, once all is over), few, kind ("turn", "soon": is
+--                    next, nil), dir, light (how bright the murloc is, 0 to 1), pick (then a click gives it to onPick, and the number of cards
+--                    becomes a back to take), least (it is the smallest hand), move { before, card, color, after }
 --   s:Time(share, seconds)             while kind is "turn"
 --   s:Relevel(level)
 local _, ns = ...
@@ -24,133 +20,49 @@ local Seat = {}
 ns.MurlocSeat = Seat
 
 local WHITE, GOLD, RED, CREAM = { 1, 1, 1 }, { 1, 0.878, 0.392 }, { 1, 0.596, 0.506 }, { 1, 0.914, 0.808 }
+local FEW = { 1, 0.541, 0.439 } -- one card or two
 local INK = { 0.039, 0.027, 0.086 }
 Seat.GOLD, Seat.RED, Seat.CREAM = GOLD, RED, CREAM
 Seat.LOW = 5 -- so many seconds before the end the beer turns red
 Seat.MINI_W, Seat.MINI_H, Seat.MINIS = 24, 34, 24 -- the backs; so many at most
 local MINI_W, MINI_H, MINIS = Seat.MINI_W, Seat.MINI_H, Seat.MINIS
-local LOOK = {
-  soon = { cloth = { 0.071, 0.141, 0.227 }, rim = { 0.612, 1, 1 }, word = { 0.667, 0.965, 0.953 }, edge = 3 },
-  later = { word = { 1, 0.875, 0.541 } },
-}
-local PLATE = { { 0.875, 0.584, 0.200 }, { 1, 0.878, 0.541 }, { 1, 0.945, 0.678 } } -- its foot, its top, its edge
+local PLATE = { { 0.949, 0.694, 0.235 }, { 1, 0.906, 0.580 }, { 0.165, 0.071, 0.102 } } -- gold: its foot, its top, the ink on it
+Seat.PLATE = PLATE
 local BEER = { { 0.910, 0.576, 0.141 }, { 1, 0.835, 0.353 } }
 local STALE = { { 0.800, 0.200, 0.145 }, { 1, 0.541, 0.361 } } -- for the last seconds
-local MUG, FILL = 24, { x = 3, y = 5, w = 12, h = 15 } -- its picture, and the room in it, from below
+local FILL = { x = 2, y = 3, w = 12, h = 15 } -- the room in the mug's picture, from below
 
 local function round(n) return floor(n + 0.5) end
-local function lerp(a, b, t) return a + (b - a) * t end
-local function tint(tex, c) tex:SetVertexColor(c[1], c[2], c[3], c[4] or 1) end
 
 -- Text with a dark outline, in a size of its own.
 function Seat.Words(parent, color)
   local text = Style.Text(parent, "GameFontHighlight", color)
   text:SetWordWrap(false)
-  function text:Size(size, flags)
+  function text:Size(size)
     size = max(8, round(size))
     if self.size == size then return end
     self.size = size
-    self:SetFont(ns.SolitaireTable.Font(), size, flags or "OUTLINE")
+    self:SetFont(ns.SolitaireTable.Font(), size, self.plain and "" or "OUTLINE")
+  end
+  -- In ink on gold, without the outline.
+  function text:Plain(on)
+    if self.plain == on then return end
+    self.plain = on
+    self:SetFont(ns.SolitaireTable.Font(), self.size, on and "" or "OUTLINE")
+    self:SetShadowOffset(on and 0 or 1, on and 0 or -1)
   end
   text:Size(12)
   return text
 end
 
--- The pennant -------------------------------------------------------------------------------------------
-
-local Pennant = {}
-Pennant.__index = Pennant
-
--- Puts tex over the part from a to b along the pennant (0: its end, length: its point), from side c to d across.
-function Pennant:_along(tex, a, b, c, d)
-  local def = self.def
-  local all = def.pos == 0 and def.w or def.h
-  if def.forward < 0 then a, b = all - b, all - a end
-  tex:ClearAllPoints()
-  if def.pos == 0 then
-    tex:SetPoint("TOPLEFT", a, -c)
-    tex:SetSize(max(0.01, b - a), d - c)
-  else
-    tex:SetPoint("TOPLEFT", c, -a)
-    tex:SetSize(d - c, max(0.01, b - a))
-  end
-end
-
-function Pennant:_point(tex, name)
-  local def, room, tip = self.def, self.room, self.tip
-  local l, r, t, b = Board.Piece(tex, def.pos == 0 and name or name == "tip" and "down" or "downRim")
-  if def.forward < 0 then if def.pos == 0 then l, r = r, l else t, b = b, t end end
-  tex:SetTexCoord(l, r, t, b)
-  self:_along(tex, room, room + tip, 0, def.pos == 0 and def.h or def.w)
-end
-
-function Pennant:Set(def)
-  self.def = def
-  local look = LOOK[def.kind or "later"]
-  local flat = def.pos == 0
-  local long, across = flat and def.w or def.h, flat and def.h or def.w
-  self:SetSize(def.w, def.h)
-  self.tip = flat and lerp(13, 19, def.z) or lerp(11, 16, def.z)
-  self.room = long - self.tip
-  local room, big, lit = self.room, def.kind == "soon", def.kind == "turn"
-  for _, part in ipairs(self.parts) do part:SetShown(big) end
-  self.plate:SetShown(lit)
-  self.edge:SetShown(lit)
-  if big then
-    self:_along(self.cloth, 0, room, 0, across)
-    self:_point(self.clothTip, "tip")
-    tint(self.cloth, look.cloth)
-    tint(self.clothTip, look.cloth)
-    self:_along(self.ends, 0, look.edge, 0, across)
-    self:_along(self.one, look.edge, room, 0, look.edge)
-    self:_along(self.two, look.edge, room, across - look.edge, across)
-    self:_point(self.rim, "rim")
-    for _, part in ipairs({ self.ends, self.one, self.two, self.rim }) do tint(part, look.rim) end
-  end
-  -- The murloc at the end, the word before the point.
-  local text = def.label and (flat and min(lerp(36, 52, def.z), room * 0.48) or lerp(14, 18, def.z)) or 0
-  local head = max(12, floor((big or text > 0) and min(def.head, room - text) or def.head))
-  local share = def.label and room - text or long
-  local mid = share / 2
-  if def.forward < 0 then mid = long - mid end
-  if not def.label then mid = long / 2 end
-  self.pic:SetSize(head, head)
-  self.pic:ClearAllPoints()
-  if lit then self.pic:SetPoint("BOTTOM", 0, 2 + (def.foot or 0)) elseif flat then self.pic:SetPoint("BOTTOM", self, "BOTTOMLEFT", mid, 1) else self.pic:SetPoint("CENTER", self, "TOP", 0, -mid) end
-  self.pic:Set(def.look, def.face, def.dir, head < 28)
-  self.pic:Shade(def.face == "asleep" and 0.78 or 1)
-  self.word:SetShown(def.label ~= nil)
-  if def.label then
-    local at = room - text / 2
-    if def.forward < 0 then at = long - at end
-    self.word:ClearAllPoints()
-    if flat then self.word:SetPoint("CENTER", self, "LEFT", at, 0) else self.word:SetPoint("CENTER", self, "TOP", 0, -at) end
-    self.word:Size(min(lerp(12, 17, def.z), flat and text / 2.6 or def.w / 3.2))
-    self.word:SetText(def.label)
-    self.word:SetTextColor(look.word[1], look.word[2], look.word[3])
-  end
-end
-
-function Seat.Pennant(parent)
-  local f = CreateFrame("Frame", nil, parent)
-  for k, v in pairs(Pennant) do if type(v) == "function" then f[k] = v end end
-  local function part(layer, sub)
-    local tex = Style.Rect(f, WHITE, layer)
-    tex:SetDrawLayer(layer, sub or 0)
-    return tex
-  end
-  f.cloth, f.clothTip = part("BACKGROUND"), part("BACKGROUND")
-  f.ends, f.one, f.two, f.rim = part("ARTWORK"), part("ARTWORK"), part("ARTWORK"), part("ARTWORK")
-  f.parts = { f.cloth, f.clothTip, f.ends, f.one, f.two, f.rim }
-  f.edge, f.plate = part("BACKGROUND"), part("BORDER")
-  f.edge:SetAllPoints()
-  tint(f.edge, PLATE[3])
-  f.plate:SetPoint("TOPLEFT", 2, -2)
-  f.plate:SetPoint("BOTTOMRIGHT", -2, 2)
-  Gradient(f.plate, PLATE[1], PLATE[2])
-  f.pic = ns.MurlocPic.New(f, 32)
-  f.word = Seat.Words(f, WHITE)
-  return f
+-- Fills f with gold; returns the fill, so it can be painted anew.
+function Seat.Gold(f)
+  Style.Fill(f, PLATE[3])
+  local fill = Style.Rect(f, WHITE, "BORDER")
+  fill:SetPoint("TOPLEFT", 1, -1)
+  fill:SetPoint("BOTTOMRIGHT", -1, 1)
+  Gradient(fill, PLATE[1], PLATE[2])
+  return fill
 end
 
 -- The mug ----------------------------------------------------------------------------------------------------
@@ -159,7 +71,7 @@ local Mug = {}
 
 function Mug:Fit(zoom, left)
   self.zoom, self.left = zoom, left
-  self:SetSize(MUG * zoom, MUG * zoom)
+  self:SetSize(Board.MUG_W * zoom, Board.MUG_H * zoom)
   local l, r, t, b = Board.Piece(self.glass, "mug")
   if left then l, r = r, l end
   self.glass:SetTexCoord(l, r, t, b)
@@ -170,6 +82,8 @@ function Mug:Fit(zoom, left)
   self.shine:ClearAllPoints()
   self.shine:SetPoint("BOTTOMLEFT", self.beer, "BOTTOMLEFT", 2 * zoom, zoom)
   self.shine:SetWidth(zoom)
+  self.text:ClearAllPoints()
+  self.text:SetPoint("CENTER", self, "LEFT", (left and 12 or 8) * zoom, -zoom)
   if self.share then self:Time(self.share, self.seconds) end
 end
 
@@ -184,11 +98,7 @@ function Mug:Time(share, seconds)
     local color = late and STALE or BEER
     Gradient(self.beer, color[1], color[2])
   end
-  if self.text then
-    self.text:SetText(tostring(seconds))
-    local ink = late and RED or WHITE
-    self.text:SetTextColor(ink[1], ink[2], ink[3])
-  end
+  self.text:SetText(tostring(seconds))
 end
 
 function Seat.Mug(parent)
@@ -198,9 +108,10 @@ function Seat.Mug(parent)
   f.glass:SetAllPoints()
   f.beer = Style.Rect(f, WHITE, "BORDER")
   f.shine = Style.Rect(f, { 1, 1, 1, 0.45 }, "ARTWORK")
-  f.foam = f:CreateTexture(nil, "OVERLAY")
+  f.foam = f:CreateTexture(nil, "ARTWORK", nil, 2)
   Board.Piece(f.foam, "foam")
   f.foam:SetPoint("BOTTOM", f.beer, "TOP", 0, -1)
+  f.text = Seat.Words(f, WHITE)
   f:Fit(1)
   return f
 end
@@ -266,55 +177,79 @@ local Place = {}
 function Place:Place(g, seat)
   self.g, self.seat = g, seat
   self:SetSize(seat.w, seat.h)
-  self.name:Size(lerp(11, 13, min(1, g.z)))
-  self.count:Size(g.small and 15 or 18)
+  self.name:Size(g.lerp(11, 13))
+  self.count:Size(g.digits)
+  local c = seat.count
+  self.count:ClearAllPoints()
+  self.count:SetPoint("CENTER", self, "TOPLEFT", c.x + c.w / 2, -(c.y + c.h / 2))
+  -- The back that stands for a hand to take lies where the number stands.
+  local h = round(seat.pos == 0 and g.lerp(32, 44) or min(g.lerp(30, 42), seat.mh + 8))
+  local w = max(c.w, round(h * 0.82))
+  self.back:SetSize(w, h)
+  self.back.x = seat.pos == 0 and c.x or seat.pos < 0 and seat.start - 2 or seat.start + seat.room - w + 2
+  self.back.y = seat.pos == 0 and g.rim - h - 1 or seat.my - 1
+  self.back.text:Size(h * 0.62)
+  self.back.star:SetSize(g.small and 11 or 14, g.small and 11 or 14)
+end
+
+-- While the mouse is on somebody whose hand may be taken: the back rises, and says so.
+function Place:Over(on)
+  on = on and self.pick ~= nil
+  local back = self.back
+  back:ClearAllPoints()
+  back:SetPoint("TOPLEFT", back.x, -(back.y - (on and 4 or 0)))
+  if on then Gradient(back.sky, { 0.165, 0.639, 0.612 }, { 0.114, 0.416, 0.486 }) else Gradient(back.sky, { 0.110, 0.416, 0.424 }, { 0.071, 0.247, 0.322 }) end
+  local edge = (on or self.least) and GOLD or WHITE
+  back.edge:SetVertexColor(edge[1], edge[2], edge[3], 1)
+  self.wash:SetShown(on)
+  if self.pick then self.move:Set(on and { before = Style.Colored("Take", GOLD) } or nil, self.g.small and 10 or 12) self:_move() end
+end
+
+-- What they did, below their cards.
+function Place:_move()
+  local g, seat = self.g, self.seat
+  local side = seat.pos == 0 and "" or seat.pos < 0 and "LEFT" or "RIGHT"
+  self.move:ClearAllPoints()
+  self.move:SetPoint(side == "" and "CENTER" or side, self, "TOPLEFT", side == "" and seat.w / 2 or seat.start + (side == "RIGHT" and seat.room or 0), -(seat.my + seat.mh + 3 + g.chip / 2))
 end
 
 function Place:Set(def)
   local g, seat = self.g, self.seat
-  local z, flat = min(1, g.z), seat.pos == 0
-  self.pick = def.pick
+  local flat, on = seat.pos == 0, def.kind == "turn"
+  self.pick, self.least = def.pick, def.least
   self:EnableMouse(def.pick ~= nil)
-  self.choose:SetShown(def.pick ~= nil)
-  local forward = flat and def.dir or seat.pos * def.dir
-  local w, h = flat and min(seat.w, seat.head + lerp(64, 96, z)) or seat.face - 4, flat and seat.head or seat.h - 4
-  local on, head, foot = def.kind == "turn", seat.head, 0
-  local zoom, digits = flat and lerp(1.5, 2, z) or lerp(1, 1.5, z), lerp(16, 23, z)
-  local mug, group = MUG * zoom, 0
-  if on and flat then -- side by side: the plate, the mug, the seconds
-    w, head = seat.head + 6, seat.head - 4
-    group = w + 3 + mug + 4 + digits * 1.2
-  elseif on then -- the seconds stand on the plate, the mug before it on the table
-    foot = min(round(digits * 0.95), h - 24)
-    head = min(seat.head, w - 6, h - foot - 5)
-    h = head + foot + 5
-  end
-  self.pennant:Set({ kind = def.kind, pos = seat.pos, forward = forward, w = round(w), h = round(h), z = z, head = head, foot = foot, look = def.look, face = def.face,
-    dir = flat and forward or -seat.pos * def.dir, label = def.kind == "soon" and "NEXT" or nil })
-  self.pennant:ClearAllPoints()
+  local size = round(on and seat.big or seat.head)
+  local wide = flat and 0 or max(size, seat.face) / 2 - 1
+  local x = flat and seat.hx or seat.pos < 0 and wide or seat.w - wide
+  local y = flat and (on and g.rim + 7 - size or g.line) or (seat.h - size) / 2 - (on and 3 or 0)
+  self.pic:SetSize(size, size)
+  self.pic:ClearAllPoints()
+  self.pic:SetPoint("TOPLEFT", round(x - size / 2), -round(y))
+  -- At the far end they look the way play runs, at the sides always to the table.
+  self.pic:Set(def.look, def.face, flat and def.dir or -seat.pos, size < 28)
+  self.pic:Shade(def.light)
   self.mug:SetShown(on)
-  self.secs:SetShown(on)
   if on then
-    self.mug:Fit(zoom, seat.pos < 0)
+    local zoom = g.lerp(1.5, 2)
+    local mw, mh = Board.MUG_W * zoom, Board.MUG_H * zoom
+    self.mug.text:Size(g.lerp(15, 19))
+    self.mug:Fit(zoom, seat.pos <= 0)
+    local mx = flat and x - seat.big / 2 - mw + 4 or seat.pos < 0 and max(0, x - mw / 2 - 4) or x - mw / 2 + 4
     self.mug:ClearAllPoints()
-    self.secs:Size(digits)
-    self.secs:ClearAllPoints()
-    if flat then
-      self.mug:SetPoint("BOTTOMLEFT", self.pennant, "BOTTOMRIGHT", 3, -2)
-      self.secs:SetPoint("LEFT", self.pennant, "RIGHT", 3 + mug + 4, 0)
-    else
-      self.mug:SetPoint(seat.pos < 0 and "BOTTOMLEFT" or "BOTTOMRIGHT", self, seat.pos < 0 and "BOTTOMLEFT" or "BOTTOMRIGHT", -seat.pos * (seat.face - 3), 0)
-      self.secs:SetPoint("CENTER", self.pennant, "BOTTOM", 0, 2 + foot / 2)
-    end
+    self.mug:SetPoint("TOPLEFT", round(mx), -round(flat and g.rim - mh + 6 or seat.h - mh + 5))
   end
-  if on and flat then self.pennant:SetPoint("TOPLEFT", round((seat.w - group) / 2), -g.line) elseif flat then self.pennant:SetPoint("TOP", 0, -g.line) elseif seat.pos < 0 then self.pennant:SetPoint("LEFT") else self.pennant:SetPoint("RIGHT") end
-  local mid = seat.start + seat.room / 2
-  local points = def.points and " |cffffeacb" .. def.points .. "|r" or ""
-  ns.Avatar.Fit(self.name, def.name .. points, def.short .. points, seat.room)
-  self.name:SetTextColor(def.color[1], def.color[2], def.color[3])
+  local points = def.points and (on and " |cff5c2f16" or " |cffffeacb") .. def.points .. "|r" or ""
+  self.name:Size(g.lerp(11, 13))
+  ns.Avatar.Fit(self.name, def.name .. points, def.short .. points, seat.room - (on and 12 or 0))
+  local ink = on and PLATE[3] or def.color
+  self.name:SetTextColor(ink[1], ink[2], ink[3])
+  self.name:Plain(on)
   self.name:ClearAllPoints()
-  self.name:SetPoint("CENTER", self, "TOPLEFT", mid, -(flat and g.line / 2 or seat.my - 2 - g.line / 2))
-  local x, step, nx = Board.Fan(g, seat, def.cards)
+  local side, inset = flat and "CENTER" or seat.pos < 0 and "LEFT" or "RIGHT", on and 6 or 0
+  self.name:SetPoint(side, self, "TOPLEFT", flat and seat.w / 2 or seat.pos < 0 and seat.start + inset or seat.start + seat.room - inset, -(flat and g.line / 2 + (on and 1 or 0) or seat.my - 2 - g.line / 2))
+  self.plate:SetShown(on)
+  self.plate:SetHeight(g.line + 2)
+  local fan, step = Board.Fan(g, seat, def.cards)
   local n, scale = min(def.cards, MINIS), seat.mh / MINI_H
   if def.cards > MINIS then step = step * (def.cards - 1) / (MINIS - 1) end
   for i = 1, max(n, #self.minis) do
@@ -328,55 +263,72 @@ function Place:Set(def)
     if i <= n then
       mini:SetScale(scale)
       mini:ClearAllPoints()
-      mini:SetPoint("TOPLEFT", (x + (i - 1) * step) / scale, -seat.my / scale)
+      mini:SetPoint("TOPLEFT", (fan + (i - 1) * step) / scale, -seat.my / scale)
       dressMini(mini, def.open and def.open[i] or nil)
     end
   end
-  self.x = x
   self.count:SetText(tostring(def.cards))
-  local ink = def.few and RED or CREAM
-  self.count:SetTextColor(ink[1], ink[2], ink[3])
-  self.count:ClearAllPoints()
-  self.count:SetPoint("LEFT", self, "TOPLEFT", nx, -(seat.my + seat.mh / 2))
+  self.count:SetShown(def.pick == nil)
+  local few = def.few and FEW or WHITE
+  self.count:SetTextColor(few[1], few[2], few[3])
+  self.back:SetShown(def.pick ~= nil)
+  self.back.text:SetText(tostring(def.cards))
+  self.back.star:SetShown(def.least == true)
   self.move:Set(def.move, g.small and 10 or 12)
-  if on and not flat then -- the mug stands there: what they did goes beside it
-    local free, half = seat.face - 1 + mug, (self.move:GetWidth() or 1) / 2
-    mid = seat.pos < 0 and max(mid, free + half) or min(mid, seat.w - free - half)
-  end
-  self.move:ClearAllPoints()
-  self.move:SetPoint("CENTER", self, "TOPLEFT", mid, -(seat.my + seat.mh + 3 + g.chip / 2))
+  self:_move()
+  self:Over(def.pick ~= nil and self:IsMouseOver() == true)
 end
 
 function Place:Time(share, seconds) self.mug:Time(share, seconds) end
 
 function Place:Relevel(level)
   self:SetFrameLevel(level)
-  self.pennant:SetFrameLevel(level + 1)
-  self.pennant.pic:SetFrameLevel(level + 2)
+  self.pic:SetFrameLevel(level + 1)
   self.front:SetFrameLevel(level + MINIS + 1)
+  self.plate:SetFrameLevel(level + MINIS) -- after its parent, which takes it along
   self.mug:SetFrameLevel(level + MINIS + 2)
+  self.back:SetFrameLevel(level + MINIS + 3)
   for i, mini in ipairs(self.minis) do mini:SetFrameLevel(level + i) end
-  self.move:SetFrameLevel(level + 1)
-  self.move.chip:SetFrameLevel(level + 2)
-  self.choose:SetFrameLevel(level + MINIS + 3)
+  self.move:SetFrameLevel(level + MINIS + 1)
+  self.move.chip:SetFrameLevel(level + MINIS + 2)
+end
+
+local function newBack(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  local ink = Style.Fill(f, INK)
+  ink:ClearAllPoints()
+  ink:SetPoint("TOPLEFT", -2, 2)
+  ink:SetPoint("BOTTOMRIGHT", 2, -2)
+  f.edge = Style.Rect(f, WHITE, "BORDER")
+  f.edge:SetAllPoints()
+  f.sky = Style.Rect(f, WHITE, "ARTWORK")
+  f.sky:SetPoint("TOPLEFT", 2, -2)
+  f.sky:SetPoint("BOTTOMRIGHT", -2, 2)
+  f.text = Seat.Words(f, WHITE)
+  f.text:SetPoint("CENTER", 0, 0)
+  f.star = f:CreateTexture(nil, "OVERLAY")
+  Board.Piece(f.star, "star")
+  f.star:SetPoint("CENTER", f, "TOPRIGHT", 0, 0)
+  return f
 end
 
 function Seat.New(parent, onPick)
   local f = CreateFrame("Button", nil, parent)
   for k, v in pairs(Place) do f[k] = v end
-  f.pennant = Seat.Pennant(f)
-  f.name, f.count, f.move, f.minis = Seat.Words(f, CREAM), Seat.Words(f, CREAM), Seat.Move(f), {}
-  f.front = CreateFrame("Frame", nil, f) -- the clock, before everything else of the seat
+  f.wash = Style.Fill(f, { GOLD[1], GOLD[2], GOLD[3], 0.15 }) -- while the mouse is on them, to take their hand
+  f.wash:Hide()
+  f.pic = ns.MurlocPic.New(f, 32)
+  f.front = CreateFrame("Frame", nil, f) -- before the murloc and the backs
   f.front:SetAllPoints()
-  f.mug, f.secs = Seat.Mug(f.front), Seat.Words(f.front, WHITE)
-  f.mug.text = f.secs
-  f.choose = CreateFrame("Frame", nil, f) -- around whoever may be picked
-  f.choose:SetAllPoints()
-  Style.Fill(f.choose, { GOLD[1], GOLD[2], GOLD[3], 0.10 })
-  Style.Border(f.choose, GOLD)
-  Style.Highlight(f, 0.2)
+  f.name, f.count, f.move, f.minis = Seat.Words(f.front, CREAM), Seat.Words(f.front, WHITE), Seat.Move(f), {}
+  f.plate = CreateFrame("Frame", nil, f.front)
+  f.plate:SetPoint("LEFT", f.name, "LEFT", -6, 0)
+  f.plate:SetPoint("RIGHT", f.name, "RIGHT", 6, 0)
+  Seat.Gold(f.plate)
+  f.mug, f.back = Seat.Mug(f.front), newBack(f)
   f:SetScript("OnClick", function() if f.pick then onPick(f.pick) end end)
+  f:SetScript("OnEnter", function() f:Over(true) end)
+  f:SetScript("OnLeave", function() f:Over(false) end)
   f:EnableMouse(false)
   return f
 end
-Seat.INK = INK

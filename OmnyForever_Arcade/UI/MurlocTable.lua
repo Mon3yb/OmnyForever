@@ -1,7 +1,7 @@
 -- Arcade: the table of Crazy Murlocs (Core/Murlocs.lua) for two to ten: the others around it in the order of play (UI/MurlocSeat.lua), in the
 -- middle what is to be taken, the stock and the pile, below my hand. What they stand on, and where, is UI/MurlocBoard.lua's. Everything
 -- is taken where it lies: a click on the stock draws, a click on a card plays it, END TURN lies where the pile's own plate was, and the bubble for
--- the Mrgl! comes up beside my hand only when I may call. The history is a drawer behind a small button. It changes nothing in the game: clicks
+-- the Mrgl! comes up beside my hand only when I may call, and turns red when I have to. The history is a drawer behind a small button. It changes nothing in the game: clicks
 -- go to the window (opts).
 --
 --   local t = MurlocTable.New(parent, opts)   opts: card(id), stock(), stop() (ends the turn), pick(n) (a colour, or whose
@@ -12,7 +12,7 @@
 --   t:Pick(id)                 the choice for a card with one (Cards.Choice): the colours, or the others light up; nil: away with it
 --   t.myTurn, t.jump           whether I may move; the card I may play out of turn
 --   t:Clock(bright)            the time left, in the mug of whoever is due, and the beat of what is wanted of me
---   t:Say(text, badge)         the line above my hand; badge: my mug, the seconds and "YOUR TURN" before it
+--   t:Say(text)                the line above my hand, while I wait; on my turn a sign stands there (t.sign), my murloc before it and my mug behind it
 --   t:History(open)            the drawer
 -- Whoever only watches (m.me is nil) sees everybody around the table and no hand.
 local _, ns = ...
@@ -30,7 +30,8 @@ ns.MurlocTable = MurlocTable
 local CW, CH = Card.W, Card.H
 local GLIDE = 0.28 -- seconds
 local LIFT, PICKED = 9, 24 -- a card that may be played stands higher, the one something is picked for more
-local MUG = 24 -- the picture of the mug, in its own pixels
+local AWAY, NEXT, MINE = 0.62, 0.85, 0.5 -- how bright a murloc is: in the dark, who comes next, in the dark while it is my turn
+local VEIL = 0.4 -- and the stock while it is not mine
 local BILL = 16 -- so many of the cards to take are shown
 -- Frame levels above the table's own. The hand takes two for each card.
 local SEAT, PLATE, PILE, STOCK, HAND, FLY, PICK = 4, 6, 10, 10, 34, 300, 660
@@ -55,7 +56,7 @@ end
 
 -- A plate: a button that says with a picture and a word what a click does.
 --   f:Set(look, art, zoom, label, sub, sky)   look: "asleep", "ready", "wanted" (in gold), "alarm" (it beats in red);
---       sub: a small word, below the label when tall or under, else behind it; sky: other colours than the look's
+--       sub: a small word, below the label when under, else behind it; sky: other colours than the look's
 local SKY = {
   asleep = { { 0.145, 0.082, 0.102 }, { 0.212, 0.114, 0.149 } },
   ready = { { 0.063, 0.267, 0.275 }, { 0.129, 0.412, 0.396 } },
@@ -80,17 +81,11 @@ function Plate:Set(look, art, zoom, label, sub, sky)
   self.sub:SetTextColor(ink[1], ink[2], ink[3])
   self.label:SetShadowOffset(ink == DARK and 0 or 1, ink == DARK and 0 or -1)
   for _, part in ipairs({ self.icon, self.label, self.sub }) do part:ClearAllPoints() end
-  if self.tall then
-    self.icon:SetPoint("CENTER", 0, 8)
-    self.label:SetPoint("TOP", self.icon, "BOTTOM", 0, -3)
-    self.sub:SetPoint("TOP", self.label, "BOTTOM", 0, -3)
-  else
-    local width, more = self.label:GetStringWidth() or 40, sub and (self.sub:GetStringWidth() or 0) or 0
-    width = self.under and max(width, more) or width + (sub and more + 5 or 0)
-    self.icon:SetPoint("LEFT", self, "CENTER", -round((width + pic.w * zoom + 5) / 2), 0)
-    self.label:SetPoint("LEFT", self.icon, "RIGHT", 5, self.under and 7 or 0)
-    if self.under then self.sub:SetPoint("TOPLEFT", self.label, "BOTTOMLEFT", 0, -2) else self.sub:SetPoint("LEFT", self.label, "RIGHT", 5, 0) end
-  end
+  local width, more = self.label:GetStringWidth() or 40, sub and (self.sub:GetStringWidth() or 0) or 0
+  width = self.under and max(width, more) or width + (sub and more + 5 or 0)
+  self.icon:SetPoint("LEFT", self, "CENTER", -round((width + pic.w * zoom + 5) / 2), 0)
+  self.label:SetPoint("LEFT", self.icon, "RIGHT", 5, self.under and 7 or 0)
+  if self.under then self.sub:SetPoint("TOPLEFT", self.label, "BOTTOMLEFT", 0, -2) else self.sub:SetPoint("LEFT", self.label, "RIGHT", 5, 0) end
   self:Beat(false)
 end
 
@@ -106,7 +101,7 @@ function Plate:Beat(bright)
   self.sky:SetPoint("BOTTOMRIGHT", -inset, inset)
 end
 
-local function newPlate(self, onClick, kind)
+local function newPlate(self, onClick, under)
   local f = CreateFrame("Button", nil, self.frame)
   f.edge, f.sky = Style.Fill(f, INK), Style.Rect(f, WHITE, "BORDER")
   f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -115,7 +110,7 @@ local function newPlate(self, onClick, kind)
   f.label:SetWordWrap(false)
   f.sub:SetWordWrap(false)
   Style.Highlight(f, 0.15)
-  f.tall, f.under, f.Set, f.Beat = kind == "tall", kind == "under", Plate.Set, Plate.Beat
+  f.under, f.Set, f.Beat = under == true, Plate.Set, Plate.Beat
   if onClick then f:SetScript("OnClick", function() onClick() end) end
   return f
 end
@@ -146,6 +141,12 @@ local function newChooser(self, onPick)
 end
 
 -- What my murloc says beside my hand: a click calls the Mrgl!.
+--   f:Set(state, look)   "call": I may; "called": I have; "must": I have to, and f.bar shows how long
+local BUBBLE = {
+  call = { "CALL MRGL!", "before playing", { 1, 0.965, 0.812 }, { 1, 0.812, 0.408 }, { 1, 0.957, 0.800 }, DARK },
+  called = { "MRGL!", "Called", { 0.208, 0.529, 0.478 }, { 0.098, 0.243, 0.255 }, { 0.118, 0.290, 0.300 }, { 0.890, 1, 0.973 } },
+  must = { "MRGL!", "Call now,\nor take two", { 1, 0.945, 0.659 }, { 0.549, 0.122, 0.173 }, { 0.886, 0.322, 0.235 }, { 1, 0.886, 0.478 } },
+}
 local function newBubble(self, onClick)
   local f = CreateFrame("Button", nil, self.frame)
   Style.Fill(f, { 0.141, 0.067, 0.114 })
@@ -162,49 +163,35 @@ local function newBubble(self, onClick)
   f.murloc = ns.MurlocPic.New(f, 64)
   f.murloc:SetPoint("BOTTOMLEFT", 8, 6)
   f.label, f.sub = Style.Text(f, "GameFontNormal", DARK), Style.Text(f, "GameFontHighlightSmall", DARK)
-  for _, text in ipairs({ f.label, f.sub }) do
-    text:SetShadowOffset(0, 0)
-    text:SetJustifyH("LEFT")
-  end
-  f.label:SetPoint("LEFT", f.murloc, "RIGHT", 4, 8)
+  for _, text in ipairs({ f.label, f.sub }) do text:SetJustifyH("LEFT") end
   f.sub:SetPoint("TOPLEFT", f.label, "BOTTOMLEFT", 0, -3)
+  f.bar = Style.Rect(f, GOLD, "OVERLAY")
+  f.bar:SetPoint("BOTTOMLEFT", 6, 6)
+  f.bar:SetHeight(5)
   f.over = Style.Rect(f, { 1, 1, 1, 0.25 }, "HIGHLIGHT")
   f.over:SetAllPoints(f.sky)
   f:SetScript("OnClick", function() onClick() end)
-  function f:Set(called, look)
-    local edge, ink = called and { 0.208, 0.529, 0.478 } or { 1, 0.965, 0.812 }, called and { 0.890, 1, 0.973 } or DARK
+  function f:Set(state, look)
+    local as, must = BUBBLE[state], state == "must"
+    self.state = state
     self.murloc:Set(look, "shout")
-    self.edge:SetVertexColor(edge[1], edge[2], edge[3], 1)
-    self.tail:SetVertexColor(edge[1], edge[2], edge[3], 1)
-    if called then Gradient(self.sky, { 0.098, 0.243, 0.255 }, { 0.118, 0.290, 0.300 }) else Gradient(self.sky, { 1, 0.812, 0.408 }, { 1, 0.957, 0.800 }) end
-    self.label:SetText(called and "MRGL!" or "CALL MRGL!")
-    self.sub:SetText(called and "Called" or "before playing")
-    self.label:SetTextColor(ink[1], ink[2], ink[3])
-    self.sub:SetTextColor(ink[1], ink[2], ink[3])
-    self:EnableMouse(not called)
+    self.edge:SetVertexColor(as[3][1], as[3][2], as[3][3], 1)
+    self.tail:SetVertexColor(as[3][1], as[3][2], as[3][3], 1)
+    Gradient(self.sky, as[4], as[5])
+    self.label:SetText(as[1])
+    self.sub:SetText(as[2])
+    local size = must and (self.small and 18 or 25) or self.small and 11 or 13
+    self.label:SetFont(ns.SolitaireTable.Font(), size, must and "OUTLINE" or "")
+    self.sub:SetFont(ns.SolitaireTable.Font(), self.small and 10 or must and 12 or 11, "")
+    self.label:SetTextColor(as[6][1], as[6][2], as[6][3])
+    local sub = must and WHITE or as[6]
+    self.sub:SetTextColor(sub[1], sub[2], sub[3])
+    for _, text in ipairs({ self.label, self.sub }) do text:SetShadowOffset(0, 0) end
+    self.label:ClearAllPoints()
+    self.label:SetPoint("LEFT", self.murloc, "RIGHT", 4, must and 14 or 8)
+    self.bar:SetShown(must)
+    self:EnableMouse(state ~= "called")
   end
-  f:Hide()
-  return f
-end
-
--- My murloc when it has to call at once, with the time that is left for it.
-local function newMust(self, onClick)
-  local f = CreateFrame("Button", nil, self.frame)
-  f.edge = Style.Fill(f, GOLD)
-  Gradient(newSky(f, 3), { 0.078, 0.247, 0.310 }, { 0.184, 0.510, 0.486 })
-  f.murloc = ns.MurlocPic.New(f, 64)
-  f.murloc:SetPoint("CENTER", 0, 26)
-  f.label = Style.Text(f, "GameFontNormalLarge", GOLD)
-  f.label:SetPoint("TOP", f.murloc, "BOTTOM", 0, -6)
-  f.label:SetText("MRGL!")
-  local sub = Style.Text(f, "GameFontHighlightSmall", WHITE)
-  sub:SetPoint("TOP", f.label, "BOTTOM", 0, -4)
-  sub:SetText("Call now or take two")
-  f.bar = Style.Rect(f, GOLD, "OVERLAY")
-  f.bar:SetPoint("BOTTOMLEFT", 3, 3)
-  f.bar:SetHeight(6)
-  Style.Highlight(f, 0.2)
-  f:SetScript("OnClick", function() onClick() end)
   f:Hide()
   return f
 end
@@ -216,7 +203,7 @@ local function newStock(self, onClick)
   for i = 1, 3 do -- the edges of the cards below
     local under = CreateFrame("Frame", nil, self.frame)
     Style.Fill(under, INK)
-    newSky(under, 1):SetVertexColor(0.080, 0.290, 0.350, 1)
+    under.sky = newSky(under, 1)
     f.under[i] = under
   end
   f:SetScript("OnClick", function() onClick() end)
@@ -227,18 +214,39 @@ local function newStock(self, onClick)
   return f
 end
 
+-- The sign on my turn: what is wanted of me, in as few words as there are.
+local function newSign(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  Style.Fill(f, Seat.PLATE[3])
+  local edge = Style.Rect(f, { 1, 0.965, 0.812 }, "BORDER")
+  edge:SetPoint("TOPLEFT", 2, -2)
+  edge:SetPoint("BOTTOMRIGHT", -2, 2)
+  f.fill = Style.Rect(f, WHITE, "ARTWORK")
+  f.fill:SetPoint("TOPLEFT", 4, -4)
+  f.fill:SetPoint("BOTTOMRIGHT", -4, 4)
+  f.text = Seat.Words(f, WHITE)
+  f.text:SetPoint("CENTER")
+  function f:Set(words, hurt, size)
+    self.text:Size(size)
+    self.text:Plain(not hurt)
+    self.text:SetText(words)
+    local ink = hurt and WHITE or Seat.PLATE[3]
+    self.text:SetTextColor(ink[1], ink[2], ink[3])
+    if hurt then Gradient(self.fill, { 0.886, 0.322, 0.235 }, { 1, 0.604, 0.478 }) else Gradient(self.fill, Seat.PLATE[1], Seat.PLATE[2]) end
+    self.wide = floor(self.text:GetStringWidth() or 100) + 2 * round(size * 0.72) + 8
+    self:SetSize(self.wide, round(size * 1.3) + 8)
+  end
+  return f
+end
+
 function MurlocTable.New(parent, opts)
   local frame = CreateFrame("Frame", nil, parent)
   local self = setmetatable({ frame = frame, level = frame:GetFrameLevel() or 1, opts = opts, free = {}, on = {}, at = {}, seats = {}, moving = {},
     fresh = {}, tags = {}, g = Board.Measure(878, 610, 3, true) }, MurlocTable)
   self.board = Board.New(frame)
   for i = 1, Murlocs.ROOM do self.seats[i] = Seat.New(frame, opts.pick) end
-  self.own = Seat.Pennant(frame)
   self.log = Log.New(frame)
   self.logButton = Style.Button(frame, "History", 60, 24, function() self:History(not self.open) end)
-  local band = Style.Rect(frame, GOLD, "ARTWORK") -- under my hand while it is my turn
-  band:SetHeight(3)
-  self.band = band
   local hole = CreateFrame("Frame", nil, frame) -- where the stock would lie
   Style.Border(hole, C.line)
   hole.sign = hole:CreateTexture(nil, "ARTWORK")
@@ -247,8 +255,8 @@ function MurlocTable.New(parent, opts)
   hole.sign:SetPoint("CENTER")
   self.hole = hole
   self.stock = newStock(self, opts.stock)
-  self.draw, self.fits, self.tag = newPlate(self, opts.stock), newPlate(self), newPlate(self, nil, "tall")
-  self.mrgl, self.stop, self.back = newBubble(self, opts.call), newPlate(self, opts.stop), newPlate(self, opts.back, "under")
+  self.draw, self.fits = newPlate(self, opts.stock), newPlate(self)
+  self.mrgl, self.stop, self.back = newBubble(self, opts.call), newPlate(self, opts.stop), newPlate(self, opts.back, true)
   self.left = Seat.Words(frame, CREAM)
   local played = CreateFrame("Frame", nil, frame)
   played:EnableMouse(true)
@@ -264,20 +272,16 @@ function MurlocTable.New(parent, opts)
   -- Above my hand, over a card that glides by.
   self.over = CreateFrame("Frame", nil, frame)
   self.over:SetAllPoints()
-  self.badge = CreateFrame("Frame", nil, self.over)
-  self.badge:SetHeight(20)
-  self.badge.fill = Style.Fill(self.badge, GOLD)
-  self.badge.text = Style.Text(self.badge, "GameFontHighlight", DARK)
-  self.badge.text:SetShadowOffset(0, 0)
-  self.badge.text:SetPoint("CENTER")
-  self.badge.text:SetText("YOUR TURN")
-  self.badge:SetWidth(floor(self.badge.text:GetStringWidth() or 80) + 12)
-  self.mug, self.secs = Seat.Mug(self.over), Seat.Words(self.over, WHITE)
-  self.mug.text = self.secs
+  self.own, self.when = ns.MurlocPic.New(self.over, 44), Seat.Words(self.over, CREAM) -- my murloc, and in how many turns it is me
+  self.next = CreateFrame("Frame", nil, self.over) -- the gold behind that word when it is NEXT
+  self.next:SetPoint("LEFT", self.when, "LEFT", -7, 0)
+  self.next:SetPoint("RIGHT", self.when, "RIGHT", 7, 0)
+  Seat.Gold(self.next)
+  self.sign = newSign(self.over)
+  self.mug = Seat.Mug(self.over)
   self.todo = Seat.Words(self.over, CREAM)
   self.mine = Seat.Words(self.over, CREAM) -- my points
   self.chooser = newChooser(self, opts.pick)
-  self.must = newMust(self, opts.call)
   self.stamps = ns.Stamps.New(frame)
   return self
 end
@@ -286,25 +290,21 @@ function MurlocTable:Relevel()
   self.level = self.frame:GetFrameLevel() or self.level
   local level = self.level
   for _, seat in ipairs(self.seats) do seat:Relevel(level + SEAT) end
-  self.own:SetFrameLevel(level + SEAT)
-  self.own.pic:SetFrameLevel(level + SEAT + 1)
   self.hole:SetFrameLevel(level + 1)
-  for _, f in ipairs({ self.draw, self.fits, self.stop, self.tag, self.played, self.logButton }) do f:SetFrameLevel(level + PLATE) end
+  for _, f in ipairs({ self.draw, self.fits, self.stop, self.played, self.logButton }) do f:SetFrameLevel(level + PLATE) end
   self.stop:SetFrameLevel(level + PLATE + 1)
   self.stock:SetFrameLevel(level + STOCK + 4)
   for i, under in ipairs(self.stock.under) do under:SetFrameLevel(level + STOCK + i - 1) end
   self.words:SetFrameLevel(level + HAND)
   self.log:Relevel(level + PICK - 30)
   self.over:SetFrameLevel(level + PICK - 10)
-  self.badge:SetFrameLevel(level + PICK - 9)
-  self.mug:SetFrameLevel(level + PICK - 9)
+  self.next:SetFrameLevel(level + PICK - 11)
+  for _, f in ipairs({ self.own, self.sign, self.mug }) do f:SetFrameLevel(level + PICK - 9) end
   self.back:SetFrameLevel(level + PICK - 5)
   self.mrgl:SetFrameLevel(level + PICK - 5)
   self.mrgl.murloc:SetFrameLevel(level + PICK - 4)
   self.chooser:SetFrameLevel(level + PICK)
   for _, b in ipairs(self.chooser.buttons) do b:SetFrameLevel(level + PICK + 2) end
-  self.must:SetFrameLevel(level + PICK + 10)
-  self.must.murloc:SetFrameLevel(level + PICK + 11)
   self.stamps:SetLevel(level + PICK + 20)
   for _, f in pairs(self.on) do if f.depth then f:SetFrameLevel(level + f.depth) end end
   return level
@@ -355,8 +355,13 @@ function MurlocTable:Resize(w, h)
       put(self, seat, "TOPLEFT", at.x, at.y)
     end
   end
-  self.mug:Fit(g.mug)
-  self.secs:Size(g.small and 26 or 34)
+  self.own:SetSize(g.own, g.own)
+  self.mug:Fit(g.lerp(1.5, 2))
+  self.mug.text:Size(g.lerp(25, 33))
+  self.mug.text:ClearAllPoints()
+  self.mug.text:SetPoint("LEFT", self.mug, "RIGHT", g.small and 3 or 4, 0)
+  self.when:Size(g.lerp(13, 16))
+  self.next:SetHeight(g.small and 20 or 24)
   self.log:Resize(g.drawer.w, g.drawer.h)
   put(self, self.log.frame, "TOPLEFT", g.drawer.x, g.drawer.y)
   box(self, self.logButton, g.button)
@@ -369,29 +374,25 @@ function MurlocTable:Resize(w, h)
   self.hole:SetSize(g.pw, g.ph)
   put(self, self.hole, "TOPLEFT", g.stockX, g.pileY)
   local small = g.small and 11 or 12
-  for _, text in ipairs({ self.left, self.played.text, self.dueFor, self.todo }) do text:Size(small) end
+  for _, text in ipairs({ self.left, self.played.text }) do text:Size(g.small and 10 or 12) end
+  for _, text in ipairs({ self.dueFor, self.todo }) do text:Size(small) end
   self.mine:Size(small)
-  for _, plate in ipairs({ self.draw, self.fits, self.stop, self.tag }) do plate.label:SetFont(ns.SolitaireTable.Font(), (plate == self.fits or plate == self.tag) and g.small and 10 or small, "") end
-  put(self, self.left, "CENTER", g.stockX + g.pw / 2, g.pileY - 19)
+  for _, plate in ipairs({ self.draw, self.fits, self.stop }) do plate.label:SetFont(ns.SolitaireTable.Font(), plate == self.fits and g.small and 10 or small, "") end
+  put(self, self.left, "CENTER", g.stockX + g.pw / 2, g.label.y + g.label.h / 2)
   self.played:SetSize(g.pw + 12, 20)
-  put(self, self.played, "CENTER", g.pileX + g.pw / 2, g.pileY - 19)
+  put(self, self.played, "CENTER", g.pileX + g.pw / 2, g.label.y + g.label.h / 2)
   for plate, x in pairs({ [self.draw] = g.stockX, [self.fits] = g.pileX }) do
     plate:SetSize(g.pw + 6, g.plate)
     put(self, plate, "TOPLEFT", x - 3, g.pileY + g.ph + 6)
   end
   box(self, self.stop, g.stop)
-  box(self, self.tag, g.tag)
   box(self, self.mrgl, g.mrgl)
-  box(self, self.must, g.must)
   local head = g.small and 48 or 64
   self.mrgl.murloc:SetSize(head, head)
-  head = clamp(g.must.h - 78, 48, 96)
-  self.must.murloc:SetSize(head, head)
+  self.mrgl.small = g.small
   put(self, self.due, "CENTER", g.billX + g.billW / 2, g.pileY + 12)
   put(self, self.dueFor, "TOP", g.billX + g.billW / 2, g.billY + CH * g.bs + 9)
-  put(self, self.mine, "CENTER", g.mine.x + g.mine.w / 2, g.mine.y + g.mine.h / 2)
-  self.band:SetWidth(w)
-  put(self, self.band, "BOTTOMLEFT", 0, h)
+  put(self, self.mine, "CENTER", g.mine.x + g.mine.w / 2, g.bar.y + g.bar.h / 2)
   self.back:SetSize(250, 56)
   put(self, self.back, "CENTER", w / 2, g.handY + CH * g.hs / 2)
   box(self, self.chooser, g.chooser)
@@ -572,7 +573,7 @@ function MurlocTable:_hand(still)
   local step = #hand > 1 and min(cw + 6, (g.w - 36 - cw) / (#hand - 1)) or 0
   local x, spread = (g.w - cw - step * (#hand - 1)) / 2, step < 50 and 22 or 0
   for i, id in ipairs(hand) do if id == self.hovered then hover = i end end
-  local rest = not self.myTurn and not st.over and 0.7 or false
+  local rest = not self.myTurn and not st.over and 0.5 or false
   for i, id in ipairs(hand) do
     local from = self.at[id] or "stock"
     if from == "stock" and self.paid then from = "bill" end
@@ -611,9 +612,8 @@ local function moveOf(row)
 end
 
 -- What stands below a player's cards.
-function MurlocTable:_did(seat, by)
+function MurlocTable:_did(seat)
   local m, st = self.m, self.m.st
-  if by then return { before = Style.Colored("Take", GOLD) } end
   if st.turn == seat and st.pending > 0 and not st.over and not m.over then return { before = Style.Colored("+" .. due(st) .. " to take", Seat.RED) } end
   if st.called[seat] and #st.hands[seat] == 1 then return { before = Style.Colored("Mrgl!", GOLD) } end
   if self.tags[seat] then return { before = Style.Colored(self.tags[seat].text, Seat.RED) } end
@@ -621,39 +621,66 @@ function MurlocTable:_did(seat, by)
   return moveOf(self.last[seat]) or st.quit[seat] and { before = "dummy" } or nil
 end
 
--- What somebody's pennant says: "turn", "soon" (next) or nothing; and what face their murloc makes.
+-- "turn", "soon" (next) or nil, the face their murloc makes and how much light falls on it.
 function MurlocTable:_kind(seat)
   local m, st = self.m, self.m.st
-  local due, away = Cards.Due(st), st.quit[seat] or seat == m.me and m.away
-  local on = due == seat and not m.over
-  local soon = not on and due and not m.over and (st.owes > 0 and st.turn or Cards.Next(st)) == seat
-  return on and "turn" or soon and "soon" or nil, away and "asleep" or st.called[seat] and #st.hands[seat] == 1 and "shout" or on and "on" or "idle"
+  local due, away = not m.over and Cards.Due(st), st.quit[seat] or seat == m.me and m.away
+  local on = due == seat
+  local soon = due and not on and (st.owes > 0 and st.turn or Cards.Next(st)) == seat
+  return on and "turn" or soon and "soon" or nil, away and "asleep" or st.called[seat] and #st.hands[seat] == 1 and "shout" or on and "on" or "idle",
+    (on or not due) and 1 or self.lit and MINE or soon and NEXT or AWAY
 end
 
 function MurlocTable:_seat(seat, cell)
   local m, st = self.m, self.m.st
-  local by = self.picking and Cards.Choice(st, m.me, self.picking) == "player" and Cards.Between(st, m.me, seat) or nil
-  local kind, face = self:_kind(seat)
+  local by = self.swapping and Cards.Between(st, m.me, seat) or nil
+  local kind, face, light = self:_kind(seat)
+  local n, least = #st.hands[seat], by ~= nil
+  for other = 1, st.n do if by and other ~= m.me and not st.quit[other] and #st.hands[other] < n then least = false end end
   cell.of = seat
-  cell:Set({ look = self:_look(seat), face = face, color = Places.ColorOf(m, seat), name = Places.Name(self.tables, seat), short = firstName(self, seat),
-    points = m.set.points > 0 and st.points[seat] or nil, cards = #st.hands[seat], few = #st.hands[seat] <= 2, open = st.over and Cards.Sorted(st.hands[seat]) or nil,
-    kind = kind, dir = st.dir, pick = by, move = self:_did(seat, by) })
+  cell:Set({ look = self:_look(seat), face = face, light = by and 1 or light, color = Places.ColorOf(m, seat), name = Places.Name(self.tables, seat), short = firstName(self, seat),
+    points = m.set.points > 0 and st.points[seat] or nil, cards = n, few = n <= 2, open = st.over and Cards.Sorted(st.hands[seat]) or nil,
+    kind = kind, dir = st.dir, pick = by, least = least, move = self:_did(seat) })
 end
 
--- My own pennant: in so many turns it is me.
+-- The board above my hand. On my turn a sign in its middle, before it my murloc, behind it the mug with my seconds, all standing on the line;
+-- else my murloc at the left, and in how many turns it is me.
 function MurlocTable:_me()
   local g, m, st, me = self.g, self.m, self.m.st, self.m.me
+  local on = self.lit
   self.own:SetShown(me ~= nil)
-  if not me then return end
-  local kind, face = self:_kind(me)
-  local ahead = Cards.Between(st, st.turn, me)
-  if st.dir < 0 then ahead = (st.n - ahead) % st.n end
-  local z = min(1, g.z)
-  local forward = -st.dir -- I sit at the near end
-  local w = kind == "turn" and round(g.own.h * 1.5) or g.own.w
-  put(self, self.own, "TOPLEFT", g.own.x + round((g.own.w - w) / 2), g.own.y)
-  self.own:Set({ kind = kind, pos = 0, forward = forward, w = w, h = g.own.h, z = z, head = g.own.h - (kind == "turn" and 2 or 0), look = self:_look(me), face = face, dir = forward,
-    label = kind == "soon" and "NEXT" or kind == nil and not st.over and not m.over and ahead > 0 and "In " .. ahead or nil })
+  self.sign:SetShown(on)
+  self.mug:SetShown(on)
+  local say
+  if me then
+    local _, face, light = self:_kind(me)
+    local ahead = Cards.Between(st, st.turn, me)
+    if st.dir < 0 then ahead = (st.n - ahead) % st.n end
+    if not on and not m.away and not st.over and not m.over and Cards.Due(st) then
+      if st.owes > 0 then ahead = ahead + 1 end
+      say = ahead <= 1 and "NEXT" or "In " .. ahead
+    end
+    self.own:Set(self:_look(me), face, 1, g.own < 28)
+    self.own:Shade(on and 1 or max(light, NEXT))
+    self.own:ClearAllPoints()
+    if on then
+      local owes, choice = st.owes == me, self.picking and Cards.Choice(st, me, self.picking)
+      self.sign:Set(owes and "ONE CARD LEFT" or choice == "color" and "PICK A COLOUR" or choice == "player" and "PICK A PLAYER" or "YOUR TURN", owes or st.pending > 0,
+        round(g.lerp(16, 22)))
+      put(self, self.sign, "CENTER", g.w / 2, g.bar.y + g.bar.h / 2)
+      local gap, foot, half = g.small and 11 or 16, g.bar.y + g.bar.h, self.sign.wide / 2
+      put(self, self.own, "BOTTOMRIGHT", round(g.w / 2 - half - gap), foot)
+      put(self, self.mug, "BOTTOMLEFT", round(g.w / 2 + half + gap), foot)
+    else put(self, self.own, "BOTTOMLEFT", 10, g.bar.y + g.bar.h) end
+  end
+  self.when:SetShown(say ~= nil)
+  self.next:SetShown(say == "NEXT")
+  if not say then return end
+  self.when:SetText(say)
+  self.when:Plain(say == "NEXT")
+  local ink = say == "NEXT" and Seat.PLATE[3] or CREAM
+  self.when:SetTextColor(ink[1], ink[2], ink[3])
+  put(self, self.when, "LEFT", 10 + g.own + (say == "NEXT" and 15 or 8), g.bar.y + g.bar.h / 2)
 end
 
 -- What happened, as words over the table.
@@ -661,7 +688,7 @@ function MurlocTable:_show(e)
   local g, m, st = self.g, self.m, self.m.st
   local seat, mine = g.seats[self:_around(e.seat)], e.seat == m.me
   if e.seat == 0 then seat = nil end
-  local x, y = seat and seat.x + seat.w / 2 or g.midX, seat and seat.y + min(seat.h / 2, 70) or g.statusY - (g.small and 14 or 24)
+  local x, y = seat and seat.x + seat.w / 2 or g.midX, seat and seat.y + min(seat.h / 2, 70) or g.front - (g.small and 14 or 24)
   local pileX, pileY = g.pileX + g.pw / 2, g.pileY + g.ph / 2
   local n = e.card and DRAWS[Cards.ALL[e.card].k]
   if n and not st.over and st.pending > 0 then -- out of the pile, over to the cards that are to be taken
@@ -729,7 +756,12 @@ function MurlocTable:_middle()
   self.stock:SetShown(rests > 0)
   self.stock:EnableMouse(can or (stop and empty))
   self.stock:Glow(can and (pend and RED or none and GOLD or TEAL) or nil)
-  for i, under in ipairs(self.stock.under) do under:SetShown(rests > 4 - i) end
+  local light = (self.lit or st.over or m.over) and 1 or VEIL
+  self.stock:Dress(nil, light)
+  for i, under in ipairs(self.stock.under) do
+    under:SetShown(rests > 4 - i)
+    under.sky:SetVertexColor(0.080 * light, 0.290 * light, 0.350 * light, 1)
+  end
   self.hole:SetShown(rests == 0)
   self.hole.sign:SetShown(empty)
   self.left:SetText(#st.stock .. " left")
@@ -747,18 +779,11 @@ function MurlocTable:_middle()
   self.due:SetFont(ns.SolitaireTable.Font(), g.small and 30 or count >= 8 and 50 or 42, "THICKOUTLINE")
   write(self.dueFor, pend, st.turn == m.me and Style.Colored("for you", Seat.RED) or "for " .. Style.Colored(firstName(self, st.turn), Places.ColorOf(m, st.turn)))
   self:_dock(can, stop, none)
-  local shows = self.stop:IsShown() -- END TURN lies over what fits: then it stands beside the runner
-  self.fits:SetShown(not shows)
-  self.tag:SetShown(shows)
-  if shows then self.tag:Set("ready", school[4], g.small and 1 or 2, Cards.COLORS[st.color] .. (top.r and " / " .. top.r or ""), nil, { school[2], school[1] }) end
-  self.tag:EnableMouse(false)
+  self.fits:SetShown(not self.stop:IsShown()) -- END TURN lies there then
   self.board:School(st.color)
   self.board:Way(st.dir)
-  self.band:SetShown(mine)
-  local color = pend and RED or GOLD
-  self.band:SetVertexColor(color[1], color[2], color[3], 1)
+  self.board:Hand(self.lit and (pend and RED or GOLD) or nil)
   local points = m.me ~= nil and m.set.points > 0
-  self.board.points:SetShown(points)
   write(self.mine, points, "You " .. (m.me and st.points[m.me] or 0) .. " / " .. m.set.points)
 end
 
@@ -771,12 +796,10 @@ function MurlocTable:_dock(can, stop, none)
   self.back:SetShown(m.away == true and not m.over and not st.over)
   self.back:Set("wanted", "Card_murloc", 2, "I'M BACK", "a dummy plays for you", SKY.away)
   local must = me ~= nil and st.owes == me and not m.away and not st.over
-  self.must:SetShown(must)
-  if must then self.must.murloc:Set(self:_look(me), "shout") end
   local called = me and #st.hands[me] <= 2 and not st.over and (m.calling or st.called[me])
   local awake = me and not called and self.myTurn and not self.picking and not none and Murlocs.CanCall(m)
-  self.mrgl:SetShown((called or awake) and not must and not m.away or false)
-  if called or awake then self.mrgl:Set(called and true or false, self:_look(me)) end
+  self.mrgl:SetShown((must or called or awake) and not m.away or false)
+  if must or called or awake then self.mrgl:Set(must and "must" or called and "called" or "call", self:_look(me)) end
 end
 
 -- The backs that wait beside the stock for whoever has to take them.
@@ -847,6 +870,10 @@ function MurlocTable:Layout(still)
     GameTooltip:Hide()
   end
   if self.picking and (not (self.myTurn or self.jump == self.picking) or not self:_held(self.picking)) then self.picking = nil end
+  local due = not m.over and Cards.Due(st)
+  self.lit = m.me ~= nil and due == m.me and not m.away -- also when I have to call
+  self.swapping = self.picking ~= nil and Cards.Choice(st, m.me, self.picking) == "player"
+  self.board:Light(due and not self.swapping and (self.lit and "me" or due ~= m.me and self:_around(due) or "me") or nil)
   self:_news(still)
   local rows = Log.Rows(st)
   self.last = {}
@@ -892,32 +919,10 @@ function MurlocTable:_colors()
   end
 end
 
-function MurlocTable:Say(text, badge)
-  local g, y = self.g, -(self.g.statusY + 8)
+function MurlocTable:Say(text)
+  local g = self.g
   self.todo:SetText(text)
-  self.badge:SetShown(badge == true)
-  self.mug:SetShown(badge == true)
-  self.secs:SetShown(badge == true)
-  local mug, digits = MUG * g.mug, g.small and 38 or 50
-  local clock = badge and mug + digits or 0
-  local aside = badge and clock + (self.badge:GetWidth() or 80) + 8 or 0
-  local width = (self.todo:GetStringWidth() or 0) + aside
-  local x = round(max(g.sayX, g.sayX + (g.sayW - width) / 2))
-  if badge then -- the mug keeps its place, however long the sentence is
-    x = round(max(g.sayX, min(g.midX - (g.small and 186 or 250), (self.board.points:IsShown() and g.mine.x + g.w * 0.02 or g.w - 12) - width)))
-    self.mug:ClearAllPoints()
-    self.mug:SetPoint("LEFT", self.frame, "TOPLEFT", x, y + 3)
-    self.secs:ClearAllPoints()
-    self.secs:SetPoint("CENTER", self.frame, "TOPLEFT", x + mug + digits / 2 - 4, y)
-  end
-  if badge then
-    local color = self.m.st.pending > 0 and Seat.RED or GOLD
-    self.badge.fill:SetVertexColor(color[1], color[2], color[3], 1)
-    self.badge:ClearAllPoints()
-    self.badge:SetPoint("LEFT", self.frame, "TOPLEFT", x + clock, y)
-  end
-  self.todo:ClearAllPoints()
-  self.todo:SetPoint("LEFT", self.frame, "TOPLEFT", x + aside, y)
+  put(self, self.todo, "CENTER", g.sayX + g.sayW / 2, g.bar.y + g.bar.h / 2)
 end
 
 -- The time left: the mug of whoever is due is drunk empty.
@@ -929,8 +934,11 @@ function MurlocTable:Clock(bright)
     local cell = due == m.me and self.mug or self.seats[self:_around(due)]
     if cell then cell:Time(share, max(0, ceil(left))) end
   end
-  self.must.bar:SetWidth(max(1, (self.g.must.w - 6) * share))
-  local color = bright and WHITE or GOLD
-  self.must.edge:SetVertexColor(color[1], color[2], color[3], 1)
+  self.mrgl.bar:SetWidth(max(1, (self.g.mrgl.w - 12) * share))
+  if self.mrgl.state == "must" then
+    local color = bright and WHITE or GOLD
+    self.mrgl.edge:SetVertexColor(color[1], color[2], color[3], 1)
+    self.mrgl.tail:SetVertexColor(color[1], color[2], color[3], 1)
+  end
   for _, plate in ipairs({ self.draw, self.stop, self.back }) do plate:Beat(bright) end
 end
