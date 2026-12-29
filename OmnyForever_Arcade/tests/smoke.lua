@@ -521,9 +521,12 @@ do -- Challenge: every state of the big button
       end
     end
     fits = fits and window.opts.frame.points[1][2] + window.opts.frame.sizeW <= size[1] - 8 and window.opts.step.rowH >= 40
-    check(fits and n >= 5 and tile("murlocs").item.on and shows(window.frame, "10 players") and big() == "Start Crazy Murlocs with 5" and shows(window.frame, "The other 5 look on and play the round after."),
+    check(fits and n >= 5 and tile("murlocs").item.on and shows(window.frame, "10 players") and big() == "Start Crazy Murlocs with 10" and not shows(window.frame, "look on and play"),
       size[1] .. "x" .. size[2] .. ": all of it fits")
   end
+  App.PickGame("demon")
+  check(big() == "Start Racing Demon with 5" and shows(window.frame, "The other 5 look on and play the round after."), "a game with room for five: the others look on")
+  App.PickGame("murlocs")
   UIParent.GetWidth, UIParent.GetHeight, OmnyArcadeDB.sizes = nil, nil, nil
   App.LeaveNight()
   check(not App.tables:Table() and not window.IsShown(), "Leave, with nobody else there: it is over, the window goes")

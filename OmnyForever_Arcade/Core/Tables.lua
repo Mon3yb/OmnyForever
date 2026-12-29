@@ -2,7 +2,7 @@
 -- play, round after round, and the seats outlast every game. Somebody starts it and is its host: the
 -- host picks the games, everybody else may suggest one. Whoever is in plays every round without being
 -- asked again, until taking a break; before each round there are some seconds for that. A game for everybody has
--- room for five: with more, the host draws up who plays (lineup), the rest look on and are first next time. Training
+-- room for so many (five, Crazy Murlocs for all ten): with more, the host draws up who plays (lineup), the rest look on and are first next time. Training
 -- Dummies fill up, one client plays them; they make room for players. Pure: the client is injected, so five of them can
 -- play a whole evening in a test.
 --
@@ -68,9 +68,9 @@ Tables.__index = Tables
 ns.Tables = Tables
 
 Tables.SEATS = 10 -- in a night
-Tables.ROOM = 5 -- and in a round of a game for everybody
-Tables.LEVEL = 13 -- what this Arcade's nights know, said with every NIS
-Tables.NEEDS = { hooligans = 12 } -- key -> the level a game needs; the others need none
+Tables.ROOM = 5 -- and in a round of a game for everybody that does not say otherwise (its ROOM)
+Tables.LEVEL = 14 -- what this Arcade's nights know, said with every NIS
+Tables.NEEDS = { hooligans = 12, murlocs = 14 } -- key -> the level a game needs; the others need none
 Tables.DRAG_NEEDS = 13 -- and a Solitaire with "Drag only"
 Tables.CALL = 5 -- seconds to say "a break" before a round
 Tables.ROUNDS = 20 -- so many rounds of tonight are remembered
@@ -179,7 +179,10 @@ end
 function Tables.GameName(key) return (Tables.GAMES[key] or Games.Get(key)).name end
 
 -- How many may play one round of a game.
-function Tables.RoomFor(key) return Tables.GAMES[key] and Tables.ROOM or Tables.SEATS end
+function Tables.RoomFor(key)
+  local game = Tables.GAMES[key]
+  return game and (game.ROOM or Tables.ROOM) or Tables.SEATS
+end
 
 function Tables.Ready(T)
   local n = 0
@@ -1193,12 +1196,12 @@ end
 -- What to keep over a reload (nil: nothing), with the time on the server's clock.
 function Tables:Export(at)
   if not self.s.at and not self:Playing() then return nil end
-  return { v = 4, at = at, me = self.me, clock = self.now(), s = self.s }
+  return { v = 5, at = at, me = self.me, clock = self.now(), s = self.s }
 end
 
 -- Goes on with it. false when it is too old or not mine. Nobody counts as silent for the time I was away.
 function Tables:Restore(saved, at)
-  if type(saved) ~= "table" or saved.v ~= 4 or saved.me ~= self.me or type(saved.s) ~= "table" or type(saved.s.tables) ~= "table"
+  if type(saved) ~= "table" or saved.v ~= 5 or saved.me ~= self.me or type(saved.s) ~= "table" or type(saved.s.tables) ~= "table"
     or type(saved.at) ~= "number" or at - saved.at > Tables.KEEP or at < saved.at or type(saved.clock) ~= "number" or saved.clock > self.now() then return false end
   self.s = saved.s
   local s, now, m = self.s, self.now(), saved.s.match

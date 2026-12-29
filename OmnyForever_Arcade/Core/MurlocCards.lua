@@ -2,12 +2,14 @@
 -- number or the sign of the one on top. Pure, plain data: the same seed and the same moves give the
 -- same round on every client (Murlocs.lua carries the moves between them).
 --
--- A card is its number, 1 to 104; Cards.ALL[id] = { s (colour 1 to 4, 0: a wild one), k (kind), r (number) }.
+-- A card is its number, 1 to 156; Cards.ALL[id] = { s (colour 1 to 4, 0: a wild one), k (kind), r (number) }. Two of each number and
+-- sign are in the deck, and four of each wild one: 104. From Cards.MANY players on there is half as much again, so three of each and six.
+-- The seats of a round are the players and stay as they are; who sits beside whom is another matter, shuffled anew for every hand.
 -- A round (st) is one hand, or with points hand after hand until somebody has them:
---   n, size (cards dealt), goal (points, 0: a single hand), the house rules (see below), human = { [seat] = true or false },
+--   n, order (the seats as they sit in this hand, one after the other), place (by seat, where that is), size (cards dealt), goal (points, 0: a single hand), the house rules (see below), human = { [seat] = true or false },
 --   no (which hand), points, forgot, hit (the most taken at once), quit (a player who has left: a dummy holds the seat), kept
 --   (see Murlocs.lua), turns, played (cards put down in this hand, by seat) and total (in all hands before it), done (all is over),
---   stock, pile, hands (lists of cards, the top one last), turn, dir (1 or -1), color, pending (cards to be taken), from (who has
+--   stock, pile, hands (lists of cards, the top one last), turn, dir (1 or -1, along order), color, pending (cards to be taken), from (who has
 --   put down the last draw card), drew (the cards drawn in this turn), called, owes (who has one card left and has to call or take
 --   two, 0: nobody), over (this hand), winner, won (points of this hand), events (the last ones: { seat, what, n, card, color,
 --   turn }) and said (how many there were in all)
@@ -15,7 +17,8 @@
 -- put down ends with Pass. The stock is never empty while there are played cards to make a new one of.
 -- House rules, 0 is the usual:
 --   stack   answering a draw card: 0 no, 2 with its like (a Pair on a Pair, a Swarm on a Swarm), 3 with any draw card, whatever its colour
---   jump    1: who holds the very same card as the one on top (colour and number or sign) may play it out of turn; play goes on from there
+--   jump    1: who holds the very same card as the one on top (colour and number or sign) may play it out of turn; play goes on from
+--           there. In the larger deck there may be two who can: the first one counts
 --   draws   how many cards one may draw in a turn: 0 as many as one likes, 1, 3, 9: until one fits, and no more. Afterwards any
 --           card that fits may be played
 --   swap    1: a 7 swaps hands with a player of one's choice; 2: a 1 also passes all hands on, the way play runs
@@ -24,20 +27,29 @@ local _, ns = ...
 
 local Int = ns.Sim.Int
 
-local Cards = { COLORS = { "Fire", "Frost", "Nature", "Arcane" }, WORDS = { skip = "Sap", back = "Fear", two = "Murloc Pair", wild = "Polymorph", four = "Murloc Swarm" }, ALL = {} }
+local Cards = { COLORS = { "Fire", "Frost", "Nature", "Arcane" }, WORDS = { skip = "Sap", back = "Fear", two = "Murloc Pair", wild = "Polymorph", four = "Murloc Swarm" }, ALL = {},
+  MANY = 6 }
 ns.MurlocCards = Cards
 
 local ALL = Cards.ALL
-for s = 1, 4 do
-  for _ = 1, 2 do
-    for r = 1, 9 do ALL[#ALL + 1] = { s = s, k = "n", r = r } end
-    for _, k in ipairs({ "skip", "back", "two" }) do ALL[#ALL + 1] = { s = s, k = k } end
+local function add(copies)
+  for s = 1, 4 do
+    for _ = 1, copies do
+      for r = 1, 9 do ALL[#ALL + 1] = { s = s, k = "n", r = r } end
+      for _, k in ipairs({ "skip", "back", "two" }) do ALL[#ALL + 1] = { s = s, k = k } end
+    end
+  end
+  for _ = 1, 2 * copies do
+    ALL[#ALL + 1] = { s = 0, k = "wild" }
+    ALL[#ALL + 1] = { s = 0, k = "four" }
   end
 end
-for _ = 1, 4 do
-  ALL[#ALL + 1] = { s = 0, k = "wild" }
-  ALL[#ALL + 1] = { s = 0, k = "four" }
-end
+add(2)
+local FEW = #ALL
+add(1)
+
+-- How many cards there are for so many players.
+function Cards.Deck(n) return n >= Cards.MANY and #ALL or FEW end
 
 local EVENTS = 400 -- so many are remembered
 local DRAWS = { two = 2, four = 4 }
@@ -78,11 +90,14 @@ local function refill(st)
   say(st, 0, "shuffle", #st.stock)
 end
 
--- Deals the next hand; the winner of the last one begins it.
+-- Deals the next hand; everybody sits somewhere else, and the winner of the last one begins it.
 function Cards.Deal(st)
   st.no, st.stock, st.pile, st.hands, st.called = st.no + 1, {}, {}, {}, {}
-  for id = 1, #ALL do st.stock[id] = id end
+  for id = 1, Cards.Deck(st.n) do st.stock[id] = id end
   shuffle(st, st.stock)
+  for seat = 1, st.n do st.order[seat] = seat end
+  shuffle(st, st.order)
+  for at, seat in ipairs(st.order) do st.place[seat] = at end
   for seat = 1, st.n do
     st.total[seat], st.played[seat] = st.total[seat] + st.played[seat], 0
     st.hands[seat], st.called[seat] = {}, false
@@ -99,7 +114,7 @@ end
 -- opts: seed, human (true or false by seat), size, goal, and the house rules.
 function Cards.New(opts)
   local n = #opts.human
-  local st = { n = n, size = opts.size, goal = opts.goal, stack = opts.stack or 0, jump = opts.jump or 0, draws = opts.draws or 0,
+  local st = { n = n, order = {}, place = {}, size = opts.size, goal = opts.goal, stack = opts.stack or 0, jump = opts.jump or 0, draws = opts.draws or 0,
     swap = opts.swap or 0, last = opts.last or 0, human = {}, rng = { s = opts.seed % 2147483646 + 1 },
     no = 0, points = {}, forgot = {}, hit = {}, quit = {}, kept = {}, played = {}, total = {}, turns = 0, done = false, events = {}, said = 0 }
   for seat = 1, n do
@@ -120,7 +135,7 @@ function Cards.Due(st)
 end
 
 -- Whose turn it is after this one, or after seat.
-function Cards.Next(st, seat) return ((seat or st.turn) + st.dir - 1) % st.n + 1 end
+function Cards.Next(st, seat) return st.order[(st.place[seat or st.turn] + st.dir - 1) % st.n + 1] end
 
 -- The cards put down so far: in this hand, and in all hands.
 function Cards.Played(st)
@@ -160,30 +175,36 @@ function Cards.CanEnd(st)
   return #st.stock == 0 or (#st.drew > 0 and not (st.draws == 9 and Cards.CanDraw(st)))
 end
 
--- Who may play out of turn now, and which card: the twin of the one on top. nil when nobody may.
-function Cards.Jumper(st)
-  if st.jump == 0 or not Cards.Due(st) or st.owes > 0 then return nil end
-  local top = st.pile[#st.pile]
-  if Cards.IsWild(top) or (st.pending > 0 and st.stack == 0) then return nil end
-  local twin = top + ((top - 1) % 24 < 12 and 12 or -12)
-  for seat, hand in ipairs(st.hands) do
-    if seat ~= st.turn then
-      for _, id in ipairs(hand) do if id == twin and mayEnd(st, seat, id) then return seat, id end end
-    end
+-- The card seat may play out of turn now: the same as the one on top. nil: none.
+function Cards.Twin(st, seat)
+  if st.jump == 0 or not Cards.Due(st) or st.owes > 0 or seat == st.turn then return nil end
+  local top = ALL[st.pile[#st.pile]]
+  if top.s == 0 or (st.pending > 0 and st.stack == 0) then return nil end
+  for _, id in ipairs(st.hands[seat]) do
+    local card = ALL[id]
+    if card.s == top.s and card.k == top.k and card.r == top.r and mayEnd(st, seat, id) then return id end
   end
 end
 
--- What seat has to choose with this card: "color", "player" (whose hand it takes: so many seats further on), or nil.
+-- The first seat that may play out of turn, and its card; nil when nobody may.
+function Cards.Jumper(st)
+  for seat = 1, st.n do
+    local id = Cards.Twin(st, seat)
+    if id then return seat, id end
+  end
+end
+
+-- What seat has to choose with this card: "color", "player" (whose hand it takes: so many places further on), or nil.
 function Cards.Choice(st, seat, id)
   if ALL[id].s == 0 then return "color" end
   return st.swap > 0 and ALL[id].r == 7 and #st.hands[seat] > 1 and "player" or nil
 end
 
--- The seat so many further on; nil when there is nobody to swap with.
+-- The seat so many places further on, nil when there is nobody to swap with; and how many places from seat to other.
 function Cards.Other(st, seat, by)
-  local other = by and by >= 1 and by < st.n and (seat + by - 1) % st.n + 1
-  return other or nil
+  return by and by >= 1 and by < st.n and st.order[(st.place[seat] + by - 1) % st.n + 1] or nil
 end
+function Cards.Between(st, seat, other) return (st.place[other] - st.place[seat]) % st.n end
 
 local function take(st, seat, n)
   local hand, got = st.hands[seat], 0
@@ -281,10 +302,17 @@ function Cards.Play(st, id, pick, call)
   return true
 end
 
--- Whoever holds the twin of the top card plays it, out of turn. Whoever's turn it was keeps a card just drawn.
+-- Who holds this card.
+function Cards.Holder(st, id)
+  for seat, hand in ipairs(st.hands) do
+    for _, held in ipairs(hand) do if held == id then return seat end end
+  end
+end
+
+-- Whoever holds this twin of the top card plays it, out of turn. Whoever's turn it was keeps a card just drawn.
 function Cards.Jump(st, id, pick)
-  local seat, twin = Cards.Jumper(st)
-  if not seat or twin ~= id or not chosen(st, seat, id, pick) then return false end
+  local seat = Cards.Holder(st, id)
+  if not seat or Cards.Twin(st, seat) ~= id or not chosen(st, seat, id, pick) then return false end
   st.turn, st.drew = seat, {}
   put(st, id, pick, false, "jump")
   return true

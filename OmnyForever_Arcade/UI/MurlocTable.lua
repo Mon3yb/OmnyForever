@@ -636,7 +636,7 @@ function MurlocTable:_seat(seat, cell)
   local m, st, g = self.m, self.m.st, self.g
   local hand, color, on = st.hands[seat], Places.ColorOf(m, seat), Cards.Due(st) == seat and not m.over
   local hit = on and st.pending > 0
-  local by = self.picking and Cards.Choice(st, m.me, self.picking) == "player" and (seat - m.me) % st.n or nil
+  local by = self.picking and Cards.Choice(st, m.me, self.picking) == "player" and Cards.Between(st, m.me, seat) or nil
   cell.seat, cell.pick = seat, by
   cell:EnableMouse(by ~= nil)
   ns.Avatar.Fit(cell.name, Places.Name(self.tables, seat), firstName(self, seat), g.sw - 48)

@@ -120,7 +120,7 @@ end
 
 local function refreshCard()
   if showRules and (match.over or tables:Countdown() == 0) then
-    return over:Rules(Murlocs.name, Murlocs.Rules(match.set), function()
+    return over:Rules(Murlocs.name, Murlocs.Rules(match.set, #match.names), function()
       showRules = nil
       Window.Refresh()
     end)
@@ -154,7 +154,7 @@ local function todo()
   local left = max(0, ceil(tables:Left()))
   if left <= SOON then
     local what, n = Murlocs.Threat(match)
-    return gold(left .. " s, then you " .. THREAT[what](n) .. (match.missed + 1 >= Murlocs.AWAY and ", and a dummy plays on for you" or "") .. ".", true)
+    return gold(left .. " s, then you " .. THREAT[what](n) .. (match.missed + 1 >= Murlocs.Pace(#match.names, "AWAY") and ", and a dummy plays on for you" or "") .. ".", true)
   end
   if tbl.picking then return Cards.Choice(st, me, tbl.picking) == "player" and "Whose hand do you take? Click a player above." or "Pick a colour. Click the card again to cancel.", true end
   local can, more = #Cards.Playable(st) > 0, Cards.CanDraw(st)

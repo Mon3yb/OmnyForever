@@ -4,14 +4,15 @@
 --   local p = Places.New(parent)   Places.HEIGHT high
 --   p:Resize(w, tables), p:Refresh(tables), p:Tick(tables) (the clock alone)
 --   Places.Name(tables, seat)      a player as the strip writes it: "You", "Bob Stone", "Dummy 1"
---   Places.COLOR                   by seat: 1 is always me, the others follow (Places.ColorOf)
+--   Places.ColorOf(m, seat)        the colour of a player: the one of their murloc. Mine is always mine; of two others with the same
+--                                  one the later gets the next that is free
 --   Places.Count(m, x)             what a player of the Standings has, in short: "31 home"
 --   Places.Result(tables, hide)    the card once the round is over
 --   Places.Next(tables, hide)      what its large button does: label, click (nil: only to be waited for),
 --                                  and a line of text
 local _, ns = ...
 
-local Style, Tables = ns.Style, ns.Tables
+local Style, Tables, Murloc = ns.Style, ns.Tables, ns.Murloc
 local C = Style.COLOR
 local floor, max, min = math.floor, math.max, math.min
 
@@ -21,7 +22,6 @@ ns.Places = Places
 
 local CLOCK_W, PAD = 72, 8
 local WIDE = 128 -- a cell from this width on tells more
-Places.COLOR = { { 0.471, 0.875, 0.663 }, { 0.725, 0.549, 0.961 }, { 0.949, 0.698, 0.286 }, { 0.424, 0.698, 0.965 }, { 0.945, 0.451, 0.451 } }
 
 local STATE = { s = "solved", d = "stopped", g = "gave up", t = "time up" }
 
@@ -31,12 +31,31 @@ function Places.Name(tables, seat)
   return Style.Short((m.names[seat]:gsub("[<>]", "")))
 end
 
--- My colour is always the same, whatever my seat; so everybody else's follow in the order of the seats.
-function Places.ColorOf(m, seat)
-  if not m.me then return Places.COLOR[seat] end
-  if seat == m.me then return Places.COLOR[1] end
-  return Places.COLOR[seat < m.me and seat + 1 or seat]
+-- Settled once for a match, so nobody changes colour when a profile comes in late.
+local colors = setmetatable({}, { __mode = "k" }) -- by match: { [seat] = id }
+function Places.ColorIdOf(m, seat)
+  local mine = colors[m]
+  if mine then return mine[seat] end
+  local taken, profile = {}, ns.App.profile
+  mine = {}
+  local function give(i, id)
+    if id and not taken[id] then mine[i], taken[id] = id, true end
+  end
+  local function wish(i)
+    local name = m.names[i]
+    return (profile and not Tables.IsDummy(name) and profile:LookOf(name) or Murloc.For(name)).color
+  end
+  if m.me then give(m.me, wish(m.me)) end
+  for dummies = 0, 1 do
+    for i, name in ipairs(m.names) do if not mine[i] and Tables.IsDummy(name) == (dummies == 1) then give(i, wish(i)) end end
+  end
+  for i in ipairs(m.names) do
+    for _, color in ipairs(Murloc.COLORS) do if not mine[i] then give(i, color.id) end end
+  end
+  colors[m] = mine
+  return mine[seat]
 end
+function Places.ColorOf(m, seat) return Murloc.Color(Places.ColorIdOf(m, seat)).rgb end
 
 local function newCell(f)
   local cell = { stripe = Style.Rect(f, C.accent, "ARTWORK") }
