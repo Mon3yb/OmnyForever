@@ -158,7 +158,7 @@ local function todo()
   if left <= SOON then
     local what, n = Murlocs.Threat(match)
     local text, last = THREAT[what](n), match.missed + 1 >= Murlocs.Pace(#match.names, "AWAY")
-    return gold(left .. " s, then you " .. (last and text:gsub(" and .*", "") .. " and a dummy plays on for you" or text) .. ".", true)
+    return gold("At 0 you " .. (last and text:gsub(" and .*", "") .. ", then a dummy plays on" or text) .. ".", true)
   end
   if tbl.picking then return Cards.Choice(st, me, tbl.picking) == "player" and "Whose hand do you take? Click a player." or "Pick a colour. Click the card again to cancel.", true end
   local can, more = #Cards.Playable(st) > 0, Cards.CanDraw(st)

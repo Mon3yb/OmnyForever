@@ -202,8 +202,12 @@ In Crazy Murlocs: the cards of +2 and +4 that wait for whose turn it is. Taken w
 In Crazy Murlocs: all moves of a round in their order, shown in the drawer **History**. Every client has the same one and replays it; there is no client that keeps the round.
 
 **Pennant**:
-At the table of Crazy Murlocs: the cloth behind the murloc of whoever is on turn (golden, running out with their time) and of whoever comes next (hollow). Its point shows the way play runs.
-_Avoid_: flag, timer bar
+At the table of Crazy Murlocs: the hollow cloth with NEXT behind the murloc of whoever comes next. Its point shows the way play runs.
+_Avoid_: flag
+
+**Mug**:
+At the table of Crazy Murlocs: the clock. It stands full before whoever is on turn and is drunk empty while their time runs out. Nothing else on the table looks like it.
+_Avoid_: timer bar, stein
 
 **Mark**:
 On a move in the **Log** that another client made for a player it no longer heard. Marked moves win when that player comes back with other ones.

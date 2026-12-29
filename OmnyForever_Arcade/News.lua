@@ -12,7 +12,7 @@ OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
   { "0.14.0",
     { "Crazy Murlocs for ten", "The whole Game Night plays one round, for two to ten, with a larger deck from six on. "
       .. "Every hand has new seats, and the winner of the last one begins." },
-    { "A new table", "A tavern by the harbour. Whoever is on turn has a golden pennant, and its gold runs out as their time does. "
+    { "A new table", "A tavern by the harbour. Whoever is on turn has a mug of beer, and it runs empty as their time does. "
       .. "NEXT shows who follows, and all murlocs look the way play runs." },
     { "Dress up your murloc", "Everybody has one now. Pick its colour, hat, eyes, mouth, clothes and extra in your [profile](profile): "
       .. "it sits at the table for you and is your icon, unless you chose another one." },

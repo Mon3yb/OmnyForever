@@ -89,12 +89,13 @@ function Board.Measure(w, h, others, me)
   g.must = { x = round(w / 2 - px(100, 122)), y = g.pileY - 5, w = px(200, 244), h = full + 5 }
   local cw = min(524, max(374, w - 2 * limit))
   g.chooser = { x = round((w - cw) / 2), y = g.pileY - 30, w = cw, h = full + 35 }
-  -- Above my hand: my own pennant, what I did last, what is to be done, my points.
+  -- Above my hand: my own pennant, my mug, what is to be done, my points.
   local ownW, ownH = px(96, 138), px(31, 40)
   g.own = { x = 6, y = g.statusY - floor((ownH - 16) / 2), w = ownW, h = ownH }
   g.mine = { x = w - ownW - 6, y = g.own.y, w = ownW, h = ownH }
-  g.sayX = me and ownW + px(70, 96) or 12
-  g.sayW = w - g.sayX - (me and px(60, 92) or 12)
+  g.sayX = me and ownW + px(12, 20) or 12
+  g.sayW = w - 2 * g.sayX
+  g.mug = px(2, 2.5) -- of its own pixels
   g.button = { x = 5, y = 5, w = px(57, 81), h = px(22, 26) }
   g.drawer = { x = 4, y = rim + 3, w = min(g.stockX - 18, px(184, 230)), h = g.front - rim - 4 }
   g.wind = { w = px(59, 83), h = px(46, 65) }
@@ -119,8 +120,9 @@ local PIECE = {
   wind = { TABLE, 1, 309, 128, 100, "LINEAR" },
   tip = { TABLE, 133, 309, 64, 64, "LINEAR" }, rim = { TABLE, 201, 309, 64, 64, "LINEAR" },
   down = { TABLE, 269, 309, 64, 64, "LINEAR" }, downRim = { TABLE, 337, 309, 64, 64, "LINEAR" },
-  stein = { TABLE, 1, 413, 28, 24, "NEAREST" }, shells = { TABLE, 33, 413, 26, 13, "NEAREST" },
+  shells = { TABLE, 33, 413, 26, 13, "NEAREST" },
   chair = { TABLE, 63, 413, 38, 40, "NEAREST" }, tenon = { TABLE, 105, 413, 69, 22, "NEAREST" },
+  mug = { TABLE, 178, 413, 24, 24, "NEAREST" }, foam = { TABLE, 206, 413, 12, 4, "NEAREST" },
 }
 -- The tavern: how it is painted, in its own pixels: the table's far and near end, its corners' distance from the side, how wide the ends are
 -- that keep their shape while the middle is stretched.
@@ -151,7 +153,7 @@ function Board.New(frame)
   self.windAt = { Board.Piece(self.wind, "wind") }
   self.chairs = {}
   for i = 1, 4 do self.chairs[i] = self:_thing("chair") end
-  self.steins, self.shells = { self:_thing("stein"), self:_thing("stein") }, { self:_thing("shells"), self:_thing("shells") }
+  self.shells = { self:_thing("shells"), self:_thing("shells") }
   return self
 end
 
@@ -210,13 +212,11 @@ function Board:Resize(g)
   local function stand(tex, x, y, w, h)
     if x then self:_put(tex, round(x - w * unit / 2), round(y), w * unit, h * unit) else tex:Hide() end
   end
-  local s, c, deep = self.steins, self.shells, g.front - g.rim
+  local c, deep = self.shells, g.front - g.rim
   if g.sides == 0 then
-    stand(s[1], g.w * 0.215, g.rim + deep * 0.36, 28, 24); stand(s[2], g.w * 0.79, g.front - 62 * unit / 2, 28, 24)
     stand(c[1], g.w * 0.195, g.front - 46 * unit / 2, 26, 13); stand(c[2], g.w * 0.82, g.rim + 34 * unit / 2, 26, 13)
   else
     local few = g.far <= 2
-    stand(s[1], few and g.w * 0.22, g.rim + 8, 28, 24); stand(s[2])
     stand(c[1], few and g.w * 0.78 or g.w - g.shoulder - 60 * unit, few and g.rim + 20 or g.farH + 4, 26, 13); stand(c[2])
     c[1]:SetShown(few or not g.small)
   end

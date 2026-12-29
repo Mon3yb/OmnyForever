@@ -11,8 +11,9 @@ const PLACE = {
   wind: { sheet: 0, x: 1, y: 309, w: 128, h: 100 }, // which way play runs
   tip: { sheet: 0, x: 133, y: 309, w: 64, h: 64 }, rim: { sheet: 0, x: 201, y: 309, w: 64, h: 64 }, // the point of a pennant to the right, and its edge
   down: { sheet: 0, x: 269, y: 309, w: 64, h: 64 }, downRim: { sheet: 0, x: 337, y: 309, w: 64, h: 64 },
-  stein: { sheet: 0, x: 1, y: 413, w: 28, h: 24 }, shells: { sheet: 0, x: 33, y: 413, w: 26, h: 13 },
+  shells: { sheet: 0, x: 33, y: 413, w: 26, h: 13 },
   chair: { sheet: 0, x: 63, y: 413, w: 38, h: 40 }, tenon: { sheet: 0, x: 105, y: 413, w: 69, h: 22 },
+  mug: { sheet: 0, x: 178, y: 413, w: 24, h: 24 }, foam: { sheet: 0, x: 206, y: 413, w: 12, h: 4 }, // the clock: an empty mug; the beer in it is 12 x 15 at 3, 4
   mat: { sheet: 1, x: 1, y: 229, w: 100, h: 152, next: 102 }, // + next for every further school
 };
 const SCHOOLS = [{ sign: "#ffc24d", flat: "#e8693a", near: "#8c2a24" }, { sign: "#dff5ff", flat: "#4fa8e6", near: "#1f5f9c" },
@@ -181,13 +182,6 @@ sheets.forEach((p, n) => { for (let i = 0; i < S * S; i++) { p[i * 4] = 43; p[i 
 paint(PLACE.table, p => tavern(p, { rim: 34, front: 189, shoulder: 47, toe: 28, depth: 27 }));
 paint(PLACE.small, p => tavern(p, { rim: 25, front: 134, shoulder: 33, toe: 20, depth: 23 }));
 SCHOOLS.forEach((s, i) => { const at = { ...PLACE.mat, x: PLACE.mat.x + i * PLACE.mat.next }; paint(at, p => weave(p, s)); });
-paint(PLACE.stein, ({ oval, art }) => {
-  oval(13, 20, 13, 3, "#30151c83"); oval(10, 20, 8, 2, dark);
-  art(2, 1, { k: dark, t: "#98603d", l: "#d39848", h: "#ffe1a0", f: "#f2c578", s: "#b9753c", b: "#633121", m: "#74716a" }, [
-    "....kkkkk........", "..kkhhhhhkk.k....", ".khhhhhhhhhkhk...", ".khhhfhhhhhffk...", "khhhffhhfhfffk...", "kfffssfhffsskkk..", ".khmmmfhmmmmmtkk.", ".kfbbbfbbbbbkttk.",
-    ".kfltbfstbtbkktk.", ".ktltbfstbtbk.ktk", ".ktltbsttbtbk.ktk", ".ktltbsttbtbk.ktk", ".ktltbsttbtbkkttk", ".ktltbsttbtbkttk.", ".ktltbsttbtbkkk..", ".kbbbbbbbbbbk....",
-    ".kmhhmmmmmmmk....", ".ktmmmmmmmmk....", "..kkkkkkkkkk....."]);
-});
 paint(PLACE.shells, ({ oval, art }) => {
   oval(13, 10, 11, 2, "#30151c75");
   art(2, 1, { k: "#603127", p: "#cf7960", a: "#ebb071", h: "#ffda8b", b: "#9c4d39" }, [
@@ -204,6 +198,15 @@ paint(PLACE.tenon, ({ rect, dot, w, h }) => { // my own place in the rail
   rect(0, 0, w, h, dark); rect(1, 1, w - 2, h - 2, "#502724"); rect(1, 1, w - 2, 1, brass); rect(1, h - 2, w - 2, 1, "#90502d");
   for (const y of [3, h - 5]) for (const x of [3, w - 5]) { rect(x, y, 2, 2, "#a76d37"); dot(x, y, light); }
 });
+paint(PLACE.mug, ({ rect, dot }) => {
+  const pale = "#d3ebe8", glass = "#8fb3b8", deep = "#557880";
+  rect(17, 5, 5, 4, dark); rect(17, 14, 5, 4, dark); rect(19, 6, 5, 11, dark); // the handle, open in the middle
+  rect(17, 6, 4, 2, pale); rect(20, 7, 3, 2, pale); rect(21, 9, 2, 6, glass); rect(17, 15, 4, 2, glass); rect(20, 14, 3, 2, glass);
+  rect(1, 2, 16, 21, dark); rect(2, 3, 14, 19, "#33232b");
+  rect(2, 2, 1, 20, pale); rect(15, 2, 1, 20, glass); rect(1, 2, 1, 2, dark);
+  rect(2, 19, 14, 1, pale); rect(2, 20, 14, 2, glass); for (const x of [4, 7, 10, 13]) rect(x, 20, 1, 2, deep);
+});
+paint(PLACE.foam, ({ art }) => art(0, 0, { w: "#fffbe8", c: "#ecdcb4" }, ["..ww...www..", ".wwwwwwwwwww", "wwwwwwwwwwww", "wcwwwcwwwcww"]));
 const arrow = [[6, 38], [6, 21], [18, 9], [41, 9], [41, 1], [60, 15], [41, 29], [41, 21], [22, 21], [17, 26], [17, 38]], back = [[58, 25], [58, 35], [48, 45], [11, 45], [11, 37], [45, 37], [50, 32], [50, 31]];
 shape(PLACE.wind, 64, 50, [{ q: arrow, fill: "#ffda76", line: 3, stroke: "#382020" }, { q: back, fill: "#b78144", line: 2, stroke: "#382020" }]);
 // The point of a pennant, drawn as it is in the usual window: 19 x 49 to the right, 74 x 16 downwards; its edge is 2 thick, on the inside.
