@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta25-forever
 
 - **Arcade 0.15.0** (experimental): **Crazy Murlocs for the whole Game Night**, two to ten players in one round, at a new table. Needs a full client restart once (new files). Untested between real clients.
   - **From six players on** there are 156 cards instead of 104, a turn has 15 seconds instead of 25, and a dummy takes over after one missed turn instead of two; "I'm back" takes the seat again. The option **Jump in** has a new usual setting, "With 6+": on in a large round, off in a small one.
@@ -10,13 +10,13 @@
   - **The history** is a drawer behind a small button. Below everybody's cards stands their last move.
   - **Your murloc**: everybody has one, and in your profile you dress it up: ten colours, 66 hats, glasses, beards, clothes and other things, 20 ready costumes, and a button for a surprise. Thirteen pieces come with feats. It is your icon everywhere in Arcade and your place at the table. The icons from before are still there, under **Icons**.
   - Everybody at the table needs 0.15.0: in a Game Night with an older Arcade, Crazy Murlocs cannot be picked, and the list says who that is.
-- **Omny Forever on Retail** (Core 0.5.2, Arcade 0.14.0): the Hub and **Arcade** now run on Retail (12.1.7) too. It is the same download for both games. On Retail only these two show up in the AddOn list; the other Modules are made for WoW Forever and stay out of the way there. Needs a full client restart once (new files).
+- **Omny Forever on Retail** (Core 0.5.2, Arcade 0.14.0): the Hub and **Arcade** can now run on Retail (12.1.7) too. This release is for WoW Forever only; the one for Retail comes separately, with the same files. On Retail only these two show up in the AddOn list; the other Modules are made for WoW Forever and stay out of the way there. Needs a full client restart once (new files).
   - All games, against the Training Dummy, in a duel and in a Game Night. Played on Retail between two players of different realms and factions in one group: Crazy Murlocs and Shove Off.
   - Players of **your realm** and the realms connected with it can be invited anytime. Somebody of **another realm or the other faction** has to be in your group first; Arcade says so instead of sending something that never arrives.
   - Type `/oa duel bob` for somebody of your realm, `/oa duel bob-realm` for another one. The windows show names without the realm.
   - Groups of the group finder should work too, but are untested in game.
   - The two games cannot play with each other, and each keeps its own scores.
-  - **On WoW Forever nothing changes**, and players with Arcade 0.13.0 can still play with you.
+  - **On WoW Forever nothing changes**, and players with Arcade 0.13.0 can still play with you, except in Crazy Murlocs (see above).
 
 ## v0.9.0-beta24
 
