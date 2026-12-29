@@ -1,6 +1,6 @@
 # Omny Forever
 
-## Unreleased
+## v0.9.0-beta26-forever
 
 - **Arcade 0.16.0** (experimental): **a new light on the table of Crazy Murlocs**. Needs a full client restart once (new files). Can be played together with 0.15.0. Untested between real clients.
   - **A lamp shows whose turn it is**: the table lies in the dark, and a cone of light swings to whoever is on. On your turn it falls on the stock, the pile and your hand, and a golden line lies above your cards, a red one when there are cards to take.
