@@ -1,5 +1,16 @@
 # Omny Forever
 
+## Unreleased
+
+- **Arcade 0.14.0** (experimental): **Crazy Murlocs for the whole Game Night**, two to ten players in one round, at a new table. Needs a full client restart once (new files). Untested between real clients.
+  - **From six players on** there are 156 cards instead of 104, a turn has 15 seconds instead of 25, and a dummy takes over after one missed turn instead of two; "I'm back" takes the seat again. The option **Jump in** has a new usual setting, "With 6+": on in a large round, off in a small one.
+  - **New seats for every hand**: the order around the table is shuffled each time. You always sit at the near end, points and colours stay with their player, and whoever won the last hand begins.
+  - **Whose turn it is**: their murloc has a golden pennant with the seconds in it. The gold runs out towards its point and turns red for the last five seconds. Whoever is next has a hollow pennant with NEXT, your own says in how many turns it is you, and all murlocs look the way play runs; so does the large arrow at the upper right.
+  - **END TURN** lies beside AGAIN, under the pile. The bubble for **Mrgl!** only comes up beside your hand when you can call.
+  - **The history** is a drawer behind a small button. Below everybody's cards stands their last move.
+  - **Your murloc**: everybody has one, and in your profile you dress it up: ten colours, 66 hats, glasses, beards, clothes and other things, 20 ready costumes, and a button for a surprise. Thirteen pieces come with feats. It is your icon everywhere in Arcade and your place at the table. The icons from before are still there, under **Icons**.
+  - Everybody at the table needs 0.14.0: in a Game Night with an older Arcade, Crazy Murlocs cannot be picked, and the list says who that is.
+
 ## v0.9.0-beta24
 
 - **InstaYoink 0.9.0**: **Boss mail**: leave a dungeon boss's blue items in the corpse and let the game mail them to you, so your bags stay free while you farm. Off at first; you choose the dungeons one by one under the new sub-tab **Boss mail** (or type `/yoink mail` inside one). New files: restart the client once.
