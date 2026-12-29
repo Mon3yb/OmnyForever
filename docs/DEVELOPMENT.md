@@ -47,4 +47,16 @@ Copies the Core and every Module folder (only `.toc`, `.lua` and code folders) t
 ## Package
     powershell -ExecutionPolicy Bypass -File package.ps1 -Version v0.9.0-beta1
 
-Builds `.release/OmnyForever-<version>.zip` the way the release does and checks it holds only AddOn files. The real release: push a `v*` tag, `.github/workflows/release.yml` runs the tests and the [BigWigsMods packager](https://github.com/BigWigsMods/packager) (`.pkgmeta`) uploads the ZIP to CurseForge (secret `CF_API_KEY`; project ID in `OmnyForever/OmnyForever.toc` as `## X-Curse-Project-ID`). A tag with `beta` or `alpha` in its name is uploaded as such. The Module versions in the TOCs are independent of the suite tag. Add the release's notes to `CHANGELOG.md` first.
+Builds `.release/OmnyForever-<version>.zip` the way the release does and checks it holds only AddOn files. The real release: push a `v*` tag, `.github/workflows/release.yml` runs the tests and the [BigWigsMods packager](https://github.com/BigWigsMods/packager) (`.pkgmeta`) uploads the ZIP to CurseForge (secret `CF_API_KEY`; project ID in `OmnyForever/OmnyForever.toc` as `## X-Curse-Project-ID`). A tag with `beta` or `alpha` in its name is uploaded as such.
+
+**For which game** the tag's ending says (`.github/release-games.sh`); any other ending stops the release:
+
+| Tag | Marked on CurseForge for |
+| --- | --- |
+| `v0.9.0-beta26` | WoW Forever and Retail |
+| `v0.9.0-beta26-forever` | WoW Forever; players on Retail keep the version they have |
+| `v0.9.0-beta26-retail` | Retail; players on WoW Forever keep the version they have |
+
+The code is the same in all of them: whatever is on `master` goes out. The numbers go on across the games, so none is used twice. Try it first with a dry run, which uploads nothing: `gh workflow run release.yml --ref <branch> -f game=forever` (or `retail`, `both`).
+
+The Module versions in the TOCs are independent of the suite tag. Add the release's notes to `CHANGELOG.md` first.
