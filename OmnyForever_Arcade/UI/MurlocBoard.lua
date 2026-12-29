@@ -21,6 +21,7 @@ ns.MurlocBoard = Board
 local CW, CH = Card.W, Card.H
 local WHITE = { 1, 1, 1 }
 Board.MUG_W, Board.MUG_H = 20, 22 -- the picture of the mug, in its own pixels
+Board.LIGHTS = 6 -- so many pictures of the light
 
 local function clamp(v, low, high) return max(low, min(high, v)) end
 local function round(n) return floor(n + 0.5) end
@@ -193,8 +194,16 @@ function Board.New(frame)
   end
   self.grain = {}
   for i = 1, 2 do self.grain[i] = frame:CreateTexture(nil, "BACKGROUND", nil, 4) end
-  self.dark = frame:CreateTexture(nil, "ARTWORK", nil, -8)
-  self.dark:SetAllPoints()
+  -- All pictures of the light from the start, the ones not wanted see-through: the client loads a file only once it is asked for, and until then the
+  -- table would be bright for a moment, in the middle of a swing.
+  self.dark = {}
+  for i = 1, Board.LIGHTS do
+    local tex = frame:CreateTexture(nil, "ARTWORK", nil, -8)
+    tex:SetAllPoints()
+    tex:SetTexture(MEDIA .. "MurlocLight" .. i, "CLAMP", "CLAMP", "LINEAR")
+    tex:SetVertexColor(1, 1, 1, 0)
+    self.dark[i] = tex
+  end
   for i = 1, 8 do self.ring[i] = frame:CreateTexture(nil, "ARTWORK", nil, i <= 4 and -6 or -5) end
   self.arrows = { frame:CreateTexture(nil, "ARTWORK", nil, -4), frame:CreateTexture(nil, "ARTWORK", nil, -4) }
   self.warm, self.band = Style.Rect(frame, WHITE, "ARTWORK"), Style.Rect(frame, WHITE, "ARTWORK")
@@ -415,7 +424,7 @@ end
 -- the pool, and the wide one that falls on me. It lies over the whole table, turned and bent so that its pool lies where it should; beyond the picture's
 -- edges its darkness goes on.
 local LIGHT = { 1.4, 2.4, 4, 6.5, 11 }
-local MINE, MINE_FAR = 6, 1.57
+local MINE, MINE_FAR = Board.LIGHTS, 1.57
 local LAMP_Y, SWING = -26, 0.32
 local FAINT = 0.17 -- of the darkness is left where everybody is to be seen
 
@@ -440,8 +449,8 @@ function Board:_shine(p)
     reach = LIGHT[n]
   end
   if self.lit ~= n then
+    if self.lit then self.dark[self.lit]:SetVertexColor(1, 1, 1, 0) end
     self.lit = n
-    self.dark:SetTexture(MEDIA .. "MurlocLight" .. n, "CLAMP", "CLAMP", "LINEAR")
   end
   local dx, dy = -lampX / far, -lampY / far
   local function coords(x, y)
@@ -452,8 +461,8 @@ function Board:_shine(p)
   local c, d = coords(0, g.h)
   local e, f = coords(g.w, 0)
   local i, j = coords(g.w, g.h)
-  self.dark:SetTexCoord(a, b, c, d, e, f, i, j)
-  self.dark:SetVertexColor(1, 1, 1, p.dark)
+  self.dark[n]:SetTexCoord(a, b, c, d, e, f, i, j)
+  self.dark[n]:SetVertexColor(1, 1, 1, p.dark)
 end
 
 function Board:Light(at)

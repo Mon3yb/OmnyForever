@@ -2470,6 +2470,22 @@ do
   rig("Fire 6", { "Fire 2", "Nature 5", "Arcane 6", "Polymorph" })
   check(shows(T.sign, "YOUR TURN") and T.mug:IsShown() and T.todo.text == "" and shows(T.fits, "Fire / 6") and neat(), "my turn: a sign, my mug, what fits; no sentence")
   check(T.board.at == "me", "the lamp shines on me")
+  do -- a picture loaded in the middle of a swing would be missing for a moment
+    local loads, shown = 0, true
+    for _, tex in ipairs(T.board.dark) do tex.SetTexture = function() loads = loads + 1 end end
+    for _, at in ipairs({ 1, 2, "me", 1 }) do
+      T.board:Light(at)
+      for _ = 1, 10 do
+        T.board:_swing(0.05)
+        local n = 0
+        for _, tex in ipairs(T.board.dark) do if tex.color[4] > 0 then n = n + 1 end end
+        shown = shown and n == 1
+      end
+    end
+    T.board:Light("me")
+    T.board:_swing(1)
+    check(loads == 0 and shown, "the lamp swings with pictures it has, always exactly one of them")
+  end
   check(card("Fire 2").y < card("Nature 5").y and not card("Fire 2").dim and card("Nature 5").dim and not card("Arcane 6").dim, "and shows it: raised, the others dark")
   local moves = #m.log
   card("Nature 5"):Click()
