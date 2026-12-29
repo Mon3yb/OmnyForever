@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffe0a458[LootSnitch]|r
 ## Notes: Shows the group's Loot Rules when you join a group and warns you when they change.
 ## Author: Mon3yb

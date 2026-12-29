@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cff4fa3ff[DingDong]|r
 ## Notes: Reminders you put together yourself: how often, under which Conditions, what ticks them off and how they show.
 ## Author: Omny

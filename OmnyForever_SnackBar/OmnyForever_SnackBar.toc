@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cff2ec4b6[SnackBar]|r
 ## Notes: Your consumables on one bar: how many are in your bags and how long their buffs last.
 ## Author: Omny

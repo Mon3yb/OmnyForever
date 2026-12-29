@@ -91,9 +91,10 @@ function App.Invite(name)
   if Session.SameName(name, App.me) then
     App.Print("You are there already.")
     return false
-  elseif not Protocol.IsName(name) or not name:find(" ", 1, true) then
-    App.Print("\"" .. name:gsub("|", "||") .. "\" is not a whole name: first name and surname, please.")
+  elseif not Protocol.IsName(name) or not ns.Names.realms and not ns.Names.Whisperable(name) then
+    App.Print(ns.Names.Words().notWhole:format((name:gsub("|", "||"))))
     return false
+  elseif not App.MayReach(name) then return false
   elseif App.CanInvite(App.lobby:Known(name)) == false then
     App.Print(short(name) .. " has Omny Arcade " .. App.lobby:Known(name) .. ". Invitations need " .. App.INVITES_NEED .. ".")
     return false
@@ -130,6 +131,6 @@ function App.Refuse(id) App.invites:Decline(id) end
 
 function App.Commands.invite(rest)
   local name = rest ~= "" and rest or Game.TargetPlayer()
-  if not name then return App.Print("/oa invite <first name surname>, or target a player first.") end
+  if not name then return App.Print("/oa invite " .. ns.Names.Words().usage .. ", or target a player first.") end
   if App.Invite(name) then App.Print("Invitation to your game night sent to " .. short(App.ProperName(name)) .. ".") end
 end

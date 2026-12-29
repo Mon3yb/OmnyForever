@@ -54,7 +54,7 @@ SideTab.SetUp = setUp
 -- What is known of somebody: text, colour.
 local function statusOf(p)
   if S() and S():With(p.name, SideTab.Chosen()) then return "Plays with you", C.accent end
-  if p.unreachable then return "First name only", C.faint end
+  if p.unreachable then return ns.Names.Words().unreachableBrief, C.faint end
   if Side.HasThem(p.version, SideTab.Text(SideTab.Chosen())) == false then return "Older version", C.low end
   if p.status == "ready" then return "Ready", C.hp elseif p.status == "busy" then return "Playing", C.amber
   elseif p.status == "dnd" then return "Do not disturb", C.dim elseif p.status == "version" then return "Other version", C.low
@@ -79,7 +79,7 @@ local function gather()
   end
   if found then chosen = found
   elseif chosen then
-    chosen = { name = chosen.name, class = chosen.class, typed = true, status = ns.App.lobby:StatusOf(chosen.name, ns.Game.Now()), version = ns.App.lobby:Known(chosen.name) }
+    chosen = { name = chosen.name, class = chosen.class, typed = true, unreachable = ns.App.Unreachable(chosen.name), status = ns.App.lobby:StatusOf(chosen.name, ns.Game.Now()), version = ns.App.lobby:Known(chosen.name) }
     table.insert(entries, 1, chosen)
   end
 end
@@ -98,7 +98,7 @@ function SideTab.ChooseName(name)
     ns.App.Print("You cannot play with yourself.")
     return false
   end
-  choose({ name = name, status = ns.App.lobby:StatusOf(name, ns.Game.Now()) })
+  choose({ name = name, unreachable = ns.App.Unreachable(name), status = ns.App.lobby:StatusOf(name, ns.Game.Now()) })
   return true
 end
 
@@ -147,7 +147,7 @@ local function action()
   local name = chosen and first(chosen.name)
   if not chosen then return "Invite", "Click who you want to play with, or type a name.", "off" end
   local label, side = "Invite " .. name, S()
-  if chosen.unreachable then return label, "The game tells only the first name. Type the whole one.", "off" end
+  if chosen.unreachable then return label, ns.Names.Words().unreachableLong, "off" end
   if not side then return label, "One moment...", "off" end
   local g = side:With(chosen.name, key)
   if g and side:Waits(g) then

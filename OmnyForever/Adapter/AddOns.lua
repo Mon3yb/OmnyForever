@@ -26,7 +26,7 @@ local function fullName()
   local ok, name, surname = pcall(UnitName, "player")
   local secret = type(issecretvalue) == "function" and issecretvalue or function() return false end
   if not ok or secret(name) or secret(surname) or type(name) ~= "string" then return "?" end
-  if type(surname) ~= "string" or surname == "" then return name end
+  if type(surname) ~= "string" or surname == "" or OmnyForever.Flavor.realms then return name end
   local c = type(Constants) == "table" and Constants.CharacterNameSeparatorConsts
   return name .. (type(c) == "table" and c.CHARACTERNAME_SURNAME_SEPARATOR or " ") .. surname
 end

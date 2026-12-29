@@ -764,7 +764,7 @@ H.test("Crazy Murlocs of a host with an older Arcade: I sit out, and play the ne
   local w, cs = night(3, nil, "boom")
   local host, guest = cs[1].T, cs[3].T
   local send, bare = host.send, true
-  host.send = function(key, text, ...) return send(key, bare and text:find("|NIT|", 1, true) and text:gsub(";v14", "") or text, ...) end
+  host.send = function(key, text, ...) return send(key, bare and text:find("|NIT|", 1, true) and text:gsub(";v15", "") or text, ...) end
   host:AddDummy()
   H.eq(host:Pick("murlocs;p100"), true)
   w.run(4)

@@ -10,7 +10,7 @@
 -- and db.faces = { [name in small letters] = { name, level (nil: hidden), pro, at } }, the FACES heard last.
 -- The text of a profile, as it stands in STA (Others.lua): "icon.title.frame", with ".h" when the level is hidden.
 -- The icon is "m-" and the text of the look; or the key of another icon, with "-" and the look behind it when it was dressed. A client
--- from before 0.14 does not know such a key and shows the class.
+-- from before 0.15 does not know such a key and shows the class.
 -- The message PRO|level|icon|title|frame has the same, so a popup need not wait for the scores ("-": none, hidden).
 local _, ns = ...
 

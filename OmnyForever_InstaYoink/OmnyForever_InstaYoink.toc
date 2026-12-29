@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cff7c8cff[InstaYoink]|r
 ## Notes: Empties every loot window the moment it opens, leaves BoP items behind in a group, boss loot for the mail, and shows what you looted.
 ## Author: Omny

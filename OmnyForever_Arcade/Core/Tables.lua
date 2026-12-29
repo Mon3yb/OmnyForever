@@ -17,7 +17,7 @@
 -- whom the host has invited. The id is long enough that nobody guesses it.
 --
 --   NIT|id|epoch|host|round|game|who|state|hash|secret|secs|pairs|name~number~wins,...|rev|access|part
---        the host: everything about the night, now and then again. host: the seat; game as in Setup.lua (with ";v14" behind it: Tables.MARKED), "-"
+--        the host: everything about the night, now and then again. host: the seat; game as in Setup.lua (with ";v15" behind it: Tables.MARKED), "-"
 --        none yet; who plays a game for two: p pairs, s winner stays, "-" as usual; state o (open), c (the
 --        next round is called, starts in secs), r (running, first card in secs), g (gone); pairs of the
 --        running round: Duels.lua. The number of a seat: digits (in), "-" (has not said so for this
@@ -69,10 +69,10 @@ ns.Tables = Tables
 
 Tables.SEATS = 10 -- in a night
 Tables.ROOM = 5 -- and in a round of a game for everybody that does not say otherwise (its ROOM)
-Tables.LEVEL = 14 -- what this Arcade's nights know, said with every NIS
-Tables.NEEDS = { hooligans = 12, murlocs = 14 } -- key -> the level a game needs; the others need none
+Tables.LEVEL = 15 -- what this Arcade's nights know, said with every NIS
+Tables.NEEDS = { hooligans = 12, murlocs = 15 } -- key -> the level a game needs; the others need none
 Tables.DRAG_NEEDS = 13 -- and a Solitaire with "Drag only"
-Tables.MARKED = 14 -- a game that needs this or more goes out with its level (";v14"): an older Arcade knows a game of that name, and plays another
+Tables.MARKED = 15 -- a game that needs this or more goes out with its level (";v15"): an older Arcade knows a game of that name, and plays another
 Tables.CALL = 5 -- seconds to say "a break" before a round
 Tables.ROUNDS = 20 -- so many rounds of tonight are remembered
 Tables.COUNTDOWN = 3 -- seconds from the start to the first card
