@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.3.10",
+    { "Opened oils first", "A click on the Bar uses the oil with the fewest charges first, and of other Snacks the "
+      .. "smallest stack. In combat the game picks." },
+  },
   { "0.3.9",
     { "What full buffs cost", "The new Worth button says what full buffs or a wipe cost. Each Snack's row shows its price "
       .. "and its stats." },

@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.3.10**: **opened oils first**. A click on the Bar, or on Replace, uses the wizard or mana oil with the fewest charges left; of a Snack without charges it uses the smallest stack, so a bag slot gets free sooner. In combat, and while a merchant, bank, mailbox, trade or auction house is open, the game picks as before. Untested in game.
+
 ## v0.9.0-beta26-forever
 
 - **Arcade 0.16.0** (experimental): **a new light on the table of Crazy Murlocs**. Needs a full client restart once (new files). Can be played together with 0.15.0. Untested between real clients.
