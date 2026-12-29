@@ -35,7 +35,7 @@
 --   DYS|<list>                    with it: dailies solved, "number~moves~seconds,...", the newest first; one message each on its own
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
 -- A profile (Profile.lua), a whisper to who has just asked for me or plays with me; 0.6.0 ignores it:
---   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title
+--   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title; the icon also says the murloc (Core/Profile.lua)
 -- Side games (Side.lua), whispers an older client ignores:
 --   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of one: phase i invited, p playing, r1 or r2 (that
 --                                 seat has given the board up), d declined, c closed, v version; n moves, packed (Five.Pack);

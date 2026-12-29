@@ -1,6 +1,7 @@
 local H = require("harness")
 local ns = H.loadAll()
-local Profile, Level, Stats, Others, Protocol = ns.Profile, ns.Level, ns.Stats, ns.Others, ns.Protocol
+local Profile, Level, Stats, Others, Protocol, Murloc = ns.Profile, ns.Level, ns.Stats, ns.Others, ns.Protocol, ns.Murloc
+local ANN = Murloc.Text(Murloc.For("Ann")) -- the murloc Ann has until she dresses it
 
 print("Profiles")
 
@@ -49,13 +50,13 @@ H.test("icons and titles: unique keys, a name that travels, every feat has both"
   for _, feat in ipairs(Level.FEATS) do H.ok(Profile.ICONS["f_" .. feat.key] and Profile.TITLES["f_" .. feat.key]) end
 end)
 
-H.test("at first: the own class, no title, the best frame, the level shown", function()
+H.test("at first: the murloc of the name, no title, the best frame, the level shown", function()
   local w = world({ Ann = "MAGE" })
   local own = w.Ann.p:Own()
-  H.eq({ own.icon, own.title, own.frame, own.level, own.me }, { "c_MAGE", nil, 0, 1, true })
+  H.eq({ own.icon, own.title, own.frame, own.level, own.me }, { "m-" .. ANN, nil, 0, 1, true })
   win(w.Ann, "race", 11) -- 396 XP
   w.Ann.p:Update()
-  H.eq({ w.Ann.p:Own().frame, w.Ann.p:Own().level, w.Ann.p:Text() }, { 1, 5, "c_MAGE.-.1" })
+  H.eq({ w.Ann.p:Own().frame, w.Ann.p:Own().level, w.Ann.p:Text() }, { 1, 5, "m-" .. ANN .. ".-.1" })
 end)
 
 H.test("only what is open can be chosen; what is saved broken is put right", function()
@@ -66,14 +67,60 @@ H.test("only what is open can be chosen; what is saved broken is put right", fun
   p:Set("hideLevel", true)
   H.eq({ p:Own().icon, p:Own().title, p:Own().level, p:Text() }, { "a_boom", "luck", nil, "a_boom.luck.0.h" })
   p:Set("icon", nil)
-  H.eq(p:Own().icon, "c_MAGE")
+  H.eq(p:Own().icon, "m-" .. ANN)
   for _ = 1, 10 do w.Ann.stats:RecordTable("murlocs", "win") end
   p:Update()
   H.ok(p:Set("icon", "f_king") and p:Set("title", "f_king"))
   w.Ann.db.profile = { icon = 5, title = {}, frame = "x", hideLevel = 1, feats = 7 }
   w.Ann.db.faces = { a = 1, b = { name = "B", at = 1, pro = "?" }, c = { name = "C", at = 2, pro = "a_boom.-.0", level = 3 } }
   local q = Profile.New({ db = w.Ann.db, me = "Ann", class = "MAGE", scores = p.scores, others = p.others })
-  H.eq({ q:Text(), q.db.faces.a, q.db.faces.b, q.db.faces.c.level }, { "c_MAGE.-.0", nil, nil, 3 })
+  H.eq({ q:Text(), q.db.faces.a, q.db.faces.b, q.db.faces.c.level }, { "m-" .. ANN .. ".-.0", nil, nil, 3 })
+end)
+
+H.test("the murloc: dressed in what is open, shown instead of an icon again, broken ones put right", function()
+  local w = world({ Ann = "MAGE" })
+  local p = w.Ann.p
+  p:Set("icon", "a_boom")
+  H.eq(p:Text(), "a_boom.-.0") -- nobody has to be told what the name says
+  local before = p:Look()
+  H.ok(p:Wear({ color = "red", hat = "crown", eyes = "scar", chin = "gum", coat = "fur", extra = "ale" }))
+  local look = { color = "red", hat = before.hat, eyes = "scar", chin = before.chin, coat = "fur", extra = "ale" }
+  H.eq(p:Look(), look)
+  H.eq({ p:Text(), p:Own().look }, { "m-" .. Murloc.Text(look) .. ".-.0", Murloc.Text(look) })
+  H.eq(p:Wear(look), false)
+  p:Set("icon", "a_boom")
+  H.eq({ p:Text(), p:Own().icon }, { "a_boom-" .. Murloc.Text(look) .. ".-.0", "a_boom" })
+  H.ok(p:Wear(look)) -- the same, but it is my icon again
+  H.eq(p:Own().icon, "m-" .. Murloc.Text(look))
+  local n = 0
+  for i = 1, 60 do
+    local any = p:Surprise(H.rng(i * 7919))
+    for _, slot in ipairs(Murloc.SLOTS) do H.ok(p:HasPart(slot.id, any[slot.id]), any[slot.id]) end
+    if not Murloc.Same(any, look) then n = n + 1 end
+  end
+  H.ok(n > 50)
+  w.Ann.db.profile.look = Murloc.Text({ color = "blue", hat = "crown", eyes = "scar", chin = "none", coat = "fur", extra = "ale" })
+  local q = Profile.New({ db = w.Ann.db, me = "Ann", class = "MAGE", scores = p.scores, others = p.others })
+  H.eq({ q:Look().hat, q:Look().color, q:Look().eyes }, { "none", "blue", "scar" }) -- a crown nobody has earned
+  w.Ann.db.profile.look = "?"
+  q = Profile.New({ db = w.Ann.db, me = "Ann", class = "MAGE", scores = p.scores, others = p.others })
+  H.eq({ q:Look(), w.Ann.db.profile.look }, { Murloc.For("Ann") })
+end)
+
+H.test("the murloc of others: what they say, with or without another icon, else the one of the name", function()
+  local w = world({ Ann = "MAGE" })
+  local p = w.Ann.p
+  H.eq(p:LookOf("Bob Stone"), Murloc.For("bob stone"))
+  local text = Murloc.Text(Murloc.COSTUMES[3].look)
+  p:Hear("Bob Stone", { "5", "m-" .. text, "luck", "1" })
+  H.eq({ p:Of("Bob Stone").icon, p:LookOf("bob stone") }, { "m-" .. text, Murloc.COSTUMES[3].look })
+  p:Hear("Bob Stone", { "5", "i_owl-" .. text, "luck", "1" })
+  H.eq({ p:Of("Bob Stone").icon, p:LookOf("Bob Stone") }, { "i_owl", Murloc.COSTUMES[3].look })
+  p:Hear("Bob Stone", { "5", "i_owl", "luck", "1" })
+  H.eq({ p:Of("Bob Stone").icon, p:LookOf("Bob Stone") }, { "i_owl", Murloc.For("Bob Stone") })
+  p:Hear("Bob Stone", { "5", "m-aZaaaa", "luck", "1" }) -- a later version has more hats
+  H.eq(p:Of("Bob Stone").icon, "m-aaaaaa")
+  H.eq(p:LookOf("ANN"), p:Look())
 end)
 
 H.test("a feat once earned stays, though its number may go", function()
@@ -150,12 +197,14 @@ H.test("mine goes to who is there, when no game runs, and not twice", function()
   H.eq(#w.log, 0)
   w.playing.Ann = false
   p:Tick()
-  H.eq({ #w.log, w.log[1].text }, { 1, "2|PRO|1|c_MAGE|-|0" })
+  H.eq({ #w.log, w.log[1].text }, { 1, "2|PRO|1|m-" .. ANN .. "|-|0" })
+  H.eq({ p:Told("Bob"), p:Told("Cid") }, { true, false })
   w.deliver()
-  H.eq(w.Bob.p:Of("Ann").icon, "c_MAGE")
+  H.eq(w.Bob.p:Of("Ann").icon, "m-" .. ANN)
   p:Owe("Bob") p:Tick()
   H.eq(#w.log, 0) -- they have it
   p:Set("icon", "a_boom")
+  H.eq(p:Told("Bob"), false)
   p:Owe("Bob") p:Tick()
   H.eq(w.deliver(), 1)
   w.t = w.t + 601
@@ -163,6 +212,7 @@ H.test("mine goes to who is there, when no game runs, and not twice", function()
   H.eq(w.deliver(), 1)
   w.t = w.t + 601
   w.Ann.share = false
+  H.eq(p:Told("Cid"), true) -- not to be told at all
   p:Owe("Bob") p:Tick()
   H.eq({ #w.log, next(p.owed) }, { 0 })
   w.Ann.share, w.there.Bob = true, false

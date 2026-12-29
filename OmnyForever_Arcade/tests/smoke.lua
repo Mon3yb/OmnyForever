@@ -521,9 +521,12 @@ do -- Challenge: every state of the big button
       end
     end
     fits = fits and window.opts.frame.points[1][2] + window.opts.frame.sizeW <= size[1] - 8 and window.opts.step.rowH >= 40
-    check(fits and n >= 5 and tile("murlocs").item.on and shows(window.frame, "10 players") and big() == "Start Crazy Murlocs with 5" and shows(window.frame, "The other 5 look on and play the round after."),
+    check(fits and n >= 5 and tile("murlocs").item.on and shows(window.frame, "10 players") and big() == "Start Crazy Murlocs with 10" and not shows(window.frame, "look on and play"),
       size[1] .. "x" .. size[2] .. ": all of it fits")
   end
+  App.PickGame("demon")
+  check(big() == "Start Racing Demon with 5" and shows(window.frame, "The other 5 look on and play the round after."), "a game with room for five: the others look on")
+  App.PickGame("murlocs")
   UIParent.GetWidth, UIParent.GetHeight, OmnyArcadeDB.sizes = nil, nil, nil
   App.LeaveNight()
   check(not App.tables:Table() and not window.IsShown(), "Leave, with nobody else there: it is over, the window goes")
@@ -2405,16 +2408,31 @@ do
     return g.handY > g.pileY + 126 * g.ps and not next(T.moving)
   end
   check(neat() and not shows(window, "Your cards are below."), "my cards lie on the table")
-  check(shows(window, "Bob Stone") and shows(window, "Dummy 1") and shows(window, " left") and shows(window, " played") and shows(window, "History"), "the others along the top, the stock, the count of what was played")
+  check(shows(window, "Bob Stone") and shows(window, "Dummy 1") and shows(window, " left") and shows(window, " played") and shows(window, "History"), "the others around the table, the stock, the count of what was played")
   local fit = true
-  for others = 1, 5 do
+  for others = 1, 10 do
     for _, size in ipairs({ { 620, 480 }, { 880, 640 }, { 1300, 900 }, { 620, 1100 }, { 1900, 480 } }) do
-      local g = ns.MurlocTable.Measure(size[1] - 2, size[2] - 31, others, others < 5)
-      fit = fit and #g.seats == others and g.pileY >= g.logY + 14 and g.pileY + g.ph + g.plate <= g.statusY and g.dockX + g.dockW <= g.w and g.billX >= g.logX + g.logW
-      for _, place in ipairs(g.seats) do fit = fit and place.x >= 0 and place.x + g.sw <= g.w and place.y + g.seatH < g.logY and g.sw >= 100 end
+      local g = ns.MurlocBoard.Measure(size[1] - 2, size[2] - 31, others, others < 10)
+      fit = fit and #g.seats == others and g.mat.y >= g.farH - 8 and g.pileY + g.ph + 6 + g.plate <= g.front and g.front < g.statusY and g.ph >= 60 and g.sayW >= 300
+      for k, place in ipairs(g.seats) do
+        fit = fit and place.x >= 0 and place.x + place.w <= g.w and place.y >= 0 and place.y + place.h <= g.front and place.w >= 75 and g.tag.w >= 48 and (place.pos == 0 or place.x + place.w <= g.billX + 14 or place.x >= g.tag.x + g.tag.w)
+        for i = k + 1, #g.seats do -- nobody sits on another
+          local other = g.seats[i]
+          fit = fit and (place.x + place.w <= other.x or other.x + other.w <= place.x or place.y + place.h <= other.y or other.y + other.h <= place.y)
+        end
+        for _, n in ipairs({ 0, 1, 7, 40 }) do -- their cards and the number stay with them
+          local x, _, count = ns.MurlocBoard.Fan(g, place, n)
+          fit = fit and x >= place.start and count + (n > 9 and 18 or 9) <= place.start + place.room + 6
+        end
+      end
+      if not fit then check(false, others .. " others at " .. size[1] .. " x " .. size[2]) break end
     end
   end
-  check(fit, "one to five others fit at every size of the window")
+  check(fit, "one to ten others fit at every size of the window")
+  T.logButton:Click()
+  check(T.log.frame:IsShown() and shows(T.log.frame, "To the latest") ~= nil, "the history: a drawer")
+  T.logButton:Click()
+  check(not T.log.frame:IsShown(), "and shut again")
 
   -- My turn: which cards may be played, a click, the colours.
   -- Puts cards into my hand (names) and on top of the pile and makes it my turn, everywhere the same.
@@ -2464,7 +2482,7 @@ do
   check(not T.chooser:IsShown(), "the card again: never mind")
   card("Polymorph"):Click()
   T.chooser.buttons[2]:Click()
-  check(#m.log == moves + 1 and m.st.color == 2 and not T.chooser:IsShown() and T.log.frame:IsVisible(), "played")
+  check(#m.log == moves + 1 and m.st.color == 2 and not T.chooser:IsShown(), "played")
   check(next(T.moving) ~= nil, "the card glides")
   run(1)
   local seenByBob = false
@@ -2494,9 +2512,9 @@ do
   run(0.5)
   check(shows(window, "+12") and shows(window, "cards") and not shows(window, "now "), "and says so")
   rig("Fire 6", { "Fire 2", "Nature 5" })
-  check(shows(T.mrgl, "CALL MRGL!") and not T.must:IsShown(), "two cards left: the plate beside the pile wakes up")
+  check(shows(T.mrgl, "CALL MRGL!") and not T.must:IsShown(), "two cards left: the bubble beside my hand comes up")
   T.mrgl:Click()
-  check(m.calling and shows(T.mrgl, "CALLED!") and shows(window, "Mrgl! is called."), "the call before the last but one card")
+  check(m.calling and shows(T.mrgl, "Called") and shows(window, "Mrgl! is called."), "the call before the last but one card")
   card("Fire 2"):Click()
   check(m.st.called[m.me] and m.st.owes == 0, "goes along with it")
   rig("Fire 6", { "Fire 2", "Nature 5" })
@@ -2505,14 +2523,14 @@ do
   T.must:Click()
   check(m.st.called[m.me] and #m.st.hands[m.me] == 1 and not T.must:IsShown(), "in time")
   rig("Fire 6", { "Frost 2", "Nature 5" })
-  check(not shows(T.mrgl, "CALL"), "nothing to play: nothing to call")
+  check(not T.mrgl:IsShown(), "nothing to play: nothing to call")
 
   -- House rules: jump in, and a 7 that swaps.
   for _, side in ipairs({ t, BobTables }) do side:Match().st.jump, side:Match().st.swap = 1, 1 end
   m.set.jump, m.set.swap = 1, 1
   rig("Fire 6", { "Fire 6", "Fire 7", "Nature 5", "Arcane 9", "Frost 1" })
   card("Fire 7"):Click()
-  check(not T.chooser:IsShown() and shows(window, "Whose hand do you take?") and shows(T.seats[1], "take") and shows(T.seats[2], "take"), "a 7 asks whose hand: the others light up, their cards stay in sight")
+  check(not T.chooser:IsShown() and shows(window, "Whose hand do you take?") and shows(T.seats[1], "Take") and shows(T.seats[2], "Take"), "a 7 asks whose hand: the others light up, their cards stay in sight")
   card("Fire 7"):Click()
   for _, st in ipairs({ m.st, BobTables:Match().st }) do st.turn = m.me % 3 + 1 end
   M.Refresh()
@@ -3010,10 +3028,25 @@ do
   end
   button(OmnyForeverHub, "Profile"):Click()
   local level = P.mine.level
-  check(shows(OmnyForeverHub, "Omny Bonk") and shows(OmnyForeverHub, "Arcade level " .. level) and shows(OmnyForeverHub, "EARNED") and shows(OmnyForeverHub, "GAME ICONS"), "the sub-tab Profile")
+  check(shows(OmnyForeverHub, "Omny Bonk") and shows(OmnyForeverHub, "Arcade level " .. level) and shows(OmnyForeverHub, "Surprise me") and shows(OmnyForeverHub, "Straw hat"), "the sub-tab Profile")
+  local function part(name)
+    for _, w in ipairs(widgets) do if w.def and w.def.name == name and w.def.look and w:IsVisible() then return w end end
+  end
+  part("Pirate hat"):Click()
+  check(P:Look().hat == "pirate" and P:Own().icon == "m-" .. ns.Murloc.Text(P:Look()), "a click puts a part on my murloc")
+  part("Crown"):Click()
+  check(P:Look().hat == "pirate" and shows(OmnyForeverHub, "Win 10 rounds of Crazy Murlocs."), "one not earned yet says how to get it")
+  button(OmnyForeverHub, "Undo"):Click()
+  check(P:Look().hat ~= "pirate", "Undo takes it off again")
+  button(OmnyForeverHub, "Costumes"):Click()
+  part("Captain"):Click()
+  check(P:Look().coat == "captain" and P:Look().color == "red", "a costume puts on all of it")
+  button(OmnyForeverHub, "Surprise me"):Click()
+  for _, name in ipairs({ "Eyes", "Mouth", "Clothes", "Extra", "Icons" }) do button(OmnyForeverHub, name):Click() end
   cell("a_boom"):Click()
-  cell("luck"):Click()
-  check(P:Own().icon == "a_boom" and shows(OmnyForeverHub, "Beginner's Luck") and OmnyArcadeDB.profile.icon == "a_boom", "a click takes an icon and a title")
+  P:Set("title", "luck")
+  ns.ProfilePage.Refresh()
+  check(P:Own().icon == "a_boom" and shows(OmnyForeverHub, "Beginner's Luck") and OmnyArcadeDB.profile.icon == "a_boom", "a click takes another icon")
   cell("f_king"):Click()
   check(P:Own().icon == "a_boom", "a gold icon not earned cannot be taken")
   cell("f_king").scripts.OnEnter(cell("f_king"))
@@ -3034,13 +3067,13 @@ do
   run(2)
   local pros = {}
   for i = from, #sent do if sent[i].text:find("|PRO|", 1, true) then pros[#pros + 1] = sent[i].target .. " " .. sent[i].text end end
-  check(#pros <= 1 and (not pros[1] or pros[1] == "Bob Stone 2|PRO|-|a_boom|luck|" .. P:Own().frame), "he hears of my icon at most once: " .. (pros[1] or "later"))
+  check(#pros <= 1 and (not pros[1] or pros[1] == "Bob Stone 2|PRO|-|a_boom-" .. P:Own().look .. "|luck|" .. P:Own().frame), "he hears of my icon at most once: " .. (pros[1] or "later"))
   playThrough(400)
   local got = App.GainOf(s.id)
   check(s.phase == "over" and got and got.xp >= 20 and got.xp <= 24 and shows(window(), "+" .. got.xp .. " XP"), "the result says what it has brought: +" .. (got and got.xp or "?") .. " XP")
   run(5)
   for i = from, #sent do if sent[i].text:find("|PRO|", 1, true) and not pros[1] then pros[1] = sent[i].target .. " " .. sent[i].text end end
-  check(pros[1] and pros[1]:find("^Bob Stone 2|PRO|%-|a_boom|luck|"), "and Bob knows my icon by now")
+  check(pros[1] and pros[1]:find("^Bob Stone 2|PRO|%-|a_boom%-%a+|luck|"), "and Bob knows my icon by now")
   local before = P.mine.total
   button(window(), "Rematch"):Click()
   run(1.5)
