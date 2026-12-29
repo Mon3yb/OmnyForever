@@ -90,6 +90,21 @@ local function tooltip(button)
   GameTooltip:Show()
 end
 
+-- Around a click on a secure item button (its PreClick and PostClick, on both
+-- phases): it names the item by its place with the fewest charges only while
+-- the click runs, so the place is never out of date. In combat a button cannot
+-- change: there it names just the item, and the game picks which one.
+function Bar.PickSlot(b, itemID)
+  if not itemID or ns.Game.InCombat() or b:GetAttribute("type") ~= "item" then return end
+  local place = ns.Game.FewestSlot(itemID)
+  if place then b:SetAttribute("item", place) end
+end
+
+function Bar.UnpickSlot(b, itemID)
+  if not itemID or ns.Game.InCombat() or b:GetAttribute("type") ~= "item" then return end
+  b:SetAttribute("item", "item:" .. itemID)
+end
+
 local function newButton(i)
   local ok, b = pcall(CreateFrame, "Button", "OmnyForeverSnackBarButton" .. i, frame, "SecureActionButtonTemplate")
   if not ok or not b then b = CreateFrame("Button", "OmnyForeverSnackBarButton" .. i, frame) end
@@ -149,6 +164,7 @@ local function newButton(i)
   -- the enchant its own first click put there; the game's question is then
   -- left to the player. The setting is read again, it may have changed since.
   b:SetScript("PreClick", function(self, _, down)
+    Bar.PickSlot(self, self.itemID)
     if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
     if plan and plan.kind == "apply" and plan.replaces and self.itemID and not ns.App.Settings().askReplace then
@@ -157,6 +173,7 @@ local function newButton(i)
     end
   end)
   b:SetScript("PostClick", function(self, _, down)
+    Bar.UnpickSlot(self, self.itemID)
     if not ns.Game.IsActionPhase(down) then return end
     local plan = self.plan
     if not plan or plan.kind == "apply" or not self.itemID then return end

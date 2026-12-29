@@ -223,6 +223,73 @@ function Game.BagItems()
   return found
 end
 
+-- The windows in which using a bag slot does something else with the item:
+-- sells it, puts it in the bank, the mail, a trade, the auction house ...
+local HANDS_OVER = { "TradePartner", "Merchant", "Banker", "GuildBanker", "Vendor", "MailInfo", "Auctioneer",
+  "VoidStorageBanker", "BlackMarketAuctioneer", "ScrappingMachine", "ItemInteraction", "ItemUpgrade",
+  "ProfessionsCustomerOrder", "CharacterBanker", "AccountBanker" }
+local HANDS_OVER_FRAMES = { "TradeFrame", "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFrame", "AuctionHouseFrame" }
+
+-- Whether using a bag slot now uses the item. False also when the client can't say.
+local function slotUseIsSafe()
+  local types = type(Enum) == "table" and Enum.PlayerInteractionType
+  if type(types) ~= "table" then return false end
+  for _, name in ipairs(HANDS_OVER) do
+    if types[name] ~= nil then
+      local ok, busy = call({ "C_PlayerInteractionManager.IsInteractingWithNpcOfType" }, types[name])
+      if not ok or plain(busy, "boolean") ~= false then return false end
+    end
+  end
+  for _, name in ipairs(HANDS_OVER_FRAMES) do
+    local f = _G[name]
+    if type(f) == "table" and f.IsShown then
+      local ok, shown = pcall(f.IsShown, f)
+      if not ok or shown then return false end
+    end
+  end
+  -- A spell waiting for an item would go on the one in the slot.
+  local ok, targeting = call({ "SpellIsTargeting" })
+  return not (ok and targeting)
+end
+
+-- The charges left on the item in a bag slot, from its tooltip (no other
+-- function says them per item), or nil.
+local function slotCharges(bag, slot)
+  local ok, data = call({ "C_TooltipInfo.GetBagItem" }, bag, slot)
+  if not ok or type(data) ~= "table" or Game.IsSecret(data) or type(data.lines) ~= "table" then return nil end
+  for _, line in ipairs(data.lines) do
+    local n = type(line) == "table" and ns.Bags.Charges(plain(line.leftText, "string"), ITEM_SPELL_CHARGES)
+    if n then return n end
+  end
+  return nil
+end
+
+-- What a secure button's "item" is set to for the item's place with the
+-- fewest charges, or its smallest stack ("bag slot"; Bags.Fewest). Nil: name
+-- the item and let the game pick (no difference, or a bag slot must not be used now).
+function Game.FewestSlot(itemID)
+  if not slotUseIsSafe() then return nil end
+  local places = {}
+  for _, bag in ipairs(BAGS) do
+    local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
+    slots = ok and plain(slots, "number") or 0
+    for slot = 1, slots do
+      local okID, id = call({ "C_Container.GetContainerItemID", "GetContainerItemID" }, bag, slot)
+      if okID and plain(id, "number") == itemID then
+        local okInfo, info = call({ "C_Container.GetContainerItemInfo" }, bag, slot)
+        info = okInfo and type(info) == "table" and not Game.IsSecret(info) and info or {}
+        if plain(info.isLocked, "boolean") ~= true then
+          places[#places + 1] = { bag = bag, slot = slot, count = plain(info.stackCount, "number") }
+        end
+      end
+    end
+  end
+  if #places < 2 then return nil end
+  for _, p in ipairs(places) do p.charges = slotCharges(p.bag, p.slot) end
+  local best = ns.Bags.Fewest(places)
+  return best and (best.bag .. " " .. best.slot) or nil
+end
+
 -- The item on the cursor (dragged from the bags), or nil.
 function Game.CursorItem()
   local ok, kind, id = call({ "GetCursorInfo" })

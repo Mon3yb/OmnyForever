@@ -82,11 +82,13 @@ local function newRow(i)
   -- Before the secure use: the game asks its own question during it. Both
   -- only on the phase the use runs on (Game.IsActionPhase): closing the popup
   -- on the press would hide the button before a use on the release.
-  b:SetScript("PreClick", function(_, _, down)
+  b:SetScript("PreClick", function(self, _, down)
+    ns.Bar.PickSlot(self, shownItem)
     if not ns.Game.IsActionPhase(down) then return end
     if frame:IsShown() then ns.App.ReplaceConfirmed(shownItem, row.slot) end
   end)
-  b:SetScript("PostClick", function(_, _, down)
+  b:SetScript("PostClick", function(self, _, down)
+    ns.Bar.UnpickSlot(self, shownItem)
     if not ns.Game.IsActionPhase(down) then return end
     if frame:IsShown() and not ns.Game.InCombat() then frame:Hide() end
   end)

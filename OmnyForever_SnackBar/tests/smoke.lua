@@ -1389,6 +1389,44 @@ do
   local oilButton
   for i = 1, 12 do if barButton(i) and barButton(i).itemID == WIZARD_OIL and barButton(i):IsShown() then oilButton = barButton(i) end end
   check(oilButton ~= nil and oilButton.count.text == "15", "a wizard oil shows its uses left (3 oils x 5 charges)")
+  -- The oil with the fewest charges goes first: by its bag slot, only while the click runs.
+  do
+    local savedSlots, savedInfo, savedTip = slots, C_Container.GetContainerItemInfo, C_TooltipInfo.GetBagItem
+    local charges = { [2] = 5, [4] = 2, [5] = 3 }
+    slots = { FLASK, WIZARD_OIL, FOOD, WIZARD_OIL, WIZARD_OIL }
+    C_Container.GetContainerItemInfo = function() return { stackCount = 1, isLocked = false } end
+    C_TooltipInfo.GetBagItem = function(_, slot) return { lines = { { leftText = "Oil" }, { leftText = charges[slot] .. " Charges" } } } end
+    _G.ITEM_SPELL_CHARGES = "%d |4Charge:Charges;"
+    _G.Enum = _G.Enum or {}
+    local savedTypes, savedManager = Enum.PlayerInteractionType, _G.C_PlayerInteractionManager
+    local open
+    Enum.PlayerInteractionType = { Merchant = 5, Banker = 8 }
+    _G.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function(t) return t == open end }
+    local plan, kind = oilButton.plan, oilButton.attributes.type
+    oilButton.plan, oilButton.attributes.type = nil, "item"
+    oilButton.attributes.item = "item:" .. WIZARD_OIL
+    local function during()
+      oilButton.scripts.PreClick(oilButton, "LeftButton", false)
+      local item = oilButton.attributes.item
+      oilButton.scripts.PostClick(oilButton, "LeftButton", false)
+      return item
+    end
+    check(during() == "0 4", "a click uses the oil with the fewest charges")
+    check(oilButton.attributes.item == "item:" .. WIZARD_OIL, "after the click the button names just the item again")
+    open = 5
+    check(during() == "item:" .. WIZARD_OIL, "at a merchant it never names a bag slot (that would sell the oil)")
+    open = nil
+    _G.TradeFrame = { IsShown = function() return true end }
+    check(during() == "item:" .. WIZARD_OIL, "nor while a trade window is open")
+    _G.TradeFrame = nil
+    inCombat = true
+    check(during() == "item:" .. WIZARD_OIL, "in combat the button stays as it is")
+    inCombat = false
+    oilButton.plan, oilButton.attributes.type = plan, kind
+    if kind ~= "item" then oilButton.attributes.item = nil end
+    slots, C_Container.GetContainerItemInfo, C_TooltipInfo.GetBagItem = savedSlots, savedInfo, savedTip
+    Enum.PlayerInteractionType, _G.C_PlayerInteractionManager = savedTypes, savedManager
+  end
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("imbue 1669"), "/snack debug lists the imbue and the temporary enchant apart")
   check(chatHas("weapon Snack " .. STONE .. ": click = apply:17") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
