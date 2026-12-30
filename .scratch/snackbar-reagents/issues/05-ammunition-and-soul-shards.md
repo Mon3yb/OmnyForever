@@ -1,0 +1,18 @@
+# 05: Ammunition and Soul Shards as Reagents
+
+Status: ready-for-agent
+Blocked by: 02, 03
+
+Spec: `../spec.md` (Ammunition, Soul Shards)
+
+## What
+
+- Ammunition: the item in the ammo slot is a Reagent of every character with a bow, gun or crossbow equipped; counted as ticket 02 found. An empty ammo slot with such a weapon shows with 0. It follows a change of the ammunition in the slot.
+- Soul Shards (6265) for warlocks: count and Show at; the Want box is not shown.
+- Both listed in the Reagents sub-tab with the others.
+
+## Done when
+
+- Specs: the ammunition Reagent changes with the slot, 0 with an empty slot, none without a ranged weapon; Soul Shards take no Want.
+
+## Comments

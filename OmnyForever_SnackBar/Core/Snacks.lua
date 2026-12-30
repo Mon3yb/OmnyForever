@@ -225,6 +225,19 @@ function Store:Setups(name)
   return list
 end
 
+-- What the character saved about its Reagents (Core/Reagents.lua), for
+-- writing: { [itemID] = { on, showAt, want } }. Without create, nil for a
+-- character that has none yet.
+function Store:Reagents(name, create)
+  local c = character(self, name, create)
+  if not c then return nil end
+  if type(c.reagents) ~= "table" then
+    if not create then return nil end
+    c.reagents = {}
+  end
+  return c.reagents
+end
+
 -- Setup i of the character for writing (nil when there is none).
 local function setup(self, name, i)
   local c = character(self, name, true)

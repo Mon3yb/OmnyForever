@@ -697,6 +697,38 @@ function App.SetWant(itemID, amount, who, setup)
   return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount, setup)
 end
 
+-- Reagents ------------------------------------------------------------------------------
+
+-- The Reagents of your class as the Reagents sub-tab and the Strip show them
+-- (Reagents.Rows), each with name, icon and quality; {} for a class without.
+function App.ReagentRows()
+  local class = Game.PlayerClass()
+  local list = ns.Reagents.For(class)
+  if #list == 0 then return {} end
+  local counts = {}
+  for _, e in ipairs(list) do counts[e.id] = Game.Count(e.id) end
+  local saved = App.store and App.store:Reagents(Game.Character()) or nil
+  local rows = ns.Reagents.Rows(class, saved, counts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell))
+  for _, r in ipairs(rows) do
+    local item = Game.Item(r.id)
+    r.name, r.icon, r.quality = item.name, item.icon, item.quality
+  end
+  return rows
+end
+
+-- Sets what you chose for a Reagent: field "on" (true / false), "showAt" or
+-- "want" (a number; empty goes back to the shipped one or to none). False
+-- when the value does not fit.
+function App.SetReagent(itemID, field, value)
+  if not App.store then return false end
+  local saved = App.store:Reagents(Game.Character(), true)
+  if not saved then return false end
+  if field == "on" then return ns.Reagents.SetOn(saved, itemID, value) end
+  if field == "showAt" then return ns.Reagents.SetShowAt(saved, itemID, value) end
+  if field == "want" then return ns.Reagents.SetWant(saved, itemID, value) end
+  return false
+end
+
 -- The Want of the Snack in each Setup that holds it (Store:SetupWants).
 function App.SetupWants(itemID, who) return App.store and App.store:SetupWants(who or Game.Character(), itemID) or {} end
 
@@ -1080,6 +1112,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     -- Per account: every character's Snacks, the Learned Buffs, the settings (Core/Snacks.lua).
     if type(SnackBarDB) ~= "table" then SnackBarDB = {} end
     App.store = Snacks.Open(SnackBarDB)
+    ns.Reagents.Clean(App.store:Reagents(Game.Character())) -- repairs what this character saved
     ns.Bar.Create()
     ns.Replace.Create()
     ns.MailMenu.Create()

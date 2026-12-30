@@ -25,6 +25,7 @@ Core\View.lua
 Core\Shopping.lua
 Core\Gains.lua
 Core\Mail.lua
+Core\Reagents.lua
 Adapter\Game.lua
 Adapter\Auctionator.lua
 Adapter\Syndicator.lua
@@ -33,6 +34,7 @@ UI\Style.lua
 UI\Bar.lua
 UI\Replace.lua
 UI\Shop.lua
+UI\Reagents.lua
 UI\MailMenu.lua
 UI\AuctionMenu.lua
 UI\Tab.lua

@@ -2711,6 +2711,53 @@ do
   Tab.Select(nil)
 end
 
+-- Reagents: the sub-tab lists the class's Reagents; the switch, Show at and
+-- the Want are kept for the character.
+do
+  local App, Tab = snackNs.App, snackNs.Tab
+  local ANKH, FISH_OIL = 17030, 17058
+  SlashCmdList.SNACKBAR("")
+  subTab("Reagents")
+  check(visibleText("The spells of your class use up no items.") and #App.ReagentRows() == 0, "a warrior has no Reagents, and the page says so")
+  classes.player = "SHAMAN"
+  ITEMS[ANKH] = ITEMS[ANKH] or { name = "Ankh", class = 5, quality = 1 }
+  _G.IsPlayerSpell = function(id) return id == 20608 end -- Reincarnation
+  bags[ANKH] = 3
+  Tab.Refresh()
+  local function row(id)
+    for _, r in ipairs(App.ReagentRows()) do if r.id == id then return r end end
+  end
+  local function widget(id, mark)
+    for _, w in ipairs(widgets) do
+      if (w.reagentBox == mark or (mark == "on" and w.reagentSwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
+    end
+  end
+  check(#App.ReagentRows() == 3 and not visibleText("The spells of your class use up no items."), "a shaman has three")
+  check(row(ANKH).on and not row(ANKH).low and row(ANKH).showAt == 1 and not row(FISH_OIL).on, "the Ankh is followed, as Reincarnation is known; Fish Oil is not")
+  check(widget(ANKH, "showAt"):GetText() == "1" and widget(ANKH, "want"):GetText() == "" and widget(ANKH, "on").ticked, "its row shows Show at 1 and no Want")
+  local function type_(id, field, text)
+    local b = widget(id, field)
+    b.scripts.OnEditFocusGained(b)
+    b:SetText(text)
+    b.scripts.OnEnterPressed(b)
+  end
+  type_(ANKH, "showAt", "3")
+  type_(ANKH, "want", "10")
+  check(row(ANKH).showAt == 3 and row(ANKH).want == 10 and row(ANKH).low and visibleText("1 Reagent is low."), "typed numbers are kept: with Show at 3 the three Ankhs are low")
+  click(widget(FISH_OIL, "on"))
+  check(row(FISH_OIL).on and row(FISH_OIL).low and visibleText("2 Reagents are low."), "a click follows Fish Oil, low with none in the bags")
+  click(widget(ANKH, "on"))
+  check(not row(ANKH).on and visibleText("1 Reagent is low."), "another click stops following the Ankh")
+  type_(ANKH, "showAt", "")
+  check(row(ANKH).showAt == 1, "an emptied Show at goes back to the shipped number")
+  local saved = SnackBarDB.characters[snackNs.Game.Character()].reagents
+  check(saved[ANKH].on == false and saved[ANKH].want == 10 and saved[ANKH].showAt == nil and saved[FISH_OIL].on == true, "all of it is saved for the character")
+  check(#App.Setups() >= 1 and not Tab.BarState():find("Reagent"), "the Setups and the Hub status are untouched")
+  classes.player, _G.IsPlayerSpell, bags[ANKH] = "WARRIOR", nil, nil
+  SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
+  subTab("Setups")
+end
+
 do -- What's New: each link of SnackBar's news lands on something on screen
   local news = OmnyForever.News("SnackBar")
   local count = 0

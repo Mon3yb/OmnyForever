@@ -1,0 +1,271 @@
+-- SnackBar: Reagents (pure): the items a class's spells use up (Ankh, Symbol
+-- of Kings, candles ...), which of them a character follows, and which are
+-- low enough to show. A Reagent is no Snack: it has no Buff and is not
+-- clicked, it only shows once the bags hold Show at or fewer of it.
+-- Data from Forever's client tables (wow-data tools/snackbar_reagents.py):
+-- SpellReagents joined with the spells a class learns (SkillLineAbility).
+local _, ns = ...
+
+local Reagents = {}
+ns.Reagents = Reagents
+
+-- [class] = { { id = itemID, stack = a full stack, make = true when only the
+-- rogue's poison recipes use it, uses = { { spellID, spell name, rank among
+-- the spells of that name, amount per cast } } } }.
+Reagents.LIST = {
+  -- BEGIN generated
+  -- generated: wow-data tools/snackbar_reagents.py, build 1.60.1.71619, 33 reagents
+  PALADIN = {
+    { id = 17033, stack = 5, -- Symbol of Divinity
+      uses = { { 19752, "Divine Intervention", 1, 1 } } },
+    { id = 21177, stack = 100, -- Symbol of Kings
+      uses = { { 25898, "Greater Blessing of Kings", 1, 1 }, { 25782, "Greater Blessing of Might", 1, 1 }, { 25916, "Greater Blessing of Might", 2, 1 }, { 25894, "Greater Blessing of Wisdom", 1, 1 }, { 25918, "Greater Blessing of Wisdom", 2, 1 } } },
+  },
+  ROGUE = {
+    { id = 2928, stack = 20, make = true, -- Dust of Decay
+      uses = { { 8681, "Instant Poison", 1, 1 }, { 8687, "Instant Poison II", 1, 3 }, { 5763, "Mind-numbing Poison", 1, 1 }, { 8694, "Mind-numbing Poison II", 1, 4 } } },
+    { id = 2930, stack = 20, make = true, -- Essence of Pain
+      uses = { { 3420, "Crippling Poison", 1, 1 }, { 5763, "Mind-numbing Poison", 1, 1 }, { 8694, "Mind-numbing Poison II", 1, 4 }, { 13220, "Wound Poison", 1, 1 }, { 13228, "Wound Poison II", 1, 1 } } },
+    { id = 3371, stack = 20, make = true, -- Empty Vial
+      uses = { { 3420, "Crippling Poison", 1, 1 }, { 8681, "Instant Poison", 1, 1 }, { 5763, "Mind-numbing Poison", 1, 1 } } },
+    { id = 3372, stack = 20, make = true, -- Leaded Vial
+      uses = { { 2835, "Deadly Poison", 1, 1 }, { 2837, "Deadly Poison II", 1, 1 }, { 8687, "Instant Poison II", 1, 1 }, { 8691, "Instant Poison III", 1, 1 }, { 8694, "Mind-numbing Poison II", 1, 1 }, { 13220, "Wound Poison", 1, 1 }, { 13228, "Wound Poison II", 1, 1 } } },
+    { id = 3818, stack = 20, make = true, -- Fadeleaf
+      uses = { { 6510, "Blinding Powder", 1, 1 } } },
+    { id = 5140, stack = 20, -- Flash Powder
+      uses = { { 1856, "Vanish", 1, 1 }, { 1857, "Vanish", 2, 1 } } },
+    { id = 5173, stack = 20, make = true, -- Deathweed
+      uses = { { 2835, "Deadly Poison", 1, 1 }, { 2837, "Deadly Poison II", 1, 2 }, { 11357, "Deadly Poison III", 1, 3 }, { 11358, "Deadly Poison IV", 1, 5 }, { 25347, "Deadly Poison V", 1, 7 }, { 458822, "Occult Poison I", 1, 5 }, { 1214168, "Occult Poison II", 1, 7 }, { 13220, "Wound Poison", 1, 1 }, { 13228, "Wound Poison II", 1, 2 }, { 13229, "Wound Poison III", 1, 2 }, { 13230, "Wound Poison IV", 1, 2 } } },
+    { id = 5530, stack = 20, -- Blinding Powder
+      uses = { { 2094, "Blind", 1, 1 } } },
+    { id = 8923, stack = 20, make = true, -- Essence of Agony
+      uses = { { 3421, "Crippling Poison II", 1, 3 }, { 11400, "Mind-numbing Poison III", 1, 2 }, { 439505, "Numbing Poison", 1, 1 }, { 458822, "Occult Poison I", 1, 5 }, { 439500, "Sebacious Poison", 1, 4 }, { 13229, "Wound Poison III", 1, 1 }, { 13230, "Wound Poison IV", 1, 2 } } },
+    { id = 8924, stack = 20, make = true, -- Dust of Deterioration
+      uses = { { 439503, "Atrophic Poison", 1, 7 }, { 8691, "Instant Poison III", 1, 1 }, { 11341, "Instant Poison IV", 1, 2 }, { 11342, "Instant Poison V", 1, 3 }, { 11343, "Instant Poison VI", 1, 4 }, { 11400, "Mind-numbing Poison III", 1, 2 }, { 439505, "Numbing Poison", 1, 3 } } },
+    { id = 8925, stack = 20, make = true, -- Crystal Vial
+      uses = { { 439503, "Atrophic Poison", 1, 1 }, { 3421, "Crippling Poison II", 1, 1 }, { 11357, "Deadly Poison III", 1, 1 }, { 11358, "Deadly Poison IV", 1, 1 }, { 25347, "Deadly Poison V", 1, 1 }, { 11341, "Instant Poison IV", 1, 1 }, { 11342, "Instant Poison V", 1, 1 }, { 11343, "Instant Poison VI", 1, 1 }, { 11400, "Mind-numbing Poison III", 1, 1 }, { 439505, "Numbing Poison", 1, 1 }, { 458822, "Occult Poison I", 1, 1 }, { 1214168, "Occult Poison II", 1, 1 }, { 439500, "Sebacious Poison", 1, 1 }, { 13229, "Wound Poison III", 1, 1 }, { 13230, "Wound Poison IV", 1, 1 } } },
+  },
+  PRIEST = {
+    { id = 17028, stack = 20, -- Holy Candle
+      uses = { { 21562, "Prayer of Fortitude", 1, 1 } } },
+    { id = 17029, stack = 20, -- Sacred Candle
+      uses = { { 21564, "Prayer of Fortitude", 2, 1 }, { 27683, "Prayer of Shadow Protection", 1, 1 }, { 27681, "Prayer of Spirit", 1, 1 } } },
+    { id = 17056, stack = 20, -- Light Feather
+      uses = { { 1706, "Levitate", 1, 1 } } },
+  },
+  SHAMAN = {
+    { id = 17030, stack = 5, -- Ankh
+      uses = { { 20608, "Reincarnation", 1, 1 }, { 21169, "Reincarnation", 2, 1 } } },
+    { id = 17057, stack = 20, -- Shiny Fish Scales
+      uses = { { 131, "Water Breathing", 1, 1 } } },
+    { id = 17058, stack = 20, -- Fish Oil
+      uses = { { 546, "Water Walking", 1, 1 } } },
+  },
+  MAGE = {
+    { id = 17020, stack = 20, -- Arcane Powder
+      uses = { { 23028, "Arcane Brilliance", 1, 1 } } },
+    { id = 17031, stack = 10, -- Rune of Teleportation
+      uses = { { 1297659, "Teleport: Dalaran", 1, 1 }, { 3565, "Teleport: Darnassus", 1, 1 }, { 3562, "Teleport: Ironforge", 1, 1 }, { 3567, "Teleport: Orgrimmar", 1, 1 }, { 3561, "Teleport: Stormwind", 1, 1 }, { 3566, "Teleport: Thunder Bluff", 1, 1 }, { 3563, "Teleport: Undercity", 1, 1 } } },
+    { id = 17032, stack = 10, -- Rune of Portals
+      uses = { { 11419, "Portal: Darnassus", 1, 1 }, { 11416, "Portal: Ironforge", 1, 1 }, { 11417, "Portal: Orgrimmar", 1, 1 }, { 10059, "Portal: Stormwind", 1, 1 }, { 11420, "Portal: Thunder Bluff", 1, 1 }, { 11418, "Portal: Undercity", 1, 1 } } },
+    { id = 17056, stack = 20, -- Light Feather
+      uses = { { 130, "Slow Fall", 1, 1 }, { 1302508, "Study", 1, 1 } } },
+  },
+  WARLOCK = {
+    { id = 5565, stack = 5, -- Infernal Stone
+      uses = { { 1122, "Inferno", 1, 1 } } },
+    { id = 6265, stack = 1, -- Soul Shard
+      uses = { { 6366, "Create Firestone", 1, 1 }, { 17951, "Create Firestone", 2, 1 }, { 17952, "Create Firestone", 3, 1 }, { 17953, "Create Firestone", 4, 1 }, { 5699, "Create Healthstone", 1, 1 }, { 6201, "Create Healthstone", 2, 1 }, { 6202, "Create Healthstone", 3, 1 }, { 11729, "Create Healthstone", 4, 1 }, { 11730, "Create Healthstone", 5, 1 }, { 693, "Create Soulstone", 1, 1 }, { 20752, "Create Soulstone", 2, 1 }, { 20755, "Create Soulstone", 3, 1 }, { 20756, "Create Soulstone", 4, 1 }, { 20757, "Create Soulstone", 5, 1 }, { 2362, "Create Spellstone", 1, 1 }, { 17727, "Create Spellstone", 2, 1 }, { 17728, "Create Spellstone", 3, 1 }, { 437169, "Portal of Summoning", 1, 5 }, { 698, "Ritual of Summoning", 1, 1 }, { 17877, "Shadowburn", 1, 1 }, { 18867, "Shadowburn", 2, 1 }, { 18868, "Shadowburn", 3, 1 }, { 18869, "Shadowburn", 4, 1 }, { 18870, "Shadowburn", 5, 1 }, { 18871, "Shadowburn", 6, 1 }, { 6353, "Soul Fire", 1, 1 }, { 17924, "Soul Fire", 2, 1 }, { 1098, "Subjugate Demon", 1, 1 }, { 11725, "Subjugate Demon", 2, 1 }, { 11726, "Subjugate Demon", 3, 1 }, { 691, "Summon Felhunter", 1, 1 }, { 713, "Summon Incubus", 1, 1 }, { 712, "Summon Succubus", 1, 1 }, { 697, "Summon Voidwalker", 1, 1 } } },
+    { id = 16583, stack = 5, -- Demonic Figurine
+      uses = { { 18540, "Ritual of Doom", 1, 1 } } },
+  },
+  DRUID = {
+    { id = 17021, stack = 20, -- Wild Berries
+      uses = { { 21849, "Gift of the Wild", 1, 1 } } },
+    { id = 17026, stack = 20, -- Wild Thornroot
+      uses = { { 21850, "Gift of the Wild", 2, 1 } } },
+    { id = 17034, stack = 20, -- Maple Seed
+      uses = { { 20484, "Rebirth", 1, 1 } } },
+    { id = 17035, stack = 20, -- Stranglethorn Seed
+      uses = { { 20739, "Rebirth", 2, 1 } } },
+    { id = 17036, stack = 20, -- Ashwood Seed
+      uses = { { 20742, "Rebirth", 3, 1 } } },
+    { id = 17037, stack = 20, -- Hornbeam Seed
+      uses = { { 20747, "Rebirth", 4, 1 } } },
+    { id = 17038, stack = 20, -- Ironwood Seed
+      uses = { { 20748, "Rebirth", 5, 1 } } },
+  },
+  -- END generated
+}
+
+-- Kept by hand, not generated ----------------------------------------------------------
+
+Reagents.SOUL_SHARD = 6265
+
+-- Reagents of travel and utility spells (Light Feather, Shiny Fish Scales,
+-- Fish Oil): off until the player switches them on.
+Reagents.MINOR = { [17056] = true, [17057] = true, [17058] = true }
+
+-- Show at where a fifth of a stack does not fit (Soul Shards don't stack).
+Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2 }
+
+-- Reagents no vendor sells: they take no Want.
+Reagents.NO_WANT = { [Reagents.SOUL_SHARD] = true }
+
+Reagents.MAX = 9999 -- the highest Show at and Want
+
+-- The list ------------------------------------------------------------------------------
+
+-- The Reagents of a class (the shipped entries; read-only), {} for a class
+-- without any.
+function Reagents.For(class)
+  return Reagents.LIST[class] or {}
+end
+
+-- The shipped entry of itemID for the class, or nil.
+function Reagents.Entry(class, id)
+  for _, e in ipairs(Reagents.For(class)) do
+    if e.id == id then return e end
+  end
+end
+
+-- The Show at a Reagent starts with: about a fifth of a full stack, at least 1.
+function Reagents.DefaultShowAt(entry)
+  return Reagents.SHOW_AT[entry.id] or math.max(1, math.floor((entry.stack or 1) / 5))
+end
+
+-- { [itemID] = true } for the Reagents that are on until the player says
+-- otherwise: those of the highest rank the character knows of each spell
+-- (isKnown(spellID)), but poison materials and the MINOR ones.
+function Reagents.DefaultOn(class, isKnown)
+  local best = {} -- spell name -> highest known rank
+  for _, e in ipairs(Reagents.For(class)) do
+    for _, use in ipairs(e.uses) do
+      local name, rank = use[2], use[3]
+      if isKnown(use[1]) and rank > (best[name] or 0) then best[name] = rank end
+    end
+  end
+  local on = {}
+  for _, e in ipairs(Reagents.For(class)) do
+    if not e.make and not Reagents.MINOR[e.id] then
+      for _, use in ipairs(e.uses) do
+        if best[use[2]] == use[3] then on[e.id] = true end
+      end
+    end
+  end
+  return on
+end
+
+-- What the character saved ---------------------------------------------------------------
+-- saved = { [itemID] = { on = true/false, showAt = n, want = n } }, each
+-- field only once the player set it.
+
+local function whole(n, low)
+  n = tonumber(n)
+  if not n or n ~= n then return nil end
+  n = math.floor(n)
+  if n < low then return nil end
+  return math.min(n, Reagents.MAX)
+end
+
+-- Repairs saved in place and returns it (a table in any case).
+function Reagents.Clean(saved)
+  if type(saved) ~= "table" then return {} end
+  for id, r in pairs(saved) do
+    if type(id) ~= "number" or type(r) ~= "table" then
+      saved[id] = nil
+    else
+      if type(r.on) ~= "boolean" then r.on = nil end
+      r.showAt = whole(r.showAt, 0)
+      r.want = not Reagents.NO_WANT[id] and whole(r.want, 1) or nil
+      if next(r) == nil then saved[id] = nil end
+    end
+  end
+  return saved
+end
+
+local function slot(saved, id)
+  if type(saved[id]) ~= "table" then saved[id] = {} end
+  return saved[id]
+end
+
+-- Switches a Reagent on or off; false for anything but true / false.
+function Reagents.SetOn(saved, id, on)
+  if type(on) ~= "boolean" then return false end
+  slot(saved, id).on = on
+  return true
+end
+
+-- Sets Show at (0 and up; 0 shows it only once there is none left). nil or
+-- "" goes back to the shipped number.
+function Reagents.SetShowAt(saved, id, n)
+  if n == nil or n == "" then
+    slot(saved, id).showAt = nil
+    return true
+  end
+  n = whole(n, 0)
+  if not n then return false end
+  slot(saved, id).showAt = n
+  return true
+end
+
+-- Sets the Want (1 and up); nil, "" or 0 clears it. false for a Reagent
+-- that takes none.
+function Reagents.SetWant(saved, id, n)
+  if Reagents.NO_WANT[id] then return false end
+  if n == nil or n == "" or tonumber(n) == 0 then
+    slot(saved, id).want = nil
+    return true
+  end
+  n = whole(n, 1)
+  if not n then return false end
+  slot(saved, id).want = n
+  return true
+end
+
+-- The view ------------------------------------------------------------------------------
+
+-- One row per Reagent of the class, in the shipped order: { id, stack, make,
+-- minor, on, showAt, shipped (the shipped Show at), want, canWant, count,
+-- low (count is at or below Show at), uses }. counts = { [itemID] = n in the
+-- bags }, defaultOn as Reagents.DefaultOn gives it.
+function Reagents.Rows(class, saved, counts, defaultOn)
+  saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
+  local rows = {}
+  for i, e in ipairs(Reagents.For(class)) do
+    local own = type(saved[e.id]) == "table" and saved[e.id] or {}
+    local on = own.on
+    if on == nil then on = defaultOn[e.id] == true end
+    local shipped = Reagents.DefaultShowAt(e)
+    local showAt = own.showAt or shipped
+    local count = counts[e.id] or 0
+    rows[i] = {
+      id = e.id, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
+      on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
+      count = count, low = count <= showAt, uses = e.uses,
+    }
+  end
+  return rows
+end
+
+-- The rows the Reagent Strip shows: on, low and not Dismissed
+-- (dismissed = { [itemID] = true }).
+function Reagents.Shown(rows, dismissed)
+  local shown = {}
+  for _, r in ipairs(rows) do
+    if r.on and r.low and not (dismissed and dismissed[r.id]) then shown[#shown + 1] = r end
+  end
+  return shown
+end
+
+-- The spells that use a Reagent, each name once, in the shipped order.
+function Reagents.SpellNames(row)
+  local names, seen = {}, {}
+  for _, use in ipairs(row.uses or {}) do
+    if not seen[use[2]] then
+      seen[use[2]] = true
+      names[#names + 1] = use[2]
+    end
+  end
+  return names
+end

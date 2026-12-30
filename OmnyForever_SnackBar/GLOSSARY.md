@@ -7,7 +7,15 @@ A **Module** of Omny Forever that shows the consumables the player picked on one
 **Snack**:
 A consumable (potion, elixir, flask, food, scroll …) the player picked to be shown on the **Bar**. Picked per character, at most 12 per **Setup**, in the order the player sets; or, in **Bag Mode**, every consumable in the bags.
 A Snack need not be in the bags: one the player does not own shows with 0.
-_Avoid_: Consumable (for a picked one), tracked item, reagent
+_Avoid_: Consumable (for a picked one), tracked item, reagent (a **Reagent** is something else)
+
+**Reagent**:
+An item a spell of the character's class uses up (Ankh, Symbol of Kings, a candle, Flash Powder ...), from the list shipped in `Core/Reagents.lua` (Forever's client data: the reagents of the spells a class learns). No **Snack**: it has no **Buff**, is not clicked and belongs to no **Setup**. The Reagents sub-tab lists those of the class with the count in the bags (not the bank); a followed one is low once the bags hold **Show at** or fewer, also at 0. Followed from the start: the Reagents of the highest rank the character knows of each spell (the Ironwood Seed, not the four seeds of the lower ranks of Rebirth); not the materials of a rogue's poisons, nor the Reagents of travel spells (Light Feather, Shiny Fish Scales, Fish Oil) until the player ticks them. Kept per character. It can have a Want of its own, typed in its row; Soul Shards take none, as no vendor sells them.
+_Avoid_: Snack, material, component
+
+**Show at**:
+The count from which a followed **Reagent** is low: at or below it. One number per Reagent, starting at about a fifth of a full stack (at least 1; Soul Shards 2); 0 means only once there is none left. An emptied box goes back to the shipped number.
+_Avoid_: Low count (that setting colours the count of a Snack), threshold, minimum
 
 **Want**:
 How many of a **Snack** the character likes to carry, typed on the Shopping page, empty for none: one number for every **Setup**, or a Setup's own in its place (0 is one too). For all Setups together the highest counts, as the same items serve each. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.

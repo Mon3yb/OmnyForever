@@ -1,0 +1,243 @@
+-- SnackBar: the Reagents sub-tab (UI/Tab.lua shows it). One row for each
+-- Reagent of the character's class (Core/Reagents.lua): how many are in the
+-- bags, whether it is followed, the count it shows at (Show at) and how many
+-- to carry (Want).
+local _, ns = ...
+
+local Style = ns.Style
+local C = Style.COLOR
+
+local Page = {}
+ns.ReagentTab = Page
+
+local PAD = 16
+local HEAD_Y, ROWS_Y, FOOT_H, ROW_H = 40, 58, 30, 34
+local MAX_W = 760
+local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
+-- How far each column's right edge is from the row's.
+local COLUMNS = {
+  { key = "bags", label = "Bags", right = 208, width = 48 },
+  { key = "on", label = "Follow", right = 148, width = 48 },
+  { key = "showAt", label = "Show at", right = 76, width = 52 },
+  { key = "want", label = "Want", right = 8, width = 52 },
+}
+local NAME_RIGHT = 268
+
+local view, body, bar, empty, more, intro
+local rows = {}
+local offset, visible = 0, 1
+
+local function setColor(text, color) text:SetTextColor(color[1], color[2], color[3]) end
+
+local function tooltip(owner, line, note)
+  owner:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine(type(line) == "function" and line(self) or line, 1, 1, 1)
+    GameTooltip:AddLine(type(note) == "function" and note(self) or note, 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- Keeps what was typed into a number box, for the Reagent it was typed for.
+-- False when nothing was being typed.
+local function keep(box)
+  local id = box.editing
+  if not id then return false end
+  box.editing = nil
+  if box:GetText() ~= box.before then ns.App.SetReagent(id, box.field, box:GetText()) end
+  return true
+end
+
+-- Keeps every number still being typed (before the page goes).
+function Page.Commit()
+  for _, row in ipairs(rows) do
+    if keep(row.showAt) then row.showAt:ClearFocus() end
+    if keep(row.want) then row.want:ClearFocus() end
+  end
+end
+
+local function createBox(row, column, field)
+  local box = CreateFrame("EditBox", nil, row)
+  box.reagentBox, box.field = field, field
+  box:SetSize(column.width, 19)
+  box:SetPoint("RIGHT", -column.right, 0)
+  Style.Fill(box, C.bg)
+  Style.Border(box, C.line)
+  box:SetFontObject("GameFontHighlightSmall")
+  box:SetJustifyH("CENTER")
+  box:SetAutoFocus(false)
+  box:SetNumeric(true)
+  box:SetMaxLetters(4)
+  box:SetScript("OnEditFocusGained", function(self)
+    self.editing, self.before = row.itemID, self:GetText()
+    self:HighlightText()
+  end)
+  box:SetScript("OnEditFocusLost", function(self)
+    self:HighlightText(0, 0)
+    if keep(self) then ns.Tab.Refresh() end
+  end)
+  box:SetScript("OnEnterPressed", function(self)
+    if keep(self) then ns.Tab.Refresh() end
+    self:ClearFocus()
+  end)
+  box:SetScript("OnEscapePressed", function(self)
+    self.editing = nil
+    self:ClearFocus()
+    ns.Tab.Refresh()
+  end)
+  row[field] = box
+  return box
+end
+
+-- The i-th row on screen (created on first use: a bigger page has more).
+local function rowAt(i)
+  local row = rows[i]
+  if row then return row end
+  row = CreateFrame("Frame", nil, body)
+  row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+  row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
+  row:SetHeight(ROW_H)
+  Style.Fill(row, { 1, 1, 1, 0.025 }):SetShown(i % 2 == 1)
+  row.icon = Style.Icon(row, 24)
+  row.icon:SetPoint("LEFT", 4, 0)
+  row.name = Style.Text(row, "GameFontHighlightSmall")
+  row.name:SetPoint("LEFT", 36, 7)
+  row.name:SetPoint("RIGHT", -NAME_RIGHT, 7)
+  row.name:SetJustifyH("LEFT")
+  row.name:SetWordWrap(false)
+  row.spells = Style.Text(row, "GameFontDisableSmall", C.faint)
+  row.spells:SetPoint("LEFT", 36, -7)
+  row.spells:SetPoint("RIGHT", -NAME_RIGHT, -7)
+  row.spells:SetJustifyH("LEFT")
+  row.spells:SetWordWrap(false)
+  row.bags = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  row.bags:SetPoint("RIGHT", -COLUMNS[1].right, 0)
+  row.bags:SetWidth(COLUMNS[1].width)
+  row.bags:SetJustifyH("RIGHT")
+  row.on = Style.Check(row, function(on)
+    if row.itemID then
+      ns.App.SetReagent(row.itemID, "on", on)
+      ns.Tab.Refresh()
+    end
+  end)
+  row.on.reagentSwitch = true
+  row.on:SetPoint("RIGHT", -(COLUMNS[2].right + 16), 0)
+  tooltip(createBox(row, COLUMNS[3], "showAt"), "Show at", function()
+    return "The Reagent shows once your bags hold this many or fewer. 0: only once you have none."
+      .. (row.shipped and (" Empty: back to " .. row.shipped .. ".") or "")
+  end)
+  tooltip(createBox(row, COLUMNS[4], "want"), "Want", "How many you like to carry. Empty: none set.")
+  row.noWant = Style.Text(row, "GameFontDisableSmall", C.faint)
+  row.noWant:SetPoint("RIGHT", -COLUMNS[4].right, 0)
+  row.noWant:SetWidth(COLUMNS[4].width)
+  row.noWant:SetJustifyH("CENTER")
+  row.noWant:SetText("-")
+  row:EnableMouse(true)
+  row:SetScript("OnEnter", function(self)
+    if not self.itemID then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)) then
+      GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
+    end
+    GameTooltip:Show()
+  end)
+  row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  rows[i] = row
+  return row
+end
+
+local function fill(row, r)
+  row.itemID, row.shipped = r.id, r.shipped
+  row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
+  row.icon:SetAlpha(r.on and 1 or 0.45)
+  row.name:SetText(r.name or ("item " .. r.id))
+  setColor(row.name, r.on and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
+  row.spells:SetText(table.concat(ns.Reagents.SpellNames(r), ", "))
+  row.bags:SetText(tostring(r.count))
+  setColor(row.bags, r.on and r.low and C.warn or r.count > 0 and C.text or C.dim)
+  row.on:SetTicked(r.on)
+  if not row.showAt.editing then row.showAt:SetText(tostring(r.showAt)) end
+  setColor(row.showAt, r.on and C.text or C.dim)
+  row.want:SetShown(r.canWant)
+  row.noWant:SetShown(not r.canWant)
+  if not row.want.editing then row.want:SetText(r.want and tostring(r.want) or "") end
+  setColor(row.want, r.on and C.text or C.dim)
+end
+
+function Page.Refresh()
+  local list = ns.App.ReagentRows()
+  offset = math.max(0, math.min(offset, #list - visible))
+  -- A number being typed for a Reagent that leaves its row is kept first.
+  for i, row in ipairs(rows) do
+    local r = i <= visible and list[offset + i]
+    for _, box in ipairs({ row.showAt, row.want }) do
+      if box.editing and box.editing ~= (r and r.id) then
+        Page.Commit()
+        return Page.Refresh()
+      end
+    end
+  end
+  for i = 1, math.max(#rows, math.min(visible, #list)) do
+    local row, r = rowAt(i), i <= visible and list[offset + i] or nil
+    row:SetShown(r ~= nil)
+    if r then fill(row, r) else row.itemID = nil end
+  end
+  bar:SetView(offset, visible, #list, visible * ROW_H)
+  local below = #list - offset - visible
+  more:SetText(below > 0 and (below .. " more: scroll with the mouse wheel") or "")
+  view.head:SetShown(#list > 0)
+  empty:SetShown(#list == 0)
+  local low = 0
+  for _, r in ipairs(list) do if r.on and r.low then low = low + 1 end end
+  intro:SetText(low > 0 and (low .. (low == 1 and " Reagent is" or " Reagents are") .. " low.")
+    or "The items your spells use up. A followed one shows once it is low.")
+end
+
+-- Lays the page out for a view of w x h.
+function Page.Layout(w, h)
+  local width = math.min(MAX_W, w - 2 * PAD - 8)
+  visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H) / ROW_H))
+  body:SetSize(width, visible * ROW_H)
+  view.head:SetWidth(width)
+end
+
+-- Builds the page into `frame` (once).
+function Page.Build(frame)
+  view = frame
+  intro = Style.Text(view, "GameFontHighlightSmall", C.dim)
+  intro:SetPoint("TOPLEFT", PAD, -14)
+  local head = CreateFrame("Frame", nil, view)
+  view.head = head
+  head:SetPoint("TOPLEFT", PAD, 0)
+  head:SetHeight(ROWS_Y)
+  local name = Style.Text(head, "GameFontDisableSmall", C.faint)
+  name:SetPoint("TOPLEFT", 36, -HEAD_Y)
+  name:SetText("Reagent")
+  for i, column in ipairs(COLUMNS) do
+    local label = Style.Text(head, "GameFontDisableSmall", C.faint)
+    label:SetPoint("TOPRIGHT", -column.right, -HEAD_Y)
+    label:SetWidth(column.width + (i == 2 and 16 or 0))
+    label:SetJustifyH(i == 1 and "RIGHT" or "CENTER")
+    label:SetText(column.label)
+  end
+
+  body = CreateFrame("Frame", nil, view)
+  body:SetPoint("TOPLEFT", PAD, -ROWS_Y)
+  body:EnableMouseWheel(true)
+  body:SetScript("OnMouseWheel", function(_, delta)
+    Page.Commit()
+    offset = offset - delta * 2
+    Page.Refresh()
+  end)
+  bar = Style.ScrollBar(view, 3, 100, function(n)
+    offset = n
+    Page.Refresh()
+  end)
+  bar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
+  more = Style.Text(view, "GameFontDisableSmall", C.faint)
+  more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -3)
+  empty = Style.Text(view, "GameFontHighlightSmall", C.dim)
+  empty:SetPoint("TOPLEFT", PAD + 4, -(ROWS_Y + 8))
+  empty:SetText("The spells of your class use up no items.")
+end
