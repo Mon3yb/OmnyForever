@@ -178,7 +178,7 @@ Module `OmnyForever_PennyPincher` 0.1.0: the Margin over the vendor in the aucti
 
 # Shared Conditions (2026-12-30)
 
-Core 0.6.0, BetaCarrot 3.2.0, SnackBar 0.4.0: one model, one world, one editor for the Conditions of both, and the new Condition Talents (Primary / Secondary). Built 2026-12-30, tests green, **not yet verified in game**. Details: [BetaCarrot SPEC](../OmnyForever_BetaCarrot/docs/SPEC.md), "Extension 2026-12-30".
+Core 0.6.0, BetaCarrot 3.2.0, SnackBar 0.4.0: one model, one world, one editor for the Conditions of both, and the new Condition Talents (Primary / Secondary). Built 2026-12-30, tests green. In game 2026-12-30: the first half of check 1 (`/carrot debug`) and a Situation becoming active with the Secondary talents; the other checks are not confirmed one by one. Details: [BetaCarrot SPEC](../OmnyForever_BetaCarrot/docs/SPEC.md), "Extension 2026-12-30".
 
 - In-game check (after `install.ps1` and a client restart, files were added):
   1. `/carrot debug` says "Talents: Primary", after switching in the Talents window "Talents: Secondary"; `/snack debug` the same in its "world:" line.
