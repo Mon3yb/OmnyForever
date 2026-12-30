@@ -3,6 +3,10 @@
 local _, ns = ...
 
 OmnyForever.RegisterNews("OmnyForever", OmnyForever.ICON, {
+  { "0.6.0",
+    { "The same Conditions", "BetaCarrot and SnackBar now use the same Conditions and editor, with a new one: Primary or "
+      .. "Secondary talents." },
+  },
   { "0.5.2",
     { "Omny Forever on Retail", "Arcade can run on Retail too: the same games, with friends of your realm or anybody in your group. That release comes separately; nothing changes here." },
   },

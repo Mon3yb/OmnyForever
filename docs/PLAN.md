@@ -175,3 +175,13 @@ Module `OmnyForever_GoldDigger`: a farming Session's Haul and Rate, and the Ledg
 # PennyPincher (prototypes 2026-12-27)
 
 Module `OmnyForever_PennyPincher` 0.1.0: the Margin over the vendor in the auction house's Sell tab, and Marks in its price list. Built 2026-12-27, tests green, seen in game with a single item; the rest is open. Spec with the in-game checklist: [.scratch/pennypincher/spec.md](../.scratch/pennypincher/spec.md).
+
+# Shared Conditions (2026-12-30)
+
+Core 0.6.0, BetaCarrot 3.2.0, SnackBar 0.4.0: one model, one world, one editor for the Conditions of both, and the new Condition Talents (Primary / Secondary). Built 2026-12-30, tests green, **not yet verified in game**. Details: [BetaCarrot SPEC](../OmnyForever_BetaCarrot/docs/SPEC.md), "Extension 2026-12-30".
+
+- In-game check (after `install.ps1` and a client restart, files were added):
+  1. `/carrot debug` says "Talents: Primary", after switching in the Talents window "Talents: Secondary"; `/snack debug` the same in its "world:" line.
+  2. BetaCarrot: a New Situation with Talents Is Secondary and a trinket: switching the talents puts it on, switching back brings the old one back.
+  3. SnackBar: a Setup with Talents Is Secondary goes on the Bar when switching, and off again.
+  4. Both editors: your Situations and Setups still have their Conditions; the eight / seven rows fit, nothing overlaps; many places scroll with the wheel and the bar; a name's tooltip.

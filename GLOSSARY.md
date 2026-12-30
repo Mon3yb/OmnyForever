@@ -25,6 +25,16 @@ _Avoid_: Off, inactive, turned off
 A ticked **Module** that cannot load: another AddOn it needs is missing, unticked or cannot load itself (e.g. UwUnravelator without Auctionator), or the client refuses the Module itself (e.g. out of date).
 _Avoid_: Broken, failed
 
+## Conditions
+
+**Condition**:
+One requirement, in BetaCarrot of a **Situation**, in SnackBar of a **Setup**: a **Building Block**, its values and whether it is negated (Ignore / Is / Is not). Both Modules use the same ones, by the same rules (all must hold; of several values one is enough) and in the same editor; the Core holds them since 0.6.0. DingDong's Conditions are its own.
+_Avoid_: Rule, filter, trigger
+
+**Building Block**:
+One kind of **Condition**. Shared: **Talents** (Primary or Secondary, the player's two sets of talents as the Talents window names them), **Instance Type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Mounted** (flight paths do not count) and **Place**. Only in BetaCarrot: Fishing Pole, Gathering. Only in SnackBar: Equipment Set (in BetaCarrot it would switch itself on and off without end: a Situation that puts on gear breaks the set it depends on).
+_Avoid_: Condition type, criterion; for Talents: spec, talent group, dual spec
+
 ## Where it is shown
 
 **Hub**:

@@ -17,7 +17,7 @@
 -- The page grows with the Hub (UI.ResizeTab, the page's OmnyResize): the
 -- list keeps its 200 px and shows more Situations on a taller page; the
 -- right side takes the rest of the width (the gear and Baseline columns,
--- the Conditions' values) and Place more chip lines. Texts keep their size.
+-- the Conditions' values). Texts keep their size.
 local _, ns = ...
 
 local UI = ns.UI or {}
@@ -769,7 +769,7 @@ local function createMain(body)
   createGear(content)
   page.conditionsView = CreateFrame("Frame", nil, content)
   page.conditionsView:SetAllPoints()
-  UI.BuildConditions(page.conditionsView, MAIN_W - 20 - 12)
+  UI.BuildConditions(page.conditionsView, MAIN_W - 20 - 12, PAGE_H - FOOT_H - CONTENT_TOP - 6)
   page.main = main
   -- Every Situation deleted: the right side only says how to add one.
   page.empty = Style.Text(body, "GameFontHighlight", C.dim)

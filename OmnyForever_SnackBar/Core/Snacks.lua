@@ -423,7 +423,7 @@ end
 -- "isnot" (its values kept).
 function Store:SetBlock(name, i, block, state)
   local s = setup(self, name, i)
-  if not s or s.default or not ns.Conditions.LABELS[block] then return false end
+  if not s or s.default or not ns.Conditions.BLOCK[block] then return false end
   if state == "ignore" then
     s.conditions[block] = nil
   else
