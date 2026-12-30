@@ -14,9 +14,19 @@ OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
     { "What is missing to send", "When Fill mail finds items that are not in your bags, a window lists them for each "
       .. "character: still in your bank, or to buy. Also: /snack missing." },
   },
+  { "0.3.14",
+    { "Same Buff, one Snack", "A food on the Bar now stands for every food with the very same Well Fed: it counts all of "
+      .. "them in your bags and eats what is there, leftovers first." },
+    { "Shopping counts them too", "The [Shopping](shopping) page counts those foods together and buys the cheapest. "
+      .. "Switch: Twins count as one, under Bar appearance." },
+  },
   { "0.3.13",
     { "Healthstones and runes too", "Healthstones and the Demonic and Dark Rune count their cooldown down in numbers too, "
       .. "like healing and mana potions." },
+  },
+  { "0.3.12",
+    { "Several Bars", "Under Bar appearance, + beside Bars adds a second Bar (up to four). A right-click on a Snack of a "
+      .. "Setup (Show on) puts it there, and Move... places each Bar on its own." },
   },
   { "0.3.11",
     { "Potion cooldown in numbers", "A healing or mana potion on the Bar counts its cooldown down in numbers, when the "

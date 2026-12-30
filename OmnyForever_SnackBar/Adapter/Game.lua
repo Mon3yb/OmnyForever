@@ -125,6 +125,13 @@ function Game.InCombat()
   return ok and yes == true
 end
 
+-- The character's level, or nil when the client can't say.
+function Game.Level()
+  local ok, level = call({ "UnitLevel" }, "player")
+  level = ok and plain(level, "number") or nil
+  return level and level > 0 and level or nil
+end
+
 -- How many of the item are in the bags (not the bank); uses = count the
 -- charges left instead (an item with 5 uses counts 5).
 function Game.Count(itemID, uses)
@@ -151,7 +158,7 @@ function Game.Cooldown(itemID)
 end
 
 -- The item as SnackBar needs it: { itemID, name, icon, quality, spellID,
--- spellName, food, bindType } (name nil while the client has not loaded the item; it is then
+-- spellName, food, bindType, minLevel } (name nil while the client has not loaded the item; it is then
 -- asked to, and GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT follow).
 function Game.Item(itemID)
   local item = { itemID = itemID, food = Game.IsFood(itemID) }
@@ -159,6 +166,7 @@ function Game.Item(itemID)
   if r[1] then
     item.name, item.quality, item.icon = plain(r[2], "string"), plain(r[4], "number"), r[11]
     item.bindType = plain(r[15], "number")
+    item.minLevel = plain(r[6], "number")
   end
   if not item.icon then
     local ok, icon = call({ "C_Item.GetItemIconByID", "GetItemIcon" }, itemID)

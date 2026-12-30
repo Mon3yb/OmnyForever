@@ -76,16 +76,41 @@ function Shopping.Cheaper(price, twins)
   return { itemID = best.itemID, name = best.name, price = best.price, percent = percent }
 end
 
+-- Which food to buy for a Snack that stands for its Twins (Twins count as
+-- one): of members = { { itemID, name, price, notSold } } (the Snack picked
+-- among them) the cheapest one that is sold and has a price; of two alike the
+-- Snack picked (`picked`, its item ID), else the lower item ID. nil when none
+-- has a price: the Snack picked is then looked up itself.
+function Shopping.Cheapest(picked, members)
+  local best
+  for _, m in ipairs(members or {}) do
+    if m.price and not m.notSold then
+      local better = best == nil
+      if best then
+        if m.price ~= best.price then better = m.price < best.price
+        elseif best.itemID == picked then better = false
+        else better = m.itemID == picked or m.itemID < best.itemID end
+      end
+      if better then best = m end
+    end
+  end
+  return best
+end
+
 -- What to look up at the auction house of worked rows: { buy = list of { itemID,
 -- name, amount } in the order of the rows, notSold = how many are missing but
 -- never sold there, unnamed = how many have no name loaded yet (Auctionator
--- searches by name) }.
+-- searches by name) }. A row with buys = { itemID, name } looks that item up.
 function Shopping.Plan(rows)
   local plan = { buy = {}, notSold = 0, unnamed = 0 }
   for _, r in ipairs(rows) do
     if r.missing > 0 and r.notSold then plan.notSold = plan.notSold + 1
-    elseif r.buy > 0 and not r.name then plan.unnamed = plan.unnamed + 1
-    elseif r.buy > 0 then plan.buy[#plan.buy + 1] = { itemID = r.itemID, name = r.name, amount = r.buy }
+    else
+      -- A Snack that stands for its Twins buys the cheapest of them (r.buys).
+      local id, name = r.itemID, r.name
+      if r.buys then id, name = r.buys.itemID, r.buys.name end
+      if r.buy > 0 and not name then plan.unnamed = plan.unnamed + 1
+      elseif r.buy > 0 then plan.buy[#plan.buy + 1] = { itemID = id, name = name, amount = r.buy } end
     end
   end
   return plan
