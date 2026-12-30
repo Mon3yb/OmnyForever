@@ -11,7 +11,7 @@ end
 OmnyForever.RegisterNews("Arcade", "INV_Misc_Head_Murloc_01", {
   { "0.17.0",
     { "Gadget Gauntlet", "A new game for two, a tower defence: build Towers on your Lane, send Creeps down the other one's. "
-      .. "Both plan in secret, then both Waves run, with no dice. In [Challenge](challenge), [Solo](solo) and the Game Night." },
+      .. "Both plan in secret, then both Waves run. In [Challenge](challenge), [Solo](solo) and the Game Night." },
     { "Send to earn", "Every Creep you send raises your Income for the rest of the match. Defend, hurt or grow: each Round anew." },
     { "Fought to the end", "20 Lives each. From Round 8 a Creep that gets through costs 1 more Life with every Round. Round 15 is the last there can be." },
     { "Easy, Normal, Hard", "Against the Training Dummy you set its Difficulty with the options. Its Tactic it draws by itself; the result names it." },

@@ -5,7 +5,7 @@ Where the work stands, for whoever picks it up next. The design is in `spec.md`,
 
 ## Where the code is
 
-- **The branch this file is on holds everything, as one commit on the fork's master `af21a11`** (upstream
+- **The branch this file is on holds everything, on top of the fork's master `af21a11`** (upstream
   v0.9.0-beta26-forever). Gadget Gauntlet is **Arcade 0.17.0** there: upstream used 0.14.0 to 0.16.0 itself.
 - `feature/arcade-gadget-gauntlet-beta24` (0.14.0 `f184fd2`, 0.14.1 `1ef6528`) is the same game on beta24. Arcade
   0.14.1 is what is installed in the game on 2026-12-30. It has none of upstream's Arcade 0.14.0 to 0.16.0.
