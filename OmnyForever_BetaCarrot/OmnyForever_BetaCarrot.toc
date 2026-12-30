@@ -4,7 +4,7 @@
 ## Title: Omny Forever |cffff8a2a[BetaCarrot]|r
 ## Notes: Equips the right gear for the Situation you are in (Carrot on a Stick while Mounted, fishing and gathering gear, ...).
 ## Author: Omny
-## Version: 3.1.0
+## Version: 3.2.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -27,4 +27,5 @@ UI\Conditions.lua
 UI\ZonePicker.lua
 UI\Tab.lua
 UI\Tooltip.lua
+News.lua
 Main.lua

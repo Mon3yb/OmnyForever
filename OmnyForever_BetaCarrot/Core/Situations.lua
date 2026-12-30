@@ -14,15 +14,11 @@
 --   negated) Fishing Pole Condition: the Main Hand stays on the pole there.
 -- Labels(keys, settings) -> display names
 -- GatheringKind(tooltipLines) -> "Mining" | "Herbalism" | "Skinning" | nil
--- `world` is a plain table filled by the WoW adapter:
+-- `world` is a plain table filled by the WoW adapter: the Core's
+-- OmnyForever.World() (talents, instanceType, instanceID, mapID, zoneText,
+-- subZoneText, group, resting, mounted, onTaxi) and BetaCarrot's own:
 --   fishingPole           a fishing pole is in the Main Hand
 --   gathering             { kind = Gathering Situation, at = time of the last mouseover } or nil
---   mounted, onTaxi       booleans
---   instanceType          "none" | "party" | "raid" | "pvp" | "arena" | nil
---   instanceID            8th return of GetInstanceInfo() (nil if unknown)
---   mapID                 C_Map.GetBestMapForUnit("player") (nil if unknown)
---   zoneText              GetRealZoneText() (inside an instance: its name)
---   subZoneText           GetSubZoneText()
 local _, ns = ...
 
 local Conditions = ns.Conditions

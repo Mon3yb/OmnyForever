@@ -311,6 +311,7 @@ function Core.NewStyle(overrides)
       x = x + w + 1
     end
     seg:SetWidth(x)
+    row.segmentFrame = seg
   end
 
   function Style.PaintSegments(row, state)

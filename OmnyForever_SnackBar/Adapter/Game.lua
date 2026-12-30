@@ -10,10 +10,10 @@ ns.Game = Game
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT",
   "BAG_UPDATE_COOLDOWN" }
--- The events after which another Setup may hold (Conditions: where, group,
--- resting, the equipment set worn).
-Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",
-  "PLAYER_UPDATE_RESTING", "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }
+-- The events after which another Setup may hold: the Core's for the shared
+-- Conditions, and those of the equipment set worn.
+Game.WORLD_EVENTS = { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }
+for _, e in ipairs(OmnyForever.WORLD_EVENTS) do Game.WORLD_EVENTS[#Game.WORLD_EVENTS + 1] = e end
 for _, e in ipairs(Game.WORLD_EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = e end
 -- A weapon's temporary enchant came, went or changed; the game asks to replace one.
 Game.WEAPON_EVENTS = { "WEAPON_ENCHANT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT" }
@@ -94,25 +94,11 @@ function Game.EquipmentSets()
   return sets
 end
 
--- Where the player is and with whom, for the Conditions: { instanceType,
--- zone, subZone, group ("Solo", "Party", "Raid"), resting, sets }.
+-- The world the Conditions ask about: the Core's (OmnyForever.World), and the
+-- equipment sets worn, sets = { [name] = true }.
 function Game.World()
-  local world = { instanceType = "none", group = "Solo", resting = false, sets = {} }
-  local r = { call({ "GetInstanceInfo" }) }
-  if r[1] then world.instanceType = plain(r[3], "string") or "none" end
-  world.instanceID = r[1] and plain(r[9], "number") or nil
-  local okMap, map = call({ "C_Map.GetBestMapForUnit" }, "player")
-  world.mapID = okMap and plain(map, "number") or nil
-  local ok, zone = call({ "GetRealZoneText" })
-  world.zone = ok and plain(zone, "string") or nil
-  local okSub, sub = call({ "GetSubZoneText" })
-  world.subZone = okSub and plain(sub, "string") or nil
-  world.zoneText, world.subZoneText = world.zone, world.subZone
-  local okRaid, raid = call({ "IsInRaid" })
-  local okGroup, group = call({ "IsInGroup" })
-  if okRaid and raid == true then world.group = "Raid" elseif okGroup and group == true then world.group = "Party" end
-  local okRest, resting = call({ "IsResting" })
-  world.resting = okRest and resting == true
+  local world = OmnyForever.World()
+  world.sets = {}
   for _, set in ipairs(Game.EquipmentSets()) do
     if set.equipped then world.sets[set.name] = true end
   end

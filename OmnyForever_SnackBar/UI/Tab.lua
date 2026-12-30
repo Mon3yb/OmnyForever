@@ -1563,12 +1563,7 @@ end
 
 -- Conditions --------------------------------------------------------------------------------
 
-local BLOCK_H = { InstanceType = 58, Group = 48, Resting = 48, EquipmentSet = 58, Place = 90 }
-local DESC = { InstanceType = "Where you are", Group = "Party size", Resting = "Inn or city",
-  EquipmentSet = "Gear worn", Place = "Zone or area" }
-local LABEL_X, SEG_X, VALUES_X = 0, 110, 242
-local valuesW = 280 -- the room for a row's values (set by the layout)
-local blockRows = {}
+local RULES_TOP = 40 -- below the heading and its line
 local rulesIntro, defaultNote
 local Places = OmnyForever.Places
 
@@ -1613,58 +1608,27 @@ local picker = OmnyForever.NewZonePicker(Style, {
   edited = function() Tab.Refresh() end,
 })
 
-local function stateOf(cond)
-  if not cond then return "ignore" end
-  return cond.negated and "isnot" or "is"
-end
-
--- A button from row's pool (created on first use).
-local function pooled(row, k)
-  row.pool = row.pool or {}
-  local b = row.pool[k]
-  if not b then
-    local click = function(self) self.onClick() end
-    b = row.place and Style.Button(row, "", 40, 22, click) or Style.ConditionOption(row, click)
-    row.pool[k] = b
-  end
-  return b
-end
-
--- Lays out buttons for values (text, ticked, onClick) from VALUES_X, wrapping.
-local function flow(row, items, top)
-  local x, line = 0, 0
-  local room = valuesW - 8
-  for k, item in ipairs(items) do
-    local b = pooled(row, k)
-    b.label:SetWidth(0)
-    b.label:SetText(item.text)
-    local textW = b.label:GetStringWidth()
-    if type(textW) ~= "number" or textW <= 0 then textW = #item.text * 6 end
-    local pad = row.place and 16 or 33
-    local w = math.min(room, math.ceil(textW) + pad)
-    if x > 0 and x + w > room then x, line = 0, line + 1 end
-    b:SetSize(w, 22)
-    b.label:SetWidth(w - pad)
-    b.label:SetWordWrap(false)
-    b.line, b.x, b.onClick = line, x, item.onClick
-    if row.place then setChosen(b, true) else Style.PaintOption(b, item.ticked) end
-    b:SetEnabled(row.enabled)
-    x = x + w + 4
-  end
-  local lines = #items > 0 and line + 1 or 0
-  row.maxOffset = math.max(0, lines - row.capacity)
-  row.offset = math.min(row.offset, row.maxOffset)
-  for k, b in ipairs(row.pool or {}) do
-    local n = b.line - row.offset
-    local show = k <= #items and n >= 0 and n < row.capacity
-    b:SetShown(show)
-    if show then
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", VALUES_X + b.x, -top - n * 24)
+local editor = OmnyForever.NewConditionsEditor(Style, {
+  model = Conditions,
+  entry = Conditions.PlaceEntry,
+  -- The sets the game knows now, and any the Condition names that is gone.
+  options = function()
+    local names, seen = {}, {}
+    local function add(name)
+      if not seen[name] then seen[name] = true; names[#names + 1] = name end
     end
-  end
-  row.bar:SetView(row.offset, row.capacity, lines, row.capacity * 24)
-end
+    for _, set in ipairs(ns.Game.EquipmentSets()) do add(set.name) end
+    local s = setups()[Tab.Selected()]
+    local cond = s and s.conditions.EquipmentSet
+    for _, name in ipairs(cond and cond.values or {}) do add(name) end
+    return names
+  end,
+  setState = function(block, state) ns.App.SetBlock(Tab.Selected(), block, state) end,
+  toggle = function(block, value) ns.App.ToggleValue(Tab.Selected(), block, value) end,
+  edited = function() Tab.Refresh() end,
+  openPlaces = function() picker.OpenZonePicker(setups()[Tab.Selected()]) end,
+  closePlaces = function() picker.CloseZonePicker() end,
+})
 
 local function createConditions()
   heading(rulesPane, "WHEN THIS SETUP SHOWS", 0, 0)
@@ -1674,120 +1638,21 @@ local function createConditions()
   defaultNote = paragraph(rulesPane, "GameFontHighlightSmall", C.dim)
   defaultNote:SetPoint("TOPLEFT", 0, -18)
   defaultNote:SetText("The Default Setup has no Conditions: it is the last in the priority and shows whenever no"
-    .. " other Setup does. To show other Snacks in a raid, in a dungeon or with a set of gear, make a New Setup and"
-    .. " give that one Conditions.")
-  local y = 40
-  for _, block in ipairs(Conditions.BLOCKS) do
-    local row = CreateFrame("Frame", nil, rulesPane)
-    row:SetPoint("TOPLEFT", 0, -y)
-    row:SetPoint("TOPRIGHT", 0, -y)
-    row:SetHeight(BLOCK_H[block])
-    local label = Style.Text(row, "GameFontHighlight", C.text)
-    label:SetPoint("TOPLEFT", LABEL_X, -8)
-    label:SetText(Conditions.LABELS[block])
-    local desc = Style.Text(row, "GameFontDisableSmall", C.faint)
-    desc:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
-    desc:SetText(DESC[block])
-    Style.ConditionSegments(row, SEG_X, function(state)
-      local setup = setups()[Tab.Selected()]
-      local newPlace = block == "Place" and not setup.conditions.Place
-      ns.App.SetBlock(Tab.Selected(), block, state)
-      if newPlace and state ~= "ignore" then picker.OpenZonePicker(setup) end
-    end)
-    row.warn = Style.Text(row, "GameFontHighlightSmall", C.empty)
-    row.warn:SetPoint("TOPLEFT", SEG_X, -31)
-    row.warn:SetText("Pick at least one")
-    row.place = block == "Place"
-    row.offset, row.capacity = 0, block == "Group" and 1 or 2
-    row.bar = Style.ScrollBar(row, 3, 48, function(n)
-      row.offset = n
-      Tab.Refresh()
-    end)
-    row.bar:SetPoint("TOPRIGHT", -1, -6)
-    row:EnableMouseWheel(true)
-    row:SetScript("OnMouseWheel", function(_, delta)
-      row.offset = math.max(0, math.min(row.maxOffset or 0, row.offset - delta))
-      Tab.Refresh()
-    end)
-    row.note = Style.Text(row, "GameFontDisableSmall", C.faint)
-    row.note:SetPoint("TOPLEFT", VALUES_X, -8)
-    row.note:SetJustifyH("LEFT")
-    local line = Style.Rect(row, C.line, "BORDER")
-    line:SetPoint("TOPLEFT")
-    line:SetPoint("TOPRIGHT")
-    line:SetHeight(1)
-    blockRows[block] = row
-    y = y + BLOCK_H[block]
-  end
-  local row = blockRows.Place
-  row.zones = Style.Button(row, "Zones...", 120, 22, function()
-    picker.OpenZonePicker(setups()[Tab.Selected()])
-  end)
-  row.zones:SetPoint("TOPLEFT", VALUES_X, -60)
+    .. " other Setup does. To show other Snacks in a raid, with other talents or with a set of gear, make a New Setup"
+    .. " and give that one Conditions.")
+  editor.Build(rulesPane)
+  editor.view:SetPoint("TOPLEFT", 0, -RULES_TOP)
   picker.BuildZonePicker(page)
 end
 
 local function showConditions()
   if not rulesPane:IsShown() then return end
-  local i = Tab.Selected()
-  local s = setups()[i]
+  local s = setups()[Tab.Selected()]
   local editable = s ~= nil and not s.default
   rulesIntro:SetShown(editable)
   defaultNote:SetShown(not editable)
-  for _, block in ipairs(Conditions.BLOCKS) do blockRows[block]:SetShown(editable) end
-  if not editable then return end
-  for _, block in ipairs(Conditions.BLOCKS) do
-    local row, cond = blockRows[block], s.conditions[block]
-    local state = stateOf(cond)
-    Style.PaintSegments(row, state)
-    if row.setup ~= s.name then row.setup, row.offset = s.name, 0 end
-    row.enabled = cond ~= nil
-    local items = {}
-    local values = cond and cond.values or {}
-    local function has(v)
-      for _, x in ipairs(values) do if x:lower() == v:lower() then return true end end
-      return false
-    end
-    local noteText
-    if Conditions.HAS_VALUES[block] and (cond or block ~= "Place") then
-      if block == "InstanceType" or block == "Group" then
-        for _, v in ipairs(Conditions.OPTIONS[block]) do
-          items[#items + 1] = { text = Conditions.LABELS[v], ticked = has(v),
-            onClick = function() ns.App.ToggleValue(i, block, v) end }
-        end
-      elseif block == "EquipmentSet" then
-        local names, seen = {}, {}
-        for _, set in ipairs(ns.Game.EquipmentSets()) do
-          if not seen[set.name] then seen[set.name] = true; names[#names + 1] = set.name end
-        end
-        for _, v in ipairs(values) do if not seen[v] then seen[v] = true; names[#names + 1] = v end end
-        for _, v in ipairs(names) do
-          items[#items + 1] = { text = v, ticked = has(v), onClick = function() ns.App.ToggleValue(i, block, v) end }
-        end
-        if #names == 0 then noteText = "No equipment sets yet: make one in the character window." end
-      else -- Place: one chip per name, a click takes it away
-        for _, v in ipairs(values) do
-          items[#items + 1] = { text = v .. "  x", ticked = true, onClick = function() ns.App.ToggleValue(i, block, v) end }
-        end
-        if #values == 0 then noteText = "Choose zones or add a custom place." end
-      end
-
-    elseif cond then
-      noteText = "In an inn or a city." -- Resting
-    else
-      noteText = "Ignored."
-    end
-    row.warn:SetShown(cond ~= nil and Conditions.HAS_VALUES[block] and #values == 0 or false)
-    flow(row, items, 6)
-    row.note:ClearAllPoints()
-    row.note:SetPoint("TOPLEFT", VALUES_X, -10)
-    row.note:SetWidth(valuesW)
-    row.note:SetText(noteText or "")
-    if block == "Place" then
-      row.zones:SetShown(cond ~= nil)
-      row.zones.label:SetText(#values > 0 and "Zones..." or "+ Choose zones...")
-    end
-  end
+  editor.view:SetShown(editable)
+  if editable then editor.Refresh(tostring(ns.Game.Character()) .. "/" .. s.name, s.conditions) end
 end
 
 -- Layout -----------------------------------------------------------------------------------
@@ -1864,7 +1729,7 @@ local function layoutSetups()
   rulesPane:SetSize(rulesW, ch)
   paneButtons.rules.x = besideX -- where the buttons start side by side
   layoutWorth(worthTable, worthW, clamp(math.floor((ch - 20 - 70) / WORTH_LINES), 15, 20))
-  valuesW = rulesW - VALUES_X - 4
+  editor.Resize(rulesW, ch - RULES_TOP)
   defaultNote:SetWidth(rulesW - 8)
 
   -- The Snacks and, beside them, the picker.

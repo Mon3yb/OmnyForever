@@ -13,6 +13,9 @@ ns.Style = OmnyForever.NewStyle({
   onAccent = { 0.035, 0.106, 0.102 },
   picked = { 0.060, 0.165, 0.157 },
   warn = { 1.000, 0.616, 0.220 }, -- a Buff in its last minutes, a low count
+  chip = { 0.122, 0.141, 0.173, 1 }, -- a Place in the Conditions editor
+  changed = { 0.110, 0.360, 0.335, 1 }, -- the border of its "Zones..." button
+  bad = { 0.902, 0.298, 0.298 }, -- a Condition without values
   empty = { 0.902, 0.298, 0.298 }, -- no Snack left in the bags
   ask = { 0.400, 0.650, 1.000 }, -- a class in the group can give the Buff instead
 })

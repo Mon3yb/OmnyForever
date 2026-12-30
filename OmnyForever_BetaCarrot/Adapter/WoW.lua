@@ -125,25 +125,13 @@ WoW.gathering = nil
 -- Last inspected world tooltip, for /carrot debug: { lines, kind }.
 WoW.lastTooltip = nil
 
+-- The world the Conditions ask about: the Core's, and BetaCarrot's own.
 function WoW.World()
-  local _, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
-  if not instanceType and IsInInstance then
-    local _, kind = IsInInstance()
-    instanceType = kind
-  end
-  local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-  return {
-    fishingPole = WoW.IsFishingPole(GetInventoryItemID("player", Slots.MAIN_HAND)),
-    gathering = WoW.gathering,
-    mounted = WoW.IsMounted(),
-    onTaxi = UnitOnTaxi("player") and true or false,
-    inCombat = WoW.InCombat(),
-    instanceType = instanceType,
-    instanceID = instanceID,
-    mapID = mapID,
-    zoneText = GetRealZoneText(),
-    subZoneText = GetSubZoneText and GetSubZoneText() or nil,
-  }
+  local world = OmnyForever.World()
+  world.fishingPole = WoW.IsFishingPole(GetInventoryItemID("player", Slots.MAIN_HAND))
+  world.gathering = WoW.gathering
+  world.inCombat = WoW.InCombat()
+  return world
 end
 
 -- True while an equipment change cannot be issued safely right now.

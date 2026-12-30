@@ -115,11 +115,10 @@ end
 
 local frame = CreateFrame("Frame")
 local REEVALUATE_ON = {
-  "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
-  "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
-  "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED",
-  "EQUIPMENT_SWAP_PENDING", "EQUIPMENT_SWAP_FINISHED",
+  "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+  "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "EQUIPMENT_SWAP_PENDING", "EQUIPMENT_SWAP_FINISHED",
 }
+for _, e in ipairs(OmnyForever.WORLD_EVENTS) do REEVALUATE_ON[#REEVALUATE_ON + 1] = e end
 
 -- A Blizzard Equipment Set is being put on: wait for it, then take it as the
 -- player's change by hand.
@@ -190,6 +189,7 @@ local function debugLines(print)
   print(string.format("  Place: map ID %s, instance ID %s, zone %s, subzone %s", tostring(world.mapID),
     tostring(world.instanceID), tostring(world.zoneText), tostring(world.subZoneText)))
   print("  " .. ns.ZoneList.Describe(world))
+  print(string.format("  Talents: %s | group: %s | resting: %s", tostring(world.talents), world.group, tostring(world.resting)))
   local equipped = ns.WoW.Equipped()
   for _, slot in ipairs(ns.Slots.ORDER) do
     print(string.format("  %s: resolved %s | equipped %s", ns.Slots.LABEL[slot],

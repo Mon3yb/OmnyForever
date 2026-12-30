@@ -48,7 +48,7 @@ One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its valu
 _Avoid_: Rule, filter, trigger
 
 **Building Block**:
-One of the kinds of **Condition**: **Instance type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Equipment set** (a Blizzard equipment set worn completely), **Place** (zone or subzone names, any case).
+One of the kinds of **Condition**. Shared with BetaCarrot (see the Core's GLOSSARY): **Talents** (Primary, Secondary; 0.4.0), **Instance Type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Mounted** (0.4.0) and **Place**. SnackBar's own: **Equipment Set** (a Blizzard equipment set worn completely). A **Place** here is kept as text (zone or subzone names, any case).
 
 **Pinned**:
 A **Setup** the player put on the Bar by hand (Pin in the tab, `/snack use <name>`): it shows whatever the **Conditions** say until unpinned (`/snack use auto`).
