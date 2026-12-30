@@ -1,5 +1,15 @@
 # Omny Forever
 
+## v0.9.0-beta27
+
+- **Now on Retail too** (12.1.7): this is the first release for WoW Forever and Retail together, one file for both. On Retail you get the Hub and **Arcade** (experimental), nothing else shows up in the AddOn list. Arcade was played there between two players of different realms and factions in one group, before the new table of Crazy Murlocs; that table and rounds with many players are untested on Retail. More under v0.9.0-beta25-forever below.
+- **The same Conditions in BetaCarrot and SnackBar** (Core 0.6.0, BetaCarrot 3.2.0, SnackBar 0.4.0). WoW Forever only. Needs a full client restart once (new files).
+  - **New Condition: Talents**. Primary or Secondary, as in the Talents window: a Situation or a Setup for each of your two sets of talents.
+  - **BetaCarrot** also gets **Group** (Solo, Party, Raid) and **Resting** from SnackBar, **SnackBar** gets **Mounted** from BetaCarrot. Fishing Pole and Gathering stay with BetaCarrot, Equipment Set with SnackBar.
+  - **One editor for both**: the same rows in the same order, places as chips with their x, and a misclick on Ignore loses nothing in SnackBar either. Point at a Condition's name to read what it means. All places are shown now; what does not fit scrolls.
+  - What you have set up stays as it is.
+- **SnackBar 0.3.10**: **opened oils first**. A click on the Bar, or on Replace, uses the wizard or mana oil with the fewest charges left; of a Snack without charges it uses the smallest stack, so a bag slot gets free sooner. In combat, and while a merchant, bank, mailbox, trade or auction house is open, the game picks as before. Untested in game.
+
 ## v0.9.0-beta26-forever
 
 - **Arcade 0.16.0** (experimental): **a new light on the table of Crazy Murlocs**. Needs a full client restart once (new files). Can be played together with 0.15.0. Untested between real clients.

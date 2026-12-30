@@ -31,8 +31,13 @@ test("every building block reads as a phrase, negated ones with not", function()
     FishingPole = { negated = true },
     Gathering = { negated = false, values = { "Herbalism", "Skinning" } },
   } }, "Custom1"),
-    "Active when mounted and not in a dungeon or a raid and not in Tanaris, \"Booty Bay\", 9001, Forever Isle"
-      .. " and not holding a fishing pole and hovering herbs or skinnable corpses.")
+    "Active when not in a dungeon or a raid and mounted and not holding a fishing pole and hovering herbs or skinnable"
+      .. " corpses and not in Tanaris, \"Booty Bay\", 9001, Forever Isle.")
+  eq(E.Hint({ conditions = {
+    Talents = { negated = false, values = { "Secondary" } },
+    Group = { negated = true, values = { "Party", "Raid" } },
+    Resting = { negated = false },
+  } }, "Custom1"), "Active when using your Secondary talents and not in a party or in a raid group and resting.")
   eq(hint("Raid"), "Active when in a raid.")
   eq(E.Hint({ conditions = { InstanceType = { negated = false, values = { "OpenWorld" } } } }, "Custom1"),
     "Active when in the open world.")

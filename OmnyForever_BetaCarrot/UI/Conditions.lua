@@ -1,263 +1,40 @@
--- BetaCarrot: the Conditions sub-view of the Module Tab (approved variant C).
--- Above: a PRESET / PRESET, CHANGED / OWN SITUATION tag, the rule text and
--- "Reset to Preset" (only while changed). Below: all five building blocks in
--- a fixed grid, each with Ignore / Is / Is not and its values inline (toggle
--- options for Instance Type and Gathering, chips and "Zones..." for Place).
--- A Condition without values is red ("Pick at least one"). Every click goes
--- through Settings and takes effect at once (UI.Edited re-evaluates).
--- UI.ResizeConditions follows the Hub's page: the values area gets the
--- width, Place shows more chip lines on a taller page.
+-- BetaCarrot: the Conditions sub-view of the Module Tab. Above: a PRESET /
+-- PRESET, CHANGED / OWN SITUATION tag, the rule text and "Reset to Preset"
+-- (only while changed). Below: the Core's Conditions editor (OmnyForever
+-- UI/Conditions.lua), the same as SnackBar's. Every click goes through
+-- Settings and takes effect at once (UI.Edited re-evaluates).
 local _, ns = ...
 
 local UI = ns.UI
 
 local Style = UI.Style
 local C = Style.COLOR
-local Editor = ns.Editor
 
 local BAR_H = 30
-local ROW_H = { Mounted = 50, InstanceType = 56, Place = 100, FishingPole = 50, Gathering = 50 }
-local LEFT_W, SEG_X, VALUES_X = 150, 162, 294
-local LINE_H = 24        -- a line of options or chips
-local PLACE_LINES = 3    -- chip lines shown on the Core's page; the rest is "+n more"
 
-local view            -- the sub-view's frame
-local width           -- its width (the values area takes what is right of VALUES_X)
-local key             -- the Situation shown
-local rows = {}       -- [block] = row frame
-local placeLines = PLACE_LINES -- chip lines shown now (more on a taller page)
+local view -- the sub-view's frame
+local key  -- the Situation shown
 
 local function db() return ns.App.db end
 
--- A FontString's width for its text (a rough guess where the client gives none).
+local editor = OmnyForever.NewConditionsEditor(Style, {
+  model = ns.Conditions,
+  setState = function(block, state) ns.Settings.SetBlockState(db(), key, block, state) end,
+  toggle = function(block, value) ns.Settings.ToggleValue(db(), key, block, value) end,
+  edited = function() UI.Edited() end,
+  openPlaces = function() UI.OpenZonePicker(key) end,
+  closePlaces = function() UI.CloseZonePicker() end,
+})
+
 local function textWidth(fs, text)
   local w = fs:GetStringWidth()
   if type(w) ~= "number" or w <= 0 then w = #(text or "") * 6 end
   return math.ceil(w)
 end
 
-local function tooltip(owner, lines)
-  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-  for i, line in ipairs(lines) do
-    if i == 1 then GameTooltip:AddLine(line) else GameTooltip:AddLine(line, 1, 1, 1, true) end
-  end
-  GameTooltip:Show()
-end
-local function hideTooltip() GameTooltip:Hide() end
-
--- Lays `items` (each with .w) out left to right in lines of LINE_H, wrapping
--- at the values area's width. With `dry`, only says whether they fit in
--- `maxLines`.
-local function flow(holder, items, maxLines, dry)
-  local x, line, maxW = 0, 1, width - VALUES_X
-  for _, item in ipairs(items) do
-    if x > 0 and x + item.w > maxW then x, line = 0, line + 1 end
-    if line > maxLines then return false end
-    if not dry then
-      item:ClearAllPoints()
-      item:SetPoint("TOPLEFT", holder, "TOPLEFT", x, -(line - 1) * LINE_H)
-    end
-    x = x + item.w + 4
-  end
-  return true
-end
-
--- Building blocks ----------------------------------------------------------------
-
-local function stateOf(condition)
-  if not condition then return "ignore" end
-  return condition.negated and "isnot" or "is"
-end
-
--- Values of a Condition set to Ignore, until the next reload: Is / Is not
--- brings them back, so a misclick on Ignore loses nothing.
-local ignoredValues = {} -- ["<key>/<block>"] = values
-
-local function setState(block, state)
-  local before = db().situations[key].conditions[block]
-  local memo = key .. "/" .. block
-  if state == "ignore" and before then ignoredValues[memo] = before.values end
-  ns.Settings.SetBlockState(db(), key, block, state)
-  local restored = not before and state ~= "ignore" and ignoredValues[memo]
-  if restored then
-    ns.Settings.SetCondition(db(), key, block, { negated = state == "isnot", values = restored })
-  end
-  if block == "Place" then
-    -- A new, empty Place Condition opens the picker at once; Ignore closes it.
-    if state == "ignore" then UI.CloseZonePicker()
-    elseif not before and not (restored and #restored > 0) then UI.OpenZonePicker(key) end
-  end
-  UI.Edited()
-end
-
-local function createOption(holder, block, value)
-  local name = Editor.VALUE_NAME[value]
-  local b = Style.ConditionOption(holder, function()
-    ns.Settings.ToggleValue(db(), key, block, value)
-    UI.Edited()
-  end)
-  b.label:SetText(name)
-  b.w = 33 + textWidth(b.label, name)
-  b:SetWidth(b.w)
-  b.value = value
-  return b
-end
-
-local function warning(holder, text)
-  local fs = Style.Text(holder, "GameFontHighlightSmall", C.bad)
-  fs:SetText(text)
-  fs.w = textWidth(fs, text)
-  return fs
-end
-
-local function refreshOptions(row, block, condition)
-  local values = condition and condition.values or {}
-  local items = {}
-  for _, b in ipairs(row.options) do
-    local on = false
-    for _, v in ipairs(values) do if v == b.value then on = true end end
-    Style.PaintOption(b, on)
-    b:SetEnabled(condition ~= nil)
-    items[#items + 1] = b
-  end
-  local empty = condition ~= nil and #values == 0
-  row.warn:SetShown(empty)
-  if empty then items[#items + 1] = row.warn end
-  flow(row.values, items, 2)
-  return empty
-end
-
--- Place chips -------------------------------------------------------------------------
-
-local function createChip(holder)
-  local chip = CreateFrame("Button", nil, holder)
-  chip:SetHeight(20)
-  Style.Fill(chip, C.chip)
-  Style.Border(chip, C.line)
-  chip.label = Style.Text(chip, "GameFontHighlightSmall", C.text)
-  chip.label:SetPoint("LEFT", 7, 0)
-  chip.label:SetJustifyH("LEFT")
-  chip.label:SetWordWrap(false)
-  chip.tag = Style.Text(chip, "GameFontDisableSmall", C.faint)
-  chip.tag:SetPoint("LEFT", chip.label, "RIGHT", 5, 0)
-  chip.remove = CreateFrame("Button", nil, chip)
-  chip.remove:SetSize(16, 18)
-  chip.remove:SetPoint("RIGHT", -1, 0)
-  Style.Highlight(chip.remove, 0.2)
-  chip.remove.label = Style.Text(chip.remove, "GameFontHighlightSmall", C.faint)
-  chip.remove.label:SetPoint("CENTER")
-  chip.remove.label:SetText("x")
-  chip.remove:SetScript("OnClick", function()
-    ns.Settings.ToggleValue(db(), key, "Place", chip.entry)
-    UI.Edited()
-  end)
-  chip.remove:SetScript("OnEnter", function(self) tooltip(self, { "Remove", "Takes this Place out of the Condition." }) end)
-  chip.remove:SetScript("OnLeave", hideTooltip)
-  chip:SetScript("OnEnter", function(self) tooltip(self, Editor.EntryDetail(self.entry)) end)
-  chip:SetScript("OnLeave", hideTooltip)
-  return chip
-end
-
-local function setChip(chip, entry)
-  chip.entry = entry
-  local label, tag = Editor.EntryLabel(entry), Editor.EntryTag(entry)
-  chip.label:SetText(label)
-  chip.tag:SetText(tag or "")
-  chip.tag:SetShown(tag ~= nil)
-  local labelW, tagW = textWidth(chip.label, label), tag and (5 + textWidth(chip.tag, tag)) or 0
-  -- A long typed name is cut to fit the values area (the label truncates).
-  labelW = math.min(labelW, width - VALUES_X - 7 - tagW - 21)
-  chip.label:SetWidth(labelW)
-  chip.w = 7 + labelW + tagW + 4 + 17
-  chip:SetWidth(chip.w)
-end
-
-local function refreshPlace(row, condition)
-  local values = condition and condition.values or {}
-  local chips = row.chips
-  for i, entry in ipairs(values) do
-    chips[i] = chips[i] or createChip(row.values)
-    setChip(chips[i], entry)
-  end
-  for i = #values + 1, #chips do chips[i]:Hide() end
-  local zones = row.zones
-  local zonesText = #values > 0 and "Zones..." or "+ Choose zones..."
-  zones.label:SetText(zonesText)
-  zones.w = textWidth(zones.label, zonesText) + 18
-  zones:SetWidth(zones.w)
-  zones:SetEnabled(condition ~= nil)
-  zones:Show()
-  local empty = condition ~= nil and #values == 0
-  row.warn:SetShown(empty)
-  -- As many chips as fit in PLACE_LINES lines, then "+n more" and the button.
-  local items
-  for shown = #values, 0, -1 do
-    items = {}
-    for i = 1, shown do items[#items + 1] = chips[i] end
-    if shown < #values then
-      local moreText = "+" .. (#values - shown) .. " more"
-      row.more.label:SetText(moreText)
-      row.more.w = textWidth(row.more.label, moreText) + 14
-      row.more:SetWidth(row.more.w)
-      items[#items + 1] = row.more
-    end
-    items[#items + 1] = zones
-    if empty then items[#items + 1] = row.warn end
-    if flow(row.values, items, placeLines, true) then
-      for i = 1, #values do chips[i]:SetShown(i <= shown) end
-      row.more:SetShown(shown < #values)
-      break
-    end
-  end
-  flow(row.values, items, placeLines)
-  return empty
-end
-
-local function createPlaceValues(row)
-  row.chips = {}
-  local function openPicker() UI.OpenZonePicker(key) end
-  row.zones = Style.Button(row.values, "Zones...", 64, 20, openPicker)
-  row.zones.label:SetTextColor(C.accentSoft[1], C.accentSoft[2], C.accentSoft[3])
-  Style.Border(row.zones, C.changed, "OVERLAY")
-  row.more = Style.Button(row.values, "+1 more", 60, 20, openPicker)
-  row.more.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
-  row.warn = warning(row.values, "none yet")
-end
-
--- Rows ---------------------------------------------------------------------------------
-
-local function createRow(block, y)
-  local row = CreateFrame("Frame", nil, view)
-  row:SetPoint("TOPLEFT", 0, -y)
-  row:SetSize(width, ROW_H[block])
-  local rule = Style.Rect(row, C.line, "BORDER")
-  rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
-  row.name = Style.Text(row, "GameFontHighlight", C.text)
-  row.name:SetPoint("TOPLEFT", 0, -8)
-  row.name:SetText(Editor.BLOCK_NAME[block])
-  row.desc = Style.Text(row, "GameFontDisableSmall", C.faint)
-  row.desc:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-  row.desc:SetWidth(LEFT_W)
-  row.desc:SetJustifyH("LEFT")
-  row.desc:SetText(Editor.BLOCK_DESC[block])
-  Style.ConditionSegments(row, SEG_X, function(state) setState(block, state) end)
-  row.values = CreateFrame("Frame", nil, row)
-  row.values:SetPoint("TOPLEFT", VALUES_X, -8)
-  row.values:SetSize(width - VALUES_X, ROW_H[block] - 12)
-  if Editor.VALUES[block] then
-    row.options = {}
-    for _, value in ipairs(Editor.VALUES[block]) do row.options[#row.options + 1] = createOption(row.values, block, value) end
-    row.warn = warning(row.values, "Pick at least one")
-  elseif block == "Place" then
-    createPlaceValues(row)
-  end
-  rows[block] = row
-end
-
 local function createBar()
   local bar = CreateFrame("Frame", nil, view)
   bar:SetPoint("TOPLEFT")
-  bar:SetSize(width, BAR_H)
   bar.tag = CreateFrame("Frame", nil, bar)
   bar.tag:SetPoint("LEFT", 0, 2)
   bar.tag:SetHeight(18)
@@ -276,45 +53,30 @@ local function createBar()
   bar.reset:SetScript("OnEnter", function(self)
     local situation = db().situations[key]
     local preset = situation and situation.preset and ns.Situations.PRESETS[situation.preset]
-    tooltip(self, { "Reset to Preset", "Puts back the Conditions of the " .. (preset and preset.name or "")
-      .. " Preset. The name and the gear stay." })
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Reset to Preset")
+    GameTooltip:AddLine("Puts back the Conditions of the " .. (preset and preset.name or "")
+      .. " Preset. The name and the gear stay.", 1, 1, 1, true)
+    GameTooltip:Show()
   end)
-  bar.reset:SetScript("OnLeave", hideTooltip)
+  bar.reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
   view.bar = bar
 end
 
--- Builds the sub-view into `frame` (w wide); called once by UI.BuildTab.
-function UI.BuildConditions(frame, w)
-  view, width = frame, w
-  UI.conditions = rows -- for tests/smoke.lua
+-- Builds the sub-view into `frame`; called once by UI.BuildTab.
+function UI.BuildConditions(frame, w, h)
+  view = frame
   createBar()
-  local y = BAR_H
-  for _, block in ipairs(ns.Conditions.BLOCKS) do
-    createRow(block, y)
-    y = y + ROW_H[block]
-  end
+  editor.Build(view)
+  editor.view:SetPoint("TOPLEFT", 0, -BAR_H)
+  UI.conditions, UI.conditionsEditor = editor.rows, editor -- for tests/smoke.lua
+  UI.ResizeConditions(w, h)
 end
 
--- Lays the sub-view out `w` wide and (up to) `h` high: the rows as wide, the
--- Place row with as many more chip lines as the height leaves below the
--- grid. UI.RefreshConditions then flows the values anew.
+-- Lays the sub-view out `w` wide and `h` high; UI.RefreshConditions follows.
 function UI.ResizeConditions(w, h)
-  width = w
-  local grid = BAR_H
-  for _, block in ipairs(ns.Conditions.BLOCKS) do grid = grid + ROW_H[block] end
-  placeLines = PLACE_LINES + math.max(0, math.floor(((h or grid) - grid) / LINE_H))
-  view.bar:SetWidth(width)
-  local y = BAR_H
-  for _, block in ipairs(ns.Conditions.BLOCKS) do
-    local row = rows[block]
-    local height = ROW_H[block] + (block == "Place" and (placeLines - PLACE_LINES) * LINE_H or 0)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -y)
-    row:SetSize(width, height)
-    row.values:SetSize(width - VALUES_X, height - 12)
-    y = y + height
-  end
-  UI.conditionsLayout = { width = width, placeLines = placeLines } -- for tests/smoke.lua
+  view.bar:SetSize(w, BAR_H)
+  editor.Resize(w, h - BAR_H)
 end
 
 local function setTag(text, changed)
@@ -330,22 +92,10 @@ function UI.RefreshConditions(situationKey)
   key = situationKey
   local situation = db().situations[key]
   view.bar:SetShown(situation ~= nil)
-  for _, row in pairs(rows) do row:SetShown(situation ~= nil) end
+  editor.view:SetShown(situation ~= nil)
   if not situation then return end
   local changed = ns.Settings.IsPresetChanged(db(), key)
   if situation.preset then setTag(changed and "PRESET, CHANGED" or "PRESET", changed) else setTag("OWN SITUATION") end
   view.bar.reset:SetShown(changed)
-  for _, block in ipairs(ns.Conditions.BLOCKS) do
-    local row, condition = rows[block], situation.conditions[block]
-    local state = stateOf(condition)
-    Style.PaintSegments(row, state)
-    row.state = state -- for tests/smoke.lua
-    local empty = false
-    if Editor.VALUES[block] then empty = refreshOptions(row, block, condition)
-    elseif block == "Place" then empty = refreshPlace(row, condition) end
-    row.empty = empty
-    row.values:SetAlpha(condition and 1 or 0.3)
-    local color = (empty and C.bad) or (condition and C.text) or C.dim
-    row.name:SetTextColor(color[1], color[2], color[3])
-  end
+  editor.Refresh(key, situation.conditions)
 end

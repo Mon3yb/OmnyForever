@@ -9,11 +9,11 @@ A state of the player that the AddOn detects automatically and that has its own 
 _Avoid_: Trigger, mode, set, context
 
 **Condition**:
-One requirement of a **Situation**: a **Building Block**, its values and whether it is negated ("not"). All Conditions of a Situation must hold (AND); a Condition with several values holds when one of them matches (OR); a negated one holds when it would not. A Situation has at most one Condition per Building Block. A Condition of Instance Type, **Place** or Gathering without values never holds, and a Situation without Conditions is never active.
+One requirement of a **Situation**: a **Building Block**, its values and whether it is negated ("not"). All Conditions of a Situation must hold (AND); a Condition with several values holds when one of them matches (OR); a negated one holds when it would not. A Situation has at most one Condition per Building Block. A Condition that needs values (Talents, Instance Type, Group, Gathering, **Place**) but has none never holds, and a Situation without Conditions is never active.
 _Avoid_: Rule, filter, trigger
 
 **Building Block**:
-One of the five kinds of **Condition**: **Mounted** (on a mount, flight paths do not count), **Instance Type** (Open World = outside any instance, Dungeon, Raid, Battleground), **Place**, **Fishing Pole** (a fishing pole in the Main Hand) and **Gathering** (Mining, Herbalism, Skinning, by mouseover with the **Gathering Hold**). Special rules belong to the Building Block, not to a Situation's name: every active Situation with a Fishing Pole Condition that leaves the Main Hand **Unchanged** keeps the fishing pole there.
+One of the kinds of **Condition**. Shared with SnackBar (see the Core's GLOSSARY): **Talents** (Primary, Secondary; 3.2.0), **Instance Type** (Open World = outside any instance, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid; 3.2.0), **Resting** (an inn or a city; 3.2.0), **Mounted** (on a mount, flight paths do not count) and **Place**. BetaCarrot's own: **Fishing Pole** (a fishing pole in the Main Hand) and **Gathering** (Mining, Herbalism, Skinning, by mouseover with the **Gathering Hold**). Special rules belong to the Building Block, not to a Situation's name: every active Situation with a Fishing Pole Condition that leaves the Main Hand **Unchanged** keeps the fishing pole there.
 _Avoid_: Condition type, criterion
 
 **Place**:

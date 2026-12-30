@@ -10,6 +10,16 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.4.0",
+    { "Setups by talents", "New Condition Talents: a Setup for your Primary or your Secondary talents." },
+    { "Mounted", "A Setup can also show while you are on a mount, or while you are not." },
+    { "One editor", "SnackBar and BetaCarrot now share the same Conditions and the same editor. Point at a name to read "
+      .. "what it means." },
+  },
+  { "0.3.10",
+    { "Opened oils first", "A click on the Bar uses the oil with the fewest charges first, and of other Snacks the "
+      .. "smallest stack. In combat the game picks." },
+  },
   { "0.3.9",
     { "What full buffs cost", "The new Worth button says what full buffs or a wipe cost. Each Snack's row shows its price "
       .. "and its stats." },

@@ -12,7 +12,6 @@
 -- Editor.AddedMessage(text | nil, entry, added) -> the picker's one-line message
 -- Editor.DeleteQuestion(definition, gearCount) -> the Delete popup's question and detail line
 -- Editor.PresetButtonLabel(deletedCount) -> "+ Preset (n)" / "+ Preset"
--- Editor.BLOCK_NAME / BLOCK_DESC / VALUES / VALUE_NAME: the grid's texts.
 local _, ns = ...
 
 local Editor = {}
@@ -21,33 +20,10 @@ ns.Editor = Editor
 -- More Places than this are cut to the first three and "+n".
 local PLACES_SHOWN = 4
 
--- Building Blocks as the editor names them, in display order (Conditions.BLOCKS).
-Editor.BLOCK_NAME = {
-  Mounted = "Mounted", InstanceType = "Instance Type", Place = "Place", FishingPole = "Fishing Pole",
-  Gathering = "Gathering",
-}
-
--- The one-line description under a building block's name in the grid.
-Editor.BLOCK_DESC = {
-  Mounted = "On a mount. Flight paths do not count.",
-  InstanceType = "Where you are.",
-  Place = "Zones, instances, names. In an instance only instances match, outside only zones.",
-  FishingPole = "A fishing pole in your Main Hand.",
-  Gathering = "Mouseover out of combat, holds 10 s.",
-}
-
--- The values the grid offers per building block (Place: the zone picker).
-Editor.VALUES = {
-  InstanceType = { "OpenWorld", "Dungeon", "Raid", "Battleground" },
-  Gathering = { "Mining", "Herbalism", "Skinning" },
-}
-Editor.VALUE_NAME = {
-  OpenWorld = "Open World", Dungeon = "Dungeon", Raid = "Raid", Battleground = "Battleground",
-  Mining = "Mining", Herbalism = "Herbalism", Skinning = "Skinning",
-}
-
 -- How a value reads in the hint.
 local VALUE_PHRASE = {
+  Primary = "your Primary talents", Secondary = "your Secondary talents",
+  Solo = "solo", Party = "in a party",
   OpenWorld = "the open world", Dungeon = "a dungeon", Raid = "a raid", Battleground = "a battleground",
   Mining = "ore veins", Herbalism = "herbs", Skinning = "skinnable corpses",
 }
@@ -74,7 +50,16 @@ end
 
 local function nt(c) return c.negated and "not " or "" end
 
+local function groupList(values)
+  local phrases = {}
+  for i, value in ipairs(values) do phrases[i] = value == "Raid" and "in a raid group" or VALUE_PHRASE[value] end
+  return table.concat(phrases, " or ")
+end
+
 local PHRASE = {
+  Talents = function(c) return nt(c) .. "using " .. valueList(c.values) end,
+  Group = function(c) return nt(c) .. groupList(c.values) end,
+  Resting = function(c) return nt(c) .. "resting" end,
   Mounted = function(c) return nt(c) .. "mounted" end,
   InstanceType = function(c) return nt(c) .. "in " .. valueList(c.values) end,
   Place = function(c) return nt(c) .. "in " .. placeList(c.values) end,
@@ -93,7 +78,7 @@ function Editor.Hint(definition)
     local condition = definition and definition.conditions[block]
     if condition then
       if ns.Conditions.HAS_VALUES[block] and #(condition.values or {}) == 0 then
-        empty[#empty + 1] = Editor.BLOCK_NAME[block]
+        empty[#empty + 1] = ns.Conditions.BLOCK[block].name
       else
         parts[#parts + 1] = PHRASE[block](condition)
       end
