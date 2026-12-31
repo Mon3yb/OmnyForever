@@ -73,6 +73,8 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - The Settings page holds common settings; each Bar can override Shape and size, What shows, Warnings, Show and Click to use in its popup (`looks` in `ownBars`). Its own has a dot; the x that brings the common value back stands beside the value, not beside the name. The Settings page says which Bars differ. Ask before replacing, Twins count as one and Reagents beside the Bar are common only. The Reagent Strip looks like the first Bar and hides with the common switch only.
 - To check in game: another icon size, Scale and Low count for one Bar; its place stays when its Scale changes; a Bar not shown; Click to use off for one Bar; a change made in combat waits; the x.
 
+In game (Marco, 07d28c2, 2027-01-01 00:30): own icon size and Scale leave its place and the other Bars alone; Click to use off for one Bar; a size changed right before combat; the x brings the common value back. Open: "does not reset the indicator". Not reproduced: in the test client the x clears the stored value, both dots and the Settings text for all 14 settings. The dot at a page's name stays while another setting there is the Bar's own (icon size and Scale share a page). Asked Marco which mark stays.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.
