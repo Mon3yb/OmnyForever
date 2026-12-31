@@ -635,12 +635,13 @@ end
 -- again (savePosition), so it keeps growing from there. In combat the Bar
 -- (secure buttons) moves when combat ends.
 --
--- The first Bar's anchor is registered when this file loads, as the Core
--- asks. A further Bar's is registered when the Bar first exists (login, or
--- the player adds it). The Core cannot take an anchor back: one of a removed
--- Bar loses its `size` and `module`, so the editor (which skips a descriptor
--- without a size) and the Hub's Move... (which lists a Module's) leave it
--- out, and gets them back when the Bar is added again.
+-- The anchors of all the Bars there can be are registered when this file loads,
+-- as the Core asks: it lists them in that order, so the Bars stand one below
+-- the other in the Hub's Move..., before the Reagent Strip and the Replace
+-- popup. The Core cannot take an anchor back: one of a Bar that is not there
+-- has no `size` and `module`, so the editor (which skips a descriptor without
+-- a size) and Move... (which lists a Module's) leave it out, and gets them
+-- when the Bar is added.
 Bar.ANCHOR = "SnackBar.Bar"
 
 -- The anchor's id of Bar n.
@@ -720,7 +721,6 @@ syncAnchors = function()
   local count = ns.App.Bars()
   for n = 1, ns.Snacks.MAX_BARS do
     local there = n <= count
-    if there and not descriptors[n] then register(n) end
     local d = descriptors[n]
     if d then
       d.size = there and d.barSize or nil
@@ -730,4 +730,10 @@ syncAnchors = function()
   if descriptors[1] then descriptors[1].label = count > 1 and "Bar 1" or "Bar" end
 end
 
-if OmnyForever and OmnyForever.RegisterAnchor then register(1) end
+if OmnyForever and OmnyForever.RegisterAnchor then
+  for n = 1, ns.Snacks.MAX_BARS do
+    register(n)
+    local d = descriptors[n]
+    if d and n > 1 then d.size, d.module = nil, nil end -- until there is that Bar
+  end
+end

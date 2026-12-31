@@ -3599,8 +3599,8 @@ do
   end
   local placeBefore = SnackBarDB.position
   check(#list >= 3 and App.Bars() == 1 and OmnyForeverSnackBar2 == nil and SnackBarDB.bars == nil
-    and anchorOf(Bar.AnchorID(2)) == false and anchorOf(Bar.ANCHOR).label == "Bar" and shownOn(bar()) == table.concat(list, ","),
-    "one Bar as ever: every Snack on it, no second frame and no second anchor")
+    and (not OmnyForever.GetAnchors or anchorOf(Bar.AnchorID(2)).module == nil and anchorOf(Bar.AnchorID(2)).size == nil) and anchorOf(Bar.ANCHOR).label == "Bar" and shownOn(bar()) == table.concat(list, ","),
+    "one Bar as ever: every Snack on it, no second frame, and its anchor is out of the editor")
 
   chat = {}
   SlashCmdList.SNACKBAR("bars add")
@@ -3704,6 +3704,12 @@ do
     for _, e in ipairs(nd.items) do if e.text == text then return e end end
   end
   _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
+  do -- what the Hub's Move... lists: the Bars in a row, then the rest
+    local names = {}
+    for _, d in ipairs(OmnyForever.GetAnchors()) do if d.module == "SnackBar" then names[#names + 1] = d.label end end
+    local listed = table.concat(names, ",")
+    check(listed:find("^Bar 1,Bar 2,Bar 3,") and listed:sub(-13) == "Replace popup", "Move... lists the Bars first: " .. listed)
+  end
   if not rowOf(a).ring:IsShown() then click(rowOf(a)) end
   click(buttons("More...")[1])
   local on = entry(root, "Show on")
