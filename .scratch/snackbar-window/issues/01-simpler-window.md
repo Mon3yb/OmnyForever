@@ -46,6 +46,12 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - To check in game: the tooltip stays put along a line and covers neither the names nor the buttons.
 - "+ Add Bar n" stands at the left, under the names of the Bars, in place of the first square: it cut through the squares before (Marco, 23:37).
 
+## Marco's wishes, 2026-12-31 23:38 to 23:39
+
+- A Bar can have a name (a click on "Bar 1" at its side), up to 16 letters, used wherever the Bar is named. It takes up to three lines; a long word is written smaller.
+- Each character has its own Bars (`ownBars` in its entry of SnackBarDB). The shared ones of older builds stay in the file as they were: a character starts from a copy of them, and an older SnackBar still reads them. Places keep the Scale they were saved in, as the settings stay the account's.
+- To check in game: the Bars stand where they were after the update, on a second character too; a Bar removed or moved on one stays on the other; names, short and long.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.

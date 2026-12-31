@@ -59,7 +59,7 @@ Bar.Editor = editor
 local function restorePosition(bar)
   local frame = bar.frame
   frame:ClearAllPoints()
-  local p = (ns.App.store and ns.App.store:Position(bar.n)) or ns.Layout.DefaultPlace(bar.n)
+  local p = (ns.App.store and ns.App.store:Position(ns.Game.Character(), bar.n)) or ns.Layout.DefaultPlace(bar.n)
   p = ns.Layout.Pin(p, ns.App.Settings())
   frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
   bar.held = p.relPoint == "BOTTOMLEFT" and p or nil
@@ -98,7 +98,7 @@ end
 local function savePosition(bar)
   reanchor(bar, ns.App.Settings())
   local point, _, relPoint, x, y = bar.frame:GetPoint(1)
-  if ns.App.store and point then ns.App.store:SetPosition(point, relPoint, x, y, bar.n) end
+  if ns.App.store and point then ns.App.store:SetPosition(ns.Game.Character(), point, relPoint, x, y, bar.n) end
 end
 
 -- Buttons -------------------------------------------------------------------------------
@@ -292,9 +292,14 @@ end
 
 -- Mover ---------------------------------------------------------------------------------
 
+local function moverTitle(n)
+  local name = ns.App.BarName(n)
+  if name ~= "Bar " .. n then return "SnackBar: " .. name end
+  return n == 1 and "SnackBar" or ("SnackBar " .. n)
+end
+
 local function createMover(bar)
   local frame = bar.frame
-  local title = bar.n == 1 and "SnackBar" or ("SnackBar " .. bar.n)
   local mover = CreateFrame("Frame", nil, frame)
   bar.mover = mover
   mover:SetAllPoints()
@@ -302,7 +307,8 @@ local function createMover(bar)
   Style.Fill(mover, { C.accent[1], C.accent[2], C.accent[3], 0.25 }, "OVERLAY")
   local label = Style.Text(mover, "GameFontHighlightSmall", C.text)
   label:SetPoint("CENTER")
-  label:SetText(title)
+  label:SetText(moverTitle(bar.n))
+  mover.label = label
   mover:EnableMouse(true)
   mover:RegisterForDrag("LeftButton")
   -- The Bar holds secure buttons: it cannot move in combat.
@@ -328,7 +334,7 @@ local function createMover(bar)
   end)
   mover:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine(title, C.accent[1], C.accent[2], C.accent[3])
+    GameTooltip:AddLine(moverTitle(bar.n), C.accent[1], C.accent[2], C.accent[3])
     GameTooltip:AddLine("Drag to move. Right-click to lock.", 1, 1, 1)
     GameTooltip:Show()
   end)
@@ -403,9 +409,9 @@ local function rebuildBar(bar, settings, cells)
     bar.held = { point = point, x = x, y = y }
   end
   bar.scale = scale
-  if there and placed and ns.App.store and ns.App.store:Position(bar.n) then
+  if there and placed and ns.App.store and ns.App.store:Position(ns.Game.Character(), bar.n) then
     local point, _, relPoint, x, y = frame:GetPoint(1)
-    ns.App.store:SetPosition(point, relPoint, x, y, bar.n)
+    ns.App.store:SetPosition(ns.Game.Character(), point, relPoint, x, y, bar.n)
   end
   frame:SetSize(layout.width, layout.height)
   bar.width, bar.height = layout.width, layout.height
@@ -585,7 +591,7 @@ end
 function Bar.ResetPosition(n)
   local now = true
   for k = n or 1, n or ns.App.Bars() do
-    if ns.App.store then ns.App.store:SetPosition(nil, nil, nil, nil, k) end
+    if ns.App.store then ns.App.store:SetPosition(ns.Game.Character(), nil, nil, nil, nil, k) end
     local bar = bars[k]
     if bar then
       if ns.Game.InCombat() then
@@ -664,7 +670,7 @@ local function anchorSize(n)
 end
 
 local function anchorRead(n)
-  local p = ns.App.store and ns.App.store:Position(n)
+  local p = ns.App.store and ns.App.store:Position(ns.Game.Character(), n)
   return p and scaled(p, scaleNow()) or nil
 end
 
@@ -677,7 +683,7 @@ local function anchorSave(n, p)
   local w, h = anchorSize(n)
   local settings = ns.App.Settings()
   p = ns.Layout.Pin(scaled(p, 1 / s), settings, (settings.orientation == "vertical" and w or h) / s)
-  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint, p.x, p.y, n) end
+  if ns.App.store then ns.App.store:SetPosition(ns.Game.Character(), p.point, p.relPoint, p.x, p.y, n) end
   local bar = bars[n]
   if not bar then return true end
   if ns.Game.InCombat() then
@@ -715,8 +721,11 @@ local function register(n)
 end
 
 -- The anchors as the Bars are now: one for each Bar there is, none shown for
--- a Bar that was removed; the first is "Bar" while it is the only one.
+-- a Bar that was removed, each by its name (App.BarTitle).
 syncAnchors = function()
+  for n, bar in pairs(bars) do
+    if bar.mover then bar.mover.label:SetText(moverTitle(n)) end
+  end
   if not (OmnyForever and OmnyForever.RegisterAnchor) then return end
   local count = ns.App.Bars()
   for n = 1, ns.Snacks.MAX_BARS do
@@ -725,9 +734,9 @@ syncAnchors = function()
     if d then
       d.size = there and d.barSize or nil
       d.module = there and "SnackBar" or nil
+      d.label = ns.App.BarTitle(n)
     end
   end
-  if descriptors[1] then descriptors[1].label = count > 1 and "Bar 1" or "Bar" end
 end
 
 if OmnyForever and OmnyForever.RegisterAnchor then

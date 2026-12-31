@@ -144,6 +144,8 @@ _G.GameTooltip = {
   Show = function() end, Hide = function() tooltip = {} end,
   ClearAllPoints = function() end, SetPoint = function() end,
 }
+-- The Bars of the character played, as saved.
+local function own() return SnackBarDB.characters["Omny Bonk"].ownBars or {} end
 local timers = {}
 local CLOCK_TIMER = { After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end }
 _G.C_Timer = CLOCK_TIMER
@@ -713,7 +715,7 @@ inCombat = false
 mover.scripts.OnDragStart(mover)
 check(bar().moving, "out of combat it moves")
 mover.scripts.OnDragStop(mover)
-check(SnackBarDB.position ~= nil, "and its position is kept")
+check(own().position ~= nil, "and its position is kept")
 SlashCmdList.SNACKBAR("lock")
 check(SnackBarDB.settings.locked == true, "/snack lock locks it")
 restoreEditor()
@@ -1146,7 +1148,7 @@ do
   local point, rel, relPoint, x, y = frame:GetPoint(1)
   check(SnackBarDB.settings.anchor == "end" and point == "TOPRIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
     and x == 100 + w and y == 500, "Anchor Right pins the Bar by its right side where it is")
-  check(SnackBarDB.position and SnackBarDB.position.point == "TOPRIGHT", "and keeps it saved")
+  check(own().position and own().position.point == "TOPRIGHT", "and keeps it saved")
   click(buttons("Up")[1])
   check(SnackBarDB.settings.grow == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 500 - h,
     "After 12: Up holds the Bar by its bottom, so a second row goes above the first")
@@ -1159,7 +1161,7 @@ do
   click(plus)
   local _, _, _, sx, sy = frame:GetPoint(1)
   check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 100 - w / 2) < 1e-6 and math.abs(sy * 1.1 - 500) < 1e-6
-    and math.abs(SnackBarDB.position.x - sx) < 1e-6, "a bigger Scale keeps the Bar in its place on screen (and saves that)")
+    and math.abs(own().position.x - sx) < 1e-6, "a bigger Scale keeps the Bar in its place on screen (and saves that)")
   click(buttons("-")[3])
   check(SnackBarDB.settings.scale == 100, "Scale back to 100%")
   frame.box = nil
@@ -1227,7 +1229,7 @@ do
   local frame = OmnyForeverSnackBar
   frame:ClearAllPoints()
   frame:SetPoint("LEFT", UIParent, "BOTTOMLEFT", 50, 60)
-  SnackBarDB.position = { point = "LEFT", relPoint = "BOTTOMLEFT", x = 50, y = 60 }
+  own().position = { point = "LEFT", relPoint = "BOTTOMLEFT", x = 50, y = 60 }
   inCombat = true
   fireEvent("PLAYER_REGEN_DISABLED")
   SlashCmdList.SNACKBAR("reset")
@@ -1236,7 +1238,7 @@ do
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   local point, _, _, x, y = frame:GetPoint(1)
-  check(point == "TOP" and x == 0 and y == -180 + (SnackBarDB.settings.size + 8) / 2 and SnackBarDB.position == nil, "and after combat it is back")
+  check(point == "TOP" and x == 0 and y == -180 + (SnackBarDB.settings.size + 8) / 2 and own().position == nil, "and after combat it is back")
 end
 
 -- Learning without the Bar: a food in the bags that no Setup has learns its Buff too.
@@ -1494,7 +1496,7 @@ do
   check(d ~= false and dr ~= false and (d == nil or (d.module == "SnackBar" and d.label == "Bar" and d.save == Bar.AnchorSave))
     and (dr == nil or (dr.module == "SnackBar" and dr.label == "Replace popup")),
     "the Bar and the Replace popup are registered apart (when the Core has RegisterAnchor)")
-  SnackBarDB.position = nil
+  own().position = nil
   SnackBarDB.settings.scale = 150
   App.Changed()
   local frame = bar()
@@ -1505,22 +1507,22 @@ do
   check(Bar.AnchorRead() == nil and def.point == "TOP" and near(def.x, 0) and near(def.y, (-180 + (SnackBarDB.settings.size + 8) / 2) * 1.5),
     "no saved place: read is nil, the default in UIParent units")
   Bar.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 150, y = -300 })
-  check(near(SnackBarDB.position.x, 100) and near(SnackBarDB.position.y, -200) and frame.point[1] == "TOPLEFT"
+  check(near(own().position.x, 100) and near(own().position.y, -200) and frame.point[1] == "TOPLEFT"
     and near(frame.point[4], 100), "save keeps the place in the Bar's own scale and moves it at once")
   local r = Bar.AnchorRead()
   check(r.point == "TOPLEFT" and near(r.x, 150) and near(r.y, -300), "read gives it back in UIParent units")
   inCombat = true
   fireEvent("PLAYER_REGEN_DISABLED")
   check(Bar.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 30, y = -60 }) == false
-    and near(frame.point[4], 100) and near(SnackBarDB.position.x, 20),
+    and near(frame.point[4], 100) and near(own().position.x, 20),
     "in combat save keeps the place but does not move the secure Bar")
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   check(near(frame.point[4], 20) and near(frame.point[5], -40), "... it moves when combat ends")
   Bar.AnchorSave(nil)
-  check(SnackBarDB.position == nil and frame.point[1] == "TOP" and frame.point[5] == -180 + (SnackBarDB.settings.size + 8) / 2, "save nil: the default place")
+  check(own().position == nil and frame.point[1] == "TOP" and frame.point[5] == -180 + (SnackBarDB.settings.size + 8) / 2, "save nil: the default place")
   Bar.AnchorSave({ point = "CENTER", relPoint = "CENTER", x = 0, y = 0 })
-  check(SnackBarDB.position.point == "TOP" and near(SnackBarDB.position.y, h / 1.5 / 2), "saved by its middle it is held by its first line")
+  check(own().position.point == "TOP" and near(own().position.y, h / 1.5 / 2), "saved by its middle it is held by its first line")
   Bar.AnchorSave(nil)
   SnackBarDB.settings.scale = 100
   App.Changed()
@@ -2886,6 +2888,35 @@ do
     check(App.Bars() == 1 and App.BarOf(FOOD, 1) == 1 and not plus(2), "Remove takes the Bar away")
     click(buttons("+ Add Bar 2")[1])
     check(App.Bars() == 2 and plus(2), "the empty Bar at the end adds one")
+    -- A click on a Bar's name gives it one of its own, used wherever the Bar is named.
+    do
+      local function name(n, text, how)
+        Tab.StartBarName(n)
+        local box = Tab.barNameBox
+        check(box:IsShown(), "a click on the name opens a box")
+        if text then box:SetText(text) end
+        box.scripts[how or "OnEnterPressed"](box)
+        if box:IsShown() then box.scripts.OnEditFocusLost(box) end
+        check(not box:IsShown(), "and it closes again")
+      end
+      name(2, "Raid food")
+      check(App.BarName(2) == "Raid food" and visibleText("Raid food") and not visibleText("Bar 2") and own().barNames[2] == "Raid food",
+        "the name typed stands beside the Bar")
+      check(anchorOf("SnackBar.Bar2").label == "Raid food", "Move... lists it by its name")
+      click(tile(FOOD))
+      check(#buttons("To Raid food") == 1, "the card of a Snack names it")
+      click(tile(FOOD))
+      click(plus(2))
+      check(visibleText("Add to Raid food"), "so does the popup of its + square")
+      click(plus(2))
+      click(removeBars()[2])
+      check(visibleText("Remove Raid food?"), "and the question before it goes")
+      click(buttons("Cancel")[1])
+      name(2, "Other", "OnEscapePressed")
+      check(App.BarName(2) == "Raid food", "Escape keeps the old name")
+      name(2, "")
+      check(App.BarName(2) == "Bar 2" and visibleText("Bar 2"), "an empty name brings Bar 2 back")
+    end
     -- Let go of on the empty Bar a Snack starts a new one.
     boxBars()
     local ghost = buttons("+ Add Bar 3")[1]
@@ -2965,7 +2996,7 @@ do
       local s = SnackBarDB.settings
       local keep = { grow = s.grow, orientation = s.orientation, layout = s.layout, hideUsed = s.hideUsed, hideEmpty = s.hideEmpty,
         anchor = s.anchor, scale = s.scale, shown = s.shown }
-      local position, selected, pinned = SnackBarDB.position, App.active, App.Pinned()
+      local position, selected, pinned = own().position, App.active, App.Pinned()
       s.grow, s.orientation, s.layout, s.hideUsed, s.hideEmpty, s.anchor, s.scale = "after", "horizontal", "one", false, false, "center", 100
       App.Pin(App.Setups()[1].name)
       App.Changed()
@@ -3017,7 +3048,7 @@ do
       frame.box = nil
       for key, value in pairs(keep) do s[key] = value end
       App.Pin(pinned)
-      SnackBarDB.position = position
+      own().position = position
       App.Changed()
     end
 
@@ -3649,8 +3680,8 @@ do
     end
     return table.concat(ids, ",")
   end
-  local placeBefore = SnackBarDB.position
-  check(#list >= 3 and App.Bars() == 1 and OmnyForeverSnackBar2 == nil and SnackBarDB.bars == nil
+  local placeBefore = own().position
+  check(#list >= 3 and App.Bars() == 1 and OmnyForeverSnackBar2 == nil and own().bars == nil
     and (not OmnyForever.GetAnchors or anchorOf(Bar.AnchorID(2)).module == nil and anchorOf(Bar.AnchorID(2)).size == nil) and anchorOf(Bar.ANCHOR).label == "Bar" and shownOn(bar()) == table.concat(list, ","),
     "one Bar as ever: every Snack on it, no second frame, and its anchor is out of the editor")
 
@@ -3672,7 +3703,7 @@ do
   check(table.concat(App.List(), ",") == table.concat(list, ","), "the Setup's list and order stay as they are")
 
   d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 40, y = -50 })
-  check(bar2.point[1] == "TOPLEFT" and bar2.point[4] == 40 and SnackBarDB.positions[2].y == -50 and SnackBarDB.position == placeBefore
+  check(bar2.point[1] == "TOPLEFT" and bar2.point[4] == 40 and own().positions[2].y == -50 and own().position == placeBefore
     and bar().point[1] ~= "TOPLEFT" and d2.read().x == 40, "the editor moves Bar 2 alone; the first keeps its place")
 
   -- In combat nothing secure changes: the Snack moves, and a Bar appears, when it ends.
@@ -3684,7 +3715,7 @@ do
   check(barButton(2).itemID == c and barButton(2):IsShown() and shownOn(bar2) == tostring(b) and Bar.Pending()
     and OmnyForeverSnackBar3 == nil and App.Bars() == 3, "in combat a change of Bars waits")
   check(d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 60, y = -70 }) == false and bar2.point[4] == 40
-    and SnackBarDB.positions[2].x == 60, "... and a Bar moved in the editor keeps its place on screen")
+    and own().positions[2].x == 60, "... and a Bar moved in the editor keeps its place on screen")
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   check(shownOn(bar2) == b .. "," .. c and shownOn(bar()):find(tostring(a), 1, true) and not shownOn(bar()):find(tostring(c), 1, true)
@@ -3701,7 +3732,7 @@ do
     App.SetSetting("orientation", "vertical")
     check(select(5, bar2:GetPoint(1)) ~= y, "Bar 2 turns")
     App.SetSetting("orientation", "horizontal")
-    check(near(select(4, bar2:GetPoint(1)), x) and near(select(5, bar2:GetPoint(1)), y) and near(SnackBarDB.positions[2].x, x),
+    check(near(select(4, bar2:GetPoint(1)), x) and near(select(5, bar2:GetPoint(1)), y) and near(own().positions[2].x, x),
       "... and back it is where it was")
     bar2.box = nil
     App.SetSetting("orientation", turned)
@@ -3779,8 +3810,8 @@ do
     and anchorOf("SnackBar.Bar3").size == nil and anchorOf("SnackBar.Bar3").module == nil and visibleText("Bar 2") and not visibleText("Bar 3"),
     "removing the last Bar puts its Snacks on Bar 1 and takes its anchor out of the editor")
   SlashCmdList.SNACKBAR("bars remove")
-  check(App.Bars() == 1 and shownOn(bar()) == table.concat(list, ",") and not bar2:IsShown() and SnackBarDB.bars == nil
-    and SnackBarDB.positions == nil and setupOf(App.active).bars == nil and anchorOf(Bar.ANCHOR).label == "Bar"
+  check(App.Bars() == 1 and shownOn(bar()) == table.concat(list, ",") and not bar2:IsShown() and own().bars == nil
+    and own().positions == nil and setupOf(App.active).bars == nil and anchorOf(Bar.ANCHOR).label == "Bar"
     and anchorOf("SnackBar.Bar2").size == nil, "back to one Bar: SnackBarDB is as it was before there were several")
   chat = {}
   SlashCmdList.SNACKBAR("bars remove")

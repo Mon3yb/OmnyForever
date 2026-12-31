@@ -164,9 +164,25 @@ local function groupOf(id, settings)
 end
 App.Group = groupOf
 
--- Bars: the account has 1 to Snacks.MAX_BARS; each Snack of a Setup sits on one.
+-- Bars: a character has 1 to Snacks.MAX_BARS; each Snack of a Setup sits on one.
 
-function App.Bars() return App.store and App.store:Bars() or 1 end
+function App.Bars() return App.store and App.store:Bars(Game.Character()) or 1 end
+
+-- What Bar n is called: the name the player gave it, else "Bar n".
+function App.BarName(n) return App.store and App.store:BarName(Game.Character(), n) or ("Bar " .. n) end
+
+-- The same as a title: "Bar" for the only one without a name.
+function App.BarTitle(n) return App.Bars() == 1 and not (App.store and App.store:BarName(Game.Character(), n)) and "Bar" or App.BarName(n) end
+
+function App.NameBar(n, text)
+  if not App.store then return false end
+  if not App.store:NameBar(Game.Character(), n, text) then
+    App.Print("That name is too long (" .. Snacks.BAR_NAME_MAX .. " letters at most).")
+    return false
+  end
+  App.Changed()
+  return true
+end
 
 -- The Bar the Snack sits on: in Setup i, or without i on screen now (in Bag
 -- Mode everything is on the first Bar).
@@ -184,7 +200,7 @@ end
 -- One more Bar (empty until a Snack is put on it); says so in chat.
 function App.AddBar()
   if not App.store then return end
-  local n = App.store:AddBar()
+  local n = App.store:AddBar(Game.Character())
   if not n then
     App.Print("There are " .. Snacks.MAX_BARS .. " Bars already.")
     return
@@ -203,22 +219,23 @@ function App.RemoveBar(n)
   n = n or count
   if count > 1 then
     for k = n + 1, count do
-      if not App.store:Position(k) then
+      if not App.store:Position(Game.Character(), k) then
         local p = ns.Bar.Place(k) or ns.Layout.DefaultPlace(k)
-        App.store:SetPosition(p.point, p.relPoint, p.x, p.y, k)
+        App.store:SetPosition(Game.Character(), p.point, p.relPoint, p.x, p.y, k)
       end
     end
   end
-  local removed, back = App.store:RemoveBar(n)
+  local name = App.BarName(n)
+  local removed, back = App.store:RemoveBar(Game.Character(), n)
   if not removed then
     App.Print("The first Bar stays.")
     return
   end
   if n < count then ns.Bar.Renumbered(n) end
   App.Changed()
-  App.Print("Bar " .. n .. " is removed." .. (n < count and (" The Bars after it moved up one number"
-    .. (n == 1 and ", and its Snacks are with those of the next one." or ".")) or "") .. (back > 0 and (" Its Snacks are on Bar 1 again"
-    .. " (" .. back .. ", in every Setup of every character).") or ""))
+  App.Print(name .. " is removed." .. (n < count and (" The Bars after it moved up one number"
+    .. (n == 1 and ", and its Snacks are with those of the next one." or ".")) or "") .. (back > 0 and (" Its Snacks are on " .. App.BarName(1) .. " again"
+    .. " (" .. back .. ", in every Setup).") or ""))
   return n
 end
 

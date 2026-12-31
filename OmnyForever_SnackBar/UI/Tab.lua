@@ -85,8 +85,8 @@ local function clamp(v, low, high) return math.max(low, math.min(high, v)) end
 local function tooltip(owner, line, note)
   owner:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine(line, 1, 1, 1)
-    if note then GameTooltip:AddLine(note, 0.7, 0.7, 0.7, true) end
+    GameTooltip:AddLine(type(line) == "function" and line() or line, 1, 1, 1)
+    if note then GameTooltip:AddLine(type(note) == "function" and note() or note, 0.7, 0.7, 0.7, true) end
     GameTooltip:Show()
   end)
   owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -362,8 +362,8 @@ function Tab.SnackMenu(owner, itemID)
       for n = 1, ns.App.Bars() do
         local function isOn() return index() ~= nil and ns.App.BarOf(itemID, index()) == n end
         local function set() if index() then ns.App.SetBarOf(itemID, n, index()) end end
-        if on.CreateRadio then on:CreateRadio("Bar " .. n, isOn, set)
-        else on:CreateButton("Bar " .. n .. (isOn() and " (now)" or ""), set) end
+        if on.CreateRadio then on:CreateRadio(ns.App.BarName(n), isOn, set)
+        else on:CreateButton(ns.App.BarName(n) .. (isOn() and " (now)" or ""), set) end
       end
     end
     if ns.App.CanForget(itemID) then
@@ -836,6 +836,7 @@ end
 
 -- Closes the picker and the card, when one is open: a click beside them.
 function Tab.ClosePopups()
+  if Tab.barNameBox then Tab.barNameBox:ClearFocus() end -- a name being typed counts
   if not (adding or picked) then return end
   adding, picked = nil, nil
   Tab.Refresh()
@@ -900,7 +901,7 @@ function Tab.CreateGhost()
   b:SetScript("OnClick", add)
   b:SetScript("OnReceiveDrag", add)
   tooltip(b, "Add a Bar", "Click for one more Bar, or drop a Snack here to start it with that one."
-    .. " All your characters share the Bars. Move... at the top places each on its own.")
+    .. " Move... at the top places each on its own.")
   -- Lays the dashes along the edges of a width w.
   function b.Dash(w)
     if b.dashed == w then return end
@@ -929,12 +930,71 @@ function Tab.CreateGhost()
   return b
 end
 
+-- Writes a Bar's name into its narrow column: smaller, down to three quarters,
+-- when a word of it is wider than the column.
+function Tab.FitName(text, name)
+  if text.SetTextScale and text.GetUnboundedStringWidth then
+    text:SetTextScale(1)
+    local widest = 0
+    for word in name:gmatch("%S+") do
+      text:SetText(word)
+      widest = math.max(widest, text:GetUnboundedStringWidth() or 0)
+    end
+    local room = BOX.icons - 10
+    if widest > room then text:SetTextScale(math.max(0.75, room / widest)) end
+  end
+  text:SetText(name)
+end
+
+-- The box a Bar's name is typed in, over the name: Enter or a click elsewhere
+-- keeps it (an empty one brings "Bar n" back), Escape the old one.
+function Tab.StartBarName(n)
+  Tab.ClosePopups()
+  local box = Tab.barNameBox
+  if not box then
+    box = CreateFrame("EditBox", nil, snacksPane)
+    Tab.barNameBox = box
+    box:SetSize(150, 24)
+    box:SetFrameLevel((snacksPane:GetFrameLevel() or 0) + 9) -- above the icons
+    Style.Fill(box, C.bg)
+    Style.Border(box, C.accent)
+    box:SetFontObject("GameFontHighlightSmall")
+    box:SetTextInsets(6, 6, 0, 0)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(ns.Snacks.BAR_NAME_MAX)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self)
+      self.bar = nil
+      self:ClearFocus()
+    end)
+    box:SetScript("OnEditFocusLost", function(self)
+      local bar = self.bar
+      self.bar = nil
+      self:Hide()
+      if bar and self:GetText() ~= ns.App.BarTitle(bar) then ns.App.NameBar(bar, self:GetText()) end
+    end)
+  end
+  box:ClearAllPoints()
+  box:SetPoint("TOPLEFT", barRows[n], "TOPLEFT", 2, -(BOX.top + TILE / 2 - 12))
+  box:SetText(ns.App.BarTitle(n))
+  box:Show()
+  box:SetFocus()
+  box:HighlightText()
+  box.bar = n
+end
+
 local function createBarRow(n)
   local row = CreateFrame("Frame", nil, snacksPane)
   row:SetFrameLevel((snacksPane:GetFrameLevel() or 0) + 1)
   row.count = 0
   row.title = Style.Text(row, "GameFontHighlightSmall", C.dim)
   row.title:SetPoint("LEFT", row, "TOPLEFT", 7, -(BOX.top + TILE / 2))
+  row.title:SetWidth(BOX.icons - 9)
+  row.title:SetJustifyH("LEFT")
+  -- A name takes up to three short lines; what is longer ends in dots.
+  row.title:SetWordWrap(true)
+  if row.title.SetNonSpaceWrap then row.title:SetNonSpaceWrap(true) end
+  if row.title.SetMaxLines then row.title:SetMaxLines(3) end
   Style.Fill(row, C.bg) -- darker than the page
   Style.Border(row, C.track)
   row:EnableMouse(true)
@@ -943,8 +1003,15 @@ local function createBarRow(n)
   row:SetScript("OnMouseUp", function()
     if ns.Game.CursorItem() then take() else Tab.ClosePopups() end
   end)
-  row.remove = Tab.Small(row, "x", 16, function() Tab.AskRemoveBar(n) end, "Remove Bar " .. n,
-    "Its Snacks go to " .. (n == 1 and "the next Bar" or "Bar 1") .. ". All your characters share the Bars. Asks first.")
+  row.name = Tab.Above(CreateFrame("Button", nil, row))
+  row.name:SetSize(BOX.icons - 4, TILE)
+  row.name:SetPoint("TOPLEFT", 2, -BOX.top)
+  row.name:SetScript("OnClick", function() if ns.Game.CursorItem() then take() else Tab.StartBarName(n) end end)
+  row.name:SetScript("OnReceiveDrag", take)
+  Style.Highlight(row.name, 0.12)
+  tooltip(row.name, function() return ns.App.BarTitle(n) end, "Click to give this Bar a name.")
+  row.remove = Tab.Small(row, "x", 16, function() Tab.AskRemoveBar(n) end, function() return "Remove " .. ns.App.BarName(n) end,
+    function() return "Its Snacks go to " .. (n == 1 and "the next Bar" or ns.App.BarName(1)) .. ". Asks first." end)
   row.remove:SetPoint("TOPRIGHT", -4, -(BOX.top + TILE / 2 - 8))
   local plus = Tab.Above(CreateFrame("Button", nil, row))
   plus.plusOf = n
@@ -957,7 +1024,7 @@ local function createBarRow(n)
   sign:SetText("+")
   plus:SetScript("OnClick", function() toggleAdd(n) end)
   plus:SetScript("OnReceiveDrag", take)
-  tooltip(plus, "Add a Snack", "Click to choose one" .. (n > 1 and " for Bar " .. n or "") .. ". Or drop a Snack here from another place, or an item from your bags.")
+  tooltip(plus, "Add a Snack", function() return "Click to choose one" .. (n > 1 and " for " .. ns.App.BarName(n) or "") .. ". Or drop a Snack here from another place, or an item from your bags." end)
   row.plus = plus
   barRows[n] = row
 end
@@ -1078,7 +1145,8 @@ local function showInfo(id, x, y)
   info.state:SetText(table.concat(words, ", "))
   local bars = ns.App.Bars()
   info.bar:SetShown(bars > 1)
-  info.bar.label:SetText("To Bar " .. (ns.App.BarOf(id, i) % bars + 1))
+  info.bar.label:SetText("To " .. ns.App.BarName(ns.App.BarOf(id, i) % bars + 1))
+  info.bar:SetWidth(clamp((info.bar.label:GetStringWidth() or 0) + 16, 70, CARD_W - 152)) -- a name can be long
 end
 
 -- With room for the + square after the last icon.
@@ -1099,7 +1167,7 @@ local function showSnacks()
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", BOX.x, -y)
       row:SetSize(boxW, barHeight(#ids))
-      row.title:SetText(bars > 1 and ("Bar " .. n) or "Bar")
+      Tab.FitName(row.title, ns.App.BarTitle(n))
       row.remove:SetShown(bars > 1)
       for k, id in ipairs(ids) do
         used = used + 1
@@ -1626,7 +1694,7 @@ showPicker = function()
   local row = barRows[adding]
   if addArea.bar ~= adding then addArea.place()
   else addArea.follow = row.plusX ~= addArea.plusX or row.plusY ~= addArea.plusY end
-  addArea.title:SetText(ns.App.Bars() > 1 and ("Add to Bar " .. adding) or "Add a Snack")
+  addArea.title:SetText(ns.App.Bars() > 1 and ("Add to " .. ns.App.BarName(adding)) or "Add a Snack")
   showBags()
 end
 
@@ -2048,10 +2116,11 @@ end
 
 function Tab.AskRemoveBar(n)
   renameBox:ClearFocus()
+  if Tab.barNameBox then Tab.barNameBox:ClearFocus() end
   local count = ns.App.Bars()
   if n > count or count < 2 then return end
-  Tab.Ask("Remove Bar " .. n .. "?", "All your characters share the Bars, so it goes for each of them. In their Setups its Snacks move to "
-    .. (n == 1 and "Bar 2, which is Bar 1 then." or "Bar 1."), "Remove", function()
+  Tab.Ask("Remove " .. ns.App.BarName(n) .. "?", "In all your Setups its Snacks move to "
+    .. (n == 1 and (ns.App.BarName(2) .. ", which is the first Bar then.") or (ns.App.BarName(1) .. ".")), "Remove", function()
     if ns.App.Bars() == count then ns.App.RemoveBar(n) end -- /snack bars may have changed them meanwhile
   end)
 end

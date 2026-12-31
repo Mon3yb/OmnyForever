@@ -117,11 +117,11 @@ end)
 
 H.test("the position is kept and can be cleared", function()
   local store = Snacks.Open({})
-  H.eq(store:Position(), nil)
-  store:SetPosition("TOP", "CENTER", 10, -20)
-  H.eq(store:Position(), { point = "TOP", relPoint = "CENTER", x = 10, y = -20 })
-  store:SetPosition(nil)
-  H.eq(store:Position(), nil)
+  H.eq(store:Position(ME), nil)
+  store:SetPosition(ME, "TOP", "CENTER", 10, -20)
+  H.eq(store:Position(ME), { point = "TOP", relPoint = "CENTER", x = 10, y = -20 })
+  store:SetPosition(ME, nil)
+  H.eq(store:Position(ME), nil)
 end)
 
 H.test("the Replace popup's position is kept apart from the Bar's and can be cleared", function()
@@ -130,7 +130,7 @@ H.test("the Replace popup's position is kept apart from the Bar's and can be cle
   H.eq(store:ReplacePosition(), nil)
   store:SetReplacePosition("TOP", nil, 5, -80)
   H.eq(store:ReplacePosition(), { point = "TOP", relPoint = "TOP", x = 5, y = -80 })
-  H.eq(store:Position(), nil)
+  H.eq(store:Position(ME), nil)
   db.replacePosition.x = "broken"
   H.eq(Snacks.Open(db):ReplacePosition(), { point = "TOP", relPoint = "TOP", x = 0, y = -80 })
   store:SetReplacePosition(nil)
@@ -496,27 +496,27 @@ H.test("a SnackBarDB from before has one Bar with every Snack on it", function()
   local db = { characters = { [ME] = { setups = { { name = "Default", default = true, snacks = { 1, 2 } } } } },
     position = { point = "TOP", relPoint = "TOP", x = 3, y = -4 } }
   local store = Snacks.Open(db)
-  H.eq(store:Bars(), 1)
+  H.eq(store:Bars(ME), 1)
   H.eq({ store:BarOf(ME, 1), store:BarOf(ME, 2) }, { 1, 1 })
-  H.eq(store:Position(), { point = "TOP", relPoint = "TOP", x = 3, y = -4 })
-  H.eq(store:Position(1), store:Position())
+  H.eq(store:Position(ME), { point = "TOP", relPoint = "TOP", x = 3, y = -4 })
+  H.eq(store:Position(ME, 1), store:Position(ME))
   H.eq({ db.bars, db.positions, db.characters[ME].setups[1].bars }, {})
 end)
 
 H.test("Bars are added by hand, up to MAX_BARS, and start without Snacks", function()
   local store = Snacks.Open({})
   store:Add(ME, 1)
-  H.eq(store:AddBar(), 2)
-  H.eq({ store:Bars(), store:BarOf(ME, 1) }, { 2, 1 })
-  H.eq({ store:AddBar(), store:AddBar(), store:AddBar() }, { 3, 4 })
-  H.eq(store:Bars(), Snacks.MAX_BARS)
+  H.eq(store:AddBar(ME), 2)
+  H.eq({ store:Bars(ME), store:BarOf(ME, 1) }, { 2, 1 })
+  H.eq({ store:AddBar(ME), store:AddBar(ME), store:AddBar(ME) }, { 3, 4 })
+  H.eq(store:Bars(ME), Snacks.MAX_BARS)
 end)
 
 H.test("a Snack is put on a Bar per Setup; the Setup's list and order stay", function()
   local db = {}
   local store = Snacks.Open(db)
   store:Add(ME, 1); store:Add(ME, 2); store:Add(ME, 3)
-  store:AddBar()
+  store:AddBar(ME)
   H.eq(store:SetBarOf(ME, 2, 2), true)
   H.eq(store:SetBarOf(ME, 2, 2), false) -- there already
   H.eq(store:SetBarOf(ME, 9, 2), false) -- not in the Setup
@@ -535,7 +535,7 @@ end)
 H.test("a Snack that leaves its Setup leaves its Bar; a swapped one takes its place", function()
   local store = Snacks.Open({})
   store:Add(ME, 1); store:Add(ME, 2)
-  store:AddBar()
+  store:AddBar(ME)
   store:SetBarOf(ME, 1, 2)
   store:Remove(ME, 1)
   store:Add(ME, 1)
@@ -545,21 +545,21 @@ H.test("a Snack that leaves its Setup leaves its Bar; a swapped one takes its pl
   H.eq({ store:List(ME), store:BarOf(ME, 7) }, { { 7, 1 }, 2 })
 end)
 
-H.test("removing the last Bar puts its Snacks on Bar 1, for every character, and forgets its place", function()
+H.test("removing the last Bar puts its Snacks on Bar 1 and forgets its place", function()
   local db = {}
   local store = Snacks.Open(db)
   store:Add(ME, 1); store:Add(ME, 2); store:Add(ALT, 1)
-  store:AddBar(); store:AddBar()
+  store:AddBar(ME); store:AddBar(ME)
   store:SetBarOf(ME, 1, 3); store:SetBarOf(ME, 2, 2); store:SetBarOf(ALT, 1, 3)
-  store:SetPosition("LEFT", "LEFT", 5, 6, 3)
-  H.eq(store:Position(3), { point = "LEFT", relPoint = "LEFT", x = 5, y = 6 })
-  H.eq(store:Position(), nil) -- the first Bar's place is its own
-  H.eq({ store:RemoveBar() }, { 3, 2 })
-  H.eq({ store:Bars(), store:BarOf(ME, 1), store:BarOf(ME, 2), store:BarOf(ALT, 1) }, { 2, 1, 2, 1 })
-  H.eq({ store:Position(3), db.positions }, {})
-  H.eq({ store:RemoveBar() }, { 2, 1 })
-  H.eq({ store:Bars(), db.bars, store:RemoveBar() }, { 1 }) -- the first Bar stays
-  store:AddBar(); store:AddBar()
+  store:SetPosition(ME, "LEFT", "LEFT", 5, 6, 3)
+  H.eq(store:Position(ME, 3), { point = "LEFT", relPoint = "LEFT", x = 5, y = 6 })
+  H.eq(store:Position(ME), nil) -- the first Bar's place is its own
+  H.eq({ store:RemoveBar(ME) }, { 3, 1 })
+  H.eq({ store:Bars(ME), store:BarOf(ME, 1), store:BarOf(ME, 2) }, { 2, 1, 2 })
+  H.eq({ store:Position(ME, 3), db.positions }, {})
+  H.eq({ store:RemoveBar(ME) }, { 2, 1 })
+  H.eq({ store:Bars(ME), db.bars, store:RemoveBar(ME) }, { 1 }) -- the first Bar stays
+  store:AddBar(ME); store:AddBar(ME)
   H.eq(store:BarOf(ME, 1), 1) -- a Bar added again starts empty
 end)
 
@@ -567,25 +567,60 @@ H.test("removing a Bar in between or the first: those after it move up with Snac
   local db = {}
   local store = Snacks.Open(db)
   for id = 1, 4 do store:Add(ME, id) end
-  for _ = 1, 3 do store:AddBar() end
+  for _ = 1, 3 do store:AddBar(ME) end
   for id = 2, 4 do store:SetBarOf(ME, id, id) end
-  for n = 2, 4 do store:SetPosition("LEFT", "LEFT", n, n, n) end
-  H.eq({ store:RemoveBar(2) }, { 2, 1 })
-  H.eq({ store:Bars(), store:BarOf(ME, 2), store:BarOf(ME, 3), store:BarOf(ME, 4) }, { 3, 1, 2, 3 })
-  H.eq({ store:Position(2).x, store:Position(3).x, store:Position(4) }, { 3, 4 })
-  store:RemoveBar(1)
-  H.eq({ store:Bars(), store:BarOf(ME, 1), store:BarOf(ME, 3), store:BarOf(ME, 4) }, { 2, 1, 1, 2 })
-  H.eq({ store:Position().x, store:Position(2).x, store:Position(3) }, { 3, 4 })
-  H.eq({ store:RemoveBar(3) }, {}) -- no such Bar
+  for n = 2, 4 do store:SetPosition(ME, "LEFT", "LEFT", n, n, n) end
+  H.eq({ store:RemoveBar(ME, 2) }, { 2, 1 })
+  H.eq({ store:Bars(ME), store:BarOf(ME, 2), store:BarOf(ME, 3), store:BarOf(ME, 4) }, { 3, 1, 2, 3 })
+  H.eq({ store:Position(ME, 2).x, store:Position(ME, 3).x, store:Position(ME, 4) }, { 3, 4 })
+  store:RemoveBar(ME, 1)
+  H.eq({ store:Bars(ME), store:BarOf(ME, 1), store:BarOf(ME, 3), store:BarOf(ME, 4) }, { 2, 1, 1, 2 })
+  H.eq({ store:Position(ME).x, store:Position(ME, 2).x, store:Position(ME, 3) }, { 3, 4 })
+  H.eq({ store:RemoveBar(ME, 3) }, {}) -- no such Bar
+end)
+
+H.test("each character has its own Bars, starting with a copy of those they shared", function()
+  local db = { bars = 3, position = { point = "TOP", relPoint = "TOP", x = 1, y = 2 }, positions = { [3] = { point = "LEFT", x = 5, y = 6 } },
+    characters = { [ALT] = { setups = { { name = "Default", default = true, snacks = { 1 }, bars = { [1] = 3 } } } } } }
+  local store = Snacks.Open(db)
+  H.eq({ store:Bars(ME), store:Bars(ALT), store:BarOf(ALT, 1) }, { 3, 3, 3 })
+  store:Add(ME, 1); store:SetBarOf(ME, 1, 3)
+  store:NameBar(ME, 3, "Raid")
+  store:SetPosition(ME, "TOP", "TOP", 50, 60)
+  store:RemoveBar(ME, 2)
+  H.eq({ store:Bars(ME), store:BarOf(ME, 1), store:BarName(ME, 2), store:Position(ME, 2).x, store:Position(ME).x }, { 2, 2, "Raid", 5, 50 })
+  store = Snacks.Open(db) -- the other one logs in later
+  H.eq({ store:Bars(ALT), store:BarOf(ALT, 1), store:BarName(ALT, 3) or "none", store:Position(ALT, 3).x, store:Position(ALT).x }, { 3, 3, "none", 5, 1 })
+  store:AddBar(ALT)
+  H.eq({ store:Bars(ALT), store:Bars(ME), store:Bars("New Bonk"), store:Bars(nil), db.bars }, { 4, 2, 3, 3, 3 })
+end)
+
+H.test("a place saved in another Scale is turned into the one now", function()
+  local db = { position = { point = "TOP", relPoint = "TOP", x = 10, y = -20 } }
+  local store = Snacks.Open(db)
+  store:SetPosition(ALT, "TOP", "TOP", 30, -40)
+  store:Set("scale", 200)
+  H.eq({ store:Position(ME).x, store:Position(ALT).y }, { 5, -20 })
+end)
+
+H.test("a Bar's name: trimmed, up to 16 letters, empty takes it away", function()
+  local store = Snacks.Open({})
+  H.eq(store:BarName(ME, 1), nil)
+  H.eq({ store:NameBar(ME, 1, "  Kräuter |cff "), store:BarName(ME, 1) }, { true, "Kräuter cff" })
+  H.eq({ store:NameBar(ME, 1, ("ü"):rep(16)), store:NameBar(ME, 1, ("ü"):rep(17)), store:NameBar(ME, 2, "x") }, { true, false, false })
+  store:NameBar(ME, 1, " ")
+  H.eq(store:BarName(ME, 1), nil)
+  store:NameBar(ME, 1, "Bar 1")
+  H.eq(store:BarName(ME, 1), nil)
 end)
 
 H.test("broken Bars read as Bar 1", function()
   local db = { bars = "many", characters = { [ME] = { setups = {
     { name = "Default", default = true, snacks = { 1, 2, 3 }, bars = { [1] = 9, [2] = "x", [3] = 2, [8] = 2 } } } } } }
   local store = Snacks.Open(db)
-  H.eq({ store:Bars(), store:BarOf(ME, 3) }, { 1, 1 }) -- Bar 2 is not there (yet)
+  H.eq({ store:Bars(ME), store:BarOf(ME, 3) }, { 1, 1 }) -- Bar 2 is not there (yet)
   db.bars = 99
-  H.eq(store:Bars(), Snacks.MAX_BARS)
+  H.eq(store:Bars(ME), Snacks.MAX_BARS)
   H.eq({ store:BarOf(ME, 1), store:BarOf(ME, 2), store:BarOf(ME, 3) }, { 1, 1, 2 })
   H.eq(db.characters[ME].setups[1].bars, { [3] = 2 }) -- one that is no Snack of the Setup is dropped
 end)
