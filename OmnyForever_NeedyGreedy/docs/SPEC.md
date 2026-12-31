@@ -74,7 +74,7 @@ Asked for by the user 2026-12-23 after a prototype page and a throwaway test Add
 - **Drawing** (`UI/EffectArt.lua`): textures moved by one OnUpdate that runs only while something plays; no protected frame, no mouse. The flight is on strata DIALOG, the candle on BACKGROUND behind the action bars, cut off at its foot. Images and sounds: `Media/`, made by `docs/media.py`.
 - **Playing** (`UI/Effects.lua`): one after the other, 0.4 s apart; one that waited more than 9 s is left out. The item flies to `MainMenuBarBackpackButton` (the bottom right corner when that does not show), a lost one on to the Winner's name on the Board (`Board.WinnerSpot`; off the screen when the Board is closed). An error ends the effects instead of coming back every frame.
 - **Settings** per account in `NeedyGreedyDB.effects` = `{ on (false), mode (both, flight, candle), size (small, medium, large), sound (true), skip = { [kind] = true }, candle = { point, relPoint, x, y } }`. Both: the flight always, the candle only for `win` and `one`. The candle's place is the anchor `NeedyGreedy.Candle` of the Core's layout editor; Try plays a kind with a made-up result, also while the effects are off.
-- To verify in game: the look, the smoothness, the sounds, and where the item lands with a bag bar of another AddOn (`/ng debug` names the spot).
+- In game 2026-12-31: the Try buttons of all five kinds and an effect on a real roll work: look, smoothness, sounds, and where the item lands (`/ng debug` names the spot).
 
 ## History
 

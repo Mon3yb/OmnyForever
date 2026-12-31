@@ -4,7 +4,7 @@
 
 **Blocked by:** 12, 14
 
-**Status:** ready-for-human
+**Status:** ready-for-human (in game 2026-12-31: steps 1, 2 and 8 work; 3 to 7 open)
 
 - [x] `Core/Farm.lua`, `Core/Bosses.lua`, `Core/Wealth.lua` (pure, test-first).
 - [x] The pages `Dashboard`, `Sessions` (with Change farm), `Stock`, `Settings`; the old tab, the Ledger column and the Hoard card are gone.
@@ -27,3 +27,5 @@
 **Not built:** the Session window keeps its layout (only the split bar's colours changed); Runs only for the dungeons in `Core/Bosses.lua`.
 
 **First look in the game (2026-12-24): resizing the Hub lagged.** Every step laid out all four pages, read all data again and drew the chart from nothing. Now a step (`Reflow`) lays out only the page shown, reads nothing and tells the client only what changed; the chart's areas are drawn in fewer strips meanwhile and in full once the size stands (`SETTLE` in `UI/Tab.lua`). The hatching is worked out per day instead of per pixel.
+
+2026-12-31, Marco ticked the check on the in-game list as working (GoldDigger 0.25.0 installed): Gold plus Stock is the Net Worth, the chart's lines and hatching show, a click on a day, `<`, `>` and `7 days` work, and resizing the Hub no longer lags (steps 1, 2, 8).

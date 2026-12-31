@@ -24,3 +24,5 @@
 
 - The user chose the bars (variant B) with the table (variant A) as the fallback if they are not clean in game. The bars are inline textures, as ForeverLevelingBiS draws them on this client, and start the line: after the label they would not line up in a proportional font, and frames on the game's tooltip would have to follow its lines. The fallback is the setting "Bars in the tooltip".
 - "When possible" follows the Verdict's own rule: an unbound item, or a bound one on a character with enchanting, also when its skill is still too low (ticket 06).
+
+2026-12-31, Marco ticked the check on the in-game list as working (DustBuster 0.9.0 installed): three bars of the same width without gaps, coins at the right, and Shift adds the basis and the price age (steps 1 and 2). Whether pressing Shift changes a tooltip that is already open was not noted.
