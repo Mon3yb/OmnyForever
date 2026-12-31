@@ -145,6 +145,13 @@ function Game.CountIfKnown(itemID)
   return ok and plain(n, "number") or nil
 end
 
+-- Whether the character can use the item (its level, its class); true when the
+-- client can't say.
+function Game.CanUse(itemID)
+  local ok, usable = call({ "C_PlayerInfo.CanUseItem" }, itemID)
+  return not (ok and plain(usable, "boolean") == false)
+end
+
 -- What the ammo slot holds, for a character who wears a weapon that shoots
 -- (shoots(classID, subclassID)): { itemID (nil: empty), known (false: the
 -- client hides it), weapon = its item subclass }; nil without such a weapon.

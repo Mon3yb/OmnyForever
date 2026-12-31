@@ -31,3 +31,5 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 2026-12-31, in game: the exact amounts work, by Want (952) and with Fill ammo bag (952 to 2000). Each 200 landed split over two stacks (48 and 152), so started stacks are now topped up first; not in game yet.
 
 2026-12-31, asked by the user: at level 10 it should buy Sharp Arrows. Built: the best ammunition the vendor sells that the character can use (`isUsable`, item level from the client data), counted by itself; the player puts it in the slot. A decision card offers two other ways (count the old ones too, or only the slot). Not in game yet.
+
+2026-12-31, in game: with the Rough Arrows used up but still in the slot and 200 Sharp Arrows in the bags, the row and the strip showed 0 until the Sharp Arrows were put in the slot. Built: the best carried ammunition stands in then, marked "Not in your ammo slot yet". Not in game yet.

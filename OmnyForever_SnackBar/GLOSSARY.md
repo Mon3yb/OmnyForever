@@ -18,7 +18,7 @@ The count from which a followed **Reagent** is low: at or below it. One number p
 _Avoid_: Low count (that setting colours the count of a Snack), threshold, minimum
 
 **Ammunition**:
-The **Reagent** of a character who wears a bow, gun or crossbow: whatever is in the ammo slot, counted over all bags. Its row stands first, its Show at (200 at the start) and Want stay when other arrows go into the slot. An empty slot shows with 0. Followed from the start by hunters only, as other classes often wear a bow for its stats. Thrown weapons have none.
+The **Reagent** of a character who wears a bow, gun or crossbow: whatever is in the ammo slot, counted over all bags. Its row stands first, its Show at (200 at the start) and Want stay when other arrows go into the slot. When none of it is left, or the slot is empty, the best the character carries and can use stands in its place, marked as not in the slot yet and shown on the strip whatever its count; with none carried it shows with 0. Followed from the start by hunters only, as other classes often wear a bow for its stats. Thrown weapons have none.
 _Avoid_: Ammo (in texts), projectile
 
 **Reagent Strip**:

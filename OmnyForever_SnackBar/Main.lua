@@ -822,7 +822,14 @@ function App.ReagentRows()
   if ammo and not ammo.known then ammo = nil end -- hidden by the client: no false alarm
   if #list == 0 and not ammo then return {} end
   if ammo and ammo.itemID then ammo.count = reagentCount(ammo.itemID) end
-  if ammo then ammo.bag = ns.Vendor.HasAmmoBag() end
+  if ammo then
+    ammo.bag = ns.Vendor.HasAmmoBag()
+    -- The slot keeps its arrows when the last one is gone: then what is carried counts.
+    if (ammo.count or 0) == 0 then
+      local id = ns.Reagents.CarriedAmmo(ammo.weapon == ns.Reagents.GUN, function(i) return Game.CountIfKnown(i) or 0 end, Game.CanUse)
+      if id and id ~= ammo.itemID then ammo.itemID, ammo.count, ammo.loose = id, reagentCount(id), true end
+    end
+  end
   for _, e in ipairs(list) do reagentCount(e.id) end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
   local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell), ammo)
@@ -884,6 +891,7 @@ local function autoBuy()
       -- Better ammunition than the one in the slot counts by itself.
       local ammo = Game.Ammo(shoots)
       local best = ns.Reagents.BestAmmo(vendor, ammo and ammo.weapon == ns.Reagents.GUN, r.itemID)
+      if r.loose then better = best end
       if best ~= r.itemID then
         better, r.itemID, r.count, r.name = best, best, reagentCount(best), names[best]
         local stack = 200

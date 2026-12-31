@@ -282,7 +282,8 @@ end
 -- bags }, defaultOn as Reagents.DefaultOn gives it. ammo (only for a character
 -- who wears a weapon that shoots) = { itemID (nil: the slot is empty), stack,
 -- count, bag = whether an ammo bag is worn }: its row comes first, with id
--- Reagents.AMMO, the item it is now, canFill and fill (Fill ammo bag).
+-- Reagents.AMMO, the item it is now, canFill and fill (Fill ammo bag). ammo.loose:
+-- it is carried but not in the ammo slot, where nothing is left: always low.
 function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
   local entries, rows = {}, {}
@@ -301,7 +302,8 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
     rows[i] = {
       id = e.id, itemID = itemID, ammo = isAmmo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
-      count = count, low = count <= showAt, uses = e.uses,
+      count = count, low = count <= showAt or isAmmo and ammo.loose == true, uses = e.uses,
+      loose = isAmmo and ammo.loose == true,
       canFill = isAmmo and ammo.bag == true, fill = isAmmo and ammo.bag == true and own.fill == true,
     }
   end
@@ -320,6 +322,7 @@ end
 
 -- What uses a Reagent, for the page and the tooltip.
 function Reagents.UseText(row)
+  if row.loose then return "Not in your ammo slot yet" end
   if row.ammo then return "Your bow, gun or crossbow" end
   return table.concat(Reagents.SpellNames(row), ", ")
 end
@@ -354,6 +357,16 @@ end
 function Reagents.AmmoBagRoom(slots, ammoID, stack)
   local started, empty = room(slots, ammoID, stack)
   return started + empty * stack
+end
+
+-- The best ammunition carried that the character can use, or nil. count(itemID),
+-- usable(itemID).
+function Reagents.CarriedAmmo(gun, count, usable)
+  local best, level = nil, 0
+  for id, l in pairs(gun and Reagents.BULLETS or Reagents.ARROWS) do
+    if l > level and count(id) > 0 and usable(id) then best, level = id, l end
+  end
+  return best
 end
 
 -- The ammunition to buy from a vendor: the best one sold there for money that
