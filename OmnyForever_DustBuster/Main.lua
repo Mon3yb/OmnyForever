@@ -131,6 +131,15 @@ OmnyForever_DustBuster = {
     if ok then return verdict end
     return nil
   end,
+  -- VendorIsBest(id, bound): whether a vendor is the best place for this very
+  -- item, for a Module that sells without asking. Unlike VerdictFor it knows
+  -- whether the item is bound, and an unbound one without an auction price is
+  -- not: nobody knows what it would bring there.
+  VendorIsBest = function(id, bound)
+    local ok, a = pcall(App.Appraise, id, bound)
+    if not ok or not a or a.result.verdict ~= "vendor" then return false end
+    return bound == true or a.result.auction ~= nil
+  end,
 }
 
 -- Disenchants ---------------------------------------------------------------------------

@@ -1,0 +1,25 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
+## Title: Omny Forever |cffa9b665[YardSale]|r
+## Notes: Sells marked items, and gear DustBuster rates best for the vendor, ten at a time so all of it can be bought back.
+## Author: Omny
+## Version: 0.1.0
+## Group: OmnyForever
+## Category: Omny Forever
+## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
+## Dependencies: OmnyForever
+## OptionalDeps: OmnyForever_DustBuster, EllesmereUIBags
+## SavedVariables: YardSaleDB
+
+Core\Settings.lua
+Core\Pick.lua
+Core\Batch.lua
+Core\Text.lua
+Adapter\Game.lua
+Adapter\Others.lua
+UI\Style.lua
+UI\Button.lua
+UI\Bags.lua
+UI\Tab.lua
+Main.lua

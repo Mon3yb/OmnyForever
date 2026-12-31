@@ -1,0 +1,362 @@
+-- Smoke test: loads the Core and YardSale in TOC order against a stubbed WoW API
+-- with bags, a vendor and its Buyback. Run from the Module folder: luajit tests/smoke.lua
+local chat = {}
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
+_G.print = function(...) chat[#chat + 1] = table.concat({ ... }, " ") end
+_G.SlashCmdList = {}
+local SECRET = {}
+_G.issecretvalue = function(v) return rawequal(v, SECRET) end
+
+-- Widgets ---------------------------------------------------------------------------
+
+local widgets, Widget = {}, {}
+local function newWidget(kind, parent, name)
+  local w = { kind = kind, parent = parent, name = name, shown = true, scripts = {}, events = {} }
+  widgets[#widgets + 1] = w
+  return setmetatable(w, { __index = function(_, k)
+    if Widget[k] then return Widget[k] end
+    if type(k) == "string" and k:match("^%u") and k ~= "BuyoutModeCheckButton" then return function() end end
+  end })
+end
+function Widget:RegisterEvent(event) self.events[event] = true end
+function Widget:SetScript(name, fn) self.scripts[name] = fn end
+function Widget:HookScript(name, fn)
+  local old = self.scripts[name]
+  self.scripts[name] = function(...) if old then old(...) end; fn(...) end
+end
+local function inside(w, root)
+  repeat w = w.parent until w == nil or w == root
+  return w == root
+end
+function Widget:Show()
+  if self.shown then return end
+  self.shown = true
+  if not self:IsVisible() then return end
+  for _, w in ipairs(widgets) do
+    if w.scripts.OnShow and (w == self or inside(w, self)) and w:IsVisible() then w.scripts.OnShow(w) end
+  end
+end
+function Widget:Hide()
+  if not self.shown then return end
+  self.shown = false
+  if self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function Widget:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Widget:IsShown() return self.shown end
+function Widget:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
+function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
+function Widget:SetHeight(h) self.sizeH = h end
+function Widget:SetText(text) self.text = text end
+function Widget:GetText() return self.text end
+function Widget:SetTextColor(r) self.red = r end
+function Widget:SetTexture(t) self.texture = t end
+function Widget:SetPoint(...) self.point = { ... } end
+function Widget:GetPoint() if self.point then return unpack(self.point) end end
+function Widget:GetBottom() return self.bottom end
+function Widget:GetTop() return self.top end
+function Widget:CreateTexture() return newWidget("Texture", self) end
+function Widget:CreateFontString() return newWidget("FontString", self) end
+_G.UIParent = newWidget("Frame")
+_G.Minimap = newWidget("Frame")
+_G.CreateFrame = function(kind, name, parent)
+  local w = newWidget(kind, parent, name)
+  if name then _G[name] = w end
+  return w
+end
+_G.hooksecurefunc = function(t, name, fn)
+  if type(t) == "string" then t, name, fn = _G, t, name end
+  local old = t[name]
+  t[name] = function(...) old(...); fn(...) end
+end
+_G.UISpecialFrames, _G.tinsert = {}, table.insert
+local tooltip = {}
+_G.GameTooltip = {
+  SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
+  AddDoubleLine = function(_, a, b) tooltip[#tooltip + 1] = a .. " | " .. b end,
+  Show = function() end, Hide = function() end,
+}
+local timers = {}
+_G.C_Timer = { After = function(_, f) timers[#timers + 1] = f end }
+local function runTimers()
+  local due = timers
+  timers = {}
+  for _, f in ipairs(due) do f() end
+end
+_G.C_AddOns = {
+  GetNumAddOns = function() return 0 end,
+  GetAddOnInfo = function() end, IsAddOnLoaded = function() end, GetAddOnDependencies = function() end,
+}
+local function fireEvent(event)
+  for _, f in ipairs(widgets) do if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event) end end
+end
+
+-- The game: bags, a vendor with its Buyback, what is worn -------------------------------------
+
+-- [id] = { name, quality, vendor copper, class, bind type }
+local ITEMS = {
+  [1] = { "Wolf Fang", 1, 50, 15, 0 }, [2] = { "Green Belt", 2, 900, 4, 2 }, [3] = { "Bound Helm", 2, 700, 4, 1 },
+  [4] = { "Blue Sword", 3, 5000, 2, 1 }, [5] = { "Dear Cloak", 2, 400, 4, 2 }, [6] = { "Old Shield", 2, 600, 4, 1 },
+  [7] = { "Bank Boots", 2, 300, 4, 1 }, [8] = { "Quest Rock", 1, 0, 12, 4 }, [9] = { "Set Ring", 2, 250, 4, 1 },
+}
+local function link(id) return "|Hitem:" .. id .. "::::|h[" .. ITEMS[id][1] .. "]|h" end
+local bags, buyback, worn, used = {}, {}, {}, {}
+for bag = 0, 4 do bags[bag] = {} end
+local open, drop, combat, cursor, alt = false, 0, false, false, false
+local function put(bag, slot, id, more)
+  local info = { itemID = id, hyperlink = link(id), stackCount = 1, isBound = ITEMS[id][5] == 1, isLocked = false,
+    quality = ITEMS[id][2], hasNoValue = ITEMS[id][3] == 0 }
+  for k, v in pairs(more or {}) do info[k] = v end
+  bags[bag][slot] = info
+end
+local function count()
+  local n = 0
+  for _, b in pairs(bags) do for _ in pairs(b) do n = n + 1 end end
+  return n
+end
+_G.Enum = { PlayerInteractionType = { Merchant = 5 } }
+_G.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function(t) return t == 5 and open end }
+_G.C_Container = {
+  GetContainerNumSlots = function(bag) return bags[bag] and 16 or 0 end,
+  GetContainerItemInfo = function(bag, slot) return bags[bag] and bags[bag][slot] end,
+  GetContainerItemEquipmentSetInfo = function(bag, slot) return bags[bag][slot].inSet or false end,
+  GetContainerItemPurchaseInfo = function(bag, slot) return bags[bag][slot].bought end,
+  UseContainerItem = function(bag, slot)
+    local info = bags[bag][slot]
+    if not open then used[#used + 1] = info.itemID return end
+    if drop > 0 then drop = drop - 1 return end -- the server drops the sale
+    table.insert(buyback, info)
+    if #buyback > 12 then table.remove(buyback, 1) end
+    bags[bag][slot] = nil
+  end,
+}
+_G.C_Item = {
+  GetItemInfo = function(item)
+    local id = tonumber(item) or tonumber(item:match("item:(%d+)"))
+    local d = ITEMS[id]
+    if d then return d[1], link(id), d[2], 1, 1, "", "", 1, "", 1, d[3], d[4], 0, d[5] end
+  end,
+  GetItemInfoInstant = function(id) return id, "", "", "", 1, ITEMS[id][4], 0 end,
+  GetItemIconByID = function(id) return id end,
+}
+_G.GetInventoryItemID = function(_, slot) return worn[slot] end
+_G.UnitName = function() return "Barric", "Copperbeard" end
+_G.InCombatLockdown = function() return combat end
+_G.CursorHasItem = function() return cursor end
+_G.IsAltKeyDown = function() return alt end
+_G.GetBuybackItemLink = function(i) return buyback[i] and buyback[i].hyperlink end
+_G.BuybackItem = function() end
+local best = {}
+_G.OmnyForever_DustBuster = { VendorIsBest = function(id) return best[id] == true end }
+local overlay
+_G.EUI_Bags = {
+  RegisterItemOverlayIcon = function(_, fn) overlay = fn end,
+  IsItemProtected = function(id) return id == EUI_Bags.locked end,
+  PinnedItems = function() end, IsItemPinned = function() end,
+}
+
+local function loadAddOn(dir, addonName)
+  local ns = {}
+  for line in io.lines(dir .. addonName .. ".toc") do
+    if line:match("%.lua%s*$") then
+      assert(loadfile(dir .. (line:gsub("\\", "/"):gsub("%s+$", ""))))(addonName, ns)
+    end
+  end
+  return ns
+end
+local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
+local function visibleText(text)
+  for _, w in ipairs(widgets) do
+    if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find(text, 1, true) then return w end
+  end
+end
+local function chatHas(text)
+  for _, l in ipairs(chat) do if l:find(text, 1, true) then return true end end
+end
+
+
+local function settle(n) for _ = 1, n or 80 do runTimers() end end
+local function button()
+  for _, w in ipairs(widgets) do if w.kind == "Button" and w.parent == MerchantFrame then return w end end
+end
+local function visit() open = true; fireEvent("MERCHANT_SHOW") end
+local function leave() open = false; fireEvent("MERCHANT_CLOSED"); settle(3) end
+local function press() button().scripts.OnClick(button(), "LeftButton"); settle() end
+
+put(0, 1, 6) -- bound gear from before YardSale: may be a second set
+put(0, 2, 1, { stackCount = 5 })
+put(0, 3, 8)
+worn[1] = 5
+loadAddOn("../OmnyForever/", "OmnyForever")
+OmnyForever.ShowDebugWindow = function(_, text) for l in text:gmatch("[^\n]+") do _G.print(l) end end
+local ns = loadAddOn("", "OmnyForever_YardSale")
+fireEvent("BAG_UPDATE_DELAYED")
+fireEvent("PLAYER_LOGIN")
+fireEvent("PLAYER_ENTERING_WORLD")
+settle(3)
+local db = YardSaleDB
+check(not db.auto and not db.verdict, "a new account: nothing sells by itself, DustBuster's Verdict is not used")
+check(db.worn["Barric Copperbeard"][6] and db.worn["Barric Copperbeard"][5], "bound gear in the bags and what is worn count as worn")
+visit()
+check(#chat == 0, "no vendor window yet: no error")
+leave()
+_G.MerchantFrame = newWidget("Frame")
+
+-- Marks in the bags ----------------------------------------------------------------------------
+
+local slotButton = newWidget("Button")
+slotButton.IsMouseOver = function() return true end
+overlay(slotButton, { bag = 0, slot = 2 })
+overlay(slotButton, { bag = 0, slot = 2 })
+slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+check(db.marks[1] == nil, "a plain click marks nothing")
+alt = true
+slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+check(db.marks[1] == "sell" and visibleText("SELL"), "Alt-click: marked Sell, once although painted twice")
+slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+check(db.marks[1] == "keep" and visibleText("KEEP"), "again: Keep")
+slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+check(db.marks[1] == nil and not visibleText("KEEP"), "again: no Mark")
+slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+alt = false
+
+-- The button -------------------------------------------------------------------------------------
+
+visit()
+settle()
+check(count() == 3 and visibleText("Sell 1 item"), "a vendor opens: nothing sold, the button says 1 item")
+button().scripts.OnEnter(button())
+check(table.concat(tooltip, "\n"):find("Wolf Fang x5 | marked", 1, true) ~= nil, "its tooltip names it and why")
+drop = 1
+press()
+check(not bags[0][2] and count() == 2 and chatHas("sold 1 item for 2s 50c."), "a press sells it, though the server dropped the first try")
+fireEvent("BAG_UPDATE_DELAYED")
+settle(2)
+check(visibleText("Nothing to sell"), "then nothing is left")
+press()
+check(count() == 2, "a press with nothing to sell: nothing")
+leave()
+
+-- Bought back
+put(0, 2, 1)
+_G.BuybackItem(1)
+check(db.marks[1] == "keep" and chatHas("because you bought it back"), "bought back: marked Keep")
+
+-- DustBuster's Verdict -------------------------------------------------------------------------------
+
+best = { [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [9] = true }
+put(1, 1, 2)                       -- for sale
+put(1, 2, 3)                       -- for sale
+put(1, 3, 4)                       -- blue
+put(1, 4, 5)                       -- worn before
+put(1, 5, 2, { isBound = true })   -- binds when equipped and is bound: worn
+put(1, 6, 9, { inSet = true })
+put(1, 7, 3, { bought = { refundSeconds = 100 } })
+put(1, 8, 3, { isBound = SECRET })
+visit()
+settle()
+check(visibleText("Nothing to sell"), "the Verdict off: none of it")
+ns.App.Set("verdict", true)
+check(visibleText("Sell 2 items"), "on: the green belt and the bound helm, not blue, worn, set, refundable or unknown")
+EUI_Bags.locked = 3
+ns.App.Refresh()
+check(visibleText("Sell 1 item"), "not what EllesmereUI protects")
+EUI_Bags.locked = nil
+ns.App.Set("quality", 3)
+check(visibleText("Sell 3 items"), "up to blue: the sword too")
+ns.App.Set("quality", 2)
+leave()
+
+-- Bound gear taken out of the bank
+fireEvent("BANKFRAME_OPENED")
+put(1, 9, 7)
+best[7] = true
+fireEvent("BANKFRAME_CLOSED")
+check(db.worn["Barric Copperbeard"][7], "bound gear out of the bank is not loot")
+
+-- By itself, ten at a time -----------------------------------------------------------------------------
+
+for slot = 1, 16 do put(2, slot, 2) end -- 16 more belts: 18 for sale
+ns.App.Set("auto", true)
+buyback = {}
+local before = count()
+visit()
+for _ = 1, 5 do fireEvent("BAG_UPDATE_DELAYED") end
+check(count() == before, "it waits for the bags to rest: others sell first")
+settle()
+check(before - count() == 10 and #buyback == 10, "a vendor opens: ten sold, all in Buyback")
+check(chatHas("8 more to sell"), "chat says how many are left")
+settle()
+check(before - count() == 10, "and it stops there")
+press()
+check(before - count() == 18, "the next press sells the rest")
+leave()
+
+-- It stops
+for slot = 1, 5 do put(2, slot, 2) end
+before = count()
+visit()
+runTimers() -- the wait is over: the first is sold
+open = false
+fireEvent("MERCHANT_CLOSED")
+settle()
+check(before - count() < 5 and #used == 0, "the vendor closes: it stops, nothing is used or worn by mistake")
+visit()
+runTimers()
+open = false -- gone, and the game has not said so yet
+settle()
+check(#used == 0, "the vendor gone without an event: nothing used either")
+fireEvent("MERCHANT_CLOSED")
+visit()
+runTimers()
+combat = true
+settle()
+check(chatHas("you are in combat"), "combat stops it")
+combat = false
+leave()
+for slot = 1, 5 do put(2, slot, 2) end
+cursor = true
+before = count()
+visit()
+settle()
+check(count() == before, "an item on the cursor: nothing is sold")
+cursor = false
+leave()
+drop = 1000
+chat = {}
+visit()
+settle(200)
+check(count() == before and chatHas("could not be sold"), "the vendor takes nothing: it gives up and says so")
+drop = 0
+leave()
+MerchantFrame.selectedTab = 2
+visit()
+settle()
+check(count() == before, "the Buyback page is open: it does not start by itself")
+MerchantFrame.selectedTab = 1
+leave()
+
+-- The tab and commands --------------------------------------------------------------------------------------
+
+chat = {}
+SlashCmdList.OMNYYARDSALE("sell " .. link(4))
+check(db.marks[4] == "sell" and chatHas("Blue Sword: sell"), "/yard sell with a link")
+SlashCmdList.OMNYYARDSALE("keep 2")
+SlashCmdList.OMNYYARDSALE("clear 1")
+check(db.marks[2] == "keep" and db.marks[1] == nil, "/yard keep and clear with an ID")
+SlashCmdList.OMNYYARDSALE("sell")
+check(chatHas("/yard debug"), "without an item: the help")
+SlashCmdList.OMNYYARDSALE("debug")
+check(chatHas("Blue Sword: SELL (mark)") and chatHas("Green Belt: stays (keep)") and chatHas("Bank Boots: stays (worn)"),
+  "/yard debug: each item and why")
+SlashCmdList.OMNYYARDSALE("")
+check(OmnyForeverHub:IsShown() and visibleText("Marked items") == nil and visibleText("Blue Sword") and visibleText("Green Belt"),
+  "/yard opens the tab with the marked items")
+check(OmnyForever.Modules()[1].status() == "Sells when a vendor opens", "the Hub's status")
+for id = 100, 160 do ITEMS[id] = { "Thing " .. id, 1, 1, 15, 0 }; db.marks[id] = "keep" end
+ns.App.Refresh()
+_G.OmnyForever_DustBuster = nil
+ns.App.Refresh()
+check(visibleText("Needs the Module DustBuster"), "without DustBuster the setting says what it needs")
+check(ns.App.ForSale()[1].id == 4 and #ns.App.ForSale() == 1, "and only Marks sell")
+
+io.write("\nsmoke passed\n")

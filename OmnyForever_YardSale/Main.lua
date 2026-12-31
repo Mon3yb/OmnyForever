@@ -1,0 +1,232 @@
+-- YardSale: wiring. YardSaleDB, the vendor, the Batches, what a character has
+-- worn, /yard.
+local _, ns = ...
+
+local App = {}
+ns.App = App
+
+local Settings, Pick, Batch, Text, Game, Others = ns.Settings, ns.Pick, ns.Batch, ns.Text, ns.Game, ns.Others
+
+App.Print = OmnyForever.Printer("YardSale", "a9b665")
+
+OmnyForever.RegisterModule({
+  key = "YardSale", name = "YardSale", group = "Economy", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
+  status = function()
+    local C = ns.Style.COLOR
+    if App.db and App.db.auto then return "Sells when a vendor opens", C.text end
+    return "Sells on the button", C.dim
+  end,
+})
+
+local STEP = 0.15   -- seconds between two sales
+local QUIET = 1     -- the bags must rest this long before a Batch starts by itself
+
+local vendor = false -- a vendor is open (MERCHANT_SHOW to MERCHANT_CLOSED)
+local batch          -- the Batch being sold
+local waiting        -- the token of the wait before the automatic Batch
+local sold = {}      -- item IDs YardSale sold since the last reload
+local banked         -- bound gear in the bags when the bank opened
+
+-- What the character has worn ---------------------------------------------------------------
+
+-- This character's worn items, { [id] = true }; nil while it is not known. The
+-- first time all bound gear in its bags counts as worn: which of it is its
+-- second set and which is loot cannot be told apart.
+local function worn()
+  local character = Game.Character()
+  if not (App.db and character) then return nil end
+  if not App.db.worn[character] then App.db.worn[character] = Game.BoundGear() end
+  return App.db.worn[character]
+end
+
+local function noteWorn(ids)
+  local mine = worn()
+  if not mine then return end
+  for id in pairs(ids) do mine[id] = true end
+end
+
+-- For sale ------------------------------------------------------------------------------------
+
+local function context()
+  local mine = worn()
+  return { marks = App.db.marks, worn = mine or {}, verdict = App.db.verdict and mine ~= nil, quality = App.db.quality,
+    best = Others.VendorIsBest }
+end
+
+function App.ForSale()
+  if not App.db then return {} end
+  return Pick.List(Game.Items(), context())
+end
+
+function App.Refresh()
+  ns.Tab.Refresh()
+  if vendor then ns.Button.Show(App.ForSale(), batch ~= nil) end
+end
+
+local function peek(item)
+  local now = Game.Slot(item.bag, item.slot)
+  if not now or now.id ~= item.id or now.link ~= item.link then return "gone" end
+  if now.locked then return "locked" end
+  local full = Game.Item(item.bag, item.slot)
+  return full and Pick.Of(full, context()) and "there" or "kept"
+end
+
+local function finish(stopped)
+  local done = batch
+  batch = nil
+  done:Next(function(item) return peek(item) == "gone" and "gone" or "locked" end) -- a last look, sells nothing
+  for _, e in ipairs(done.entries) do if e.ended == "sold" then sold[e.item.id] = true end end
+  local n, worth, unsold = done:Result()
+  local line = Text.Result(n, worth, unsold, #App.ForSale(), stopped)
+  if line then App.Print(line) end
+  App.Refresh()
+end
+
+local function step(mine)
+  if batch ~= mine then return end -- it ended meanwhile
+  if not vendor or not Game.VendorOpen() then return finish("closed") end
+  if Game.InCombat() then return finish("combat") end
+  if Game.CursorBusy() then return finish("cursor") end
+  local action, item = batch:Next(peek)
+  if action == "done" then return finish() end
+  if action == "sell" then Game.Sell(item) end
+  Game.After(STEP, function() step(mine) end)
+end
+
+-- Sells one Batch (the button, or by itself).
+function App.Sell()
+  waiting = nil
+  if batch or not vendor or Game.InCombat() or Game.CursorBusy() then return end
+  local list = App.ForSale()
+  if #list == 0 then return end
+  batch = Batch.New(list)
+  ns.Button.Show(list, true)
+  step(batch)
+end
+
+-- The automatic Batch comes last: other AddOns sell grey items when a vendor
+-- opens, and each of those sales would push one of ours out of Buyback.
+local function sellWhenQuiet()
+  local token = {}
+  waiting = token
+  Game.After(QUIET, function()
+    if waiting ~= token or Game.BuybackShown() then return end
+    App.Sell()
+  end)
+end
+
+-- Marks and settings ----------------------------------------------------------------------------
+
+-- Marks item `id` "sell" or "keep"; nil: no Mark.
+function App.Mark(id, mark)
+  if not App.db then return end
+  App.db.marks[id] = mark
+  ns.Bags.Repaint()
+  App.Refresh()
+end
+
+function App.CycleMark(id)
+  if App.db then App.Mark(id, Settings.NextMark(App.db.marks[id])) end
+end
+
+function App.Set(key, value)
+  if not App.db then return end
+  App.db[key] = value
+  App.Refresh()
+  if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
+end
+
+-- Bought back: it was not meant to go, so it is not sold again.
+local function boughtBack(id)
+  if not sold[id] or App.db.marks[id] == "keep" then return end
+  App.Mark(id, "keep")
+  App.Print((Game.Describe(id) or "The item") .. " is marked Keep now, because you bought it back. Alt-click it to change that.")
+end
+
+-- Events --------------------------------------------------------------------------------------------
+
+local queued = false
+local function refreshSoon()
+  if queued or not vendor then return end
+  queued = true
+  Game.After(0.1, function() queued = false; App.Refresh() end)
+end
+
+local EVENTS = {
+  PLAYER_LOGIN = function()
+    YardSaleDB = Settings.Open(YardSaleDB)
+    App.db = YardSaleDB
+    ns.Bags.Hook()
+    App.buyback = Game.OnBuyback(boughtBack)
+  end,
+  PLAYER_ENTERING_WORLD = function()
+    Game.After(3, function() noteWorn(Game.Worn()) end) -- the bags may not be there yet
+  end,
+  PLAYER_EQUIPMENT_CHANGED = function() noteWorn(Game.Worn()) end,
+  -- Bound gear out of the bank is the character's own, not loot.
+  BANKFRAME_OPENED = function() banked = Game.BoundGear() end,
+  BANKFRAME_CLOSED = function()
+    local now = banked and Game.BoundGear()
+    if not now then return end
+    for id in pairs(banked) do now[id] = nil end
+    banked = nil
+    noteWorn(now)
+  end,
+  MERCHANT_SHOW = function()
+    vendor = true
+    noteWorn(Game.Worn())
+    App.Refresh()
+    if App.db.auto then sellWhenQuiet() end
+  end,
+  MERCHANT_CLOSED = function()
+    vendor, waiting = false, nil
+    if batch then finish("closed") end
+  end,
+  -- The game asks before it sells loot that can still be traded in the group.
+  MERCHANT_CONFIRM_TRADE_TIMER_REMOVAL = function() if batch then finish("cursor") end end,
+  BAG_UPDATE_DELAYED = function()
+    if waiting then sellWhenQuiet() end
+    refreshSoon()
+  end,
+  GET_ITEM_INFO_RECEIVED = refreshSoon,
+}
+
+local frame = CreateFrame("Frame")
+for event in pairs(EVENTS) do Game.Register(frame, event) end
+frame:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_LOGIN" or App.db then EVENTS[event]() end
+end)
+
+-- /yard ----------------------------------------------------------------------------------------------
+
+local function debugLines(print)
+  local db = App.db or {}
+  print("  auto = " .. tostring(db.auto) .. ", verdict = " .. tostring(db.verdict) .. ", quality = " .. tostring(db.quality))
+  print("  DustBuster = " .. tostring(Others.HasVerdicts()) .. ", vendor open = " .. tostring(vendor) .. " / " .. tostring(Game.VendorOpen())
+    .. ", buyback seen = " .. tostring(App.buyback))
+  local hooks = ns.Bags.hooked or {}
+  print("  Marks on: EllesmereUIBags = " .. tostring(hooks.ellesmere) .. ", Blizzard bags = " .. tostring(hooks.blizzard))
+  if not App.db then return end
+  local n = 0
+  for _ in pairs(worn() or {}) do n = n + 1 end
+  print("  worn by " .. tostring(Game.Character()) .. " = " .. n .. " items")
+  local ctx = context()
+  for _, item in ipairs(Game.Items()) do
+    local why, stays = Pick.Of(item, ctx)
+    print(string.format("  %d/%d %s: %s", item.bag, item.slot, item.name or item.id, why and ("SELL (" .. why .. ")") or ("stays (" .. stays .. ")")))
+  end
+end
+
+SLASH_OMNYYARDSALE1 = "/yard"
+SLASH_OMNYYARDSALE2 = "/yardsale"
+SlashCmdList.OMNYYARDSALE = function(msg)
+  msg = msg or ""
+  local cmd = msg:lower():match("^%s*(%S*)")
+  local id = tonumber(msg:match("item:(%d+)") or msg:match("^%s*%S+%s+(%d+)%s*$"))
+  if cmd == "" then OmnyForever.OpenHub("YardSale")
+  elseif (cmd == "sell" or cmd == "keep" or cmd == "clear") and id then
+    App.Mark(id, cmd ~= "clear" and cmd or nil)
+    App.Print((Game.Describe(id) or ("item " .. id)) .. ": " .. (cmd == "clear" and "no mark" or cmd) .. ".")
+  elseif cmd == "debug" then OmnyForever.Debug("YardSale", "OmnyForever_YardSale", App.Print, debugLines)
+  else App.Print("/yard - open the YardSale tab, /yard sell|keep|clear <item link or ID> - mark an item, /yard debug - what it would sell and why") end
+end
