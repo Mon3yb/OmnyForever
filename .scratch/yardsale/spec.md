@@ -16,7 +16,7 @@ Chosen while building:
 
 - A Module of its own (ADR 0001): Marks work without DustBuster, DustBuster keeps only showing.
 - Both switches are off for a new account. The Verdict sells green items until told otherwise.
-- One Batch per visit by itself. The next ten need a press or a new visit, so there is time to look at Buyback.
+- One Batch per visit by itself. After it the button says Continue: a press sells the next ten without opening the vendor again (Marco, 2026-12-31). It never continues by itself, so there is time to look at Buyback; its tooltip warns that the next sales push the last ones out of it.
 - The automatic Batch waits until the bags rest for a second: other AddOns sell grey items when a vendor opens, and those sales would push ours out of Buyback.
 - An item bought back after YardSale sold it is marked Keep.
 - Marks go by item ID: random suffixes ("of the Bear") share one.
@@ -38,7 +38,7 @@ Chosen while building:
 2. Alt + left click in the bags: SELL, KEEP, nothing; no "blocked action" message, and the item is not picked up. Using and selling by right-click still works afterwards.
 3. The button below the vendor's window covers nothing, with EllesmereUI's skin too; its tooltip lists the items.
 4. Two cheap marked items: a press sells them, chat gives the right sum.
-5. More than ten marked: ten are sold, all ten are in Buyback, a second press sells the next.
+5. More than ten marked: ten are sold, all ten are in Buyback, the button says Continue and sells the next ones, also while the Buyback tab is open.
 6. Buy one back: it is marked Keep.
 7. Sell when a vendor opens, with grey items in the bags and EllesmereUI's Auto Sell Junk on: the grey ones go first, ours are all in Buyback.
 8. The Verdict on: a second set of gear in the bags stays.

@@ -10,6 +10,7 @@ ns.Button = Button
 
 local button
 local items = {}
+local continues = false -- a Batch was already sold at this visit
 
 local function showTooltip()
   if not button:IsVisible() or not GameTooltip then return end
@@ -29,6 +30,9 @@ local function showTooltip()
   if #items > Batch.LIMIT then
     GameTooltip:AddLine((#items - Batch.LIMIT) .. " more wait for the next press.", 0.6, 0.6, 0.6)
   end
+  if continues and #items > 0 then
+    GameTooltip:AddLine("Look at Buyback first: these push the items you just sold out of it.", 1, 0.82, 0, true)
+  end
   GameTooltip:AddLine("Alt-click an item in your bags: sell, keep, no mark. Right-click here: settings.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
@@ -44,12 +48,12 @@ local function build()
   button:SetScript("OnLeave", function(self) self.hovered = false; if GameTooltip then GameTooltip:Hide() end end)
 end
 
--- Shows `list` (Pick.List) as what is for sale.
-function Button.Show(list, selling)
+-- Shows `list` (Pick.List) as what is for sale. again: see Text.Button.
+function Button.Show(list, selling, again)
   build()
   if not button then return end
-  items = list
-  button.label:SetText(Text.Button(#list, selling))
+  items, continues = list, again or false
+  button.label:SetText(Text.Button(#list, selling, again))
   local c = (#list > 0 and not selling) and Style.COLOR.text or Style.COLOR.dim
   button.label:SetTextColor(c[1], c[2], c[3])
   button:Show()

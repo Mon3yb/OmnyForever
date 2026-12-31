@@ -23,6 +23,7 @@ local QUIET = 1     -- the bags must rest this long before a Batch starts by its
 
 local vendor = false -- a vendor is open (MERCHANT_SHOW to MERCHANT_CLOSED)
 local batch          -- the Batch being sold
+local again = false  -- a Batch was sold at this visit: the button continues
 local waiting        -- the token of the wait before the automatic Batch
 local sold = {}      -- item IDs YardSale sold since the last reload
 local banked         -- bound gear in the bags when the bank opened
@@ -60,7 +61,7 @@ end
 
 function App.Refresh()
   ns.Tab.Refresh()
-  if vendor then ns.Button.Show(App.ForSale(), batch ~= nil) end
+  if vendor then ns.Button.Show(App.ForSale(), batch ~= nil, again) end
 end
 
 local function peek(item)
@@ -77,6 +78,7 @@ local function finish(stopped)
   done:Next(function(item) return peek(item) == "gone" and "gone" or "locked" end) -- a last look, sells nothing
   for _, e in ipairs(done.entries) do if e.ended == "sold" then sold[e.item.id] = true end end
   local n, worth, unsold = done:Result()
+  if n > 0 then again = true end
   local line = Text.Result(n, worth, unsold, #App.ForSale(), stopped)
   if line then App.Print(line) end
   App.Refresh()
@@ -173,7 +175,7 @@ local EVENTS = {
     noteWorn(now)
   end,
   MERCHANT_SHOW = function()
-    vendor = true
+    vendor, again = true, false
     noteWorn(Game.Worn())
     App.Refresh()
     if App.db.auto then sellWhenQuiet() end

@@ -287,9 +287,17 @@ check(before - count() == 10 and #buyback == 10, "a vendor opens: ten sold, all 
 check(chatHas("8 more to sell"), "chat says how many are left")
 settle()
 check(before - count() == 10, "and it stops there")
+check(visibleText("Continue: 8 items"), "the button continues at the same visit")
 press()
 check(before - count() == 18, "the next press sells the rest")
 leave()
+ns.App.Set("auto", false)
+put(2, 1, 2)
+visit()
+check(visibleText("Sell 1 item"), "a new visit starts again with Sell")
+bags[2][1] = nil
+leave()
+ns.App.Set("auto", true)
 
 -- It stops
 for slot = 1, 5 do put(2, slot, 2) end

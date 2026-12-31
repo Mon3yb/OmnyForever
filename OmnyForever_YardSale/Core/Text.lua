@@ -16,13 +16,15 @@ end
 
 function Text.Items(n) return n .. (n == 1 and " item" or " items") end
 
--- The button's label with `n` items for sale.
-function Text.Button(n, selling)
+-- The button's label with `n` items for sale. again: a Batch was already sold
+-- at this visit, so a press continues with the next one.
+function Text.Button(n, selling, again)
   if selling then return "Selling..." end
   if n == 0 then return "Nothing to sell" end
   local limit = ns.Batch.LIMIT
-  if n > limit then return "Sell " .. limit .. " of " .. n end
-  return "Sell " .. Text.Items(n)
+  local verb = again and "Continue: " or "Sell "
+  if n > limit then return verb .. limit .. " of " .. n end
+  return verb .. Text.Items(n)
 end
 
 Text.WHY = { mark = "marked", verdict = "DustBuster: vendor" }
@@ -36,7 +38,7 @@ function Text.Result(sold, worth, unsold, left, stopped)
   elseif stopped == "cursor" then parts[#parts + 1] = "Stopped: an item is on your cursor, or the game asks you about one."
   elseif unsold > 0 then parts[#parts + 1] = Text.Items(unsold) .. " could not be sold." end
   if sold > 0 and left > unsold then
-    parts[#parts + 1] = (left - unsold) .. " more to sell: check Buyback, then press the button for the next ones."
+    parts[#parts + 1] = (left - unsold) .. " more to sell: check Buyback, then press Continue."
   end
   return parts[1] and table.concat(parts, " ") or nil
 end

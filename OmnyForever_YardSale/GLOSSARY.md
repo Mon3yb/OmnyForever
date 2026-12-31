@@ -15,5 +15,5 @@ DustBuster's, see its GLOSSARY. YardSale sells by it only when switched on, only
 Gear a character has worn, or that was bound and in its bags the first time YardSale ran there, or came out of its bank. Per character. Never sold by the **Verdict**; a **Mark** still sells it.
 
 **Batch**:
-At most ten items (bag slots) sold in a row, two fewer than the vendor's Buyback keeps, so all of it can be bought back. One press of the button, or one by itself per vendor visit.
+At most ten items (bag slots) sold in a row, two fewer than the vendor's Buyback keeps, so all of it can be bought back. One press of the button, or one by itself per vendor visit. After the first of a visit the button says Continue and sells the next one.
 _Avoid_: Sweep, round
