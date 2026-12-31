@@ -24,6 +24,8 @@
 --            primary action in the context row, e.g. Start session
 -- A Module calls OmnyForever.RefreshHubContext() when its state or action
 -- changed while its page is shown.
+-- In combat the Hub is locked, for every Module alike: greyed, readable, its
+-- pages take no clicks (see "Combat lock").
 local _, ns = ...
 
 local Core = OmnyForever
@@ -48,6 +50,8 @@ local tabs = {} -- in sidebar order: { key, label, accent, def, build, refresh, 
 local selected = OVERVIEW
 local layout = { compact = false, width = T.FULL_W, height = HEIGHT, scale = 1 }
 local navScroll, navOverflow = 0, 0
+local locked = false -- in combat
+local veil -- the grey over the locked Hub
 
 -- Scale and position -----------------------------------------------------------
 
@@ -135,7 +139,7 @@ local function refreshContext()
   context.state:SetTextColor(color[1], color[2], color[3])
 
   local right = context
-  local action = tab.def and call(tab.def.action)
+  local action = not locked and tab.def and call(tab.def.action)
   if type(action) == "table" and action.label then
     context.action.label:SetText(action.label)
     context.action:SetWidth(math.max(96, (context.action.label:GetStringWidth() or 0) + 28))
@@ -150,7 +154,7 @@ local function refreshContext()
   context.anchors = anchors
   context.move:ClearAllPoints()
   if right == context then context.move:SetPoint("RIGHT", -8, 0) else context.move:SetPoint("RIGHT", right, "LEFT", -8, 0) end
-  context.move:SetShown(#anchors > 0 and type(Core.OpenEditor) == "function")
+  context.move:SetShown(not locked and #anchors > 0 and type(Core.OpenEditor) == "function")
   if #anchors == 1 then
     context.move.label:SetText("Move " .. (anchors[1].label or "") .. "…")
   else
@@ -167,6 +171,66 @@ end
 -- Called by a Module when its state or primary action changed.
 function Core.RefreshHubContext()
   if window and window:IsShown() then refreshContext() end
+end
+
+-- Combat lock ------------------------------------------------------------------
+
+-- From the start of combat to its end nothing on a page can be changed: a grey
+-- veil lies over the Hub and a shield over the page takes its clicks and the
+-- mouse wheel. The title bar (moving, closing) and the sidebar stay in use.
+-- Windows a Module opened outside the Hub are not touched.
+local LOCK_ALPHA = 0.85 -- of the whole Hub
+local LOCK_GREY = { 0.42, 0.44, 0.47, 0.38 }
+local LOCK_CHECK = 0.5 -- seconds between two looks whether combat is over
+
+local function inCombat()
+  return InCombatLockdown ~= nil and InCombatLockdown() and true or false
+end
+
+-- Readies `frame` and what is in it for the shield: ends typing, closes
+-- popups on a higher strata (they would lie above it). Returns the highest
+-- frame level found, at least `top`.
+local function settle(frame, top)
+  if frame.HasFocus and frame:HasFocus() then frame:ClearFocus() end
+  top = math.max(top, frame:GetFrameLevel() or 0)
+  local strata = frame:GetFrameStrata()
+  for _, child in ipairs({ frame:GetChildren() }) do
+    if child == veil or child == menu.catcher then -- ours
+    elseif child:GetFrameStrata() ~= strata then
+      if child:IsShown() then child:Hide() end
+    else
+      top = settle(child, top)
+    end
+  end
+  return top
+end
+
+-- Puts the veil just above all the Hub holds, no higher: a window standing in
+-- front of the Hub stays in front.
+local function cover()
+  local top = settle(window, 0)
+  veil:SetFrameLevel(top + 5)
+  veil.shield:SetFrameLevel(top + 6)
+  menu.catcher:SetFrameLevel(top + 10) -- the compact Hub's Modules menu still opens
+end
+
+local function createVeil()
+  veil = CreateFrame("Frame", nil, window) -- takes no clicks itself
+  veil:SetAllPoints()
+  Style.Fill(veil, LOCK_GREY, "ARTWORK")
+  veil.note = Style.Text(veil, "GameFontNormal", C.text)
+  veil.note:SetPoint("TOPRIGHT", -44, -13) -- in place of Edit layout
+  veil.note:SetText("Locked in combat")
+  veil.shield = CreateFrame("Frame", nil, veil)
+  veil.shield:SetAllPoints(body)
+  veil.shield:EnableMouse(true)
+  veil.shield:EnableMouseWheel(true)
+  veil.shield:SetScript("OnMouseWheel", function() end)
+  veil:Hide()
+end
+
+local function showEdit()
+  window.title.edit:SetShown(not locked and type(Core.OpenEditor) == "function" and #Core.GetAnchors() > 0)
 end
 
 -- Selection --------------------------------------------------------------------
@@ -204,6 +268,7 @@ local function selectTab(key)
   local tab = tabOf(selected)
   if tab.refresh then tab.refresh() end
   refreshContext()
+  if locked then cover() end
 end
 
 -- Sidebar ----------------------------------------------------------------------
@@ -415,6 +480,31 @@ local function stopResize()
   applyLayout()
 end
 
+-- Locks (true) or unlocks the Hub: see "Combat lock".
+local function setLocked(on)
+  if not window or on == locked then return end
+  if on then stopResize(); menu:Close() end
+  locked = on
+  window:SetAlpha(on and LOCK_ALPHA or 1)
+  veil:SetShown(on)
+  showEdit()
+  if on and window:IsShown() then
+    -- As if the player left the page and came back: the Module ends what is
+    -- under way there (a drag, a name being typed, an open picker).
+    tabOf(selected).page:Hide()
+    selectTab(selected)
+  else
+    refreshContext()
+    if on then cover() end
+  end
+end
+
+-- The lockdown itself begins only after PLAYER_REGEN_DISABLED.
+local combat = CreateFrame("Frame")
+combat:RegisterEvent("PLAYER_REGEN_DISABLED")
+combat:RegisterEvent("PLAYER_REGEN_ENABLED")
+combat:SetScript("OnEvent", function(_, event) setLocked(event == "PLAYER_REGEN_DISABLED") end)
+
 local function createGrip()
   window:SetResizable(true)
   if not window.SetResizeBounds and window.SetMinResize then window:SetMinResize(T.COMPACT_W, HEIGHT) end
@@ -502,6 +592,15 @@ local function createWindow()
   end
   buildNav(groups)
   createGrip()
+  createVeil()
+  -- The end of combat has been seen to come without PLAYER_REGEN_ENABLED.
+  local waited = 0
+  veil:SetScript("OnUpdate", function(_, elapsed)
+    waited = waited + elapsed
+    if waited < LOCK_CHECK then return end
+    waited = 0
+    if not inCombat() then setLocked(false) end
+  end)
   applyLayout()
 end
 
@@ -520,7 +619,8 @@ end
 -- the Overview.
 function Core.OpenHub(key)
   if not window then createWindow() end
-  window.title.edit:SetShown(type(Core.OpenEditor) == "function" and #Core.GetAnchors() > 0)
+  setLocked(inCombat())
+  showEdit()
   applyLayout()
   window:Show()
   if key == nil then key = selected end
