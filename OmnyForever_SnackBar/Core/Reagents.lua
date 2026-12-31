@@ -102,48 +102,50 @@ Reagents.LIST = {
 
 Reagents.SOUL_SHARD = 6265
 
--- Ammunition: whatever is in the ammo slot. Saved under this key, not under
--- an item, so its numbers stay when the character changes to other arrows.
+-- Ammunition has a row for each kind. This key holds what goes for all of them:
+-- fill (Fill ammo bag). Older builds kept the numbers of the one row here.
 Reagents.AMMO = 0
-Reagents.EMPTY_AMMO_ICON = "Interface\\Icons\\INV_Ammo_Arrow_02"
+Reagents.AMMO_SHOW_AT, Reagents.AMMO_STACK = 200, 200
 -- Weapons that shoot it: item class Weapon, subclass Bow, Gun, Crossbow.
 Reagents.WEAPON_CLASS = 2
 Reagents.SHOOTS = { [2] = true, [3] = true, [18] = true }
--- Ammunition by the damage per second it adds (wow-data forever/FACTS.md):
--- arrows for bows and crossbows, bullets for guns.
+-- Ammunition: { the damage per second it adds, the level it needs } (wow-data
+-- forever/FACTS.md): arrows for bows and crossbows, bullets for guns.
 Reagents.GUN = 3
 Reagents.ARROWS = {
-  [2512] = 1.5, -- Rough Arrow
-  [2515] = 3.5, -- Sharp Arrow
-  [3030] = 7.5, -- Razor Arrow
-  [3464] = 9.5, -- Feathered Arrow
-  [9399] = 11.5, -- Precision Arrow
-  [11285] = 13, -- Jagged Arrow
-  [10579] = 14.5, -- Explosive Arrow
-  [19316] = 16.5, -- Ice Threaded Arrow
-  [18042] = 17.5, -- Thorium Headed Arrow
-  [12654] = 20, -- Doomshot
-  [274387] = 24.5, -- Swiftfeather Arrow
+  [2512] = { 1.5, 1 }, -- Rough Arrow
+  [2515] = { 3.5, 10 }, -- Sharp Arrow
+  [3030] = { 7.5, 25 }, -- Razor Arrow
+  [3464] = { 9.5, 0 }, -- Feathered Arrow
+  [9399] = { 11.5, 35 }, -- Precision Arrow
+  [11285] = { 13, 40 }, -- Jagged Arrow
+  [10579] = { 14.5, 37 }, -- Explosive Arrow
+  [19316] = { 16.5, 51 }, -- Ice Threaded Arrow
+  [18042] = { 17.5, 52 }, -- Thorium Headed Arrow
+  [12654] = { 20, 54 }, -- Doomshot
+  [274387] = { 24.5, 60 }, -- Swiftfeather Arrow
 }
 Reagents.BULLETS = {
-  [2516] = 1.5, -- Light Shot
-  [4960] = 2.14, -- Flash Pellet
-  [8067] = 2.31, -- Crafted Light Shot
-  [2519] = 3.5, -- Heavy Shot
-  [5568] = 4, -- Smooth Pebble
-  [8068] = 4.5, -- Crafted Heavy Shot
-  [3033] = 7.5, -- Solid Shot
-  [8069] = 8.5, -- Crafted Solid Shot
-  [3465] = 9.5, -- Exploding Shot
-  [10512] = 12.5, -- Hi-Impact Mithril Slugs
-  [11284] = 13, -- Accurate Slugs
-  [10513] = 15, -- Mithril Gyro-Shot
-  [19317] = 16.5, -- Ice Threaded Bullet
-  [15997] = 17.5, -- Thorium Shells
-  [11630] = 18, -- Rockshard Pellets
-  [13377] = 20.5, -- Miniature Cannon Balls
-  [274388] = 24.5, -- Swiftstrike Shot
+  [2516] = { 1.5, 1 }, -- Light Shot
+  [4960] = { 2.14, 0 }, -- Flash Pellet
+  [8067] = { 2.31, 5 }, -- Crafted Light Shot
+  [2519] = { 3.5, 10 }, -- Heavy Shot
+  [5568] = { 4, 13 }, -- Smooth Pebble
+  [8068] = { 4.5, 15 }, -- Crafted Heavy Shot
+  [3033] = { 7.5, 25 }, -- Solid Shot
+  [8069] = { 8.5, 30 }, -- Crafted Solid Shot
+  [3465] = { 9.5, 0 }, -- Exploding Shot
+  [10512] = { 12.5, 37 }, -- Hi-Impact Mithril Slugs
+  [11284] = { 13, 40 }, -- Accurate Slugs
+  [10513] = { 15, 44 }, -- Mithril Gyro-Shot
+  [19317] = { 16.5, 51 }, -- Ice Threaded Bullet
+  [15997] = { 17.5, 52 }, -- Thorium Shells
+  [11630] = { 18, 47 }, -- Rockshard Pellets
+  [13377] = { 20.5, 56 }, -- Miniature Cannon Balls
+  [274388] = { 24.5, 60 }, -- Swiftstrike Shot
 }
+-- In the client but not known to be obtainable: listed only when carried.
+Reagents.RARE_AMMO = { [10579] = true }
 -- Classes that follow it from the start; others often wear a bow for its stats.
 Reagents.AMMO_CLASS = { HUNTER = true }
 
@@ -153,7 +155,7 @@ Reagents.MINOR = { [17056] = true, [17057] = true, [17058] = true }
 
 -- Show at where a fifth of a stack does not fit (Soul Shards don't stack; 40
 -- arrows are gone in one fight).
-Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2, [Reagents.AMMO] = 200 }
+Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2 }
 
 -- Reagents no vendor sells: they take no Want.
 Reagents.NO_WANT = { [Reagents.SOUL_SHARD] = true }
@@ -204,8 +206,8 @@ end
 
 -- What the character saved ---------------------------------------------------------------
 -- saved = { [itemID] = { on = true/false, showAt = n, want = n } }, each
--- field only once the player set it. Ammunition can have fill = true too: its
--- Want is what the ammo bag holds.
+-- field only once the player set it. saved[Reagents.AMMO].fill = true: the ammo
+-- bag is filled in place of the Want of ammunition.
 
 local function whole(n, low)
   n = tonumber(n)
@@ -278,38 +280,51 @@ function Reagents.SetFill(saved, on)
   return true
 end
 
+-- Moves what an older build saved for "the ammunition" to the kind in the slot.
+function Reagents.MoveAmmo(saved, slotID)
+  local old = saved[Reagents.AMMO]
+  if type(old) ~= "table" or not slotID or (old.on == nil and old.showAt == nil and old.want == nil) then return end
+  if type(saved[slotID]) ~= "table" then saved[slotID] = { on = old.on, showAt = old.showAt, want = old.want } end
+  saved[Reagents.AMMO] = old.fill and { fill = true } or nil
+end
+
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
 -- minor, on, showAt, shipped (the shipped Show at), want, canWant, count,
 -- low (count is at or below Show at), uses }. counts = { [itemID] = n in the
 -- bags }, defaultOn as Reagents.DefaultOn gives it. ammo (only for a character
--- who wears a weapon that shoots) = { itemID (nil: the slot is empty), stack,
--- count, bag = whether an ammo bag is worn }: its row comes first, with id
--- Reagents.AMMO, the item it is now, canFill and fill (Fill ammo bag). ammo.loose:
--- it is carried but not in the ammo slot, where a weaker one or none is left:
--- always low.
+-- who wears a weapon that shoots) = { list = the kinds to list (Reagents.AmmoList),
+-- slot = the one in the ammo slot, loose = the one that should be there but is
+-- not (Reagents.BetterAmmo), bag = whether an ammo bag is worn }: a row for each
+-- comes first, with ammo = its damage, slotted, loose (always low), canFill and
+-- fill (Fill ammo bag).
 function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
   local entries, rows = {}, {}
-  if ammo then entries[1] = { id = Reagents.AMMO, stack = ammo.stack or 200, uses = {} } end
+  local all = ammo and type(saved[Reagents.AMMO]) == "table" and saved[Reagents.AMMO] or {}
+  for _, id in ipairs(ammo and ammo.list or {}) do
+    entries[#entries + 1] = { id = id, stack = Reagents.AMMO_STACK, uses = {}, ammo = (Reagents.ARROWS[id] or Reagents.BULLETS[id] or { 0 })[1] }
+  end
   for _, e in ipairs(Reagents.For(class)) do entries[#entries + 1] = e end
   for i, e in ipairs(entries) do
-    local isAmmo = e.id == Reagents.AMMO
     local own = type(saved[e.id]) == "table" and saved[e.id] or {}
+    local loose = e.ammo ~= nil and ammo.loose == e.id
     local on = own.on
-    if on == nil then on = isAmmo and Reagents.AMMO_CLASS[class] == true or defaultOn[e.id] == true end
-    local shipped = Reagents.DefaultShowAt(e)
+    if on == nil then
+      if e.ammo then on = Reagents.AMMO_CLASS[class] == true and e.id == (ammo.loose or ammo.slot)
+      else on = defaultOn[e.id] == true end
+    end
+    local shipped = e.ammo and Reagents.AMMO_SHOW_AT or Reagents.DefaultShowAt(e)
     local showAt = own.showAt or shipped
-    local count = isAmmo and (ammo.count or 0) or counts[e.id] or 0
-    local itemID = e.id
-    if isAmmo then itemID = ammo.itemID end
+    local count = counts[e.id] or 0
+    local canFill = e.ammo ~= nil and ammo.bag == true
     rows[i] = {
-      id = e.id, itemID = itemID, ammo = isAmmo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
+      id = e.id, itemID = e.id, ammo = e.ammo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
-      count = count, low = count <= showAt or isAmmo and ammo.loose == true, uses = e.uses,
-      loose = isAmmo and ammo.loose == true,
-      canFill = isAmmo and ammo.bag == true, fill = isAmmo and ammo.bag == true and own.fill == true,
+      count = count, low = count <= showAt or loose, uses = e.uses,
+      loose = loose, slotted = e.ammo ~= nil and ammo.slot == e.id,
+      canFill = canFill, fill = canFill and all.fill == true,
     }
   end
   return rows
@@ -328,7 +343,8 @@ end
 -- What uses a Reagent, for the page and the tooltip.
 function Reagents.UseText(row)
   if row.loose then return "Not in your ammo slot yet" end
-  if row.ammo then return "Your bow, gun or crossbow" end
+  if row.slotted then return "In your ammo slot" end
+  if row.ammo then return ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2) end
   return table.concat(Reagents.SpellNames(row), ", ")
 end
 
@@ -342,6 +358,51 @@ function Reagents.SpellNames(row)
     end
   end
   return names
+end
+
+-- Ammunition ----------------------------------------------------------------------------
+
+-- The kinds to list, the strongest first: those the character can use at its
+-- level, and any other it carries or has in the slot. count(itemID).
+function Reagents.AmmoList(gun, level, count, slotID)
+  local kinds, list = gun and Reagents.BULLETS or Reagents.ARROWS, {}
+  for id, k in pairs(kinds) do
+    if id == slotID or k[2] <= level and not Reagents.RARE_AMMO[id] or count(id) > 0 then list[#list + 1] = id end
+  end
+  if slotID and not kinds[slotID] then list[#list + 1] = slotID end -- one this list does not know
+  local function damage(id) return kinds[id] and kinds[id][1] or 0 end
+  table.sort(list, function(a, b)
+    if damage(a) ~= damage(b) then return damage(a) > damage(b) end
+    return a < b
+  end)
+  return list
+end
+
+-- The kinds of a list that the character carries and can use, the strongest first.
+function Reagents.CarriedAmmo(gun, level, list, count)
+  local kinds, carried = gun and Reagents.BULLETS or Reagents.ARROWS, {}
+  for _, id in ipairs(list) do
+    if count(id) > 0 and (not kinds[id] or kinds[id][2] <= level) then carried[#carried + 1] = id end
+  end
+  return carried
+end
+
+-- What should be in the ammo slot (slotID with `count` left; nil: empty) but is
+-- not: the strongest carried one, if it is stronger or the slot's is used up; or nil.
+function Reagents.BetterAmmo(gun, carried, slotID, count)
+  local kinds, best = gun and Reagents.BULLETS or Reagents.ARROWS, carried[1]
+  if not best or best == slotID then return nil end
+  if slotID and count > 0 and (not kinds[slotID] or not kinds[best] or kinds[best][1] <= kinds[slotID][1]) then return nil end
+  return best
+end
+
+-- The next kind carried after the one in the slot, the strongest after the
+-- weakest; nil without another one.
+function Reagents.NextAmmo(carried, slotID)
+  local at = 0
+  for i, id in ipairs(carried) do if id == slotID then at = i end end
+  local id = carried[at % math.max(1, #carried) + 1]
+  if id ~= slotID then return id end
 end
 
 -- Auto-buy ------------------------------------------------------------------------------
@@ -364,63 +425,30 @@ function Reagents.AmmoBagRoom(slots, ammoID, stack)
   return started + empty * stack
 end
 
--- The ammunition carried that the character can use, the weakest first, as
--- item IDs. count(itemID), usable(itemID).
-function Reagents.CarriedAmmo(gun, count, usable)
-  local levels, list = gun and Reagents.BULLETS or Reagents.ARROWS, {}
-  for id in pairs(levels) do if count(id) > 0 and usable(id) then list[#list + 1] = id end end
-  table.sort(list, function(a, b) return levels[a] < levels[b] end)
-  return list
-end
-
--- What should be in the ammo slot (ammoID with `count` left; nil: empty) but is
--- not: the best carried one, if it is better or the slot's is used up; or nil.
-function Reagents.BetterAmmo(gun, carried, ammoID, count)
-  local levels, best = gun and Reagents.BULLETS or Reagents.ARROWS, carried[#carried]
-  if not best or best == ammoID then return nil end
-  if ammoID and count > 0 and levels[best] <= (levels[ammoID] or math.huge) then return nil end
-  return best
-end
-
--- The next kind carried after the one in the slot, the weakest after the
--- strongest; nil without another one.
-function Reagents.NextAmmo(carried, ammoID)
-  local at = 0
-  for i, id in ipairs(carried) do if id == ammoID then at = i end end
-  local id = carried[at % math.max(1, #carried) + 1]
-  if id ~= ammoID then return id end
-end
-
--- The ammunition to buy from a vendor: the best one sold there for money that
--- the character can use, if it is better than the one in the slot (ammoID; nil:
--- empty), else ammoID. gun: the weapon takes bullets.
-function Reagents.BestAmmo(vendor, gun, ammoID)
-  local levels = gun and Reagents.BULLETS or Reagents.ARROWS
-  local best, level = ammoID, ammoID and (levels[ammoID] or math.huge) or 0
-  for _, v in ipairs(vendor) do
-    local l = levels[v.itemID]
-    if l and l > level and not (v.other or v.barred or v.unusable) then best, level = v.itemID, l end
-  end
-  return best
-end
-
 -- What to buy from a vendor. vendor = its rows (Vendor.Rows), rows =
 -- Reagents.Rows, money in copper, bags = Vendor.Bags. Returns { buys = the
 -- calls in their order, { index, itemID, n, cost }, each at most a full stack;
 -- missing = what is wanted and sold here but can't be bought, { itemID, n, why =
--- "money" / "space" / "stock" / "other" / "barred" } }. A vendor sells part of a
+-- "money" / "space" / "stock" / "other" / "barred", or "full" (n = 0: the ammo
+-- bag has no room for a kind that is not in it) } }. Fill ammo bag goes to the
+-- first (strongest) followed kind sold here. A vendor sells part of a
 -- bundle too (114 of 200 arrows; wow-data forever/FACTS.md), so exactly the Want.
 function Reagents.BuyPlan(vendor, rows, money, bags)
   local plan = { buys = {}, missing = {} }
   local _, free = room(bags.normal)
   local _, ammoFree = room(bags.ammo)
+  local filled -- the kind that fills the ammo bag
   for _, r in ipairs(rows) do
     local need, why
     for _, v in ipairs(vendor) do
-      if r.on and r.itemID and v.itemID == r.itemID then
+      if r.on and v.itemID == r.itemID and not (r.fill and filled and filled ~= r.itemID) then
         if not need then
-          if r.fill then need = Reagents.AmmoBagRoom(bags.ammo, r.itemID, v.stack)
-          else need = r.canWant and r.want and r.want - r.count or 0 end
+          if r.fill then
+            filled, need = r.itemID, Reagents.AmmoBagRoom(bags.ammo, r.itemID, v.stack)
+            if need == 0 and r.count == 0 then why = "full" end
+          else
+            need = r.canWant and r.want and r.want - r.count or 0
+          end
         end
         local want = need
         if want > 0 then
@@ -462,7 +490,7 @@ end
 local WHY = {
   money = "not enough money", space = "no room in your bags", stock = "the vendor has no more",
   other = "costs more than money", barred = "not sold to you", failed = "the game did not sell it",
-  closed = "the vendor closed",
+  closed = "the vendor closed", full = "your ammo bag is full",
 }
 
 -- The chat line after a plan was run, or nil when there is nothing to say.
@@ -484,7 +512,7 @@ function Reagents.BuyText(plan, bought, name, money)
       left[#left + 1] = (asked[id] - n) .. " " .. name(id) .. " (" .. WHY[bought.closed and "closed" or "failed"] .. ")"
     end
   end
-  for _, m in ipairs(plan.missing) do left[#left + 1] = m.n .. " " .. name(m.itemID) .. " (" .. WHY[m.why] .. ")" end
+  for _, m in ipairs(plan.missing) do left[#left + 1] = (m.n > 0 and m.n .. " " or "") .. name(m.itemID) .. " (" .. WHY[m.why] .. ")" end
   local parts = {}
   if #got > 0 then parts[1] = "Bought " .. table.concat(got, ", ") .. " for " .. money(spent) .. "." end
   if #left > 0 then parts[#parts + 1] = "Not bought: " .. table.concat(left, ", ") .. "." end

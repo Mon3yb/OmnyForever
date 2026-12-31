@@ -142,25 +142,27 @@ local function rowAt(i)
     if not (GameTooltip.SetItemByID and self.tipID and pcall(GameTooltip.SetItemByID, GameTooltip, self.tipID)) then
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
-    if self.itemID == ns.Reagents.AMMO then GameTooltip:AddLine("Right-click: swap to other ammunition you carry.", 0.7, 0.7, 0.7, true) end
+    if self.ammo then
+      GameTooltip:AddLine(self.slotted and "Right-click: swap to other ammunition you carry." or "Right-click: put it in your ammo slot.", 0.7, 0.7, 0.7, true)
+    end
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
   row:SetScript("OnMouseUp", function(self, button)
-    if button == "RightButton" and self.itemID == ns.Reagents.AMMO then ns.App.SwapAmmo() end
+    if button == "RightButton" and self.ammo then ns.App.SwapAmmo(self.itemID) end
   end)
   rows[i] = row
   return row
 end
 
 local function fill(row, r)
-  row.itemID, row.tipID, row.shipped = r.id, r.itemID, r.shipped
+  row.itemID, row.tipID, row.shipped, row.ammo, row.slotted = r.id, r.itemID, r.shipped, r.ammo, r.slotted
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.icon:SetAlpha(r.on and 1 or 0.45)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, r.on and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
   row.spells:SetText(ns.Reagents.UseText(r))
-  setColor(row.spells, r.loose and C.warn or C.faint)
+  setColor(row.spells, r.loose and C.warn or r.slotted and C.accent or C.faint)
   row.bags:SetText(tostring(r.count))
   setColor(row.bags, r.on and r.low and C.warn or r.count > 0 and C.text or C.dim)
   row.on:SetTicked(r.on)
@@ -271,7 +273,7 @@ function Page.Build(frame)
   autoBuy:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 4, -24)
   autoBuy:SetHitRectInsets(0, -64, -3, -3)
   tooltip(autoBuy, "Auto-buy", "When you open a vendor, the Reagents you follow are bought up to their Want, with your"
-    .. " money. Of arrows or bullets it takes the best ones sold that you can use. The chat says what was bought.")
+    .. " money. The chat says what was bought.")
   fillBag = Style.Switch(view, "Fill ammo bag", function(on)
     Page.Commit()
     ns.App.SetReagent(ns.Reagents.AMMO, "fill", on)
@@ -279,7 +281,7 @@ function Page.Build(frame)
   end)
   fillBag:SetPoint("LEFT", autoBuy, "RIGHT", 90, 0)
   fillBag:SetHitRectInsets(0, -90, -3, -3)
-  tooltip(fillBag, "Fill ammo bag", "Auto-buy buys as much of the ammunition you use as your quiver or ammo pouch still"
+  tooltip(fillBag, "Fill ammo bag", "Auto-buy buys as much of the strongest ammunition you follow as your quiver or ammo pouch still"
     .. " takes, in place of a number under Want.")
   empty = Style.Text(view, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOPLEFT", PAD + 4, -(ROWS_Y + 8))

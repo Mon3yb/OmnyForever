@@ -815,34 +815,32 @@ local function shoots(classID, subclassID)
   return classID == ns.Reagents.WEAPON_CLASS and ns.Reagents.SHOOTS[subclassID] == true
 end
 
-local function carriedAmmo(ammo)
-  return ns.Reagents.CarriedAmmo(ammo.weapon == ns.Reagents.GUN, function(id) return Game.CountIfKnown(id) or 0 end, Game.CanUse)
+-- The ammunition of who wears a weapon that shoots, as Reagents.Rows takes it,
+-- with carried = the kinds to swap to; nil without, or while the client hides it.
+local function readAmmo()
+  local ammo = Game.Ammo(shoots)
+  if not ammo or not ammo.known then return nil end
+  local gun, level, slotID = ammo.weapon == ns.Reagents.GUN, Game.Level() or 60, ammo.itemID
+  local list = ns.Reagents.AmmoList(gun, level, function(id) return Game.CountIfKnown(id) or 0 end, slotID)
+  for _, id in ipairs(list) do reagentCount(id) end
+  local carried = ns.Reagents.CarriedAmmo(gun, level, list, function(id) return Game.CountIfKnown(id) or 0 end)
+  return {
+    list = list, slot = slotID, carried = carried, bag = ns.Vendor.HasAmmoBag(),
+    loose = ns.Reagents.BetterAmmo(gun, carried, slotID, slotID and reagentCounts[slotID] or 0),
+  }
 end
 
 function App.ReagentRows()
   local class = Game.PlayerClass()
-  local list = ns.Reagents.For(class)
-  local ammo = Game.Ammo(shoots)
-  if ammo and not ammo.known then ammo = nil end -- hidden by the client: no false alarm
+  local list, ammo = ns.Reagents.For(class), readAmmo()
   if #list == 0 and not ammo then return {} end
-  if ammo and ammo.itemID then ammo.count = reagentCount(ammo.itemID) end
-  if ammo then
-    ammo.bag = ns.Vendor.HasAmmoBag()
-    -- A better one carried counts in place of the slot's, and any once that is
-    -- used up (the slot keeps it when the last one is gone).
-    local id = ns.Reagents.BetterAmmo(ammo.weapon == ns.Reagents.GUN, carriedAmmo(ammo), ammo.itemID, ammo.count or 0)
-    if id then ammo.itemID, ammo.count, ammo.loose = id, reagentCount(id), true end
-  end
   for _, e in ipairs(list) do reagentCount(e.id) end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
+  if saved and ammo then ns.Reagents.MoveAmmo(saved, ammo.slot) end
   local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell), ammo)
   for _, r in ipairs(rows) do
-    if r.itemID then
-      local item = App.Item(r.itemID)
-      r.name, r.icon, r.quality = item.name, item.icon, item.quality
-    else
-      r.name, r.icon = "No ammunition", ns.Reagents.EMPTY_AMMO_ICON
-    end
+    local item = App.Item(r.itemID)
+    r.name, r.icon, r.quality = item.name, item.icon, item.quality
   end
   return rows
 end
@@ -881,12 +879,19 @@ function App.EquipAmmo(itemID)
   App.Print((App.Item(itemID).name or "It") .. " goes into your ammo slot after the fight: until then only you can put it there, from your bags.")
 end
 
--- Swaps the ammo slot to the next kind of ammunition carried.
-function App.SwapAmmo()
-  local ammo = Game.Ammo(shoots)
-  if not ammo or not ammo.known then return end
-  local id = ns.Reagents.NextAmmo(carriedAmmo(ammo), ammo.itemID)
-  if id then App.EquipAmmo(id) else App.Print("You carry no other ammunition that you can use.") end
+-- Puts this kind into the ammo slot, or the next one carried when it is there already.
+function App.SwapAmmo(itemID)
+  local ammo = readAmmo()
+  if not ammo then return end
+  if itemID == ammo.slot then
+    itemID = ns.Reagents.NextAmmo(ammo.carried, ammo.slot)
+    if not itemID then return App.Print("You carry no other ammunition that you can use.") end
+  else
+    local carried = false
+    for _, id in ipairs(ammo.carried) do carried = carried or id == itemID end
+    if not carried then return App.Print("You carry no " .. (App.Item(itemID).name or "such ammunition") .. " that you can use.") end
+  end
+  App.EquipAmmo(itemID)
 end
 
 -- After a fight: what was clicked during it, unless the player changed the slot since.
@@ -904,38 +909,15 @@ function App.DismissReagent(itemID)
 end
 
 -- Auto-buy: a vendor opened. Buys the followed Reagents up to their Want, once
--- per opening, and says in the chat what came of it. Of ammunition the best
--- one sold that the character can use.
-local toldFull = {} -- better ammunition the chat said there is no room for, this session
+-- per opening, and says in the chat what came of it.
 local function autoBuy()
   if not (App.store and App.Settings().autoBuy) or ns.Vendor.IsBuying() then return end
   ns.ReagentTab.Commit() -- a Want still being typed counts
-  local rows = App.ReagentRows()
-  local vendor, bags = ns.Vendor.Rows(), ns.Vendor.Bags()
-  local names, better = {}, nil
+  local rows, vendor, names = App.ReagentRows(), ns.Vendor.Rows(), {}
   for _, v in ipairs(vendor) do names[v.itemID] = v.name end
-  for _, r in ipairs(rows) do
-    if r.ammo and r.on then
-      -- Better ammunition than the one in the slot counts by itself.
-      local ammo = Game.Ammo(shoots)
-      local best = ns.Reagents.BestAmmo(vendor, ammo and ammo.weapon == ns.Reagents.GUN, r.itemID)
-      if r.loose then better = best end
-      if best ~= r.itemID then
-        better, r.itemID, r.count, r.name = best, best, reagentCount(best), names[best]
-        local stack = 200
-        for _, v in ipairs(vendor) do if v.itemID == best then stack = v.stack end end
-        if r.fill and not toldFull[best] and ns.Reagents.AmmoBagRoom(bags.ammo, best, stack) == 0 then
-          toldFull[best] = true
-          App.Print((names[best] or ("item " .. best)) .. " is better than what you shoot, but your ammo bag is full.")
-        end
-      end
-    end
-    if r.itemID then names[r.itemID] = r.name or names[r.itemID] end
-  end
-  local plan = ns.Reagents.BuyPlan(vendor, rows, ns.Vendor.Money(), bags)
+  local plan = ns.Reagents.BuyPlan(vendor, rows, ns.Vendor.Money(), ns.Vendor.Bags())
   ns.Vendor.Buy(plan.buys, function(bought)
     local text = ns.Reagents.BuyText(plan, bought, function(id) return names[id] or ("item " .. id) end, ns.Shopping.Money)
-    if text and better and (bought[better] or 0) > 0 then text = text .. " Put the new ammunition in your ammo slot to use it." end
     if text then App.Print(text) end
   end)
 end

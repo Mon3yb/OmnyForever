@@ -25,8 +25,7 @@ local function number(v) return readable(v, "number") and v or nil end
 
 -- What the vendor sells: { index, itemID, price (copper for `bundle` items),
 -- bundle, stack (a full one), stock (nil: no limit), other (costs something
--- beside money), barred (not sold to this character), unusable (the character
--- can't use it, e.g. arrows above its level), name }.
+-- beside money), barred (not sold to this character), name }.
 function Vendor.Rows()
   local list = {}
   local info = type(C_MerchantFrame) == "table" and C_MerchantFrame.GetItemInfo
@@ -41,7 +40,7 @@ function Vendor.Rows()
         stack = math.max(bundle, number(try(GetMerchantItemMaxStack, i)) or bundle),
         stock = stock and stock >= 0 and stock or nil,
         other = item.hasExtendedCost ~= false and item.hasExtendedCost ~= nil, barred = item.isPurchasable == false,
-        unusable = item.isUsable == false, name = readable(item.name, "string") and item.name or nil,
+        name = readable(item.name, "string") and item.name or nil,
       }
     end
   end

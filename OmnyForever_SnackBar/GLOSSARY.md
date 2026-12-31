@@ -18,7 +18,7 @@ The count from which a followed **Reagent** is low: at or below it. One number p
 _Avoid_: Low count (that setting colours the count of a Snack), threshold, minimum
 
 **Ammunition**:
-The **Reagent** of a character who wears a bow, gun or crossbow: whatever is in the ammo slot, counted over all bags. Its row stands first, its Show at (200 at the start) and Want stay when other arrows go into the slot. When the character carries a better one it can use, or none of the slot's is left, the best carried stands in its place, marked Equip on the strip as it is not in the slot yet (a left-click puts it there, in a fight once that is over; a right-click swaps to the next kind carried, Shift + right-click dismisses it), and shown on the strip whatever its count; with none carried it shows with 0. Followed from the start by hunters only, as other classes often wear a bow for its stats. Thrown weapons have none.
+The arrows (bow, crossbow) or bullets (gun) of a character who wears a weapon that shoots: a **Reagent** row for each kind it can use at its level, and for any it carries, the strongest first, each with its own Show at (200 at the start) and Want. The one in the ammo slot is marked, and it alone is followed from the start, by hunters only, as other classes often wear a bow for its stats. A stronger kind carried, or any once the slot's is used up, is marked Equip on the **Reagent Strip** whatever its count: a left-click puts it in the slot, in a fight once that is over. A right-click on its icon or row puts that kind in the slot, or the next one carried when it is there already; Shift + right-click dismisses it. Thrown weapons have none.
 _Avoid_: Ammo (in texts), projectile
 
 **Reagent Strip**:
@@ -26,11 +26,11 @@ The icons of the followed **Reagents** that are low, each with its count (orange
 _Avoid_: Reagent bar, warning
 
 **Auto-buy**:
-At a vendor, buying the followed **Reagents** up to their Want, once each time the vendor opens; off until the player switches it on (one switch for the account). Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. Of **Ammunition** it takes the best one the vendor sells that the character can use, when that is better than what is in the ammo slot; it counts by itself, and the player puts it in the slot. One chat line says what the bags then hold more, the cost, and what was left out and why.
+At a vendor, buying the followed **Reagents** up to their Want, once each time the vendor opens; off until the player switches it on (one switch for the account). Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. One chat line says what the bags then hold more, the cost, and what was left out and why.
 _Avoid_: Restock, auto-shop, purchase
 
 **Fill ammo bag**:
-In place of a number as the Want of **Ammunition**: as much as the worn quiver or ammo pouch still takes. Other ammunition in it counts as taken. Only offered while one is worn; without it the typed number holds again.
+In place of the Wants of **Ammunition**: as much of the strongest followed kind the vendor sells as the worn quiver or ammo pouch still takes. Other ammunition in it counts as taken. Only offered while one is worn; without it the typed numbers hold again.
 _Avoid_: Fill quiver, max
 
 **Dismissed**:

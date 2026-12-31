@@ -145,13 +145,6 @@ function Game.CountIfKnown(itemID)
   return ok and plain(n, "number") or nil
 end
 
--- Whether the character can use the item (its level, its class); true when the
--- client can't say.
-function Game.CanUse(itemID)
-  local ok, usable = call({ "C_PlayerInfo.CanUseItem" }, itemID)
-  return not (ok and plain(usable, "boolean") == false)
-end
-
 -- Puts the item on (ammunition: into its slot). Only out of combat: in a fight
 -- the client blocks it (wow-data forever/FACTS.md).
 function Game.Equip(itemID) call({ "C_Item.EquipItemByName", "EquipItemByName" }, itemID) end

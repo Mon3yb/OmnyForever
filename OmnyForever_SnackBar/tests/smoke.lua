@@ -3063,32 +3063,44 @@ do
   loaded[ARROW], loaded[SHARP], loaded[BOW] = true, true, true
   local worn, getInventory = { [18] = BOW, [0] = ARROW }, _G.GetInventoryItemID
   _G.GetInventoryItemID = function(_, slot) return worn[slot] end
+  local level = 10
+  local getLevel = _G.UnitLevel
+  _G.UnitLevel = function() return level end
+  local FEATHERED = 3464 -- needs no level, so it is always listed
+  local function rowIDs()
+    local ids = {}
+    for _, r in ipairs(App.ReagentRows()) do ids[#ids + 1] = r.id end
+    return table.concat(ids, ",")
+  end
   bags[ARROW], bags[SHARP] = 100, 0
   fireEvent("PLAYER_EQUIPMENT_CHANGED", 18, true)
-  check(#App.ReagentRows() == 1 and not App.ReagentRows()[1].on and not strip:IsShown(), "a warrior with a bow has the row, not followed from the start")
+  check(rowIDs() == "3464,2515,2512" and not row(ARROW).on and not strip:IsShown(), "a warrior with a bow has a row for each kind of arrow usable at level 10, none followed from the start")
+  level = 9
+  check(rowIDs() == "3464,2512", "at level 9 not the Sharp Arrow")
+  level = 10
   classes.player = "HUNTER"
   fireEvent("BAG_UPDATE_DELAYED")
-  check(onStrip() == "0x100" and iconOf(0).reagent.name == "Rough Arrow", "a hunter sees 100 arrows: at 200 or fewer they show")
+  check(onStrip() == "2512x100" and iconOf(ARROW).reagent.name == "Rough Arrow", "a hunter sees the 100 arrows of the slot: at 200 or fewer they show")
   worn[0], bags[SHARP] = SHARP, 900
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
-  check(not strip:IsShown() and App.ReagentRows()[1].count == 900, "other arrows in the slot: those count")
-  -- The slot's own arrows are used up: others carried stand in for them.
+  check(not strip:IsShown() and row(SHARP).count == 900 and row(SHARP).on and not row(ARROW).on, "other arrows in the slot: those are followed")
+  -- The slot's own arrows are used up: others carried are to be equipped.
   worn[0], bags[ARROW] = ARROW, 0
   fireEvent("BAG_UPDATE_DELAYED")
-  check(onStrip() == "0x900" and iconOf(0).reagent.name == "Sharp Arrow", "none left of those in the slot: the ones carried count, and show although 900 are plenty")
-  check(iconOf(0).equip:IsShown() and iconOf(0).equip.text == "Equip", "... with Equip on the icon")
-  iconOf(0).scripts.OnEnter(iconOf(0))
+  check(onStrip() == "2515x900" and iconOf(SHARP).equip:IsShown() and iconOf(SHARP).equip.text == "Equip", "none left of those in the slot: the ones carried show, to equip, although 900 are plenty")
+  iconOf(SHARP).scripts.OnEnter(iconOf(SHARP))
   check(tooltip[3] == "Not in your ammo slot yet. Click: put it there.", "... and the tooltip says why")
   local equipped = {}
   C_Item.EquipItemByName = function(id)
     if inCombat then error("ADDON_ACTION_BLOCKED") end
     equipped[#equipped + 1] = id
   end
-  iconOf(0).scripts.OnMouseUp(iconOf(0), "LeftButton")
+  local function press(id, button) iconOf(id).scripts.OnMouseUp(iconOf(id), button) end
+  press(SHARP, "LeftButton")
   check(equipped[1] == SHARP and #equipped == 1, "a left-click puts them in the slot")
   inCombat, chat = true, {}
   fireEvent("PLAYER_REGEN_DISABLED")
-  iconOf(0).scripts.OnMouseUp(iconOf(0), "LeftButton")
+  press(SHARP, "LeftButton")
   check(#equipped == 1 and chatHas("after the fight"), "in a fight the click waits, and the chat says so")
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
@@ -3096,56 +3108,53 @@ do
   fireEvent("PLAYER_REGEN_ENABLED")
   check(#equipped == 2, "... once")
   -- Both kinds carried: the stronger one shows until it is in the slot, and a right-click swaps.
-  local shift = false
-  local wasShift = _G.IsShiftKeyDown
+  local shift, wasShift = false, _G.IsShiftKeyDown
   _G.IsShiftKeyDown = function() return shift end
-  bags[ARROW] = 300
+  bags[ARROW], equipped = 300, {}
   fireEvent("BAG_UPDATE_DELAYED")
-  check(onStrip() == "0x900" and iconOf(0).reagent.name == "Sharp Arrow" and iconOf(0).equip:IsShown(), "with Rough Arrows in the slot the stronger ones carried show, to equip")
-  equipped = {}
-  iconOf(0).scripts.OnMouseUp(iconOf(0), "RightButton")
-  check(equipped[1] == SHARP, "a right-click swaps to the other kind")
+  check(onStrip() == "2515x900" and iconOf(SHARP).equip:IsShown(), "with Rough Arrows in the slot the stronger ones carried show, to equip")
+  press(SHARP, "RightButton")
+  check(equipped[1] == SHARP, "a right-click equips them too")
+  level = 9
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(not strip:IsShown() and row(SHARP) ~= nil, "below their level they are listed, as they are carried, but not to equip")
+  level = 10
   worn[0], equipped = SHARP, {}
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
   check(not strip:IsShown(), "with the stronger ones in the slot nothing is left to do")
   SlashCmdList.SNACKBAR("")
   subTab("Reagents")
-  local ammoRow = widget(0, "want").parent
-  ammoRow.scripts.OnMouseUp(ammoRow, "RightButton")
-  check(equipped[1] == ARROW, "a right-click on the page's row swaps back to the weaker ones")
-  bags[ARROW], equipped, chat = 0, {}, {}
-  ammoRow.scripts.OnMouseUp(ammoRow, "RightButton")
+  local function pageRow(id) return widget(id, "want").parent end
+  check(pageRow(SHARP).spells.text == "In your ammo slot" and pageRow(ARROW).spells.text == "+1.5 damage per second", "the page says which one is in the slot")
+  pageRow(ARROW).scripts.OnMouseUp(pageRow(ARROW), "RightButton")
+  pageRow(SHARP).scripts.OnMouseUp(pageRow(SHARP), "RightButton")
+  check(equipped[1] == ARROW and equipped[2] == ARROW, "a right-click on a row equips it, on the one in the slot the next kind")
+  equipped, chat = {}, {}
+  pageRow(FEATHERED).scripts.OnMouseUp(pageRow(FEATHERED), "RightButton")
+  check(#equipped == 0 and chatHas("You carry no"), "one that is not carried is said")
+  bags[ARROW], chat = 0, {}
+  pageRow(SHARP).scripts.OnMouseUp(pageRow(SHARP), "RightButton")
   check(#equipped == 0 and chatHas("no other ammunition"), "with one kind only the chat says so")
   OmnyForeverHub:Hide()
-  worn[0] = ARROW
+  worn[0], shift = ARROW, true
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
-  shift = true
-  iconOf(0).scripts.OnMouseUp(iconOf(0), "RightButton")
-  check(iconOf(0) == nil and #equipped == 0, "Shift + right-click dismisses it")
-  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  press(SHARP, "RightButton")
+  check(iconOf(SHARP) == nil and #equipped == 0, "Shift + right-click dismisses it")
   _G.IsShiftKeyDown = wasShift
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
   C_Item.EquipItemByName = nil
-  _G.C_PlayerInfo = { CanUseItem = function(id) return id ~= SHARP end }
-  fireEvent("BAG_UPDATE_DELAYED")
-  check(onStrip() == "0x0" and iconOf(0).reagent.name == "Rough Arrow", "not those above the level")
-  check(not iconOf(0).equip:IsShown(), "... and then nothing to equip")
-  _G.C_PlayerInfo = nil
-  bags[ARROW], bags[SHARP] = 100, 0
-  worn[0] = nil
+  -- An empty slot, a hidden one, and what an older build saved.
+  bags[ARROW], bags[SHARP], worn[0] = 100, 0, nil
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
-  check(onStrip() == "0x100" and iconOf(0).reagent.loose, "an empty slot with arrows in the bags: those")
-  bags[ARROW] = 0
-  fireEvent("BAG_UPDATE_DELAYED")
-  check(onStrip() == "0x0" and iconOf(0).reagent.name == "No ammunition", "an empty slot shows with 0")
-  iconOf(0).scripts.OnEnter(iconOf(0))
-  check(tooltip[1] == "No ammunition" and tooltip[3] == "Used by your bow, gun or crossbow", "its tooltip works without an item")
-  bags[ARROW], bags[SHARP] = 100, 900
+  check(onStrip() == "2512x100" and iconOf(ARROW).reagent.loose, "an empty slot with arrows in the bags: those are to be equipped")
   worn[0] = SECRET
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
   check(not strip:IsShown(), "a slot the client hides raises no alarm")
-  worn[0], bags[SHARP] = ARROW, 0
-  App.SetReagent(0, "showAt", 50)
-  check(not strip:IsShown() and App.ReagentRows()[1].showAt == 50, "its Show at can be set")
+  worn[0] = ARROW
+  local mine = SnackBarDB.characters[snackNs.Game.Character()]
+  mine.reagents = { [0] = { on = true, showAt = 50, want = 300 } }
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  check(not strip:IsShown() and row(ARROW).showAt == 50 and row(ARROW).want == 300 and mine.reagents[0] == nil, "the numbers of the one row of older builds go to the kind in the slot")
   -- Auto-buy: a vendor with arrows (200 for 10c), a quiver with 6 slots.
   do
     local container = _G.C_Container
@@ -3162,7 +3171,7 @@ do
     _G.GetMerchantItemID = function(i) return i == 2 and ARROW or 159 end
     _G.GetMerchantItemMaxStack = function(i) return i == 2 and 200 or 20 end
     _G.C_MerchantFrame = { GetItemInfo = function(i)
-      return { name = "x", price = 10, stackCount = i == 2 and 200 or 5, numAvailable = -1, isPurchasable = true, isUsable = true, hasExtendedCost = false }
+      return { name = i == 2 and "Rough Arrow" or "Refreshing Spring Water", price = 10, stackCount = i == 2 and 200 or 5, numAvailable = -1, isPurchasable = true, isUsable = true, hasExtendedCost = false }
     end }
     _G.BuyMerchantItem = function(i, n)
       calls[#calls + 1] = i .. "x" .. n
@@ -3175,7 +3184,7 @@ do
       for _ = 1, 100 do wait(0.1) end
     end
     bags[ARROW] = 100
-    App.SetReagent(0, "want", 700)
+    App.SetReagent(ARROW, "want", 700)
     visit()
     check(#calls == 0 and #chat == 0, "Auto-buy is off from the start: a vendor visit buys nothing")
     SlashCmdList.SNACKBAR("")
@@ -3196,30 +3205,30 @@ do
       "a call that brings nothing ends it, and the chat says so")
     lands = function() return true end
     bags[ARROW] = 100
-    local box = widget(0, "want")
+    local box = widget(ARROW, "want")
     box.scripts.OnEditFocusGained(box)
     box:SetText("300")
     visit()
-    check(#calls == 2 and bags[ARROW] == 300 and App.ReagentRows()[1].want == 300, "a Want still being typed when the vendor opens counts")
-    App.SetReagent(0, "want", 700)
+    check(#calls == 2 and bags[ARROW] == 300 and row(ARROW).want == 300, "a Want still being typed when the vendor opens counts")
+    App.SetReagent(ARROW, "want", 700)
     bags[ARROW], calls, chat = 100, {}, {}
     fireEvent("MERCHANT_SHOW")
     fireEvent("MERCHANT_CLOSED")
     for _ = 1, 50 do wait(0.1) end
     check(#calls == 1 and chatHas("(the vendor closed)"), "closing the vendor stops it")
     click(buttons("Fill ammo bag")[1])
-    check(App.ReagentRows()[1].fill and visibleText("full bag"), "with a quiver on, Fill ammo bag takes the place of the number")
+    check(row(ARROW).fill and visibleText("full bag"), "with a quiver on, Fill ammo bag takes the place of the number")
     bags[ARROW] = 100
     visit()
     check(#calls == 6 and arrived == 1100, "it buys exactly what the quiver takes: five empty slots and the rest of a started stack")
-    -- Better arrows are sold: those are bought, once the character can use them.
-    local sharpOK, info, buy = false, C_MerchantFrame.GetItemInfo, _G.BuyMerchantItem
+    -- Two kinds followed: each up to its own Want, and the stronger one fills the quiver.
+    local info, buy = C_MerchantFrame.GetItemInfo, _G.BuyMerchantItem
     _G.GetMerchantNumItems = function() return 3 end
     _G.GetMerchantItemID = function(i) return i == 3 and SHARP or i == 2 and ARROW or 159 end
     _G.GetMerchantItemMaxStack = function(i) return i == 1 and 20 or 200 end
     C_MerchantFrame.GetItemInfo = function(i)
       if i ~= 3 then return info(i) end
-      return { name = "Sharp Arrow", price = 50, stackCount = 200, numAvailable = -1, isPurchasable = sharpOK, isUsable = sharpOK, hasExtendedCost = false }
+      return { name = "Sharp Arrow", price = 50, stackCount = 200, numAvailable = -1, isPurchasable = true, isUsable = true, hasExtendedCost = false }
     end
     _G.BuyMerchantItem = function(i, n)
       if i ~= 3 then return buy(i, n) end
@@ -3227,27 +3236,24 @@ do
       snackNs.Game.After(0.3, function() bags[SHARP] = bags[SHARP] + n end)
     end
     App.SetReagent(0, "fill", false)
-    App.SetReagent(0, "want", 250)
-    bags[ARROW], bags[SHARP] = 250, 0
+    bags[ARROW], bags[SHARP] = 700, 0
     visit()
-    check(#calls == 0, "arrows above the level are left alone")
-    sharpOK = true
+    check(#calls == 0, "arrows that are not followed are left alone")
+    App.SetReagent(SHARP, "on", true)
+    App.SetReagent(SHARP, "want", 250)
+    bags[ARROW] = 600
     visit()
-    check(table.concat(calls, ",") == "3x200,3x50" and bags[SHARP] == 250, "once usable the better ones are bought, the old ones not counted")
-    check(chatHas("Bought 250 Sharp Arrow for 63c. Put the new ammunition in your ammo slot to use it."), "and the chat says to put them in the slot")
-    visit()
-    check(#calls == 0 and #chat == 0, "the next visit buys no more")
-    App.SetReagent(0, "want", 700)
+    check(table.concat(calls, ",") == "3x200,3x50,2x100" and bags[SHARP] == 250 and bags[ARROW] == 700, "each followed kind up to its own Want")
     App.SetReagent(0, "fill", true)
-    quiver = 1
     bags[SHARP] = 0
     visit()
-    check(#calls == 0 and chatHas("Sharp Arrow is better than what you shoot, but your ammo bag is full."), "a full quiver is said")
+    check(#calls == 5 and calls[1] == "3x200" and bags[SHARP] == 1000, "Fill ammo bag goes to the stronger one")
+    quiver, bags[SHARP] = 1, 0
     visit()
-    check(#chat == 0, "... once")
+    check(#calls == 0 and chatHas("Not bought: Sharp Arrow (your ammo bag is full)."), "a quiver full of others is said")
     quiver = 0
     Tab.Refresh()
-    check(not App.ReagentRows()[1].fill and #buttons("Fill ammo bag") == 0 and App.ReagentRows()[1].want == 700, "without a quiver the number holds")
+    check(not row(ARROW).fill and #buttons("Fill ammo bag") == 0 and row(ARROW).want == 700, "without a quiver the number holds")
     App.SetSetting("autoBuy", false)
     OmnyForeverHub:Hide()
     _G.C_Container = container
@@ -3257,6 +3263,7 @@ do
   fireEvent("PLAYER_EQUIPMENT_CHANGED", 18, false)
   check(#App.ReagentRows() == 0, "without the bow it is gone")
   _G.GetInventoryItemID, classes.player = getInventory, "WARRIOR"
+  _G.UnitLevel = getLevel
   SlashCmdList.SNACKBAR("")
   SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
   subTab("Setups")

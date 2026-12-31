@@ -147,19 +147,33 @@ H.test("the Strip's own place is kept and repaired, and it starts beside the Bar
   H.eq(db.reagentsPosition, nil)
 end)
 
-H.test("ammunition: the row of the item in the slot, followed by a hunter, its numbers kept for any arrow", function()
-  local function first(class, saved, ammo) return Reagents.Rows(class, saved, {}, {}, ammo)[1] end
-  local r = first("HUNTER", nil, { itemID = 2512, count = 200 })
-  H.eq({ r.id, r.itemID, r.on, r.low, r.showAt, r.canWant }, { 0, 2512, true, true, 200, true })
-  r = first("ROGUE", nil, { itemID = 2512, count = 5 })
-  H.eq({ r.id, r.on }, { 0, false })
+H.test("ammunition: a row for each kind, the one in the slot followed by a hunter", function()
+  local ROUGH, SHARP = 2512, 2515
+  local function rows(class, saved, ammo, counts)
+    ammo.list = { SHARP, ROUGH }
+    return Reagents.Rows(class, saved, counts or {}, {}, ammo)
+  end
+  local r = rows("HUNTER", nil, { slot = ROUGH }, { [ROUGH] = 200, [SHARP] = 900 })
+  H.eq({ r[1].id, r[1].on, r[2].id, r[2].on, r[2].low, r[2].showAt, r[2].slotted, r[2].count }, { SHARP, false, ROUGH, true, true, 200, true, 200 })
+  r = rows("HUNTER", nil, { slot = ROUGH, loose = SHARP }, { [ROUGH] = 100, [SHARP] = 900 })
+  H.eq({ r[1].on, r[1].low, r[1].loose, r[2].on }, { true, true, true, false }) -- the one to equip, however many
+  r = rows("ROGUE", nil, { slot = ROUGH })
+  H.eq({ r[1].on, r[2].on }, { false, false })
   H.eq(#Reagents.Rows("HUNTER", nil, {}, {}), 0)
-  local saved = {}
-  Reagents.SetShowAt(saved, Reagents.AMMO, 400)
-  H.eq(Reagents.Clean(saved), { [0] = { showAt = 400 } })
-  H.eq(first("HUNTER", saved, { itemID = 2515, count = 300 }).low, true)
-  r = first("HUNTER", saved, {})
-  H.eq({ r.itemID, r.count, r.low }, { nil, 0, true })
+  r = rows("HUNTER", { [ROUGH] = { on = true, want = 50 }, [SHARP] = { on = true, showAt = 7 } }, { slot = SHARP })
+  H.eq({ r[1].showAt, r[1].want, r[2].on, r[2].want }, { 7, nil, true, 50 })
+  H.eq({ Reagents.UseText(r[1]), Reagents.UseText(r[2]) }, { "In your ammo slot", "+1.5 damage per second" })
+end)
+
+H.test("the numbers of the one ammunition row of older builds go to the kind in the slot", function()
+  local saved = { [0] = { on = true, showAt = 200, want = 400, fill = true } }
+  Reagents.MoveAmmo(saved, nil)
+  H.eq(saved[0].want, 400)
+  Reagents.MoveAmmo(saved, 2515)
+  H.eq(saved, { [0] = { fill = true }, [2515] = { on = true, showAt = 200, want = 400 } })
+  saved = { [0] = { want = 400 }, [2515] = { want = 5 } }
+  Reagents.MoveAmmo(saved, 2515)
+  H.eq(saved, { [2515] = { want = 5 } })
 end)
 
 -- Auto-buy: a vendor row, a wanted Reagent and bags with `n` empty slots.
@@ -237,7 +251,7 @@ H.test("Fill ammo bag is kept for ammunition only and offered with an ammo bag o
   local saved = { [ANKH] = { fill = true }, [0] = { fill = "x" } }
   H.eq(Reagents.Clean(saved), {})
   H.eq({ Reagents.SetFill(saved, true), Reagents.SetFill(saved, 1) }, { true, false })
-  local function first(bag) return Reagents.Rows("HUNTER", saved, {}, {}, { itemID = 2512, count = 1, bag = bag })[1] end
+  local function first(bag) return Reagents.Rows("HUNTER", saved, {}, {}, { list = { 2512 }, slot = 2512, bag = bag })[1] end
   H.eq({ first(true).canFill, first(true).fill, first(false).canFill, first(false).fill }, { true, true, false, false })
 end)
 
@@ -250,34 +264,38 @@ H.test("the chat line of Auto-buy goes by what the bags got", function()
   H.eq(Reagents.BuyText({ buys = {}, missing = {} }, {}, tostring, tostring), nil)
 end)
 
-H.test("Auto-buy takes the best ammunition sold that can be used, and never a worse one", function()
-  local function row(id, more) return sold(1, id, 10, 200, 200, more) end
-  local ROUGH, SHARP, RAZOR, HEAVY = 2512, 2515, 3030, 2519
-  local vendor = { row(SHARP), row(ROUGH), row(RAZOR, { unusable = true }), row(HEAVY) }
-  H.eq(Reagents.BestAmmo(vendor, false, ROUGH), SHARP)
-  H.eq(Reagents.BestAmmo(vendor, false, nil), SHARP)
-  H.eq(Reagents.BestAmmo(vendor, false, RAZOR), RAZOR)
-  H.eq(Reagents.BestAmmo(vendor, true, 2516), HEAVY)
-  H.eq(Reagents.BestAmmo({ row(11285) }, false, 9399), 11285) -- Jagged over Precision, by damage
-  H.eq(Reagents.BestAmmo({ row(11285) }, false, 10579), 10579) -- not over Explosive
-  H.eq(Reagents.BestAmmo({ row(SHARP, { other = true }), row(RAZOR, { barred = true }) }, false, ROUGH), ROUGH)
-  H.eq(Reagents.BestAmmo(vendor, false, 999999), 999999) -- one the list does not know is left as it is
+H.test("Fill ammo bag goes to the strongest followed kind sold, and says when the bag is full of others", function()
+  local ROUGH, SHARP, RAZOR = 2512, 2515, 3030
+  local function row(id, count) return { id = id, itemID = id, ammo = 1, on = true, canWant = true, want = 900, count = count, fill = true } end
+  local vendor = { sold(1, ROUGH, 10, 200, 200), sold(2, SHARP, 50, 200, 200) }
+  local rows = { row(RAZOR, 0), row(SHARP, 0), row(ROUGH, 0) }
+  local plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), ammo = empty(2) })
+  H.eq({ calls(plan), left(plan) }, { "2x200=50 2x200=50", "" })
+  plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), ammo = { { itemID = ROUGH, count = 200 } } })
+  H.eq({ calls(plan), left(plan) }, { "", "0 full" })
+  H.eq(Reagents.BuyText(plan, {}, function() return "Sharp Arrow" end, tostring), "Not bought: Sharp Arrow (your ammo bag is full).")
 end)
 
-H.test("the ammunition to equip and to swap to goes by what is carried", function()
-  local ROUGH, SHARP, RAZOR = 2512, 2515, 3030
+H.test("the ammunition listed, to equip and to swap to", function()
+  local ROUGH, SHARP, RAZOR, FEATHERED = 2512, 2515, 3030, 3464
   local bags = { [ROUGH] = 10, [SHARP] = 5, [RAZOR] = 1, [2519] = 50 }
-  local function carried(gun) return Reagents.CarriedAmmo(gun, function(id) return bags[id] or 0 end, function(id) return id ~= RAZOR end) end
-  H.eq(carried(false), { ROUGH, SHARP })
-  H.eq(carried(true), { 2519 })
-  H.eq(Reagents.BetterAmmo(false, carried(false), ROUGH, 10), SHARP)
-  H.eq(Reagents.BetterAmmo(false, carried(false), SHARP, 5), nil)
+  local function count(id) return bags[id] or 0 end
+  H.eq(Reagents.AmmoList(false, 10, count, nil), { FEATHERED, RAZOR, SHARP, ROUGH }) -- the Razor Arrow only as it is carried
+  H.eq(Reagents.AmmoList(false, 9, function() return 0 end, 999), { FEATHERED, ROUGH, 999 })
+  local all = Reagents.AmmoList(false, 60, function() return 0 end)
+  H.eq({ #all, all[1] }, { 10, 274387 })
+  for _, id in ipairs(all) do H.eq(id ~= 10579, true) end
+  local list = Reagents.CarriedAmmo(false, 10, Reagents.AmmoList(false, 10, count), count)
+  H.eq(list, { SHARP, ROUGH })
+  H.eq(Reagents.BetterAmmo(false, list, ROUGH, 10), SHARP)
+  H.eq(Reagents.BetterAmmo(false, list, SHARP, 5), nil)
   H.eq(Reagents.BetterAmmo(false, { ROUGH }, SHARP, 5), nil)
   H.eq(Reagents.BetterAmmo(false, { ROUGH }, SHARP, 0), ROUGH)
   H.eq(Reagents.BetterAmmo(false, { ROUGH }, nil, 0), ROUGH)
+  H.eq(Reagents.BetterAmmo(false, { ROUGH }, 999, 5), nil) -- one the list does not know is left as it is
   H.eq(Reagents.BetterAmmo(false, {}, SHARP, 0), nil)
-  H.eq(Reagents.NextAmmo({ ROUGH, SHARP, RAZOR }, SHARP), RAZOR)
-  H.eq(Reagents.NextAmmo({ ROUGH, SHARP, RAZOR }, RAZOR), ROUGH)
+  H.eq(Reagents.NextAmmo({ RAZOR, SHARP, ROUGH }, SHARP), ROUGH)
+  H.eq(Reagents.NextAmmo({ RAZOR, SHARP, ROUGH }, ROUGH), RAZOR)
   H.eq(Reagents.NextAmmo({ ROUGH }, SHARP), ROUGH)
   H.eq(Reagents.NextAmmo({ ROUGH }, ROUGH), nil)
   H.eq(Reagents.NextAmmo({}, nil), nil)
