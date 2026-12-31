@@ -16,7 +16,7 @@ Marco, 2026-12-31: the window is "way too overcrowded and complicated". All func
 
 Unit, smoke and resize tests. Pages drawn from the real code at the smallest page (838 x 489), with four Bars and 24 Snacks.
 
-## To check in game
+## To check in game (first build; for the current state see the end)
 
 - Drag an icon to another place, to another Bar and onto a + square; + adds to its own Bar.
 - Add and remove a Bar; the Snacks of a removed Bar go back to Bar 1.
@@ -73,7 +73,36 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - The Settings page holds common settings; each Bar can override Shape and size, What shows, Warnings, Show and Click to use in its popup (`looks` in `ownBars`). Its own has a dot; the x that brings the common value back stands beside the value, not beside the name. The Settings page says which Bars differ. Ask before replacing, Twins count as one and Reagents beside the Bar are common only. The Reagent Strip looks like the first Bar and hides with the common switch only.
 - To check in game: another icon size, Scale and Low count for one Bar; its place stays when its Scale changes; a Bar not shown; Click to use off for one Bar; a change made in combat waits; the x.
 
-In game (Marco, 07d28c2, 2027-01-01 00:30): own icon size and Scale leave its place and the other Bars alone; Click to use off for one Bar; a size changed right before combat; the x brings the common value back. Fault: the x next to a switch often flipped the switch (Marco's recording, 00:44). `Style.Switch` takes clicks up to 180 to its right, over the x; which of the two got the click hung on the order they were shown in. Fixed: in the popup a switch takes clicks on its name at the left only, and the x lies above it. The rows with - and + or two choices had no overlap. To check in game: change a switch and click the x at once.
+In game (Marco, 07d28c2, 2027-01-01 00:30): own icon size and Scale leave its place and the other Bars alone; Click to use off for one Bar; a size changed right before combat; the x brings the common value back. Fault: the x next to a switch often flipped the switch (Marco's recording, 00:44). `Style.Switch` takes clicks up to 180 to its right, over the x; which of the two got the click hung on the order they were shown in. Fixed: in the popup a switch takes clicks on its name at the left only, and the x lies above it. The rows with - and + or two choices had no overlap. Confirmed in game (Marco, a394bbf, 00:54).
+
+## In-game checks: state on 2027-01-01 00:55 (build a394bbf)
+
+This list replaces the "To check in game" lines above.
+
+Confirmed by Marco:
+
+- A right-click on a Snack removes it (build before the red X).
+- A Bar's own icon size and Scale: it stays in its place, the other Bars do not change.
+- Click to use off for one Bar.
+- A Bar's icon size changed right before combat: nothing jumps, no error.
+- The x beside a changed setting brings the common value back, at once and without changing the page; its empty place does nothing.
+
+Open, most important first:
+
+- Two Setups with different Bars, switched by Conditions in and out of combat: the right Bars stand in the right places after the fight.
+- Move... from the page of a Setup that is not on screen: it moves that Setup's Bars only; also with a fight in between.
+- Undo brings back a removed Snack and a removed Bar, with its name, place and settings.
+- The red X: a right-click greys the icon, a click on the X removes, a click anywhere else keeps the Snack.
+- Bars stand where they were, on a second character too; a Bar moved or removed on one character stays on the other.
+- Any Bar can be removed (the first and the fourth too): it asks first, and its Snacks go to Bar 1, or to the next Bar when the first is removed.
+- Drag a Snack to another place, another Bar, a + square and the empty dashed Bar; the popup of the + adds to its own Bar.
+- A Bar down the screen and one across, turned and back at the same place, one with more than 12 Snacks.
+- "+ New Setup": copy, no Snacks and a Preset, with the Bars of another Setup.
+- One Bar not shown, one with its own Low count; the Settings page names the Bars that differ.
+- Everything in my bags with its Bar settings.
+- Names of Bars, short and long. Move... lists all Bars, then Reagents.
+- Conditions and Rename keep what was typed; Auto-buy and Want on Shopping still buy.
+- Entering combat with a menu open or while dragging; the smallest and a large window.
 
 ## Left for the merge
 
