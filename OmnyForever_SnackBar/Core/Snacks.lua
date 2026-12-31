@@ -8,7 +8,7 @@ local Snacks = {}
 ns.Snacks = Snacks
 
 Snacks.VERSION = 1
-Snacks.MAX = 12 -- Snacks picked per Setup (Bag Mode has no limit)
+Snacks.MAX = 24 -- Snacks picked per Setup (Bag Mode has no limit)
 
 -- The Layouts: "one" = One Bar (count and time on each icon), "stacked" =
 -- Stacked (the Count Bar with the Timer Bar on top of it).

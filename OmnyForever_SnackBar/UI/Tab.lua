@@ -305,12 +305,15 @@ end
 -- (the Snacks of the Setup, by item ID) and "setups" (by name; not the
 -- Default). Each: rows, step (a row's height with its gap), count() (the rows
 -- that can move), key(row) (what the row shows, nil when it cannot move) and
--- move(key, gap) (`gap` rows stand above the place it was let go).
+-- move(key, gap) (`gap` rows stand above the place it was let go). A list that
+-- scrolls has view() (how many are above the first row, how many rows show) and
+-- scroll(n) (n further down) too.
 local lists = {}
 local renameBox -- the box a Setup is renamed in (made with the detail)
 local drag -- while a row is dragged: { list, key, gap (nil outside the list) }
 local hold -- while the mouse is down on a row, not yet moved: { list, row, key, wait }
 local dragDriver, dropLine, heldFrame
+local SCROLL_EVERY = 0.12 -- seconds from row to row while one is dragged past the end of what shows
 local HOLD_FOR = 0.2 -- seconds until a held row looks picked up; a click is shorter
 
 -- Whether the row showing `key` in list `name` is the one being dragged.
@@ -349,11 +352,13 @@ local function onHold(elapsed)
 end
 
 -- Follows the mouse: the line shows where the row would go. Beside the list,
--- or more than a row above or below it, there is no such place.
-local function onDrag()
+-- or more than a row above or below it, there is no such place. Just above or
+-- below the rows a list that has more scrolls on.
+local function onDrag(elapsed)
   ns.Game.MoveCursor(true)
   local list = drag.list
-  local first, count = list.rows[1], list.count()
+  local first, above, count = list.rows[1], 0, list.count()
+  if list.view then above, count = list.view() end
   local left, top = first:GetLeft(), first:GetTop()
   if not (left and top) then return end
   local x, y = GetCursorPosition()
@@ -364,9 +369,19 @@ local function onDrag()
     dropLine:Hide()
     return
   end
-  drag.gap = clamp(math.floor(y / list.step + 0.5), 0, count)
+  if list.scroll then
+    local way = y < 0 and -1 or y > count * list.step and 1 or nil
+    drag.wait = way and (drag.wait or SCROLL_EVERY) - elapsed or nil
+    if way and drag.wait <= 0 then
+      drag.wait = nil
+      list.scroll(way)
+      above, count = list.view()
+    end
+  end
+  local line = clamp(math.floor(y / list.step + 0.5), 0, count)
+  drag.gap = above + line
   dropLine:ClearAllPoints()
-  dropLine:SetPoint("TOPLEFT", first, "TOPLEFT", 0, 1 - drag.gap * list.step)
+  dropLine:SetPoint("TOPLEFT", first, "TOPLEFT", 0, 1 - line * list.step)
   dropLine:SetWidth(first:GetWidth())
   dropLine:Show()
 end
@@ -414,7 +429,7 @@ local function createDrag()
   dragDriver = CreateFrame("Frame", nil, host)
   dragDriver:Hide()
   dragDriver:SetScript("OnUpdate", function(_, elapsed)
-    if drag then onDrag() elseif hold then onHold(elapsed) end
+    if drag then onDrag(elapsed) elseif hold then onHold(elapsed) end
   end)
   host:SetScript("OnHide", stopDrag) -- another sub-tab, or the Hub closed
   dropLine = CreateFrame("Frame", nil, host)
@@ -904,12 +919,16 @@ end
 local rows = {}
 local listCount, emptyText
 local sortKind, sortName
+local ITEM_ROWS = 12 -- the rows the smallest page has room for; a longer list scrolls
+local itemsAt, itemsFit = 0, ITEM_ROWS -- the Snacks above the first row, and the rows that show
+local listedSetup, listedCount -- what the list showed last
+local itemsBar
+local scrollList -- defined with showList
 local ROW_BUTTONS = 124 -- what the buttons of a Snack row take on its right
 
 local function createRow(i)
   local row = CreateFrame("Frame", nil, itemsPane)
   row.zebra = Style.Fill(row, { 1, 1, 1, 0.025 })
-  row.zebra:SetShown(i % 2 == 1)
   row.icon = Style.Icon(row, 20)
   row.icon:SetPoint("LEFT", 4, 0)
   row.name = Style.Text(row, "GameFontHighlightSmall")
@@ -951,6 +970,11 @@ local function createRow(i)
     end
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  row:EnableMouseWheel(true)
+  row:SetScript("OnMouseWheel", function(self, delta)
+    scrollList(-delta)
+    self:GetScript("OnEnter")(self) -- another Snack is under the mouse now
+  end)
   draggable(row, "items", function(self, button)
     if button == "RightButton" then snackMenu(self, self.itemID) end
   end)
@@ -977,7 +1001,11 @@ local function createList()
     count = function() return #ns.App.List(Tab.Selected()) end,
     key = function(row) if row:IsShown() then return row.itemID end end,
     move = function(id, gap) return ns.App.MoveTo(id, gap, Tab.Selected()) end,
+    view = function() return itemsAt, math.min(itemsFit, #ns.App.List(Tab.Selected()) - itemsAt) end,
+    scroll = function(n) scrollList(n) end,
   }
+  itemsBar = Style.ScrollBar(itemsPane, 3, 100, function(n) scrollList(n - itemsAt) end)
+  Tab.itemsBar = itemsBar -- for tests/smoke.lua
   emptyText = paragraph(itemsPane, "GameFontHighlightSmall", C.dim)
   emptyText:SetPoint("TOPLEFT", 4, -24)
   emptyText:SetText("No Snacks yet. Add the consumables you want on the Bar from the picker on the right: from your"
@@ -988,10 +1016,17 @@ end
 local function showList()
   local list = ns.App.List(Tab.Selected())
   local worth = ns.App.Worth(Tab.Selected())
-  for i, row in ipairs(rows) do
-    local id = list[i]
+  -- Another Setup starts at its top; a Snack just added (at the end) is brought on screen.
+  local setup = setups()[Tab.Selected()].name
+  if setup ~= listedSetup then itemsAt = 0 elseif #list > listedCount then itemsAt = #list end
+  listedSetup, listedCount = setup, #list
+  itemsAt = clamp(itemsAt, 0, math.max(0, #list - itemsFit))
+  for k, row in ipairs(rows) do
+    local i = itemsAt + k -- its place in the Setup
+    local id = k <= itemsFit and list[i] or nil
     row:SetShown(id ~= nil)
     if id then
+      row.zebra:SetShown(i % 2 == 1)
       local item = ns.App.Item(id)
       row.itemID = id
       row:SetAlpha(dragged("items", id) and 0.25 or 1)
@@ -1027,6 +1062,12 @@ local function showList()
   sortKind:SetShown(#list > 1)
   sortName:SetShown(#list > 1)
   emptyText:SetShown(#list == 0)
+  itemsBar:SetView(itemsAt, itemsFit, #list, itemsFit * lists.items.step)
+end
+
+scrollList = function(n)
+  itemsAt = itemsAt + n
+  showList()
 end
 
 -- Worth: what a wipe costs and the stats of the Setup -------------------------------------
@@ -1039,12 +1080,15 @@ local PARTS = {
   { key = "none", title = "NO BUFF TO RENEW", note = "not counted" },
 }
 local WORTH_LINES = ns.Snacks.MAX + #PARTS + 2
+local WORTH_FIT = 18 -- the lines the smallest page (about) and the tooltip have room for
 local worthTable, worthTip -- the pane's table, and the one that pops up at the Worth button
 
 -- A table of what a Setup is worth in `parent`: its lines (a group's title,
 -- a Snack or a sum; name, stats and price each in a column), the stats added
--- up and a note below.
-local function createWorth(parent, title)
+-- up and a note below. With more lines than fit the pane's table scrolls
+-- (`scrolls`), the tooltip's says how many are left out; the sums always show.
+local showWorth
+local function createWorth(parent, title, scrolls)
   local t = { frame = parent, lines = {}, rowH = 18 }
   t.title = heading(parent, title, 0, 0)
   for i = 1, WORTH_LINES do
@@ -1066,6 +1110,13 @@ local function createWorth(parent, title)
     end)
     line:SetScript("OnLeave", function() GameTooltip:Hide() end)
     t.lines[i] = line
+  end
+  if scrolls then
+    t.at = 0 -- the lines above the first one shown
+    parent:EnableMouseWheel(true)
+    parent:SetScript("OnMouseWheel", function(_, delta) t.at = t.at - delta; showWorth(t) end)
+    t.bar = Style.ScrollBar(parent, 3, 100, function(n) t.at = n; showWorth(t) end)
+    Tab.worthBar = t.bar -- for tests/smoke.lua
   end
   t.stats = paragraph(parent, "GameFontHighlightSmall", C.accent)
   t.note = paragraph(parent)
@@ -1096,9 +1147,9 @@ local function setWorthLine(line, entry, y)
 end
 
 -- Fills the table for the Setup shown; returns where its lines end.
-local function showWorth(t)
+showWorth = function(t)
   local worth = ns.App.Worth(Tab.Selected())
-  local entries = {}
+  local entries, sums = {}, {}
   for _, part in ipairs(PARTS) do
     local lines = {}
     for n, line in ipairs(worth.lines) do
@@ -1124,19 +1175,37 @@ local function showWorth(t)
     -- The sum the Worth button names is marked.
     local shows = ns.App.Settings().worthShows
     local function mark(key) return shows == key and " (on the button)" or "" end
-    entries[#entries + 1] = { name = "Per wipe" .. mark("wipe"), stats = "Buffs that are lost on wipe", color = { 1, 0.82, 0 }, price = worthMoney(worth.wipe, true), gap = true }
-    entries[#entries + 1] = { name = "Full buffs" .. mark("full"), stats = "Cost of fully buffing", color = { 1, 0.82, 0 }, price = worthMoney(worth.full, true) }
+    sums[#sums + 1] = { name = "Per wipe" .. mark("wipe"), stats = "Buffs that are lost on wipe", color = { 1, 0.82, 0 }, price = worthMoney(worth.wipe, true), gap = true }
+    sums[#sums + 1] = { name = "Full buffs" .. mark("full"), stats = "Cost of fully buffing", color = { 1, 0.82, 0 }, price = worthMoney(worth.full, true) }
   end
+  -- What there is room for beside the sums.
+  local total, room = #entries, t.fit - #sums
+  local shown = {}
+  if t.bar then
+    local setup = setups()[Tab.Selected()].name
+    if setup ~= t.setup then t.setup, t.at = setup, 0 end
+    t.at = clamp(t.at, 0, math.max(0, total - room))
+    for i = 1, math.min(room, total) do shown[i] = entries[t.at + i] end
+    t.bar:SetView(t.at, room, total, room * t.rowH)
+  elseif total <= room then shown = entries
+  else
+    local left = 0
+    for i, entry in ipairs(entries) do
+      if i < room then shown[i] = entry elseif entry.itemID then left = left + 1 end
+    end
+    shown[room] = { name = "and " .. left .. " more", stats = "click Worth to see them all", color = C.dim }
+  end
+  for _, sum in ipairs(sums) do shown[#shown + 1] = sum end
   local y = 20
   for i, line in ipairs(t.lines) do
-    local entry = entries[i]
+    local entry = shown[i]
     if entry then
       if entry.gap then y = y + 6 end
       setWorthLine(line, entry, y)
       y = y + t.rowH
     else line:Hide() end
   end
-  t.empty:SetShown(not some and #entries == 0)
+  t.empty:SetShown(#shown == 0)
   local stats = some and ns.Gains.Text(worth.stats) or ""
   t.stats:ClearAllPoints()
   t.stats:SetPoint("TOPLEFT", 2, -(y + 8))
@@ -1146,13 +1215,17 @@ local function showWorth(t)
   t.note:SetPoint("BOTTOMLEFT", 2, 0)
   t.note:SetText("Prices: Auctionator's last scan" .. (ns.Auction.Available() and "" or " (not installed)")
     .. "; an oil counts one charge. Stats: the game's data, without class Buffs; of two elixirs or scrolls of one stat the stronger.")
-  t.note:SetShown(#entries > 0 and not t.short)
-  return y + 8 + (stats ~= "" and ((t.stats:GetStringHeight() or 28) + 8) or 0), #entries
+  t.note:SetShown(#shown > 0 and not t.short)
+  return y + 8 + (stats ~= "" and ((t.stats:GetStringHeight() or 28) + 8) or 0), #shown
 end
 
--- Columns for a table w wide; its lines rowH high.
-local function layoutWorth(t, w, rowH)
-  t.rowH = rowH
+-- Columns for a table w wide; its lines rowH high, at most `fit` of them.
+local function layoutWorth(t, w, rowH, fit)
+  t.rowH, t.fit = rowH, fit
+  if t.bar then
+    t.bar:ClearAllPoints()
+    t.bar:SetPoint("TOPLEFT", w + 2, -20)
+  end
   local nameW = clamp(math.floor(w * 0.4), 150, 260)
   for _, line in ipairs(t.lines) do
     line:SetSize(w, rowH)
@@ -1182,7 +1255,7 @@ local function showWorthTip(button)
     f.inner:SetPoint("BOTTOMRIGHT", -TIP_PAD, TIP_PAD)
     worthTip = createWorth(f.inner, "")
     worthTip.short, worthTip.box = true, f
-    layoutWorth(worthTip, TIP_W - 2 * TIP_PAD, 17)
+    layoutWorth(worthTip, TIP_W - 2 * TIP_PAD, 17, WORTH_FIT)
   end
   worthTip.title:SetText("WHAT " .. setups()[Tab.Selected()].name:upper() .. " IS WORTH")
   local height, entries = showWorth(worthTip)
@@ -1728,15 +1801,19 @@ local function layoutSetups()
   rulesPane:SetPoint("TOPLEFT", besideX + (triple and (worthW + 24) or 0), -top)
   rulesPane:SetSize(rulesW, ch)
   paneButtons.rules.x = besideX -- where the buttons start side by side
-  layoutWorth(worthTable, worthW, clamp(math.floor((ch - 20 - 70) / WORTH_LINES), 15, 20))
+  local worthH = clamp(math.floor((ch - 20 - 70) / WORTH_FIT), 15, 20)
+  layoutWorth(worthTable, worthW, worthH, math.floor((ch - 20 - 70) / worthH))
   editor.Resize(rulesW, ch - RULES_TOP)
   defaultNote:SetWidth(rulesW - 8)
 
   -- The Snacks and, beside them, the picker.
   local listW = clamp(math.floor(itemsW * 0.6), 328, 480)
   local addW = itemsW - listW - 14
-  local snackH = clamp(math.floor((ch - 20) / ns.Snacks.MAX), 26, 32)
+  local snackH = clamp(math.floor((ch - 20) / ITEM_ROWS), 26, 32)
   lists.items.step = snackH
+  itemsFit = clamp(math.floor((ch - 20) / snackH), 1, ns.Snacks.MAX)
+  itemsBar:ClearAllPoints()
+  itemsBar:SetPoint("TOPLEFT", listW + 4, -20)
   for i, row in ipairs(rows) do
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", 0, -(20 + (i - 1) * snackH))
@@ -1940,7 +2017,7 @@ function Tab.Build(p)
   createLeft()
   createDetail()
   createList()
-  worthTable = createWorth(worthPane, "WHAT THIS SETUP IS WORTH")
+  worthTable = createWorth(worthPane, "WHAT THIS SETUP IS WORTH", true)
   createAdd()
   createBagView()
   createConditions()

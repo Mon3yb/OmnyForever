@@ -661,7 +661,7 @@ do
 end
 click(buttons("x")[1])
 check(snacks()[1] == POTION and #snacks() == 2, "x takes a Snack off")
-check(visibleText("2 of 12, in their order"), "the list says how many Snacks the Setup has")
+check(visibleText("2 of 24, in their order"), "the list says how many Snacks the Setup has")
 cursor = BREAD
 local page = tabPage()
 subTab("Bar appearance")
@@ -2653,6 +2653,82 @@ do
     "another sub-tab ends a drag")
   grabbed.scripts.OnDragStop(grabbed)
   first.box = nil
+
+  -- A full Setup: the smallest page scrolls it, and two lines on the Bar.
+  do
+    local App, before = snackNs.App, table.concat(snacks(1), ",")
+    tabPage().OmnyResize(838, 489)
+    local full = {}
+    for i = 1, 24 do
+      local id = 280000 + i
+      ITEMS[id] = { name = "Stew " .. i, sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+      loaded[id] = true
+      full[i] = id
+    end
+    SnackBarDB.characters[ME].setups[1].snacks = { unpack(full, 1, 23) }
+    App.Changed()
+    local function shownRows()
+      local ids = {}
+      for _, b in ipairs(buttons("x")) do ids[#ids + 1] = b.parent.itemID end
+      return ids
+    end
+    App.Add(full[24], 1)
+    local ids = shownRows()
+    check(#snacks(1) == 24 and #ids == 12 and ids[12] == full[24], "a 24th Snack is taken, and the list scrolls to it")
+    check(visibleText("24 of 24, in their order") and Tab.itemsBar:IsVisible(), "the list says so and has a scroll bar")
+    App.Add(FLASK, 1)
+    check(#snacks(1) == 24, "a 25th is not")
+    first = snackRow(ids[1])
+    for _ = 1, 30 do first.scripts.OnMouseWheel(first, 1) end
+    ids = shownRows()
+    check(ids[1] == full[1] and ids[12] == full[12] and not snackRow(full[1]).up:IsShown(), "the wheel goes back to the first")
+    first.scripts.OnMouseWheel(first, -1)
+    check(first.itemID == full[2] and first.up:IsShown(), "and one row down per notch")
+
+    -- Dragged below the last row the list scrolls on, and it goes where the line is.
+    first.scripts.OnMouseWheel(first, 1)
+    box(first)
+    h = step(first)
+    first.scripts.OnDragStart(first)
+    mouseAt(12.5, h)
+    for _ = 1, 40 do tick.scripts.OnUpdate(tick, 0.13) end
+    check(shownRows()[12] == full[24], "a Snack dragged below the rows scrolls the list to its end")
+    first.scripts.OnDragStop(first)
+    check(snacks(1)[24] == full[1] and snacks(1)[1] == full[2], "let go there it is the last")
+    first.box = nil
+
+    -- Worth: every line can be reached, the sums stay.
+    click(visibleStart("Worth").parent)
+    local function worthRows()
+      local seen, count = {}, 0
+      for _, w in ipairs(widgets) do
+        if w.itemID and w.price and w.stats and w:IsVisible() then seen[w.itemID] = true; count = count + 1 end
+      end
+      return seen, count
+    end
+    local seen, count = worthRows()
+    check(Tab.worthBar:IsVisible() and count < 24, "the Worth pane of a full Setup scrolls")
+    local panel = Tab.worthBar.parent
+    for _ = 1, 30 do
+      panel.scripts.OnMouseWheel(panel, -1)
+      for id in pairs((worthRows())) do seen[id] = true end
+    end
+    local all = true
+    for _, id in ipairs(full) do all = all and seen[id] == true end
+    check(all, "to its last Snack")
+    click(buttons("Snacks")[1])
+    local worthButton = visibleStart("Worth").parent
+    worthButton.scripts.OnEnter(worthButton)
+    check(visibleText("click Worth to see them all"), "its tooltip says how many it leaves out")
+    worthButton.scripts.OnLeave(worthButton)
+
+    tabPage().OmnyResize(838, 2400)
+    check(#shownRows() == 24 and not Tab.itemsBar:IsShown(), "a tall page shows all 24")
+    local back = {}
+    for id in before:gmatch("%d+") do back[#back + 1] = tonumber(id) end
+    SnackBarDB.characters[ME].setups[1].snacks = back
+    App.Changed()
+  end
 
   -- A Setup: the tab goes on editing the one it edited.
   local firstSetup = setupRow(names[1])
