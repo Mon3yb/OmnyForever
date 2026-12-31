@@ -102,6 +102,14 @@ jobs:
             (include any that could not be posted inline); then what only a check in the game can show;
             then any file you did not review. You cannot run the tests, so don't say that they pass.
 
+      # The action hides why Claude stopped, e.g. a rejected token or a used-up limit.
+      - name: Say why the review failed
+        if: failure() && steps.review.outcome == 'failure'
+        run: |
+          reason=$(jq -r '[.[] | select(.type == "result" and .is_error)] | last | (.result // (.errors // [] | join("; ")))[0:300]' \
+            "$RUNNER_TEMP/claude-execution-output.json" | tr '\n' ' ')
+          echo "::error::Claude stopped: ${reason:-no reason given}"
+
       - name: Post the summary
         env:
           OUTPUT: ${{ steps.review.outputs.structured_output }}
