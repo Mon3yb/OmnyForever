@@ -42,10 +42,15 @@ Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
   lowCount = { 0, 20, 1 }, warnSeconds = { 0, 600, 30 },
 }
--- The settings each Bar has for itself, and the list in its Setup's `ownBars` that
--- keeps them by the Bar's number. Until a Bar has its own it goes by the setting,
--- which older builds had for all the Bars.
-Snacks.BAR_KEYS = { orientation = "directions", anchor = "anchors", grow = "grows" }
+-- The settings a Bar can have for itself, in its Setup's `ownBars`: the first three
+-- each in a list of its own by the Bar's number, those marked true together
+-- in `looks` ({ [n] = { [key] = value } }). A Bar without its own goes by the
+-- common setting. The first three every Bar has for itself: the common ones are
+-- those older builds had for all the Bars, no longer shown.
+Snacks.BAR_KEYS = { orientation = "directions", anchor = "anchors", grow = "grows",
+  layout = true, size = true, gap = true, scale = true, background = true,
+  shown = true, hideEmpty = true, hideUsed = true, showCooldown = true, showOverlap = true,
+  highlightMissing = true, lowCount = true, warnSeconds = true, clickToUse = true }
 Snacks.WORTHS = { "full", "wipe" }
 local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS, grow = Snacks.GROWS,
   worthShows = Snacks.WORTHS }
@@ -65,16 +70,18 @@ local function fit(key, value)
   return math.max(lo, math.min(hi, value))
 end
 
+-- value as key can have it (a number fitted into its range), or nil.
+local function checked(key, value)
+  if CHOICES[key] then return isChoice(key, value) and value or nil end
+  if Snacks.RANGES[key] then return fit(key, value) end
+  if type(Snacks.DEFAULTS[key]) == "boolean" and type(value) == "boolean" then return value end
+end
+
 -- A setting as stored, or its default when the stored one is no valid value.
 local function valid(key, value)
-  local default = Snacks.DEFAULTS[key]
-  if CHOICES[key] then return isChoice(key, value) and value or default end
-  if Snacks.RANGES[key] then return fit(key, value) or default end
-  if type(default) == "boolean" then
-    if type(value) == "boolean" then return value end
-    return default
-  end
-  return default
+  value = checked(key, value)
+  if value == nil then return Snacks.DEFAULTS[key] end
+  return value
 end
 
 local Store = {}
@@ -221,7 +228,8 @@ local function copyBars(from)
     return new
   end
   return { bars = from.bars, position = copy(from.position), positions = copy(from.positions),
-    barNames = copy(from.barNames), directions = copy(from.directions), anchors = copy(from.anchors), grows = copy(from.grows) }
+    barNames = copy(from.barNames), directions = copy(from.directions), anchors = copy(from.anchors), grows = copy(from.grows),
+    looks = copy(from.looks) }
 end
 
 -- The character's entry with its Setups repaired, created on first write.
@@ -854,15 +862,28 @@ local function savedPlace(own, n)
   return type(own.positions) == "table" and own.positions[n] or nil
 end
 
+-- What Bar n has of its own for `key` (BAR_KEYS), or nil.
+local function ownValue(own, n, key)
+  local field = Snacks.BAR_KEYS[key]
+  local list = own[field == true and "looks" or field]
+  local value
+  if type(list) == "table" then value = list[n] end
+  if field == true then
+    if type(value) ~= "table" then return nil end
+    value = value[key]
+  end
+  return checked(key, value)
+end
+
 -- The position of Bar n (default: the first), in its own scale; nil: its
 -- default place. The first Bar's is `position`, as before there were several;
--- the others' are `positions[n]`. The Scale is the account's and may have
--- changed while other Bars showed, so each position keeps the one it was saved
+-- the others' are `positions[n]`. The Scale may have changed while other Bars
+-- showed, so each position keeps the one it was saved
 -- in and is turned into the one now.
 function Store:Position(name, n, i)
   local saved = savedPlace(barsOf(self, name, i), n)
   local p = readPosition(saved)
-  local was, now = p and tonumber(saved.scale), valid("scale", self.db.settings.scale)
+  local was, now = p and tonumber(saved.scale), self:BarSetting(name, n or 1, "scale", i)
   if was and was > 0 and was ~= now then p.x, p.y = p.x * was / now, p.y * was / now end
   return p
 end
@@ -880,7 +901,7 @@ end
 function Store:SetPosition(name, point, relPoint, x, y, n, i)
   if not name then return end
   local own = barsOf(self, name, i, true)
-  local p = point ~= nil and { point = point, relPoint = relPoint, x = x, y = y, scale = valid("scale", self.db.settings.scale),
+  local p = point ~= nil and { point = point, relPoint = relPoint, x = x, y = y, scale = self:BarSetting(name, n or 1, "scale", i),
     direction = self:BarSetting(name, n or 1, "orientation", i), grow = self:BarSetting(name, n or 1, "grow", i) } or nil
   if not n or n == 1 then own.position = p return end
   if type(own.positions) ~= "table" then
@@ -932,23 +953,45 @@ function Store:NameBar(name, n, text, i)
   return true
 end
 
--- What Bar n has of its own (BAR_KEYS): the direction it runs in, the side that
--- stays put, where its lines after the first go.
+-- A setting as it is for Bar n: its own (BAR_KEYS), else the common one.
 function Store:BarSetting(name, n, key, i)
-  local list = barsOf(self, name, i)[Snacks.BAR_KEYS[key]]
-  local value = type(list) == "table" and list[n]
-  return isChoice(key, value) and value or valid(key, self.db.settings[key])
+  local value = ownValue(barsOf(self, name, i), n, key)
+  if value == nil then return valid(key, self.db.settings[key]) end
+  return value
 end
 
--- Sets it (nil: as if never set).
+-- All settings as they are for Bar n (a copy), and which of them are its own.
+function Store:BarSettings(name, n, i)
+  local own, settings, owns = barsOf(self, name, i), self:Settings(), {}
+  for key in pairs(Snacks.BAR_KEYS) do
+    local value = ownValue(own, n, key)
+    if value ~= nil then settings[key], owns[key] = value, true end
+  end
+  return settings, owns
+end
+
+-- Gives Bar n its own (nil: the common one counts again).
 function Store:SetBarSetting(name, n, key, value, i)
   local field = Snacks.BAR_KEYS[key]
-  if not name or not field or value ~= nil and not isChoice(key, value) then return false end
+  if not name or not field then return false end
+  if value ~= nil then
+    value = checked(key, value)
+    if value == nil then return false end
+  end
   local own = barsOf(self, name, i, true)
   local place = savedPlace(own, n)
   if type(place) == "table" then -- it was saved as the Bar was until now
     local look = self:PlacedLook(name, n, i)
     place.direction, place.grow = look.orientation, look.grow
+    place.scale = place.scale or self:BarSetting(name, n, "scale", i)
+  end
+  if field == true then
+    local looks = type(own.looks) == "table" and own.looks or {}
+    local look = type(looks[n]) == "table" and looks[n] or {}
+    look[key] = value
+    looks[n] = next(look) ~= nil and look or nil
+    own.looks = next(looks) ~= nil and looks or nil
+    return true
   end
   local list = type(own[field]) == "table" and own[field] or {}
   list[n] = value
@@ -956,18 +999,21 @@ function Store:SetBarSetting(name, n, key, value, i)
   return true
 end
 
--- One more Bar, with no Snacks on it, running as the one before it; returns its
+-- One more Bar, with no Snacks on it, running as the one before it and else by
+-- the common settings; returns its
 -- number, or nil at MAX_BARS.
 function Store:AddBar(name, i)
   local n = self:Bars(name, i)
   if not name or i == 0 or n >= Snacks.MAX_BARS then return nil end
   barsOf(self, name, i, true).bars = n + 1
-  for key in pairs(Snacks.BAR_KEYS) do self:SetBarSetting(name, n + 1, key, self:BarSetting(name, n, key, i), i) end
+  for key, field in pairs(Snacks.BAR_KEYS) do
+    if field ~= true then self:SetBarSetting(name, n + 1, key, self:BarSetting(name, n, key, i), i) end
+  end
   return n + 1
 end
 
 -- All that is Bar n's in `own`, and putting it there (record {}: nothing).
-local LISTS = { "positions", "barNames", "directions", "anchors", "grows" }
+local LISTS = { "positions", "barNames", "directions", "anchors", "grows", "looks" }
 local function takeBar(own, n)
   local record = {}
   for _, field in ipairs(LISTS) do record[field] = type(own[field]) == "table" and own[field][n] or nil end

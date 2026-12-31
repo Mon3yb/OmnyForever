@@ -22,7 +22,7 @@ The arrows (bow, crossbow) or bullets (gun) of a character who wears a weapon th
 _Avoid_: Ammo (in texts), projectile
 
 **Reagent Strip**:
-The icons of the **Reagents** with Show ticked that are low, each with its count (orange, red at 0); nothing while all are plenty. Beside the first **Bar**, at the end it grows to and in line with its first line of Snacks, or at a place of its own (Settings, Bars: Reagents beside the Bar off, then Move...). It takes the Bar's icon size, spacing, scale and background. Not secure: it comes and goes in combat too. Off with the Bar's own switch.
+The icons of the **Reagents** with Show ticked that are low, each with its count (orange, red at 0); nothing while all are plenty. Beside the first **Bar**, at the end it grows to and in line with its first line of Snacks, or at a place of its own (Settings, Reagents: Reagents beside the Bar off, then Move...). It takes the first Bar's icon size, spacing, scale and background. Not secure: it comes and goes in combat too. Off with the common Show the Bars.
 _Avoid_: Reagent bar, warning
 
 **Auto-buy**:
@@ -69,7 +69,7 @@ _Avoid_: Bank list, to-do list
 Well-known consumables of the original game (flasks, elixirs, potions, food, oils, juju, scrolls), listed in the tab with the Snacks of the account's other characters, so a Snack can be picked without owning one.
 
 **Setup**:
-A named set of **Snacks**, per character (with **Bars** of its own; the **Layout** is the same for every Setup), at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
+A named set of **Snacks**, per character (with **Bars** of its own; the **Layout** and other settings are common, unless a Bar has its own), at most 8, in an order of priority. The **Bar** shows one Setup: the highest whose **Conditions** all hold, else the **Default Setup**, or the **Pinned** one. A change of Setup in combat waits for its end.
 _Avoid_: Profile, loadout, preset, page
 
 **Default Setup**:
@@ -142,7 +142,7 @@ Setting (off by default): a **Snack** whose **Buff** (or weapon enchant) is runn
 
 **Bar**:
 The frame on screen that shows the **Snacks**. Moved with the Hub's Move... > Bar (the layout editor) or `/snack unlock`; a click on a Snack uses it when "Click to use" is on. With "Show cooldowns" (on) each icon carries the game's cooldown swipe, as in the bags: the short wait after any use, the shared potion cooldown, a food's own. On a healing or mana potion, a healthstone or a Demonic or Dark Rune (`Known.Restores`: also Rejuvenation Potions and Draughts; no mana gems, teas or other potions) the game writes the seconds left in numbers too, when its own option "Show Numbers for Cooldowns" is on; SnackBar has no setting for that.
-Each **Setup** has one to four Bars of its own: how many, their places, their names (a click on the name on the Setups page; else "Bar 1" and so on) and, in the popup of the small button at the right of a Bar's box, whether it runs across or down the screen, the side that stays put and where the icons after 12 go. **Bag Mode** has one Bar of its own. A Setup that had none yet starts with a copy of those the character, or the account, had in older builds; a new Setup copies those of the Setup chosen under Bars like. How else the Bars look (Settings) is one for the account.
+Each **Setup** has one to four Bars of its own: how many, their places, their names (a click on the name on the Setups page; else "Bar 1" and so on) and, in the popup of the small button at the right of a Bar's box, whether it runs across or down the screen, the side that stays put and where the icons after 12 go. **Bag Mode** has one Bar of its own. A Setup that had none yet starts with a copy of those the character, or the account, had in older builds; a new Setup copies those of the Setup chosen under Bars like. The common settings (Settings) count for every Bar of the account; in the same popup a Bar can have its own of Shape and size, What shows, Warnings and Click to use, marked with a dot, until the x beside the value brings the common one back.
 _Avoid_: Window, frame, tracker
 
 **Layout**:

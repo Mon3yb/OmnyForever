@@ -198,13 +198,30 @@ function App.BarTitleOf(n, i)
   return App.BarTitle(n, i) .. (#setups > 1 and setups[i] and (" (" .. setups[i].name .. ")") or "")
 end
 
--- The settings as they are for Bar n, with what it has of its own (Snacks.BAR_KEYS).
+-- The settings as they are for Bar n.
 function App.BarSettings(n, i)
-  local settings = App.Settings()
-  if App.store then
-    for key in pairs(Snacks.BAR_KEYS) do settings[key] = App.store:BarSetting(Game.Character(), n, key, i or App.OnScreen()) end
+  if not App.store then return App.Settings() end
+  return (App.store:BarSettings(Game.Character(), n, i or App.OnScreen()))
+end
+
+-- Which of them are its own: { [key] = true }.
+function App.BarOwn(n, i)
+  return App.store and select(2, App.store:BarSettings(Game.Character(), n, i or App.OnScreen())) or {}
+end
+
+-- The Bars that have their own `key`, of every Setup and Bag Mode: a list of titles
+-- with their Setup, and the name of the first.
+function App.BarsWithOwn(key)
+  local list, first = {}, nil
+  for i = 0, #App.Setups() do
+    for n = 1, App.Bars(i) do
+      if App.BarOwn(n, i)[key] then
+        list[#list + 1] = App.BarTitleOf(n, i)
+        first = first or (i == 0 and list[1] or App.BarName(n, i))
+      end
+    end
   end
-  return settings
+  return list, first
 end
 
 -- Bar n's saved place, how it was laid out there, and saving it (p nil: the default place).
@@ -218,11 +235,16 @@ end
 -- Another value as soon as the Bars on screen are those of another Setup.
 function App.BarsKey() return App.store and App.store:BarsKey(Game.Character(), App.OnScreen()) end
 
--- Sets what Bar n has of its own: "orientation", "anchor" or "grow".
+-- Gives Bar n its own setting (Snacks.BAR_KEYS); nil: the common one again.
 function App.SetBarSetting(n, key, value, i)
   i = i or App.OnScreen()
   if not App.store or n < 1 or n > App.Bars(i) then return end
   if App.store:SetBarSetting(Game.Character(), n, key, value, i) then App.Changed() end
+end
+
+-- One step up or down for a number, from what counts for the Bar now.
+function App.StepBarSetting(n, key, dir, i)
+  App.SetBarSetting(n, key, App.BarSettings(n, i)[key] + dir * Snacks.RANGES[key][3], i)
 end
 
 function App.NameBar(n, text, i)
@@ -690,19 +712,25 @@ local function cellOf(id, settings, now)
   return View.Cell(App.Item(id), count(id), timer, settings, tracker:EatLeft(id, now), App.KnownBuff(id), App.Overlap(id)), timer
 end
 
+-- By the settings of the Bar each sits on.
 function App.Cells()
-  local settings, now, cells = App.Settings(), Game.Now(), {}
-  for _, id in ipairs(App.List()) do cells[#cells + 1] = (cellOf(id, settings, now)) end
+  local by, now, cells = {}, Game.Now(), {}
+  for _, id in ipairs(App.List()) do
+    local n = App.BarOf(id)
+    by[n] = by[n] or App.BarSettings(n)
+    cells[#cells + 1] = (cellOf(id, by[n], now))
+  end
   return cells
 end
 
-function App.Cell(itemID)
-  return (cellOf(itemID, App.Settings(), Game.Now()))
+-- One Snack's cell, on Bar n of Setup i (without them: where it is on screen).
+function App.Cell(itemID, n, i)
+  return (cellOf(itemID, App.BarSettings(n or App.BarOf(itemID), i), Game.Now()))
 end
 
 -- "12 in bags, 1 h 59 min left".
-function App.Line(itemID)
-  local cell, timer = cellOf(itemID, App.Settings(), Game.Now())
+function App.Line(itemID, n, i)
+  local cell, timer = cellOf(itemID, App.BarSettings(n or App.BarOf(itemID), i), Game.Now())
   return View.Line(cell, timer)
 end
 

@@ -112,7 +112,7 @@ local function tooltip(button)
     for _, line in ipairs(weapon) do GameTooltip:AddLine(line, 1, 1, 1) end
   else
     local overlap = ns.Overlap.Text(ns.App.Overlap(item.itemID))
-    if overlap and ns.App.Settings().showOverlap ~= false then GameTooltip:AddLine(overlap, C.ask[1], C.ask[2], C.ask[3], true) end
+    if overlap and ns.App.BarSettings(button.ofBar.n).showOverlap ~= false then GameTooltip:AddLine(overlap, C.ask[1], C.ask[2], C.ask[3], true) end
   end
   GameTooltip:Show()
 end
@@ -122,6 +122,7 @@ local function newButton(bar, i)
   local name = bar.name .. "Button" .. i
   local ok, b = pcall(CreateFrame, "Button", name, frame, "SecureActionButtonTemplate")
   if not ok or not b then b = CreateFrame("Button", name, frame) end
+  b.ofBar = bar
   b:RegisterForClicks("AnyUp", "AnyDown")
   b.fill = Style.Fill(b, C.line)
   b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -454,10 +455,13 @@ local function rebuildBar(bar, settings, cells)
   frame:SetShown(there and settings.shown and #ns.App.List() > 0 and (#cells > 0 or unlocked))
 end
 
--- The cells the Bars show now, by Bar (View.Split), and all cells.
-local function split(settings)
+-- The cells the Bars show now, by Bar (View.Split), each by its own Hide empty and
+-- Hide used, and all cells.
+local function split()
   local all = ns.App.Cells()
-  return ns.View.Split(ns.View.Shown(all, settings), ns.App.BarOf, ns.App.Bars()), all
+  local byBar = ns.View.Split(all, ns.App.BarOf, ns.App.Bars())
+  for n, cells in ipairs(byBar) do byBar[n] = ns.View.Shown(cells, ns.App.BarSettings(n)) end
+  return byBar, all
 end
 
 local syncAnchors
@@ -474,8 +478,7 @@ function Bar.Rebuild()
     return
   end
   pending = false
-  local settings = ns.App.Settings()
-  local byBar = split(settings)
+  local byBar = split()
   local key = ns.App.BarsKey()
   if shownBars and shownBars ~= key then Bar.Renumbered(1) end
   shownBars = key
@@ -520,9 +523,9 @@ end
 
 -- The cooldown swipes of the shown buttons (BAG_UPDATE_COOLDOWN, a use).
 function Bar.UpdateCooldowns()
-  local show = ns.App.Settings().showCooldown ~= false
   for _, bar in ipairs(bars) do
     if bar.frame:IsShown() then
+      local show = ns.App.BarSettings(bar.n).showCooldown ~= false
       for i in ipairs(bar.shown) do
         if bar.buttons[i] then drawCooldown(bar.buttons[i], show) end
       end
@@ -535,8 +538,7 @@ end
 -- a Bar added or removed, asks for a Rebuild.
 function Bar.Update()
   if not bars[1] then return end
-  local settings = ns.App.Settings()
-  local byBar, all = split(settings)
+  local byBar, all = split()
   local differs = false
   for n = 1, math.max(#byBar, #bars) do
     differs = differs or not bars[n] or not same(bars[n], byBar[n] or {})
@@ -554,6 +556,7 @@ function Bar.Update()
     if bar.frame:IsShown() then
       -- As the buttons were last placed: a change made in combat is drawn only once
       -- the Rebuild after combat places it.
+      local settings = ns.App.BarSettings(bar.n)
       local laid = bar.laid or settings
       local stacked, vertical = laid.layout == "stacked", laid.orientation == "vertical"
       for i, itemID in ipairs(bar.shown) do
@@ -663,7 +666,7 @@ Bar.ANCHOR = "SnackBar.Bar"
 -- The anchor's id of Bar n.
 function Bar.AnchorID(n) return (not n or n == 1) and Bar.ANCHOR or (Bar.ANCHOR .. n) end
 
-local function scaleNow() return ns.App.Settings().scale / 100 end
+local function scaleNow(n) return ns.App.BarSettings(n, ns.App.MoveTarget()).scale / 100 end
 
 local function scaled(p, s)
   return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
@@ -673,7 +676,7 @@ end
 -- editor finds on screen once it is open (App.StartPlacing).
 local function anchorSize(n)
   local settings = ns.App.BarSettings(n, ns.App.MoveTarget())
-  local count = #(split(settings)[n] or {})
+  local count = #(split()[n] or {})
   -- Nothing shows (Hide empty, Hide used, no Snack on it): the Snacks it holds, one at least.
   if count == 0 then count = math.max(1, #(ns.View.Split(ns.App.Cells(), ns.App.BarOf, ns.App.Bars())[n] or {})) end
   local layout = ns.Layout.Compute(settings, count)
@@ -683,19 +686,19 @@ end
 
 local function anchorRead(n)
   local p = ns.App.BarPlace(n, ns.App.MoveTarget())
-  return p and scaled(p, scaleNow()) or nil
+  return p and scaled(p, scaleNow(n)) or nil
 end
 
 -- The editor asks for it first, before it says that it is open.
 local function anchorDefault(n)
   ns.App.StartPlacing()
-  return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.BarSettings(n, ns.App.MoveTarget())), scaleNow())
+  return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.BarSettings(n, ns.App.MoveTarget())), scaleNow(n))
 end
 
 -- Saves position p (UIParent units; nil: the default place) and moves Bar n there.
 local function anchorSave(n, p)
   if not p then return Bar.ResetPosition(n) end
-  local s = scaleNow()
+  local s = scaleNow(n)
   local w, h = anchorSize(n)
   local settings = ns.App.BarSettings(n, ns.App.MoveTarget())
   p = ns.Layout.Pin(scaled(p, 1 / s), settings, (settings.orientation == "vertical" and w or h) / s)

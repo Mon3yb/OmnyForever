@@ -615,6 +615,27 @@ H.test("a Bar's place remembers how it was laid out there", function()
   H.eq({ store:PlacedLook(ME, 1).grow, store:PlacedLook(ME, 1).orientation, store:BarSetting(ME, 1, "grow") }, { "after", "horizontal", "before" })
 end)
 
+H.test("a Bar's own settings win over the common ones, switched off too, and are repaired", function()
+  local db = { settings = { size = 40, clickToUse = true } }
+  local store = Snacks.Open(db)
+  store:AddBar(ME)
+  H.eq({ store:SetBarSetting(ME, 2, "size", 51), store:SetBarSetting(ME, 2, "clickToUse", false), store:SetBarSetting(ME, 2, "twins", false),
+    store:SetBarSetting(ME, 2, "shown", 1) }, { true, true, false, false })
+  local settings, own = store:BarSettings(ME, 2)
+  H.eq({ settings.size, settings.clickToUse, settings.twins, own }, { 52, false, true, { size = true, clickToUse = true, orientation = true, anchor = true, grow = true } }) -- as the Bar before it runs
+  H.eq(select(2, store:BarSettings(ME, 1)), {})
+  store:Set("size", 30)
+  H.eq({ store:BarSetting(ME, 1, "size"), store:BarSetting(ME, 2, "size") }, { 30, 52 })
+  store:NewSetup(ME)
+  store:SetBarSetting(ME, 2, "size", nil, 2)
+  H.eq({ store:BarSetting(ME, 2, "size", 1), store:BarSetting(ME, 2, "size", 2) }, { 52, 30 })
+  local looks = db.characters[ME].setups[1].ownBars.looks
+  looks[2] = { size = "big", clickToUse = "no" }
+  H.eq({ store:BarSetting(ME, 2, "size", 1), store:BarSetting(ME, 2, "clickToUse", 1) }, { 30, true })
+  looks[2] = 5
+  H.eq({ store:BarSetting(ME, 2, "size", 1), store:SetBarSetting(ME, 2, "gap", 3, 1), store:BarSetting(ME, 2, "gap", 1) }, { 30, true, 3 })
+end)
+
 H.test("Undo brings back Snacks and Bars, the last first, and keeps what changed since", function()
   local store = Snacks.Open({})
   for id = 1, 5 do store:Add(ME, id) end

@@ -1023,7 +1023,7 @@ local function createBarRow(n)
   row.remove:SetPoint("TOPRIGHT", -4, -(BOX.top + 1))
   -- Its own settings; the little bar on it lies or stands as the Bar does.
   row.turn = Tab.Small(row, "", 16, function() Tab.ToggleSetting(n) end, function() return "Settings of " .. ns.App.BarName(n, Tab.Selected()) end,
-    function() return "Runs " .. (Tab.IsDown(n) and "down" or "across") .. " the screen. Click to change that, the side that stays put and where the icons after 12 go." end)
+    function() return "Runs " .. (Tab.IsDown(n) and "down" or "across") .. " the screen. Click to change that, and to give this Bar its own size, look and warnings." end)
   row.turn:SetPoint("TOPRIGHT", -4, -(BOX.top + TILE - 17))
   row.turn.turns = n
   row.turn.setBorder = Style.Border(row.turn, C.line)
@@ -1119,7 +1119,8 @@ end
 -- "12 in bags, 45 min left (Well Fed)".
 function Tab.StateOf(id)
   local learned = ns.App.LearnedText(id)
-  return ns.App.Line(id) .. (learned and (" (" .. learned .. ")") or "")
+  local i = Tab.Selected()
+  return ns.App.Line(id, ns.App.BarOf(id, i), i) .. (learned and (" (" .. learned .. ")") or "")
 end
 
 local function createSnacks()
@@ -1235,7 +1236,7 @@ local function showSnacks()
       row.top = y
       for k, id in ipairs(ids) do
         used = used + 1
-        local b, cell = tileAt(used), ns.App.Cell(id)
+        local b, cell = tileAt(used), ns.App.Cell(id, n, Tab.Selected())
         local x, down = placeOf(k)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", BOX.x + x, -(y + down))
@@ -1792,7 +1793,7 @@ local function createBagView()
   bagIntro:SetPoint("TOPLEFT", PAD, -40)
   Tab.bagSetting = Style.Button(bagsPane, "Bar settings", 84, 20, function() Tab.ToggleSetting(1) end)
   Tab.bagSetting:SetPoint("TOPRIGHT", -PAD, -40)
-  tooltip(Tab.bagSetting, "Settings of its Bar", "The direction it runs in, the side that stays put and where the icons after 12 go.")
+  tooltip(Tab.bagSetting, "Settings of its Bar", "The direction it runs in, and its own size, look and warnings.")
   bagScroll = Style.ScrollBar(bagsPane, 3, 100, function(n)
     bagOffset = n
     Tab.Refresh()
@@ -1867,7 +1868,7 @@ local function showBagView()
     end
     for k, id in ipairs(line and line.ids or {}) do
       used = used + 1
-      local b, cell, crossed = bagIcon(used), ns.App.Cell(id), ns.App.IsCrossedOut(id)
+      local b, cell, crossed = bagIcon(used), ns.App.Cell(id, 1, 0), ns.App.IsCrossedOut(id)
       b.itemID = id
       b:ClearAllPoints()
       b:SetPoint("TOPLEFT", PAD + ICONS_X + (k - 1) * step, -(ICONS_Y + (n - 1) * step))

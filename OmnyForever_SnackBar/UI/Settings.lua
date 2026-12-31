@@ -1,6 +1,7 @@
 -- SnackBar: the Settings sub-tab (UI/Tab.lua shows it). On the left the groups
 -- of settings, on the right those of the group picked, one line each; the
--- tooltip of a line says what it does. They are the same for all the Bars of all the Setups.
+-- tooltip of a line says what it does. These are the common settings: they count for
+-- every Bar of every Setup that has none of its own (UI/Popups.lua).
 local _, ns = ...
 
 local Style = ns.Style
@@ -17,7 +18,8 @@ local QUIET = { 0.765, 0.808, 0.855 }
 local TIP_X = 170 -- the tooltips stand between the names and the buttons of the lines
 
 -- The groups in their order. A setting is a switch, a choice (options) or a
--- number (step). What each Bar has of its own is not here (UI/Popups.lua).
+-- number (step). `one` is its name where it is about a single Bar. Those a Bar
+-- can have for itself are Snacks.BAR_KEYS.
 local GROUPS = {
   { title = "Shape and size", rows = {
     { label = "Layout", key = "layout", options = { { "One Bar", "one" }, { "Stacked", "stacked" } },
@@ -26,13 +28,10 @@ local GROUPS = {
     { label = "Spacing", key = "gap", step = true, note = "The room between two icons." },
     { label = "Scale", key = "scale", step = true, note = "Makes the whole Bar bigger or smaller, its texts too." },
     { label = "Background", key = "background", note = "A dark panel behind the icons." },
-  }, hint = "Direction, the side that stays put and where the icons after 12 go are set for each Bar: with the small button at its right on the Setups page." },
-  { title = "Bars", rows = {
-    { label = "Show the Bar", key = "shown", note = "Off: no Bar on screen, and no Reagents either. How many Bars there are is set on the Setups page." },
-    { label = "Reagents beside the Bar", key = "reagentsDocked", move = true,
-      note = "Reagents that are low show at the end of the first Bar. Off: they have a place of their own, set with Move..." },
-  } },
+  }, hint = "A Bar can have its own size, look and more, and always has its own direction: click the small button at its right on the Setups page." },
   { title = "What shows", rows = {
+    { label = "Show the Bars", one = "Show this Bar", key = "shown", note = "Off: not on screen. The common switch also hides the Reagents."
+      .. " How many Bars a Setup has is set on the Setups page." },
     { label = "Hide empty", key = "hideEmpty", note = "Leaves out a Snack with none left in the bags and no Buff running." },
     { label = "Hide used", key = "hideUsed", note = "Leaves out a Snack while its Buff runs, until it has as little time left as Running out says"
       .. " (or has ended, with Running out at never). In combat the Bar waits until it ends." },
@@ -56,9 +55,17 @@ local GROUPS = {
     { label = "Twins count as one", key = "twins", note = "A food stands for every food with the very same Well Fed. The Bar counts all of them"
       .. " in your bags and a click eats leftovers first; the Shopping page buys the cheapest. Off: only the food you picked counts." },
   } },
+  { title = "Reagents", rows = {
+    { label = "Reagents beside the Bar", key = "reagentsDocked", move = true,
+      note = "Reagents that are low show at the end of the first Bar and look like it. Off: they have a place of their own, set with Move..." },
+  } },
 }
+Page.ROW = {} -- key -> its line above
+for _, group in ipairs(GROUPS) do
+  for _, def in ipairs(group.rows) do Page.ROW[def.key] = def end
+end
 
-local view, title
+local view, title, scope
 local current = 1
 local groupRows = {}
 
@@ -95,11 +102,17 @@ local function createLine(host, def, y)
       else GameTooltip:SetPoint("TOPLEFT", line, "TOPLEFT", TIP_X, -4) end
       GameTooltip:AddLine(def.label, 1, 1, 1)
       GameTooltip:AddLine(def.note, 0.7, 0.7, 0.7, true)
+      if line.differ and #line.differ > 0 then
+        GameTooltip:AddLine("With their own: " .. table.concat(line.differ, ", "), C.accent[1], C.accent[2], C.accent[3], true)
+      end
       GameTooltip:Show()
     end)
     owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   explain(line)
+  -- Which Bars do not go by it: "Food has its own", or how many; all of them in the tooltip.
+  local own = Style.Text(line, "GameFontHighlightSmall", C.accent)
+  line.own = own
   local function button(label, w, onClick)
     local b = Style.Button(line, label, w, 20, onClick)
     explain(b)
@@ -110,6 +123,7 @@ local function createLine(host, def, y)
     local text = Style.Text(line, "GameFontHighlightSmall", C.text)
     text:SetPoint("LEFT", 2, 0)
     text:SetText(def.label)
+    own:SetPoint("LEFT", text, "RIGHT", 12, 0)
   end
 
   if def.options then
@@ -145,6 +159,7 @@ local function createLine(host, def, y)
     s:SetPoint("RIGHT")
     s.label:ClearAllPoints()
     s.label:SetPoint("LEFT", line, "LEFT", 2, 0)
+    own:SetPoint("LEFT", s.label, "RIGHT", 12, 0)
     explain(s)
     line.switch = s
     local move
@@ -207,7 +222,14 @@ function Page.Refresh()
     row.host:SetShown(on)
     if on then
       title:SetText(GROUPS[i].title)
-      for _, line in ipairs(row.lines) do line.Refresh(settings) end
+      scope:SetShown(GROUPS[i].title ~= "Reagents")
+      for k, line in ipairs(row.lines) do
+        line.Refresh(settings)
+        local key, first = GROUPS[i].rows[k].key, nil
+        if ns.Snacks.BAR_KEYS[key] then line.differ, first = ns.App.BarsWithOwn(key) end
+        local count = line.differ and #line.differ or 0
+        line.own:SetText(count == 1 and (first .. " has its own") or count > 1 and (count .. " Bars have their own") or "")
+      end
     end
   end
 end
@@ -238,8 +260,8 @@ function Page.Build(frame)
   edge:SetWidth(1)
   title = Style.Text(view, "GameFontNormalLarge", C.text)
   title:SetPoint("TOPLEFT", LEFT_W + PAD, -13)
-  local scope = Style.Text(view, "GameFontHighlightSmall", C.dim)
+  scope = Style.Text(view, "GameFontHighlightSmall", C.dim)
   scope:SetPoint("LEFT", title, "RIGHT", 12, -1)
-  scope:SetText("the same for all Bars")
+  scope:SetText("for every Bar that has none of its own")
   for i, group in ipairs(GROUPS) do createGroup(i, group) end
 end

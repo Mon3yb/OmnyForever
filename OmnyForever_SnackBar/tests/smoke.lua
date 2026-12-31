@@ -592,7 +592,7 @@ subTab("Settings")
 check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("+ New Setup") == 0,
   "Settings is a sub-tab of its own; the Hub's status says what the Bar shows, once")
 check(#buttons("Low count") == 0 and not visibleText("Low count"), "one group of settings shows at a time")
-check(#buttons("Vertical") == 0 and #buttons("Left") == 0 and #buttons("Down") == 0 and visibleStart("Direction, the side"), "what each Bar has of its own is not among them, and the page says where it is")
+check(#buttons("Vertical") == 0 and #buttons("Left") == 0 and #buttons("Down") == 0 and visibleStart("A Bar can have its own size"), "what each Bar has of its own is not among them, and the page says where it is")
 subTab("Setups")
 local function turnButton(n)
   for _, w in ipairs(widgets) do if w.turns == n and w:IsVisible() then return w end end
@@ -3462,7 +3462,8 @@ do
     App.SetSetting("scale", 100)
     check(near(strip.point[4], p.x), "... and a change of Scale leaves it there")
     SlashCmdList.SNACKBAR("")
-    settings("Bars")
+    subTab("Settings")
+    snackNs.SettingsTab.Show(5)
     check(buttons("Move...")[1] ~= nil, "Settings > Bars offers Move... for it")
     SlashCmdList.SNACKBAR("reset")
     check(SnackBarDB.reagentsPosition == nil and strip.point[5] == -232, "/snack reset puts it back")
@@ -3942,6 +3943,84 @@ do
   SlashCmdList.SNACKBAR("bars add")
   check(App.Bars() == 4 and chatHas("4 Bars already"), "four Bars at most")
   while App.Bars() > 1 do App.RemoveBar() end
+
+  -- A Bar can have its own of the common settings.
+  do
+    App.AddBar()
+    App.SetBarOf(b, 2)
+    OmnyForever.OpenHub("SnackBar")
+    subTab("Setups")
+    Tab.Select(nil)
+    local function control(key) -- the line of the panel
+      for _, page in ipairs(Tab.barPanel.pages) do
+        for _, line in ipairs(page) do if line.key == key and line:IsVisible() then return line end end
+      end
+    end
+    local function page(name) click(Tab.barPanel.tabs[name]) end
+    Tab.ToggleSetting(2)
+    page(2)
+    local size, w = SnackBarDB.settings.size or 36, bar():GetHeight()
+    check(control("size") and not control("size").dot:IsShown() and not control("size").reset:IsShown(), "at first a Bar goes by the common settings")
+    for _ = 1, 2 do click(buttons("+")[1]) end
+    check(App.BarSettings(2).size == size + 4 and App.BarSettings(1).size == size and OmnyForeverSnackBar2Button1:GetWidth() == size + 4
+      and barButton(1):GetWidth() == size and bar():GetHeight() == w, "its own icon size changes this Bar alone")
+    check(control("size").dot:IsShown() and control("size").reset:IsShown() and Tab.barPanel.tabs[2].dot:IsShown() and not Tab.barPanel.tabs[4].dot:IsShown(),
+      "it has a dot and an x, its page a dot")
+    App.SetSetting("size", 50)
+    check(barButton(1):GetWidth() == 50 and OmnyForeverSnackBar2Button1:GetWidth() == size + 4, "the common size leaves it alone")
+    settings("Shape and size")
+    check(visibleText("Bar 2 has its own"), "the Settings page says which Bar has its own")
+    subTab("Setups")
+    Tab.ToggleSetting(2)
+    click(control("size").reset)
+    check(App.BarSettings(2).size == 50 and own().looks == nil and not control("size").dot:IsShown(), "the x brings the common one back")
+    App.SetSetting("size", size)
+    -- Its own Scale: the place on screen stays, in the editor's units too.
+    d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 60, y = -70 })
+    local function near2(v, to) return math.abs(v - to) < 1e-6 end
+    App.SetBarSetting(2, "scale", 200)
+    bar2.box = nil
+    check(bar2.scale == 2 and bar().scale ~= 2 and near2(d2.read().x, 60) and near2(d2.read().y, -70), "its own Scale leaves it where it is")
+    App.SetBarSetting(2, "scale", nil)
+    check(near2(d2.read().x, 60) and near2(select(4, bar2:GetPoint(1)), 60), "and back")
+    -- What shows and warns.
+    page(3)
+    click(control("shown").switch)
+    check(not bar2:IsShown() and bar():IsShown() and not App.BarSettings(2).shown, "Show this Bar off hides it alone")
+    click(control("shown").reset)
+    check(bar2:IsShown(), "... until it follows the common switch again")
+    local kept = bags[b]
+    bags[b] = 0
+    fireEvent("BAG_UPDATE_DELAYED")
+    App.SetBarSetting(2, "hideEmpty", true)
+    check(shownOn(bar2) == "", "Hide empty for one Bar")
+    App.SetBarSetting(2, "hideEmpty", nil)
+    bags[b] = 7
+    fireEvent("BAG_UPDATE_DELAYED")
+    App.SetBarSetting(2, "lowCount", 8)
+    check(App.Cell(b).stock == "low" and App.Cell(b, 1).stock == "ok", "Low count for one Bar")
+    App.SetBarSetting(2, "lowCount", nil)
+    bags[b] = kept
+    fireEvent("BAG_UPDATE_DELAYED")
+    App.SetBarSetting(2, "clickToUse", false)
+    check(OmnyForeverSnackBar2Button1.attributes.type == nil and barButton(1).attributes.type == "item", "a Bar only to look at")
+    -- In combat nothing secure changes.
+    inCombat = true
+    fireEvent("PLAYER_REGEN_DISABLED")
+    App.SetBarSetting(2, "size", 24)
+    App.SetBarSetting(2, "clickToUse", nil)
+    wait(0.5)
+    check(OmnyForeverSnackBar2Button1:GetWidth() == size and Bar.Pending(), "in combat it waits")
+    inCombat = false
+    fireEvent("PLAYER_REGEN_ENABLED")
+    check(OmnyForeverSnackBar2Button1:GetWidth() == 24 and OmnyForeverSnackBar2Button1.attributes.type == "item", "and is there after it")
+    App.RemoveBar(2)
+    check(own().looks == nil, "a Bar removed takes its own settings along")
+    App.Undo()
+    check(App.BarSettings(2).size == 24, "Undo brings them back")
+    Tab.ClosePopups()
+    App.RemoveBar(2)
+  end
 
   -- Each Setup has its own Bars.
   do

@@ -1,7 +1,7 @@
 -- SnackBar: the popups of the Setups page (UI/Tab.lua) that have settings in
 -- them. A Bar's own settings, opened with the small button at its right: its
--- direction, the side that stays put and where the icons after 12 go. And
--- what a new Setup starts with: its name, its Snacks and the Setup whose Bars it copies.
+-- direction, and all of the common settings (UI/Settings.lua) it can have for
+-- itself. And what a new Setup starts with: its name, its Snacks and the Setup whose Bars it copies.
 local _, ns = ...
 
 local Style = ns.Style
@@ -28,48 +28,77 @@ end
 
 -- A Bar's own settings ------------------------------------------------------------------
 
--- Each with the words for a Bar that runs across, and for one that runs down.
-local ROWS = {
-  { label = "Direction", key = "orientation", options = { { "Horizontal", "horizontal" }, { "Vertical", "vertical" } },
-    note = "Across the screen, or down it." },
-  { label = "Stays put", key = "anchor", options = { { "Left", "start", down = "Top" }, { "Center", "center" }, { "Right", "end", down = "Bottom" } },
-    note = "The side of the Bar that stays in place when Snacks come and go (Hide empty, for example)." },
-  { label = "After 12", key = "grow", options = { { "Down", "after", down = "Right" }, { "Up", "before", down = "Left" } },
-    note = "Where the Snacks after the first 12 of this Bar go. The first line stays where it is." },
+-- Its pages. On the first are those every Bar has for itself, with the words for a
+-- Bar that runs across and for one that runs down. The others show the common
+-- value until the Bar gets its own: that one has a dot, and an x that takes it back.
+local TABS = {
+  { "Direction", 66, {
+    { label = "Direction", key = "orientation", options = { { "Horizontal", "horizontal" }, { "Vertical", "vertical" } },
+      note = "Across the screen, or down it." },
+    { label = "Stays put", key = "anchor", options = { { "Left", "start", down = "Top" }, { "Center", "center" }, { "Right", "end", down = "Bottom" } },
+      note = "The side of the Bar that stays in place when Snacks come and go (Hide empty, for example)." },
+    { label = "After 12", key = "grow", options = { { "Down", "after", down = "Right" }, { "Up", "before", down = "Left" } },
+      note = "Where the Snacks after the first 12 of this Bar go. The first line stays where it is." },
+  } },
+  { "Shape and size", 96, { "layout", "size", "gap", "scale", "background" } },
+  { "What shows", 78, { "shown", "hideEmpty", "hideUsed", "showCooldown", "showOverlap" } },
+  { "Warnings", 66, { "highlightMissing", "lowCount", "warnSeconds" } },
+  { "Use", 38, { "clickToUse" } },
 }
-local PANEL_W, PANEL_H, ROW_H, OPTION_W = 344, 142, 34, 76
+local PANEL_W, PANEL_H, ROW_H, OPTION_W = 376, 220, 30, 72
+local ROWS_Y, RESET_W = 62, 18 -- where the lines start; the room for the x at their right
 local panel
+local tab = 1
 
-local function createPanel()
-  panel = popup(PANEL_W, PANEL_H, function() Tab.ClosePopups() end)
-  Tab.barPanel = panel -- for tests/smoke.lua
-  panel.rows = {}
-  for i, def in ipairs(ROWS) do
-    local y = 34 + (i - 1) * ROW_H
-    local line = CreateFrame("Frame", nil, panel)
-    line:SetPoint("TOPLEFT", 12, -y)
-    line:SetSize(PANEL_W - 24, ROW_H - 4)
-    line:EnableMouse(true)
-    local label = Style.Text(line, "GameFontHighlightSmall", C.dim)
-    label:SetPoint("LEFT")
-    label:SetText(def.label)
-    local function explain(owner)
-      owner:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(line, "ANCHOR_NONE")
-        GameTooltip:ClearAllPoints()
-        GameTooltip:SetPoint("TOPRIGHT", panel, "TOPLEFT", -6, 0)
-        GameTooltip:AddLine(def.label, 1, 1, 1)
-        GameTooltip:AddLine(def.note, 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-      end)
-      owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    end
-    explain(line)
+-- One line of a page: its name and its control.
+local function createRow(def, y)
+  local own = tab ~= 1 -- a common setting, with an x
+  local line = CreateFrame("Frame", nil, panel)
+  line:SetPoint("TOPLEFT", 14, -y)
+  line:SetSize(PANEL_W - 24, ROW_H - 2)
+  line:EnableMouse(true)
+  line.key = def.key
+  local label = Style.Text(line, "GameFontHighlightSmall", C.dim)
+  label:SetPoint("LEFT")
+  label:SetText(def.one or def.label)
+  line.label = label
+  local right = own and RESET_W or 0
+  local function set(value) ns.App.SetBarSetting(panel.bar, def.key, value, panel.setup) end
+  local function explain(owner)
+    owner:SetScript("OnEnter", function()
+      GameTooltip:SetOwner(line, "ANCHOR_NONE")
+      GameTooltip:ClearAllPoints()
+      GameTooltip:SetPoint("TOPRIGHT", panel, "TOPLEFT", -6, 0)
+      GameTooltip:AddLine(def.one or def.label, 1, 1, 1)
+      GameTooltip:AddLine(def.note, 0.7, 0.7, 0.7, true)
+      if own then
+        GameTooltip:AddLine(line.dot:IsShown() and "Only for this Bar. The x at its right brings the common setting back."
+          or "As on the Settings page. A change here is for this Bar only.", C.accent[1], C.accent[2], C.accent[3], true)
+      end
+      GameTooltip:Show()
+    end)
+    owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
+  explain(line)
+  line.dot = Style.Rect(line, C.accent, "OVERLAY")
+  line.dot:SetSize(5, 5)
+  line.dot:SetPoint("RIGHT", line, "LEFT", -3, 0)
+  line.dot:Hide()
+  if own then
+    line.reset = Style.CloseButton(line, function()
+      GameTooltip:Hide()
+      set(nil)
+    end)
+    line.reset:SetSize(RESET_W, 20)
+    line.reset:SetPoint("RIGHT", 4, 0)
+    line.reset.resets = def.key -- for tests/smoke.lua
+  end
+  if def.options then
     line.options = {}
     for k = #def.options, 1, -1 do
       local o = def.options[k]
-      local b = Style.Button(line, o[1], OPTION_W, 20, function() ns.App.SetBarSetting(panel.bar, def.key, o[2], panel.setup) end)
-      b:SetPoint("RIGHT", -(#def.options - k) * (OPTION_W + 4), 0)
+      local b = Style.Button(line, o[1], OPTION_W, 20, function() set(o[2]) end)
+      b:SetPoint("RIGHT", -right - (#def.options - k) * (OPTION_W + 4), 0)
       b.mark = Style.Rect(b, C.accent, "OVERLAY")
       b.mark:SetPoint("BOTTOMLEFT", 1, 1)
       b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -77,7 +106,68 @@ local function createPanel()
       explain(b)
       line.options[k] = b
     end
-    panel.rows[i] = line
+    function line.Refresh(settings)
+      for k, o in ipairs(def.options) do
+        local b, on = line.options[k], settings[def.key] == o[2]
+        b.label:SetText(settings.orientation == "vertical" and o.down or o[1])
+        b.mark:SetShown(on)
+        setColor(b.label, on and C.accent or C.dim)
+      end
+    end
+  elseif def.step then
+    local function step(dir) ns.App.StepBarSetting(panel.bar, def.key, dir, panel.setup) end
+    local plus = Style.Button(line, "+", 20, 20, function() step(1) end)
+    plus:SetPoint("RIGHT", -right, 0)
+    local value = Style.Text(line, "GameFontHighlightSmall", C.text)
+    value:SetPoint("RIGHT", plus, "LEFT", -4, 0)
+    value:SetWidth(64)
+    value:SetJustifyH("CENTER")
+    local minus = Style.Button(line, "-", 20, 20, function() step(-1) end)
+    minus:SetPoint("RIGHT", value, "LEFT", -4, 0)
+    explain(plus)
+    explain(minus)
+    function line.Refresh(settings) value:SetText(ns.Format.Setting(def.key, settings[def.key])) end
+  else
+    local s = Style.Switch(line, "", set)
+    s:SetPoint("RIGHT", -right, 0)
+    explain(s)
+    line.switch = s
+    function line.Refresh(settings) s:SetOn(settings[def.key]) end
+  end
+  return line
+end
+
+local function createPanel()
+  panel = popup(PANEL_W, PANEL_H, function() Tab.ClosePopups() end)
+  Tab.barPanel = panel -- for tests/smoke.lua
+  local rule = Style.Rect(panel, C.line, "BORDER")
+  rule:SetPoint("TOPLEFT", 12, -56)
+  rule:SetPoint("TOPRIGHT", -12, -56)
+  rule:SetHeight(1)
+  panel.tabs, panel.pages = {}, {}
+  local x = 8
+  for t, def in ipairs(TABS) do
+    local b = CreateFrame("Button", nil, panel)
+    b:SetSize(def[2], 22)
+    b:SetPoint("TOPLEFT", x, -34)
+    x = x + def[2] + 2
+    b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
+    b.label:SetPoint("CENTER", 0, 1)
+    b.label:SetText(def[1])
+    b.mark = Style.Rect(b, C.accent, "OVERLAY")
+    b.mark:SetPoint("BOTTOMLEFT", 2, 0)
+    b.mark:SetPoint("BOTTOMRIGHT", -2, 0)
+    b.mark:SetHeight(2)
+    b.dot = Style.Rect(b, C.accent, "OVERLAY") -- something on it is the Bar's own
+    b.dot:SetSize(4, 4)
+    b.dot:SetPoint("LEFT", b.label, "RIGHT", 2, 4)
+    Style.Highlight(b, 0.1)
+    b:SetScript("OnClick", function()
+      tab = t
+      Tab.Refresh()
+    end)
+    panel.tabs[t] = b
+    panel.pages[t] = {}
   end
 end
 
@@ -92,15 +182,26 @@ function Tab.ShowBarPanel(x, y, height)
   if not panel then createPanel() end
   local i = Tab.BarsOpen()
   panel.bar, panel.setup = n, i
-  local settings = ns.App.BarSettings(n, i)
+  local settings, own = ns.App.BarSettings(n, i), ns.App.BarOwn(n, i)
   panel.title:SetText(i == 0 and "The Bar of Everything in my bags" or ns.App.BarTitle(n, i))
-  for r, def in ipairs(ROWS) do
-    for k, o in ipairs(def.options) do
-      local b, on = panel.rows[r].options[k], settings[def.key] == o[2]
-      b.label:SetText(settings.orientation == "vertical" and o.down or o[1])
-      b.mark:SetShown(on)
-      setColor(b.label, on and C.accent or C.dim)
+  for t, def in ipairs(TABS) do
+    local rows, on, some = panel.pages[t], t == tab, false
+    for r, key in ipairs(def[3]) do
+      if on and not rows[r] then rows[r] = createRow(type(key) == "table" and key or ns.SettingsTab.ROW[key], ROWS_Y + (r - 1) * ROW_H) end
+      if t > 1 and own[key] then some = true end
+      if rows[r] then rows[r]:SetShown(on) end
     end
+    for _, line in ipairs(on and rows or {}) do
+      local mine = t == 1 or own[line.key] == true
+      line.Refresh(settings)
+      line.dot:SetShown(t > 1 and mine)
+      setColor(line.label, mine and C.text or C.dim)
+      if line.reset then line.reset:SetShown(mine) end
+    end
+    local b = panel.tabs[t]
+    b.mark:SetShown(on)
+    b.dot:SetShown(some)
+    setColor(b.label, on and C.accent or C.dim)
   end
   panel:ClearAllPoints()
   panel:SetPoint("TOPRIGHT", Tab.host, "TOPLEFT", x, -math.max(0, math.min(y, height - PANEL_H - 6)))

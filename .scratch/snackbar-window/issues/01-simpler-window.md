@@ -67,9 +67,11 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - "Change" is "Conditions" now; the dashed empty Bar has one grey + square.
 - To check in game: Bars stand where they were after the update; two Setups with other Bars, changed by Conditions in and out of combat; Move... from the page of a Setup not on screen, also with a fight in between; the red X goes with a click anywhere, also outside the window; Undo of a Snack and of a Bar; the form and its lists at the smallest window; Bar settings of a Bar down the screen with two lines.
 
-## Wanted next (Marco, 2027-01-01 00:00)
+## Marco's wishes, 2027-01-01 00:00 to 00:22
 
-Common settings on the Settings page that each Bar can override (Shape and size, What shows, Warnings, Show, Click to use); Ask before replacing, Twins count as one and Reagents beside the Bar stay common. Mockup first.
+- Marco picked A for a new Setup (as built).
+- The Settings page holds common settings; each Bar can override Shape and size, What shows, Warnings, Show and Click to use in its popup (`looks` in `ownBars`). Its own has a dot; the x that brings the common value back stands beside the value, not beside the name. The Settings page says which Bars differ. Ask before replacing, Twins count as one and Reagents beside the Bar are common only. The Reagent Strip looks like the first Bar and hides with the common switch only.
+- To check in game: another icon size, Scale and Low count for one Bar; its place stays when its Scale changes; a Bar not shown; Click to use off for one Bar; a change made in combat waits; the x.
 
 ## Left for the merge
 

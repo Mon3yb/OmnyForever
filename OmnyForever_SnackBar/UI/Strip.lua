@@ -27,7 +27,10 @@ local icons = {}
 local function likeBar()
   local settings = ns.App.BarSettings(1)
   local laid = settings.reagentsDocked and ns.Bar.Laid()
-  if laid then settings.orientation, settings.anchor, settings.grow = laid.orientation, laid.anchor, laid.grow end
+  if laid then
+    for key in pairs(ns.Snacks.BAR_KEYS) do settings[key] = laid[key] end
+  end
+  settings.shown = ns.App.Settings().shown -- the first Bar alone can be off
   return settings
 end
 local shownCount = 0
