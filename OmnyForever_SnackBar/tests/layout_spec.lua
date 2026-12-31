@@ -126,3 +126,20 @@ H.test("the first line of a Bar as it is laid out: what stays when the others ch
   s.grow = "after"
   H.eq({ Layout.FirstLine(s, 0, 84, 500, 16) }, { 0, 44, 500, 16 })
 end)
+
+H.test("turning the Bar keeps the icon at its Anchor end, and turning back ends where it began", function()
+  for _, layout in ipairs({ "one", "stacked" }) do
+    for _, anchor in ipairs({ "start", "center", "end" }) do
+      local across, down = settings(layout, "horizontal"), settings(layout, "vertical")
+      across.anchor, down.anchor = anchor, anchor
+      local high, wide = Layout.Compute(across, 1).height, Layout.Compute(down, 5)
+      local l, r, t, b = Layout.Turn(across, down, 100, 500, 100 + high, 100)
+      -- The Bar down the screen, held by the point the turn gives it.
+      local x, y = Layout.PointOf(Layout.AnchorPoint("vertical", anchor, "after"), l, r, t, b)
+      if anchor == "center" then y = y + wide.height / 2 elseif anchor == "end" then y = y + wide.height end
+      l, r, t, b = Layout.Turn(down, across, x, x + wide.width, y, y - wide.height)
+      local bx, by = Layout.PointOf(Layout.AnchorPoint("horizontal", anchor, "after"), l, r, t, b)
+      H.eq({ bx, by }, { anchor == "start" and 100 or anchor == "end" and 500 or 300, 100 + high })
+    end
+  end
+end)

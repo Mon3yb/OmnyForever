@@ -1086,24 +1086,25 @@ do
   click(buttons("Vertical")[1])
   check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
   click(buttons("Horizontal")[1])
-  frame.box = { 100, 300, 500, 460 } -- left, right, top, bottom
+  local w, h = frame:GetWidth(), frame:GetHeight()
+  frame.box = { 100, 100 + w, 500, 500 - h } -- left, right, top, bottom
   click(buttons("Right")[1])
   local point, rel, relPoint, x, y = frame:GetPoint(1)
   check(SnackBarDB.settings.anchor == "end" and point == "TOPRIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
-    and x == 300 and y == 500, "Anchor Right pins the Bar by its right side where it is")
+    and x == 100 + w and y == 500, "Anchor Right pins the Bar by its right side where it is")
   check(SnackBarDB.position and SnackBarDB.position.point == "TOPRIGHT", "and keeps it saved")
   click(buttons("Up")[1])
-  check(SnackBarDB.settings.grow == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 460,
+  check(SnackBarDB.settings.grow == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 500 - h,
     "After 12: Up holds the Bar by its bottom, so a second row goes above the first")
   click(buttons("Down")[1])
   click(buttons("Center")[1])
-  check(select(1, frame:GetPoint(1)) == "TOP" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
+  check(select(1, frame:GetPoint(1)) == "TOP" and select(4, frame:GetPoint(1)) == 100 + w / 2, "Center: by its middle")
   -- Scale: the offsets are in the Bar's own units, so they shrink as it grows
   -- (the place on screen, offset * scale, stays).
   local plus = buttons("+")[3]
   click(plus)
   local _, _, _, sx, sy = frame:GetPoint(1)
-  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 200) < 1e-6 and math.abs(sy * 1.1 - 500) < 1e-6
+  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 100 - w / 2) < 1e-6 and math.abs(sy * 1.1 - 500) < 1e-6
     and math.abs(SnackBarDB.position.x - sx) < 1e-6, "a bigger Scale keeps the Bar in its place on screen (and saves that)")
   click(buttons("-")[3])
   check(SnackBarDB.settings.scale == 100, "Scale back to 100%")
@@ -2715,6 +2716,30 @@ do
         App.SetSetting("grow", "after")
         place()
         check(near(firstRow(), was) and barButton(13).point[5] < barButton(1).point[5], "and Down again: the first row has not moved")
+      end
+      -- Turned and back, near the bottom of the screen, where the client pushes the
+      -- long column up: the Bar is where it was, whatever the client says.
+      local function icon(i) -- its middle, from the point the Bar is held by
+        local point, _, _, x, y = frame:GetPoint(1)
+        local left, top = x, y
+        if point:find("RIGHT") then left = x - frame:GetWidth() elseif not point:find("LEFT") then left = x - frame:GetWidth() / 2 end
+        if point:find("BOTTOM") then top = y + frame:GetHeight() elseif not point:find("TOP") then top = y + frame:GetHeight() / 2 end
+        return left + barButton(i).point[4] + s.size / 2, top + barButton(i).point[5] - s.size / 2
+      end
+      for _, grow in ipairs({ "after", "before" }) do
+        for anchor, k in pairs({ start = 1, center = 0, ["end"] = 12 }) do
+          App.SetSetting("grow", grow)
+          App.SetSetting("anchor", anchor)
+          local _, _, _, x, y = frame:GetPoint(1)
+          local ix, iy = icon(math.max(k, 1))
+          frame.box = { 0, 1, 1, 0 }
+          App.SetSetting("orientation", "vertical")
+          local vx, vy = icon(math.max(k, 1))
+          local stays = k == 0 or near(ix, vx) and near(iy, vy)
+          App.SetSetting("orientation", "horizontal")
+          check(stays and near(select(4, frame:GetPoint(1)), x) and near(select(5, frame:GetPoint(1)), y),
+            "Vertical and back, Anchor " .. anchor .. ", " .. grow .. ": the Bar turns in its place")
+        end
       end
       frame.box = nil
       for key, value in pairs(keep) do s[key] = value end
