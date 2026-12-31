@@ -245,10 +245,10 @@ local function createVeil()
   veil.shield:EnableMouse(true)
   veil.shield:EnableMouseWheel(true)
   veil.shield:SetScript("OnMouseWheel", function() end)
-  -- Says why, in the middle of the page and not faded.
+  -- Says why, in the middle of the window and not faded.
   local sign = CreateFrame("Frame", nil, veil.shield)
   sign:SetSize(300, 56)
-  sign:SetPoint("CENTER")
+  sign:SetPoint("CENTER", window, "CENTER")
   if sign.SetIgnoreParentAlpha then sign:SetIgnoreParentAlpha(true) end
   Style.Fill(sign, { C.bg[1], C.bg[2], C.bg[3], 0.92 })
   Style.Border(sign, LOCK_RED)
