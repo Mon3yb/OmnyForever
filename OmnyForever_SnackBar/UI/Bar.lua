@@ -40,10 +40,6 @@ ns.Bar = Bar
 -- was removed: its next Rebuild takes that one's place) }.
 local bars = {}
 local pending = false -- a Rebuild waits for the end of combat
--- The Layout and orientation the buttons were last placed in: a change
--- made in combat is drawn only once the Rebuild after combat places it.
-local applied = { layout = "one", orientation = "horizontal" }
-
 local function setColor(fs, color) fs:SetTextColor(color[1], color[2], color[3]) end
 
 -- The Core's layout editor (Edit layout), when this Core has one: then it
@@ -60,7 +56,7 @@ local function restorePosition(bar)
   local frame = bar.frame
   frame:ClearAllPoints()
   local p = (ns.App.store and ns.App.store:Position(ns.Game.Character(), bar.n)) or ns.Layout.DefaultPlace(bar.n)
-  p = ns.Layout.Pin(p, ns.App.Settings())
+  p = ns.Layout.Pin(p, ns.App.BarSettings(bar.n))
   frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
   bar.held = p.relPoint == "BOTTOMLEFT" and p or nil
 end
@@ -96,7 +92,7 @@ local function reanchor(bar, settings)
 end
 
 local function savePosition(bar)
-  reanchor(bar, ns.App.Settings())
+  reanchor(bar, ns.App.BarSettings(bar.n))
   local point, _, relPoint, x, y = bar.frame:GetPoint(1)
   if ns.App.store and point then ns.App.store:SetPosition(ns.Game.Character(), point, relPoint, x, y, bar.n) end
 end
@@ -474,10 +470,9 @@ function Bar.Rebuild()
   pending = false
   local settings = ns.App.Settings()
   local byBar = split(settings)
-  applied = { layout = settings.layout, orientation = settings.orientation }
   for n = 1, math.max(#byBar, #bars) do
     local bar = bars[n] or (byBar[n] and createBar(n))
-    if bar then rebuildBar(bar, settings, byBar[n]) end
+    if bar then rebuildBar(bar, ns.App.BarSettings(n), byBar[n]) end
   end
   Bar.Update()
 end
@@ -545,10 +540,13 @@ function Bar.Update()
   -- would drop, or one of a Setup no longer chosen, stays until it ends.
   local byID = {}
   for _, cell in ipairs(all) do byID[cell.itemID] = cell end
-  local stacked, vertical = applied.layout == "stacked", applied.orientation == "vertical"
   local combat = ns.Game.InCombat()
   for _, bar in ipairs(bars) do
     if bar.frame:IsShown() then
+      -- As the buttons were last placed: a change made in combat is drawn only once
+      -- the Rebuild after combat places it.
+      local laid = bar.laid or settings
+      local stacked, vertical = laid.layout == "stacked", laid.orientation == "vertical"
       for i, itemID in ipairs(bar.shown) do
         local b, cell = bar.buttons[i], byID[itemID] or ns.App.Cell(itemID)
         if b and cell then
@@ -660,7 +658,7 @@ local function scaled(p, s)
 end
 
 local function anchorSize(n)
-  local settings = ns.App.Settings()
+  local settings = ns.App.BarSettings(n)
   local count = #(split(settings)[n] or {})
   -- Nothing shows (Hide empty, Hide used, no Snack on it): the Snacks it holds, one at least.
   if count == 0 then count = math.max(1, #(ns.View.Split(ns.App.Cells(), ns.App.BarOf, ns.App.Bars())[n] or {})) end
@@ -674,14 +672,14 @@ local function anchorRead(n)
   return p and scaled(p, scaleNow()) or nil
 end
 
-local function anchorDefault(n) return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.Settings()), scaleNow()) end
+local function anchorDefault(n) return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.BarSettings(n)), scaleNow()) end
 
 -- Saves position p (UIParent units; nil: the default place) and moves Bar n there.
 local function anchorSave(n, p)
   if not p then return Bar.ResetPosition(n) end
   local s = scaleNow()
   local w, h = anchorSize(n)
-  local settings = ns.App.Settings()
+  local settings = ns.App.BarSettings(n)
   p = ns.Layout.Pin(scaled(p, 1 / s), settings, (settings.orientation == "vertical" and w or h) / s)
   if ns.App.store then ns.App.store:SetPosition(ns.Game.Character(), p.point, p.relPoint, p.x, p.y, n) end
   local bar = bars[n]

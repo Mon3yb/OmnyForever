@@ -17,17 +17,16 @@ local QUIET = { 0.765, 0.808, 0.855 }
 local TIP_X = 170 -- the tooltips stand between the names and the buttons of the lines
 
 -- The groups in their order. A setting is a switch, a choice (options) or a
--- number (step); `labels` name an option by the Bar's direction.
+-- number (step); `vertical` names an option for a Bar that runs down: with
+-- Bars of both kinds it has both names.
 local GROUPS = {
   { title = "Shape and size", rows = {
     { label = "Layout", key = "layout", options = { { "One Bar", "one" }, { "Stacked", "stacked" } },
       note = "One Bar: each icon shows its count and the time left of its Buff. Stacked: the times get a bar of their own on top of the icons." },
-    { label = "Direction", key = "orientation", options = { { "Horizontal", "horizontal" }, { "Vertical", "vertical" } },
-      note = "Whether the Bars run across the screen or down it." },
-    { label = "Side that stays put", key = "anchor", width = 60, options = {
+    { label = "Side that stays put", key = "anchor", width = 76, options = {
         { "Left", "start", vertical = "Top" }, { "Center", "center" }, { "Right", "end", vertical = "Bottom" } },
       note = "The side of the Bar that stays in place when Snacks come and go (Hide empty, another Setup)." },
-    { label = "After 12", key = "grow", width = 60, options = { { "Down", "after", vertical = "Right" }, { "Up", "before", vertical = "Left" } },
+    { label = "After 12", key = "grow", width = 76, options = { { "Down", "after", vertical = "Right" }, { "Up", "before", vertical = "Left" } },
       note = "Where the Snacks after the first 12 of a Bar go. The first line stays where it is." },
     { label = "Icon size", key = "size", step = true, note = "How big the icons are." },
     { label = "Spacing", key = "gap", step = true, note = "The room between two icons." },
@@ -98,7 +97,8 @@ local function createLine(host, def, y)
     owner:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_NONE")
       GameTooltip:ClearAllPoints()
-      GameTooltip:SetPoint("TOPLEFT", line, "TOPLEFT", TIP_X, -4)
+      if line.first then GameTooltip:SetPoint("TOPRIGHT", line.first, "TOPLEFT", -8, 4) -- the buttons can reach far to the left
+      else GameTooltip:SetPoint("TOPLEFT", line, "TOPLEFT", TIP_X, -4) end
       GameTooltip:AddLine(def.label, 1, 1, 1)
       GameTooltip:AddLine(def.note, 0.7, 0.7, 0.7, true)
       GameTooltip:Show()
@@ -128,9 +128,14 @@ local function createLine(host, def, y)
       right = right + w + 4
       list[i] = b
     end
+    line.first = list[1]
     function line.Refresh(settings)
+      local across, down = false, false
+      for n = 1, ns.App.Bars() do
+        if ns.App.BarSettings(n).orientation == "vertical" then down = true else across = true end
+      end
       for i, o in ipairs(def.options) do
-        list[i].label:SetText(settings.orientation == "vertical" and o.vertical or o[1])
+        list[i].label:SetText(not (down and o.vertical) and o[1] or across and (o[1] .. "/" .. o.vertical) or o.vertical)
         setChosen(list[i], settings[def.key] == o[2])
       end
     end

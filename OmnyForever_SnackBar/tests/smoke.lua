@@ -297,6 +297,13 @@ end
 
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
 
+-- Turns every Bar of the character played.
+local function turnAll(direction)
+  for n = 1, snackNs.App.Bars() do
+    if snackNs.App.BarSettings(n).orientation ~= direction then snackNs.App.TurnBar(n) end
+  end
+end
+
 -- The Core's layout editor (Edit layout): hidden while a test drives the
 -- module's own mover (as with a Core without the editor), then back; or a
 -- recording stand-in for the editor tests.
@@ -580,8 +587,17 @@ subTab("Settings")
 check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("+ New Setup") == 0,
   "Settings is a sub-tab of its own; the Hub's status says what the Bar shows, once")
 check(#buttons("Low count") == 0 and not visibleText("Low count"), "one group of settings shows at a time")
-click(buttons("Vertical")[1])
-check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
+check(#buttons("Vertical") == 0 and visibleText("Left") and visibleText("Down"), "the direction is not a setting for all Bars any more")
+subTab("Setups")
+local function turnButton(n)
+  for _, w in ipairs(widgets) do if w.turns == n and w:IsVisible() then return w end end
+end
+click(turnButton(1))
+turnButton(1).scripts.OnEnter(turnButton(1))
+check(tooltip[1] == "Runs down the screen", "the small button of a Bar turns it, and says how it runs")
+subTab("Settings")
+check(visibleText("Top") and visibleText("Right") and not visibleText("Down"), "the settings name their sides for a Bar that runs down")
+check(snackNs.App.BarSettings(1).orientation == "vertical" and SnackBarDB.settings.orientation ~= "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
 check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar again from the tab")
@@ -1139,9 +1155,8 @@ do
   SlashCmdList.SNACKBAR("")
   local frame = OmnyForeverSnackBar
   settings("Shape and size")
-  click(buttons("Vertical")[1])
   check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
-  click(buttons("Horizontal")[1])
+  snackNs.App.TurnBar(1)
   local w, h = frame:GetWidth(), frame:GetHeight()
   frame.box = { 100, 100 + w, 500, 500 - h } -- left, right, top, bottom
   click(buttons("Right")[1])
@@ -1579,7 +1594,7 @@ do
   click(buttons("Done")[1])
   settings("Shape and size")
   page.OmnyResize(1700, 800)
-  check(#buttons("Horizontal") == 1, "Settings at the bigger size")
+  check(#buttons("Stacked") == 1, "Settings at the bigger size")
   subTab("Setups")
   page.OmnyResize(600, 300)
   openPicker("Common")
@@ -2997,6 +3012,7 @@ do
       local keep = { grow = s.grow, orientation = s.orientation, layout = s.layout, hideUsed = s.hideUsed, hideEmpty = s.hideEmpty,
         anchor = s.anchor, scale = s.scale, shown = s.shown }
       local position, selected, pinned = own().position, App.active, App.Pinned()
+      turnAll("horizontal")
       s.grow, s.orientation, s.layout, s.hideUsed, s.hideEmpty, s.anchor, s.scale = "after", "horizontal", "one", false, false, "center", 100
       App.Pin(App.Setups()[1].name)
       App.Changed()
@@ -3037,10 +3053,10 @@ do
           local _, _, _, x, y = frame:GetPoint(1)
           local ix, iy = icon(math.max(k, 1))
           frame.box = { 0, 1, 1, 0 }
-          App.SetSetting("orientation", "vertical")
+          turnAll("vertical")
           local vx, vy = icon(math.max(k, 1))
           local stays = k == 0 or near(ix, vx) and near(iy, vy)
-          App.SetSetting("orientation", "horizontal")
+          turnAll("horizontal")
           check(stays and near(select(4, frame:GetPoint(1)), x) and near(select(5, frame:GetPoint(1)), y),
             "Vertical and back, Anchor " .. anchor .. ", " .. grow .. ": the Bar turns in its place")
         end
@@ -3724,18 +3740,27 @@ do
 
   -- Turned and back each Bar is in its place, also where the client pushes it back on the screen.
   do
-    local turned = App.Settings().orientation
+    local turned = App.BarSettings(2).orientation
     d2.save({ point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = 700, y = 90 })
-    App.SetSetting("orientation", "horizontal")
+    turnAll("horizontal")
     local _, _, _, x, y = bar2:GetPoint(1)
     bar2.box = { 0, 1, 1, 0 }
-    App.SetSetting("orientation", "vertical")
+    turnAll("vertical")
     check(select(5, bar2:GetPoint(1)) ~= y, "Bar 2 turns")
-    App.SetSetting("orientation", "horizontal")
+    turnAll("horizontal")
     check(near(select(4, bar2:GetPoint(1)), x) and near(select(5, bar2:GetPoint(1)), y) and near(own().positions[2].x, x),
       "... and back it is where it was")
     bar2.box = nil
-    App.SetSetting("orientation", turned)
+    turnAll(turned)
+    -- One Bar down, the other across: each on its own, and back in its place.
+    local one = App.BarSettings(1).orientation
+    if App.BarSettings(2).orientation == "vertical" then App.TurnBar(2) end
+    local w, x2, y2 = bar():GetWidth(), select(4, bar2:GetPoint(1))
+    App.TurnBar(2)
+    check(App.BarSettings(2).orientation == "vertical" and App.BarSettings(1).orientation == one and bar():GetWidth() == w
+      and bar2:GetHeight() > bar2:GetWidth(), "turning Bar 2 leaves Bar 1 as it is")
+    App.TurnBar(2)
+    check(near(select(4, bar2:GetPoint(1)), x2) and near(select(5, bar2:GetPoint(1)), y2), "... and turned back it is where it was")
     d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 60, y = -70 })
   end
 

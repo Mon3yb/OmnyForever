@@ -174,6 +174,20 @@ function App.BarName(n) return App.store and App.store:BarName(Game.Character(),
 -- The same as a title: "Bar" for the only one without a name.
 function App.BarTitle(n) return App.Bars() == 1 and not (App.store and App.store:BarName(Game.Character(), n)) and "Bar" or App.BarName(n) end
 
+-- The settings as they are for Bar n: its own direction as `orientation`.
+function App.BarSettings(n)
+  local settings = App.Settings()
+  if App.store then settings.orientation = App.store:Direction(Game.Character(), n) end
+  return settings
+end
+
+-- Turns Bar n: across the screen or down it.
+function App.TurnBar(n)
+  if not App.store or n < 1 or n > App.Bars() then return end
+  App.store:SetDirection(Game.Character(), n, App.BarSettings(n).orientation == "vertical" and "horizontal" or "vertical")
+  App.Changed()
+end
+
 function App.NameBar(n, text)
   if not App.store then return false end
   if not App.store:NameBar(Game.Character(), n, text) then
@@ -1589,11 +1603,11 @@ local function debugLines(print)
     print("  in the bags: " .. #bags.shown .. " Snacks for the Bar; consumables left out = " .. (#left > 0 and table.concat(left, ", ") or "none"))
     print("  crossed out by you = " .. (#crossed > 0 and table.concat(crossed, ", ") or "none"))
   end
-  print("  layout = " .. settings.layout .. ", " .. settings.orientation .. ", size " .. settings.size
+  print("  layout = " .. settings.layout .. ", " .. App.BarSettings(1).orientation .. ", size " .. settings.size
     .. ", scale " .. settings.scale .. "%, locked = " .. tostring(settings.locked))
   if App.Bars() > 1 then
     local on = {}
-    for n = 1, App.Bars() do on[n] = "Bar " .. n .. (ns.Bar.IsShown(n) and " shown" or " not shown") end
+    for n = 1, App.Bars() do on[n] = "Bar " .. n .. " " .. App.BarSettings(n).orientation .. (ns.Bar.IsShown(n) and " shown" or " not shown") end
     print("  bars = " .. App.Bars() .. ": " .. table.concat(on, ", "))
   end
   local low, gone, buys = {}, {}, {}

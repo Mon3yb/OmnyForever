@@ -52,6 +52,12 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - Each character has its own Bars (`ownBars` in its entry of SnackBarDB). The shared ones of older builds stay in the file as they were: a character starts from a copy of them, and an older SnackBar still reads them. Places keep the Scale they were saved in, as the settings stay the account's.
 - To check in game: the Bars stand where they were after the update, on a second character too; a Bar removed or moved on one stays on the other; names, short and long.
 
+## Marco's wish, 2026-12-31 23:45
+
+- Each Bar has its own direction (`directions` in `ownBars`), at first that of the old setting; a small button under the x turns it. "Direction" is gone from Settings. A new Bar runs as the one before it. The Reagent Strip goes by the first Bar.
+- "Side that stays put" and "After 12" stay one setting for all Bars; with Bars of both kinds they read "Left/Top", "Down/Right".
+- To check in game: one Bar down and one across, turned and back at the same place, with a second line, Stacked, and the tooltips on Shape and size.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.

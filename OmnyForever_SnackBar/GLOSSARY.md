@@ -142,7 +142,7 @@ Setting (off by default): a **Snack** whose **Buff** (or weapon enchant) is runn
 
 **Bar**:
 The frame on screen that shows the **Snacks**. Moved with the Hub's Move... > Bar (the layout editor) or `/snack unlock`; a click on a Snack uses it when "Click to use" is on. With "Show cooldowns" (on) each icon carries the game's cooldown swipe, as in the bags: the short wait after any use, the shared potion cooldown, a food's own. On a healing or mana potion, a healthstone or a Demonic or Dark Rune (`Known.Restores`: also Rejuvenation Potions and Draughts; no mana gems, teas or other potions) the game writes the seconds left in numbers too, when its own option "Show Numbers for Cooldowns" is on; SnackBar has no setting for that.
-A character has one to four Bars of its own: how many, their places and their names (a click on the name on the Setups page; else "Bar 1" and so on). A character that had none of its own yet starts with a copy of those the account shared in older builds. How the Bars look (Settings) is one for the account.
+A character has one to four Bars of its own: how many, their places, whether each runs across or down the screen (the small button at the right of its box) and their names (a click on the name on the Setups page; else "Bar 1" and so on). A character that had none of its own yet starts with a copy of those the account shared in older builds. How the Bars look (Settings) is one for the account.
 _Avoid_: Window, frame, tracker
 
 **Layout**:

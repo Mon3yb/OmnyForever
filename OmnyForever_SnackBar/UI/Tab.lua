@@ -930,6 +930,8 @@ function Tab.CreateGhost()
   return b
 end
 
+function Tab.IsDown(n) return ns.App.BarSettings(n).orientation == "vertical" end
+
 -- Writes a Bar's name into its narrow column: smaller, down to three quarters,
 -- when a word of it is wider than the column.
 function Tab.FitName(text, name)
@@ -1012,7 +1014,18 @@ local function createBarRow(n)
   tooltip(row.name, function() return ns.App.BarTitle(n) end, "Click to give this Bar a name.")
   row.remove = Tab.Small(row, "x", 16, function() Tab.AskRemoveBar(n) end, function() return "Remove " .. ns.App.BarName(n) end,
     function() return "Its Snacks go to " .. (n == 1 and "the next Bar" or ns.App.BarName(1)) .. ". Asks first." end)
-  row.remove:SetPoint("TOPRIGHT", -4, -(BOX.top + TILE / 2 - 8))
+  row.remove:SetPoint("TOPRIGHT", -4, -(BOX.top + 1))
+  -- Its direction, as a little bar that lies or stands.
+  row.turn = Tab.Small(row, "", 16, function()
+    ns.App.TurnBar(n)
+    local enter = row.turn:GetScript("OnEnter")
+    if enter and row.turn:IsMouseOver() then enter(row.turn) end -- its tooltip says the other now
+  end, function() return Tab.IsDown(n) and "Runs down the screen" or "Runs across the screen" end,
+    function() return "Click to turn " .. ns.App.BarName(n) .. (Tab.IsDown(n) and " across the screen." or " down the screen.") end)
+  row.turn:SetPoint("TOPRIGHT", -4, -(BOX.top + TILE - 17))
+  row.turn.turns = n
+  row.turn.sign = Style.Rect(row.turn, C.dim, "OVERLAY")
+  row.turn.sign:SetPoint("CENTER")
   local plus = Tab.Above(CreateFrame("Button", nil, row))
   plus.plusOf = n
   plus:SetSize(TILE, TILE)
@@ -1169,6 +1182,8 @@ local function showSnacks()
       row:SetSize(boxW, barHeight(#ids))
       Tab.FitName(row.title, ns.App.BarTitle(n))
       row.remove:SetShown(bars > 1)
+      local down = Tab.IsDown(n)
+      row.turn.sign:SetSize(down and 4 or 10, down and 10 or 4)
       for k, id in ipairs(ids) do
         used = used + 1
         local b, cell = tileAt(used), ns.App.Cell(id)

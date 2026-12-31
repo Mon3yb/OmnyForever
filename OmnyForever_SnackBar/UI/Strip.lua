@@ -29,13 +29,13 @@ local descriptor -- of the layout editor, while this Core has one
 -- On its own: saved in UIParent units (the layout editor's), so a change of
 -- Scale leaves it where it is.
 
--- The Strip follows the Bar's settings but is never Stacked: it has no times.
+-- The Strip follows the first Bar's settings and direction but is never Stacked: it has no times.
 local function layoutFor(settings, n)
   return ns.Layout.Compute({ layout = "one", orientation = settings.orientation, size = settings.size, gap = settings.gap }, n)
 end
 
 local function sizeNow()
-  local settings = ns.App.Settings()
+  local settings = ns.App.BarSettings(1)
   local layout = layoutFor(settings, math.max(1, shownCount))
   local s = settings.scale / 100
   return layout.width * s, layout.height * s
@@ -62,7 +62,7 @@ end
 -- Reagents come and go (the Bar's Anchor setting).
 local function save(p)
   if p then
-    local settings = ns.App.Settings()
+    local settings = ns.App.BarSettings(1)
     local w, h = sizeNow()
     p = ns.Layout.Hold(p, ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow), w, h)
   end
@@ -177,7 +177,7 @@ end
 -- Shows the Reagents that are low now, at any time (also in combat).
 function Strip.Update()
   if not frame then return end
-  local settings = ns.App.Settings()
+  local settings = ns.App.BarSettings(1)
   syncAnchor(settings.reagentsDocked)
   local list = settings.shown and ns.App.LowReagents() or {}
   shownCount = #list

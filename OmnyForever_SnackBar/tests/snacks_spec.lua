@@ -595,6 +595,18 @@ H.test("each character has its own Bars, starting with a copy of those they shar
   H.eq({ store:Bars(ALT), store:Bars(ME), store:Bars("New Bonk"), store:Bars(nil), db.bars }, { 4, 2, 3, 3, 3 })
 end)
 
+H.test("each Bar has its own direction, at first that of the old setting", function()
+  local db = { bars = 2, settings = { orientation = "vertical" } }
+  local store = Snacks.Open(db)
+  H.eq({ store:Direction(ME, 1), store:Direction(ME, 2) }, { "vertical", "vertical" })
+  store:SetDirection(ME, 2, "horizontal")
+  H.eq({ store:Direction(ME, 1), store:Direction(ME, 2), store:Direction(ALT, 2) }, { "vertical", "horizontal", "vertical" })
+  store:AddBar(ME)
+  H.eq(store:Direction(ME, 3), "horizontal") -- as the one before it
+  store:RemoveBar(ME, 1)
+  H.eq({ store:Direction(ME, 1), store:Direction(ME, 2), store:SetDirection(ME, 1, "round") }, { "horizontal", "horizontal", false })
+end)
+
 H.test("a place saved in another Scale is turned into the one now", function()
   local db = { position = { point = "TOP", relPoint = "TOP", x = 10, y = -20 } }
   local store = Snacks.Open(db)

@@ -798,7 +798,8 @@ local function readPosition(p)
 end
 
 -- The Bars of a character: `ownBars` of its entry, with how many (`bars`,
--- missing = 1), their places (`position`, `positions`) and names (`barNames`).
+-- missing = 1), their places (`position`, `positions`), names (`barNames`) and
+-- directions (`directions`).
 -- Older builds had one set for the account in the same fields of SnackBarDB
 -- itself. That one is never written any more: it is what a character without
 -- Bars of its own shows, and starts its own from (a copy, on the first write).
@@ -813,7 +814,7 @@ local function barsOf(self, name, write)
     for k, v in pairs(t) do new[k] = type(v) == "table" and copy(v) or v end
     return new
   end
-  own.position, own.positions, own.barNames = copy(self.db.position), copy(self.db.positions), copy(self.db.barNames)
+  own.position, own.positions = copy(self.db.position), copy(self.db.positions)
   character(self, name, true).ownBars = own
   return own
 end
@@ -887,17 +888,36 @@ function Store:NameBar(name, n, text)
   return true
 end
 
--- One more Bar, with no Snacks on it; returns its number, or nil at MAX_BARS.
+-- Whether Bar n runs "horizontal" or "vertical". Until it is turned it goes by
+-- the setting `orientation`, which older builds had for all the Bars.
+function Store:Direction(name, n)
+  local own = barsOf(self, name).directions
+  local d = type(own) == "table" and own[n]
+  return isChoice("orientation", d) and d or valid("orientation", self.db.settings.orientation)
+end
+
+-- Sets it (nil: as if never turned).
+function Store:SetDirection(name, n, direction)
+  if not name or direction ~= nil and not isChoice("orientation", direction) then return false end
+  local own = barsOf(self, name, true)
+  local list = type(own.directions) == "table" and own.directions or {}
+  list[n] = direction
+  own.directions = next(list) ~= nil and list or nil
+  return true
+end
+
+-- One more Bar, with no Snacks on it, running as the one before it; returns its number, or nil at MAX_BARS.
 function Store:AddBar(name)
   local n = self:Bars(name)
   if not name or n >= Snacks.MAX_BARS then return nil end
   barsOf(self, name, true).bars = n + 1
+  self:SetDirection(name, n + 1, self:Direction(name, n))
   return n + 1
 end
 
 -- Removes the character's Bar n (default: the last), not the only one. Its
--- Snacks, in every Setup, are on Bar 1, its name and position are forgotten;
--- the Bars after it move up one number, with their Snacks, names and positions
+-- Snacks, in every Setup, are on Bar 1, its name, position and direction are
+-- forgotten; the Bars after it move up one number, with all that is theirs
 -- (so of the first Bar the Snacks join those of the second, which is Bar 1
 -- then). Returns its number and how many Snacks went back, or nil when there is
 -- only one Bar or no such Bar.
@@ -922,6 +942,7 @@ function Store:RemoveBar(name, n)
     local p = k < count and self:Position(name, k + 1) or {}
     self:SetPosition(name, p.point, p.relPoint, p.x, p.y, k)
     self:NameBar(name, k, k < count and self:BarName(name, k + 1) or "")
+    self:SetDirection(name, k, k < count and self:Direction(name, k + 1) or nil)
   end
   barsOf(self, name, true).bars = count > 2 and count - 1 or nil
   return n, back
