@@ -35,6 +35,7 @@ Snacks.DEFAULTS = {
   worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
   twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
   reagentsDocked = true, -- the Reagent Strip stands beside the first Bar; off: at a place of its own
+  autoBuy = false, -- at a vendor, the followed Reagents are bought up to their Want (Reagents.BuyPlan)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {

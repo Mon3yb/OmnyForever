@@ -30,6 +30,7 @@ Adapter\Game.lua
 Adapter\Auctionator.lua
 Adapter\Syndicator.lua
 Adapter\Mailbox.lua
+Adapter\Vendor.lua
 UI\Style.lua
 UI\Bar.lua
 UI\Strip.lua

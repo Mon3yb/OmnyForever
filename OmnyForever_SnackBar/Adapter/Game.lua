@@ -9,7 +9,7 @@ ns.Game = Game
 -- The events SnackBar listens to (Watch registers those the client knows).
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT",
-  "BAG_UPDATE_COOLDOWN", "SPELLS_CHANGED" }
+  "BAG_UPDATE_COOLDOWN", "SPELLS_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED" }
 -- The events after which another Setup may hold (Conditions: where, group,
 -- resting, the equipment set worn).
 Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",

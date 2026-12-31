@@ -169,7 +169,8 @@ end
 
 -- What the character saved ---------------------------------------------------------------
 -- saved = { [itemID] = { on = true/false, showAt = n, want = n } }, each
--- field only once the player set it.
+-- field only once the player set it. Ammunition can have fill = true too: its
+-- Want is what the ammo bag holds.
 
 local function whole(n, low)
   n = tonumber(n)
@@ -189,6 +190,7 @@ function Reagents.Clean(saved)
       if type(r.on) ~= "boolean" then r.on = nil end
       r.showAt = whole(r.showAt, 0)
       r.want = not Reagents.NO_WANT[id] and whole(r.want, 1) or nil
+      r.fill = id == Reagents.AMMO and r.fill == true or nil
       if next(r) == nil then saved[id] = nil end
     end
   end
@@ -234,6 +236,13 @@ function Reagents.SetWant(saved, id, n)
   return true
 end
 
+-- Fill ammo bag on or off (the number typed as Want stays).
+function Reagents.SetFill(saved, on)
+  if type(on) ~= "boolean" then return false end
+  slot(saved, Reagents.AMMO).fill = on or nil
+  return true
+end
+
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
@@ -241,7 +250,8 @@ end
 -- low (count is at or below Show at), uses }. counts = { [itemID] = n in the
 -- bags }, defaultOn as Reagents.DefaultOn gives it. ammo (only for a character
 -- who wears a weapon that shoots) = { itemID (nil: the slot is empty), stack,
--- count }: its row comes first, with id Reagents.AMMO and the item it is now.
+-- count, bag = whether an ammo bag is worn }: its row comes first, with id
+-- Reagents.AMMO, the item it is now, canFill and fill (Fill ammo bag).
 function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
   local entries, rows = {}, {}
@@ -261,6 +271,7 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
       id = e.id, itemID = itemID, ammo = isAmmo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
       count = count, low = count <= showAt, uses = e.uses,
+      canFill = isAmmo and ammo.bag == true, fill = isAmmo and ammo.bag == true and own.fill == true,
     }
   end
   return rows
@@ -292,4 +303,108 @@ function Reagents.SpellNames(row)
     end
   end
   return names
+end
+
+-- Auto-buy ------------------------------------------------------------------------------
+
+-- What the slots of one kind of bag still take of an item without a new slot,
+-- and how many slots are empty.
+local function room(slots, itemID, stack)
+  local started, empty = 0, 0
+  for _, s in ipairs(slots or {}) do
+    if not s.itemID then empty = empty + 1
+    elseif s.itemID == itemID then started = started + math.max(0, stack - s.count) end
+  end
+  return started, empty
+end
+
+-- How much more of the ammunition the ammo bag takes: its empty slots and its
+-- started stacks. Other ammunition in it counts as taken.
+function Reagents.AmmoBagRoom(slots, ammoID, stack)
+  local started, empty = room(slots, ammoID, stack)
+  return started + empty * stack
+end
+
+-- What to buy from a vendor. vendor = its rows (Vendor.Rows), rows =
+-- Reagents.Rows, money in copper, bags = Vendor.Bags. Returns { buys = the
+-- calls in their order, { index, itemID, n, cost }, each at most a full stack;
+-- missing = what is wanted and sold here but can't be bought, { itemID, n, why =
+-- "money" / "space" / "stock" / "other" / "barred" } }. Only whole bundles, so
+-- never above the Want.
+function Reagents.BuyPlan(vendor, rows, money, bags)
+  local plan = { buys = {}, missing = {} }
+  local _, free = room(bags.normal)
+  local _, ammoFree = room(bags.ammo)
+  for _, r in ipairs(rows) do
+    local need, why
+    for _, v in ipairs(vendor) do
+      if r.on and r.itemID and v.itemID == r.itemID then
+        if not need then
+          if r.fill then need = Reagents.AmmoBagRoom(bags.ammo, r.itemID, v.stack)
+          else need = r.canWant and r.want and r.want - r.count or 0 end
+        end
+        local want = math.floor(need / v.bundle)
+        if want > 0 then
+          -- The tightest limit is the reason when it is not enough.
+          local started = room(bags.normal, r.itemID, v.stack)
+          if r.ammo then started = started + room(bags.ammo, r.itemID, v.stack) end
+          local slots = free + (r.ammo and ammoFree or 0)
+          local most = want
+          local function limit(n, reason)
+            if n < most then most, why = math.max(0, n), reason end
+          end
+          if v.other then limit(0, "other") elseif v.barred then limit(0, "barred") end
+          if v.stock then limit(math.floor(v.stock / v.bundle), "stock") end
+          limit(math.floor((started + slots * v.stack) / v.bundle), "space")
+          if v.price > 0 then limit(math.floor(money / v.price), "money") end
+          local n = most * v.bundle
+          need, money = need - n, money - most * v.price
+          local used = math.ceil(math.max(0, n - started) / v.stack)
+          local inAmmoBag = r.ammo and math.min(used, ammoFree) or 0
+          ammoFree, free = ammoFree - inAmmoBag, free - (used - inAmmoBag)
+          local each = math.max(1, math.floor(v.stack / v.bundle)) * v.bundle
+          while n > 0 do
+            local now = math.min(each, n)
+            plan.buys[#plan.buys + 1] = { index = v.index, itemID = v.itemID, n = now, cost = now / v.bundle * v.price }
+            n = n - now
+          end
+          if most == want then why = nil break end
+        end
+      end
+    end
+    if why then plan.missing[#plan.missing + 1] = { itemID = r.itemID, n = need, why = why } end
+  end
+  return plan
+end
+
+local WHY = {
+  money = "not enough money", space = "no room in your bags", stock = "the vendor has no more",
+  other = "costs more than money", barred = "not sold to you", failed = "the game did not sell it",
+  closed = "the vendor closed",
+}
+
+-- The chat line after a plan was run, or nil when there is nothing to say.
+-- bought = what Vendor.Buy tells, name(itemID), money(copper) = as text.
+function Reagents.BuyText(plan, bought, name, money)
+  local order, asked, cost = {}, {}, {}
+  for _, b in ipairs(plan.buys) do
+    if not asked[b.itemID] then order[#order + 1], asked[b.itemID], cost[b.itemID] = b.itemID, 0, 0 end
+    asked[b.itemID], cost[b.itemID] = asked[b.itemID] + b.n, cost[b.itemID] + b.cost
+  end
+  local got, left, spent = {}, {}, 0
+  for _, id in ipairs(order) do
+    local n = bought[id] or 0
+    if n > 0 then
+      got[#got + 1] = n .. " " .. name(id)
+      spent = spent + n / asked[id] * cost[id]
+    end
+    if n < asked[id] then
+      left[#left + 1] = (asked[id] - n) .. " " .. name(id) .. " (" .. WHY[bought.closed and "closed" or "failed"] .. ")"
+    end
+  end
+  for _, m in ipairs(plan.missing) do left[#left + 1] = m.n .. " " .. name(m.itemID) .. " (" .. WHY[m.why] .. ")" end
+  local parts = {}
+  if #got > 0 then parts[1] = "Bought " .. table.concat(got, ", ") .. " for " .. money(spent) .. "." end
+  if #left > 0 then parts[#parts + 1] = "Not bought: " .. table.concat(left, ", ") .. "." end
+  return #parts > 0 and table.concat(parts, " ") or nil
 end

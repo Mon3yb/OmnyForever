@@ -822,6 +822,7 @@ function App.ReagentRows()
   if ammo and not ammo.known then ammo = nil end -- hidden by the client: no false alarm
   if #list == 0 and not ammo then return {} end
   if ammo and ammo.itemID then ammo.count = reagentCount(ammo.itemID) end
+  if ammo then ammo.bag = ns.Vendor.HasAmmoBag() end
   for _, e in ipairs(list) do reagentCount(e.id) end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
   local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell), ammo)
@@ -836,8 +837,8 @@ function App.ReagentRows()
   return rows
 end
 
--- Sets what you chose for a Reagent: field "on" (true / false), "showAt" or
--- "want" (a number; empty goes back to the shipped one or to none). False
+-- Sets what you chose for a Reagent: field "on" or "fill" (true / false), "showAt"
+-- or "want" (a number; empty goes back to the shipped one or to none). False
 -- when the value does not fit.
 local dismissed = {} -- itemID -> true: off the Strip until the next loading screen
 local function setReagent(itemID, field, value)
@@ -847,6 +848,7 @@ local function setReagent(itemID, field, value)
   if field == "on" then return ns.Reagents.SetOn(saved, itemID, value) end
   if field == "showAt" then return ns.Reagents.SetShowAt(saved, itemID, value) end
   if field == "want" then return ns.Reagents.SetWant(saved, itemID, value) end
+  if field == "fill" then return ns.Reagents.SetFill(saved, value) end
   return false
 end
 
@@ -864,6 +866,20 @@ function App.LowReagents() return ns.Reagents.Shown(App.ReagentRows(), dismissed
 function App.DismissReagent(itemID)
   dismissed[itemID] = true
   ns.Strip.Update()
+end
+
+-- Auto-buy: a vendor opened. Buys the followed Reagents up to their Want, once
+-- per opening, and says in the chat what came of it.
+local function autoBuy()
+  if not (App.store and App.Settings().autoBuy) or ns.Vendor.IsBuying() then return end
+  local rows = App.ReagentRows()
+  local plan = ns.Reagents.BuyPlan(ns.Vendor.Rows(), rows, ns.Vendor.Money(), ns.Vendor.Bags())
+  local names = {}
+  for _, r in ipairs(rows) do if r.itemID then names[r.itemID] = r.name end end
+  ns.Vendor.Buy(plan.buys, function(bought)
+    local text = ns.Reagents.BuyText(plan, bought, function(id) return names[id] or ("item " .. id) end, ns.Shopping.Money)
+    if text then App.Print(text) end
+  end)
 end
 
 -- The Want of the Snack in each Setup that holds it (Store:SetupWants).
@@ -1373,6 +1389,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Strip.Update()
   elseif event == "BAG_UPDATE_COOLDOWN" then
     ns.Bar.UpdateCooldowns()
+  elseif event == "MERCHANT_SHOW" then
+    autoBuy()
+  elseif event == "MERCHANT_CLOSED" then
+    ns.Vendor.Stop(true)
   elseif event == "SPELLS_CHANGED" then
     ns.Strip.Update() -- which Reagents are followed from the start goes by the spells known
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1459,7 +1479,8 @@ local function debugLines(print)
   end
   if #low > 0 then
     print("  Reagents followed = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")
-      .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(settings.reagentsDocked))
+      .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(settings.reagentsDocked)
+      .. ", Auto-buy = " .. tostring(settings.autoBuy))
   end
   for i, id in ipairs(App.List()) do
     local item = App.Item(id)

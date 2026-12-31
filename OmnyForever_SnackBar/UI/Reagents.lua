@@ -11,7 +11,7 @@ local Page = {}
 ns.ReagentTab = Page
 
 local PAD = 16
-local HEAD_Y, ROWS_Y, FOOT_H, ROW_H = 40, 58, 30, 34
+local HEAD_Y, ROWS_Y, FOOT_H, ROW_H = 40, 58, 52, 34
 local MAX_W = 760
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- How far each column's right edge is from the row's.
@@ -23,7 +23,7 @@ local COLUMNS = {
 }
 local NAME_RIGHT = 268
 
-local view, body, bar, empty, more, intro, docked, move
+local view, body, bar, empty, more, intro, docked, move, autoBuy, fillBag
 local rows = {}
 local offset, visible = 0, 1
 
@@ -127,12 +127,14 @@ local function rowAt(i)
     return "The Reagent shows once your bags hold this many or fewer. 0: only once you have none."
       .. (row.shipped and (" Empty: back to " .. row.shipped .. ".") or "")
   end)
-  tooltip(createBox(row, COLUMNS[4], "want"), "Want", "How many you like to carry. Empty: none set.")
+  tooltip(createBox(row, COLUMNS[4], "want"), "Want", function()
+    return "How many you like to carry. Empty: none set."
+      .. (ns.App.Settings().autoBuy and " A vendor who sells it fills you up to this, never above." or " Auto-buy below buys up to it.")
+  end)
   row.noWant = Style.Text(row, "GameFontDisableSmall", C.faint)
   row.noWant:SetPoint("RIGHT", -COLUMNS[4].right, 0)
   row.noWant:SetWidth(COLUMNS[4].width)
   row.noWant:SetJustifyH("CENTER")
-  row.noWant:SetText("-")
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self)
     if not self.itemID then return end
@@ -159,8 +161,10 @@ local function fill(row, r)
   row.on:SetTicked(r.on)
   if not row.showAt.editing then row.showAt:SetText(tostring(r.showAt)) end
   setColor(row.showAt, r.on and C.text or C.dim)
-  row.want:SetShown(r.canWant)
-  row.noWant:SetShown(not r.canWant)
+  local typed = r.canWant and not r.fill
+  row.want:SetShown(typed)
+  row.noWant:SetShown(not typed)
+  row.noWant:SetText(r.fill and "full bag" or "-")
   if not row.want.editing then row.want:SetText(r.want and tostring(r.want) or "") end
   setColor(row.want, r.on and C.text or C.dim)
 end
@@ -191,6 +195,10 @@ function Page.Refresh()
   local beside = ns.App.Settings().reagentsDocked
   docked:SetOn(beside)
   move:SetShown(not beside and ns.Bar.Editor() ~= nil)
+  autoBuy:SetOn(ns.App.Settings().autoBuy)
+  local ammo = list[1] and list[1].canFill and list[1]
+  fillBag:SetShown(ammo and true or false)
+  if ammo then fillBag:SetOn(ammo.fill) end
   local low = 0
   for _, r in ipairs(list) do if r.on and r.low then low = low + 1 end end
   intro:SetText(low > 0 and (low .. (low == 1 and " Reagent is" or " Reagents are") .. " low.")
@@ -250,6 +258,24 @@ function Page.Build(frame)
   bar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
   more = Style.Text(view, "GameFontDisableSmall", C.faint)
   more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -3)
+  -- Auto-buy, and for a character with an ammo bag what it buys of ammunition.
+  autoBuy = Style.Switch(view, "Auto-buy", function(on)
+    ns.App.SetSetting("autoBuy", on)
+    Page.Refresh()
+  end)
+  autoBuy:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 4, -24)
+  autoBuy:SetHitRectInsets(0, -64, -3, -3)
+  tooltip(autoBuy, "Auto-buy", "When you open a vendor, the Reagents you follow are bought up to their Want, with your"
+    .. " money. The chat says what was bought.")
+  fillBag = Style.Switch(view, "Fill ammo bag", function(on)
+    Page.Commit()
+    ns.App.SetReagent(ns.Reagents.AMMO, "fill", on)
+    Page.Refresh()
+  end)
+  fillBag:SetPoint("LEFT", autoBuy, "RIGHT", 90, 0)
+  fillBag:SetHitRectInsets(0, -90, -3, -3)
+  tooltip(fillBag, "Fill ammo bag", "Auto-buy buys as much of the ammunition you use as your quiver or ammo pouch still"
+    .. " takes, in place of a number under Want.")
   empty = Style.Text(view, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOPLEFT", PAD + 4, -(ROWS_Y + 8))
   empty:SetText("The spells of your class use up no items, and you wear no weapon that shoots.")

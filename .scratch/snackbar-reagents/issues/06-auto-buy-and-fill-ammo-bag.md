@@ -1,6 +1,6 @@
 # 06: Auto-buy at a vendor and Fill ammo bag
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 02, 03, 05
 
 Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
@@ -23,3 +23,5 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 ## Comments
 
 2026-12-31: ticket 02 is answered. Not tested: whether several calls in a row from one `MERCHANT_SHOW` all go through. Settle that first (a small addition to WowDataProbe); if they don't, make the next call after the bags have updated. With a full quiver, bought arrows go to the normal bags, so Fill ammo bag must not buy more than `Reagents.AmmoBagRoom`.
+
+2026-12-31: built (`Adapter/Vendor.lua`, `Reagents.BuyPlan`, `AmmoBagRoom`, `BuyText`). Each call waits until the bags hold what the one before bought (at most 3 s), so it does not depend on several calls at once going through. The Want number and Fill ammo bag are two things: the switch stands at the foot of the page and the number comes back when it is off. No CHANGELOG or `News.lua` on a feature branch (`docs/agents/fork-workflow.md`). Open, in game: `/probe buy 3 200 2` (WowDataProbe 0.5.3), then a vendor visit with Auto-buy on; an amount between the vendor's bundle and a full stack (Symbol of Kings); the family of an ammo pouch.

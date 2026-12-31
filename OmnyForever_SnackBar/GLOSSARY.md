@@ -25,6 +25,14 @@ _Avoid_: Ammo (in texts), projectile
 The icons of the followed **Reagents** that are low, each with its count (orange, red at 0); nothing while all are plenty. Beside the first **Bar**, at the end it grows to and in line with its first line of Snacks, or at a place of its own (Beside the Bar off, then Move...). It takes the Bar's icon size, spacing, scale and background. Not secure: it comes and goes in combat too. Off with the Bar's own switch.
 _Avoid_: Reagent bar, warning
 
+**Auto-buy**:
+At a vendor, buying the followed **Reagents** up to their Want, once each time the vendor opens; off until the player switches it on (one switch for the account). Only whole bundles as the vendor sells them, so never above the Want; only for money, within the money, the bag space and the vendor's stock. One chat line says what the bags then hold more, the cost, and what was left out and why.
+_Avoid_: Restock, auto-shop, purchase
+
+**Fill ammo bag**:
+In place of a number as the Want of **Ammunition**: as much as the worn quiver or ammo pouch still takes. Other ammunition in it counts as taken. Only offered while one is worn; without it the typed number holds again.
+_Avoid_: Fill quiver, max
+
 **Dismissed**:
 A **Reagent** taken off the **Reagent Strip** with a right-click until the next loading screen (or until it is ticked anew on its page). Not saved.
 _Avoid_: Hidden, ignored, crossed out (that is **Bag Mode**'s)
