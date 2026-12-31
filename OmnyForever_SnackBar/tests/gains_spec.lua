@@ -144,3 +144,18 @@ H.test("Twins are the other foods of the very same Well Fed", function()
     for _, twin in ipairs(Gains.Twins(id)) do H.eq(Gains.Of(twin), Gains.Of(id), "item " .. id) end
   end
 end)
+
+H.test("a food and its Twins are one group with one key", function()
+  local SWIFTSTRIKE = 250072
+  H.eq(Gains.Group(FLANK), { FLANK, SWIFTSTRIKE })
+  H.eq(Gains.Group(SWIFTSTRIKE), Gains.Group(FLANK))
+  H.eq({ Gains.Key(FLANK), Gains.Key(SWIFTSTRIKE) }, { FLANK, FLANK })
+  -- No Twin, no group: an elixir, an unknown item.
+  H.eq({ Gains.Group(MONGOOSE), Gains.Group(1) }, {})
+  H.eq({ Gains.Key(MONGOOSE), Gains.Key(1) }, { MONGOOSE, 1 })
+  for id in pairs(Gains.BUFFS) do
+    local group = Gains.Group(id)
+    H.eq(group ~= nil, #Gains.Twins(id) > 0, "item " .. id)
+    if group then H.eq(Gains.Key(id), group[1], "item " .. id) end
+  end
+end)

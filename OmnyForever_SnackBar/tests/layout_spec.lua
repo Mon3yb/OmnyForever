@@ -114,3 +114,9 @@ H.test("a place held by the middle is held by the first line's side: one line st
   p = { point = "TOPRIGHT", relPoint = "CENTER", x = 1, y = 2 }
   H.eq(Layout.Pin(p, s) == p, true)
 end)
+
+H.test("a Bar's default place: the first as ever, each further one a row above", function()
+  H.eq(Layout.DefaultPlace(), { point = "CENTER", relPoint = "CENTER", x = 0, y = -180 })
+  H.eq(Layout.DefaultPlace(1), Layout.DefaultPlace())
+  H.eq({ Layout.DefaultPlace(2).y, Layout.DefaultPlace(4).y }, { -128, -24 })
+end)

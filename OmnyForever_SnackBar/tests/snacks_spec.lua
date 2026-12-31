@@ -489,3 +489,87 @@ H.test("Swap puts a Twin in a Snack's place, with its Want", function()
   store:Swap("Omny", 3, 8)
   H.eq({ store:Want("Omny", 8, "Default"), store:SetupWants("Omny", 8)[1].own, store:Want("Omny", 3) }, { 12, true, 0 })
 end)
+
+-- Several Bars -----------------------------------------------------------------------------
+
+H.test("a SnackBarDB from before has one Bar with every Snack on it", function()
+  local db = { characters = { [ME] = { setups = { { name = "Default", default = true, snacks = { 1, 2 } } } } },
+    position = { point = "TOP", relPoint = "TOP", x = 3, y = -4 } }
+  local store = Snacks.Open(db)
+  H.eq(store:Bars(), 1)
+  H.eq({ store:BarOf(ME, 1), store:BarOf(ME, 2) }, { 1, 1 })
+  H.eq(store:Position(), { point = "TOP", relPoint = "TOP", x = 3, y = -4 })
+  H.eq(store:Position(1), store:Position())
+  H.eq({ db.bars, db.positions, db.characters[ME].setups[1].bars }, {})
+end)
+
+H.test("Bars are added by hand, up to MAX_BARS, and start without Snacks", function()
+  local store = Snacks.Open({})
+  store:Add(ME, 1)
+  H.eq(store:AddBar(), 2)
+  H.eq({ store:Bars(), store:BarOf(ME, 1) }, { 2, 1 })
+  H.eq({ store:AddBar(), store:AddBar(), store:AddBar() }, { 3, 4 })
+  H.eq(store:Bars(), Snacks.MAX_BARS)
+end)
+
+H.test("a Snack is put on a Bar per Setup; the Setup's list and order stay", function()
+  local db = {}
+  local store = Snacks.Open(db)
+  store:Add(ME, 1); store:Add(ME, 2); store:Add(ME, 3)
+  store:AddBar()
+  H.eq(store:SetBarOf(ME, 2, 2), true)
+  H.eq(store:SetBarOf(ME, 2, 2), false) -- there already
+  H.eq(store:SetBarOf(ME, 9, 2), false) -- not in the Setup
+  H.eq(store:SetBarOf(ME, 1, 3), false) -- no such Bar
+  H.eq(store:SetBarOf(ME, 1, 1.5), false)
+  H.eq({ store:BarOf(ME, 1), store:BarOf(ME, 2), store:BarOf(ME, 3) }, { 1, 2, 1 })
+  H.eq(store:List(ME), { 1, 2, 3 })
+  -- Another Setup holds the same Snack on its own Bar.
+  local i = store:NewSetup(ME)
+  H.eq(store:BarOf(ME, 2, i), 2) -- a copy keeps the Bars
+  H.eq(store:SetBarOf(ME, 2, 1, i), true)
+  H.eq({ store:BarOf(ME, 2, i), store:BarOf(ME, 2) }, { 1, 2 })
+  H.eq(db.characters[ME].setups[1].bars, nil) -- all on Bar 1: nothing kept
+end)
+
+H.test("a Snack that leaves its Setup leaves its Bar; a swapped one takes its place", function()
+  local store = Snacks.Open({})
+  store:Add(ME, 1); store:Add(ME, 2)
+  store:AddBar()
+  store:SetBarOf(ME, 1, 2)
+  store:Remove(ME, 1)
+  store:Add(ME, 1)
+  H.eq(store:BarOf(ME, 1), 1)
+  store:SetBarOf(ME, 2, 2)
+  store:Swap(ME, 2, 7)
+  H.eq({ store:List(ME), store:BarOf(ME, 7) }, { { 7, 1 }, 2 })
+end)
+
+H.test("removing the last Bar puts its Snacks on Bar 1, for every character, and forgets its place", function()
+  local db = {}
+  local store = Snacks.Open(db)
+  store:Add(ME, 1); store:Add(ME, 2); store:Add(ALT, 1)
+  store:AddBar(); store:AddBar()
+  store:SetBarOf(ME, 1, 3); store:SetBarOf(ME, 2, 2); store:SetBarOf(ALT, 1, 3)
+  store:SetPosition("LEFT", "LEFT", 5, 6, 3)
+  H.eq(store:Position(3), { point = "LEFT", relPoint = "LEFT", x = 5, y = 6 })
+  H.eq(store:Position(), nil) -- the first Bar's place is its own
+  H.eq({ store:RemoveBar() }, { 3, 2 })
+  H.eq({ store:Bars(), store:BarOf(ME, 1), store:BarOf(ME, 2), store:BarOf(ALT, 1) }, { 2, 1, 2, 1 })
+  H.eq({ store:Position(3), db.positions }, {})
+  H.eq({ store:RemoveBar() }, { 2, 1 })
+  H.eq({ store:Bars(), db.bars, store:RemoveBar() }, { 1 }) -- the first Bar stays
+  store:AddBar(); store:AddBar()
+  H.eq(store:BarOf(ME, 1), 1) -- a Bar added again starts empty
+end)
+
+H.test("broken Bars read as Bar 1", function()
+  local db = { bars = "many", characters = { [ME] = { setups = {
+    { name = "Default", default = true, snacks = { 1, 2, 3 }, bars = { [1] = 9, [2] = "x", [3] = 2, [8] = 2 } } } } } }
+  local store = Snacks.Open(db)
+  H.eq({ store:Bars(), store:BarOf(ME, 3) }, { 1, 1 }) -- Bar 2 is not there (yet)
+  db.bars = 99
+  H.eq(store:Bars(), Snacks.MAX_BARS)
+  H.eq({ store:BarOf(ME, 1), store:BarOf(ME, 2), store:BarOf(ME, 3) }, { 1, 1, 2 })
+  H.eq(db.characters[ME].setups[1].bars, { [3] = 2 }) -- one that is no Snack of the Setup is dropped
+end)

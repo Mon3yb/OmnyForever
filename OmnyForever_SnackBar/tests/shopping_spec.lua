@@ -130,3 +130,19 @@ H.test("the cheapest Twin that costs less is named, with how much less", functio
   H.eq(Shopping.Cheaper(nil, twins), { itemID = 3, name = "Raptor", price = 450 })
   H.eq(Shopping.Cheaper(nil, { { itemID = 4, name = "Stew" } }), nil)
 end)
+
+H.test("of a Snack and its Twins the cheapest one sold is bought", function()
+  local function m(id, price, notSold) return { itemID = id, name = "item" .. id, price = price, notSold = notSold } end
+  H.eq(Shopping.Cheapest(1, { m(1, 1000), m(2, 400), m(3, 700) }).itemID, 2)
+  H.eq(Shopping.Cheapest(1, { m(1, 400), m(2, 400) }).itemID, 1, "of two alike the Snack picked")
+  H.eq(Shopping.Cheapest(3, { m(1, 400), m(2, 400), m(3, 400) }).itemID, 3)
+  H.eq(Shopping.Cheapest(9, { m(2, 400), m(1, 400) }).itemID, 1, "else the lower item ID")
+  H.eq(Shopping.Cheapest(1, { m(1, nil), m(2, 400) }).itemID, 2, "one without a price is not it")
+  H.eq(Shopping.Cheapest(1, { m(1, 1000), m(2, 100, true) }).itemID, 1, "nor one that is never sold")
+  H.eq(Shopping.Cheapest(1, { m(1, nil), m(2, nil) }), nil)
+  -- The row then looks that food up, by its name.
+  local row = Shopping.Work({ itemID = 1, name = "Flank", want = 20, bags = 5, bank = 0, price = 400, buys = { itemID = 2, name = "Steak" } })
+  H.eq(Shopping.Plan({ row }).buy, { { itemID = 2, name = "Steak", amount = 15 } })
+  row.buys = { itemID = 2 } -- its name not loaded yet
+  H.eq({ #Shopping.Plan({ row }).buy, Shopping.Plan({ row }).unnamed }, { 0, 1 })
+end)
