@@ -134,3 +134,15 @@ H.test("the store keeps a character's Reagents apart from its Setups", function(
   H.eq(#store:Setups("Ann Bee"), 1)
   H.eq(store:Reagents("Someone Else"), nil)
 end)
+
+H.test("the Strip's own place is kept and repaired, and it starts beside the Bar", function()
+  local db = {}
+  local store = Snacks.Open(db)
+  H.eq({ store:Settings().reagentsDocked, store:StripPosition() }, { true })
+  store:SetStripPosition({ point = "LEFT", x = 5 })
+  H.eq(store:StripPosition(), { point = "LEFT", relPoint = "LEFT", x = 5, y = 0 })
+  db.reagentsPosition = { point = 3 }
+  H.eq(store:StripPosition(), nil)
+  store:SetStripPosition(nil)
+  H.eq(db.reagentsPosition, nil)
+end)

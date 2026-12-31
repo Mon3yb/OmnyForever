@@ -61,6 +61,7 @@ local function changed()
     App.active = ns.Conditions.Choose(App.store:Setups(character), Game.World(), App.store:Pinned(character))
   end
   ns.Bar.Rebuild()
+  ns.Strip.Update()
   ns.Tab.Refresh()
   ns.Missing.Queue() -- a Want may have changed
 end
@@ -802,16 +803,18 @@ end
 
 -- The Reagents of your class as the Reagents sub-tab and the Strip show them
 -- (Reagents.Rows), each with name, icon and quality; {} for a class without.
+-- A count the client hides keeps the last one it told; one it never told is
+-- taken as plenty (no false alarm).
+local reagentCounts = {}
 function App.ReagentRows()
   local class = Game.PlayerClass()
   local list = ns.Reagents.For(class)
   if #list == 0 then return {} end
-  local counts = {}
-  for _, e in ipairs(list) do counts[e.id] = Game.Count(e.id) end
+  for _, e in ipairs(list) do reagentCounts[e.id] = Game.CountIfKnown(e.id) or reagentCounts[e.id] or ns.Reagents.MAX + 1 end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
-  local rows = ns.Reagents.Rows(class, saved, counts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell))
+  local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell))
   for _, r in ipairs(rows) do
-    local item = Game.Item(r.id)
+    local item = App.Item(r.id)
     r.name, r.icon, r.quality = item.name, item.icon, item.quality
   end
   return rows
@@ -820,7 +823,8 @@ end
 -- Sets what you chose for a Reagent: field "on" (true / false), "showAt" or
 -- "want" (a number; empty goes back to the shipped one or to none). False
 -- when the value does not fit.
-function App.SetReagent(itemID, field, value)
+local dismissed = {} -- itemID -> true: off the Strip until the next loading screen
+local function setReagent(itemID, field, value)
   if not App.store then return false end
   local saved = App.store:Reagents(Game.Character(), true)
   if not saved then return false end
@@ -828,6 +832,22 @@ function App.SetReagent(itemID, field, value)
   if field == "showAt" then return ns.Reagents.SetShowAt(saved, itemID, value) end
   if field == "want" then return ns.Reagents.SetWant(saved, itemID, value) end
   return false
+end
+
+function App.SetReagent(itemID, field, value)
+  local done = setReagent(itemID, field, value)
+  if done and field == "on" then dismissed[itemID] = nil end -- ticked again: shown again
+  if done then ns.Strip.Update() end
+  return done
+end
+
+-- The Reagents on the Strip: followed, low and not Dismissed.
+function App.LowReagents() return ns.Reagents.Shown(App.ReagentRows(), dismissed) end
+
+-- Takes a Reagent off the Strip until the next loading screen.
+function App.DismissReagent(itemID)
+  dismissed[itemID] = true
+  ns.Strip.Update()
 end
 
 -- The Want of the Snack in each Setup that holds it (Store:SetupWants).
@@ -1308,6 +1328,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.store = Snacks.Open(SnackBarDB)
     ns.Reagents.Clean(App.store:Reagents(Game.Character())) -- repairs what this character saved
     ns.Bar.Create()
+    ns.Strip.Create()
     ns.Replace.Create()
     ns.MailMenu.Create()
     ns.AuctionMenu.Create()
@@ -1323,6 +1344,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         Game.IsFood, tracker.wellFed)
     end
     counts, groupClasses, spellNames = {}, nil, nil
+    dismissed = {}
     readCounts() -- every watched count (Bar and bags), none taken as used
     readAuras()
     changed()
@@ -1332,8 +1354,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "BAG_UPDATE_DELAYED" then
     readCounts()
     ns.Bar.UpdateCooldowns()
+    ns.Strip.Update()
   elseif event == "BAG_UPDATE_COOLDOWN" then
     ns.Bar.UpdateCooldowns()
+  elseif event == "SPELLS_CHANGED" then
+    ns.Strip.Update() -- which Reagents are followed from the start goes by the spells known
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     -- Not used to tell what was eaten: on Forever the cast spell need not be
     -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),
@@ -1365,6 +1390,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       end
       items[id] = nil
       ns.Bar.Update()
+      ns.Strip.Update()
       ns.Tab.Refresh()
     end
   elseif event == "SPELL_DATA_LOAD_RESULT" then
@@ -1405,6 +1431,15 @@ local function debugLines(print)
     local on = {}
     for n = 1, App.Bars() do on[n] = "Bar " .. n .. (ns.Bar.IsShown(n) and " shown" or " not shown") end
     print("  bars = " .. App.Bars() .. ": " .. table.concat(on, ", "))
+  end
+  local low, gone = {}, {}
+  for _, r in ipairs(App.ReagentRows()) do
+    if r.on then low[#low + 1] = (r.name or ("item " .. r.id)) .. " " .. r.count .. " (at " .. r.showAt .. ")" end
+    if dismissed[r.id] then gone[#gone + 1] = r.name or ("item " .. r.id) end
+  end
+  if #low > 0 then
+    print("  Reagents followed = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")
+      .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(settings.reagentsDocked))
   end
   for i, id in ipairs(App.List()) do
     local item = App.Item(id)
@@ -1470,6 +1505,7 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "one" or cmd == "stacked" then App.SetSetting("layout", cmd)
   elseif cmd == "reset" then
     local several = App.Bars() > 1
+    ns.Strip.ResetPosition()
     if ns.Bar.ResetPosition() then App.Print(several and "The Bars are back at their places." or "The Bar is back at its place.")
     else App.Print(several and "The Bars go back to their places when combat ends." or "The Bar goes back to its place when combat ends.") end
   elseif cmd == "bars" then

@@ -36,7 +36,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
   "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
-  "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
+  "SPELLS_CHANGED", "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
 
@@ -2964,7 +2964,98 @@ do
   local saved = SnackBarDB.characters[snackNs.Game.Character()].reagents
   check(saved[ANKH].on == false and saved[ANKH].want == 10 and saved[ANKH].showAt == nil and saved[FISH_OIL].on == true, "all of it is saved for the character")
   check(#App.Setups() >= 1 and not Tab.BarState():find("Reagent"), "the Setups and the Hub status are untouched")
+
+  -- The Reagent Strip: beside the Bar, only what is low, in combat too.
+  SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
+  OmnyForeverHub:Hide()
+  App.SetSetting("shown", true)
+  local strip = OmnyForeverSnackBarReagents
+  local function onStrip()
+    local parts = {}
+    for _, w in ipairs(widgets) do
+      if w.reagentIcon and w:IsVisible() then parts[#parts + 1] = w.reagent.id .. "x" .. w.count.text end
+    end
+    return table.concat(parts, ",")
+  end
+  local function iconOf(id)
+    for _, w in ipairs(widgets) do if w.reagentIcon and w:IsVisible() and w.reagent.id == id then return w end end
+  end
+  local function carry(n) bags[ANKH] = n; fireEvent("BAG_UPDATE_DELAYED") end
+  carry(2)
+  check(not strip:IsShown(), "two Ankhs with Show at 1: no Strip")
+  carry(1)
+  check(strip:IsShown() and onStrip() == ANKH .. "x1" and strip.point[2] == OmnyForeverSnackBar and strip.parent == UIParent,
+    "at Show at the Ankh appears beside the Bar, on a frame that is no part of it")
+  local warn, empty = snackNs.Style.COLOR.warn, snackNs.Style.COLOR.empty
+  check(iconOf(ANKH).count.color[1] == warn[1] and iconOf(ANKH).template == nil, "its count is orange, and nothing on it is secure")
+  carry(5)
+  check(not strip:IsShown() and onStrip() == "", "with five again it goes")
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  carry(0)
+  check(strip:IsShown() and onStrip() == ANKH .. "x0" and iconOf(ANKH).count.color[1] == empty[1] and iconOf(ANKH).icon.desaturated,
+    "in combat it comes at once: none left, red and grey")
+  App.SetReagent(FISH_OIL, "on", true)
+  check(onStrip() == ANKH .. "x0," .. FISH_OIL .. "x0", "a second low one stands beside it")
+  local icon = iconOf(ANKH)
+  icon.scripts.OnEnter(icon)
+  check(tooltip[#tooltip - 2] == "0 in your bags. Shows at 1 or fewer." and tooltip[#tooltip - 1] == "Used by Reincarnation", "its tooltip says how many and what for")
+  icon.scripts.OnMouseUp(icon, "LeftButton")
+  check(iconOf(ANKH) ~= nil, "a left-click does nothing")
+  icon.scripts.OnMouseUp(icon, "RightButton")
+  check(onStrip() == FISH_OIL .. "x0", "a right-click takes it off, in combat too; the other one stays")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  carry(0)
+  check(not iconOf(ANKH), "it stays off while the bags change")
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  check(iconOf(ANKH) ~= nil, "after a loading screen it is back")
+  App.DismissReagent(ANKH)
+  App.SetReagent(ANKH, "on", false)
+  App.SetReagent(ANKH, "on", true)
+  check(iconOf(ANKH) ~= nil, "or once it is ticked anew on the page")
+  -- A count the client hides raises no alarm: the last one stands.
+  carry(5)
+  local getCount = C_Item.GetItemCount
+  C_Item.GetItemCount = function(id, ...) if id == ANKH then return SECRET end return getCount(id, ...) end
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(not iconOf(ANKH), "a hidden count is not taken for none")
+  C_Item.GetItemCount = getCount
+  carry(0)
+  App.SetSetting("shown", false)
+  check(not strip:IsShown(), "with SnackBar off the screen the Strip is off too")
+  App.SetSetting("shown", true)
+  -- At a place of its own.
+  local d = anchorOf("SnackBar.Reagents")
+  if d then
+    check(d.size == nil and d.module == nil, "beside the Bar the layout editor does not list it")
+    App.SetSetting("reagentsDocked", false)
+    check(d.module == "SnackBar" and strip.point[2] == UIParent and strip.point[5] == -232 and d.read() == nil, "on its own it has a default place and an anchor")
+    App.SetSetting("scale", 200)
+    d.save({ point = "CENTER", relPoint = "CENTER", x = 100, y = 40 })
+    local w, h = d.size()
+    local p = SnackBarDB.reagentsPosition
+    local x, y = p.x, p.y
+    if p.point:find("LEFT") then x = x + w / 2 elseif p.point:find("RIGHT") then x = x - w / 2 end
+    if p.point:find("TOP") then y = y - h / 2 elseif p.point:find("BOTTOM") then y = y + h / 2 end
+    check(near(x, 100) and near(y, 40) and near(strip.point[4], p.x / 2) and near(strip.point[5], p.y / 2), "the editor moves it, whatever the Scale")
+    App.SetSetting("scale", 100)
+    check(near(strip.point[4], p.x), "... and a change of Scale leaves it there")
+    SlashCmdList.SNACKBAR("")
+    subTab("Reagents")
+    check(buttons("Move...")[1] ~= nil, "the page offers Move... for it")
+    SlashCmdList.SNACKBAR("reset")
+    check(SnackBarDB.reagentsPosition == nil and strip.point[5] == -232, "/snack reset puts it back")
+    App.SetSetting("reagentsDocked", true)
+    check(strip.point[2] == OmnyForeverSnackBar and d.module == nil, "and back beside the Bar")
+  end
+  chat = {}
+  SlashCmdList.SNACKBAR("debug")
+  check(chatHas("Reagents followed = item " .. ANKH .. " 0 (at 1)"), "/snack debug names them")
   classes.player, _G.IsPlayerSpell, bags[ANKH] = "WARRIOR", nil, nil
+  App.SetReagent(FISH_OIL, "on", false)
+  check(not strip:IsShown(), "a class without Reagents has no Strip")
+  SlashCmdList.SNACKBAR("")
   SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
   subTab("Setups")
 end

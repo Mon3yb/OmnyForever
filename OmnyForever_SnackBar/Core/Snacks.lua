@@ -34,6 +34,7 @@ Snacks.DEFAULTS = {
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
   worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
   twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
+  reagentsDocked = true, -- the Reagent Strip stands beside the first Bar; off: at a place of its own
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
@@ -792,6 +793,14 @@ function Store:SetPosition(point, relPoint, x, y, n)
   end
   self.db.positions[n] = p
   if next(self.db.positions) == nil then self.db.positions = nil end
+end
+
+-- The place of the Reagent Strip while it stands on its own (UIParent units;
+-- nil: its default place).
+function Store:StripPosition() return readPosition(self.db.reagentsPosition) end
+
+function Store:SetStripPosition(p)
+  self.db.reagentsPosition = p and { point = p.point, relPoint = p.relPoint or p.point, x = p.x or 0, y = p.y or 0 } or nil
 end
 
 -- Bars ----------------------------------------------------------------------------------

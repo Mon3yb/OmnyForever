@@ -106,17 +106,51 @@ function Layout.DefaultPlace(n)
   return { point = "CENTER", relPoint = "CENTER", x = 0, y = Layout.DEFAULT_Y + ((n or 1) - 1) * Layout.DEFAULT_STEP }
 end
 
--- Where `point` of a box (left, right, top, bottom) is: x, y.
 -- A frame's offsets are in its own scale: for its place on screen to stay
 -- when the scale goes from old to new, they become these.
 function Layout.Rescale(x, y, old, new)
   return x * old / new, y * old / new
 end
 
+-- Where `point` of a box (left, right, top, bottom) is: x, y.
 function Layout.PointOf(point, left, right, top, bottom)
   local x = (left + right) / 2
   if point:find("LEFT") then x = left elseif point:find("RIGHT") then x = right end
   local y = (top + bottom) / 2
   if point:find("TOP") then y = top elseif point:find("BOTTOM") then y = bottom end
   return x, y
+end
+
+-- The Reagent Strip ---------------------------------------------------------------------
+
+Layout.STRIP_Y = Layout.DEFAULT_Y - Layout.DEFAULT_STEP -- its place on its own: a row below the first Bar
+
+-- Where the Strip docks to the Bar: { point (of the Strip), relPoint (of the
+-- Bar), x, y }. It stands at the end the Bar grows to (Anchor right or
+-- bottom: at the other end, the one that moves), its icons in line with those
+-- of the Bar's first line (Stacked: beside the Count Bar, not the Timer Bar).
+function Layout.Dock(settings)
+  local vertical = settings.orientation == "vertical"
+  local low = settings.anchor == "end" -- at the Bar's left (top) end
+  local before = settings.grow == "before"
+  local gap = settings.gap
+  -- The timers stand above (left of) the icons: past them when the first line is the Bar's top (left) one.
+  local past = settings.layout == "stacked" and not before
+    and Layout.TimerSize(settings.size, settings.orientation) + math.max(2, gap) or 0
+  if vertical then
+    local side = before and "RIGHT" or "LEFT"
+    return { point = (low and "BOTTOM" or "TOP") .. side, relPoint = (low and "TOP" or "BOTTOM") .. side,
+      x = past, y = low and gap or -gap }
+  end
+  local side = before and "BOTTOM" or "TOP"
+  return { point = side .. (low and "RIGHT" or "LEFT"), relPoint = side .. (low and "LEFT" or "RIGHT"),
+    x = low and -gap or gap, y = past > 0 and -past or 0 }
+end
+
+-- Place p { point, relPoint, x, y } of a box of w x h, held by `point`
+-- instead: the box stays where it is.
+function Layout.Hold(p, point, w, h)
+  local x0, y0 = Layout.PointOf(p.point, 0, w, h, 0)
+  local x1, y1 = Layout.PointOf(point, 0, w, h, 0)
+  return { point = point, relPoint = p.relPoint or p.point, x = (p.x or 0) + x1 - x0, y = (p.y or 0) + y1 - y0 }
 end

@@ -120,3 +120,27 @@ H.test("a Bar's default place: the first as ever, each further one a row above",
   H.eq(Layout.DefaultPlace(1), Layout.DefaultPlace())
   H.eq({ Layout.DefaultPlace(2).y, Layout.DefaultPlace(4).y }, { -128, -24 })
 end)
+
+H.test("the Reagent Strip docks at the end the Bar grows to, in line with the first line of icons", function()
+  local function dock(layout, orientation, anchor, grow)
+    local s = settings(layout, orientation)
+    s.anchor, s.grow = anchor, grow
+    local d = Layout.Dock(s)
+    return { d.point, d.relPoint, d.x, d.y }
+  end
+  H.eq(dock("one", "horizontal", "center", "after"), { "TOPLEFT", "TOPRIGHT", 4, 0 })
+  H.eq(dock("one", "horizontal", "end", "after"), { "TOPRIGHT", "TOPLEFT", -4, 0 })
+  H.eq(dock("one", "horizontal", "start", "before"), { "BOTTOMLEFT", "BOTTOMRIGHT", 4, 0 })
+  H.eq(dock("one", "vertical", "start", "after"), { "TOPLEFT", "BOTTOMLEFT", 0, -4 })
+  H.eq(dock("one", "vertical", "end", "before"), { "BOTTOMRIGHT", "TOPRIGHT", 0, 4 })
+  -- Stacked: past the timers (16 + 4 high, 50 + 4 wide) when they stand on the docking side.
+  H.eq(dock("stacked", "horizontal", "center", "after"), { "TOPLEFT", "TOPRIGHT", 4, -20 })
+  H.eq(dock("stacked", "horizontal", "center", "before"), { "BOTTOMLEFT", "BOTTOMRIGHT", 4, 0 })
+  H.eq(dock("stacked", "vertical", "center", "after"), { "TOPLEFT", "BOTTOMLEFT", 54, -4 })
+end)
+
+H.test("a place held by another side: the box stays where it is", function()
+  local p = { point = "CENTER", relPoint = "CENTER", x = 10, y = -100 }
+  H.eq(Layout.Hold(p, "TOPLEFT", 80, 40), { point = "TOPLEFT", relPoint = "CENTER", x = -30, y = -80 })
+  H.eq(Layout.Hold(Layout.Hold(p, "BOTTOMRIGHT", 80, 40), "CENTER", 80, 40), p)
+end)

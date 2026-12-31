@@ -32,6 +32,7 @@ Adapter\Syndicator.lua
 Adapter\Mailbox.lua
 UI\Style.lua
 UI\Bar.lua
+UI\Strip.lua
 UI\Replace.lua
 UI\Shop.lua
 UI\Reagents.lua

@@ -9,7 +9,7 @@ ns.Game = Game
 -- The events SnackBar listens to (Watch registers those the client knows).
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT",
-  "BAG_UPDATE_COOLDOWN" }
+  "BAG_UPDATE_COOLDOWN", "SPELLS_CHANGED" }
 -- The events after which another Setup may hold (Conditions: where, group,
 -- resting, the equipment set worn).
 Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",
@@ -137,6 +137,12 @@ end
 function Game.Count(itemID, uses)
   local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, false, uses == true)
   return ok and plain(n, "number") or 0
+end
+
+-- Game.Count of the item, or nil when the client can't say (a secret value).
+function Game.CountIfKnown(itemID)
+  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, false, false)
+  return ok and plain(n, "number") or nil
 end
 
 -- How many of the item the character owns: in the bags and in the bank (as the

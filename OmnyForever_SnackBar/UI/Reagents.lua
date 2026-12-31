@@ -23,7 +23,7 @@ local COLUMNS = {
 }
 local NAME_RIGHT = 268
 
-local view, body, bar, empty, more, intro
+local view, body, bar, empty, more, intro, docked, move
 local rows = {}
 local offset, visible = 0, 1
 
@@ -188,6 +188,9 @@ function Page.Refresh()
   more:SetText(below > 0 and (below .. " more: scroll with the mouse wheel") or "")
   view.head:SetShown(#list > 0)
   empty:SetShown(#list == 0)
+  local beside = ns.App.Settings().reagentsDocked
+  docked:SetOn(beside)
+  move:SetShown(not beside and ns.Bar.Editor() ~= nil)
   local low = 0
   for _, r in ipairs(list) do if r.on and r.low then low = low + 1 end end
   intro:SetText(low > 0 and (low .. (low == 1 and " Reagent is" or " Reagents are") .. " low.")
@@ -211,6 +214,16 @@ function Page.Build(frame)
   view.head = head
   head:SetPoint("TOPLEFT", PAD, 0)
   head:SetHeight(ROWS_Y)
+  docked = Style.Switch(view, "Beside the Bar", function(on) ns.App.SetSetting("reagentsDocked", on) end)
+  docked:SetPoint("TOPRIGHT", head, "TOPRIGHT", -96, -11)
+  docked:SetHitRectInsets(0, -100, -3, -3) -- its label too, not beyond the page
+  tooltip(docked, "Beside the Bar", "Reagents that are low show at the end of the first Bar. Off: they have a place of"
+    .. " their own, set with Move...")
+  move = Style.Button(view, "Move...", 64, 20, function()
+    local core = ns.Bar.Editor()
+    if core then core.OpenEditor(ns.Strip.ANCHOR) end
+  end)
+  move:SetPoint("RIGHT", docked, "LEFT", -10, 0)
   local name = Style.Text(head, "GameFontDisableSmall", C.faint)
   name:SetPoint("TOPLEFT", 36, -HEAD_Y)
   name:SetText("Reagent")
