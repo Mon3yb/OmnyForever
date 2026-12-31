@@ -590,6 +590,7 @@ check(OmnyForeverHub.shown and veil.shown and OmnyForeverHub.alpha < 1, "combat 
 check(veil.shield:GetFrameLevel() > 77 and not popup.shown and unfocused and hidden == 1 and hubPage.shown,
   "the shield lies over the page; typing and popups there end")
 check(not OmnyForeverHub.title.edit.shown, "no Edit layout while locked")
+check(OmnyForeverHub.title.close:GetFrameLevel() > veil:GetFrameLevel(), "the x stands above the grey")
 OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1300, 900)
 check(OmnyForeverHub.w == 1016, "a resize under way ends with the start of combat")
 local level = veil:GetFrameLevel()

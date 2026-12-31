@@ -195,7 +195,7 @@ local function settle(frame, top)
   top = math.max(top, frame:GetFrameLevel() or 0)
   local strata = frame:GetFrameStrata()
   for _, child in ipairs({ frame:GetChildren() }) do
-    if child == veil or child == menu.catcher then -- ours
+    if child == veil or child == menu.catcher or child == window.title.close then -- ours
     elseif child:GetFrameStrata() ~= strata then
       if child:IsShown() then child:Hide() end
     else
@@ -211,6 +211,7 @@ local function cover()
   local top = settle(window, 0)
   veil:SetFrameLevel(top + 5)
   veil.shield:SetFrameLevel(top + 6)
+  window.title.close:SetFrameLevel(top + 7) -- not greyed: it still closes the Hub
   menu.catcher:SetFrameLevel(top + 10) -- the compact Hub's Modules menu still opens
 end
 
@@ -391,6 +392,8 @@ local function createTitle()
 
   local close = Style.CloseButton(title, function() window:Hide() end)
   close:SetPoint("RIGHT", -6, 0)
+  if close.SetIgnoreParentAlpha then close:SetIgnoreParentAlpha(true) end -- nor faded with the locked Hub
+  title.close = close
   title.edit = Style.PrimaryButton(title, "Edit layout", 104, 24, function() openEditor() end)
   title.edit:SetPoint("RIGHT", close, "LEFT", -8, 0)
   window.title = title
