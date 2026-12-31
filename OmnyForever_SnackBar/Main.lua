@@ -872,6 +872,7 @@ end
 -- per opening, and says in the chat what came of it.
 local function autoBuy()
   if not (App.store and App.Settings().autoBuy) or ns.Vendor.IsBuying() then return end
+  ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows = App.ReagentRows()
   local plan = ns.Reagents.BuyPlan(ns.Vendor.Rows(), rows, ns.Vendor.Money(), ns.Vendor.Bags())
   local names = {}

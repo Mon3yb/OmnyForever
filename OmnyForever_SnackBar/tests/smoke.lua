@@ -3132,6 +3132,13 @@ do
     check(#calls == 2 and chatHas("Bought 200 Rough Arrow for 10c. Not bought: 400 Rough Arrow (the game did not sell it)."),
       "a call that brings nothing ends it, and the chat says so")
     lands = function() return true end
+    bags[ARROW] = 100
+    local box = widget(0, "want")
+    box.scripts.OnEditFocusGained(box)
+    box:SetText("300")
+    visit()
+    check(#calls == 1 and bags[ARROW] == 300 and App.ReagentRows()[1].want == 300, "a Want still being typed when the vendor opens counts")
+    App.SetReagent(0, "want", 700)
     bags[ARROW], calls, chat = 100, {}, {}
     fireEvent("MERCHANT_SHOW")
     fireEvent("MERCHANT_CLOSED")
