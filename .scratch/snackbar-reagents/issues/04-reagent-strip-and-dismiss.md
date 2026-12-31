@@ -10,7 +10,7 @@ Spec: `../spec.md` (Reagent Strip, Dismissed)
 - `UI/Strip.lua`: a frame with plain icons for `Reagents.Shown`, count red at 0 and orange else, tooltip, hidden while empty. Follows the Bar's icon size, spacing and scale.
 - Docked at the growing end of the Bar, or Free with its own entry in the Core's layout editor (setting `reagentsDocked`).
 - Right-click on an icon: Dismissed (in memory). Cleared on `PLAYER_ENTERING_WORLD`.
-- In combat as ticket 02 found: shown at once, or after `PLAYER_REGEN_ENABLED`.
+- In combat: shown, hidden and placed at once (ticket 02), no wait for `PLAYER_REGEN_ENABLED`.
 - GLOSSARY: Reagent Strip, Dismissed. CHANGELOG, `News.lua`, TOC.
 
 ## Done when
@@ -19,3 +19,5 @@ Spec: `../spec.md` (Reagent Strip, Dismissed)
 - The Bar's own tests still pass unchanged.
 
 ## Comments
+
+2026-12-31: ticket 02 is answered. The tested frame was parented to `UIParent` and only anchored to the secure one; build the Strip the same way, not as a child of the Bar.

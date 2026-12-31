@@ -1,6 +1,6 @@
 # 02: In-game facts: ammunition, ammo bags, buying at a vendor, the Strip in combat
 
-Status: ready-for-human (needs a `/probe` plan run in game)
+Status: ready-for-human (done 2026-12-31: probe run in game, answers below and in wow-data `forever/FACTS.md`)
 
 Spec: `../spec.md`
 
@@ -45,3 +45,14 @@ The answers are in the SavedVariables file `WowDataProbe.lua` under `ammo`, `mer
 - A `/probe` plan for WowDataProbe covers 1 to 6, the user has run it, and the answers are in `forever/FACTS.md` and, where they are pitfalls, in `shared/addon-notes.md`.
 
 ## Comments
+
+### 2026-12-31: probe run on a level 6 hunter
+
+1. **Ammo slot**: slot 0. `GetInventoryItemCount("player", 0)` is all of that ammunition in the bags (same as `C_Item.GetItemCount`), other arrows not counted.
+2. **Ammo bag**: a quiver has bag family 1, normal bags 0; its free slots are given for that bag alone. Ammo pouch not seen.
+3. **Vendor rows**: `price` is for `stackCount` items (Rough Arrow 10 for 200, Symbol of Kings 2700 for 20), `numAvailable` -1 = unlimited, `isPurchasable` false when the level is too low. `CanAffordMerchantItem` gives nil: compare with `GetMoney()`.
+4. **Buying** from `MERCHANT_SHOW` works without a click. One call buys at most one full stack: 400 arrows gave "Internal bag error", bought nothing and raised no Lua error; 200 worked.
+5. **Combat**: a plain frame anchored to a secure one can be shown, hidden, moved and resized in combat (48 of 48 tries, nothing blocked).
+6. **Counts in combat**: plain numbers in a fight outdoors.
+
+Not tested: several `BuyMerchantItem` calls in a row, an ammo pouch, Soul Shards on a warlock, counts in a boss fight.

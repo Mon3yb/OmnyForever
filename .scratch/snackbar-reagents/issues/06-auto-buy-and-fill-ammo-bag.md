@@ -11,7 +11,8 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 - `Reagents.AmmoBagRoom(bagSlots, ammoID, stackSize)` (pure): free slots × a full stack + the room in started stacks of that ammunition; other ammunition counts as taken.
 - The Want of ammunition: a number or "Fill ammo bag" (only with an ammo bag).
 - Setting `autoBuy` (off by default) with a switch in the Reagents sub-tab. On `MERCHANT_SHOW`, once per opening: run the plan with `BuyMerchantItem`, then one chat line with what was bought, the cost and what was left out.
-- If ticket 02 found that buying needs a click: a "Restock" button at the vendor window in place of buying on the event.
+- Buying needs no click (ticket 02), so no "Restock" button. At most one full stack (`GetMerchantItemMaxStack`) per `BuyMerchantItem` call: the plan is a list of calls.
+- A failed buy raises no Lua error: the chat line reports what the bag counts say was bought, not what was asked for.
 - GLOSSARY: Auto-buy, Fill ammo bag. CHANGELOG, `News.lua`.
 
 ## Done when
@@ -20,3 +21,5 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 - Smoke test: a vendor visit buys with the switch on and nothing with it off; a second `MERCHANT_UPDATE` in the same visit buys nothing more.
 
 ## Comments
+
+2026-12-31: ticket 02 is answered. Not tested: whether several calls in a row from one `MERCHANT_SHOW` all go through. Settle that first (a small addition to WowDataProbe); if they don't, make the next call after the bags have updated. With a full quiver, bought arrows go to the normal bags, so Fill ammo bag must not buy more than `Reagents.AmmoBagRoom`.
