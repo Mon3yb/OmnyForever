@@ -39,7 +39,8 @@ The same list is in each of the user's addon repos (RealCostAH, LootRuleWatch, A
   `DisableAddOn(name, character)` + reload left the addon loaded), although the retail API docs offer it.
   Switch for all characters: `C_AddOns.DisableAddOn(name)` / `EnableAddOn(name)` without a character,
   then `SaveAddOns()`. `GetAddOnEnableState` shows the old state until the reload.
-- **Testing in game:** `/reload` picks up changed files. A new or removed file, or a TOC change,
-  needs a full client restart. SavedVariables are only written on logout or `/reload`.
+- **Testing in game:** `/reload` picks up changed files. On Forever it also loads new files that a changed TOC
+  lists, in an addon that was already there (Marco, 2026-12-31); no client restart. Not confirmed: a whole new
+  addon folder, and retail. SavedVariables are only written on logout or `/reload`.
   The installed copies use CRLF line endings (Windows client run through Wine); keep them CRLF
   when copying a build over.
