@@ -29,7 +29,7 @@ local pending = false -- a Rebuild waits for the end of combat
 local resetPending = false -- a Reset position waits for the end of combat
 local appliedScale -- the scale the Bar has (nil until the first Rebuild)
 local shownCells = {} -- index -> itemID of the shown buttons, from the last Rebuild
--- The Layout and orientation the buttons were last placed in: a change
+-- The settings the buttons were last placed with (no size: not yet): a change
 -- made in combat is drawn only once the Rebuild after combat places it.
 local applied = { layout = "one", orientation = "horizontal" }
 
@@ -60,6 +60,9 @@ local function reanchor(settings)
   local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
   if not (left and right and top and bottom) then return false end
   local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow)
+  -- By its first line as it is laid out now: that one stays, also when the settings
+  -- say from here on that the others go to its other side.
+  if applied.size then left, right, top, bottom = ns.Layout.FirstLine(applied, left, right, top, bottom) end
   local x, y = ns.Layout.PointOf(point, left, right, top, bottom)
   frame:ClearAllPoints()
   frame:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
@@ -376,7 +379,7 @@ function Bar.Rebuild()
   bg:SetShown(settings.background)
   border:SetShown(settings.background)
   local stacked = settings.layout == "stacked"
-  applied = { layout = settings.layout, orientation = settings.orientation }
+  applied = settings
   shownCells = {}
   for i = 1, math.max(#cells, #buttons) do
     local cell, place = cells[i], layout.cells[i]

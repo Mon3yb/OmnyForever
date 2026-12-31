@@ -114,3 +114,15 @@ H.test("a place held by the middle is held by the first line's side: one line st
   p = { point = "TOPRIGHT", relPoint = "CENTER", x = 1, y = 2 }
   H.eq(Layout.Pin(p, s) == p, true)
 end)
+
+H.test("the first line of a Bar as it is laid out: what stays when the others change sides", function()
+  local s = settings("one", "horizontal") -- one line is 44 thick, two are 84
+  H.eq({ Layout.FirstLine(s, 0, 484, 184, 100) }, { 0, 484, 184, 140 })
+  s.grow = "before"
+  H.eq({ Layout.FirstLine(s, 0, 484, 184, 100) }, { 0, 484, 144, 100 })
+  H.eq({ Layout.FirstLine(s, 0, 484, 144, 100) }, { 0, 484, 144, 100 })
+  s.orientation = "vertical"
+  H.eq({ Layout.FirstLine(s, 0, 84, 500, 16) }, { 40, 84, 500, 16 })
+  s.grow = "after"
+  H.eq({ Layout.FirstLine(s, 0, 84, 500, 16) }, { 0, 44, 500, 16 })
+end)

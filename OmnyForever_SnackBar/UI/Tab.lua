@@ -250,10 +250,6 @@ local function createBarView()
   stepper(f, "Running out", "warnSeconds", "A Buff with this little time left turns orange.")
   switch(f, "Highlight missing Buffs", "highlightMissing", "Marks a Snack red while its Buff is not running.",
     "A Snack whose Buff is not running is marked red (only Snacks SnackBar has seen give a Buff).")
-  switch(f, "Show what doesn't stack", "showOverlap", "Marks Snacks a Buff on you or a class Buff replaces.",
-    "Scrolls and some elixirs don't stack with the class Buff of their stat, nor with each other (one crit"
-      .. " elixir, Juju Power over Grizzly...). Marked \"class\" or \"other\" (grey) while such a Buff is on you,"
-      .. " and \"ask\" (blue) when a class that casts it is in your group or you are one.")
   f.y = f.y + 2
 
   f = card("behave", "BEHAVIOUR")
@@ -272,6 +268,10 @@ local function createBarView()
   switch(f, "Show cooldowns", "showCooldown", "The item's cooldown as a swipe over its icon.",
     "The item's cooldown as a swipe over its icon, as in your bags: the short wait after any use, the shared"
       .. " potion cooldown, a food's own.")
+  switch(f, "Show what doesn't stack", "showOverlap", "Marks Snacks a Buff on you or a class Buff replaces.",
+    "Scrolls and some elixirs don't stack with the class Buff of their stat, nor with each other (one crit"
+      .. " elixir, Juju Power over Grizzly...). Marked \"class\" or \"other\" (grey) while such a Buff is on you,"
+      .. " and \"ask\" (blue) when a class that casts it is in your group or you are one.")
   f.y = f.y + 2
 
   barHint = paragraph(v)
