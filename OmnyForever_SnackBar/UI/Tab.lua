@@ -26,7 +26,7 @@
 --   Every Snack of every Setup with its Want, and the Shopping List.
 -- Bar appearance
 --   The settings of the Bar itself, the same for every Setup: its Layout,
---   direction, Anchor, sizes; when a count is low and a Buff runs out soon,
+--   direction, Anchor, where a second line goes, sizes; when a count is low and a Buff runs out soon,
 --   what is marked; Show, Background, Click to use, Hide empty, Hide used, Ask
 --   before replacing. The Bar is moved with the Hub's Move... > Bar (the
 --   Core's layout editor, which also resets it), not from this page.
@@ -234,7 +234,11 @@ local function createBarView()
     { label = "Center", value = "center", width = 54, note = anchorNote },
     { label = "Right", value = "end", width = 54, note = anchorNote, labels = { horizontal = "Right", vertical = "Bottom" } },
   })
-  note(f, CONTROL_X, "The side that stays put as Snacks come and go.")
+  local growNote = "Where the Snacks after the first 12 go. The first line stays where it is."
+  choice(f, "After 12", "grow", {
+    { label = "Down", value = "after", width = 54, note = growNote, labels = { horizontal = "Down", vertical = "Right" } },
+    { label = "Up", value = "before", width = 54, note = growNote, labels = { horizontal = "Up", vertical = "Left" } },
+  })
   f.y = f.y + 4
   stepper(f, "Icon size", "size")
   stepper(f, "Spacing", "gap")

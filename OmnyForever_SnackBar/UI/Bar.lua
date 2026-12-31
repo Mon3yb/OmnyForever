@@ -45,11 +45,12 @@ Bar.Editor = editor
 
 -- Position ------------------------------------------------------------------------------
 
+local DEFAULT = { point = "CENTER", relPoint = "CENTER", x = 0, y = -180 } -- until the player moves it
+
 local function restorePosition()
   frame:ClearAllPoints()
-  local p = ns.App.store and ns.App.store:Position()
-  if p then frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
-  else frame:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
+  local p = ns.Layout.Pin(ns.App.store and ns.App.store:Position() or DEFAULT, ns.App.Settings())
+  frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
 end
 
 -- Pins the Bar by its Anchor point (Layout.AnchorPoint) where it is now, so a
@@ -58,7 +59,7 @@ end
 local function reanchor(settings)
   local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
   if not (left and right and top and bottom) then return false end
-  local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor)
+  local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow)
   local x, y = ns.Layout.PointOf(point, left, right, top, bottom)
   frame:ClearAllPoints()
   frame:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
@@ -538,13 +539,16 @@ function Bar.AnchorRead()
   return p and scaled(p, scaleNow()) or nil
 end
 
-function Bar.AnchorDefault() return scaled({ point = "CENTER", relPoint = "CENTER", x = 0, y = -180 }, scaleNow()) end
+function Bar.AnchorDefault() return scaled(ns.Layout.Pin(DEFAULT, ns.App.Settings()), scaleNow()) end
 
 -- Saves position p (UIParent units; nil: the default place) and moves the Bar there.
 function Bar.AnchorSave(p)
   if not p then return Bar.ResetPosition() end
   local s = scaleNow()
-  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / s, (p.y or 0) / s) end
+  local w, h = Bar.AnchorSize()
+  local settings = ns.App.Settings()
+  p = ns.Layout.Pin(scaled(p, 1 / s), settings, (settings.orientation == "vertical" and w or h) / s)
+  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint, p.x, p.y) end
   if not frame then return true end
   if ns.Game.InCombat() then
     resetPending = true -- restorePosition when combat ends

@@ -10,7 +10,8 @@
 --               [A ][B ][C ]             [tb  ][B]
 -- (vertical: the Timer Bar sits on the outer side, left of the icons).
 -- After PER_LINE Snacks they go on in the next
--- row below, or the next column to the right, each with its own Timer Bar.
+-- row below, or the next column to the right (settings.grow "before": above,
+-- or to the left), each with its own Timer Bar.
 local _, ns = ...
 
 local Layout = {}
@@ -26,7 +27,7 @@ function Layout.TimerSize(s, orientation)
   return math.max(12, math.floor(s * 0.45 + 0.5))
 end
 
--- The Bar for n Snacks with settings { layout, orientation, size, gap }:
+-- The Bar for n Snacks with settings { layout, orientation, grow, size, gap }:
 -- { width, height, cells = { { x, y } (the icon), timer = { x, y, w, h }
 -- (Stacked only) } }.
 function Layout.Compute(settings, n)
@@ -37,10 +38,13 @@ function Layout.Compute(settings, n)
   local tgap = stacked and math.max(2, gap) or 0 -- between the Timer Bar and the Count Bar
   local thick = s + t + tgap -- one line across its direction
   local lineGap = stacked and gap + 4 or gap -- a Timer Bar stands apart from the icons of the line before
+  local lines = math.max(1, math.ceil(n / Layout.PER_LINE))
   local cells = {}
   for i = 1, n do
     local step = ((i - 1) % Layout.PER_LINE) * (s + gap)
-    local line = pad + math.floor((i - 1) / Layout.PER_LINE) * (thick + lineGap)
+    local nth = math.floor((i - 1) / Layout.PER_LINE)
+    if settings.grow == "before" then nth = lines - 1 - nth end -- the first line at the bottom (right)
+    local line = pad + nth * (thick + lineGap)
     local cell
     if vertical then
       cell = { x = line + t + tgap, y = pad + step }
@@ -52,22 +56,47 @@ function Layout.Compute(settings, n)
     cells[i] = cell
   end
   local most = math.max(1, math.min(n, Layout.PER_LINE)) -- Snacks in the longest line
-  local lines = math.max(1, math.ceil(n / Layout.PER_LINE))
   local long = most * s + (most - 1) * gap
   local short = lines * thick + (lines - 1) * lineGap
   if vertical then return { width = short + 2 * pad, height = long + 2 * pad, cells = cells } end
   return { width = long + 2 * pad, height = short + 2 * pad, cells = cells }
 end
 
--- The Bar's anchor point for an orientation and an Anchor setting: the side
--- that stays put when Snacks come and go ("LEFT", "CENTER", "BOTTOM"...).
-local POINTS = {
-  horizontal = { start = "LEFT", center = "CENTER", ["end"] = "RIGHT" },
-  vertical = { start = "TOP", center = "CENTER", ["end"] = "BOTTOM" },
+-- The Bar's anchor point for a direction, an Anchor setting (the end that stays
+-- put when Snacks come and go) and where further lines go: their first line
+-- stays put too ("TOPLEFT", "TOP", "BOTTOMRIGHT"...).
+local ALONG = {
+  horizontal = { start = "LEFT", ["end"] = "RIGHT" },
+  vertical = { start = "TOP", ["end"] = "BOTTOM" },
 }
-function Layout.AnchorPoint(orientation, anchor)
-  local points = POINTS[orientation] or POINTS.horizontal
-  return points[anchor] or "CENTER"
+local ACROSS = {
+  horizontal = { after = "TOP", before = "BOTTOM" },
+  vertical = { after = "LEFT", before = "RIGHT" },
+}
+function Layout.AnchorPoint(orientation, anchor, grow)
+  if orientation ~= "vertical" then orientation = "horizontal" end
+  local along = ALONG[orientation][anchor] or ""
+  local across = ACROSS[orientation][grow] or ACROSS[orientation].after
+  return orientation == "vertical" and along .. across or across .. along
+end
+
+-- A place { point, relPoint, x, y } held by the middle of the Bar's thickness
+-- (the default place, one saved by an older SnackBar or by the layout editor)
+-- held by the side of its first line instead, so further lines leave that one
+-- where it is. `thick`: the Bar's thickness there (default: one line).
+function Layout.Pin(p, settings, thick)
+  local vertical = settings.orientation == "vertical"
+  local low, high = vertical and "LEFT" or "BOTTOM", vertical and "RIGHT" or "TOP"
+  if p.point:find(low) or p.point:find(high) then return p end
+  if not thick then
+    local one = Layout.Compute(settings, 1)
+    thick = vertical and one.width or one.height
+  end
+  local across = ACROSS[vertical and "vertical" or "horizontal"][settings.grow] or (vertical and "LEFT" or "TOP")
+  local along = p.point == "CENTER" and "" or p.point
+  local d = (across == low and -1 or 1) * thick / 2
+  return { point = vertical and along .. across or across .. along, relPoint = p.relPoint,
+    x = p.x + (vertical and d or 0), y = p.y + (vertical and 0 or d) }
 end
 
 -- Where `point` of a box (left, right, top, bottom) is: x, y.

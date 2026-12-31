@@ -1089,17 +1089,21 @@ do
   frame.box = { 100, 300, 500, 460 } -- left, right, top, bottom
   click(buttons("Right")[1])
   local point, rel, relPoint, x, y = frame:GetPoint(1)
-  check(SnackBarDB.settings.anchor == "end" and point == "RIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
-    and x == 300 and y == 480, "Anchor Right pins the Bar by its right side where it is")
-  check(SnackBarDB.position and SnackBarDB.position.point == "RIGHT", "and keeps it saved")
+  check(SnackBarDB.settings.anchor == "end" and point == "TOPRIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
+    and x == 300 and y == 500, "Anchor Right pins the Bar by its right side where it is")
+  check(SnackBarDB.position and SnackBarDB.position.point == "TOPRIGHT", "and keeps it saved")
+  click(buttons("Up")[1])
+  check(SnackBarDB.settings.grow == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 460,
+    "After 12: Up holds the Bar by its bottom, so a second row goes above the first")
+  click(buttons("Down")[1])
   click(buttons("Center")[1])
-  check(select(1, frame:GetPoint(1)) == "CENTER" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
+  check(select(1, frame:GetPoint(1)) == "TOP" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
   -- Scale: the offsets are in the Bar's own units, so they shrink as it grows
   -- (the place on screen, offset * scale, stays).
   local plus = buttons("+")[3]
   click(plus)
   local _, _, _, sx, sy = frame:GetPoint(1)
-  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 200) < 1e-6 and math.abs(sy * 1.1 - 480) < 1e-6
+  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 200) < 1e-6 and math.abs(sy * 1.1 - 500) < 1e-6
     and math.abs(SnackBarDB.position.x - sx) < 1e-6, "a bigger Scale keeps the Bar in its place on screen (and saves that)")
   click(buttons("-")[3])
   check(SnackBarDB.settings.scale == 100, "Scale back to 100%")
@@ -1175,7 +1179,7 @@ do
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   local point, _, _, x, y = frame:GetPoint(1)
-  check(point == "CENTER" and x == 0 and y == -180 and SnackBarDB.position == nil, "and after combat it is back")
+  check(point == "TOP" and x == 0 and y == -180 + (SnackBarDB.settings.size + 8) / 2 and SnackBarDB.position == nil, "and after combat it is back")
 end
 
 -- Learning without the Bar: a food in the bags that no Setup has learns its Buff too.
@@ -1478,7 +1482,7 @@ do
   check(w > 0 and h > 0 and near(w, frame:GetWidth() * 1.5) and near(h, frame:GetHeight() * 1.5),
     "the Bar's size is the Bar of the Setup shown, in UIParent units (Scale 150)")
   local def = Bar.AnchorDefault()
-  check(Bar.AnchorRead() == nil and def.point == "CENTER" and near(def.x, 0) and near(def.y, -270),
+  check(Bar.AnchorRead() == nil and def.point == "TOP" and near(def.x, 0) and near(def.y, (-180 + (SnackBarDB.settings.size + 8) / 2) * 1.5),
     "no saved place: read is nil, the default in UIParent units")
   Bar.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 150, y = -300 })
   check(near(SnackBarDB.position.x, 100) and near(SnackBarDB.position.y, -200) and frame.point[1] == "TOPLEFT"
@@ -1494,7 +1498,10 @@ do
   fireEvent("PLAYER_REGEN_ENABLED")
   check(near(frame.point[4], 20) and near(frame.point[5], -40), "... it moves when combat ends")
   Bar.AnchorSave(nil)
-  check(SnackBarDB.position == nil and frame.point[1] == "CENTER" and frame.point[5] == -180, "save nil: the default place")
+  check(SnackBarDB.position == nil and frame.point[1] == "TOP" and frame.point[5] == -180 + (SnackBarDB.settings.size + 8) / 2, "save nil: the default place")
+  Bar.AnchorSave({ point = "CENTER", relPoint = "CENTER", x = 0, y = 0 })
+  check(SnackBarDB.position.point == "TOP" and near(SnackBarDB.position.y, h / 1.5 / 2), "saved by its middle it is held by its first line")
+  Bar.AnchorSave(nil)
   SnackBarDB.settings.scale = 100
   App.Changed()
 

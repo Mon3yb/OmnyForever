@@ -14,12 +14,14 @@ Snacks.MAX = 24 -- Snacks picked per Setup (Bag Mode has no limit)
 -- Stacked (the Count Bar with the Timer Bar on top of it).
 Snacks.LAYOUTS = { "one", "stacked" }
 Snacks.ORIENTATIONS = { "horizontal", "vertical" }
+Snacks.GROWS = { "after", "before" } -- where the lines after the first go: below / right of it, or above / left
 Snacks.ANCHORS = { "start", "center", "end" } -- the side of the Bar that stays put when it grows or shrinks
 
 -- The settings: their defaults and, for numbers, { min, max, step }.
 Snacks.DEFAULTS = {
   layout = "one", orientation = "horizontal",
   anchor = "center", -- left/top ("start"), center or right/bottom ("end"): where the Bar stays when it grows
+  grow = "after", -- a second line of Snacks goes below (right of) the first; "before": above (left of) it
   size = 36, gap = 4, scale = 100,
   lowCount = 3, -- a count at or below it is shown as low (0 = never)
   warnSeconds = 120, -- a Buff with this little time left is shown as running out (0 = never)
@@ -37,7 +39,8 @@ Snacks.RANGES = {
   lowCount = { 0, 20, 1 }, warnSeconds = { 0, 600, 30 },
 }
 Snacks.WORTHS = { "full", "wipe" }
-local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS, worthShows = Snacks.WORTHS }
+local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS, grow = Snacks.GROWS,
+  worthShows = Snacks.WORTHS }
 
 local function isChoice(key, value)
   for _, v in ipairs(CHOICES[key] or {}) do if v == value then return true end end
