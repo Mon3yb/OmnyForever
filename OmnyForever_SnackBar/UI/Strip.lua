@@ -123,6 +123,12 @@ local function newIcon(i)
   -- As a low count on the Bar: bigger, with a thick outline.
   local font, size = b.count:GetFont()
   if font then b.count:SetFont(font, size + 2, "THICKOUTLINE") end
+  -- Over ammunition that is not in the ammo slot yet.
+  b.equip = Style.Text(b, "GameFontNormalSmall", C.empty)
+  b.equip:SetPoint("TOP", 0, -2)
+  font = b.equip:GetFont()
+  if font then b.equip:SetFont(font, 10, "OUTLINE") end
+  b.equip:SetText("Equip")
   b:EnableMouse(true)
   b:SetScript("OnEnter", tooltip)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -143,7 +149,9 @@ local function draw(b, r)
   b.icon:SetAlpha(none and 0.6 or 1)
   b.count:SetText(tostring(r.count))
   local color = none and C.empty or C.warn
+  b.equip:SetShown(r.loose == true)
   b.count:SetTextColor(color[1], color[2], color[3])
+  if r.loose then color = C.empty end
   b.setBorder(color[1], color[2], color[3])
 end
 

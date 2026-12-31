@@ -3076,11 +3076,13 @@ do
   worn[0], bags[ARROW] = ARROW, 0
   fireEvent("BAG_UPDATE_DELAYED")
   check(onStrip() == "0x900" and iconOf(0).reagent.name == "Sharp Arrow", "none left of those in the slot: the ones carried count, and show although 900 are plenty")
+  check(iconOf(0).equip:IsShown() and iconOf(0).equip.text == "Equip", "... with Equip on the icon")
   iconOf(0).scripts.OnEnter(iconOf(0))
   check(tooltip[3] == "Not in your ammo slot yet: put it there to shoot it.", "... and the tooltip says why")
   _G.C_PlayerInfo = { CanUseItem = function(id) return id ~= SHARP end }
   fireEvent("BAG_UPDATE_DELAYED")
   check(onStrip() == "0x0" and iconOf(0).reagent.name == "Rough Arrow", "not those above the level")
+  check(not iconOf(0).equip:IsShown(), "... and then nothing to equip")
   _G.C_PlayerInfo = nil
   bags[ARROW], bags[SHARP] = 100, 0
   worn[0] = nil
