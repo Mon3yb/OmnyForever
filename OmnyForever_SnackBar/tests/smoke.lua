@@ -2189,7 +2189,33 @@ do
     C_Container.GetContainerNumSlots, C_Container.GetContainerNumFreeSlots = numSlots, numFree
     bag = {}
     fill()
-    check(next(mail) == nil and chatHas("Take them out of the bank first."), "what is only in the bank is said")
+    check(next(mail) == nil and chatHas("Take them out of the bank first: the Missing window lists them."), "what is only in the bank is said")
+    -- The Missing window: what is still in the bank, and what is to be bought.
+    do
+      local Missing = snackNs.Missing
+      local function lines() return table.concat(Missing.Lines(), "; ") end
+      local function has(text) return lines():find(text, 1, true) ~= nil end
+      check(Missing.IsShown() and has(MATE .. ": 3 bank, 6 buy; ") and has("Major Mana Potion: 3 bank, 1 buy") and has(BANKER .. ": - bank, 25 buy"),
+        "the Missing window opens and lists them under their character: in the bank, and to buy")
+      bag = { { itemID = POTION, stackCount = 2 } }
+      fireEvent("BAG_UPDATE_DELAYED")
+      wait(0.3)
+      check(has(MATE .. ": 1 bank, 6 buy; ") and has("Major Mana Potion: 1 bank, 1 buy"), "taking some out of the bank shortens it by itself")
+      store:SetWant(MATE, POTION, 3)
+      bag = { { itemID = POTION, stackCount = 9 } }
+      fireEvent("BAG_UPDATE_DELAYED")
+      wait(0.3)
+      check(Missing.IsShown() and not has("Major Mana Potion") and has(MATE .. ": - bank, 5 buy"), "an item that is in the bags and not to buy leaves the list")
+      store:SetWant(MATE, POTION, 5)
+      OmnyForeverSnackBarMissing.point = { "TOP", UIParent, "TOP", 10, -90 }
+      for _, w in ipairs(widgets) do if w.scripts.OnDragStop and w.parent == OmnyForeverSnackBarMissing then w.scripts.OnDragStop(w) end end
+      Missing.Close()
+      SlashCmdList.SNACKBAR("missing")
+      check(Missing.IsShown() and SnackBarDB.missingPosition.point == "TOP" and OmnyForeverSnackBarMissing.point[5] == -90,
+        "/snack missing opens it again, where it was dragged to")
+      Missing.Close()
+      bag = {}
+    end
     room, bag = true, { { itemID = POTION, stackCount = 9 } }
     chat = {}
     click(buttons("Fill mail")[1])
@@ -2239,6 +2265,15 @@ do
     click(tab)
     check(open and lit() == "SnackBar " and tab.text == "SnackBar", "from the Inbox it goes to Send Mail, and only it is lit up")
     check(mailRow().name.text == MATE and mailRow().amount.text == "3 / 3", "its list says who, and how many")
+    do
+      local line
+      for _, w in ipairs(widgets) do if w.label and w:IsVisible() and (w.label.text or ""):find("^Missing: ") then line = w end end
+      check(line and line.label.text:find("^Missing: %d+ to buy$") ~= nil, "a last line says how much is missing; nothing is in the bank here")
+      click(line)
+      check(snackNs.Missing.IsShown() and not mailRow() and lit() == "Send ", "a click on it opens the Missing window and closes the list")
+      snackNs.Missing.Close()
+      click(tab)
+    end
     mailRow().scripts.OnEnter(mailRow())
     check(tip("3x Major Mana Potion"), "its tooltip says what goes in")
     chat = {}

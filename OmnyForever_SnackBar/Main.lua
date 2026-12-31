@@ -62,6 +62,7 @@ local function changed()
   end
   ns.Bar.Rebuild()
   ns.Tab.Refresh()
+  ns.Missing.Queue() -- a Want may have changed
 end
 App.Changed = changed
 
@@ -143,7 +144,68 @@ end
 function App.List(i)
   if not App.store then return {} end
   if not i and App.BagMode() then return App.BagSnacks().shown end
-  return App.store:List(Game.Character(), i or App.active)
+  local list = App.store:List(Game.Character(), i or App.active)
+  if i or not App.Settings().twins then return list end
+  -- Twins count as one: of two Twins on the Setup the Bar shows the first.
+  local shown, seen = {}, {}
+  for _, id in ipairs(list) do
+    local key = ns.Gains.Key(id)
+    if not seen[key] then seen[key] = true; shown[#shown + 1] = id end
+  end
+  return shown
+end
+
+-- Twins count as one (setting `twins`): the foods a Snack stands for, itself
+-- among them (Gains.Group), or nil when it stands for itself alone.
+local function groupOf(id, settings)
+  if not (settings or App.Settings()).twins then return nil end
+  return ns.Gains.Group(id)
+end
+App.Group = groupOf
+
+-- Bars: the account has 1 to Snacks.MAX_BARS; each Snack of a Setup sits on one.
+
+function App.Bars() return App.store and App.store:Bars() or 1 end
+
+-- The Bar the Snack sits on: in Setup i, or without i on screen now (in Bag
+-- Mode everything is on the first Bar).
+function App.BarOf(itemID, i)
+  if not App.store or (not i and App.BagMode()) then return 1 end
+  return App.store:BarOf(Game.Character(), itemID, i or App.active)
+end
+
+-- Puts the Snack of Setup i (nil: the one on the Bar) on Bar n.
+function App.SetBarOf(itemID, n, i)
+  if App.store and App.store:SetBarOf(Game.Character(), itemID, n, i or App.active) then App.Changed() return true end
+  return false
+end
+
+-- One more Bar (empty until a Snack is put on it); says so in chat.
+function App.AddBar()
+  if not App.store then return end
+  local n = App.store:AddBar()
+  if not n then
+    App.Print("There are " .. Snacks.MAX_BARS .. " Bars already.")
+    return
+  end
+  App.Changed()
+  App.Print("Bar " .. n .. " is added. Put Snacks on it with a right-click on their row (Show on), then place it with"
+    .. " Move... > Bar " .. n .. "." .. (Game.InCombat() and " It shows when combat ends." or ""))
+  return n
+end
+
+-- Removes the last Bar; its Snacks are on Bar 1 again.
+function App.RemoveBar()
+  if not App.store then return end
+  local n, back = App.store:RemoveBar()
+  if not n then
+    App.Print("The first Bar stays.")
+    return
+  end
+  App.Changed()
+  App.Print("Bar " .. n .. " is removed." .. (back > 0 and (" Its Snacks are on Bar 1 again"
+    .. " (" .. back .. ", in every Setup of every character).") or ""))
+  return n
 end
 
 -- Every Snack of every Setup of the character and of the Bar, each once
@@ -179,6 +241,14 @@ end
 function App.Watched()
   local list, seen = {}, {}
   for _, id in ipairs(App.AllSnacks()) do seen[id] = true; list[#list + 1] = id end
+  -- The Twins of the Snacks too: eaten in a Snack's place, their count and Buff are its.
+  if App.Settings().twins then
+    for i = 1, #list do
+      for _, id in ipairs(ns.Gains.Group(list[i]) or {}) do
+        if not seen[id] then seen[id] = true; list[#list + 1] = id end
+      end
+    end
+  end
   for _, id in ipairs(bagOrder) do
     if not seen[id] then seen[id] = true; list[#list + 1] = id end
   end
@@ -421,12 +491,43 @@ end
 
 -- What the Bar shows for each Snack (Core/View.lua) ----------------------------------------
 
+-- Whether the character can eat the food at its level (the client names the
+-- level an item needs; true when either is unknown).
+local function canEat(id)
+  local need, level = App.Item(id).minLevel, Game.Level()
+  return not (need and level and need > level)
+end
+
+-- A food Snack that stands for its Twins (Twins count as one; not in Bag
+-- Mode, where every item in the bags has its own icon): the count is all of
+-- them in the bags, the Buff of any is its Buff, and a click eats the one
+-- View.Use names (cell.use, with cell.useIcon; cell.twins = those in the bags).
+local function groupCell(id, group, settings, now)
+  local members, inBags, total, timer, eat, known = {}, {}, 0, nil, nil, false
+  for _, m in ipairs(group) do
+    local n, usable = count(m), canEat(m)
+    if not usable then n = 0 end -- not counted: it can't be eaten yet
+    total = total + n
+    members[#members + 1] = { itemID = m, count = n, usable = usable }
+    if n > 0 then inBags[#inBags + 1] = { itemID = m, count = n, name = App.Item(m).name } end
+    timer = View.Longer(timer, tracker:Timer(m, now))
+    eat = eat or tracker:EatLeft(m, now)
+    known = known or App.KnownBuff(m)
+  end
+  local cell = View.Cell(App.Item(id), total, timer, settings, eat, known, App.Overlap(id))
+  cell.use, cell.twins = View.Use(id, members), inBags
+  cell.useIcon = cell.use ~= id and App.Item(cell.use).icon or nil
+  return cell, timer
+end
+
 local function cellOf(id, settings, now)
   local weapon = App.Weapon(id)
   if weapon then
     local timer = weaponTimer(weapon)
     return View.Cell(App.Item(id), count(id), timer, settings, nil, true, nil, weapon), timer
   end
+  local group = not App.BagMode() and groupOf(id, settings)
+  if group then return groupCell(id, group, settings, now) end
   local timer = tracker:Timer(id, now)
   return View.Cell(App.Item(id), count(id), timer, settings, tracker:EatLeft(id, now), App.KnownBuff(id), App.Overlap(id)), timer
 end
@@ -751,17 +852,48 @@ end
 
 -- The Snacks of the target, each once: those of the Setups. Bag Mode and what
 -- is Crossed out are about the Bar only (so not App.AllSnacks here).
+-- With Twins count as one a Snack whose Twin came before is left out: the
+-- second result names for each Snack listed the Snacks it stands for here
+-- (itself, and those Twins).
 local function shopSnacks(target)
-  if not App.store then return {} end
-  local list, seen = {}, {}
+  if not App.store then return {}, {} end
+  local list, seen, merged, byKey = {}, {}, {}, {}
+  local grouped = App.Settings().twins
   for _, s in ipairs(App.store:Setups(target.who or Game.Character())) do
     if not target.setup or s.name == target.setup then
       for _, id in ipairs(s.snacks) do
-        if not seen[id] then seen[id] = true; list[#list + 1] = id end
+        if not seen[id] then
+          seen[id] = true
+          local key = grouped and ns.Gains.Key(id) or id
+          if byKey[key] then table.insert(byKey[key], id)
+          else
+            byKey[key] = { id }
+            merged[id], list[#list + 1] = byKey[key], id
+          end
+        end
       end
     end
   end
-  return list
+  return list, merged
+end
+
+-- One ID for a Snack and its Twins while Twins count as one, else its own.
+local function keyOf(id) return App.Settings().twins and ns.Gains.Key(id) or id end
+
+-- The foods a row stands for: the Snack with its Twins, or itself alone.
+local function membersOf(id) return groupOf(id) or { id } end
+
+local function sumOf(ids, fn)
+  local n = 0
+  for _, id in ipairs(ids) do n = n + (fn(id) or 0) end
+  return n
+end
+
+-- The Want of the Snacks a row stands for: the highest, as the same items serve each.
+local function wantOf(ids, who, setup)
+  local most = 0
+  for _, id in ipairs(ids or {}) do most = math.max(most, App.Want(id, who, setup)) end
+  return most
 end
 
 -- What a row shows of the Snack itself.
@@ -790,6 +922,36 @@ local function addTwins(row, owned)
   return row
 end
 
+-- Prepares a row that stands for a Snack and its Twins (`group`), before it
+-- is worked: its price is that of the cheapest of them, which is the one to
+-- buy (row.buys when it is not the Snack itself; row.ownPrice = the Snack's).
+-- row.twins as addTwins gives them (owned(id): how many the one shopped for
+-- has), row.counted = true; with `mail`, row.mail = what you own of each, to
+-- send (Mail.Receivers).
+local function groupRow(row, group, owned, mail)
+  local members, twins = {}, {}
+  for _, id in ipairs(group) do
+    local item = App.Item(id)
+    local m = { itemID = id, name = item.name, price = ns.Auction.Price(id), bindType = item.bindType,
+      notSold = ns.Shopping.NotSold(item.bindType), owned = owned and owned(id) or 0 }
+    members[#members + 1] = m
+    if id ~= row.itemID and (m.price or m.owned > 0) then
+      twins[#twins + 1] = { itemID = id, name = m.name or ("item " .. id), price = m.price, owned = m.owned, notSold = m.notSold }
+    end
+  end
+  row.ownPrice, row.twins, row.counted = row.price, twins, true
+  local best = ns.Shopping.Cheapest(row.itemID, members)
+  if best then
+    row.price, row.bindType = best.price, best.bindType
+    if best.itemID ~= row.itemID then row.buys = { itemID = best.itemID, name = best.name } end
+  end
+  if mail then
+    row.mail = {}
+    for i, m in ipairs(members) do row.mail[i] = { itemID = m.itemID, name = m.name, owned = Game.Owned(m.itemID) } end
+  end
+  return row
+end
+
 -- The rows for every character at once (Shopping.WorkAll): your Snacks first,
 -- then those only others have. The second result: { all = true, unseen = the
 -- characters left out as Syndicator never saw them, noBank = those whose bank
@@ -797,29 +959,36 @@ end
 local function allRows()
   local list, byID, stock = {}, {}, { all = true, unseen = {}, noBank = {} }
   local function rowOf(id)
-    local row = byID[id]
+    local key = keyOf(id)
+    local row = byID[key]
     if not row then
       row = shopRow(id)
+      row.key, row.group = key, membersOf(id)
       -- What you own can be mailed even when it is no Snack of yours.
-      row.parts = { { name = Game.Character(), want = 0, owned = Game.Owned(id), me = true } }
-      byID[id], list[#list + 1] = row, row
+      row.parts = { { name = Game.Character(), want = 0, owned = sumOf(row.group, Game.Owned), me = true } }
+      byID[key], list[#list + 1] = row, row
     end
     return row
   end
-  for _, id in ipairs(shopSnacks(OWN)) do rowOf(id).parts[1].want = App.Want(id) end
+  local own, merged = shopSnacks(OWN)
+  for _, id in ipairs(own) do rowOf(id).parts[1].want = wantOf(merged[id]) end
   for _, name in ipairs(App.store and App.store:OtherCharacters(Game.Character()) or {}) do
     local theirs = ns.Stock.Of(name)
     if not theirs then stock.unseen[#stock.unseen + 1] = name
     else
       if not theirs.bankSeen then stock.noBank[#stock.noBank + 1] = name end
-      for _, id in ipairs(shopSnacks({ who = name })) do
-        local parts = rowOf(id).parts
-        parts[#parts + 1] = { name = name, want = App.Want(id, name), owned = (theirs.bags[id] or 0) + (theirs.away[id] or 0),
-          far = not theirs.reached }
+      local snacks, theirMerged = shopSnacks({ who = name })
+      for _, id in ipairs(snacks) do
+        local row = rowOf(id)
+        row.parts[#row.parts + 1] = { name = name, want = wantOf(theirMerged[id], name),
+          owned = sumOf(row.group, function(m) return (theirs.bags[m] or 0) + (theirs.away[m] or 0) end), far = not theirs.reached }
       end
     end
   end
-  for _, row in ipairs(list) do addTwins(ns.Shopping.WorkAll(row)) end
+  for _, row in ipairs(list) do
+    if #row.group > 1 then ns.Shopping.WorkAll(groupRow(row, row.group, nil, true))
+    else addTwins(ns.Shopping.WorkAll(row)) end
+  end
   return list, stock
 end
 
@@ -831,24 +1000,30 @@ function App.ShoppingRows(target)
   target = target or OWN
   if target.all then return allRows() end
   local who, list, stock = target.who, {}, nil
-  local mine = {}
+  local mine = {} -- your own Want of each Snack (by keyOf), nil when it is none of yours
   if who then
     stock = ns.Stock.Of(who)
     if not stock then return list, nil end
-    for _, id in ipairs(shopSnacks(OWN)) do mine[id] = true end
+    local own, merged = shopSnacks(OWN)
+    for _, id in ipairs(own) do mine[keyOf(id)] = wantOf(merged[id]) end
   end
-  for i, id in ipairs(shopSnacks(target)) do
-    local row, owned = shopRow(id), Game.Owned(id)
-    row.want = App.Want(id, who, target.setup)
+  local snacks, merged = shopSnacks(target)
+  for i, id in ipairs(snacks) do
+    local row, group = shopRow(id), membersOf(id)
+    local owned = sumOf(group, Game.Owned)
+    row.key = keyOf(id)
+    row.want = wantOf(merged[id], who, target.setup)
     if who then
-      row.bags, row.bank = stock.bags[id] or 0, stock.away[id] or 0
-      row.spare = stock.reached and math.max(0, owned - (mine[id] and App.Want(id) or 0)) or 0
+      row.bags = sumOf(group, function(m) return stock.bags[m] end)
+      row.bank = sumOf(group, function(m) return stock.away[m] end)
+      row.spare = stock.reached and math.max(0, owned - (mine[row.key] or 0)) or 0
     else
-      row.bags = Game.Count(id)
+      row.bags = sumOf(group, Game.Count)
       row.bank = math.max(0, owned - row.bags)
     end
-    list[i] = addTwins(ns.Shopping.Work(row), who and function(twin) return (stock.bags[twin] or 0) + (stock.away[twin] or 0) end
-      or Game.Owned)
+    local has = who and function(twin) return (stock.bags[twin] or 0) + (stock.away[twin] or 0) end or Game.Owned
+    if #group > 1 then list[i] = ns.Shopping.Work(groupRow(row, group, has, who ~= nil))
+    else list[i] = addTwins(ns.Shopping.Work(row), has) end
   end
   return list, stock
 end
@@ -916,24 +1091,39 @@ function App.WriteShoppingList(target)
   end
 end
 
--- What another character misses of the Snacks in one of its Setups: item ID ->
--- how many. `stock` is what it owns (Stock.Of).
+-- What another character misses of the Snacks in one of its Setups: item ID
+-- (keyOf: one for a Snack and its Twins while they count as one) -> how many. `stock` is what it owns (Stock.Of).
 local function setupMissing(who, setup, stock)
   local missing = {}
-  for _, id in ipairs(shopSnacks({ who = who, setup = setup })) do
-    missing[id] = math.max(0, App.Want(id, who, setup) - (stock.bags[id] or 0) - (stock.away[id] or 0))
+  local snacks, merged = shopSnacks({ who = who, setup = setup })
+  for _, id in ipairs(snacks) do
+    local owned = sumOf(membersOf(id), function(m) return (stock.bags[m] or 0) + (stock.away[m] or 0) end)
+    missing[keyOf(id)] = math.max(0, wantOf(merged[id], who, setup) - owned)
   end
   return missing
+end
+
+-- How much of what the rows for all characters send is at hand (Mail.Cover):
+-- in the bags, or in the mail being written.
+local function cover(rows)
+  local counts, attached, to = {}, nil, nil
+  for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
+  if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
+  return ns.Mail.Cover(ns.Mail.Receivers(rows), counts, attached, to)
+end
+
+-- What is not at hand for each character mail goes to (Mail.Missing): what is
+-- still in your bank, and what is to be bought. For the Missing window.
+function App.MailMissing()
+  local rows = App.ShoppingRows({ all = true })
+  return ns.Mail.Missing(rows, cover(rows))
 end
 
 -- Everyone something is to be sent to, for the tab at the mailbox (see
 -- Mail.Cover for what each has). One with more than one Setup has setups too:
 -- the same for each of them (Mail.BySetup).
 function App.MailReceivers()
-  local counts, attached, to = {}, nil, nil
-  for _, s in ipairs(ns.Mailbox.Stacks()) do counts[s.itemID] = (counts[s.itemID] or 0) + s.count end
-  if ns.Mailbox.IsOpen() then attached, to = ns.Mailbox.Attached(), ns.Mailbox.Receiver() end
-  local list = ns.Mail.Cover(ns.Mail.Receivers((App.ShoppingRows({ all = true }))), counts, attached, to)
+  local list = cover((App.ShoppingRows({ all = true })))
   for _, receiver in ipairs(list) do
     local setups = App.store:Setups(receiver.name)
     local stock = #setups > 1 and ns.Stock.Of(receiver.name)
@@ -988,7 +1178,10 @@ function App.FillMail(target, only, setup)
         if problem == "full" then line = line .. " Splitting a stack needs a free bag slot."
         elseif put < plan.items then line = line .. " " .. (plan.items - put) .. " could not be put in." end
         if put > 0 and (plan.later > 0 or i < #receivers) then line = line .. " Then fill the next one." end
-        if plan.short > 0 then line = line .. " Not in your bags: " .. plan.short .. "." end
+        if plan.short > 0 then
+          line = line .. " Not in your bags: " .. plan.short .. " (see the Missing window)."
+          ns.Missing.Open()
+        end
         App.Print(line)
       end)
       return
@@ -996,7 +1189,8 @@ function App.FillMail(target, only, setup)
     if plan.later > 0 then return App.Print("The mail is full. Send it, then fill the next one.") end
     short = short + plan.short
   end
-  App.Print(short > 0 and ("Not in your bags: " .. short .. (short == 1 and " item" or " items") .. " to mail. Take them out of the bank first.")
+  if short > 0 then ns.Missing.Open() end
+  App.Print(short > 0 and ("Not in your bags: " .. short .. (short == 1 and " item" or " items") .. " to mail. Take them out of the bank first: the Missing window lists them.")
     or "All there is to mail is in the mail already.")
 end
 
@@ -1117,7 +1311,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Replace.Create()
     ns.MailMenu.Create()
     ns.AuctionMenu.Create()
-    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue() end)
+    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue(); ns.Missing.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake
@@ -1207,10 +1401,16 @@ local function debugLines(print)
   end
   print("  layout = " .. settings.layout .. ", " .. settings.orientation .. ", size " .. settings.size
     .. ", scale " .. settings.scale .. "%, locked = " .. tostring(settings.locked))
+  if App.Bars() > 1 then
+    local on = {}
+    for n = 1, App.Bars() do on[n] = "Bar " .. n .. (ns.Bar.IsShown(n) and " shown" or " not shown") end
+    print("  bars = " .. App.Bars() .. ": " .. table.concat(on, ", "))
+  end
   for i, id in ipairs(App.List()) do
     local item = App.Item(id)
     local learned = App.store and App.store:Learned(id)
-    print(string.format("  %d. %s (item %d): spell %s '%s', learned %s, full time %s, %s", i, tostring(item.name), id,
+    print(string.format("  %d. %s (item %d%s): spell %s '%s', learned %s, full time %s, %s", i, tostring(item.name), id,
+      App.Bars() > 1 and (", Bar " .. App.BarOf(id)) or "",
       tostring(item.spellID), tostring(item.spellName), App.LearnedText(id) or "none",
       learned and learned.duration and ns.Format.LongTime(learned.duration) or "unknown", App.Line(id)))
     print("     " .. tracker:Debug(id, Game.Now()))
@@ -1257,7 +1457,7 @@ local function debugDump(...) OmnyForever.Debug("SnackBar", "OmnyForever_SnackBa
 -- Slash command ----------------------------------------------------------------------------
 
 local HELP = "/snack - open the SnackBar tab, /snack use <Setup>|auto - pin a Setup or choose by Conditions, /snack lock|unlock - the Bar's position, /snack one|stacked - the Layout,"
-  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack reset - the Bar back to its place, /snack debug"
+  .. " /snack add <item link, ID or name> - track an item, /snack preset <class> <spec> [dungeon] - a Setup from a Preset, /snack shop [Setup, character or all] - what is missing on an Auctionator shopping list, /snack bars add|remove - one more Bar or one less, /snack missing - what is to take out of the bank or to buy for your other characters, /snack reset - the Bar back to its place, /snack debug"
 
 SLASH_SNACKBAR1 = "/snack"
 SLASH_SNACKBAR2 = "/snackbar"
@@ -1269,11 +1469,20 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "lock" or cmd == "unlock" then App.SetLocked(cmd == "lock")
   elseif cmd == "one" or cmd == "stacked" then App.SetSetting("layout", cmd)
   elseif cmd == "reset" then
-    if ns.Bar.ResetPosition() then App.Print("The Bar is back at its place.")
-    else App.Print("The Bar goes back to its place when combat ends.") end
+    local several = App.Bars() > 1
+    if ns.Bar.ResetPosition() then App.Print(several and "The Bars are back at their places." or "The Bar is back at its place.")
+    else App.Print(several and "The Bars go back to their places when combat ends." or "The Bar goes back to its place when combat ends.") end
+  elseif cmd == "bars" then
+    local word = rest:lower()
+    if word == "add" then App.AddBar()
+    elseif word == "remove" then App.RemoveBar()
+    else App.Print(App.Bars() .. " of " .. Snacks.MAX_BARS .. " Bars. /snack bars add - one more, /snack bars remove - the last one"
+      .. " (its Snacks go back to Bar 1).") end
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end
   elseif cmd == "shop" then App.ShopCommand(rest)
+  elseif cmd == "missing" then
+    if App.ShopTargets().all then ns.Missing.Open() else App.Print("The Missing window is about what your other characters are to get by mail: none is known yet.") end
   elseif cmd == "use" then
     if rest == "" or rest:lower() == "auto" then
       App.Pin(nil)

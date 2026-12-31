@@ -60,3 +60,22 @@ H.test("one Setup takes only its Snacks; one of two Setups counts in both", func
   H.eq(got, { { "Raid", 7, 13, 2 }, { "World", 2, 2, 1 }, { "Default", 0, 0, 0 } })
   H.eq(Mail.Only(receivers[1].needs, { [3] = 1, [1] = 99 }), { receivers[1].needs[1], receivers[1].needs[3] })
 end)
+
+H.test("what is missing to send: still in the bank, and to buy, for each character", function()
+  local potion = Shopping.WorkAll({ itemID = 1, name = "Potion", parts = { { name = "Me", want = 2, owned = 10, me = true },
+    { name = "A", want = 5, owned = 0 }, { name = "B", want = 9, owned = 2 }, { name = "Far", want = 4, owned = 0, far = true } } })
+  local food = Shopping.WorkAll({ itemID = 2, parts = { { name = "Me", want = 0, owned = 0, me = true }, { name = "B", want = 4, owned = 0 } } })
+  local bound = Shopping.WorkAll({ itemID = 3, name = "Stone", bindType = 1, parts = { { name = "Me", want = 0, owned = 5, me = true }, { name = "A", want = 2, owned = 0 } } })
+  local full = Shopping.WorkAll({ itemID = 4, name = "Oil", parts = { { name = "Me", want = 0, owned = 5, me = true }, { name = "C", want = 2, owned = 0 } } })
+  local rows = { potion, food, bound, full }
+  -- 8 potions to spare: A gets 5, B 3 of the 7 it misses. 6 of them are in the bags, as are the 2 oils.
+  local missing = Mail.Missing(rows, Mail.Cover(Mail.Receivers(rows), { [1] = 6, [4] = 5 }))
+  H.eq(missing, {
+    { name = "B", bank = 2, buy = 8, items = { { itemID = 1, name = "Potion", bank = 2, buy = 4 }, { itemID = 2, name = "item 2", bank = 0, buy = 4 } } },
+  })
+  H.eq({ Mail.MissingTotal(missing) }, { 2, 8 })
+  -- With nothing in the bags all that is to send is in the bank; nothing is covered at all without the mailbox's numbers.
+  missing = Mail.Missing(rows, Mail.Cover(Mail.Receivers(rows), {}))
+  H.eq({ missing[1].name, missing[1].bank, missing[1].buy, missing[2].name, missing[2].bank, missing[3].name, missing[3].items }, { "A", 5, 0, "B", 3, "C", { { itemID = 4, name = "Oil", bank = 2, buy = 0 } } })
+  H.eq({ Mail.MissingTotal(Mail.Missing(rows)) }, { 0, 8 })
+end)

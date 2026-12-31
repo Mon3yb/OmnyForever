@@ -175,6 +175,8 @@ end
 
 -- The hint under a Snack's name that a Twin is cheaper: its tooltip lists the
 -- Twins, a click swaps the cheaper one in (not for all characters at once).
+-- While Twins count as one it says instead which Twin is bought or counted,
+-- and a click does nothing.
 local function createHint(row)
   local hint = CreateFrame("Button", nil, row)
   hint:SetHeight(12)
@@ -186,7 +188,7 @@ local function createHint(row)
   hint.label:SetWordWrap(false)
   hint:SetScript("OnClick", function()
     local cheaper = row.cheaper
-    if not cheaper or target.all then return end
+    if not cheaper or target.all then return end -- (a Snack counted with its Twins has none: nothing to swap)
     Shop.Commit()
     local was = row.name:GetText() -- the swap shows the page anew
     if ns.App.SwapSnack(row.itemID, cheaper.itemID, target.who, target.setup) then
@@ -196,16 +198,18 @@ local function createHint(row)
     ns.Tab.Refresh()
   end)
   hint:SetScript("OnEnter", function(self)
-    if not row.cheaper then return end
+    if not row.cheaper and not row.counted then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine("The same Buff" .. (row.gain ~= "" and (": " .. row.gain) or ""), 1, 1, 1)
     local function line(name, price, owned, color)
       GameTooltip:AddDoubleLine(name .. (owned > 0 and ("  (you have " .. owned .. ")") or ""),
         price and (money(price) .. " each") or "no price", color[1], color[2], color[3], color[1], color[2], color[3])
     end
-    line(row.name:GetText(), row.price, 0, C.dim)
-    for _, twin in ipairs(row.twins) do line(twin.name, twin.price, target.all and 0 or twin.owned, twin.itemID == row.cheaper.itemID and C.accent or C.text) end
-    GameTooltip:AddLine(target.all and "Pick a character in the menu above to swap it."
+    local named = row.cheaper and row.cheaper.itemID or row.buys and row.buys.itemID
+    line(row.name:GetText(), row.counted and row.ownPrice or row.price, 0, C.dim)
+    for _, twin in ipairs(row.twins) do line(twin.name, twin.price, target.all and 0 or twin.owned, twin.itemID == named and C.accent or C.text) end
+    GameTooltip:AddLine(row.counted and "Twins count as one: they are counted together, and the cheapest is bought. The switch is under Bar appearance."
+      or target.all and "Pick a character in the menu above to swap it."
       or ("Click: " .. row.cheaper.name .. " takes its place " .. swapWhere() .. ", with its Want."), 0.7, 0.7, 0.7, true)
     GameTooltip:AddLine("Prices are from Auctionator's last scan: see at the auction house how many are on sale.", 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
@@ -260,15 +264,27 @@ local function fill(row, r)
   -- A cheaper Twin: the name moves up, the hint stands below it.
   local cheaper = r.cheaper
   row.cheaper, row.twins, row.price = cheaper, r.twins, r.price
-  row.gain = cheaper and ns.Gains.Text(ns.Gains.Of(r.itemID)) or ""
-  row.nameY = cheaper and 6 or 0
+  row.counted, row.buys, row.ownPrice = r.counted, r.buys, r.ownPrice
+  -- Counted with its Twins (Twins count as one): which one is bought when it
+  -- is not the Snack itself, else which of them the one shopped for has.
+  local note
+  if cheaper then
+    note = cheaper.percent and ("Cheaper: " .. cheaper.name .. ", " .. cheaper.percent .. "% less") or ("On sale: " .. cheaper.name)
+  elseif r.counted and r.buy > 0 and r.buys then
+    note = "Buys the cheapest: " .. (r.buys.name or ("item " .. r.buys.itemID))
+  elseif r.counted then
+    local names = {}
+    for _, twin in ipairs(r.twins) do
+      if twin.owned > 0 then names[#names + 1] = twin.owned .. " " .. twin.name end
+    end
+    if #names > 0 then note = "Counts " .. table.concat(names, ", ") end
+  end
+  row.gain = note and ns.Gains.Text(ns.Gains.Of(r.itemID)) or ""
+  row.nameY = note and 6 or 0
   row.name:SetPoint("LEFT", 34, row.nameY)
   row.name:SetPoint("RIGHT", -row.nameRight, row.nameY)
-  row.hint:SetShown(cheaper ~= nil)
-  if cheaper then
-    row.hint.label:SetText(cheaper.percent and ("Cheaper: " .. cheaper.name .. ", " .. cheaper.percent .. "% less")
-      or ("On sale: " .. cheaper.name))
-  end
+  row.hint:SetShown(note ~= nil)
+  if note then row.hint.label:SetText(note) end
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, Style.QUALITY[r.quality or 1] or C.text)

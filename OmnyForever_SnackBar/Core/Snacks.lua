@@ -9,6 +9,7 @@ ns.Snacks = Snacks
 
 Snacks.VERSION = 1
 Snacks.MAX = 12 -- Snacks picked per Setup (Bag Mode has no limit)
+Snacks.MAX_BARS = 4 -- Bars on screen: the first is always there, the others the player adds
 
 -- The Layouts: "one" = One Bar (count and time on each icon), "stacked" =
 -- Stacked (the Count Bar with the Timer Bar on top of it).
@@ -30,6 +31,7 @@ Snacks.DEFAULTS = {
   askReplace = true, -- a weapon Snack asks (Replace popup) before it replaces an enchant on the weapon
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
   worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
+  twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
@@ -173,6 +175,21 @@ local function cleanList(list)
   return clean
 end
 
+-- The Bars of a Setup's Snacks as stored: { [itemID] = 2..MAX_BARS }, only
+-- for its Snacks (one on Bar 1 has no entry); nil when all are on Bar 1.
+local function cleanBars(bars, snacks)
+  if type(bars) ~= "table" then return nil end
+  local clean
+  for _, id in ipairs(snacks) do
+    local n = tonumber(bars[id])
+    if n and n == math.floor(n) and n >= 2 and n <= Snacks.MAX_BARS then
+      clean = clean or {}
+      clean[id] = n
+    end
+  end
+  return clean
+end
+
 -- The character's entry with its Setups repaired, created on first write.
 local function character(self, name, create)
   if not name then return nil end
@@ -188,6 +205,7 @@ local function character(self, name, create)
     if type(s) == "table" and type(s.name) == "string" and s.name ~= "" and not names[s.name:lower()] then
       names[s.name:lower()] = true
       s.snacks = cleanList(s.snacks)
+      s.bars = cleanBars(s.bars, s.snacks)
       if type(s.conditions) ~= "table" then s.conditions = {} end
       s.layout, s.orientation = nil, nil -- older builds kept a Layout per Setup
       if s.default then
@@ -278,6 +296,7 @@ function Store:Remove(name, id, i)
   for k, v in ipairs(s.snacks) do
     if v == id then
       table.remove(s.snacks, k)
+      if s.bars then s.bars[id] = nil end
       return true
     end
   end
@@ -360,7 +379,9 @@ function Store:NewSetup(name, from)
   for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
   local want
   for id, amount in pairs(type(source.want) == "table" and source.want or {}) do want = want or {}; want[id] = amount end
-  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {}, want = want })
+  local bars -- each Snack on the Bar it has in the Setup copied
+  for id, bar in pairs(source.bars or {}) do bars = bars or {}; bars[id] = bar end
+  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {}, want = want, bars = bars })
   return 1
 end
 
@@ -588,6 +609,11 @@ function Store:Swap(name, id, to, setupName)
       if at then
         done = true
         if has then table.remove(s.snacks, at) else s.snacks[at] = to end
+        -- It takes the place on screen too: the Bar `id` was on, unless `to` already has one here.
+        if s.bars then
+          if not has then s.bars[to] = s.bars[id] end
+          s.bars[id] = nil
+        end
         -- The Want it had here (the Setup's own, or the one for all Setups)
         -- goes along: as the Setup's own when it is for this Setup alone or
         -- one of the two had one here.
@@ -746,12 +772,96 @@ local function readPosition(p)
   end
 end
 
--- The Bar's position (in its own scale); nil: its default place.
-function Store:Position() return readPosition(self.db.position) end
+-- The position of Bar n (default: the first), in its own scale; nil: its
+-- default place. The first Bar's is `position`, as before there were several;
+-- the others' are `positions[n]`.
+function Store:Position(n)
+  if not n or n == 1 then return readPosition(self.db.position) end
+  return readPosition(type(self.db.positions) == "table" and self.db.positions[n] or nil)
+end
 
-function Store:SetPosition(point, relPoint, x, y)
-  if point == nil then self.db.position = nil return end
-  self.db.position = { point = point, relPoint = relPoint, x = x, y = y }
+function Store:SetPosition(point, relPoint, x, y, n)
+  local p = point ~= nil and { point = point, relPoint = relPoint, x = x, y = y } or nil
+  if not n or n == 1 then self.db.position = p return end
+  if type(self.db.positions) ~= "table" then
+    if not p then return end
+    self.db.positions = {}
+  end
+  self.db.positions[n] = p
+  if next(self.db.positions) == nil then self.db.positions = nil end
+end
+
+-- Bars ----------------------------------------------------------------------------------
+--
+-- The account has 1 to MAX_BARS Bars (`bars`, missing = 1: a SnackBarDB from
+-- before has one). The Conditions choose one Setup as ever; each of its Snacks
+-- sits on one Bar: `bars = { [itemID] = n }` of the Setup, no entry = Bar 1.
+-- The Bars are the account's (like the settings and the positions), which
+-- Snack sits where is the Setup's.
+
+function Store:Bars()
+  local n = tonumber(self.db.bars)
+  if not n then return 1 end
+  return math.max(1, math.min(Snacks.MAX_BARS, math.floor(n)))
+end
+
+-- One more Bar, with no Snacks on it; returns its number, or nil at MAX_BARS.
+function Store:AddBar()
+  local n = self:Bars()
+  if n >= Snacks.MAX_BARS then return nil end
+  self.db.bars = n + 1
+  return n + 1
+end
+
+-- Removes the last Bar (never the first). Its Snacks, of every Setup of every
+-- character, are on Bar 1 again, and its position is forgotten. Returns its
+-- number and how many Snacks went back, or nil when there is only one Bar.
+function Store:RemoveBar()
+  local n = self:Bars()
+  if n <= 1 then return nil end
+  local back = 0
+  for name in pairs(self.db.characters) do
+    local c = character(self, name, false)
+    for _, s in ipairs(c and c.setups or {}) do
+      for id, bar in pairs(s.bars or {}) do
+        if bar >= n then
+          s.bars[id] = nil
+          back = back + 1
+        end
+      end
+      if s.bars and next(s.bars) == nil then s.bars = nil end
+    end
+  end
+  self:SetPosition(nil, nil, nil, nil, n)
+  self.db.bars = n > 2 and n - 1 or nil
+  return n, back
+end
+
+-- The Bar the Snack of Setup i (default: the Default Setup) sits on: 1 unless
+-- it was put on another Bar that still exists.
+function Store:BarOf(name, id, i)
+  local c = character(self, name, false)
+  local s = c and c.setups[i or #c.setups]
+  local n = s and s.bars and s.bars[id]
+  return n and n <= self:Bars() and n or 1
+end
+
+-- Puts the Snack of Setup i on Bar n. False when the Setup does not hold it,
+-- there is no such Bar or it is there already.
+function Store:SetBarOf(name, id, n, i)
+  local s = setup(self, name, i)
+  if not s or type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > self:Bars() then return false end
+  local held = false
+  for _, v in ipairs(s.snacks) do held = held or v == id end
+  if not held or self:BarOf(name, id, i) == n then return false end
+  if n == 1 then
+    s.bars[id] = nil
+    if next(s.bars) == nil then s.bars = nil end
+  else
+    s.bars = s.bars or {}
+    s.bars[id] = n
+  end
+  return true
 end
 
 -- The Replace popup's position (UIParent units, it has no scale of its
@@ -761,4 +871,12 @@ function Store:ReplacePosition() return readPosition(self.db.replacePosition) en
 function Store:SetReplacePosition(point, relPoint, x, y)
   if point == nil then self.db.replacePosition = nil return end
   self.db.replacePosition = { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 }
+end
+
+-- The Missing window's position (UIParent units); nil: its default place.
+function Store:MissingPosition() return readPosition(self.db.missingPosition) end
+
+function Store:SetMissingPosition(point, relPoint, x, y)
+  if point == nil then self.db.missingPosition = nil return end
+  self.db.missingPosition = { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 }
 end

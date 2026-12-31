@@ -70,6 +70,13 @@ function Layout.AnchorPoint(orientation, anchor)
   return points[anchor] or "CENTER"
 end
 
+-- Where Bar n stands until the player moves it: the first below the middle
+-- of the screen (as ever), each further one a row above the one before.
+Layout.DEFAULT_Y, Layout.DEFAULT_STEP = -180, 52
+function Layout.DefaultPlace(n)
+  return { point = "CENTER", relPoint = "CENTER", x = 0, y = Layout.DEFAULT_Y + ((n or 1) - 1) * Layout.DEFAULT_STEP }
+end
+
 -- Where `point` of a box (left, right, top, bottom) is: x, y.
 -- A frame's offsets are in its own scale: for its place on screen to stay
 -- when the scale goes from old to new, they become these.
