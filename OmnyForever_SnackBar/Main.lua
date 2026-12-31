@@ -861,6 +861,7 @@ function App.ReagentRows()
     App.store:SetAutoBuyMoved(Game.Character())
     rows = ns.Reagents.Rows(class, saved, reagentCounts, on, ammo)
   end
+  ns.Reagents.MarkUnlearned(rows, Game.KnowsSpell, Game.SpellLevel)
   for _, r in ipairs(rows) do
     local item = App.Item(r.itemID)
     r.name, r.icon, r.quality = item.name, item.icon, item.quality
@@ -1498,7 +1499,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "MERCHANT_CLOSED" then
     ns.Vendor.Stop(true)
   elseif event == "SPELLS_CHANGED" then
-    ns.Strip.Update() -- which Reagents are followed from the start goes by the spells known
+    ns.Strip.Update() -- which Reagents show goes by the spells known
+    ns.ReagentTab.Refresh()
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     -- Not used to tell what was eaten: on Forever the cast spell need not be
     -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),
@@ -1579,7 +1581,7 @@ local function debugLines(print)
   end
   local low, gone, buys = {}, {}, {}
   for _, r in ipairs(App.ReagentRows()) do
-    if r.on then low[#low + 1] = (r.name or ("item " .. r.itemID)) .. " " .. r.count .. " (at " .. r.showAt .. ")" end
+    if r.on then low[#low + 1] = (r.name or ("item " .. r.itemID)) .. " " .. r.count .. " (at " .. r.showAt .. (r.unlearned and ", not learned" or "") .. ")" end
     if r.buy then buys[#buys + 1] = (r.name or ("item " .. r.itemID)) .. " " .. (r.fill and "full bag" or r.want or "without a Want") end
     if dismissed[r.id] then gone[#gone + 1] = r.name or ("item " .. r.itemID) end
   end

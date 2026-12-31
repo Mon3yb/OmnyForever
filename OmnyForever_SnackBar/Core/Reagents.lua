@@ -213,6 +213,28 @@ function Reagents.DefaultOn(class, isKnown)
   return on
 end
 
+-- Sets unlearned = { name, level (nil unknown) } on each row of a spell's Reagent
+-- while the character knows none of the spells that use it, not at any rank:
+-- the spell it can learn first. isKnown(spellID) gives nil when the client
+-- does not tell: then nothing is marked. level(spellID) = the level it is
+-- learned at, or nil. Poison materials are left out: recipes, not spells.
+function Reagents.MarkUnlearned(rows, isKnown, level)
+  for _, r in ipairs(rows) do
+    local first, firstLevel
+    if not r.ammo and not r.make then
+      for _, use in ipairs(r.uses) do
+        if isKnown(use[1]) ~= false then
+          first = nil
+          break
+        end
+        local at = level(use[1])
+        if not first or at and (not firstLevel or at < firstLevel) then first, firstLevel = use, at end
+      end
+    end
+    r.unlearned = first and { name = first[2], level = firstLevel } or nil
+  end
+end
+
 -- What the character saved ---------------------------------------------------------------
 -- saved = { [itemID] = { on = true/false (shown on the Strip when low), showAt = n,
 -- buy = true/false (Auto-buy), want = n } }, each
@@ -382,18 +404,21 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   return rows
 end
 
--- The rows the Reagent Strip shows: on, low and not Dismissed
+-- The rows the Reagent Strip shows: on, low, of a learned spell and not Dismissed
 -- (dismissed = { [itemID] = true }).
 function Reagents.Shown(rows, dismissed)
   local shown = {}
   for _, r in ipairs(rows) do
-    if r.on and r.low and not (dismissed and dismissed[r.id]) then shown[#shown + 1] = r end
+    if r.on and r.low and not r.unlearned and not (dismissed and dismissed[r.id]) then shown[#shown + 1] = r end
   end
   return shown
 end
 
 -- What uses a Reagent, for the page and the tooltip.
 function Reagents.UseText(row)
+  if row.unlearned then
+    return "Not learned yet: " .. row.unlearned.name .. (row.unlearned.level and ", level " .. row.unlearned.level or "")
+  end
   if row.loose then return "Not in your ammo slot yet" end
   if row.ammo then
     return (row.slotted and "In your ammo slot" or ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2))

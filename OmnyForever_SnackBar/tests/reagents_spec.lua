@@ -147,6 +147,28 @@ H.test("the Strip's own place is kept and repaired, and it starts beside the Bar
   H.eq(db.reagentsPosition, nil)
 end)
 
+H.test("a Reagent of which no spell is learned is marked and kept off the Strip", function()
+  local function row(id, uses, more)
+    local r = { id = id, itemID = id, uses = uses, on = true, low = true }
+    for k, v in pairs(more or {}) do r[k] = v end
+    return r
+  end
+  local two = { { 21564, "Prayer of Fortitude", 2 }, { 27683, "Prayer of Shadow Protection", 1 } }
+  local levels = { [21564] = 60, [27683] = 56 }
+  local known = {}
+  local function isKnown(id) return known[id] or false end
+  local rows = { row(1, two), row(2, {}, { ammo = 1 }), row(3, two, { make = true }) }
+  Reagents.MarkUnlearned(rows, isKnown, function(id) return levels[id] end)
+  H.eq({ rows[1].unlearned, rows[2].unlearned, rows[3].unlearned }, { { name = "Prayer of Shadow Protection", level = 56 } })
+  H.eq(Reagents.UseText(rows[1]), "Not learned yet: Prayer of Shadow Protection, level 56")
+  H.eq(#Reagents.Shown(rows), 2)
+  known[21564] = true -- one of them is enough
+  Reagents.MarkUnlearned(rows, isKnown, function() end)
+  H.eq({ rows[1].unlearned, #Reagents.Shown(rows) }, { nil, 3 })
+  Reagents.MarkUnlearned(rows, function() return nil end, function() end) -- the client does not tell
+  H.eq(rows[1].unlearned, nil)
+end)
+
 H.test("ammunition: a row for each kind, the one in the slot followed by a hunter", function()
   local ROUGH, SHARP = 2512, 2515
   local function rows(class, saved, ammo, counts)

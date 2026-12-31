@@ -123,7 +123,7 @@ local function createTick(row, column, field, note)
 end
 
 function CREATE.on(row, column)
-  createTick(row, column, "on", "Shows its icon once your bags hold as many as Show at says, or fewer.").reagentSwitch = true
+  createTick(row, column, "on", "Shows its icon once your bags hold as many as Show at says, or fewer. Not before you have learned a spell that uses it.").reagentSwitch = true
 end
 
 function CREATE.buy(row, column)
@@ -197,19 +197,20 @@ end
 
 local function fill(p, row, r)
   row.itemID, row.tipID, row.shipped, row.ammo, row.slotted, row.unsold = r.id, r.itemID, r.shipped, r.ammo, r.slotted, r.unsold
-  local used = p.kind == "show" and r.on or p.kind == "buy" and (r.buy or r.unsold and r.want ~= nil)
+  local used = p.kind == "show" and r.on and not r.unlearned or p.kind == "buy" and (r.buy or r.unsold and r.want ~= nil)
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.icon:SetAlpha(used and 1 or 0.45)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, used and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
   row.spells:SetText(ns.Reagents.UseText(r))
-  setColor(row.spells, r.loose and C.warn or r.slotted and C.accent or C.faint)
+  setColor(row.spells, r.unlearned and C.dim or r.loose and C.warn or r.slotted and C.accent or C.faint)
   row.bags:SetText(tostring(r.count))
   if p.kind == "show" then
-    setColor(row.bags, r.on and r.low and C.warn or r.count > 0 and C.text or C.dim)
+    setColor(row.bags, used and r.low and C.warn or r.count > 0 and C.text or C.dim)
     row.on:SetTicked(r.on)
+    row.on:SetAlpha(r.unlearned and 0.45 or 1)
     if not row.showAt.editing then row.showAt:SetText(tostring(r.showAt)) end
-    setColor(row.showAt, r.on and C.text or C.dim)
+    setColor(row.showAt, used and C.text or C.dim)
     return
   end
   local full = r.fill and r.buy
@@ -268,7 +269,7 @@ local function refresh(p)
     return
   end
   local low = 0
-  for _, r in ipairs(list) do if r.on and r.low then low = low + 1 end end
+  for _, r in ipairs(list) do if r.on and r.low and not r.unlearned then low = low + 1 end end
   p.intro:SetText(low > 0 and (low .. (low == 1 and " Reagent is" or " Reagents are") .. " low.")
     or "The items your spells and shots use up. One ticked under Show appears once it is low.")
 end

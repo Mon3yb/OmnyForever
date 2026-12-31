@@ -3171,7 +3171,8 @@ do
   check(visibleText("The spells of your class use up no items, and you wear no weapon that shoots.") and #App.ReagentRows() == 0, "a warrior has no Reagents, and the page says so")
   classes.player = "SHAMAN"
   ITEMS[ANKH] = ITEMS[ANKH] or { name = "Ankh", class = 5, quality = 1 }
-  _G.IsPlayerSpell = function(id) return id == 20608 end -- Reincarnation
+  local spells = { [20608] = true, [546] = true } -- Reincarnation, Water Walking
+  _G.IsPlayerSpell = function(id) return spells[id] == true end
   bags[ANKH] = 3
   Tab.Refresh()
   local function row(id)
@@ -3207,6 +3208,24 @@ do
   check(row(ANKH).showAt == 3 and row(ANKH).want == 10 and row(ANKH).low and (reagentPage("show") or visibleText("1 Reagent is low.")), "typed numbers are kept: with Show at 3 the three Ankhs are low")
   click(widget(FISH_OIL, "on"))
   check(row(FISH_OIL).on and row(FISH_OIL).low and visibleText("2 Reagents are low."), "a click follows Fish Oil, low with none in the bags")
+  -- Spells not learned yet: the ticks stay, but nothing shows and the page says why.
+  local onStrip = function(id)
+    for _, w in ipairs(widgets) do if w.reagentIcon and w:IsVisible() and w.reagent and w.reagent.id == id then return true end end
+    return false
+  end
+  local getSpell = _G.C_Spell
+  _G.C_Spell = setmetatable({ GetSpellLevelLearned = function(id) return id == 20608 and 30 or 0 end }, { __index = getSpell })
+  check(onStrip(ANKH) and onStrip(FISH_OIL), "with the spells known both are on the Strip")
+  spells = {}
+  fireEvent("SPELLS_CHANGED")
+  check(not onStrip(ANKH) and not onStrip(FISH_OIL), "without them neither is, ticked or not")
+  check(visibleText("Not learned yet: Reincarnation, level 30") and visibleText("Not learned yet: Water Walking"), "the page names the spell, and its level when known")
+  check(widget(FISH_OIL, "on").ticked and not visibleText("2 Reagents are low."), "the tick stays, and they do not count as low")
+  spells = { [21169] = true, [546] = true }
+  fireEvent("SPELLS_CHANGED")
+  check(onStrip(ANKH) and onStrip(FISH_OIL) and visibleText("2 Reagents are low.") and not visibleText("Not learned yet: Reincarnation, level 30"), "once learned they show by themselves, at any rank")
+  _G.C_Spell = getSpell
+  spells = { [20608] = true, [546] = true }
   click(widget(ANKH, "on"))
   check(not row(ANKH).on and visibleText("1 Reagent is low."), "another click stops following the Ankh")
   type_(ANKH, "showAt", "")

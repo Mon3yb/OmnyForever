@@ -268,9 +268,22 @@ function Game.ClearCursor() call({ "ClearCursor" }) end
 -- Whether spellID is one of the player's own spells (a class Buff such as
 -- Lightning Shield: never a consumable's Buff).
 function Game.IsPlayerSpell(spellID)
-  if not spellID then return false end
+  return Game.KnowsSpell(spellID) == true
+end
+
+-- The same, but nil when the client does not tell.
+function Game.KnowsSpell(spellID)
+  if not spellID then return nil end
   local ok, known = call({ "IsPlayerSpell", "C_SpellBook.IsSpellKnown" }, spellID)
-  return ok and known == true
+  if not ok then return nil end
+  return plain(known, "boolean")
+end
+
+-- The level a spell is learned at, or nil.
+function Game.SpellLevel(spellID)
+  local ok, level = call({ "C_Spell.GetSpellLevelLearned" }, spellID)
+  level = ok and plain(level, "number")
+  return level and level > 0 and level or nil
 end
 
 -- One aura as the Tracker reads it, or nil and "secret" when any value it
