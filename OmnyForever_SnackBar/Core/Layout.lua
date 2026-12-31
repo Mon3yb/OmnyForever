@@ -95,6 +95,20 @@ function Layout.FirstLine(settings, left, right, top, bottom)
   return left, right, top, top - thick
 end
 
+-- The first line's box when the Bar turns from settings `old` to `new` (across,
+-- down): of the line in the box only the icon at its Anchor end (its middle for
+-- Center) counts. That one stays, so turning back ends where it began.
+function Layout.Turn(old, new, left, right, top, bottom)
+  local x, y = (left + right) / 2, (top + bottom) / 2
+  local half = old.size / 2 + Layout.PAD
+  if old.orientation == "vertical" then
+    if new.anchor == "start" then y = top - half elseif new.anchor == "end" then y = bottom + half end
+  elseif new.anchor == "start" then x = left + half
+  elseif new.anchor == "end" then x = right - half end
+  local one = Layout.Compute(new, 1)
+  return x - one.width / 2, x + one.width / 2, y + one.height / 2, y - one.height / 2
+end
+
 -- A place { point, relPoint, x, y } held by the middle of the Bar's thickness
 -- (the default place, one saved by an older SnackBar or by the layout editor)
 -- held by the side of its first line instead, so further lines leave that one

@@ -32,9 +32,11 @@ ns.Bar = Bar
 
 -- The Bars made so far, by number: { n, name, frame, bg, border, mover, buttons,
 -- scale (the scale it has, nil until its first Rebuild), shown (index ->
--- itemID of its shown buttons, from the last Rebuild), laid (the settings it
--- was last laid out with), reset (a Reset
--- position waits for the end of combat) }.
+-- itemID of its shown buttons, from the last Rebuild), laid, width, height
+-- (the settings it was last laid out with, and its size then), held ({ point, x,
+-- y } from the screen's bottom left: its place, nil when it is not known that
+-- way: just dragged, or the default place), reset (a Reset position waits for
+-- the end of combat) }.
 local bars = {}
 local pending = false -- a Rebuild waits for the end of combat
 -- The Layout and orientation the buttons were last placed in: a change
@@ -59,22 +61,36 @@ local function restorePosition(bar)
   local p = (ns.App.store and ns.App.store:Position(bar.n)) or ns.Layout.DefaultPlace(bar.n)
   p = ns.Layout.Pin(p, ns.App.Settings())
   frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
+  bar.held = p.relPoint == "BOTTOMLEFT" and p or nil
 end
 
 -- Pins the Bar by its Anchor point (Layout.AnchorPoint) where it is now, so a
 -- change of size keeps that side in place. False when the client can't say
--- where the Bar is (not drawn yet).
+-- where the Bar is (not drawn yet). Where it is: as it was last held (`held`),
+-- not as the client shows it, which pushes a Bar too long for its place back on
+-- the screen; else a Bar that turned near an edge would not find back.
 local function reanchor(bar, settings)
   local frame = bar.frame
-  local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
+  local left, right, top, bottom
+  if bar.held and bar.width then
+    local dx, dy = ns.Layout.PointOf(bar.held.point, 0, bar.width, bar.height, 0)
+    left, bottom = bar.held.x - dx, bar.held.y - dy
+    right, top = left + bar.width, bottom + bar.height
+  else left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom() end
   if not (left and right and top and bottom) then return false end
   local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow)
   -- By its first line as it is laid out now: that one stays, also when the settings
   -- say from here on that the others go to its other side.
-  if bar.laid then left, right, top, bottom = ns.Layout.FirstLine(bar.laid, left, right, top, bottom) end
+  if bar.laid then
+    left, right, top, bottom = ns.Layout.FirstLine(bar.laid, left, right, top, bottom)
+    if bar.laid.orientation ~= settings.orientation then
+      left, right, top, bottom = ns.Layout.Turn(bar.laid, settings, left, right, top, bottom)
+    end
+  end
   local x, y = ns.Layout.PointOf(point, left, right, top, bottom)
   frame:ClearAllPoints()
   frame:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
+  bar.held = { point = point, x = x, y = y }
   return true
 end
 
@@ -296,6 +312,7 @@ local function createMover(bar)
       return
     end
     moving = true
+    bar.held = nil
     frame:StartMoving()
   end)
   mover:SetScript("OnDragStop", function()
@@ -376,6 +393,7 @@ local function rebuildBar(bar, settings, cells)
     x, y = ns.Layout.Rescale(x, y, bar.scale, scale)
     frame:ClearAllPoints()
     frame:SetPoint(point, rel, relPoint, x, y)
+    bar.held = { point = point, x = x, y = y }
   end
   bar.scale = scale
   if there and placed and ns.App.store and ns.App.store:Position(bar.n) then
@@ -383,6 +401,7 @@ local function rebuildBar(bar, settings, cells)
     ns.App.store:SetPosition(point, relPoint, x, y, bar.n)
   end
   frame:SetSize(layout.width, layout.height)
+  bar.width, bar.height = layout.width, layout.height
   bar.laid = settings
   bar.bg:SetShown(settings.background)
   bar.border:SetShown(settings.background)
