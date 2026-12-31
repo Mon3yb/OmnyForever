@@ -29,3 +29,5 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 2026-12-31, in game: several calls in a row buy, both at once and in turn. Auto-buy with a Want bought 600 of the 719 missing arrows, and Fill ammo bag left a started stack of 86, both because only whole bundles were bought. `/probe buy 3 114` bought 114 (bundle 200), so the plan now buys the exact number. A first visit bought 400 where 600 were due; not reproduced. Likely an older Want, as the box was still being typed in: Auto-buy now takes that number too.
 
 2026-12-31, in game: the exact amounts work, by Want (952) and with Fill ammo bag (952 to 2000). Each 200 landed split over two stacks (48 and 152), so started stacks are now topped up first; not in game yet.
+
+2026-12-31, asked by the user: at level 10 it should buy Sharp Arrows. Built: the best ammunition the vendor sells that the character can use (`isUsable`, item level from the client data), counted by itself; the player puts it in the slot. A decision card offers two other ways (count the old ones too, or only the slot). Not in game yet.

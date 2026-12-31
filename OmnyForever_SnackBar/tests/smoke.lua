@@ -3099,7 +3099,7 @@ do
     _G.GetMerchantItemID = function(i) return i == 2 and ARROW or 159 end
     _G.GetMerchantItemMaxStack = function(i) return i == 2 and 200 or 20 end
     _G.C_MerchantFrame = { GetItemInfo = function(i)
-      return { name = "x", price = 10, stackCount = i == 2 and 200 or 5, numAvailable = -1, isPurchasable = true, hasExtendedCost = false }
+      return { name = "x", price = 10, stackCount = i == 2 and 200 or 5, numAvailable = -1, isPurchasable = true, isUsable = true, hasExtendedCost = false }
     end }
     _G.BuyMerchantItem = function(i, n)
       calls[#calls + 1] = i .. "x" .. n
@@ -3149,6 +3149,39 @@ do
     bags[ARROW] = 100
     visit()
     check(#calls == 6 and arrived == 1100, "it buys exactly what the quiver takes: five empty slots and the rest of a started stack")
+    -- Better arrows are sold: those are bought, once the character can use them.
+    local sharpOK, info, buy = false, C_MerchantFrame.GetItemInfo, _G.BuyMerchantItem
+    _G.GetMerchantNumItems = function() return 3 end
+    _G.GetMerchantItemID = function(i) return i == 3 and SHARP or i == 2 and ARROW or 159 end
+    _G.GetMerchantItemMaxStack = function(i) return i == 1 and 20 or 200 end
+    C_MerchantFrame.GetItemInfo = function(i)
+      if i ~= 3 then return info(i) end
+      return { name = "Sharp Arrow", price = 50, stackCount = 200, numAvailable = -1, isPurchasable = sharpOK, isUsable = sharpOK, hasExtendedCost = false }
+    end
+    _G.BuyMerchantItem = function(i, n)
+      if i ~= 3 then return buy(i, n) end
+      calls[#calls + 1] = i .. "x" .. n
+      snackNs.Game.After(0.3, function() bags[SHARP] = bags[SHARP] + n end)
+    end
+    App.SetReagent(0, "fill", false)
+    App.SetReagent(0, "want", 250)
+    bags[ARROW], bags[SHARP] = 250, 0
+    visit()
+    check(#calls == 0, "arrows above the level are left alone")
+    sharpOK = true
+    visit()
+    check(table.concat(calls, ",") == "3x200,3x50" and bags[SHARP] == 250, "once usable the better ones are bought, the old ones not counted")
+    check(chatHas("Bought 250 Sharp Arrow for 63c. Put the new ammunition in your ammo slot to use it."), "and the chat says to put them in the slot")
+    visit()
+    check(#calls == 0 and #chat == 0, "the next visit buys no more")
+    App.SetReagent(0, "want", 700)
+    App.SetReagent(0, "fill", true)
+    quiver = 1
+    bags[SHARP] = 0
+    visit()
+    check(#calls == 0 and chatHas("Sharp Arrow is better than what you shoot, but your ammo bag is full."), "a full quiver is said")
+    visit()
+    check(#chat == 0, "... once")
     quiver = 0
     Tab.Refresh()
     check(not App.ReagentRows()[1].fill and #buttons("Fill ammo bag") == 0 and App.ReagentRows()[1].want == 700, "without a quiver the number holds")

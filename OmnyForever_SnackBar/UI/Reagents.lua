@@ -266,7 +266,7 @@ function Page.Build(frame)
   autoBuy:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 4, -24)
   autoBuy:SetHitRectInsets(0, -64, -3, -3)
   tooltip(autoBuy, "Auto-buy", "When you open a vendor, the Reagents you follow are bought up to their Want, with your"
-    .. " money. The chat says what was bought.")
+    .. " money. Of arrows or bullets it takes the best ones sold that you can use. The chat says what was bought.")
   fillBag = Style.Switch(view, "Fill ammo bag", function(on)
     Page.Commit()
     ns.App.SetReagent(ns.Reagents.AMMO, "fill", on)

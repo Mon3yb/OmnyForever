@@ -26,7 +26,7 @@ The icons of the followed **Reagents** that are low, each with its count (orange
 _Avoid_: Reagent bar, warning
 
 **Auto-buy**:
-At a vendor, buying the followed **Reagents** up to their Want, once each time the vendor opens; off until the player switches it on (one switch for the account). Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. One chat line says what the bags then hold more, the cost, and what was left out and why.
+At a vendor, buying the followed **Reagents** up to their Want, once each time the vendor opens; off until the player switches it on (one switch for the account). Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. Of **Ammunition** it takes the best one the vendor sells that the character can use, when that is better than what is in the ammo slot; it counts by itself, and the player puts it in the slot. One chat line says what the bags then hold more, the cost, and what was left out and why.
 _Avoid_: Restock, auto-shop, purchase
 
 **Fill ammo bag**:

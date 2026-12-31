@@ -249,3 +249,15 @@ H.test("the chat line of Auto-buy goes by what the bags got", function()
   H.eq(text({ closed = true }), "Not bought: 10 Ankh (the vendor closed).")
   H.eq(Reagents.BuyText({ buys = {}, missing = {} }, {}, tostring, tostring), nil)
 end)
+
+H.test("Auto-buy takes the best ammunition sold that can be used, and never a worse one", function()
+  local function row(id, more) return sold(1, id, 10, 200, 200, more) end
+  local ROUGH, SHARP, RAZOR, HEAVY = 2512, 2515, 3030, 2519
+  local vendor = { row(SHARP), row(ROUGH), row(RAZOR, { unusable = true }), row(HEAVY) }
+  H.eq(Reagents.BestAmmo(vendor, false, ROUGH), SHARP)
+  H.eq(Reagents.BestAmmo(vendor, false, nil), SHARP)
+  H.eq(Reagents.BestAmmo(vendor, false, RAZOR), RAZOR)
+  H.eq(Reagents.BestAmmo(vendor, true, 2516), HEAVY)
+  H.eq(Reagents.BestAmmo({ row(SHARP, { other = true }), row(RAZOR, { barred = true }) }, false, ROUGH), ROUGH)
+  H.eq(Reagents.BestAmmo(vendor, false, 999999), 999999) -- one the list does not know is left as it is
+end)

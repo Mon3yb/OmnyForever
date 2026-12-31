@@ -869,16 +869,37 @@ function App.DismissReagent(itemID)
 end
 
 -- Auto-buy: a vendor opened. Buys the followed Reagents up to their Want, once
--- per opening, and says in the chat what came of it.
+-- per opening, and says in the chat what came of it. Of ammunition the best
+-- one sold that the character can use.
+local toldFull = {} -- better ammunition the chat said there is no room for, this session
 local function autoBuy()
   if not (App.store and App.Settings().autoBuy) or ns.Vendor.IsBuying() then return end
   ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows = App.ReagentRows()
-  local plan = ns.Reagents.BuyPlan(ns.Vendor.Rows(), rows, ns.Vendor.Money(), ns.Vendor.Bags())
-  local names = {}
-  for _, r in ipairs(rows) do if r.itemID then names[r.itemID] = r.name end end
+  local vendor, bags = ns.Vendor.Rows(), ns.Vendor.Bags()
+  local names, better = {}, nil
+  for _, v in ipairs(vendor) do names[v.itemID] = v.name end
+  for _, r in ipairs(rows) do
+    if r.ammo and r.on then
+      -- Better ammunition than the one in the slot counts by itself.
+      local ammo = Game.Ammo(shoots)
+      local best = ns.Reagents.BestAmmo(vendor, ammo and ammo.weapon == ns.Reagents.GUN, r.itemID)
+      if best ~= r.itemID then
+        better, r.itemID, r.count, r.name = best, best, reagentCount(best), names[best]
+        local stack = 200
+        for _, v in ipairs(vendor) do if v.itemID == best then stack = v.stack end end
+        if r.fill and not toldFull[best] and ns.Reagents.AmmoBagRoom(bags.ammo, best, stack) == 0 then
+          toldFull[best] = true
+          App.Print((names[best] or ("item " .. best)) .. " is better than what you shoot, but your ammo bag is full.")
+        end
+      end
+    end
+    if r.itemID then names[r.itemID] = r.name or names[r.itemID] end
+  end
+  local plan = ns.Reagents.BuyPlan(vendor, rows, ns.Vendor.Money(), bags)
   ns.Vendor.Buy(plan.buys, function(bought)
     local text = ns.Reagents.BuyText(plan, bought, function(id) return names[id] or ("item " .. id) end, ns.Shopping.Money)
+    if text and better and (bought[better] or 0) > 0 then text = text .. " Put the new ammunition in your ammo slot to use it." end
     if text then App.Print(text) end
   end)
 end

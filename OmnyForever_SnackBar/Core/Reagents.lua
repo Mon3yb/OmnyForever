@@ -109,6 +109,37 @@ Reagents.EMPTY_AMMO_ICON = "Interface\\Icons\\INV_Ammo_Arrow_02"
 -- Weapons that shoot it: item class Weapon, subclass Bow, Gun, Crossbow.
 Reagents.WEAPON_CLASS = 2
 Reagents.SHOOTS = { [2] = true, [3] = true, [18] = true }
+-- Ammunition by its item level, the higher the better (client data, build
+-- 1.60.1.71619): arrows for bows and crossbows, bullets for guns.
+Reagents.GUN = 3
+Reagents.ARROWS = {
+  [2512] = 5, -- Rough Arrow
+  [2515] = 15, -- Sharp Arrow
+  [3030] = 30, -- Razor Arrow
+  [3464] = 35, -- Feathered Arrow
+  [10579] = 42, -- Explosive Arrow
+  [11285] = 45, -- Jagged Arrow
+  [19316] = 54, -- Ice Threaded Arrow
+  [18042] = 57, -- Thorium Headed Arrow
+  [274387] = 65, -- Swiftfeather Arrow
+}
+Reagents.BULLETS = {
+  [2516] = 5, -- Light Shot
+  [4960] = 7, -- Flash Pellet
+  [8067] = 10, -- Crafted Light Shot
+  [2519] = 15, -- Heavy Shot
+  [5568] = 18, -- Smooth Pebble
+  [8068] = 20, -- Crafted Heavy Shot
+  [3033] = 30, -- Solid Shot
+  [8069] = 35, -- Crafted Solid Shot
+  [3465] = 36, -- Exploding Shot
+  [10512] = 42, -- Hi-Impact Mithril Slugs
+  [11284] = 45, -- Accurate Slugs
+  [10513] = 49, -- Mithril Gyro-Shot
+  [19317] = 54, -- Ice Threaded Bullet
+  [15997] = 57, -- Thorium Shells
+  [274388] = 65, -- Swiftstrike Shot
+}
 -- Classes that follow it from the start; others often wear a bow for its stats.
 Reagents.AMMO_CLASS = { HUNTER = true }
 
@@ -323,6 +354,19 @@ end
 function Reagents.AmmoBagRoom(slots, ammoID, stack)
   local started, empty = room(slots, ammoID, stack)
   return started + empty * stack
+end
+
+-- The ammunition to buy from a vendor: the best one sold there for money that
+-- the character can use, if it is better than the one in the slot (ammoID; nil:
+-- empty), else ammoID. gun: the weapon takes bullets.
+function Reagents.BestAmmo(vendor, gun, ammoID)
+  local levels = gun and Reagents.BULLETS or Reagents.ARROWS
+  local best, level = ammoID, ammoID and (levels[ammoID] or math.huge) or 0
+  for _, v in ipairs(vendor) do
+    local l = levels[v.itemID]
+    if l and l > level and not (v.other or v.barred or v.unusable) then best, level = v.itemID, l end
+  end
+  return best
 end
 
 -- What to buy from a vendor. vendor = its rows (Vendor.Rows), rows =

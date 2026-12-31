@@ -147,7 +147,7 @@ end
 
 -- What the ammo slot holds, for a character who wears a weapon that shoots
 -- (shoots(classID, subclassID)): { itemID (nil: empty), known (false: the
--- client hides it) }; nil without such a weapon.
+-- client hides it), weapon = its item subclass }; nil without such a weapon.
 local AMMO_SLOT, RANGED_SLOT = 0, 18
 function Game.Ammo(shoots)
   local ok, weapon = call({ "GetInventoryItemID" }, "player", RANGED_SLOT)
@@ -158,7 +158,7 @@ function Game.Ammo(shoots)
   local okAmmo, id = call({ "GetInventoryItemID" }, "player", AMMO_SLOT)
   local known = okAmmo and not Game.IsSecret(id)
   id = known and plain(id, "number") or nil
-  return { itemID = id ~= 0 and id or nil, known = known }
+  return { itemID = id ~= 0 and id or nil, known = known, weapon = plain(subclassID, "number") }
 end
 
 -- How many of the item the character owns: in the bags and in the bank (as the
