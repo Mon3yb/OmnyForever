@@ -144,3 +144,15 @@ H.test("a place held by another side: the box stays where it is", function()
   H.eq(Layout.Hold(p, "TOPLEFT", 80, 40), { point = "TOPLEFT", relPoint = "CENTER", x = -30, y = -80 })
   H.eq(Layout.Hold(Layout.Hold(p, "BOTTOMRIGHT", 80, 40), "CENTER", 80, 40), p)
 end)
+
+H.test("the first line of a Bar as it is laid out: what stays when the others change sides", function()
+  local s = settings("one", "horizontal") -- one line is 44 thick, two are 84
+  H.eq({ Layout.FirstLine(s, 0, 484, 184, 100) }, { 0, 484, 184, 140 })
+  s.grow = "before"
+  H.eq({ Layout.FirstLine(s, 0, 484, 184, 100) }, { 0, 484, 144, 100 })
+  H.eq({ Layout.FirstLine(s, 0, 484, 144, 100) }, { 0, 484, 144, 100 })
+  s.orientation = "vertical"
+  H.eq({ Layout.FirstLine(s, 0, 84, 500, 16) }, { 40, 84, 500, 16 })
+  s.grow = "after"
+  H.eq({ Layout.FirstLine(s, 0, 84, 500, 16) }, { 0, 44, 500, 16 })
+end)

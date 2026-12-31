@@ -80,6 +80,21 @@ function Layout.AnchorPoint(orientation, anchor, grow)
   return orientation == "vertical" and along .. across or across .. along
 end
 
+-- The box of the first line of a Bar that fills the box (left, right, top,
+-- bottom), laid out with `settings`: what stays put when the Bar changes.
+function Layout.FirstLine(settings, left, right, top, bottom)
+  local one = Layout.Compute(settings, 1)
+  local before = settings.grow == "before"
+  if settings.orientation == "vertical" then
+    local thick = math.min(one.width, right - left)
+    if before then return right - thick, right, top, bottom end
+    return left, left + thick, top, bottom
+  end
+  local thick = math.min(one.height, top - bottom)
+  if before then return left, right, bottom + thick, bottom end
+  return left, right, top, top - thick
+end
+
 -- A place { point, relPoint, x, y } held by the middle of the Bar's thickness
 -- (the default place, one saved by an older SnackBar or by the layout editor)
 -- held by the side of its first line instead, so further lines leave that one

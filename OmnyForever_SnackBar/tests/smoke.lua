@@ -2756,6 +2756,52 @@ do
     check(visibleText("24 of 24, in their order") and Tab.itemsBar:IsVisible(), "the list says so and has a scroll bar")
     App.Add(FLASK, 1)
     check(#snacks(1) == 24, "a 25th is not")
+    -- Down and Up with two rows on the Bar: the first row keeps its place on screen.
+    do
+      local frame = bar()
+      local s = SnackBarDB.settings
+      local keep = { grow = s.grow, orientation = s.orientation, layout = s.layout, hideUsed = s.hideUsed, hideEmpty = s.hideEmpty,
+        anchor = s.anchor, scale = s.scale, shown = s.shown }
+      local position, selected, pinned = SnackBarDB.position, App.active, App.Pinned()
+      s.grow, s.orientation, s.layout, s.hideUsed, s.hideEmpty, s.anchor, s.scale = "after", "horizontal", "one", false, false, "center", 100
+      App.Pin(App.Setups()[1].name)
+      App.Changed()
+      -- The box on screen, from the point the Bar is held by.
+      local function place()
+        local point, _, _, x, y = frame:GetPoint(1)
+        local w, h = frame:GetWidth(), frame:GetHeight()
+        local top = point:find("TOP") and y or point:find("BOTTOM") and y + h or y + h / 2
+        frame.box = { x - w / 2, x + w / 2, top, top - h }
+      end
+      local function firstRow() return frame.box[3] + barButton(1).point[5] end
+      frame.box = { 100, 100 + frame:GetWidth(), 500, 500 - frame:GetHeight() }
+      App.Changed()
+      place()
+      local was = firstRow()
+      check(barButton(13):IsShown() and barButton(13).point[5] < barButton(1).point[5], "a full Setup has its second row below the first")
+      for _ = 1, 2 do
+        App.SetSetting("grow", "before")
+        place()
+        check(near(firstRow(), was) and barButton(13).point[5] > barButton(1).point[5], "After 12 Up: the second row jumps above, the first stays")
+        App.SetSetting("grow", "after")
+        place()
+        check(near(firstRow(), was) and barButton(13).point[5] < barButton(1).point[5], "and Down again: the first row has not moved")
+      end
+      frame.box = nil
+      for key, value in pairs(keep) do s[key] = value end
+      App.Pin(pinned)
+      SnackBarDB.position = position
+      App.Changed()
+    end
+
+    -- Bar appearance ends above the bottom of the smallest page.
+    do
+      local cards, low = 0, 0
+      for _, w in ipairs(widgets) do
+        if rawget(w, "notes") and rawget(w, "point") and w.sizeH then cards, low = cards + 1, math.max(low, -w.point[3] + w.sizeH) end
+      end
+      check(cards == 3 and low <= 489 - 34 - 8, "the boxes of Bar appearance fit into the smallest window")
+    end
     first = snackRow(ids[1])
     for _ = 1, 30 do first.scripts.OnMouseWheel(first, 1) end
     ids = shownRows()

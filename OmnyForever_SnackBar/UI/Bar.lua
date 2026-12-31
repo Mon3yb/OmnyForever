@@ -32,7 +32,8 @@ ns.Bar = Bar
 
 -- The Bars made so far, by number: { n, name, frame, bg, border, mover, buttons,
 -- scale (the scale it has, nil until its first Rebuild), shown (index ->
--- itemID of its shown buttons, from the last Rebuild), reset (a Reset
+-- itemID of its shown buttons, from the last Rebuild), laid (the settings it
+-- was last laid out with), reset (a Reset
 -- position waits for the end of combat) }.
 local bars = {}
 local pending = false -- a Rebuild waits for the end of combat
@@ -68,6 +69,9 @@ local function reanchor(bar, settings)
   local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
   if not (left and right and top and bottom) then return false end
   local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow)
+  -- By its first line as it is laid out now: that one stays, also when the settings
+  -- say from here on that the others go to its other side.
+  if bar.laid then left, right, top, bottom = ns.Layout.FirstLine(bar.laid, left, right, top, bottom) end
   local x, y = ns.Layout.PointOf(point, left, right, top, bottom)
   frame:ClearAllPoints()
   frame:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
@@ -379,6 +383,7 @@ local function rebuildBar(bar, settings, cells)
     ns.App.store:SetPosition(point, relPoint, x, y, bar.n)
   end
   frame:SetSize(layout.width, layout.height)
+  bar.laid = settings
   bar.bg:SetShown(settings.background)
   bar.border:SetShown(settings.background)
   local stacked = settings.layout == "stacked"
