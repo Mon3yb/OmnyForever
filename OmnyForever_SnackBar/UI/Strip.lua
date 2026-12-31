@@ -22,6 +22,14 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local frame, border, background
 local icons = {}
+
+-- The first Bar's settings: docked to it, as it runs on screen now.
+local function likeBar()
+  local settings = ns.App.BarSettings(1)
+  local laid = settings.reagentsDocked and ns.Bar.Laid()
+  if laid then settings.orientation, settings.anchor, settings.grow = laid.orientation, laid.anchor, laid.grow end
+  return settings
+end
 local shownCount = 0
 local descriptor -- of the layout editor, while this Core has one
 
@@ -35,7 +43,7 @@ local function layoutFor(settings, n)
 end
 
 local function sizeNow()
-  local settings = ns.App.BarSettings(1)
+  local settings = likeBar()
   local layout = layoutFor(settings, math.max(1, shownCount))
   local s = settings.scale / 100
   return layout.width * s, layout.height * s
@@ -177,7 +185,7 @@ end
 -- Shows the Reagents that are low now, at any time (also in combat).
 function Strip.Update()
   if not frame then return end
-  local settings = ns.App.BarSettings(1)
+  local settings = likeBar()
   syncAnchor(settings.reagentsDocked)
   local list = settings.shown and ns.App.LowReagents() or {}
   shownCount = #list

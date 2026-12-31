@@ -1,6 +1,6 @@
 -- SnackBar: the Settings sub-tab (UI/Tab.lua shows it). On the left the groups
 -- of settings, on the right those of the group picked, one line each; the
--- tooltip of a line says what it does. They count for every Setup and every Bar.
+-- tooltip of a line says what it does. They are the same for all the Bars of all the Setups.
 local _, ns = ...
 
 local Style = ns.Style
@@ -17,22 +17,16 @@ local QUIET = { 0.765, 0.808, 0.855 }
 local TIP_X = 170 -- the tooltips stand between the names and the buttons of the lines
 
 -- The groups in their order. A setting is a switch, a choice (options) or a
--- number (step); `vertical` names an option for a Bar that runs down: with
--- Bars of both kinds it has both names.
+-- number (step). What each Bar has of its own is not here (UI/Popups.lua).
 local GROUPS = {
   { title = "Shape and size", rows = {
     { label = "Layout", key = "layout", options = { { "One Bar", "one" }, { "Stacked", "stacked" } },
       note = "One Bar: each icon shows its count and the time left of its Buff. Stacked: the times get a bar of their own on top of the icons." },
-    { label = "Side that stays put", key = "anchor", width = 76, options = {
-        { "Left", "start", vertical = "Top" }, { "Center", "center" }, { "Right", "end", vertical = "Bottom" } },
-      note = "The side of the Bar that stays in place when Snacks come and go (Hide empty, another Setup)." },
-    { label = "After 12", key = "grow", width = 76, options = { { "Down", "after", vertical = "Right" }, { "Up", "before", vertical = "Left" } },
-      note = "Where the Snacks after the first 12 of a Bar go. The first line stays where it is." },
     { label = "Icon size", key = "size", step = true, note = "How big the icons are." },
     { label = "Spacing", key = "gap", step = true, note = "The room between two icons." },
     { label = "Scale", key = "scale", step = true, note = "Makes the whole Bar bigger or smaller, its texts too." },
     { label = "Background", key = "background", note = "A dark panel behind the icons." },
-  } },
+  }, hint = "Direction, the side that stays put and where the icons after 12 go are set for each Bar: with the small button at its right on the Setups page." },
   { title = "Bars", rows = {
     { label = "Show the Bar", key = "shown", note = "Off: no Bar on screen, and no Reagents either. How many Bars there are is set on the Setups page." },
     { label = "Reagents beside the Bar", key = "reagentsDocked", move = true,
@@ -122,7 +116,7 @@ local function createLine(host, def, y)
     name()
     local list, right = {}, 0
     for i = #def.options, 1, -1 do
-      local o, w = def.options[i], def.width or 84
+      local o, w = def.options[i], 84
       local b = button(o[1], w, function() ns.App.SetSetting(def.key, o[2]) end)
       b:SetPoint("RIGHT", -right, 0)
       right = right + w + 4
@@ -130,14 +124,7 @@ local function createLine(host, def, y)
     end
     line.first = list[1]
     function line.Refresh(settings)
-      local across, down = false, false
-      for n = 1, ns.App.Bars() do
-        if ns.App.BarSettings(n).orientation == "vertical" then down = true else across = true end
-      end
-      for i, o in ipairs(def.options) do
-        list[i].label:SetText(not (down and o.vertical) and o[1] or across and (o[1] .. "/" .. o.vertical) or o.vertical)
-        setChosen(list[i], settings[def.key] == o[2])
-      end
+      for i, o in ipairs(def.options) do setChosen(list[i], settings[def.key] == o[2]) end
     end
   elseif def.step then
     name()
@@ -195,6 +182,12 @@ local function createGroup(i, group)
   row.host = CreateFrame("Frame", nil, view)
   row.host:SetPoint("TOPLEFT", LEFT_W + PAD, -ROW_Y)
   for n, def in ipairs(group.rows) do row.lines[n] = createLine(row.host, def, (n - 1) * ROW_H) end
+  if group.hint then
+    row.hint = Style.Text(row.host, "GameFontHighlightSmall", C.dim)
+    row.hint:SetPoint("TOPLEFT", 2, -(#group.rows * ROW_H + 10))
+    row.hint:SetJustifyH("LEFT")
+    row.hint:SetText(group.hint)
+  end
   groupRows[i] = row
 end
 
@@ -224,6 +217,7 @@ function Page.Layout(w)
   local width = math.min(MAX_W, w - LEFT_W - 2 * PAD)
   for _, row in ipairs(groupRows) do
     row.host:SetSize(width, #row.lines * ROW_H)
+    if row.hint then row.hint:SetWidth(width - 4) end
     for _, line in ipairs(row.lines) do
       if line.switch then line.switch:SetHitRectInsets(-(width - 30), 0, -9, -9) end
     end
@@ -246,6 +240,6 @@ function Page.Build(frame)
   title:SetPoint("TOPLEFT", LEFT_W + PAD, -13)
   local scope = Style.Text(view, "GameFontHighlightSmall", C.dim)
   scope:SetPoint("LEFT", title, "RIGHT", 12, -1)
-  scope:SetText("for every Setup and every Bar")
+  scope:SetText("the same for all Bars")
   for i, group in ipairs(GROUPS) do createGroup(i, group) end
 end

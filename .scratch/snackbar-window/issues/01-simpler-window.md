@@ -58,6 +58,19 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - "Side that stays put" and "After 12" stay one setting for all Bars; with Bars of both kinds they read "Left/Top", "Down/Right".
 - To check in game: one Bar down and one across, turned and back at the same place, with a second line, Stacked, and the tooltips on Shape and size.
 
+## Marco's wishes, 2026-12-31 23:49 to 23:56
+
+- Each Setup has its own Bars, places too (`ownBars` in the Setup; Bag Mode's in the character's entry). A Setup without its own starts from a copy of the character's. Move... on the page of a Setup shows and moves the Bars of that Setup until the layout editor closes; combat brings the right ones back.
+- "+ New Setup" opens a form: name, Snacks (copy, none, Preset), "Bars like" a Setup. Mockup A, https://claude.ai/artifact/WDDRKG1cocH3jeSDQPsw5N; built before Marco picked, to be changed if B is chosen.
+- Direction, the side that stays put and After 12 are each Bar's own, in a popup of the small button under the x ("Bar settings" on the page of Everything in my bags). Settings keeps what is the same for all Bars.
+- A right-click on a Snack asks with a red X over the grey icon; a click on it removes. Undo above the Bars brings back removed Snacks and Bars, up to 20 steps, until a reload; changes made since stay.
+- "Change" is "Conditions" now; the dashed empty Bar has one grey + square.
+- To check in game: Bars stand where they were after the update; two Setups with other Bars, changed by Conditions in and out of combat; Move... from the page of a Setup not on screen, also with a fight in between; the red X goes with a click anywhere, also outside the window; Undo of a Snack and of a Bar; the form and its lists at the smallest window; Bar settings of a Bar down the screen with two lines.
+
+## Wanted next (Marco, 2027-01-01 00:00)
+
+Common settings on the Settings page that each Bar can override (Shape and size, What shows, Warnings, Show, Click to use); Ask before replacing, Twins count as one and Reagents beside the Bar stay common. Mockup first.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.

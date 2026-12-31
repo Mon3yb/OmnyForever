@@ -42,6 +42,10 @@ Snacks.RANGES = {
   size = { 24, 56, 2 }, gap = { 0, 12, 1 }, scale = { 50, 200, 10 },
   lowCount = { 0, 20, 1 }, warnSeconds = { 0, 600, 30 },
 }
+-- The settings each Bar has for itself, and the list in its Setup's `ownBars` that
+-- keeps them by the Bar's number. Until a Bar has its own it goes by the setting,
+-- which older builds had for all the Bars.
+Snacks.BAR_KEYS = { orientation = "directions", anchor = "anchors", grow = "grows" }
 Snacks.WORTHS = { "full", "wipe" }
 local CHOICES = { layout = Snacks.LAYOUTS, orientation = Snacks.ORIENTATIONS, anchor = Snacks.ANCHORS, grow = Snacks.GROWS,
   worthShows = Snacks.WORTHS }
@@ -201,6 +205,25 @@ local function cleanBars(bars, snacks)
   return clean
 end
 
+-- The Bars of a Setup: its `ownBars`, with how many (`bars`, missing = 1), their
+-- places (`position`, `positions`), names (`barNames`) and what each has of its
+-- own (Snacks.BAR_KEYS). Bag Mode has a set too, of one Bar: `ownBars` of the character.
+-- Older builds had one set for the character (the same field) and before that one
+-- for the account (the same fields in SnackBarDB itself, never written any
+-- more): a Setup without its own starts with a copy of the one it was shown with.
+--
+-- Below, `i` is the Setup: nil is the Default Setup, 0 stands for Bag Mode.
+local function copyBars(from)
+  local function copy(t)
+    if type(t) ~= "table" then return nil end
+    local new = {}
+    for k, v in pairs(t) do new[k] = type(v) == "table" and copy(v) or v end
+    return new
+  end
+  return { bars = from.bars, position = copy(from.position), positions = copy(from.positions),
+    barNames = copy(from.barNames), directions = copy(from.directions), anchors = copy(from.anchors), grows = copy(from.grows) }
+end
+
 -- The character's entry with its Setups repaired, created on first write.
 local function character(self, name, create)
   if not name then return nil end
@@ -320,6 +343,7 @@ function Store:Remove(name, id, i)
   if not s then return false end
   for k, v in ipairs(s.snacks) do
     if v == id then
+      self:Remember({ setup = s, id = id, at = k, after = s.snacks[k - 1], bar = self:BarOf(name, id, i) })
       table.remove(s.snacks, k)
       if s.bars then s.bars[id] = nil end
       return true
@@ -390,32 +414,38 @@ local function nameTaken(c, text, except)
   return false
 end
 
--- A new Setup on top of the priority, named "Setup 2" (the next free
--- number), with the Snacks of Setup `from` and their own Wants and no
--- Conditions (so it is not active until it gets one). Returns its index (1),
--- or nil when there are MAX_SETUPS already.
-function Store:NewSetup(name, from)
-  local c = character(self, name, true)
+-- A new Setup on top of the priority with the Snacks of Setup `from`, their own
+-- Wants and no Conditions (so it is not active until it gets one), named
+-- "Setup 2" (the next free number) or `title` (NewSetupWith). It has a copy of the
+-- Bars of Setup `like` (default: `from`), where a Snack whose Bar is not among
+-- them is on the first. Returns its index (1), or nil when there are MAX_SETUPS already.
+function Store:NewSetup(name, from, like, title)
+  local c = self:Settle(name)
   if not c or #c.setups >= Snacks.MAX_SETUPS then return nil end
   local source = c.setups[from or #c.setups] or {}
+  title = title or self:FreeName(name)
+  self:NewSetupWith(name, title, source.snacks, like or from)
+  local new = character(self, name, false).setups[1]
+  for id, amount in pairs(type(source.want) == "table" and source.want or {}) do new.want = new.want or {}; new.want[id] = amount end
+  new.bars = cleanBars(source.bars, new.snacks)
+  for id, bar in pairs(new.bars or {}) do if bar > self:Bars(name, 1) then new.bars[id] = nil end end
+  return 1
+end
+
+-- "Setup 2": the next number that no Setup is named with.
+function Store:FreeName(name)
+  local c = character(self, name, true)
   local n = #c.setups + 1
   while nameTaken(c, "Setup " .. n) do n = n + 1 end
-  local snacks = {}
-  for k, id in ipairs(source.snacks or {}) do snacks[k] = id end
-  local want
-  for id, amount in pairs(type(source.want) == "table" and source.want or {}) do want = want or {}; want[id] = amount end
-  local bars -- each Snack on the Bar it has in the Setup copied
-  for id, bar in pairs(source.bars or {}) do bars = bars or {}; bars[id] = bar end
-  table.insert(c.setups, 1, { name = "Setup " .. n, snacks = snacks, conditions = {}, want = want, bars = bars })
-  return 1
+  return "Setup " .. n
 end
 
 -- A new Setup on top of the priority named `title` ("Fury Raid", then
 -- "Fury Raid 2" when taken) holding `ids` (at most MAX, each once), with no
--- Conditions. Returns its index (1), or nil when there
+-- Conditions, and with Bars like those of Setup `like`. Returns its index (1), or nil when there
 -- are MAX_SETUPS already.
-function Store:NewSetupWith(name, title, ids)
-  local c = character(self, name, true)
+function Store:NewSetupWith(name, title, ids, like)
+  local c = self:Settle(name)
   if not c or #c.setups >= Snacks.MAX_SETUPS or type(title) ~= "string" then return nil end
   title = title:sub(1, Snacks.NAME_MAX)
   local final, n = title, 2
@@ -432,7 +462,7 @@ function Store:NewSetupWith(name, title, ids)
       snacks[#snacks + 1] = id
     end
   end
-  table.insert(c.setups, 1, { name = final, snacks = snacks, conditions = {} })
+  table.insert(c.setups, 1, { name = final, snacks = snacks, conditions = {}, ownBars = copyBars((c.setups[like or #c.setups] or c).ownBars or c.ownBars or self.db) })
   return 1
 end
 
@@ -797,47 +827,61 @@ local function readPosition(p)
   end
 end
 
--- The Bars of a character: `ownBars` of its entry, with how many (`bars`,
--- missing = 1), their places (`position`, `positions`), names (`barNames`) and
--- directions (`directions`).
--- Older builds had one set for the account in the same fields of SnackBarDB
--- itself. That one is never written any more: it is what a character without
--- Bars of its own shows, and starts its own from (a copy, on the first write).
-local function barsOf(self, name, write)
-  local c = name and self.db.characters[name]
-  local own = type(c) == "table" and type(c.ownBars) == "table" and c.ownBars or nil
-  if own or not write then return own or self.db end
-  own = { bars = self.db.bars }
-  local function copy(t)
-    if type(t) ~= "table" then return nil end
-    local new = {}
-    for k, v in pairs(t) do new[k] = type(v) == "table" and copy(v) or v end
-    return new
+-- Gives every Setup of the character, and Bag Mode, Bars of its own.
+function Store:Settle(name)
+  local c = character(self, name, true)
+  if not c then return end
+  if type(c.ownBars) ~= "table" then c.ownBars = copyBars(self.db) end
+  for _, s in ipairs(c.setups) do
+    if type(s.ownBars) ~= "table" then s.ownBars = copyBars(c.ownBars) end
   end
-  own.position, own.positions = copy(self.db.position), copy(self.db.positions)
-  character(self, name, true).ownBars = own
-  return own
+  return c
 end
 
--- The position of the character's Bar n (default: the first), in its own
--- scale; nil: its default place. The first Bar's is `position`, as before there
--- were several; the others' are `positions[n]`. The Scale is the account's:
--- another character may have changed it since, so each keeps the one it was
--- saved in and is turned into the one now.
-function Store:Position(name, n)
-  local own = barsOf(self, name)
-  local saved
-  if not n or n == 1 then saved = own.position else saved = type(own.positions) == "table" and own.positions[n] or nil end
+local function barsOf(self, name, i, write)
+  local c
+  if write then c = self:Settle(name) else c = character(self, name, false) end
+  if not c then return self.db end
+  local s = i ~= 0 and c.setups[i or #c.setups] or nil
+  return s and type(s.ownBars) == "table" and s.ownBars or type(c.ownBars) == "table" and c.ownBars or self.db
+end
+
+-- The same as long as the same Bars show: another Setup has other ones.
+function Store:BarsKey(name, i) return barsOf(self, name, i) end
+
+local function savedPlace(own, n)
+  if not n or n == 1 then return own.position end
+  return type(own.positions) == "table" and own.positions[n] or nil
+end
+
+-- The position of Bar n (default: the first), in its own scale; nil: its
+-- default place. The first Bar's is `position`, as before there were several;
+-- the others' are `positions[n]`. The Scale is the account's and may have
+-- changed while other Bars showed, so each position keeps the one it was saved
+-- in and is turned into the one now.
+function Store:Position(name, n, i)
+  local saved = savedPlace(barsOf(self, name, i), n)
   local p = readPosition(saved)
   local was, now = p and tonumber(saved.scale), valid("scale", self.db.settings.scale)
   if was and was > 0 and was ~= now then p.x, p.y = p.x * was / now, p.y * was / now end
   return p
 end
 
-function Store:SetPosition(name, point, relPoint, x, y, n)
+-- How Bar n was laid out when its position was saved: { orientation, grow }.
+-- Changed since then while other Bars showed, it is to turn in its place when
+-- it shows (UI/Bar.lua).
+function Store:PlacedLook(name, n, i)
+  local saved = savedPlace(barsOf(self, name, i), n)
+  if type(saved) ~= "table" then saved = {} end
+  return { orientation = isChoice("orientation", saved.direction) and saved.direction or self:BarSetting(name, n, "orientation", i),
+    grow = isChoice("grow", saved.grow) and saved.grow or self:BarSetting(name, n, "grow", i) }
+end
+
+function Store:SetPosition(name, point, relPoint, x, y, n, i)
   if not name then return end
-  local own = barsOf(self, name, true)
-  local p = point ~= nil and { point = point, relPoint = relPoint, x = x, y = y, scale = valid("scale", self.db.settings.scale) } or nil
+  local own = barsOf(self, name, i, true)
+  local p = point ~= nil and { point = point, relPoint = relPoint, x = x, y = y, scale = valid("scale", self.db.settings.scale),
+    direction = self:BarSetting(name, n or 1, "orientation", i), grow = self:BarSetting(name, n or 1, "grow", i) } or nil
   if not n or n == 1 then own.position = p return end
   if type(own.positions) ~= "table" then
     if not p then return end
@@ -857,95 +901,182 @@ end
 
 -- Bars ----------------------------------------------------------------------------------
 --
--- A character has 1 to MAX_BARS Bars (barsOf). The Conditions choose one Setup
--- as ever; each of its Snacks sits on one Bar: `bars = { [itemID] = n }` of the
--- Setup, no entry = Bar 1. How they look (the settings) is the account's.
+-- A Setup has 1 to MAX_BARS Bars (barsOf); each of its Snacks sits on one:
+-- `bars = { [itemID] = n }` of the Setup, no entry = Bar 1. How they look (the
+-- settings) is the account's.
 
-function Store:Bars(name)
-  local n = tonumber(barsOf(self, name).bars)
+function Store:Bars(name, i)
+  local n = i ~= 0 and tonumber(barsOf(self, name, i).bars)
   if not n then return 1 end
   return math.max(1, math.min(Snacks.MAX_BARS, math.floor(n)))
 end
 
 -- The name the player gave Bar n (`barNames`, beside the positions), or nil.
-function Store:BarName(name, n)
-  local names = barsOf(self, name).barNames
-  local text = type(names) == "table" and names[n]
+function Store:BarName(name, n, i)
+  local names = barsOf(self, name, i).barNames
+  local text = i ~= 0 and type(names) == "table" and names[n]
   return type(text) == "string" and text ~= "" and text or nil
 end
 
 -- Names Bar n; an empty text, or "Bar n" itself, takes the name away. False
 -- when it is too long or there is no such Bar.
-function Store:NameBar(name, n, text)
-  if not name or type(text) ~= "string" or type(n) ~= "number" or n < 1 or n > self:Bars(name) then return false end
+function Store:NameBar(name, n, text, i)
+  if not name or type(text) ~= "string" or type(n) ~= "number" or n < 1 or n > self:Bars(name, i) then return false end
   text = text:gsub("|", ""):match("^%s*(.-)%s*$")
   local _, letters = text:gsub("[^\128-\191]", "") -- not the bytes: an umlaut has two
   if letters > Snacks.BAR_NAME_MAX then return false end
-  local own = barsOf(self, name, true)
+  local own = barsOf(self, name, i, true)
   local names = type(own.barNames) == "table" and own.barNames or {}
   names[n] = text ~= "" and text ~= "Bar " .. n and text or nil
   own.barNames = next(names) ~= nil and names or nil
   return true
 end
 
--- Whether Bar n runs "horizontal" or "vertical". Until it is turned it goes by
--- the setting `orientation`, which older builds had for all the Bars.
-function Store:Direction(name, n)
-  local own = barsOf(self, name).directions
-  local d = type(own) == "table" and own[n]
-  return isChoice("orientation", d) and d or valid("orientation", self.db.settings.orientation)
+-- What Bar n has of its own (BAR_KEYS): the direction it runs in, the side that
+-- stays put, where its lines after the first go.
+function Store:BarSetting(name, n, key, i)
+  local list = barsOf(self, name, i)[Snacks.BAR_KEYS[key]]
+  local value = type(list) == "table" and list[n]
+  return isChoice(key, value) and value or valid(key, self.db.settings[key])
 end
 
--- Sets it (nil: as if never turned).
-function Store:SetDirection(name, n, direction)
-  if not name or direction ~= nil and not isChoice("orientation", direction) then return false end
-  local own = barsOf(self, name, true)
-  local list = type(own.directions) == "table" and own.directions or {}
-  list[n] = direction
-  own.directions = next(list) ~= nil and list or nil
+-- Sets it (nil: as if never set).
+function Store:SetBarSetting(name, n, key, value, i)
+  local field = Snacks.BAR_KEYS[key]
+  if not name or not field or value ~= nil and not isChoice(key, value) then return false end
+  local own = barsOf(self, name, i, true)
+  local place = savedPlace(own, n)
+  if type(place) == "table" then -- it was saved as the Bar was until now
+    local look = self:PlacedLook(name, n, i)
+    place.direction, place.grow = look.orientation, look.grow
+  end
+  local list = type(own[field]) == "table" and own[field] or {}
+  list[n] = value
+  own[field] = next(list) ~= nil and list or nil
   return true
 end
 
--- One more Bar, with no Snacks on it, running as the one before it; returns its number, or nil at MAX_BARS.
-function Store:AddBar(name)
-  local n = self:Bars(name)
-  if not name or n >= Snacks.MAX_BARS then return nil end
-  barsOf(self, name, true).bars = n + 1
-  self:SetDirection(name, n + 1, self:Direction(name, n))
+-- One more Bar, with no Snacks on it, running as the one before it; returns its
+-- number, or nil at MAX_BARS.
+function Store:AddBar(name, i)
+  local n = self:Bars(name, i)
+  if not name or i == 0 or n >= Snacks.MAX_BARS then return nil end
+  barsOf(self, name, i, true).bars = n + 1
+  for key in pairs(Snacks.BAR_KEYS) do self:SetBarSetting(name, n + 1, key, self:BarSetting(name, n, key, i), i) end
   return n + 1
 end
 
--- Removes the character's Bar n (default: the last), not the only one. Its
--- Snacks, in every Setup, are on Bar 1, its name, position and direction are
--- forgotten; the Bars after it move up one number, with all that is theirs
--- (so of the first Bar the Snacks join those of the second, which is Bar 1
--- then). Returns its number and how many Snacks went back, or nil when there is
--- only one Bar or no such Bar.
-function Store:RemoveBar(name, n)
-  local count = self:Bars(name)
+-- All that is Bar n's in `own`, and putting it there (record {}: nothing).
+local LISTS = { "positions", "barNames", "directions", "anchors", "grows" }
+local function takeBar(own, n)
+  local record = {}
+  for _, field in ipairs(LISTS) do record[field] = type(own[field]) == "table" and own[field][n] or nil end
+  record.positions = savedPlace(own, n)
+  return record
+end
+
+local function putBar(own, n, record)
+  for _, field in ipairs(LISTS) do
+    if field == "positions" and n == 1 then own.position = record.positions
+    else
+      local list = type(own[field]) == "table" and own[field] or {}
+      list[n] = record[field]
+      own[field] = next(list) ~= nil and list or nil
+    end
+  end
+end
+
+-- Removes the Setup's Bar n (default: the last), not the only one. Its Snacks
+-- are on Bar 1, its name, position and direction are forgotten; the Bars after
+-- it move up one number, with all that is theirs (so of the first Bar the
+-- Snacks join those of the second, which is Bar 1 then). Returns its number and
+-- how many Snacks went back, or nil when there is only one Bar or no such Bar.
+function Store:RemoveBar(name, n, i)
+  local count = self:Bars(name, i)
   n = n or count
   if not name or count <= 1 or n < 1 or n > count then return nil end
-  local back = 0
-  local c = character(self, name, true)
-  for _, s in ipairs(c.setups) do
-    for id, bar in pairs(s.bars or {}) do
-      if bar == n or bar > count then
-        s.bars[id] = nil
-        back = back + 1
-      elseif bar > n then
-        s.bars[id] = bar > 2 and bar - 1 or nil
-      end
+  local own = barsOf(self, name, i, true)
+  local back, s, ids = 0, setup(self, name, i), {}
+  for _, id in ipairs(s.snacks) do if self:BarOf(name, id, i) == n then ids[#ids + 1] = id end end
+  self:Remember({ setup = s, removedBar = n, title = self:BarName(name, n, i) or ("Bar " .. n), ids = ids, record = takeBar(own, n) })
+  for id, bar in pairs(s.bars or {}) do
+    if bar == n or bar > count then
+      s.bars[id] = nil
+      back = back + 1
+    elseif bar > n then
+      s.bars[id] = bar > 2 and bar - 1 or nil
     end
-    if s.bars and next(s.bars) == nil then s.bars = nil end
   end
-  for k = n, count do
-    local p = k < count and self:Position(name, k + 1) or {}
-    self:SetPosition(name, p.point, p.relPoint, p.x, p.y, k)
-    self:NameBar(name, k, k < count and self:BarName(name, k + 1) or "")
-    self:SetDirection(name, k, k < count and self:Direction(name, k + 1) or nil)
-  end
-  barsOf(self, name, true).bars = count > 2 and count - 1 or nil
+  if s.bars and next(s.bars) == nil then s.bars = nil end
+  for k = n, count do putBar(own, k, k < count and takeBar(own, k + 1) or {}) end
+  own.bars = count > 2 and count - 1 or nil
   return n, back
+end
+
+-- Undo ----------------------------------------------------------------------------------
+--
+-- The Snacks and Bars removed, the last one at the end, until the UI reloads
+-- (not saved). An entry holds its Setup itself, so a new name or place of it does
+-- not matter: { setup, id, at, after (the Snack before it), bar } of a Snack,
+-- { setup, removedBar = n, title, ids (its Snacks), record (takeBar) } of a Bar.
+
+Snacks.MAX_UNDO = 20
+
+function Store:Remember(entry)
+  self.removed = self.removed or {}
+  table.insert(self.removed, entry)
+  if #self.removed > Snacks.MAX_UNDO then table.remove(self.removed, 1) end
+end
+
+-- What Undo would bring back in Setup i: its last entry and where that is in
+-- the list, or nil. A Snack added again meanwhile is passed over.
+function Store:Removed(name, i)
+  local s = setup(self, name, i)
+  if not s then return nil end
+  for k = #(self.removed or {}), 1, -1 do
+    local entry = self.removed[k]
+    if entry.setup == s then
+      local has = false
+      for _, id in ipairs(entry.id and s.snacks or {}) do has = has or id == entry.id end
+      if not has then return entry, k end
+    end
+  end
+end
+
+-- Brings it back: a Snack to its Bar, behind the Snack it stood behind (its Want
+-- was kept all along); a Bar to its number, with its name, place and direction and
+-- those of its Snacks that still are where its removal put them. What was
+-- changed since stays. Returns the entry, or nil and why not ("nothing", "full").
+function Store:Undo(name, i)
+  local entry, k = self:Removed(name, i)
+  if not entry then return nil, "nothing" end
+  local s = entry.setup
+  if entry.id then
+    if #s.snacks >= Snacks.MAX then return nil, "full" end
+    local at = math.min(entry.at, #s.snacks + 1)
+    for j, id in ipairs(s.snacks) do if id == entry.after then at = j + 1 end end
+    table.insert(s.snacks, at, entry.id)
+    table.remove(self.removed, k)
+    if entry.bar > 1 then self:SetBarOf(name, entry.id, entry.bar, i) end
+    return entry
+  end
+  local count, n = self:Bars(name, i), entry.removedBar
+  if count >= Snacks.MAX_BARS then return nil, "full" end
+  n = math.min(n, count + 1)
+  local own = barsOf(self, name, i, true)
+  local back = {}
+  for _, id in ipairs(entry.ids) do back[id] = self:BarOf(name, id, i) == 1 or nil end
+  local bars = {}
+  for _, id in ipairs(s.snacks) do
+    local bar = self:BarOf(name, id, i)
+    bars[id] = back[id] and n or bar >= n and bar + 1 or bar
+  end
+  for j = count, n, -1 do putBar(own, j + 1, takeBar(own, j)) end
+  putBar(own, n, entry.record)
+  own.bars = count + 1
+  s.bars = cleanBars(bars, s.snacks)
+  table.remove(self.removed, k)
+  return entry, n
 end
 
 -- The Bar the Snack of Setup i (default: the Default Setup) sits on: 1 unless
@@ -954,14 +1085,14 @@ function Store:BarOf(name, id, i)
   local c = character(self, name, false)
   local s = c and c.setups[i or #c.setups]
   local n = s and s.bars and s.bars[id]
-  return n and n <= self:Bars(name) and n or 1
+  return n and n <= self:Bars(name, i) and n or 1
 end
 
 -- Puts the Snack of Setup i on Bar n. False when the Setup does not hold it,
 -- there is no such Bar or it is there already.
 function Store:SetBarOf(name, id, n, i)
   local s = setup(self, name, i)
-  if not s or type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > self:Bars(name) then return false end
+  if not s or type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > self:Bars(name, i) then return false end
   local held = false
   for _, v in ipairs(s.snacks) do held = held or v == id end
   if not held or self:BarOf(name, id, i) == n then return false end

@@ -598,13 +598,71 @@ end)
 H.test("each Bar has its own direction, at first that of the old setting", function()
   local db = { bars = 2, settings = { orientation = "vertical" } }
   local store = Snacks.Open(db)
-  H.eq({ store:Direction(ME, 1), store:Direction(ME, 2) }, { "vertical", "vertical" })
-  store:SetDirection(ME, 2, "horizontal")
-  H.eq({ store:Direction(ME, 1), store:Direction(ME, 2), store:Direction(ALT, 2) }, { "vertical", "horizontal", "vertical" })
+  H.eq({ store:BarSetting(ME, 1, "orientation"), store:BarSetting(ME, 2, "orientation") }, { "vertical", "vertical" })
+  store:SetBarSetting(ME, 2, "orientation", "horizontal")
+  H.eq({ store:BarSetting(ME, 1, "orientation"), store:BarSetting(ME, 2, "orientation"), store:BarSetting(ALT, 2, "orientation") }, { "vertical", "horizontal", "vertical" })
   store:AddBar(ME)
-  H.eq(store:Direction(ME, 3), "horizontal") -- as the one before it
+  H.eq(store:BarSetting(ME, 3, "orientation"), "horizontal") -- as the one before it
   store:RemoveBar(ME, 1)
-  H.eq({ store:Direction(ME, 1), store:Direction(ME, 2), store:SetDirection(ME, 1, "round") }, { "horizontal", "horizontal", false })
+  H.eq({ store:BarSetting(ME, 1, "orientation"), store:BarSetting(ME, 2, "orientation"), store:SetBarSetting(ME, 1, "orientation", "round") }, { "horizontal", "horizontal", false })
+end)
+
+H.test("a Bar's place remembers how it was laid out there", function()
+  local store = Snacks.Open({ settings = { grow = "after" } })
+  store:SetPosition(ME, "TOP", "TOP", 1, 2)
+  store:SetBarSetting(ME, 1, "grow", "before")
+  store:SetBarSetting(ME, 1, "orientation", "vertical")
+  H.eq({ store:PlacedLook(ME, 1).grow, store:PlacedLook(ME, 1).orientation, store:BarSetting(ME, 1, "grow") }, { "after", "horizontal", "before" })
+end)
+
+H.test("Undo brings back Snacks and Bars, the last first, and keeps what changed since", function()
+  local store = Snacks.Open({})
+  for id = 1, 5 do store:Add(ME, id) end
+  store:AddBar(ME)
+  store:AddBar(ME)
+  store:SetBarOf(ME, 3, 2)
+  store:SetBarOf(ME, 4, 3)
+  store:NameBar(ME, 2, "Food")
+  store:SetPosition(ME, "TOP", "TOP", 7, 8, 2)
+  store:SetBarSetting(ME, 2, "anchor", "end")
+  store:SetWant(ME, 3, 20)
+  store:Remove(ME, 3)
+  store:RemoveBar(ME, 2)
+  H.eq({ store:Bars(ME), store:BarOf(ME, 4) }, { 2, 2 })
+  store:Move(ME, 5, -1) -- 1 2 5 4
+  store:NameBar(ME, 2, "Later")
+  H.eq(select(2, store:Undo(ME)), 2)
+  H.eq({ store:Bars(ME), store:BarName(ME, 2), store:Position(ME, 2).x, store:BarSetting(ME, 2, "anchor"), store:BarSetting(ME, 3, "anchor"),
+    store:BarName(ME, 3), store:BarOf(ME, 4) }, { 3, "Food", 7, "end", "center", "Later", 3 })
+  store:Undo(ME)
+  H.eq({ store:List(ME), store:BarOf(ME, 3), store:Want(ME, 3) }, { { 1, 2, 3, 5, 4 }, 2, 20 })
+  H.eq({ store:Undo(ME) }, { nil, "nothing" })
+  -- Added again by hand: nothing to bring back. Full: it waits.
+  store:Remove(ME, 1)
+  store:Add(ME, 1)
+  H.eq(store:Removed(ME), nil)
+  store:Remove(ME, 1)
+  for id = 10, 40 do store:Add(ME, id) end
+  H.eq(select(2, store:Undo(ME)), "full")
+  store:RemoveBar(ME, 3)
+  while store:AddBar(ME) do end
+  H.eq(select(2, store:Undo(ME)), "full")
+end)
+
+H.test("a new Setup takes its Snacks from one Setup and its Bars from another", function()
+  local store = Snacks.Open({})
+  for id = 1, 3 do store:Add(ME, id) end
+  store:AddBar(ME)
+  store:SetBarOf(ME, 3, 2)
+  store:NewSetup(ME)
+  store:RemoveBar(ME, 2, 1)
+  store:NameBar(ME, 1, "One", 1)
+  H.eq(store:NewSetup(ME, 2, 1, "Mix"), 1)
+  local s = store:Setups(ME)[1]
+  H.eq({ s.name, s.snacks, store:Bars(ME, 1), store:BarName(ME, 1, 1), store:BarOf(ME, 3, 1) }, { "Mix", { 1, 2, 3 }, 1, "One", 1 })
+  store:AddBar(ME, 1)
+  H.eq(store:BarOf(ME, 3, 1), 1)
+  H.eq({ store:NewSetup(ME, 0, 3), #store:List(ME, 1), store:Bars(ME, 1) }, { 1, 0, 2 })
 end)
 
 H.test("a place saved in another Scale is turned into the one now", function()

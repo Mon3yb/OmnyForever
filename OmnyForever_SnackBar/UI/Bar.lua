@@ -52,11 +52,11 @@ Bar.Editor = editor
 
 -- Position ------------------------------------------------------------------------------
 
-local function restorePosition(bar)
+local function restorePosition(bar, settings)
   local frame = bar.frame
   frame:ClearAllPoints()
-  local p = (ns.App.store and ns.App.store:Position(ns.Game.Character(), bar.n)) or ns.Layout.DefaultPlace(bar.n)
-  p = ns.Layout.Pin(p, ns.App.BarSettings(bar.n))
+  local p = ns.App.BarPlace(bar.n) or ns.Layout.DefaultPlace(bar.n)
+  p = ns.Layout.Pin(p, settings or ns.App.BarSettings(bar.n))
   frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
   bar.held = p.relPoint == "BOTTOMLEFT" and p or nil
 end
@@ -94,7 +94,7 @@ end
 local function savePosition(bar)
   reanchor(bar, ns.App.BarSettings(bar.n))
   local point, _, relPoint, x, y = bar.frame:GetPoint(1)
-  if ns.App.store and point then ns.App.store:SetPosition(ns.Game.Character(), point, relPoint, x, y, bar.n) end
+  if point then ns.App.SaveBarPlace(bar.n, { point = point, relPoint = relPoint, x = x, y = y }) end
 end
 
 -- Buttons -------------------------------------------------------------------------------
@@ -369,6 +369,7 @@ function Bar.Create()
     waited = waited + elapsed
     if waited < 0.2 then return end
     waited = 0
+    ns.App.CheckPlacing()
     Bar.Update()
   end)
 end
@@ -380,16 +381,20 @@ local function rebuildBar(bar, settings, cells)
   local frame, buttons = bar.frame, bar.buttons
   local there = cells ~= nil
   cells = cells or {}
-  -- A Bar that is back after it was removed starts at its default place again.
-  if there and bar.there == false then restorePosition(bar) end
-  bar.there = there
   local layout = ns.Layout.Compute(settings, #cells)
-  if there and bar.renumbered then
-    restorePosition(bar)
-    frame:SetSize(layout.width, layout.height)
-    bar.width, bar.height, bar.laid = layout.width, layout.height, settings
+  -- Another Bar than before stands here (its number changed, it was gone, another
+  -- Setup shows): it takes its own place, laid out as it was when that was saved.
+  if there and (bar.renumbered or bar.there == false) then
+    local was = ns.App.BarSettings(bar.n)
+    for key, value in pairs(ns.App.PlacedLook(bar.n)) do was[key] = value end
+    local then_ = ns.Layout.Compute(was, #cells)
+    bar.scale = settings.scale / 100
+    frame:SetScale(bar.scale)
+    restorePosition(bar, was)
+    frame:SetSize(then_.width, then_.height)
+    bar.width, bar.height, bar.laid = then_.width, then_.height, was
   end
-  bar.renumbered = nil
+  bar.there, bar.renumbered = there, nil
   -- Keep the Anchor side in place across the change of size and of scale
   -- (and save it). The offsets are in the Bar's own scale: after a change of
   -- Scale they are turned so its place on screen stays. At login the saved
@@ -405,9 +410,9 @@ local function rebuildBar(bar, settings, cells)
     bar.held = { point = point, x = x, y = y }
   end
   bar.scale = scale
-  if there and placed and ns.App.store and ns.App.store:Position(ns.Game.Character(), bar.n) then
+  if there and placed and ns.App.BarPlace(bar.n) then
     local point, _, relPoint, x, y = frame:GetPoint(1)
-    ns.App.store:SetPosition(ns.Game.Character(), point, relPoint, x, y, bar.n)
+    ns.App.SaveBarPlace(bar.n, { point = point, relPoint = relPoint, x = x, y = y })
   end
   frame:SetSize(layout.width, layout.height)
   bar.width, bar.height = layout.width, layout.height
@@ -456,6 +461,7 @@ local function split(settings)
 end
 
 local syncAnchors
+local shownBars -- App.BarsKey of the last Rebuild
 
 -- Lays the Bars out anew from the Snacks and settings (rebuildBar), making
 -- the frame of a Bar that was added and emptying that of one removed. In
@@ -470,6 +476,9 @@ function Bar.Rebuild()
   pending = false
   local settings = ns.App.Settings()
   local byBar = split(settings)
+  local key = ns.App.BarsKey()
+  if shownBars and shownBars ~= key then Bar.Renumbered(1) end
+  shownBars = key
   for n = 1, math.max(#byBar, #bars) do
     local bar = bars[n] or (byBar[n] and createBar(n))
     if bar then rebuildBar(bar, ns.App.BarSettings(n), byBar[n]) end
@@ -589,7 +598,7 @@ end
 function Bar.ResetPosition(n)
   local now = true
   for k = n or 1, n or ns.App.Bars() do
-    if ns.App.store then ns.App.store:SetPosition(ns.Game.Character(), nil, nil, nil, nil, k) end
+    ns.App.SaveBarPlace(k, nil)
     local bar = bars[k]
     if bar then
       if ns.Game.InCombat() then
@@ -610,6 +619,9 @@ function Bar.Place(n)
   local point, _, relPoint, x, y = bar.frame:GetPoint(1)
   return point and { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 } or nil
 end
+
+-- How the first Bar runs on screen: in combat still as before a change.
+function Bar.Laid() return bars[1] and bars[1].laid end
 
 -- Bar n was removed: it and those after it take the places saved for them now.
 function Bar.Renumbered(n)
@@ -657,8 +669,10 @@ local function scaled(p, s)
   return { point = p.point, relPoint = p.relPoint or p.point, x = (p.x or 0) * s, y = (p.y or 0) * s }
 end
 
+-- They are the Bars of the Setup that Move... is about (App.MoveTarget), which the
+-- editor finds on screen once it is open (App.StartPlacing).
 local function anchorSize(n)
-  local settings = ns.App.BarSettings(n)
+  local settings = ns.App.BarSettings(n, ns.App.MoveTarget())
   local count = #(split(settings)[n] or {})
   -- Nothing shows (Hide empty, Hide used, no Snack on it): the Snacks it holds, one at least.
   if count == 0 then count = math.max(1, #(ns.View.Split(ns.App.Cells(), ns.App.BarOf, ns.App.Bars())[n] or {})) end
@@ -668,20 +682,26 @@ local function anchorSize(n)
 end
 
 local function anchorRead(n)
-  local p = ns.App.store and ns.App.store:Position(ns.Game.Character(), n)
+  local p = ns.App.BarPlace(n, ns.App.MoveTarget())
   return p and scaled(p, scaleNow()) or nil
 end
 
-local function anchorDefault(n) return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.BarSettings(n)), scaleNow()) end
+-- The editor asks for it first, before it says that it is open.
+local function anchorDefault(n)
+  ns.App.StartPlacing()
+  return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.BarSettings(n, ns.App.MoveTarget())), scaleNow())
+end
 
 -- Saves position p (UIParent units; nil: the default place) and moves Bar n there.
 local function anchorSave(n, p)
   if not p then return Bar.ResetPosition(n) end
   local s = scaleNow()
   local w, h = anchorSize(n)
-  local settings = ns.App.BarSettings(n)
+  local settings = ns.App.BarSettings(n, ns.App.MoveTarget())
   p = ns.Layout.Pin(scaled(p, 1 / s), settings, (settings.orientation == "vertical" and w or h) / s)
-  if ns.App.store then ns.App.store:SetPosition(ns.Game.Character(), p.point, p.relPoint, p.x, p.y, n) end
+  local i = ns.App.MoveTarget()
+  ns.App.SaveBarPlace(n, p, i)
+  if i ~= ns.App.OnScreen() then return true end -- in combat: it is there when it shows
   local bar = bars[n]
   if not bar then return true end
   if ns.Game.InCombat() then
@@ -718,24 +738,27 @@ local function register(n)
   end
 end
 
--- The anchors as the Bars are now: one for each Bar there is, none shown for
--- a Bar that was removed, each by its name (App.BarTitle).
+-- The anchors as the Bars of App.MoveTarget are now: one for each Bar there is, none shown for
+-- a Bar that was removed, each by its name (App.BarTitleOf).
 syncAnchors = function()
   for n, bar in pairs(bars) do
     if bar.mover then bar.mover.label:SetText(moverTitle(n)) end
   end
   if not (OmnyForever and OmnyForever.RegisterAnchor) then return end
-  local count = ns.App.Bars()
+  local target = ns.App.MoveTarget()
+  local count = ns.App.Bars(target)
   for n = 1, ns.Snacks.MAX_BARS do
     local there = n <= count
     local d = descriptors[n]
     if d then
       d.size = there and d.barSize or nil
       d.module = there and "SnackBar" or nil
-      d.label = ns.App.BarTitle(n)
+      d.label = ns.App.BarTitleOf(n, target)
     end
   end
 end
+
+function Bar.SyncAnchors() syncAnchors() end
 
 if OmnyForever and OmnyForever.RegisterAnchor then
   for n = 1, ns.Snacks.MAX_BARS do

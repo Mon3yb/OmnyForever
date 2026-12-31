@@ -35,11 +35,18 @@ function App.Setups()
   return App.store:Setups(Game.Character())
 end
 
+local function choose(character)
+  App.DropPlacing()
+  local p = App.Placing()
+  if p and p.name then return App.MoveTarget() end
+  return ns.Conditions.Choose(App.store:Setups(character), Game.World(), App.store:Pinned(character))
+end
+
 -- Chooses the Setup the Bar shows from the world as it is now (Core/Conditions.lua).
 function App.Evaluate()
   if not App.store then return end
   local character = Game.Character()
-  local index = ns.Conditions.Choose(App.store:Setups(character), Game.World(), App.store:Pinned(character))
+  local index = choose(character)
   if index ~= App.active then
     App.active = index
     ns.Bar.Rebuild()
@@ -58,7 +65,7 @@ end
 local function changed()
   if App.store then
     local character = Game.Character()
-    App.active = ns.Conditions.Choose(App.store:Setups(character), Game.World(), App.store:Pinned(character))
+    App.active = choose(character)
   end
   ns.Bar.Rebuild()
   ns.Strip.Update()
@@ -101,7 +108,11 @@ end
 
 -- Bag Mode (setting `bags`): the Bar shows everything in the bags and the
 -- Setups rest; which one would show is still followed (App.active).
-function App.BagMode() return App.store ~= nil and App.store:BagMode() end
+function App.BagMode()
+  local p = App.Placing()
+  if p then return p.bags == true end
+  return App.store ~= nil and App.store:BagMode()
+end
 
 local bagItems = {} -- what was in the bags at the last scan (Game.BagItems)
 local sorted -- what App.BagSnacks returns, or nil: to be sorted out anew
@@ -164,33 +175,59 @@ local function groupOf(id, settings)
 end
 App.Group = groupOf
 
--- Bars: a character has 1 to Snacks.MAX_BARS; each Snack of a Setup sits on one.
+-- Bars: a Setup has 1 to Snacks.MAX_BARS of its own; each of its Snacks sits on
+-- one. Below, `i` is the Setup: nil is what shows on screen, 0 Bag Mode.
 
-function App.Bars() return App.store and App.store:Bars(Game.Character()) or 1 end
+function App.OnScreen() return App.BagMode() and 0 or App.active end
+
+function App.Bars(i) return App.store and App.store:Bars(Game.Character(), i or App.OnScreen()) or 1 end
+
+local function ownName(n, i) return App.store and App.store:BarName(Game.Character(), n, i or App.OnScreen()) end
 
 -- What Bar n is called: the name the player gave it, else "Bar n".
-function App.BarName(n) return App.store and App.store:BarName(Game.Character(), n) or ("Bar " .. n) end
+function App.BarName(n, i) return ownName(n, i) or ("Bar " .. n) end
 
 -- The same as a title: "Bar" for the only one without a name.
-function App.BarTitle(n) return App.Bars() == 1 and not (App.store and App.store:BarName(Game.Character(), n)) and "Bar" or App.BarName(n) end
+function App.BarTitle(n, i) return ownName(n, i) or (App.Bars(i) == 1 and "Bar" or ("Bar " .. n)) end
 
--- The settings as they are for Bar n: its own direction as `orientation`.
-function App.BarSettings(n)
+-- The title with the Setup it belongs to, when there is a choice.
+function App.BarTitleOf(n, i)
+  i = i or App.OnScreen()
+  local setups = App.Setups()
+  if i == 0 then return App.BarTitle(n, i) .. " (my bags)" end
+  return App.BarTitle(n, i) .. (#setups > 1 and setups[i] and (" (" .. setups[i].name .. ")") or "")
+end
+
+-- The settings as they are for Bar n, with what it has of its own (Snacks.BAR_KEYS).
+function App.BarSettings(n, i)
   local settings = App.Settings()
-  if App.store then settings.orientation = App.store:Direction(Game.Character(), n) end
+  if App.store then
+    for key in pairs(Snacks.BAR_KEYS) do settings[key] = App.store:BarSetting(Game.Character(), n, key, i or App.OnScreen()) end
+  end
   return settings
 end
 
--- Turns Bar n: across the screen or down it.
-function App.TurnBar(n)
-  if not App.store or n < 1 or n > App.Bars() then return end
-  App.store:SetDirection(Game.Character(), n, App.BarSettings(n).orientation == "vertical" and "horizontal" or "vertical")
-  App.Changed()
+-- Bar n's saved place, how it was laid out there, and saving it (p nil: the default place).
+function App.BarPlace(n, i) return App.store and App.store:Position(Game.Character(), n, i or App.OnScreen()) end
+function App.PlacedLook(n) return App.store and App.store:PlacedLook(Game.Character(), n, App.OnScreen()) or {} end
+function App.SaveBarPlace(n, p, i)
+  if not App.store then return end
+  App.store:SetPosition(Game.Character(), p and p.point, p and p.relPoint, p and p.x, p and p.y, n, i or App.OnScreen())
 end
 
-function App.NameBar(n, text)
+-- Another value as soon as the Bars on screen are those of another Setup.
+function App.BarsKey() return App.store and App.store:BarsKey(Game.Character(), App.OnScreen()) end
+
+-- Sets what Bar n has of its own: "orientation", "anchor" or "grow".
+function App.SetBarSetting(n, key, value, i)
+  i = i or App.OnScreen()
+  if not App.store or n < 1 or n > App.Bars(i) then return end
+  if App.store:SetBarSetting(Game.Character(), n, key, value, i) then App.Changed() end
+end
+
+function App.NameBar(n, text, i)
   if not App.store then return false end
-  if not App.store:NameBar(Game.Character(), n, text) then
+  if not App.store:NameBar(Game.Character(), n, text, i or App.OnScreen()) then
     App.Print("That name is too long (" .. Snacks.BAR_NAME_MAX .. " letters at most).")
     return false
   end
@@ -211,47 +248,123 @@ function App.SetBarOf(itemID, n, i)
   return false
 end
 
--- One more Bar (empty until a Snack is put on it); says so in chat.
-function App.AddBar()
+-- One more Bar for Setup i (empty until a Snack is put on it); says so in chat.
+function App.AddBar(i)
   if not App.store then return end
-  local n = App.store:AddBar(Game.Character())
+  i = i or App.OnScreen()
+  if i == 0 then return App.Print("Everything in my bags has one Bar.") end
+  local n = App.store:AddBar(Game.Character(), i)
   if not n then
     App.Print("There are " .. Snacks.MAX_BARS .. " Bars already.")
     return
   end
   App.Changed()
-  App.Print("Bar " .. n .. " is added. On the Setups page click its + square or drag Snacks onto it, then place it with"
-    .. " Move... > Bar " .. n .. "." .. (Game.InCombat() and " It shows when combat ends." or ""))
+  App.Print("Bar " .. n .. " is added to the Setup '" .. App.Setups()[i].name .. "'. On the Setups page click its + square or drag"
+    .. " Snacks onto it, then place it with Move..." .. (Game.InCombat() and " It shows when combat ends." or ""))
   return n
 end
 
--- Removes Bar n (nil: the last); its Snacks are on Bar 1. The Bars after it
--- stay where they are on screen and move up one number.
-function App.RemoveBar(n)
+-- Removes Setup i's Bar n (nil: the last); its Snacks are on Bar 1. The Bars
+-- after it stay where they are on screen and move up one number.
+function App.RemoveBar(n, i)
   if not App.store then return end
-  local count = App.Bars()
+  local shown = App.OnScreen()
+  i = i or shown
+  local count = App.Bars(i)
   n = n or count
-  if count > 1 then
-    for k = n + 1, count do
-      if not App.store:Position(Game.Character(), k) then
-        local p = ns.Bar.Place(k) or ns.Layout.DefaultPlace(k)
-        App.store:SetPosition(Game.Character(), p.point, p.relPoint, p.x, p.y, k)
-      end
-    end
+  for k = n + 1, count do
+    if not App.BarPlace(k, i) then App.SaveBarPlace(k, i == shown and ns.Bar.Place(k) or ns.Layout.DefaultPlace(k), i) end
   end
-  local name = App.BarName(n)
-  local removed, back = App.store:RemoveBar(Game.Character(), n)
+  local name = App.BarName(n, i)
+  local removed, back = App.store:RemoveBar(Game.Character(), n, i)
   if not removed then
     App.Print("The first Bar stays.")
     return
   end
-  if n < count then ns.Bar.Renumbered(n) end
+  if i == shown and n < count then ns.Bar.Renumbered(n) end
   App.Changed()
   App.Print(name .. " is removed." .. (n < count and (" The Bars after it moved up one number"
-    .. (n == 1 and ", and its Snacks are with those of the next one." or ".")) or "") .. (back > 0 and (" Its Snacks are on " .. App.BarName(1) .. " again"
-    .. " (" .. back .. ", in every Setup).") or ""))
+    .. (n == 1 and ", and its Snacks are with those of the next one." or ".")) or "") .. (back > 0 and (" Its Snacks are on "
+    .. App.BarName(1, i) .. " again (" .. back .. ").") or ""))
   return n
 end
+
+-- What Undo would bring back in Setup i, in words ("Major Mana Potion"), or nil.
+function App.UndoText(i)
+  local entry = App.store and App.store:Removed(Game.Character(), i or App.active)
+  if not entry then return nil end
+  return entry.id and (App.Item(entry.id).name or ("item " .. entry.id)) or entry.title
+end
+
+-- Brings back the Snack or Bar removed last from Setup i.
+function App.Undo(i)
+  if not App.store then return end
+  i = i or App.active
+  local shown = i == App.OnScreen()
+  local entry = App.store:Removed(Game.Character(), i)
+  for k = entry and entry.removedBar or 5, App.Bars(i) do -- those after it stay where they are
+    if not App.BarPlace(k, i) then App.SaveBarPlace(k, shown and ns.Bar.Place(k) or ns.Layout.DefaultPlace(k), i) end
+  end
+  local done, n = App.store:Undo(Game.Character(), i)
+  if not done then
+    App.Print(n == "nothing" and "There is nothing to undo." or entry.id and ("This Setup has " .. Snacks.MAX .. " Snacks already. Remove one first.")
+      or ("There are " .. Snacks.MAX_BARS .. " Bars already. Remove one first."))
+    return
+  end
+  if n and shown then ns.Bar.Renumbered(n) end
+  App.Changed()
+end
+
+-- Placing: while the layout editor is open the Bars on screen are those that are
+-- moved: of the Setup open in the tab when Move... was clicked there, else those
+-- that showed. They stay until it closes, whatever the Conditions say. In combat
+-- the right Setup is back; what was moved so far still goes to its own.
+local placing -- { name } of a Setup or { bags = true }
+local fighting = false
+
+-- The Setup whose Bars Move... moves.
+function App.MoveTarget()
+  if placing then
+    if placing.bags then return 0 end
+    for i, s in ipairs(App.Setups()) do if s.name == placing.name then return i end end
+  end
+  return ns.Tab.BarsOpen() or App.OnScreen()
+end
+
+local starting = false -- the editor is about to open
+
+function App.StartPlacing()
+  local core = ns.Bar.Editor()
+  if placing or not core or core.IsEditing() or Game.InCombat() then return end
+  local i = App.MoveTarget()
+  local other = i ~= App.OnScreen()
+  local s = App.Setups()[i]
+  placing = i == 0 and { bags = true } or s and { name = s.name } or nil
+  starting = true
+  if other then App.Changed() end
+  starting = false
+end
+
+-- Ends it when the editor is not open (any more). Whether it was on until now.
+function App.DropPlacing()
+  if not placing or starting then return false end
+  local core = ns.Bar.Editor()
+  if core and core.IsEditing() then return false end
+  placing = nil
+  return true
+end
+
+-- Called all the time (Bar.Create's tick): the editor does not tell when it closes.
+function App.CheckPlacing()
+  if App.DropPlacing() then App.Changed() end
+end
+
+function App.Fighting(on)
+  fighting = on
+  if placing then App.Changed() end
+end
+
+function App.Placing() return not fighting and placing or nil end
 
 -- Every Snack of every Setup of the character and of the Bar, each once
 -- (their counts and Buffs are followed whichever Setup shows).
@@ -1417,9 +1530,12 @@ for _, e in ipairs(Game.WORLD_EVENTS) do WORLD_EVENTS[e] = true end
 local function character() return Game.Character() end
 
 -- A new Setup from Setup `from`; returns its index.
-function App.NewSetup(from)
+-- "Setup 3": the name a new Setup gets on its own.
+function App.FreeSetupName() return App.store and App.store:FreeName(character()) or "Setup" end
+
+function App.NewSetup(from, like, title)
   if not App.store then return nil end
-  local i = App.store:NewSetup(character(), from)
+  local i = App.store:NewSetup(character(), from, like, title)
   if not i then App.Print("At most " .. Snacks.MAX_SETUPS .. " Setups.") return nil end
   changed()
   return i
@@ -1427,11 +1543,11 @@ end
 
 -- A new Setup from a Preset (Core/Presets.lua): kind "raid" or "dungeon".
 -- Returns its index, or nil.
-function App.ApplyPreset(preset, kind)
+function App.ApplyPreset(preset, kind, like, name)
   if not App.store or not preset then return nil end
   local ids, title = ns.Presets.Items(preset, kind)
   if not ids then return nil end
-  local i = App.store:NewSetupWith(character(), title, ids)
+  local i = App.store:NewSetupWith(character(), name or title, ids, like or App.active)
   if not i then App.Print("At most " .. Snacks.MAX_SETUPS .. " Setups.") return nil end
   local s = App.store:Setups(character())[i]
   App.Print("New Setup '" .. s.name .. "' from the " .. (ns.Presets.CLASS_NAMES[preset.class] or preset.class) .. " "
@@ -1495,6 +1611,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if type(SnackBarDB) ~= "table" then SnackBarDB = {} end
     App.store = Snacks.Open(SnackBarDB)
     ns.Reagents.Clean(App.store:Reagents(Game.Character())) -- repairs what this character saved
+    App.store:Settle(Game.Character()) -- before the Bars go by what it holds
     ns.Bar.Create()
     ns.Strip.Create()
     ns.Replace.Create()
@@ -1554,8 +1671,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     onReplaceEnchant(...)
   elseif event == "PLAYER_REGEN_DISABLED" then
     ns.Replace.Hide() -- holds secure buttons: closed before combat locks it
+    App.Fighting(true) -- the same for the Bars of another Setup, shown to be placed
     ns.Bar.Update()
   elseif event == "PLAYER_REGEN_ENABLED" then
+    App.Fighting(false)
     readAuras()
     ns.Bar.CombatEnded()
     equipWaiting()
@@ -1690,9 +1809,10 @@ SlashCmdList.SNACKBAR = function(msg)
     else App.Print(several and "The Bars go back to their places when combat ends." or "The Bar goes back to its place when combat ends.") end
   elseif cmd == "bars" then
     local word = rest:lower()
-    if word == "add" then App.AddBar()
-    elseif word == "remove" then App.RemoveBar()
-    else App.Print(App.Bars() .. " of " .. Snacks.MAX_BARS .. " Bars. /snack bars add - one more, /snack bars remove - the last one"
+    local i = ns.Tab.BarsOpen() or App.OnScreen() -- as /snack add: the Setup open in the tab, else the one on screen
+    if word == "add" then App.AddBar(i)
+    elseif word == "remove" then App.RemoveBar(nil, i)
+    else App.Print(App.Bars(i) .. " of " .. Snacks.MAX_BARS .. " Bars. /snack bars add - one more, /snack bars remove - the last one"
       .. " (its Snacks go back to Bar 1).") end
   elseif cmd == "add" then
     if rest ~= "" then App.AddText(rest) else App.Print("/snack add <item link, item ID or name>") end

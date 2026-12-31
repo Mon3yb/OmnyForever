@@ -39,6 +39,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "
   "SPELLS_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
+KNOWN_EVENTS.GLOBAL_MOUSE_DOWN = true
 
 -- Widgets ---------------------------------------------------------------------------
 
@@ -144,8 +145,6 @@ _G.GameTooltip = {
   Show = function() end, Hide = function() tooltip = {} end,
   ClearAllPoints = function() end, SetPoint = function() end,
 }
--- The Bars of the character played, as saved.
-local function own() return SnackBarDB.characters["Omny Bonk"].ownBars or {} end
 local timers = {}
 local CLOCK_TIMER = { After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end }
 _G.C_Timer = CLOCK_TIMER
@@ -297,10 +296,16 @@ end
 
 local function check(cond, msg) if not cond then error(msg, 2) end; io.write("  ok   ", msg, "\n") end
 
+-- The Bars on screen, as saved.
+local function own() return snackNs.App.BarsKey() end
+-- Turns Bar n of Setup i (nil: on screen) the other way.
+local function turnBar(n, i)
+  snackNs.App.SetBarSetting(n, "orientation", snackNs.App.BarSettings(n, i).orientation == "vertical" and "horizontal" or "vertical", i)
+end
 -- Turns every Bar of the character played.
 local function turnAll(direction)
   for n = 1, snackNs.App.Bars() do
-    if snackNs.App.BarSettings(n).orientation ~= direction then snackNs.App.TurnBar(n) end
+    if snackNs.App.BarSettings(n).orientation ~= direction then turnBar(n) end
   end
 end
 
@@ -478,7 +483,7 @@ check(snacks()[1] == FLASK and snacks()[2] == FOOD, "a click on a bag icon adds 
 check(bagIcon(FLASK).onSetup and not bagIcon(POTION).onSetup and tile(FLASK) and tile(FLASK).count.text == "3" and tile(FOOD),
   "a tracked Snack is greyed out in the bag list and has an icon with its count")
 click(snackNs.Tab.addArea.close)
-check(not bagIcon(POTION) and visibleStart("Click a Snack for its details"), "the x closes the picker")
+check(not bagIcon(POTION) and visibleStart("Click a Snack for details"), "the x closes the picker")
 click(tile(FLASK))
 check(visibleText("Flask of the Titans") and visibleStart("3 in bags, no Buff"), "a click on an icon shows its name and its state")
 check(bar():IsShown() and barButton(1):IsShown() and barButton(2):IsShown(), "the Bar shows the two Snacks")
@@ -587,16 +592,20 @@ subTab("Settings")
 check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("+ New Setup") == 0,
   "Settings is a sub-tab of its own; the Hub's status says what the Bar shows, once")
 check(#buttons("Low count") == 0 and not visibleText("Low count"), "one group of settings shows at a time")
-check(#buttons("Vertical") == 0 and visibleText("Left") and visibleText("Down"), "the direction is not a setting for all Bars any more")
+check(#buttons("Vertical") == 0 and #buttons("Left") == 0 and #buttons("Down") == 0 and visibleStart("Direction, the side"), "what each Bar has of its own is not among them, and the page says where it is")
 subTab("Setups")
 local function turnButton(n)
   for _, w in ipairs(widgets) do if w.turns == n and w:IsVisible() then return w end end
 end
-click(turnButton(1))
 turnButton(1).scripts.OnEnter(turnButton(1))
-check(tooltip[1] == "Runs down the screen", "the small button of a Bar turns it, and says how it runs")
+check(tooltip[1] == "Settings of Bar 1" and tooltip[2]:find("^Runs across"), "the small button of a Bar says how it runs")
+click(turnButton(1))
+check(#buttons("Vertical") == 1 and #buttons("Left") == 1 and #buttons("Down") == 1 and #buttons("Top") == 0, "it opens the Bar's own settings, in words for a Bar that runs across")
+click(buttons("Vertical")[1])
+check(#buttons("Top") == 1 and #buttons("Bottom") == 1 and #buttons("Left") == 1 and #buttons("Up") == 0, "turned, they are the words for one that runs down")
+click(turnButton(1))
+check(#buttons("Vertical") == 0, "another click closes them")
 subTab("Settings")
-check(visibleText("Top") and visibleText("Right") and not visibleText("Down"), "the settings name their sides for a Bar that runs down")
 check(snackNs.App.BarSettings(1).orientation == "vertical" and SnackBarDB.settings.orientation ~= "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
 click(buttons("One Bar")[1])
@@ -926,9 +935,15 @@ local function barItems()
 end
 local function same(a, b) return table.concat(a, ",") == table.concat(b, ",") end
 
+-- "+ New Setup" and Create, with what the form suggests: a copy of the Setup shown.
+local function newSetup()
+  click(buttons("+ New Setup")[1])
+  click(buttons("Create")[1])
+end
+
 SlashCmdList.SNACKBAR("")
 local defaultSnacks = #snacks()
-click(buttons("+ New Setup")[1])
+newSetup()
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and setupOf(1).name == "Setup 2" and #snacks(1) == defaultSnacks,
   "+ New Setup makes a Setup on top with the Snacks of the one shown")
 check(visibleText("|cffe64c4cNever shows by itself: it has no Conditions yet.|r"),
@@ -993,7 +1008,7 @@ end
 removeSnack(snacks(1)[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
-click(buttons("Change")[1])
+click(buttons("Conditions")[1])
 check(visibleStart("Every row that is not on Ignore must hold.") and visibleText("When Raid night shows") and tileCount() == 0,
   "Change shows the Conditions in place of the Snacks")
 click(buttons("Is")[1]) -- the first row: Instance type
@@ -1004,7 +1019,7 @@ check(setupOf(1).conditions.InstanceType.values[1] == "Raid", "Is and a value ma
 local function rule(text)
   click(buttons("Done")[1])
   local found = visibleText(text) ~= nil
-  click(buttons("Change")[1])
+  click(buttons("Conditions")[1])
   return found
 end
 check(rule("Shows when: Raid"), "the tab shows the Setup's rule")
@@ -1056,7 +1071,7 @@ do
   check(not picker:IsShown(), "switching Setups closes the zone picker")
   wait(1)
   click(setupRow("Raid night"))
-  click(buttons("Change")[1])
+  click(buttons("Conditions")[1])
   click(buttons("Zones...")[1])
   check(picker:IsShown(), "Zones reopens an existing Place selection")
 end
@@ -1079,7 +1094,7 @@ check(same(barItems(), snacks(1)) and SnackBarDB.characters["Omny Bonk"].pinned 
   "/snack use pins a Setup whatever its Conditions")
 SlashCmdList.SNACKBAR("use auto")
 check(same(barItems(), snacks()) and SnackBarDB.characters["Omny Bonk"].pinned == nil, "/snack use auto unpins it")
-click(buttons("+ New Setup")[1])
+newSetup()
 check(setupOf(1).name == "Setup 3" and setupOf(2).name == "Raid night", "another Setup goes on top")
 snackNs.App.MoveSetupTo(1, 2)
 snackNs.Tab.Select(2)
@@ -1094,7 +1109,7 @@ click(buttons("Delete")[#buttons("Delete")])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and not visibleStart("Delete the Setup"),
   "Delete in the question removes the Setup")
 -- While the question is open, chat still works: /snack preset puts a Setup on top.
-click(buttons("+ New Setup")[1])
+newSetup()
 local asked = setupOf(1).name
 click(buttons("Delete")[1])
 SlashCmdList.SNACKBAR("preset warrior fury")
@@ -1111,7 +1126,7 @@ click(setupRow("Fury Raid"))
 click(buttons("Delete")[1])
 click(buttons("Delete")[#buttons("Delete")])
 click(setupRow("Default"))
-check(#buttons("Delete") == 0 and #buttons("Change") == 0 and visibleText("Shows when no other Setup does."),
+check(#buttons("Delete") == 0 and #buttons("Conditions") == 0 and visibleText("Shows when no other Setup does."),
   "the Default Setup can be neither deleted nor given Conditions, and the page says when it shows")
 
 -- Scrolls that don't stack with a class Buff.
@@ -1155,20 +1170,23 @@ do
   SlashCmdList.SNACKBAR("")
   local frame = OmnyForeverSnackBar
   settings("Shape and size")
-  check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
-  snackNs.App.TurnBar(1)
+  turnAll("horizontal")
   local w, h = frame:GetWidth(), frame:GetHeight()
   frame.box = { 100, 100 + w, 500, 500 - h } -- left, right, top, bottom
-  click(buttons("Right")[1])
+  snackNs.App.SetBarSetting(1, "anchor", "end")
   local point, rel, relPoint, x, y = frame:GetPoint(1)
-  check(SnackBarDB.settings.anchor == "end" and point == "TOPRIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
+  check(own().anchors[1] == "end" and point == "TOPRIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
     and x == 100 + w and y == 500, "Anchor Right pins the Bar by its right side where it is")
   check(own().position and own().position.point == "TOPRIGHT", "and keeps it saved")
-  click(buttons("Up")[1])
-  check(SnackBarDB.settings.grow == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 500 - h,
+  snackNs.App.SetBarSetting(1, "grow", "before")
+  check(own().grows[1] == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 500 - h,
     "After 12: Up holds the Bar by its bottom, so a second row goes above the first")
-  click(buttons("Down")[1])
+  snackNs.App.SetBarSetting(1, "grow", "after")
+  subTab("Setups")
+  snackNs.Tab.Select(nil)
+  snackNs.Tab.ToggleSetting(1)
   click(buttons("Center")[1])
+  settings("Shape and size")
   check(select(1, frame:GetPoint(1)) == "TOP" and select(4, frame:GetPoint(1)) == 100 + w / 2, "Center: by its middle")
   -- Scale: the offsets are in the Bar's own units, so they shrink as it grows
   -- (the place on screen, offset * scale, stays).
@@ -1182,41 +1200,56 @@ do
   frame.box = nil
 end
 
--- Presets: the menu (MenuUtil) and /snack preset.
+-- Presets: in the form of a new Setup, and /snack preset.
 do
-  local function node()
-    local n = { items = {} }
-    function n:CreateTitle(text) self.items[#self.items + 1] = { title = text } end
-    function n:CreateButton(text, fn)
-      local child = node()
-      child.text, child.fn = text, fn
-      self.items[#self.items + 1] = child
-      return child
-    end
-    return n
-  end
-  local root
-  _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
   local before = #SnackBarDB.characters["Omny Bonk"].setups
   SlashCmdList.SNACKBAR("")
   subTab("Setups")
   click(buttons("+ New Setup")[1])
-  check(root and root.items[2].text == "Copy of Default" and root.items[3].text == "From a Preset", "+ New Setup offers a copy and the Presets")
-  root = root.items[3]
-  check(root.items[1].text == "Warrior", "the Presets begin with your class")
-  local shaman
-  for _, c in ipairs(root.items) do if c.text == "Shaman" then shaman = c end end
-  local enh
-  for _, sp in ipairs(shaman.items) do if sp.text == "Enhancement" then enh = sp end end
-  enh.items[2].fn() -- Dungeon (cheap)
+  local form = snackNs.Tab.newForm
+  local function pick(field, text)
+    if field then click(field) end
+    for _, e in ipairs(form.menu.entries) do
+      if e:IsVisible() and e.text:GetText() == text then return click(e) end
+    end
+    error("no entry " .. text, 2)
+  end
+  check(form:IsVisible() and form.snacks.text:GetText() == "Copy of Default" and form.bars.text:GetText() == "Default"
+    and form.name:GetText():find("^Setup %d$"), "+ New Setup suggests a name and a copy of the Setup shown, its Bars too")
+  click(form.snacks)
+  check(form.menu.entries[3].text:GetText() == "PRESETS FOR WARRIOR", "the Snacks can be a copy, none, or a Preset of your class")
+  pick(nil, "Presets of all classes...")
+  check(form.menu.entries[2].text:GetText() == "Warrior", "all classes: they begin with yours")
+  pick(nil, "Shaman")
+  pick(nil, "Enhancement Dungeon")
+  check(form.name:GetText() == "Enhancement Dungeon", "the name suggested goes with the Preset")
+  click(buttons("Create")[1])
   local s = setupOf(1)
   check(s.name == "Enhancement Dungeon" and #s.snacks == 6 and #SnackBarDB.characters["Omny Bonk"].setups == before + 1
-    and visibleText("Enhancement Dungeon"), "picking Shaman > Enhancement > Dungeon starts that Setup and shows it")
+    and visibleText("Enhancement Dungeon") and not form:IsShown(), "Create starts that Setup and shows it")
+  -- A name of its own, no Snacks, the Bars of another Setup.
+  snackNs.App.AddBar(2)
+  snackNs.App.NameBar(2, "Food", 2)
+  snackNs.App.SetBarSetting(2, "grow", "before", 2)
+  local like = setupOf(2).name
+  click(buttons("+ New Setup")[1])
+  form.name:SetText("Healing")
+  form.name.scripts.OnTextChanged(form.name, true)
+  pick(form.snacks, "None yet")
+  pick(form.bars, like)
+  check(form.name:GetText() == "Healing", "a name typed stays")
+  click(buttons("Create")[1])
+  check(setupOf(1).name == "Healing" and #setupOf(1).snacks == 0 and snackNs.App.Bars(1) == 2 and snackNs.App.BarName(2, 1) == "Food"
+    and snackNs.App.BarSettings(2, 1).grow == "before" and setupOf(1).ownBars ~= setupOf(3).ownBars, "none, with a copy of the Bars of another Setup")
+  snackNs.App.DeleteSetup(1)
+  snackNs.App.RemoveBar(2, 2)
+  click(buttons("+ New Setup")[1])
+  click(buttons("+ New Setup")[1])
+  check(not form:IsShown(), "another click on + New Setup closes the form")
   SlashCmdList.SNACKBAR("preset warrior fury")
   check(setupOf(1).name == "Fury Raid" and #setupOf(1).snacks == 12, "/snack preset warrior fury does the same")
   SlashCmdList.SNACKBAR("preset mage frost dungeon")
   check(setupOf(1).name == "Frost Dungeon", "/snack preset mage frost dungeon: every spec has a Dungeon list")
-  _G.MenuUtil = nil
 end
 
 -- /snack add while the Hub is closed: into the Setup on the Bar, not the one
@@ -1508,7 +1541,7 @@ end
 do
   local Bar, Replace, App = snackNs.Bar, snackNs.Replace, snackNs.App
   local d, dr = anchorOf(Bar.ANCHOR), anchorOf(Replace.ANCHOR)
-  check(d ~= false and dr ~= false and (d == nil or (d.module == "SnackBar" and d.label == "Bar" and d.save == Bar.AnchorSave))
+  check(d ~= false and dr ~= false and (d == nil or (d.module == "SnackBar" and d.label:find("^Bar %(") and d.save == Bar.AnchorSave))
     and (dr == nil or (dr.module == "SnackBar" and dr.label == "Replace popup")),
     "the Bar and the Replace popup are registered apart (when the Core has RegisterAnchor)")
   own().position = nil
@@ -1578,14 +1611,14 @@ do
     return n
   end
   check(type(rawget(page, "OmnyResize")) == "function", "the page has the Hub's resize callback")
-  click(buttons("+ New Setup")[1])
+  newSetup()
   openPicker("Common")
   local small = icons()
   check(small > 0 and #buttons("Is") == 0 and tileCount() > 0, "at 838 x 489 the picker opens beside the Bar's icons")
   page.OmnyResize(1700, 800)
   check(icons() == small, "on a bigger page it stays as big")
   click(snackNs.Tab.addArea.close)
-  click(buttons("Change")[1])
+  click(buttons("Conditions")[1])
   check(#buttons("Is") == 5 and tileCount() == 0, "the Conditions take the place of the Snacks")
   click(buttons("Is")[1])
   check(setupOf(1).conditions.InstanceType ~= nil, "and work there")
@@ -2732,7 +2765,7 @@ do
   end
   SlashCmdList.SNACKBAR("")
   subTab("Setups")
-  while #SnackBarDB.characters[ME].setups < 4 do click(buttons("+ New Setup")[1]) end
+  while #SnackBarDB.characters[ME].setups < 4 do newSetup() end
   local names = {}
   for i, s in ipairs(SnackBarDB.characters[ME].setups) do names[i] = s.name end
   local n = #names
@@ -2835,6 +2868,7 @@ do
     Tab.Select(1)
     tabPage().OmnyResize(838, 489)
     SnackBarDB.characters[ME].setups[1].snacks = { FOOD, FLASK, POTION }
+    App.Pin(App.Setups()[1].name) -- the one on the page is on screen too
     App.Changed()
     SlashCmdList.SNACKBAR("bars add")
     check(plus(2) and #removeBars() == 2, "a second Bar has a row with its own + square, and each can be removed")
@@ -2892,6 +2926,63 @@ do
     check(#buttons("More...") == 1, "a click on a Snack shows its card")
     row.scripts.OnMouseUp(row, "LeftButton")
     check(#buttons("More...") == 0, "a click beside it closes that too")
+    -- A right-click asks with a red X, a click on it removes, Undo brings it back.
+    do
+      local function right(id)
+        local b = tile(id)
+        b.scripts.OnMouseDown(b, "RightButton")
+        b.scripts.OnMouseUp(b, "RightButton")
+      end
+      local function asks(id) return tile(id).cross:IsShown() and tile(id).art.icon.desaturated == true end
+      local before, barWas = table.concat(snacks(1), ","), App.BarOf(POTION, 1)
+      local function undo() return buttons("Undo")[1] end
+      while undo() do table.remove(App.store.removed); Tab.Refresh() end
+      right(POTION)
+      check(asks(POTION) and not asks(FOOD) and #snacks(1) == 5, "a right-click removes nothing yet: the icon is grey behind a red X")
+      right(POTION)
+      check(not asks(POTION) and #snacks(1) == 5, "another right-click brings it back")
+      right(POTION)
+      right(FOOD)
+      check(not asks(POTION) and asks(FOOD), "one asks at a time")
+      Tab.MouseDown()
+      check(not asks(FOOD), "a click anywhere else brings it back too")
+      right(POTION)
+      subTab("Settings")
+      subTab("Setups")
+      check(not asks(POTION), "and so does another page")
+      right(POTION)
+      tile(POTION).IsMouseOver = function() return true end
+      Tab.MouseDown()
+      check(asks(POTION), "the mouse down on the X itself keeps it")
+      tile(POTION).IsMouseOver = nil
+      click(tile(POTION))
+      check(#snacks(1) == 4 and not tile(POTION) and #buttons("More...") == 0, "a click on the X removes the Snack")
+      undo().scripts.OnEnter(undo())
+      check(tooltip[2]:find("^Brings .+ back"), "Undo says what it brings back: " .. tooltip[2])
+      click(undo())
+      check(table.concat(snacks(1), ",") == before and App.BarOf(POTION, 1) == barWas and not undo(), "Undo: the Snack is at its old place")
+      -- A Bar with what was on it.
+      App.NameBar(1, "Raid food", 1)
+      App.SetBarSetting(1, "orientation", "vertical", 1)
+      App.SetBarSetting(2, "orientation", "horizontal", 1)
+      local bars = {}
+      for _, id in ipairs(snacks(1)) do bars[id] = App.BarOf(id, 1) end
+      App.RemoveBar(1, 1)
+      check(App.Bars(1) == 1 and App.BarName(1, 1) == "Bar 1", "(a Bar is removed)")
+      App.AddBar(1)
+      App.SetBarOf(FLASK, 2, 1)
+      click(undo())
+      local kept = true
+      for id, n in pairs(bars) do if id ~= FLASK and App.BarOf(id, 1) ~= n then kept = false end end
+      check(App.Bars(1) == 3 and App.BarName(1, 1) == "Raid food" and App.BarSettings(1, 1).orientation == "vertical"
+        and App.BarSettings(2, 1).orientation == "horizontal" and kept and App.BarOf(FLASK, 1) == 3 and table.concat(snacks(1), ",") == before,
+        "Undo brings a Bar back with its name, direction and Snacks; one moved since stays where it is")
+      App.RemoveBar(3, 1)
+      App.SetBarOf(FLASK, bars[FLASK], 1)
+      App.NameBar(1, "", 1)
+      App.SetBarSetting(1, "orientation", nil, 1)
+      App.SetBarSetting(2, "orientation", nil, 1)
+    end
     App.Remove(BREAD, 1)
     App.Remove(13452, 1)
     click(removeBars()[2])
@@ -2917,7 +3008,7 @@ do
       name(2, "Raid food")
       check(App.BarName(2) == "Raid food" and visibleText("Raid food") and not visibleText("Bar 2") and own().barNames[2] == "Raid food",
         "the name typed stands beside the Bar")
-      check(anchorOf("SnackBar.Bar2").label == "Raid food", "Move... lists it by its name")
+      check(anchorOf("SnackBar.Bar2").label:find("^Raid food %("), "Move... lists it by its name")
       click(tile(FOOD))
       check(#buttons("To Raid food") == 1, "the card of a Snack names it")
       click(tile(FOOD))
@@ -3030,10 +3121,10 @@ do
       local was = firstRow()
       check(barButton(13):IsShown() and barButton(13).point[5] < barButton(1).point[5], "a full Setup has its second row below the first")
       for _ = 1, 2 do
-        App.SetSetting("grow", "before")
+        App.SetBarSetting(1, "grow", "before")
         place()
         check(near(firstRow(), was) and barButton(13).point[5] > barButton(1).point[5], "After 12 Up: the second row jumps above, the first stays")
-        App.SetSetting("grow", "after")
+        App.SetBarSetting(1, "grow", "after")
         place()
         check(near(firstRow(), was) and barButton(13).point[5] < barButton(1).point[5], "and Down again: the first row has not moved")
       end
@@ -3048,8 +3139,8 @@ do
       end
       for _, grow in ipairs({ "after", "before" }) do
         for anchor, k in pairs({ start = 1, center = 0, ["end"] = 12 }) do
-          App.SetSetting("grow", grow)
-          App.SetSetting("anchor", anchor)
+          App.SetBarSetting(1, "grow", grow)
+          App.SetBarSetting(1, "anchor", anchor)
           local _, _, _, x, y = frame:GetPoint(1)
           local ix, iy = icon(math.max(k, 1))
           frame.box = { 0, 1, 1, 0 }
@@ -3184,7 +3275,8 @@ do
   App.Add(FLASK, 1)
   row = snackRow(FLASK)
   row.scripts.OnMouseUp(row, "RightButton")
-  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "a right-click on its icon removes a Snack")
+  click(row)
+  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "a right-click and a click on its icon removes a Snack")
 
   local third = db[3].name
   row = setupRow(third)
@@ -3680,6 +3772,7 @@ end
 do
   local App, Bar, Tab = snackNs.App, snackNs.Bar, snackNs.Tab
   local ME = "Omny Bonk"
+  local function labelOf(id) return (anchorOf(id).label:gsub(" %(.*", "")) end -- without the Setup's name
   OmnyForeverHub:Hide()
   for _, key in ipairs({ "bags", "hideEmpty", "hideUsed" }) do App.SetSetting(key, false) end
   App.SetSetting("shown", true)
@@ -3698,7 +3791,7 @@ do
   end
   local placeBefore = own().position
   check(#list >= 3 and App.Bars() == 1 and OmnyForeverSnackBar2 == nil and own().bars == nil
-    and (not OmnyForever.GetAnchors or anchorOf(Bar.AnchorID(2)).module == nil and anchorOf(Bar.AnchorID(2)).size == nil) and anchorOf(Bar.ANCHOR).label == "Bar" and shownOn(bar()) == table.concat(list, ","),
+    and (not OmnyForever.GetAnchors or anchorOf(Bar.AnchorID(2)).module == nil and anchorOf(Bar.AnchorID(2)).size == nil) and labelOf(Bar.ANCHOR) == "Bar" and shownOn(bar()) == table.concat(list, ","),
     "one Bar as ever: every Snack on it, no second frame, and its anchor is out of the editor")
 
   chat = {}
@@ -3707,7 +3800,7 @@ do
   check(App.Bars() == 2 and chatHas("Bar 2 is added") and bar2 ~= nil and not bar2:IsShown()
     and shownOn(bar()) == table.concat(list, ","), "a Bar added by hand is empty and not on screen; the Snacks stay on the first")
   local d2 = anchorOf("SnackBar.Bar2")
-  check(d2 and d2.label == "Bar 2" and d2.module == "SnackBar" and anchorOf(Bar.ANCHOR).label == "Bar 1"
+  check(d2 and labelOf("SnackBar.Bar2") == "Bar 2" and d2.module == "SnackBar" and labelOf(Bar.ANCHOR) == "Bar 1"
     and bar2.point[1] == "TOP" and bar2.point[5] == -105 and d2.default().y == -105 and d2.read() == nil,
     "it has its own anchor in the layout editor and stands a row above the first until moved")
   local w2, h2 = d2.size()
@@ -3754,12 +3847,12 @@ do
     turnAll(turned)
     -- One Bar down, the other across: each on its own, and back in its place.
     local one = App.BarSettings(1).orientation
-    if App.BarSettings(2).orientation == "vertical" then App.TurnBar(2) end
+    if App.BarSettings(2).orientation == "vertical" then turnBar(2) end
     local w, x2, y2 = bar():GetWidth(), select(4, bar2:GetPoint(1))
-    App.TurnBar(2)
+    turnBar(2)
     check(App.BarSettings(2).orientation == "vertical" and App.BarSettings(1).orientation == one and bar():GetWidth() == w
       and bar2:GetHeight() > bar2:GetWidth(), "turning Bar 2 leaves Bar 1 as it is")
-    App.TurnBar(2)
+    turnBar(2)
     check(near(select(4, bar2:GetPoint(1)), x2) and near(select(5, bar2:GetPoint(1)), y2), "... and turned back it is where it was")
     d2.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 60, y = -70 })
   end
@@ -3814,7 +3907,7 @@ do
   _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
   do -- what the Hub's Move... lists: the Bars in a row, then the rest
     local names = {}
-    for _, d in ipairs(OmnyForever.GetAnchors()) do if d.module == "SnackBar" then names[#names + 1] = d.label end end
+    for _, d in ipairs(OmnyForever.GetAnchors()) do if d.module == "SnackBar" then names[#names + 1] = d.label:gsub(" %(.*", "") end end
     local listed = table.concat(names, ",")
     check(listed:find("^Bar 1,Bar 2,Bar 3,") and listed:sub(-13) == "Replace popup", "Move... lists the Bars first: " .. listed)
   end
@@ -3836,7 +3929,7 @@ do
     "removing the last Bar puts its Snacks on Bar 1 and takes its anchor out of the editor")
   SlashCmdList.SNACKBAR("bars remove")
   check(App.Bars() == 1 and shownOn(bar()) == table.concat(list, ",") and not bar2:IsShown() and own().bars == nil
-    and own().positions == nil and setupOf(App.active).bars == nil and anchorOf(Bar.ANCHOR).label == "Bar"
+    and own().positions == nil and setupOf(App.active).bars == nil and labelOf(Bar.ANCHOR) == "Bar"
     and anchorOf("SnackBar.Bar2").size == nil, "back to one Bar: SnackBarDB is as it was before there were several")
   chat = {}
   SlashCmdList.SNACKBAR("bars remove")
@@ -3849,6 +3942,73 @@ do
   SlashCmdList.SNACKBAR("bars add")
   check(App.Bars() == 4 and chatHas("4 Bars already"), "four Bars at most")
   while App.Bars() > 1 do App.RemoveBar() end
+
+  -- Each Setup has its own Bars.
+  do
+    local other = App.active == 1 and 2 or 1
+    if not App.Setups()[other] then App.NewSetup(1); other = App.active == 1 and 2 or 1 end
+    local here, there = App.Setups()[App.active].name, App.Setups()[other].name
+    while App.Bars(other) > 1 do App.RemoveBar(nil, other) end
+    local d1 = anchorOf(Bar.ANCHOR)
+    OmnyForeverHub:Hide()
+    d1.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 11, y = -12 })
+    App.AddBar(other)
+    App.NameBar(1, "Elsewhere", other)
+    App.SetBarOf(App.List(other)[1], 2, other)
+    check(App.Bars() == 1 and App.Bars(other) == 2 and labelOf(Bar.ANCHOR) == "Bar" and not bar2:IsShown() and bar().point[4] == 11,
+      "Bars of another Setup change nothing on screen")
+    -- Move... from the page of the other Setup: its Bars come on screen until the editor closes.
+    SlashCmdList.SNACKBAR("")
+    subTab("Setups")
+    Tab.Select(other)
+    check(d1.label == "Elsewhere (" .. there .. ")" and anchorOf("SnackBar.Bar2").module == "SnackBar", "Move... names the Setup open in the tab")
+    stubEditor()
+    d1.default() -- as the editor does before it opens
+    OmnyForever.OpenEditor(Bar.ANCHOR)
+    OmnyForeverHub:Hide()
+    wait(0.5)
+    check(App.Setups()[App.active].name == there and bar2:IsShown() and App.MoveTarget() == other, "the Setup to be placed is on screen")
+    d1.save({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 70, y = -80 })
+    check(bar().point[4] == 70, "its Bar moves")
+    -- A fight: the right Setup is back before the client locks the buttons.
+    fireEvent("PLAYER_REGEN_DISABLED")
+    check(App.Setups()[App.active].name == here and not bar2:IsShown() and bar().point[4] == 11 and App.MoveTarget() == other,
+      "combat brings the Setup back that belongs there, at its own place")
+    inCombat = true
+    wait(0.5)
+    inCombat = false
+    fireEvent("PLAYER_REGEN_ENABLED")
+    check(App.Setups()[App.active].name == there and bar().point[4] == 70, "after it the placing goes on")
+    OmnyForever.CloseEditor(true)
+    wait(0.5)
+    check(App.Setups()[App.active].name == here and bar().point[4] == 11 and not bar2:IsShown(), "closed, the Bars are as before")
+    -- The Setup changes in combat: the Bars wait.
+    App.Pin(there)
+    check(bar().point[4] == 70 and bar2:IsShown(), "another Setup: its own Bars at their own places")
+    inCombat = true
+    fireEvent("PLAYER_REGEN_DISABLED")
+    App.Pin(here)
+    wait(0.5)
+    check(bar().point[4] == 70 and bar2:IsShown() and Bar.Pending(), "in combat nothing moves")
+    inCombat = false
+    fireEvent("PLAYER_REGEN_ENABLED")
+    check(bar().point[4] == 11 and not bar2:IsShown(), "when it ends the Bars of the new Setup stand at their places")
+    -- Turned while it does not show, a Bar turns in its place when it does.
+    App.Pin(there)
+    turnBar(1)
+    local tx, ty = select(4, bar():GetPoint(1)), select(5, bar():GetPoint(1))
+    turnBar(1)
+    App.Pin(here)
+    turnBar(1, other)
+    App.Pin(there)
+    check(near(select(4, bar():GetPoint(1)), tx) and near(select(5, bar():GetPoint(1)), ty), "turned out of sight it stands as if turned in sight")
+    turnBar(1)
+    check(App.store:NewSetup(ME, other) == 1 and App.Bars(1) == 2 and App.BarName(1, 1) == "Elsewhere", "a copy of a Setup has its Bars")
+    App.store:DeleteSetup(ME, 1)
+    while App.Bars(other) > 1 do App.RemoveBar(nil, other) end
+    App.Pin(nil)
+    restoreEditor()
+  end
   snackNs.barDrags()
   OmnyForeverHub:Hide()
 end
