@@ -181,6 +181,7 @@ end
 -- Windows a Module opened outside the Hub are not touched.
 local LOCK_ALPHA = 0.85 -- of the whole Hub
 local LOCK_GREY = { 0.42, 0.44, 0.47, 0.38 }
+local LOCK_RED = { 1, 0.25, 0.25 }
 local LOCK_CHECK = 0.5 -- seconds between two looks whether combat is over
 
 local function inCombat()
@@ -219,14 +220,22 @@ local function createVeil()
   veil = CreateFrame("Frame", nil, window) -- takes no clicks itself
   veil:SetAllPoints()
   Style.Fill(veil, LOCK_GREY, "ARTWORK")
-  veil.note = Style.Text(veil, "GameFontNormal", C.text)
-  veil.note:SetPoint("TOPRIGHT", -44, -13) -- in place of Edit layout
-  veil.note:SetText("Locked in combat")
   veil.shield = CreateFrame("Frame", nil, veil)
   veil.shield:SetAllPoints(body)
   veil.shield:EnableMouse(true)
   veil.shield:EnableMouseWheel(true)
   veil.shield:SetScript("OnMouseWheel", function() end)
+  -- Says why, in the middle of the page and not faded.
+  local sign = CreateFrame("Frame", nil, veil.shield)
+  sign:SetSize(300, 56)
+  sign:SetPoint("CENTER")
+  if sign.SetIgnoreParentAlpha then sign:SetIgnoreParentAlpha(true) end
+  Style.Fill(sign, { C.bg[1], C.bg[2], C.bg[3], 0.92 })
+  Style.Border(sign, LOCK_RED)
+  sign.text = Style.Text(sign, "GameFontNormalHuge", LOCK_RED)
+  sign.text:SetPoint("CENTER")
+  sign.text:SetText("Locked in combat")
+  veil.sign = sign
   veil:Hide()
 end
 
