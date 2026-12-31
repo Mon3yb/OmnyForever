@@ -884,19 +884,14 @@ function Tab.CreateGhost()
   b.fill = Style.Fill(b, C.accent)
   b.fill:SetAlpha(0)
   b.dashes = {}
-  for k = 1, LINE do
+  for k = 2, LINE do -- the words stand where the first would be, under the names of the Bars
     local slot = CreateFrame("Frame", nil, b)
     slot:SetSize(TILE - 8, TILE - 8)
     slot:SetPoint("LEFT", BOX.icons + (k - 1) * STEP + 4, 0)
     Style.Border(slot, C.line)
   end
-  local plate = CreateFrame("Frame", nil, b)
-  plate:SetSize(110, 24)
-  plate:SetPoint("CENTER")
-  plate:SetFrameLevel(b:GetFrameLevel() + 3) -- above the places
-  Style.Fill(plate, C.panel)
-  b.label = Style.Text(plate, "GameFontHighlightSmall", C.accent)
-  b.label:SetPoint("CENTER")
+  b.label = Style.Text(b, "GameFontHighlightSmall", C.accent)
+  b.label:SetPoint("LEFT", 8, 0)
   Style.Highlight(b, 0.15)
   local function add()
     local n = ns.App.AddBar()

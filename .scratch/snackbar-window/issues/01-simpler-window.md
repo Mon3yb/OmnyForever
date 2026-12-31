@@ -44,6 +44,7 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 
 - Settings page: what a setting does is in its tooltip, no longer said at the bottom. The tooltip stands between the names and the buttons.
 - To check in game: the tooltip stays put along a line and covers neither the names nor the buttons.
+- "+ Add Bar n" stands at the left, under the names of the Bars, in place of the first square: it cut through the squares before (Marco, 23:37).
 
 ## Left for the merge
 
