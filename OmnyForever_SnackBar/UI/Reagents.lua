@@ -137,7 +137,7 @@ local function rowAt(i)
   row:SetScript("OnEnter", function(self)
     if not self.itemID then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if not (GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID)) then
+    if not (GameTooltip.SetItemByID and self.tipID and pcall(GameTooltip.SetItemByID, GameTooltip, self.tipID)) then
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
     GameTooltip:Show()
@@ -148,12 +148,12 @@ local function rowAt(i)
 end
 
 local function fill(row, r)
-  row.itemID, row.shipped = r.id, r.shipped
+  row.itemID, row.tipID, row.shipped = r.id, r.itemID, r.shipped
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.icon:SetAlpha(r.on and 1 or 0.45)
-  row.name:SetText(r.name or ("item " .. r.id))
+  row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, r.on and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
-  row.spells:SetText(table.concat(ns.Reagents.SpellNames(r), ", "))
+  row.spells:SetText(ns.Reagents.UseText(r))
   row.bags:SetText(tostring(r.count))
   setColor(row.bags, r.on and r.low and C.warn or r.count > 0 and C.text or C.dim)
   row.on:SetTicked(r.on)
@@ -194,7 +194,7 @@ function Page.Refresh()
   local low = 0
   for _, r in ipairs(list) do if r.on and r.low then low = low + 1 end end
   intro:SetText(low > 0 and (low .. (low == 1 and " Reagent is" or " Reagents are") .. " low.")
-    or "The items your spells use up. A followed one shows once it is low.")
+    or "The items your spells and shots use up. A followed one shows once it is low.")
 end
 
 -- Lays the page out for a view of w x h.
@@ -252,5 +252,5 @@ function Page.Build(frame)
   more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -3)
   empty = Style.Text(view, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOPLEFT", PAD + 4, -(ROWS_Y + 8))
-  empty:SetText("The spells of your class use up no items.")
+  empty:SetText("The spells of your class use up no items, and you wear no weapon that shoots.")
 end

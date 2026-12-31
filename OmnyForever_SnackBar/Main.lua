@@ -806,16 +806,32 @@ end
 -- A count the client hides keeps the last one it told; one it never told is
 -- taken as plenty (no false alarm).
 local reagentCounts = {}
+local function reagentCount(id)
+  reagentCounts[id] = Game.CountIfKnown(id) or reagentCounts[id] or ns.Reagents.MAX + 1
+  return reagentCounts[id]
+end
+
+local function shoots(classID, subclassID)
+  return classID == ns.Reagents.WEAPON_CLASS and ns.Reagents.SHOOTS[subclassID] == true
+end
+
 function App.ReagentRows()
   local class = Game.PlayerClass()
   local list = ns.Reagents.For(class)
-  if #list == 0 then return {} end
-  for _, e in ipairs(list) do reagentCounts[e.id] = Game.CountIfKnown(e.id) or reagentCounts[e.id] or ns.Reagents.MAX + 1 end
+  local ammo = Game.Ammo(shoots)
+  if ammo and not ammo.known then ammo = nil end -- hidden by the client: no false alarm
+  if #list == 0 and not ammo then return {} end
+  if ammo and ammo.itemID then ammo.count = reagentCount(ammo.itemID) end
+  for _, e in ipairs(list) do reagentCount(e.id) end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
-  local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell))
+  local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell), ammo)
   for _, r in ipairs(rows) do
-    local item = App.Item(r.id)
-    r.name, r.icon, r.quality = item.name, item.icon, item.quality
+    if r.itemID then
+      local item = App.Item(r.itemID)
+      r.name, r.icon, r.quality = item.name, item.icon, item.quality
+    else
+      r.name, r.icon = "No ammunition", ns.Reagents.EMPTY_AMMO_ICON
+    end
   end
   return rows
 end
@@ -1364,7 +1380,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     -- the item's own (Cooked Crab Claw casts 433, Darnassian Bleu's spell),
     -- so only the count that drops (BAG_UPDATE_DELAYED) says which item it was.
   elseif WORLD_EVENTS[event] then
-    if event == "PLAYER_EQUIPMENT_CHANGED" then App.WeaponsChanged() end
+    if event == "PLAYER_EQUIPMENT_CHANGED" then
+      App.WeaponsChanged()
+      ns.Strip.Update() -- the ammunition or the weapon that shoots it
+    end
     if event == "GROUP_ROSTER_UPDATE" then
       groupClasses = nil
       ns.Bar.Update()
@@ -1373,6 +1392,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "WEAPON_ENCHANT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
     App.WeaponsChanged()
     ns.Bar.Update()
+    ns.Strip.Update()
   elseif event == "REPLACE_ENCHANT" then
     onReplaceEnchant(...)
   elseif event == "PLAYER_REGEN_DISABLED" then
@@ -1434,8 +1454,8 @@ local function debugLines(print)
   end
   local low, gone = {}, {}
   for _, r in ipairs(App.ReagentRows()) do
-    if r.on then low[#low + 1] = (r.name or ("item " .. r.id)) .. " " .. r.count .. " (at " .. r.showAt .. ")" end
-    if dismissed[r.id] then gone[#gone + 1] = r.name or ("item " .. r.id) end
+    if r.on then low[#low + 1] = (r.name or ("item " .. r.itemID)) .. " " .. r.count .. " (at " .. r.showAt .. ")" end
+    if dismissed[r.id] then gone[#gone + 1] = r.name or ("item " .. r.itemID) end
   end
   if #low > 0 then
     print("  Reagents followed = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")

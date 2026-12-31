@@ -1,6 +1,6 @@
 # 04: The Reagent Strip and Dismissed
 
-Status: ready-for-agent
+Status: ready-for-human (built 2026-12-31, tests pass; not seen in game)
 Blocked by: 02, 03
 
 Spec: `../spec.md` (Reagent Strip, Dismissed)
@@ -21,3 +21,5 @@ Spec: `../spec.md` (Reagent Strip, Dismissed)
 ## Comments
 
 2026-12-31: ticket 02 is answered. The tested frame was parented to `UIParent` and only anchored to the secure one; build the Strip the same way, not as a child of the Bar.
+
+2026-12-31: built in `UI/Strip.lua`. The switch Beside the Bar sits on the Reagents page (Bar appearance is full). A Reagent ticked anew on the page is no longer Dismissed. A count the client hides keeps its last value. No version, CHANGELOG or News yet (fork-workflow rule 3).

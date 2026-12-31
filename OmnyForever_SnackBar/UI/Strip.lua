@@ -98,11 +98,11 @@ local function tooltip(self)
   local r = self.reagent
   if not r then return end
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  local ok = GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, r.id)
-  if not ok then GameTooltip:AddLine(r.name or ("item " .. r.id), 1, 1, 1) end
+  local ok = r.itemID and GameTooltip.SetItemByID and pcall(GameTooltip.SetItemByID, GameTooltip, r.itemID)
+  if not ok then GameTooltip:AddLine(r.name or ("item " .. r.itemID), 1, 1, 1) end
   local color = r.count > 0 and C.warn or C.empty
   GameTooltip:AddLine(r.count .. " in your bags. Shows at " .. r.showAt .. " or fewer.", color[1], color[2], color[3])
-  GameTooltip:AddLine("Used by " .. table.concat(ns.Reagents.SpellNames(r), ", "), 1, 1, 1, true)
+  GameTooltip:AddLine("Used by " .. (r.ammo and "your bow, gun or crossbow" or ns.Reagents.UseText(r)), 1, 1, 1, true)
   GameTooltip:AddLine("Right-click: hide it until the next loading screen.", 0.7, 0.7, 0.7, true)
   GameTooltip:Show()
 end

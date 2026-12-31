@@ -2929,7 +2929,7 @@ do
   local ANKH, FISH_OIL = 17030, 17058
   SlashCmdList.SNACKBAR("")
   subTab("Reagents")
-  check(visibleText("The spells of your class use up no items.") and #App.ReagentRows() == 0, "a warrior has no Reagents, and the page says so")
+  check(visibleText("The spells of your class use up no items, and you wear no weapon that shoots.") and #App.ReagentRows() == 0, "a warrior has no Reagents, and the page says so")
   classes.player = "SHAMAN"
   ITEMS[ANKH] = ITEMS[ANKH] or { name = "Ankh", class = 5, quality = 1 }
   _G.IsPlayerSpell = function(id) return id == 20608 end -- Reincarnation
@@ -2943,7 +2943,7 @@ do
       if (w.reagentBox == mark or (mark == "on" and w.reagentSwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
     end
   end
-  check(#App.ReagentRows() == 3 and not visibleText("The spells of your class use up no items."), "a shaman has three")
+  check(#App.ReagentRows() == 3 and not visibleText("The spells of your class use up no items, and you wear no weapon that shoots."), "a shaman has three")
   check(row(ANKH).on and not row(ANKH).low and row(ANKH).showAt == 1 and not row(FISH_OIL).on, "the Ankh is followed, as Reincarnation is known; Fish Oil is not")
   check(widget(ANKH, "showAt"):GetText() == "1" and widget(ANKH, "want"):GetText() == "" and widget(ANKH, "on").ticked, "its row shows Show at 1 and no Want")
   local function type_(id, field, text)
@@ -3055,6 +3055,38 @@ do
   classes.player, _G.IsPlayerSpell, bags[ANKH] = "WARRIOR", nil, nil
   App.SetReagent(FISH_OIL, "on", false)
   check(not strip:IsShown(), "a class without Reagents has no Strip")
+  -- Ammunition: the item in the ammo slot, for who wears a weapon that shoots.
+  local ARROW, SHARP, BOW = 2512, 2515, 2504
+  ITEMS[ARROW] = { name = "Rough Arrow", class = 6, sub = 2, quality = 1 }
+  ITEMS[SHARP] = { name = "Sharp Arrow", class = 6, sub = 2, quality = 1 }
+  ITEMS[BOW] = { name = "Worn Shortbow", class = 2, sub = 2, quality = 1 }
+  loaded[ARROW], loaded[SHARP], loaded[BOW] = true, true, true
+  local worn, getInventory = { [18] = BOW, [0] = ARROW }, _G.GetInventoryItemID
+  _G.GetInventoryItemID = function(_, slot) return worn[slot] end
+  bags[ARROW], bags[SHARP] = 100, 900
+  fireEvent("PLAYER_EQUIPMENT_CHANGED", 18, true)
+  check(#App.ReagentRows() == 1 and not App.ReagentRows()[1].on and not strip:IsShown(), "a warrior with a bow has the row, not followed from the start")
+  classes.player = "HUNTER"
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(onStrip() == "0x100" and iconOf(0).reagent.name == "Rough Arrow", "a hunter sees 100 arrows: at 200 or fewer they show")
+  worn[0] = SHARP
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  check(not strip:IsShown() and App.ReagentRows()[1].count == 900, "other arrows in the slot: those count")
+  worn[0] = nil
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  check(onStrip() == "0x0" and iconOf(0).reagent.name == "No ammunition", "an empty slot shows with 0")
+  iconOf(0).scripts.OnEnter(iconOf(0))
+  check(tooltip[1] == "No ammunition" and tooltip[3] == "Used by your bow, gun or crossbow", "its tooltip works without an item")
+  worn[0] = SECRET
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  check(not strip:IsShown(), "a slot the client hides raises no alarm")
+  worn[0] = ARROW
+  App.SetReagent(0, "showAt", 50)
+  check(not strip:IsShown() and App.ReagentRows()[1].showAt == 50, "its Show at can be set")
+  worn[18] = nil
+  fireEvent("PLAYER_EQUIPMENT_CHANGED", 18, false)
+  check(#App.ReagentRows() == 0, "without the bow it is gone")
+  _G.GetInventoryItemID, classes.player = getInventory, "WARRIOR"
   SlashCmdList.SNACKBAR("")
   SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
   subTab("Setups")

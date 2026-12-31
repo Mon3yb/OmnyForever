@@ -102,12 +102,23 @@ Reagents.LIST = {
 
 Reagents.SOUL_SHARD = 6265
 
+-- Ammunition: whatever is in the ammo slot. Saved under this key, not under
+-- an item, so its numbers stay when the character changes to other arrows.
+Reagents.AMMO = 0
+Reagents.EMPTY_AMMO_ICON = "Interface\\Icons\\INV_Ammo_Arrow_02"
+-- Weapons that shoot it: item class Weapon, subclass Bow, Gun, Crossbow.
+Reagents.WEAPON_CLASS = 2
+Reagents.SHOOTS = { [2] = true, [3] = true, [18] = true }
+-- Classes that follow it from the start; others often wear a bow for its stats.
+Reagents.AMMO_CLASS = { HUNTER = true }
+
 -- Reagents of travel and utility spells (Light Feather, Shiny Fish Scales,
 -- Fish Oil): off until the player switches them on.
 Reagents.MINOR = { [17056] = true, [17057] = true, [17058] = true }
 
--- Show at where a fifth of a stack does not fit (Soul Shards don't stack).
-Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2 }
+-- Show at where a fifth of a stack does not fit (Soul Shards don't stack; 40
+-- arrows are gone in one fight).
+Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2, [Reagents.AMMO] = 200 }
 
 -- Reagents no vendor sells: they take no Want.
 Reagents.NO_WANT = { [Reagents.SOUL_SHARD] = true }
@@ -225,22 +236,29 @@ end
 
 -- The view ------------------------------------------------------------------------------
 
--- One row per Reagent of the class, in the shipped order: { id, stack, make,
+-- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
 -- minor, on, showAt, shipped (the shipped Show at), want, canWant, count,
 -- low (count is at or below Show at), uses }. counts = { [itemID] = n in the
--- bags }, defaultOn as Reagents.DefaultOn gives it.
-function Reagents.Rows(class, saved, counts, defaultOn)
+-- bags }, defaultOn as Reagents.DefaultOn gives it. ammo (only for a character
+-- who wears a weapon that shoots) = { itemID (nil: the slot is empty), stack,
+-- count }: its row comes first, with id Reagents.AMMO and the item it is now.
+function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
-  local rows = {}
-  for i, e in ipairs(Reagents.For(class)) do
+  local entries, rows = {}, {}
+  if ammo then entries[1] = { id = Reagents.AMMO, stack = ammo.stack or 200, uses = {} } end
+  for _, e in ipairs(Reagents.For(class)) do entries[#entries + 1] = e end
+  for i, e in ipairs(entries) do
+    local isAmmo = e.id == Reagents.AMMO
     local own = type(saved[e.id]) == "table" and saved[e.id] or {}
     local on = own.on
-    if on == nil then on = defaultOn[e.id] == true end
+    if on == nil then on = isAmmo and Reagents.AMMO_CLASS[class] == true or defaultOn[e.id] == true end
     local shipped = Reagents.DefaultShowAt(e)
     local showAt = own.showAt or shipped
-    local count = counts[e.id] or 0
+    local count = isAmmo and (ammo.count or 0) or counts[e.id] or 0
+    local itemID = e.id
+    if isAmmo then itemID = ammo.itemID end
     rows[i] = {
-      id = e.id, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
+      id = e.id, itemID = itemID, ammo = isAmmo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
       count = count, low = count <= showAt, uses = e.uses,
     }
@@ -256,6 +274,12 @@ function Reagents.Shown(rows, dismissed)
     if r.on and r.low and not (dismissed and dismissed[r.id]) then shown[#shown + 1] = r end
   end
   return shown
+end
+
+-- What uses a Reagent, for the page and the tooltip.
+function Reagents.UseText(row)
+  if row.ammo then return "Your bow, gun or crossbow" end
+  return table.concat(Reagents.SpellNames(row), ", ")
 end
 
 -- The spells that use a Reagent, each name once, in the shipped order.

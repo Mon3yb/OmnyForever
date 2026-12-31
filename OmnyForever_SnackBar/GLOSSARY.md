@@ -17,6 +17,18 @@ _Avoid_: Snack, material, component
 The count from which a followed **Reagent** is low: at or below it. One number per Reagent, starting at about a fifth of a full stack (at least 1; Soul Shards 2); 0 means only once there is none left. An emptied box goes back to the shipped number.
 _Avoid_: Low count (that setting colours the count of a Snack), threshold, minimum
 
+**Ammunition**:
+The **Reagent** of a character who wears a bow, gun or crossbow: whatever is in the ammo slot, counted over all bags. Its row stands first, its Show at (200 at the start) and Want stay when other arrows go into the slot. An empty slot shows with 0. Followed from the start by hunters only, as other classes often wear a bow for its stats. Thrown weapons have none.
+_Avoid_: Ammo (in texts), projectile
+
+**Reagent Strip**:
+The icons of the followed **Reagents** that are low, each with its count (orange, red at 0); nothing while all are plenty. Beside the first **Bar**, at the end it grows to and in line with its first line of Snacks, or at a place of its own (Beside the Bar off, then Move...). It takes the Bar's icon size, spacing, scale and background. Not secure: it comes and goes in combat too. Off with the Bar's own switch.
+_Avoid_: Reagent bar, warning
+
+**Dismissed**:
+A **Reagent** taken off the **Reagent Strip** with a right-click until the next loading screen (or until it is ticked anew on its page). Not saved.
+_Avoid_: Hidden, ignored, crossed out (that is **Bag Mode**'s)
+
 **Want**:
 How many of a **Snack** the character likes to carry, typed on the Shopping page, empty for none: one number for every **Setup**, or a Setup's own in its place (0 is one too). For all Setups together the highest counts, as the same items serve each. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)

@@ -146,3 +146,18 @@ H.test("the Strip's own place is kept and repaired, and it starts beside the Bar
   store:SetStripPosition(nil)
   H.eq(db.reagentsPosition, nil)
 end)
+
+H.test("ammunition: the row of the item in the slot, followed by a hunter, its numbers kept for any arrow", function()
+  local function first(class, saved, ammo) return Reagents.Rows(class, saved, {}, {}, ammo)[1] end
+  local r = first("HUNTER", nil, { itemID = 2512, count = 200 })
+  H.eq({ r.id, r.itemID, r.on, r.low, r.showAt, r.canWant }, { 0, 2512, true, true, 200, true })
+  r = first("ROGUE", nil, { itemID = 2512, count = 5 })
+  H.eq({ r.id, r.on }, { 0, false })
+  H.eq(#Reagents.Rows("HUNTER", nil, {}, {}), 0)
+  local saved = {}
+  Reagents.SetShowAt(saved, Reagents.AMMO, 400)
+  H.eq(Reagents.Clean(saved), { [0] = { showAt = 400 } })
+  H.eq(first("HUNTER", saved, { itemID = 2515, count = 300 }).low, true)
+  r = first("HUNTER", saved, {})
+  H.eq({ r.itemID, r.count, r.low }, { nil, 0, true })
+end)

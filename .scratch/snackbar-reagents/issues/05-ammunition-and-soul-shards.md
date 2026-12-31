@@ -1,6 +1,6 @@
 # 05: Ammunition and Soul Shards as Reagents
 
-Status: ready-for-agent
+Status: ready-for-human (built 2026-12-31, tests pass; not seen in game)
 Blocked by: 02, 03
 
 Spec: `../spec.md` (Ammunition, Soul Shards)
@@ -18,3 +18,5 @@ Spec: `../spec.md` (Ammunition, Soul Shards)
 ## Comments
 
 2026-12-31: ticket 02 is answered for ammunition. How Soul Shards count was not tested (no warlock at hand); check it in game once built.
+
+2026-12-31: built. Chosen without asking, to be confirmed: Show at 200 for ammunition (a fifth of a stack, 40, is gone in one fight), and only hunters follow it from the start. Soul Shards needed nothing more: they are in the shipped list, count by `GetItemCount`, take no Want.

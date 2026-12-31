@@ -145,6 +145,22 @@ function Game.CountIfKnown(itemID)
   return ok and plain(n, "number") or nil
 end
 
+-- What the ammo slot holds, for a character who wears a weapon that shoots
+-- (shoots(classID, subclassID)): { itemID (nil: empty), known (false: the
+-- client hides it) }; nil without such a weapon.
+local AMMO_SLOT, RANGED_SLOT = 0, 18
+function Game.Ammo(shoots)
+  local ok, weapon = call({ "GetInventoryItemID" }, "player", RANGED_SLOT)
+  weapon = ok and plain(weapon, "number")
+  if not weapon then return nil end
+  local okInfo, _, _, _, _, _, classID, subclassID = call({ "C_Item.GetItemInfoInstant", "GetItemInfoInstant" }, weapon)
+  if not okInfo or not shoots(plain(classID, "number"), plain(subclassID, "number")) then return nil end
+  local okAmmo, id = call({ "GetInventoryItemID" }, "player", AMMO_SLOT)
+  local known = okAmmo and not Game.IsSecret(id)
+  id = known and plain(id, "number") or nil
+  return { itemID = id ~= 0 and id or nil, known = known }
+end
+
 -- How many of the item the character owns: in the bags and in the bank (as the
 -- client last saw it). Items, not charges.
 function Game.Owned(itemID)
