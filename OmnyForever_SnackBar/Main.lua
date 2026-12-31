@@ -815,6 +815,10 @@ local function shoots(classID, subclassID)
   return classID == ns.Reagents.WEAPON_CLASS and ns.Reagents.SHOOTS[subclassID] == true
 end
 
+local function carriedAmmo(ammo)
+  return ns.Reagents.CarriedAmmo(ammo.weapon == ns.Reagents.GUN, function(id) return Game.CountIfKnown(id) or 0 end, Game.CanUse)
+end
+
 function App.ReagentRows()
   local class = Game.PlayerClass()
   local list = ns.Reagents.For(class)
@@ -824,11 +828,10 @@ function App.ReagentRows()
   if ammo and ammo.itemID then ammo.count = reagentCount(ammo.itemID) end
   if ammo then
     ammo.bag = ns.Vendor.HasAmmoBag()
-    -- The slot keeps its arrows when the last one is gone: then what is carried counts.
-    if (ammo.count or 0) == 0 then
-      local id = ns.Reagents.CarriedAmmo(ammo.weapon == ns.Reagents.GUN, function(i) return Game.CountIfKnown(i) or 0 end, Game.CanUse)
-      if id and id ~= ammo.itemID then ammo.itemID, ammo.count, ammo.loose = id, reagentCount(id), true end
-    end
+    -- A better one carried counts in place of the slot's, and any once that is
+    -- used up (the slot keeps it when the last one is gone).
+    local id = ns.Reagents.BetterAmmo(ammo.weapon == ns.Reagents.GUN, carriedAmmo(ammo), ammo.itemID, ammo.count or 0)
+    if id then ammo.itemID, ammo.count, ammo.loose = id, reagentCount(id), true end
   end
   for _, e in ipairs(list) do reagentCount(e.id) end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
@@ -870,21 +873,28 @@ end
 function App.LowReagents() return ns.Reagents.Shown(App.ReagentRows(), dismissed) end
 
 -- Puts carried ammunition into the ammo slot; in a fight, once it is over.
-local equipLater
+local equipLater -- { itemID, slot = what was in the slot at the click }
 function App.EquipAmmo(itemID)
-  if Game.InCombat() then
-    if equipLater ~= itemID then App.Print("The game allows no equipping by an AddOn in a fight. It goes into your ammo slot right after.") end
-    equipLater = itemID
-  else
-    Game.Equip(itemID)
-  end
+  if not Game.InCombat() then return Game.Equip(itemID) end
+  local ammo = Game.Ammo(shoots)
+  equipLater = { itemID = itemID, slot = ammo and ammo.itemID }
+  App.Print((App.Item(itemID).name or "It") .. " goes into your ammo slot after the fight: until then only you can put it there, from your bags.")
 end
 
--- After a fight: the ammunition clicked during it, unless the slot has some by now.
+-- Swaps the ammo slot to the next kind of ammunition carried.
+function App.SwapAmmo()
+  local ammo = Game.Ammo(shoots)
+  if not ammo or not ammo.known then return end
+  local id = ns.Reagents.NextAmmo(carriedAmmo(ammo), ammo.itemID)
+  if id then App.EquipAmmo(id) else App.Print("You carry no other ammunition that you can use.") end
+end
+
+-- After a fight: what was clicked during it, unless the player changed the slot since.
 local function equipWaiting()
-  if not equipLater then return end
+  local wait = equipLater
   equipLater = nil
-  for _, r in ipairs(App.ReagentRows()) do if r.loose then Game.Equip(r.itemID) end end
+  local ammo = wait and Game.Ammo(shoots)
+  if ammo and ammo.known and ammo.itemID == wait.slot and (Game.CountIfKnown(wait.itemID) or 0) > 0 then Game.Equip(wait.itemID) end
 end
 
 -- Takes a Reagent off the Strip until the next loading screen.

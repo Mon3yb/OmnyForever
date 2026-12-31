@@ -287,7 +287,8 @@ end
 -- who wears a weapon that shoots) = { itemID (nil: the slot is empty), stack,
 -- count, bag = whether an ammo bag is worn }: its row comes first, with id
 -- Reagents.AMMO, the item it is now, canFill and fill (Fill ammo bag). ammo.loose:
--- it is carried but not in the ammo slot, where nothing is left: always low.
+-- it is carried but not in the ammo slot, where a weaker one or none is left:
+-- always low.
 function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
   local entries, rows = {}, {}
@@ -363,14 +364,31 @@ function Reagents.AmmoBagRoom(slots, ammoID, stack)
   return started + empty * stack
 end
 
--- The best ammunition carried that the character can use, or nil. count(itemID),
--- usable(itemID).
+-- The ammunition carried that the character can use, the weakest first, as
+-- item IDs. count(itemID), usable(itemID).
 function Reagents.CarriedAmmo(gun, count, usable)
-  local best, level = nil, 0
-  for id, l in pairs(gun and Reagents.BULLETS or Reagents.ARROWS) do
-    if l > level and count(id) > 0 and usable(id) then best, level = id, l end
-  end
+  local levels, list = gun and Reagents.BULLETS or Reagents.ARROWS, {}
+  for id in pairs(levels) do if count(id) > 0 and usable(id) then list[#list + 1] = id end end
+  table.sort(list, function(a, b) return levels[a] < levels[b] end)
+  return list
+end
+
+-- What should be in the ammo slot (ammoID with `count` left; nil: empty) but is
+-- not: the best carried one, if it is better or the slot's is used up; or nil.
+function Reagents.BetterAmmo(gun, carried, ammoID, count)
+  local levels, best = gun and Reagents.BULLETS or Reagents.ARROWS, carried[#carried]
+  if not best or best == ammoID then return nil end
+  if ammoID and count > 0 and levels[best] <= (levels[ammoID] or math.huge) then return nil end
   return best
+end
+
+-- The next kind carried after the one in the slot, the weakest after the
+-- strongest; nil without another one.
+function Reagents.NextAmmo(carried, ammoID)
+  local at = 0
+  for i, id in ipairs(carried) do if id == ammoID then at = i end end
+  local id = carried[at % math.max(1, #carried) + 1]
+  if id ~= ammoID then return id end
 end
 
 -- The ammunition to buy from a vendor: the best one sold there for money that

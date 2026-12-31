@@ -263,3 +263,22 @@ H.test("Auto-buy takes the best ammunition sold that can be used, and never a wo
   H.eq(Reagents.BestAmmo({ row(SHARP, { other = true }), row(RAZOR, { barred = true }) }, false, ROUGH), ROUGH)
   H.eq(Reagents.BestAmmo(vendor, false, 999999), 999999) -- one the list does not know is left as it is
 end)
+
+H.test("the ammunition to equip and to swap to goes by what is carried", function()
+  local ROUGH, SHARP, RAZOR = 2512, 2515, 3030
+  local bags = { [ROUGH] = 10, [SHARP] = 5, [RAZOR] = 1, [2519] = 50 }
+  local function carried(gun) return Reagents.CarriedAmmo(gun, function(id) return bags[id] or 0 end, function(id) return id ~= RAZOR end) end
+  H.eq(carried(false), { ROUGH, SHARP })
+  H.eq(carried(true), { 2519 })
+  H.eq(Reagents.BetterAmmo(false, carried(false), ROUGH, 10), SHARP)
+  H.eq(Reagents.BetterAmmo(false, carried(false), SHARP, 5), nil)
+  H.eq(Reagents.BetterAmmo(false, { ROUGH }, SHARP, 5), nil)
+  H.eq(Reagents.BetterAmmo(false, { ROUGH }, SHARP, 0), ROUGH)
+  H.eq(Reagents.BetterAmmo(false, { ROUGH }, nil, 0), ROUGH)
+  H.eq(Reagents.BetterAmmo(false, {}, SHARP, 0), nil)
+  H.eq(Reagents.NextAmmo({ ROUGH, SHARP, RAZOR }, SHARP), RAZOR)
+  H.eq(Reagents.NextAmmo({ ROUGH, SHARP, RAZOR }, RAZOR), ROUGH)
+  H.eq(Reagents.NextAmmo({ ROUGH }, SHARP), ROUGH)
+  H.eq(Reagents.NextAmmo({ ROUGH }, ROUGH), nil)
+  H.eq(Reagents.NextAmmo({}, nil), nil)
+end)

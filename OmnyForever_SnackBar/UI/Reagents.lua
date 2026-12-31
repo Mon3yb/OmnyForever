@@ -142,9 +142,13 @@ local function rowAt(i)
     if not (GameTooltip.SetItemByID and self.tipID and pcall(GameTooltip.SetItemByID, GameTooltip, self.tipID)) then
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
+    if self.itemID == ns.Reagents.AMMO then GameTooltip:AddLine("Right-click: swap to other ammunition you carry.", 0.7, 0.7, 0.7, true) end
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  row:SetScript("OnMouseUp", function(self, button)
+    if button == "RightButton" and self.itemID == ns.Reagents.AMMO then ns.App.SwapAmmo() end
+  end)
   rows[i] = row
   return row
 end

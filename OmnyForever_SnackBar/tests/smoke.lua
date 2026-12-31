@@ -3063,13 +3063,13 @@ do
   loaded[ARROW], loaded[SHARP], loaded[BOW] = true, true, true
   local worn, getInventory = { [18] = BOW, [0] = ARROW }, _G.GetInventoryItemID
   _G.GetInventoryItemID = function(_, slot) return worn[slot] end
-  bags[ARROW], bags[SHARP] = 100, 900
+  bags[ARROW], bags[SHARP] = 100, 0
   fireEvent("PLAYER_EQUIPMENT_CHANGED", 18, true)
   check(#App.ReagentRows() == 1 and not App.ReagentRows()[1].on and not strip:IsShown(), "a warrior with a bow has the row, not followed from the start")
   classes.player = "HUNTER"
   fireEvent("BAG_UPDATE_DELAYED")
   check(onStrip() == "0x100" and iconOf(0).reagent.name == "Rough Arrow", "a hunter sees 100 arrows: at 200 or fewer they show")
-  worn[0] = SHARP
+  worn[0], bags[SHARP] = SHARP, 900
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
   check(not strip:IsShown() and App.ReagentRows()[1].count == 900, "other arrows in the slot: those count")
   -- The slot's own arrows are used up: others carried stand in for them.
@@ -3089,12 +3089,41 @@ do
   inCombat, chat = true, {}
   fireEvent("PLAYER_REGEN_DISABLED")
   iconOf(0).scripts.OnMouseUp(iconOf(0), "LeftButton")
-  check(#equipped == 1 and chatHas("right after"), "in a fight the click waits, and the chat says so")
+  check(#equipped == 1 and chatHas("after the fight"), "in a fight the click waits, and the chat says so")
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   check(#equipped == 2, "... until the fight is over")
   fireEvent("PLAYER_REGEN_ENABLED")
   check(#equipped == 2, "... once")
+  -- Both kinds carried: the stronger one shows until it is in the slot, and a right-click swaps.
+  local shift = false
+  local wasShift = _G.IsShiftKeyDown
+  _G.IsShiftKeyDown = function() return shift end
+  bags[ARROW] = 300
+  fireEvent("BAG_UPDATE_DELAYED")
+  check(onStrip() == "0x900" and iconOf(0).reagent.name == "Sharp Arrow" and iconOf(0).equip:IsShown(), "with Rough Arrows in the slot the stronger ones carried show, to equip")
+  equipped = {}
+  iconOf(0).scripts.OnMouseUp(iconOf(0), "RightButton")
+  check(equipped[1] == SHARP, "a right-click swaps to the other kind")
+  worn[0], equipped = SHARP, {}
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  check(not strip:IsShown(), "with the stronger ones in the slot nothing is left to do")
+  SlashCmdList.SNACKBAR("")
+  subTab("Reagents")
+  local ammoRow = widget(0, "want").parent
+  ammoRow.scripts.OnMouseUp(ammoRow, "RightButton")
+  check(equipped[1] == ARROW, "a right-click on the page's row swaps back to the weaker ones")
+  bags[ARROW], equipped, chat = 0, {}, {}
+  ammoRow.scripts.OnMouseUp(ammoRow, "RightButton")
+  check(#equipped == 0 and chatHas("no other ammunition"), "with one kind only the chat says so")
+  OmnyForeverHub:Hide()
+  worn[0] = ARROW
+  fireEvent("UNIT_INVENTORY_CHANGED", "player")
+  shift = true
+  iconOf(0).scripts.OnMouseUp(iconOf(0), "RightButton")
+  check(iconOf(0) == nil and #equipped == 0, "Shift + right-click dismisses it")
+  fireEvent("PLAYER_ENTERING_WORLD", false, false)
+  _G.IsShiftKeyDown = wasShift
   C_Item.EquipItemByName = nil
   _G.C_PlayerInfo = { CanUseItem = function(id) return id ~= SHARP end }
   fireEvent("BAG_UPDATE_DELAYED")
@@ -3114,7 +3143,7 @@ do
   worn[0] = SECRET
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
   check(not strip:IsShown(), "a slot the client hides raises no alarm")
-  worn[0] = ARROW
+  worn[0], bags[SHARP] = ARROW, 0
   App.SetReagent(0, "showAt", 50)
   check(not strip:IsShown() and App.ReagentRows()[1].showAt == 50, "its Show at can be set")
   -- Auto-buy: a vendor with arrows (200 for 10c), a quiver with 6 slots.
