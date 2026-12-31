@@ -152,6 +152,10 @@ function Game.CanUse(itemID)
   return not (ok and plain(usable, "boolean") == false)
 end
 
+-- Puts the item on (ammunition: into its slot). Only out of combat: in a fight
+-- the client blocks it (wow-data forever/FACTS.md).
+function Game.Equip(itemID) call({ "C_Item.EquipItemByName", "EquipItemByName" }, itemID) end
+
 -- What the ammo slot holds, for a character who wears a weapon that shoots
 -- (shoots(classID, subclassID)): { itemID (nil: empty), known (false: the
 -- client hides it), weapon = its item subclass }; nil without such a weapon.

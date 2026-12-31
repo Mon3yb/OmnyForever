@@ -102,7 +102,7 @@ local function tooltip(self)
   if not ok then GameTooltip:AddLine(r.name or ("item " .. r.itemID), 1, 1, 1) end
   local color = r.count > 0 and C.warn or C.empty
   GameTooltip:AddLine(r.count .. " in your bags. Shows at " .. r.showAt .. " or fewer.", color[1], color[2], color[3])
-  if r.loose then GameTooltip:AddLine("Not in your ammo slot yet: put it there to shoot it.", C.warn[1], C.warn[2], C.warn[3], true) end
+  if r.loose then GameTooltip:AddLine("Not in your ammo slot yet. Click: put it there.", C.warn[1], C.warn[2], C.warn[3], true) end
   GameTooltip:AddLine("Used by " .. (r.ammo and "your bow, gun or crossbow" or ns.Reagents.UseText(r)), 1, 1, 1, true)
   GameTooltip:AddLine("Right-click: hide it until the next loading screen.", 0.7, 0.7, 0.7, true)
   GameTooltip:Show()
@@ -133,7 +133,9 @@ local function newIcon(i)
   b:SetScript("OnEnter", tooltip)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   b:SetScript("OnMouseUp", function(self, button)
-    if button ~= "RightButton" or not self.reagent then return end
+    if not self.reagent then return end
+    if button == "LeftButton" and self.reagent.loose then return ns.App.EquipAmmo(self.reagent.itemID) end
+    if button ~= "RightButton" then return end
     GameTooltip:Hide()
     ns.App.DismissReagent(self.reagent.id)
   end)

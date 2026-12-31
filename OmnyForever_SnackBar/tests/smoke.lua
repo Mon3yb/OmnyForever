@@ -3078,7 +3078,24 @@ do
   check(onStrip() == "0x900" and iconOf(0).reagent.name == "Sharp Arrow", "none left of those in the slot: the ones carried count, and show although 900 are plenty")
   check(iconOf(0).equip:IsShown() and iconOf(0).equip.text == "Equip", "... with Equip on the icon")
   iconOf(0).scripts.OnEnter(iconOf(0))
-  check(tooltip[3] == "Not in your ammo slot yet: put it there to shoot it.", "... and the tooltip says why")
+  check(tooltip[3] == "Not in your ammo slot yet. Click: put it there.", "... and the tooltip says why")
+  local equipped = {}
+  C_Item.EquipItemByName = function(id)
+    if inCombat then error("ADDON_ACTION_BLOCKED") end
+    equipped[#equipped + 1] = id
+  end
+  iconOf(0).scripts.OnMouseUp(iconOf(0), "LeftButton")
+  check(equipped[1] == SHARP and #equipped == 1, "a left-click puts them in the slot")
+  inCombat, chat = true, {}
+  fireEvent("PLAYER_REGEN_DISABLED")
+  iconOf(0).scripts.OnMouseUp(iconOf(0), "LeftButton")
+  check(#equipped == 1 and chatHas("right after"), "in a fight the click waits, and the chat says so")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(#equipped == 2, "... until the fight is over")
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(#equipped == 2, "... once")
+  C_Item.EquipItemByName = nil
   _G.C_PlayerInfo = { CanUseItem = function(id) return id ~= SHARP end }
   fireEvent("BAG_UPDATE_DELAYED")
   check(onStrip() == "0x0" and iconOf(0).reagent.name == "Rough Arrow", "not those above the level")

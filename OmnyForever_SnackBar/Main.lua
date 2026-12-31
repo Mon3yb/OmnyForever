@@ -869,6 +869,24 @@ end
 -- The Reagents on the Strip: followed, low and not Dismissed.
 function App.LowReagents() return ns.Reagents.Shown(App.ReagentRows(), dismissed) end
 
+-- Puts carried ammunition into the ammo slot; in a fight, once it is over.
+local equipLater
+function App.EquipAmmo(itemID)
+  if Game.InCombat() then
+    if equipLater ~= itemID then App.Print("The game allows no equipping by an AddOn in a fight. It goes into your ammo slot right after.") end
+    equipLater = itemID
+  else
+    Game.Equip(itemID)
+  end
+end
+
+-- After a fight: the ammunition clicked during it, unless the slot has some by now.
+local function equipWaiting()
+  if not equipLater then return end
+  equipLater = nil
+  for _, r in ipairs(App.ReagentRows()) do if r.loose then Game.Equip(r.itemID) end end
+end
+
 -- Takes a Reagent off the Strip until the next loading screen.
 function App.DismissReagent(itemID)
   dismissed[itemID] = true
@@ -1451,6 +1469,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_REGEN_ENABLED" then
     readAuras()
     ns.Bar.CombatEnded()
+    equipWaiting()
   elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
     local id, success = ...
     if type(id) == "number" and items[id] and not items[id].name then
