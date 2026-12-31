@@ -258,6 +258,8 @@ H.test("Auto-buy takes the best ammunition sold that can be used, and never a wo
   H.eq(Reagents.BestAmmo(vendor, false, nil), SHARP)
   H.eq(Reagents.BestAmmo(vendor, false, RAZOR), RAZOR)
   H.eq(Reagents.BestAmmo(vendor, true, 2516), HEAVY)
+  H.eq(Reagents.BestAmmo({ row(11285) }, false, 9399), 11285) -- Jagged over Precision, by damage
+  H.eq(Reagents.BestAmmo({ row(11285) }, false, 10579), 10579) -- not over Explosive
   H.eq(Reagents.BestAmmo({ row(SHARP, { other = true }), row(RAZOR, { barred = true }) }, false, ROUGH), ROUGH)
   H.eq(Reagents.BestAmmo(vendor, false, 999999), 999999) -- one the list does not know is left as it is
 end)
