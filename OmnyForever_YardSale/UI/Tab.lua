@@ -11,7 +11,7 @@ ns.Tab = Tab
 local HEAD_H, ROW_H, LINE_H = 60, 44, 24
 local QUALITIES = { { 2, "Green" }, { 3, "Up to blue" }, { 4, "Up to epic" } }
 local SWITCHES = {
-  { "auto", "Sell when a vendor opens", "Ten items at most per visit, so you can buy all of it back. Off: only the button at the vendor sells." },
+  { "auto", "Sell when a vendor opens", "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells." },
   { "verdict", "Sell what DustBuster rates best for the vendor", "Armor and weapons you have not marked. Never gear you have worn or keep in an equipment set." },
 }
 
