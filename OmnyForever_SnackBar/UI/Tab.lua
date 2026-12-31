@@ -327,7 +327,7 @@ local function setupMenu(owner, name)
   end)
 end
 
--- The menu of a Snack of the Setup being edited (right-click).
+-- The menu of a Snack of the Setup being edited (More... in its details).
 function Tab.SnackMenu(owner, itemID)
   if not (itemID and MenuUtil and MenuUtil.CreateContextMenu) then return end
   local edited = setups()[Tab.Selected()]
@@ -753,7 +753,7 @@ local STEP = TILE + GAP
 local TITLE_H, BAR_GAP = 20, 10
 local PICKER_MIN = 190 -- the height the picker needs at least
 local tiles, barRows = {}, {}
-local counter, sortKind, sortName, addBar, removeBar, info
+local counter, sortKind, sortName, addBar, info
 local showPicker -- defined with the picker
 local paneW, paneH = 594, 370
 
@@ -828,8 +828,25 @@ local function toggleAdd(n)
   Tab.Refresh()
 end
 
+-- The rows of the Bars take the mouse (a drop onto one counts), so what lies
+-- on them needs a higher level: at the same one the client may give the row
+-- the clicks.
+function Tab.Above(frame)
+  frame:SetFrameLevel((snacksPane:GetFrameLevel() or 0) + 4)
+  return frame
+end
+
+-- A small button on or below the rows.
+function Tab.Small(parent, label, w, onClick, line, note)
+  local b = Tab.Above(Style.Button(parent, label, w, 16, onClick))
+  b.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
+  tooltip(b, line, note)
+  return b
+end
+
 local function createBarRow(n)
   local row = CreateFrame("Frame", nil, snacksPane)
+  row:SetFrameLevel((snacksPane:GetFrameLevel() or 0) + 1)
   row.count = 0
   row.title = Style.Text(row, "GameFontHighlightSmall", C.dim)
   row.title:SetPoint("TOPLEFT", 0, -2)
@@ -837,7 +854,10 @@ local function createBarRow(n)
   local function take() ns.App.Drop(n) end
   row:SetScript("OnReceiveDrag", take)
   row:SetScript("OnMouseUp", take)
-  local plus = CreateFrame("Button", nil, row)
+  row.remove = Tab.Small(row, "Remove Bar", 74, function() Tab.AskRemoveBar(n) end, "Remove this Bar",
+    "Its Snacks go to Bar 1, in every Setup of every character. Asks first.")
+  row.remove:SetPoint("TOPLEFT", 48, 0)
+  local plus = Tab.Above(CreateFrame("Button", nil, row))
   plus.plusOf = n
   plus:SetSize(TILE, TILE)
   plus.fill = Style.Fill(plus, C.accent)
@@ -857,7 +877,7 @@ end
 local function tileAt(i)
   local b = tiles[i]
   if b then return b end
-  b = CreateFrame("Button", nil, snacksPane)
+  b = Tab.Above(CreateFrame("Button", nil, snacksPane))
   b.snackTile = true
   b:SetSize(TILE, TILE)
   b.art = Style.Icon(b, TILE)
@@ -878,12 +898,15 @@ local function tileAt(i)
   b:SetScript("OnReceiveDrag", function(self) ns.App.Drop(self.barNumber) end)
   b:SetScript("OnEnter", function(self)
     if self.itemID and not drag then
-      itemTooltip(self, "ANCHOR_RIGHT", self.itemID, "Drag: move it. Right-click: menu.", Tab.StateOf(self.itemID))
+      itemTooltip(self, "ANCHOR_RIGHT", self.itemID, "Click: details. Drag: move it. Right-click: remove it.", Tab.StateOf(self.itemID))
     end
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   draggable(b, "items", function(self, button)
-    if button == "RightButton" then Tab.SnackMenu(self, self.itemID) end
+    if button == "RightButton" and self.itemID and not drag then
+      GameTooltip:Hide()
+      ns.App.Remove(self.itemID, Tab.Selected())
+    end
   end)
   tiles[i] = b
   return b
@@ -903,19 +926,11 @@ local function createSnacks()
   }
   for n = 1, ns.Snacks.MAX_BARS do createBarRow(n) end
   counter = Style.Text(snacksPane, "GameFontDisableSmall", C.faint)
-  local function small(label, w, onClick, line, note)
-    local b = Style.Button(snacksPane, label, w, 16, onClick)
-    b.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
-    tooltip(b, line, note)
-    return b
-  end
-  sortKind = small("By kind", 54, function() ns.App.Sort("kind", Tab.Selected()) end, "Sort by kind",
+  sortKind = Tab.Small(snacksPane, "By kind", 54, function() ns.App.Sort("kind", Tab.Selected()) end, "Sort by kind",
     "Flasks, elixirs, food, potions, scrolls, for weapons, bandages, explosives, other; by name within a kind. On the Bar too.")
-  sortName = small("By name", 54, function() ns.App.Sort("name", Tab.Selected()) end, "Sort by name", "From A to Z. On the Bar too.")
-  addBar = small("+ Add a Bar", 84, function() ns.App.AddBar() end, "Add a Bar",
+  sortName = Tab.Small(snacksPane, "By name", 54, function() ns.App.Sort("name", Tab.Selected()) end, "Sort by name", "From A to Z. On the Bar too.")
+  addBar = Tab.Small(snacksPane, "+ Add a Bar", 84, function() ns.App.AddBar() end, "Add a Bar",
     "One more Bar, empty at first, for every Setup. Drag Snacks onto its + square; Move... at the top places each Bar on its own.")
-  removeBar = small("Remove this Bar", 98, function() ns.App.RemoveBar() end, "Remove this Bar",
-    "Its Snacks go back to Bar 1, in every Setup of every character.")
 
   -- The Snack clicked, in words.
   info = CreateFrame("Frame", nil, snacksPane)
@@ -932,11 +947,14 @@ local function createSnacks()
   info.state:SetWordWrap(false)
   info.remove = Style.Button(info, "Remove", 60, 20, function() ns.App.Remove(picked, Tab.Selected()) end)
   info.remove:SetPoint("RIGHT")
-  tooltip(info.remove, "Remove from this Setup")
+  tooltip(info.remove, "Remove from this Setup", "Or right-click its icon.")
+  info.more = Style.Button(info, "More...", 60, 20, function(self) Tab.SnackMenu(self, picked) end)
+  info.more:SetPoint("RIGHT", info.remove, "LEFT", -4, 0)
+  tooltip(info.more, "More", "Copy it to another Setup, move it to another Bar, to the top or the bottom, or forget its Buff.")
   info.bar = Style.Button(info, "", 70, 20, function()
     ns.App.SetBarOf(picked, ns.App.BarOf(picked, Tab.Selected()) % ns.App.Bars() + 1, Tab.Selected())
   end)
-  info.bar:SetPoint("RIGHT", info.remove, "LEFT", -4, 0)
+  info.bar:SetPoint("RIGHT", info.more, "LEFT", -4, 0)
   tooltip(info.bar, "Move it to the next Bar", "Or drag its icon there.")
   info.hint = Style.Text(snacksPane, "GameFontHighlightSmall", C.faint)
 end
@@ -965,7 +983,7 @@ local function showInfo(id, y)
   local bars = ns.App.Bars()
   info.bar:SetShown(bars > 1)
   info.bar.label:SetText("To Bar " .. (ns.App.BarOf(id, i) % bars + 1))
-  local room = paneW - 42 - 70 - (bars > 1 and 74 or 0)
+  local room = paneW - 42 - 134 - (bars > 1 and 74 or 0)
   info.name:SetWidth(room)
   info.state:SetWidth(room)
 end
@@ -993,6 +1011,7 @@ local function showSnacks()
       row:SetPoint("TOPLEFT", 0, -y)
       row:SetSize(paneW, barHeight(#ids))
       row.title:SetText(bars > 1 and ("Bar " .. n) or "On the Bar")
+      row.remove:SetShown(bars > 1 and not adding)
       for k, id in ipairs(ids) do
         used = used + 1
         local b, cell = tileAt(used), ns.App.Cell(id)
@@ -1026,7 +1045,7 @@ local function showSnacks()
   if picked and not held then picked = nil end
   paintPlus()
 
-  -- On the line of the first Bar: how many, and the order; on that of the last: Remove.
+  -- On the line of the first Bar: how many, and the order.
   counter:SetText(#list .. " of " .. ns.Snacks.MAX)
   counter:ClearAllPoints()
   counter:SetPoint("TOPRIGHT", top, "TOPRIGHT", #list > 1 and -166 or 0, -3)
@@ -1036,9 +1055,6 @@ local function showSnacks()
   sortName:SetPoint("TOPRIGHT", top, "TOPRIGHT", 0, 0)
   sortKind:ClearAllPoints()
   sortKind:SetPoint("RIGHT", sortName, "LEFT", -4, 0)
-  removeBar:SetShown(bars > 1 and not adding)
-  removeBar:ClearAllPoints()
-  removeBar:SetPoint("TOPLEFT", barRows[bars], "TOPLEFT", 48, 0)
   addBar:SetShown(bars < ns.Snacks.MAX_BARS and not adding)
   addBar:ClearAllPoints()
   addBar:SetPoint("TOPLEFT", 0, -y)
@@ -1049,7 +1065,7 @@ local function showSnacks()
   info.hint:ClearAllPoints()
   info.hint:SetPoint("TOPLEFT", 0, -(y + 4))
   info.hint:SetText(#list == 0 and "No Snacks yet. Click the + square to choose what the Bar shows."
-    or "Click a Snack for its details, drag it to another place, right-click it for more.")
+    or "Click a Snack for its details, drag it to another place, right-click it to remove it.")
   showPicker(y)
 end
 
@@ -1871,16 +1887,10 @@ end
 
 -- Refresh / Build ------------------------------------------------------------------------
 
--- The question before a Setup is deleted (as BetaCarrot asks before a
--- Situation goes): a dark layer over the page with Delete and Cancel. It keeps
--- the Setup's name (unique per character), not its index: /snack preset may put
--- another Setup on top while it is open.
+-- The question before something is deleted (as BetaCarrot asks before a
+-- Situation goes): a dark layer over the page with `verb` and Cancel.
 local confirm
-function Tab.AskDelete(i)
-  renameBox:ClearFocus() -- a rename still open is taken first
-  picker.CloseZonePicker()
-  local s = i and setups()[i]
-  if not s then return end
+function Tab.Ask(question, note, verb, onYes)
   if not confirm then
     confirm = CreateFrame("Button", "SnackBarDeleteConfirm", page)
     confirm:SetAllPoints()
@@ -1900,28 +1910,48 @@ function Tab.AskDelete(i)
     confirm.question:SetPoint("TOPRIGHT", -18, -18)
     confirm.question:SetJustifyH("LEFT")
     confirm.question:SetWordWrap(false)
-    local detail = Style.Text(box, "GameFontDisableSmall", C.dim)
-    detail:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
-    detail:SetWidth(344)
-    detail:SetJustifyH("LEFT")
-    detail:SetText("Its Snacks, Conditions and own Wants are gone with it.")
+    confirm.note = Style.Text(box, "GameFontDisableSmall", C.dim)
+    confirm.note:SetPoint("TOPLEFT", confirm.question, "BOTTOMLEFT", 0, -8)
+    confirm.note:SetWidth(344)
+    confirm.note:SetJustifyH("LEFT")
     local cancel = Style.Button(box, "Cancel", 72, 22, function() confirm:Hide() end)
     cancel:SetPoint("BOTTOMRIGHT", -18, 14)
     confirm.delete = Style.Button(box, "Delete", 72, 22, function()
       confirm:Hide()
-      for k, setup in ipairs(setups()) do
-        if setup.name == confirm.setup then
-          if ns.App.DeleteSetup(k) then select(nil) end
-          return
-        end
-      end
+      confirm.onYes()
     end)
     confirm.delete:SetPoint("RIGHT", cancel, "LEFT", -6, 0)
     confirm.delete.label:SetTextColor(C.empty[1], C.empty[2], C.empty[3])
   end
-  confirm.setup = s.name
-  confirm.question:SetText("Delete the Setup \"" .. s.name .. "\"?")
+  confirm.question:SetText(question)
+  confirm.note:SetText(note)
+  confirm.delete.label:SetText(verb)
+  confirm.onYes = onYes
   confirm:Show()
+end
+
+-- Keeps the Setup's name (unique per character), not its index: /snack preset
+-- may put another Setup on top while the question is open.
+function Tab.AskDelete(i)
+  renameBox:ClearFocus() -- a rename still open is taken first
+  picker.CloseZonePicker()
+  local s = i and setups()[i]
+  if not s then return end
+  local name = s.name
+  Tab.Ask("Delete the Setup \"" .. name .. "\"?", "Its Snacks, Conditions and own Wants are gone with it.", "Delete", function()
+    local k = setupIndex(name)
+    if k and ns.App.DeleteSetup(k) then select(nil) end
+  end)
+end
+
+function Tab.AskRemoveBar(n)
+  renameBox:ClearFocus()
+  local count = ns.App.Bars()
+  if n > count or count < 2 then return end
+  Tab.Ask("Remove Bar " .. n .. "?", (n == 1 and "Its Snacks go to Bar 2, which is Bar 1 then" or "Its Snacks go to Bar 1")
+    .. ", in every Setup of every character." .. (n > 1 and n < count and " The Bars after it move up one number." or ""), "Remove", function()
+    if ns.App.Bars() == count then ns.App.RemoveBar(n) end -- /snack bars may have changed them meanwhile
+  end)
 end
 
 local SUB_TABS = { { "setups", "Setups", 80 }, { "reagents", "Reagents", 84 }, { "shop", "Shopping", 110 }, { "settings", "Settings", 80 } }

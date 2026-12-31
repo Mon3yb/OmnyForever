@@ -36,7 +36,8 @@ ns.Bar = Bar
 -- (the settings it was last laid out with, and its size then), held ({ point, x,
 -- y } from the screen's bottom left: its place, nil when it is not known that
 -- way: just dragged, or the default place), reset (a Reset position waits for
--- the end of combat) }.
+-- the end of combat), renumbered (it stands for another Bar since one before it
+-- was removed: its next Rebuild takes that one's place) }.
 local bars = {}
 local pending = false -- a Rebuild waits for the end of combat
 -- The Layout and orientation the buttons were last placed in: a change
@@ -381,6 +382,12 @@ local function rebuildBar(bar, settings, cells)
   if there and bar.there == false then restorePosition(bar) end
   bar.there = there
   local layout = ns.Layout.Compute(settings, #cells)
+  if there and bar.renumbered then
+    restorePosition(bar)
+    frame:SetSize(layout.width, layout.height)
+    bar.width, bar.height, bar.laid = layout.width, layout.height, settings
+  end
+  bar.renumbered = nil
   -- Keep the Anchor side in place across the change of size and of scale
   -- (and save it). The offsets are in the Bar's own scale: after a change of
   -- Scale they are turned so its place on screen stays. At login the saved
@@ -590,6 +597,19 @@ function Bar.ResetPosition(n)
     end
   end
   return now
+end
+
+-- Where Bar n is held now, as its position is saved; nil while it was never made.
+function Bar.Place(n)
+  local bar = bars[n]
+  if not bar then return end
+  local point, _, relPoint, x, y = bar.frame:GetPoint(1)
+  return point and { point = point, relPoint = relPoint or point, x = x or 0, y = y or 0 } or nil
+end
+
+-- Bar n was removed: it and those after it take the places saved for them now.
+function Bar.Renumbered(n)
+  for k = n, #bars do bars[k].renumbered = true end
 end
 
 -- Whether Bar n (default: the first) is on screen (for /snack debug).

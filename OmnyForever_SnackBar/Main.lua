@@ -195,16 +195,29 @@ function App.AddBar()
   return n
 end
 
--- Removes the last Bar; its Snacks are on Bar 1 again.
-function App.RemoveBar()
+-- Removes Bar n (nil: the last); its Snacks are on Bar 1. The Bars after it
+-- stay where they are on screen and move up one number.
+function App.RemoveBar(n)
   if not App.store then return end
-  local n, back = App.store:RemoveBar()
-  if not n then
+  local count = App.Bars()
+  n = n or count
+  if count > 1 then
+    for k = n + 1, count do
+      if not App.store:Position(k) then
+        local p = ns.Bar.Place(k) or ns.Layout.DefaultPlace(k)
+        App.store:SetPosition(p.point, p.relPoint, p.x, p.y, k)
+      end
+    end
+  end
+  local removed, back = App.store:RemoveBar(n)
+  if not removed then
     App.Print("The first Bar stays.")
     return
   end
+  if n < count then ns.Bar.Renumbered(n) end
   App.Changed()
-  App.Print("Bar " .. n .. " is removed." .. (back > 0 and (" Its Snacks are on Bar 1 again"
+  App.Print("Bar " .. n .. " is removed." .. (n < count and (" The Bars after it moved up one number"
+    .. (n == 1 and ", and its Snacks are with those of the next one." or ".")) or "") .. (back > 0 and (" Its Snacks are on Bar 1 again"
     .. " (" .. back .. ", in every Setup of every character).") or ""))
   return n
 end

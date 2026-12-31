@@ -114,7 +114,8 @@ function Widget:ClearAllPoints() self.point = nil end
 function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:SetParent(p) self.parent = p end
-function Widget:GetFrameLevel() return 1 end
+function Widget:SetFrameLevel(level) self.level = level end
+function Widget:GetFrameLevel() return self.level or self.parent and self.parent:GetFrameLevel() + 1 or 1 end
 -- A Cooldown frame: whether the game's countdown numbers are switched off on it.
 function Widget:SetHideCountdownNumbers(hide) self.hidesNumbers = hide end
 -- Where a frame is on screen: only when a test gave it a box.
@@ -2796,7 +2797,14 @@ do
     SnackBarDB.characters[ME].setups[1].snacks = { FOOD, FLASK, POTION }
     App.Changed()
     SlashCmdList.SNACKBAR("bars add")
-    check(plus(2) and #buttons("Remove this Bar") == 1, "a second Bar has a row with its own + square")
+    check(plus(2) and #buttons("Remove Bar") == 2, "a second Bar has a row with its own + square, and each can be removed")
+    -- In the client a frame that takes the mouse at the same level can take a click from the icon it holds.
+    local rowLevel = math.max(plus(1).parent:GetFrameLevel(), plus(2).parent:GetFrameLevel())
+    local over = true
+    for _, b in ipairs({ tile(FOOD), tile(POTION), plus(1), plus(2), buttons("Remove Bar")[1], buttons("Remove Bar")[2], buttons("By kind")[1] }) do
+      over = over and b:GetFrameLevel() > rowLevel
+    end
+    check(over, "icons and buttons lie above the rows of the Bars, which take drops")
     boxBars()
     grabbed = snackRow(FOOD)
     grabbed.scripts.OnDragStart(grabbed)
@@ -2830,11 +2838,30 @@ do
     check(#buttons("Common") == 0, "another click closes it")
     App.Remove(BREAD, 1)
     App.Remove(13452, 1)
-    click(buttons("Remove this Bar")[1])
-    check(App.Bars() == 1 and App.BarOf(FOOD, 1) == 1 and not plus(2), "Remove this Bar takes it away again")
+    click(buttons("Remove Bar")[2])
+    check(App.Bars() == 2 and visibleText("Remove Bar 2?"), "Remove Bar asks first")
+    click(buttons("Cancel")[1])
+    check(App.Bars() == 2 and not visibleText("Remove Bar 2?"), "Cancel keeps it")
+    click(buttons("Remove Bar")[2])
+    click(buttons("Remove")[#buttons("Remove")])
+    check(App.Bars() == 1 and App.BarOf(FOOD, 1) == 1 and not plus(2), "Remove takes the Bar away")
     click(buttons("+ Add a Bar")[1])
     check(App.Bars() == 2 and plus(2), "+ Add a Bar adds one")
-    click(buttons("Remove this Bar")[1])
+    -- The first Bar can go too: the second is Bar 1 then, where it was on screen.
+    App.SetBarOf(FOOD, 2, 1)
+    SlashCmdList.SNACKBAR("bars add")
+    App.SetBarOf(POTION, 3, 1)
+    local _, _, _, x2, y2 = OmnyForeverSnackBar2:GetPoint(1)
+    local _, _, _, x3, y3 = OmnyForeverSnackBar3:GetPoint(1)
+    click(buttons("Remove Bar")[1])
+    click(buttons("Remove")[#buttons("Remove")])
+    local _, _, _, nx, ny = OmnyForeverSnackBar:GetPoint(1)
+    local _, _, _, mx, my = OmnyForeverSnackBar2:GetPoint(1)
+    check(App.Bars() == 2 and App.BarOf(FLASK, 1) == 1 and App.BarOf(FOOD, 1) == 1 and App.BarOf(POTION, 1) == 2,
+      "the first Bar removed: its Snacks are with those of the second, the third is Bar 2")
+    check(near(nx, x2) and near(ny, y2) and near(mx, x3) and near(my, y3), "and both stay where they were on screen")
+    App.RemoveBar()
+    SlashCmdList.SNACKBAR("reset")
     snackNs.fourBars()
     _G.GetCursorPosition = cursorNow
   end
@@ -3028,31 +3055,37 @@ do
   end
   local row = snackRow(FLASK)
   root = nil
-  row.scripts.OnMouseUp(row, "RightButton")
-  check(root == nil, "without the game's menus a right-click does nothing")
+  local function more(id) -- opens the menu in the details of a Snack
+    if #buttons("More...") == 0 or not tile(id).ring:IsShown() then click(tile(id)) end
+    click(buttons("More...")[1])
+  end
+  more(FLASK)
+  check(root == nil, "without the game's menus More... does nothing")
   _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
   row.scripts.OnMouseUp(row, "LeftButton")
   check(root == nil, "a left click on a Snack opens no menu")
-  row.scripts.OnMouseUp(row, "RightButton")
+  more(FLASK)
   check(texts(root):find("Move to top,Move to bottom,Copy to", 1, true) and texts(root):sub(-6) == "Remove",
-    "a right-click on a Snack opens its menu: " .. texts(root))
+    "More... opens the menu of the Snack: " .. texts(root))
   choose(root, "Move to bottom")
   check(snacks(1)[3] == FLASK, "Move to bottom")
-  row = snackRow(FLASK)
-  row.scripts.OnMouseUp(row, "RightButton")
+  more(FLASK)
   check(not texts(root):find("Move to bottom", 1, true), "the last Snack has no Move to bottom")
   choose(root, "Move to top")
   check(snacks(1)[1] == FLASK, "Move to top")
   db = all()
   db[2].snacks = {}
   App.Changed()
-  row = snackRow(FLASK)
-  row.scripts.OnMouseUp(row, "RightButton")
+  more(FLASK)
   choose(choose(root, "Copy to"), db[2].name)
   db = all()
   check(db[2].snacks[1] == FLASK and #snacks(1) == 3, "Copy to puts the Snack on another Setup and keeps it here")
   choose(root, "Remove")
   check(#snacks(1) == 2 and snackRow(FLASK) == nil, "Remove")
+  App.Add(FLASK, 1)
+  row = snackRow(FLASK)
+  row.scripts.OnMouseUp(row, "RightButton")
+  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "a right-click on its icon removes a Snack")
 
   local third = db[3].name
   row = setupRow(third)
@@ -3652,16 +3685,16 @@ do
     for _, e in ipairs(nd.items) do if e.text == text then return e end end
   end
   _G.MenuUtil = { CreateContextMenu = function(owner, gen) root = node(); gen(owner, root) end }
-  row = rowOf(a)
-  row.scripts.OnMouseUp(row, "RightButton")
+  if not rowOf(a).ring:IsShown() then click(rowOf(a)) end
+  click(buttons("More...")[1])
   local on = entry(root, "Show on")
-  check(on and #on.items == 3 and entry(on, "Bar 1").isOn() and not entry(on, "Bar 3").isOn(), "the right-click menu offers Show on > each Bar")
+  check(on and #on.items == 3 and entry(on, "Bar 1").isOn() and not entry(on, "Bar 3").isOn(), "the menu offers Show on > each Bar")
   entry(on, "Bar 3").fn()
   check(App.BarOf(a) == 3 and OmnyForeverSnackBar3:IsShown() and shownOn(OmnyForeverSnackBar3) == tostring(a),
     "picking a Bar there puts the Snack on it")
   _G.MenuUtil = nil
 
-  check(visibleText("Bar 3") and #buttons("Remove this Bar") == 1, "the page shows three Bars; the last can be removed")
+  check(visibleText("Bar 3") and #buttons("Remove Bar") == 3, "the page shows three Bars; each can be removed")
   -- Removing the last Bar: its Snacks are on Bar 1 again, its anchor leaves the editor.
   chat = {}
   SlashCmdList.SNACKBAR("bars remove")

@@ -563,6 +563,22 @@ H.test("removing the last Bar puts its Snacks on Bar 1, for every character, and
   H.eq(store:BarOf(ME, 1), 1) -- a Bar added again starts empty
 end)
 
+H.test("removing a Bar in between or the first: those after it move up with Snacks and places", function()
+  local db = {}
+  local store = Snacks.Open(db)
+  for id = 1, 4 do store:Add(ME, id) end
+  for _ = 1, 3 do store:AddBar() end
+  for id = 2, 4 do store:SetBarOf(ME, id, id) end
+  for n = 2, 4 do store:SetPosition("LEFT", "LEFT", n, n, n) end
+  H.eq({ store:RemoveBar(2) }, { 2, 1 })
+  H.eq({ store:Bars(), store:BarOf(ME, 2), store:BarOf(ME, 3), store:BarOf(ME, 4) }, { 3, 1, 2, 3 })
+  H.eq({ store:Position(2).x, store:Position(3).x, store:Position(4) }, { 3, 4 })
+  store:RemoveBar(1)
+  H.eq({ store:Bars(), store:BarOf(ME, 1), store:BarOf(ME, 3), store:BarOf(ME, 4) }, { 2, 1, 1, 2 })
+  H.eq({ store:Position().x, store:Position(2).x, store:Position(3) }, { 3, 4 })
+  H.eq({ store:RemoveBar(3) }, {}) -- no such Bar
+end)
+
 H.test("broken Bars read as Bar 1", function()
   local db = { bars = "many", characters = { [ME] = { setups = {
     { name = "Default", default = true, snacks = { 1, 2, 3 }, bars = { [1] = 9, [2] = "x", [3] = 2, [8] = 2 } } } } } }

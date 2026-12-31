@@ -840,27 +840,36 @@ function Store:AddBar()
   return n + 1
 end
 
--- Removes the last Bar (never the first). Its Snacks, of every Setup of every
--- character, are on Bar 1 again, and its position is forgotten. Returns its
--- number and how many Snacks went back, or nil when there is only one Bar.
-function Store:RemoveBar()
-  local n = self:Bars()
-  if n <= 1 then return nil end
+-- Removes Bar n (default: the last), not the only one. Its Snacks, of every
+-- Setup of every character, are on Bar 1, and its position is forgotten; the
+-- Bars after it move up one number, with their Snacks and positions (so of the
+-- first Bar the Snacks join those of the second, which is Bar 1 then).
+-- Returns its number and how many Snacks went back, or nil when there is only
+-- one Bar or no such Bar.
+function Store:RemoveBar(n)
+  local count = self:Bars()
+  n = n or count
+  if count <= 1 or n < 1 or n > count then return nil end
   local back = 0
   for name in pairs(self.db.characters) do
     local c = character(self, name, false)
     for _, s in ipairs(c and c.setups or {}) do
       for id, bar in pairs(s.bars or {}) do
-        if bar >= n then
+        if bar == n or bar > count then
           s.bars[id] = nil
           back = back + 1
+        elseif bar > n then
+          s.bars[id] = bar > 2 and bar - 1 or nil
         end
       end
       if s.bars and next(s.bars) == nil then s.bars = nil end
     end
   end
-  self:SetPosition(nil, nil, nil, nil, n)
-  self.db.bars = n > 2 and n - 1 or nil
+  for k = n, count do
+    local p = k < count and self:Position(k + 1) or {}
+    self:SetPosition(p.point, p.relPoint, p.x, p.y, k)
+  end
+  self.db.bars = count > 2 and count - 1 or nil
   return n, back
 end
 

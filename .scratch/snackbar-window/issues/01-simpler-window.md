@@ -24,6 +24,15 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - Conditions and Rename keep what was typed; Auto-buy and Want on Shopping still buy.
 - Entering combat with a menu open or while dragging; the smallest and a large window.
 
+## Marco's report, 2026-12-31 22:56 (build 8795dc1)
+
+"Looks good so far and works", with these to change:
+
+- Clicking, dragging, right-clicking a Snack and its tooltip did nothing, and Remove this Bar failed on Bar 4. Cause (from the code, to be confirmed in game): the rows of the Bars take the mouse and lay at the same frame level as the icons and buttons on them. Now those lie above, and the smoke test checks the levels.
+- Every Bar can be removed, the first too, and it asks first. The Bars after it move up one number and stay in their place on screen.
+- A right-click removes the Snack. Its old menu is behind More... in the details.
+- Open: a popup beside the + square in place of the area below the Bars; mockup first (project files, snackbar-simple/popup).
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.
