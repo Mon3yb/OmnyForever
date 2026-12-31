@@ -129,7 +129,7 @@ local function rowAt(i)
   end)
   tooltip(createBox(row, COLUMNS[4], "want"), "Want", function()
     return "How many you like to carry. Empty: none set."
-      .. (ns.App.Settings().autoBuy and " A vendor who sells it fills you up to this, never above." or " Auto-buy below buys up to it.")
+      .. (ns.App.Settings().autoBuy and " A vendor who sells it fills you up to this." or " Auto-buy below buys up to it.")
   end)
   row.noWant = Style.Text(row, "GameFontDisableSmall", C.faint)
   row.noWant:SetPoint("RIGHT", -COLUMNS[4].right, 0)

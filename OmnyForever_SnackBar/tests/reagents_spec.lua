@@ -182,10 +182,10 @@ local function left(plan)
 end
 local SYMBOL = 21177
 
-H.test("Auto-buy fills up to the Want in whole bundles, one full stack a call", function()
+H.test("Auto-buy fills up to exactly the Want, part of a bundle too, one full stack a call", function()
   local vendor = { sold(1, ANKH, 1000, 1, 5), sold(2, SYMBOL, 300, 20, 100) }
   local plan = Reagents.BuyPlan(vendor, { wanted(ANKH, 12, 3), wanted(SYMBOL, 200, 55) }, 1e6, { normal = empty(10) })
-  H.eq(calls(plan), "1x5=5000 1x4=4000 2x100=1500 2x40=600")
+  H.eq(calls(plan), "1x5=5000 1x4=4000 2x100=1500 2x45=675")
   H.eq(left(plan), "")
 end)
 
@@ -226,11 +226,11 @@ H.test("Fill ammo bag buys what the ammo bag takes, other ammunition counting as
   H.eq(Reagents.AmmoBagRoom({}, ARROW, 200), 0)
   local r = { id = 0, itemID = ARROW, ammo = true, on = true, canWant = true, want = 5000, count = 150, fill = true }
   local plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(10), ammo = quiver })
-  H.eq({ calls(plan), left(plan) }, { "3x200=10 3x200=10", "" })
+  H.eq({ calls(plan), left(plan) }, { "3x200=10 3x200=10 3x50=3", "" })
   -- By number they go to the other bags too once the quiver is full.
   r.fill, r.want = false, 950
   plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(1), ammo = quiver })
-  H.eq({ calls(plan), left(plan) }, { "3x200=10 3x200=10 3x200=10", "200 space" })
+  H.eq({ calls(plan), left(plan) }, { "3x200=10 3x200=10 3x200=10 3x50=3", "150 space" })
 end)
 
 H.test("Fill ammo bag is kept for ammunition only and offered with an ammo bag on", function()

@@ -329,8 +329,8 @@ end
 -- Reagents.Rows, money in copper, bags = Vendor.Bags. Returns { buys = the
 -- calls in their order, { index, itemID, n, cost }, each at most a full stack;
 -- missing = what is wanted and sold here but can't be bought, { itemID, n, why =
--- "money" / "space" / "stock" / "other" / "barred" } }. Only whole bundles, so
--- never above the Want.
+-- "money" / "space" / "stock" / "other" / "barred" } }. A vendor sells part of a
+-- bundle too (114 of 200 arrows; wow-data forever/FACTS.md), so exactly the Want.
 function Reagents.BuyPlan(vendor, rows, money, bags)
   local plan = { buys = {}, missing = {} }
   local _, free = room(bags.normal)
@@ -343,7 +343,7 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
           if r.fill then need = Reagents.AmmoBagRoom(bags.ammo, r.itemID, v.stack)
           else need = r.canWant and r.want and r.want - r.count or 0 end
         end
-        local want = math.floor(need / v.bundle)
+        local want = need
         if want > 0 then
           -- The tightest limit is the reason when it is not enough.
           local started = room(bags.normal, r.itemID, v.stack)
@@ -354,19 +354,19 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
             if n < most then most, why = math.max(0, n), reason end
           end
           if v.other then limit(0, "other") elseif v.barred then limit(0, "barred") end
-          if v.stock then limit(math.floor(v.stock / v.bundle), "stock") end
-          limit(math.floor((started + slots * v.stack) / v.bundle), "space")
-          if v.price > 0 then limit(math.floor(money / v.price), "money") end
-          local n = most * v.bundle
-          need, money = need - n, money - most * v.price
+          if v.stock then limit(v.stock, "stock") end
+          limit(started + slots * v.stack, "space")
+          if v.price > 0 then limit(math.floor(money * v.bundle / v.price), "money") end
+          local n = most
+          need = need - n
           local used = math.ceil(math.max(0, n - started) / v.stack)
           local inAmmoBag = r.ammo and math.min(used, ammoFree) or 0
           ammoFree, free = ammoFree - inAmmoBag, free - (used - inAmmoBag)
-          local each = math.max(1, math.floor(v.stack / v.bundle)) * v.bundle
           while n > 0 do
-            local now = math.min(each, n)
-            plan.buys[#plan.buys + 1] = { index = v.index, itemID = v.itemID, n = now, cost = now / v.bundle * v.price }
-            n = n - now
+            local now = math.min(v.stack, n)
+            local cost = math.ceil(now * v.price / v.bundle)
+            plan.buys[#plan.buys + 1] = { index = v.index, itemID = v.itemID, n = now, cost = cost }
+            n, money = n - now, math.max(0, money - cost)
           end
           if most == want then why = nil break end
         end

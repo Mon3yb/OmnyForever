@@ -3148,7 +3148,7 @@ do
     check(App.ReagentRows()[1].fill and visibleText("full bag"), "with a quiver on, Fill ammo bag takes the place of the number")
     bags[ARROW] = 100
     visit()
-    check(#calls == 5 and arrived == 1000, "it buys what the quiver takes: five empty slots, whole stacks only")
+    check(#calls == 6 and arrived == 1100, "it buys exactly what the quiver takes: five empty slots and the rest of a started stack")
     quiver = 0
     Tab.Refresh()
     check(not App.ReagentRows()[1].fill and #buttons("Fill ammo bag") == 0 and App.ReagentRows()[1].want == 700, "without a quiver the number holds")
