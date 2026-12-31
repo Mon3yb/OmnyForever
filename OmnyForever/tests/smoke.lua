@@ -30,10 +30,15 @@ local function widget()
       return function(self, _, layer)
         local t = widget()
         t.parent, t.layer = self, layer
+        self.regions = rawget(self, "regions") or {}
+        table.insert(self.regions, t)
         if frames then frames[#frames + 1] = t end
         return t
       end
     end
+    if k == "GetRegions" then return function(self) return unpack(rawget(self, "regions") or {}) end end
+    if k == "SetDesaturated" then return function(self, on) self.grey = on and true or false end end
+    if k == "IsDesaturated" then return function(self) return rawget(self, "grey") or false end end
     if k == "SetVertexColor" then return function(self, r, g, b, a) self.color = { r, g, b, a } end end
     if k == "SetSize" then return function(self, w, h) self.w, self.h = w, h end end
     if k == "GetWidth" then return function(self) return self.w end end
@@ -582,6 +587,9 @@ local typing = CreateFrame("EditBox", nil, hubPage)
 typing:SetFrameLevel(77)
 typing.HasFocus = function() return focused end
 typing.ClearFocus = function() focused, unfocused = false, true end
+local plain, dull, spent = hubPage:CreateTexture(), typing:CreateTexture(), hubPage:CreateTexture()
+dull:SetDesaturated(true)
+local stillX = OmnyForeverHub.title.close.x
 hubPage.Hide = function(self) hidden = hidden + 1; self.shown = false end
 check(not veil.shown and OmnyForeverHub.title.edit.shown, "out of combat the Hub is not locked")
 grip.scripts.OnMouseDown(grip, "LeftButton")
@@ -590,6 +598,11 @@ check(OmnyForeverHub.shown and veil.shown and OmnyForeverHub.alpha < 1, "combat 
 check(veil.shield:GetFrameLevel() > 77 and not popup.shown and unfocused and hidden == 1 and hubPage.shown,
   "the shield lies over the page; typing and popups there end")
 check(not OmnyForeverHub.title.edit.shown, "no Edit layout while locked")
+check(plain.grey and dull.grey and not stillX:IsDesaturated(), "the pictures are grey, too, but not the x")
+spent:SetDesaturated(true)
+dull:SetDesaturated(true)
+plain:SetDesaturated(false)
+check(plain.grey, "a Module that colours one meanwhile does not bring it back early")
 check(OmnyForeverHub.title.close:GetFrameLevel() > veil:GetFrameLevel(), "the x stands above the grey")
 check(veil.sign.text.text == "Locked in combat" and veil.sign.parent == veil.shield, "the page says why")
 OmnyForeverHub.scripts.OnSizeChanged(OmnyForeverHub, 1300, 900)
@@ -603,6 +616,7 @@ OmnyForever.ToggleHub()
 check(OmnyForeverHub.shown and veil.shown, "and opens locked")
 fight(false)
 check(not veil.shown and OmnyForeverHub.alpha == 1 and OmnyForeverHub.title.edit.shown, "the end of combat unlocks it")
+check(not plain.grey and dull.grey and spent.grey, "each picture is as before, or as its Module set it meanwhile")
 fight(true)
 veil.scripts.OnUpdate(veil, 1)
 check(veil.shown, "it stays locked while combat lasts")

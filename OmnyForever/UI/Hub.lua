@@ -188,12 +188,32 @@ local function inCombat()
   return InCombatLockdown ~= nil and InCombatLockdown() and true or false
 end
 
--- Readies `frame` and what is in it for the shield: ends typing, closes
--- popups on a higher strata (they would lie above it). Returns the highest
--- frame level found, at least `top`.
+-- The pictures greyed by the lock, each with whether it was grey before. What a
+-- Module sets meanwhile (an item used up in the fight) is kept for afterwards.
+local greyed = {}
+
+local function grey(region)
+  if greyed[region] ~= nil or not (region.SetDesaturated and region.IsDesaturated) then return end
+  greyed[region] = region:IsDesaturated() and true or false
+  region:SetDesaturated(true)
+  region.SetDesaturated = function(_, on) greyed[region] = on and true or false end
+end
+
+local function ungrey()
+  for region, was in pairs(greyed) do
+    region.SetDesaturated = nil -- the client's own again
+    region:SetDesaturated(was)
+  end
+  greyed = {}
+end
+
+-- Readies `frame` and what is in it for the shield: ends typing, greys the
+-- pictures, closes popups on a higher strata (they would lie above it).
+-- Returns the highest frame level found, at least `top`.
 local function settle(frame, top)
   if frame.HasFocus and frame:HasFocus() then frame:ClearFocus() end
   top = math.max(top, frame:GetFrameLevel() or 0)
+  for _, region in ipairs({ frame:GetRegions() }) do grey(region) end
   local strata = frame:GetFrameStrata()
   for _, child in ipairs({ frame:GetChildren() }) do
     if child == veil or child == menu.catcher or child == window.title.close then -- ours
@@ -499,6 +519,7 @@ local function setLocked(on)
   locked = on
   window:SetAlpha(on and LOCK_ALPHA or 1)
   veil:SetShown(on)
+  if not on then ungrey() end
   showEdit()
   if on and window:IsShown() then
     -- As if the player left the page and came back: the Module ends what is
