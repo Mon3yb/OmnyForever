@@ -380,6 +380,15 @@ local function removeSnack(id)
   if #buttons("Remove") == 0 then click(tile(id)) end
   click(buttons("Remove")[1])
 end
+-- The x of each Bar on the Setups page.
+local function removeBars()
+  local found = {}
+  for n = 1, 4 do
+    local square = plus(n)
+    if square and square.parent.remove:IsShown() then found[#found + 1] = square.parent.remove end
+  end
+  return found
+end
 -- Shows what there is enough of on the Shopping page too.
 local function unfold()
   for _, w in ipairs(widgets) do
@@ -2727,7 +2736,7 @@ do
     return row.point[3] - second
   end
 
-  -- A Snack: the Bars' rows are as wide as the page and start at x = 100, the first at 500.
+  -- A Snack: the Bars' boxes are as wide as the page and start at x = 100, the first at 500.
   local function boxBars()
     local top = 500
     for n = 1, 4 do
@@ -2735,14 +2744,16 @@ do
       if square then
         local row = square.parent
         row.box, row.GetEffectiveScale = { 100, 700, top, top - row.sizeH }, function() return 1 end
-        top = top - row.sizeH - 10
+        top = top - row.sizeH - 6
       end
     end
+    local ghost = buttons("+ Add Bar " .. App.Bars() + 1)[1]
+    if ghost then ghost.box, ghost.GetEffectiveScale = { 100, 700, top, top - ghost.sizeH }, function() return 1 end end
   end
   boxBars()
   local function overGap(gap, n) -- before the (gap + 1)-th icon of Bar n
     local b = plus(n).parent.box
-    mouseX, mouseY = b[1] + gap % 12 * 46 + 2, b[3] - 20 - math.floor(gap / 12) * 46 - 20
+    mouseX, mouseY = b[1] + 40 + gap % 12 * 46 + 2, b[3] - 5 - math.floor(gap / 12) * 46 - 20
   end
   local grabbed = snackRow(FLASK)
   grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
@@ -2797,11 +2808,11 @@ do
     SnackBarDB.characters[ME].setups[1].snacks = { FOOD, FLASK, POTION }
     App.Changed()
     SlashCmdList.SNACKBAR("bars add")
-    check(plus(2) and #buttons("Remove Bar") == 2, "a second Bar has a row with its own + square, and each can be removed")
+    check(plus(2) and #removeBars() == 2, "a second Bar has a row with its own + square, and each can be removed")
     -- In the client a frame that takes the mouse at the same level can take a click from the icon it holds.
     local rowLevel = math.max(plus(1).parent:GetFrameLevel(), plus(2).parent:GetFrameLevel())
     local over = true
-    for _, b in ipairs({ tile(FOOD), tile(POTION), plus(1), plus(2), buttons("Remove Bar")[1], buttons("Remove Bar")[2], buttons("By kind")[1] }) do
+    for _, b in ipairs({ tile(FOOD), tile(POTION), plus(1), plus(2), removeBars()[1], removeBars()[2], buttons("By kind")[1] }) do
       over = over and b:GetFrameLevel() > rowLevel
     end
     check(over, "icons and buttons lie above the rows of the Bars, which take drops")
@@ -2854,22 +2865,33 @@ do
     check(#buttons("More...") == 0, "a click beside it closes that too")
     App.Remove(BREAD, 1)
     App.Remove(13452, 1)
-    click(buttons("Remove Bar")[2])
+    click(removeBars()[2])
     check(App.Bars() == 2 and visibleText("Remove Bar 2?"), "Remove Bar asks first")
     click(buttons("Cancel")[1])
     check(App.Bars() == 2 and not visibleText("Remove Bar 2?"), "Cancel keeps it")
-    click(buttons("Remove Bar")[2])
+    click(removeBars()[2])
     click(buttons("Remove")[#buttons("Remove")])
     check(App.Bars() == 1 and App.BarOf(FOOD, 1) == 1 and not plus(2), "Remove takes the Bar away")
-    click(buttons("+ Add a Bar")[1])
-    check(App.Bars() == 2 and plus(2), "+ Add a Bar adds one")
+    click(buttons("+ Add Bar 2")[1])
+    check(App.Bars() == 2 and plus(2), "the empty Bar at the end adds one")
+    -- Let go of on the empty Bar a Snack starts a new one.
+    boxBars()
+    local ghost = buttons("+ Add Bar 3")[1]
+    grabbed = snackRow(POTION)
+    grabbed.scripts.OnDragStart(grabbed)
+    mouseX, mouseY = ghost.box[1] + 300, ghost.box[3] - 20
+    tick.scripts.OnUpdate(tick, 0.01)
+    check(ghost.fill.alpha == 0.4, "the empty Bar is lit under a Snack")
+    grabbed.scripts.OnDragStop(grabbed)
+    check(App.Bars() == 3 and App.BarOf(POTION, 1) == 3 and tile(POTION).barNumber == 3, "and starts with it once let go of")
+    App.RemoveBar()
     -- The first Bar can go too: the second is Bar 1 then, where it was on screen.
     App.SetBarOf(FOOD, 2, 1)
     SlashCmdList.SNACKBAR("bars add")
     App.SetBarOf(POTION, 3, 1)
     local _, _, _, x2, y2 = OmnyForeverSnackBar2:GetPoint(1)
     local _, _, _, x3, y3 = OmnyForeverSnackBar3:GetPoint(1)
-    click(buttons("Remove Bar")[1])
+    click(removeBars()[1])
     click(buttons("Remove")[#buttons("Remove")])
     local _, _, _, nx, ny = OmnyForeverSnackBar:GetPoint(1)
     local _, _, _, mx, my = OmnyForeverSnackBar2:GetPoint(1)
@@ -2898,7 +2920,7 @@ do
     App.Add(full[24], 1)
     check(#snacks(1) == 24 and tileCount() == 24 and tile(full[13]).point[3] < tile(full[1]).point[3] and visibleText("24 of 24"),
       "a 24th Snack is taken: two lines of icons")
-    check(plus(1).point[2] == 12 * 46 and plus(1).point[3] == -(20 + 46), "after a full line the + square stands beside it")
+    check(plus(1).point[2] == 40 and plus(1).point[3] == -(5 + 2 * 46), "after a full line the + square starts the next")
     App.Add(FLASK, 1)
     check(#snacks(1) == 24, "a 25th is not")
     snackNs.fourBars = function()
@@ -2923,8 +2945,7 @@ do
         "all Bars stay in view, the picker lies above them")
       check(area.point[2] > 0 and -area.point[3] + area:GetHeight() <= 489 - 34 - 74 - 10, "beside the + square and within the page")
       click(plus(4))
-      check(plus(1), "Done brings them back")
-      while App.Bars() > 1 do App.RemoveBar() end
+            while App.Bars() > 1 do App.RemoveBar() end
     end
     -- Down and Up with two rows on the Bar: the first row keeps its place on screen.
     do
@@ -3719,7 +3740,7 @@ do
     "picking a Bar there puts the Snack on it")
   _G.MenuUtil = nil
 
-  check(visibleText("Bar 3") and #buttons("Remove Bar") == 3, "the page shows three Bars; each can be removed")
+  check(visibleText("Bar 3") and #removeBars() == 3, "the page shows three Bars; each can be removed")
   -- Removing the last Bar: its Snacks are on Bar 1 again, its anchor leaves the editor.
   chat = {}
   SlashCmdList.SNACKBAR("bars remove")

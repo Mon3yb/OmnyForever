@@ -9,7 +9,7 @@
 --   priority, a right-click opens its menu.
 --   Right: the Setup: its name with Rename, Duplicate, Delete and what full
 --   buffs cost (a click opens the whole table), when it shows (Change opens the
---   Conditions in its place), and its Snacks as icons, a row for each Bar. A
+--   Conditions in its place), and its Snacks as icons, a box for each Bar. A
 --   drag moves a Snack, to another Bar too; a click shows its details in a card
 --   under it; a right-click removes it. The + square at the end of every Bar
 --   opens the picker beside it for that Bar and takes what is dropped on it.
@@ -751,7 +751,9 @@ end
 
 local TILE, GAP, LINE = 40, 6, 12 -- an icon, the room between two, icons in a line (as on the Bar)
 local STEP = TILE + GAP
-local TITLE_H, BAR_GAP = 20, 10
+-- The box of a Bar: from the pane's left edge out, its icons from its own left
+-- and top edge, the room to the next box; `head` is the line above the first.
+local BOX = { x = -8, icons = 40, top = 5, gap = 6, head = 20 }
 local CARD_W, CARD_H = 300, 98 -- the card with the details of a Snack
 local tiles, barRows = {}, {}
 local counter, sortKind, sortName, addBar, info
@@ -773,6 +775,10 @@ end
 -- Puts the Snack at a place { bar, gap }: `gap` Snacks of that Bar stand before it.
 local function moveSnack(id, place)
   local i = Tab.Selected()
+  if place.new then -- let go of on the empty Bar at the end
+    local n = ns.App.AddBar()
+    return n ~= nil and ns.App.SetBarOf(id, n, i)
+  end
   local by, list = byBar()
   local ids = by[place.bar]
   if not ids then return false end
@@ -785,10 +791,10 @@ local function moveSnack(id, place)
   return ns.App.SetBarOf(id, place.bar, i) or moved
 end
 
--- Where the k-th place of a Bar's row is: right, down.
+-- Where the k-th place of a Bar is in its box: right, down.
 local function placeOf(k)
   local line = math.floor((k - 1) / LINE)
-  return (k - 1 - line * LINE) * STEP, TITLE_H + line * STEP
+  return BOX.icons + (k - 1 - line * LINE) * STEP, BOX.top + line * STEP
 end
 
 -- The place under the mouse.
@@ -796,20 +802,24 @@ local function aimSnack()
   for n, row in ipairs(barRows) do
     if row:IsShown() then
       local x, y = mouseIn(row)
-      if x and x > -GAP and x < (LINE + 1) * STEP and y > 0 and y < row:GetHeight() + BAR_GAP / 2 then
+      if x and x > 0 and x < row:GetWidth() and y > 0 and y < row:GetHeight() + BOX.gap / 2 then
         local count = row.count
-        local lines = math.max(1, math.ceil(count / LINE))
-        local line = clamp(math.floor((y - TITLE_H) / STEP), 0, lines - 1)
-        local col = clamp(math.floor(x / STEP + 0.5), 0, math.min(LINE, count - line * LINE))
+        local line = clamp(math.floor((y - BOX.top) / STEP), 0, math.floor(count / LINE))
+        local col = clamp(math.floor((x - BOX.icons) / STEP + 0.5), 0, math.min(LINE, count - line * LINE))
         local gap = line * LINE + col
-        if gap < count then showDropLine(row, col * STEP - GAP / 2 - 1, TITLE_H + line * STEP, 2, TILE) end
+        if gap < count then showDropLine(row, BOX.icons + col * STEP - GAP / 2 - 1, BOX.top + line * STEP, 2, TILE) end
         return { bar = n, gap = gap, last = gap == count }
       end
     end
   end
+  if addBar:IsShown() then
+    local x, y = mouseIn(addBar)
+    if x and x > 0 and x < addBar:GetWidth() and y > 0 and y < addBar:GetHeight() then return { new = true } end
+  end
 end
 
--- The + squares: lit while a Snack is dragged, most where it would go.
+-- The + squares and the empty Bar at the end: lit while a Snack is dragged,
+-- most where it would go.
 paintPlus = function()
   local dragging = drag ~= nil and drag.list == lists.items
   local place = dragging and drag.place
@@ -819,6 +829,9 @@ paintPlus = function()
     row.plus.setBorder(c[1], c[2], c[3], 1)
     row.plus.fill:SetAlpha(aimed and 0.4 or dragging and 0.15 or 0)
   end
+  local c = dragging and C.accent or C.popupLine
+  for _, dash in ipairs(addBar.dashes) do dash:SetVertexColor(c[1], c[2], c[3], 1) end
+  addBar.fill:SetAlpha(place and place.new and 0.4 or 0)
 end
 
 -- Closes the picker and the card, when one is open: a click beside them.
@@ -854,11 +867,70 @@ function Tab.Popup(frame)
   return frame
 end
 
--- A small button on or below the rows.
+-- A small button above the rows.
 function Tab.Small(parent, label, w, onClick, line, note)
   local b = Tab.Above(Style.Button(parent, label, w, 16, onClick))
   b.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
   tooltip(b, line, note)
+  return b
+end
+
+-- The empty Bar below the others: a dashed outline with the places of the
+-- icons, and what a click does in words. Dragged onto it, a Snack is the new
+-- Bar's first.
+function Tab.CreateGhost()
+  local b = Tab.Above(CreateFrame("Button", nil, snacksPane))
+  b:SetHeight(TILE + 2 * BOX.top)
+  b.fill = Style.Fill(b, C.accent)
+  b.fill:SetAlpha(0)
+  b.dashes = {}
+  for k = 1, LINE do
+    local slot = CreateFrame("Frame", nil, b)
+    slot:SetSize(TILE - 8, TILE - 8)
+    slot:SetPoint("LEFT", BOX.icons + (k - 1) * STEP + 4, 0)
+    Style.Border(slot, C.line)
+  end
+  local plate = CreateFrame("Frame", nil, b)
+  plate:SetSize(110, 24)
+  plate:SetPoint("CENTER")
+  plate:SetFrameLevel(b:GetFrameLevel() + 3) -- above the places
+  Style.Fill(plate, C.panel)
+  b.label = Style.Text(plate, "GameFontHighlightSmall", C.accent)
+  b.label:SetPoint("CENTER")
+  Style.Highlight(b, 0.15)
+  local function add()
+    local n = ns.App.AddBar()
+    if n and ns.Game.CursorItem() then ns.App.Drop(n) end
+  end
+  b:SetScript("OnClick", add)
+  b:SetScript("OnReceiveDrag", add)
+  tooltip(b, "Add a Bar", "Click for one more Bar, or drop a Snack here to start it with that one."
+    .. " All your characters share the Bars. Move... at the top places each on its own.")
+  -- Lays the dashes along the edges of a width w.
+  function b.Dash(w)
+    if b.dashed == w then return end
+    b.dashed = w
+    b:SetWidth(w)
+    local h, used = b:GetHeight(), 0
+    local function dash(point, x, y, dw, dh)
+      used = used + 1
+      local t = b.dashes[used] or Style.Rect(b, C.popupLine, "BORDER")
+      b.dashes[used] = t
+      t:ClearAllPoints()
+      t:SetPoint(point, x, y)
+      t:SetSize(dw, dh)
+      t:Show()
+    end
+    for x = 0, w - 1, 10 do
+      dash("TOPLEFT", x, 0, math.min(6, w - x), 1)
+      dash("BOTTOMLEFT", x, 0, math.min(6, w - x), 1)
+    end
+    for y = 0, h - 1, 10 do
+      dash("TOPLEFT", 0, -y, 1, math.min(6, h - y))
+      dash("TOPRIGHT", 0, -y, 1, math.min(6, h - y))
+    end
+    for i = used + 1, #b.dashes do b.dashes[i]:Hide() end
+  end
   return b
 end
 
@@ -867,16 +939,18 @@ local function createBarRow(n)
   row:SetFrameLevel((snacksPane:GetFrameLevel() or 0) + 1)
   row.count = 0
   row.title = Style.Text(row, "GameFontHighlightSmall", C.dim)
-  row.title:SetPoint("TOPLEFT", 0, -2)
+  row.title:SetPoint("LEFT", row, "TOPLEFT", 7, -(BOX.top + TILE / 2))
+  Style.Fill(row, C.bg) -- darker than the page
+  Style.Border(row, C.track)
   row:EnableMouse(true)
   local function take() ns.App.Drop(n) end
   row:SetScript("OnReceiveDrag", take)
   row:SetScript("OnMouseUp", function()
     if ns.Game.CursorItem() then take() else Tab.ClosePopups() end
   end)
-  row.remove = Tab.Small(row, "Remove Bar", 74, function() Tab.AskRemoveBar(n) end, "Remove this Bar",
+  row.remove = Tab.Small(row, "x", 16, function() Tab.AskRemoveBar(n) end, "Remove Bar " .. n,
     "Its Snacks go to " .. (n == 1 and "the next Bar" or "Bar 1") .. ". All your characters share the Bars. Asks first.")
-  row.remove:SetPoint("TOPLEFT", 48, 0)
+  row.remove:SetPoint("TOPRIGHT", -4, -(BOX.top + TILE / 2 - 8))
   local plus = Tab.Above(CreateFrame("Button", nil, row))
   plus.plusOf = n
   plus:SetSize(TILE, TILE)
@@ -949,8 +1023,7 @@ local function createSnacks()
   sortKind = Tab.Small(snacksPane, "By kind", 54, function() ns.App.Sort("kind", Tab.Selected()) end, "Sort by kind",
     "Flasks, elixirs, food, potions, scrolls, for weapons, bandages, explosives, other; by name within a kind. On the Bar too.")
   sortName = Tab.Small(snacksPane, "By name", 54, function() ns.App.Sort("name", Tab.Selected()) end, "Sort by name", "From A to Z. On the Bar too.")
-  addBar = Tab.Small(snacksPane, "+ Add a Bar", 84, function() ns.App.AddBar() end, "Add a Bar",
-    "One more Bar, empty at first, for every Setup. Drag Snacks onto its + square; Move... at the top places each Bar on its own.")
+  addBar = Tab.CreateGhost()
 
   -- The Snack clicked, in words: a card under its icon.
   info = Tab.Popup(CreateFrame("Frame", nil, snacksPane))
@@ -979,6 +1052,10 @@ local function createSnacks()
   info.bar:SetPoint("RIGHT", info.more, "LEFT", -4, 0)
   tooltip(info.bar, "Move it to the next Bar", "Or drag its icon there.")
   info.hint = Style.Text(snacksPane, "GameFontHighlightSmall", C.faint)
+  info.hint:SetPoint("TOPLEFT", 0, -2)
+  info.hint:SetWidth(420)
+  info.hint:SetJustifyH("LEFT")
+  info.hint:SetWordWrap(false)
 end
 
 -- The card of Snack `id`, whose icon is at x, y: under it, or above it where
@@ -1009,13 +1086,15 @@ local function showInfo(id, x, y)
   info.bar.label:SetText("To Bar " .. (ns.App.BarOf(id, i) % bars + 1))
 end
 
-local function barHeight(count) return TITLE_H + math.max(1, math.ceil(count / LINE)) * STEP - GAP end
+-- With room for the + square after the last icon.
+local function barHeight(count) return (math.floor(count / LINE) + 1) * STEP - GAP + 2 * BOX.top end
 
 local function showSnacks()
   local by, list = byBar()
   local bars = #by
   if adding and adding > bars then adding = 1 end
-  local y, used = 0, 0
+  local y, used = BOX.head, 0
+  local boxW = paneW - 2 * BOX.x
   local heldX, heldY -- where the Snack clicked is
   for n, row in ipairs(barRows) do
     local ids = by[n]
@@ -1023,18 +1102,18 @@ local function showSnacks()
     row.count = ids and #ids or 0
     if ids then
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", 0, -y)
-      row:SetSize(paneW, barHeight(#ids))
-      row.title:SetText(bars > 1 and ("Bar " .. n) or "On the Bar")
+      row:SetPoint("TOPLEFT", BOX.x, -y)
+      row:SetSize(boxW, barHeight(#ids))
+      row.title:SetText(bars > 1 and ("Bar " .. n) or "Bar")
       row.remove:SetShown(bars > 1)
       for k, id in ipairs(ids) do
         used = used + 1
         local b, cell = tileAt(used), ns.App.Cell(id)
         local x, down = placeOf(k)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", x, -(y + down))
+        b:SetPoint("TOPLEFT", BOX.x + x, -(y + down))
         b.itemID, b.barNumber = id, n
-        if id == picked then heldX, heldY = x, y + down end
+        if id == picked then heldX, heldY = BOX.x + x, y + down end
         b.art.icon:SetTexture(cell.icon or QUESTION_MARK)
         local none = cell.stock == "empty"
         b.art.icon:SetDesaturated(none)
@@ -1045,13 +1124,11 @@ local function showSnacks()
         b:SetAlpha(dragged("items", id) and 0.25 or 1)
         b:Show()
       end
-      -- After the last one; after a full line beside it.
       local x, down = placeOf(#ids + 1)
-      if #ids > 0 and #ids % LINE == 0 then x, down = LINE * STEP, down - STEP end
       row.plus:ClearAllPoints()
       row.plus:SetPoint("TOPLEFT", x, -down)
-      row.plusX, row.plusY = x, y + down
-      y = y + row:GetHeight() + BAR_GAP
+      row.plusX, row.plusY = BOX.x + x, y + down
+      y = y + row:GetHeight() + BOX.gap
     end
   end
   for i = used + 1, #tiles do
@@ -1059,28 +1136,26 @@ local function showSnacks()
     tiles[i].itemID = nil
   end
   if not heldX then picked = nil end
+  addBar:SetShown(bars < ns.Snacks.MAX_BARS)
+  addBar:ClearAllPoints()
+  addBar:SetPoint("TOPLEFT", BOX.x, -y)
+  addBar.Dash(boxW)
+  addBar.label:SetText("+ Add Bar " .. bars + 1)
   paintPlus()
 
-  -- On the line of the first Bar: how many, and the order.
+  -- Above the Bars: what can be done with a Snack, how many, and the order.
   counter:SetText(#list .. " of " .. ns.Snacks.MAX)
   counter:ClearAllPoints()
-  counter:SetPoint("TOPRIGHT", barRows[1], "TOPRIGHT", #list > 1 and -166 or 0, -3)
+  counter:SetPoint("TOPRIGHT", #list > 1 and -120 or 0, -3)
   sortKind:SetShown(#list > 1)
   sortName:SetShown(#list > 1)
   sortName:ClearAllPoints()
-  sortName:SetPoint("TOPRIGHT", barRows[1], "TOPRIGHT", 0, 0)
+  sortName:SetPoint("TOPRIGHT")
   sortKind:ClearAllPoints()
   sortKind:SetPoint("RIGHT", sortName, "LEFT", -4, 0)
-  addBar:SetShown(bars < ns.Snacks.MAX_BARS)
-  addBar:ClearAllPoints()
-  addBar:SetPoint("TOPLEFT", 0, -y)
-  if addBar:IsShown() then y = y + 16 + BAR_GAP end
-
   showInfo(picked, heldX, heldY)
-  info.hint:ClearAllPoints()
-  info.hint:SetPoint("TOPLEFT", 0, -(y + 4))
   info.hint:SetText(#list == 0 and "No Snacks yet. Click the + square to choose what the Bar shows."
-    or "Click a Snack for its details, drag it to another place, right-click it to remove it.")
+    or "Click a Snack for its details, drag it to move it, right-click it to remove it.")
   showPicker()
 end
 

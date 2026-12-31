@@ -34,6 +34,12 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - A popup beside the + square in place of the area below the Bars (mockup, Marco chose the icons, 2026-12-31); the details of a Snack are a card under its icon. To check in game: the popup follows the + once the mouse leaves it, a click beside it closes it, Bars of a full page stay reachable.
 - The question before a Bar goes says that all characters share the Bars (Marco was unsure).
 
+## Marco's wishes, 2026-12-31 23:21 to 23:25
+
+- A box for each Bar with its name at the side and an x to remove it; below them an empty, dashed Bar that adds one (a click, or a Snack dropped on it). Marco chose "labels at the side with boxes" from the mockup.
+- Move... lists all Bars first, then Reagents (while it has a place of its own) and the Replace popup.
+- To check in game: the x, a Snack dropped on the empty Bar, the order in Move..., the look of the dashes at the UI scale used.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.
