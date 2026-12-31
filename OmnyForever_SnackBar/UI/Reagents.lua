@@ -23,7 +23,7 @@ local COLUMNS = {
 }
 local NAME_RIGHT = 268
 
-local view, body, bar, empty, more, intro, docked, move, autoBuy, fillBag
+local view, body, bar, empty, more, intro, docked, move, autoBuy, upgrade, fillBag
 local rows = {}
 local offset, visible = 0, 1
 
@@ -203,6 +203,8 @@ function Page.Refresh()
   docked:SetOn(beside)
   move:SetShown(not beside and ns.Bar.Editor() ~= nil)
   autoBuy:SetOn(ns.App.Settings().autoBuy)
+  upgrade:SetOn(ns.App.Settings().ammoUpgrade)
+  upgrade:SetShown(list[1] ~= nil and list[1].ammo ~= nil)
   local ammo = list[1] and list[1].canFill and list[1]
   fillBag:SetShown(ammo and true or false)
   if ammo then fillBag:SetOn(ammo.fill) end
@@ -274,12 +276,21 @@ function Page.Build(frame)
   autoBuy:SetHitRectInsets(0, -64, -3, -3)
   tooltip(autoBuy, "Auto-buy", "When you open a vendor, the Reagents you follow are bought up to their Want, with your"
     .. " money. The chat says what was bought.")
+  upgrade = Style.Switch(view, "Always upgrade", function(on)
+    Page.Commit()
+    ns.App.SetSetting("ammoUpgrade", on)
+    Page.Refresh()
+  end)
+  upgrade:SetPoint("LEFT", autoBuy, "RIGHT", 90, 0)
+  upgrade:SetHitRectInsets(0, -96, -3, -3)
+  tooltip(upgrade, "Always upgrade", "When a vendor sells stronger ammunition that you can use, Auto-buy buys that and follows it"
+    .. " in place of the strongest you follow, with the same numbers. You still put it in your ammo slot yourself.")
   fillBag = Style.Switch(view, "Fill ammo bag", function(on)
     Page.Commit()
     ns.App.SetReagent(ns.Reagents.AMMO, "fill", on)
     Page.Refresh()
   end)
-  fillBag:SetPoint("LEFT", autoBuy, "RIGHT", 90, 0)
+  fillBag:SetPoint("LEFT", upgrade, "RIGHT", 122, 0)
   fillBag:SetHitRectInsets(0, -90, -3, -3)
   tooltip(fillBag, "Fill ammo bag", "Auto-buy buys as much of the strongest ammunition you follow as your quiver or ammo pouch still"
     .. " takes, in place of a number under Want.")

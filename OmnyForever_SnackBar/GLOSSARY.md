@@ -29,6 +29,10 @@ _Avoid_: Reagent bar, warning
 At a vendor, buying the followed **Reagents** up to their Want, once each time the vendor opens; off until the player switches it on (one switch for the account). Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. One chat line says what the bags then hold more, the cost, and what was left out and why.
 _Avoid_: Restock, auto-shop, purchase
 
+**Always upgrade**:
+A switch for **Auto-buy**, off until the player switches it on (one for the account): when a vendor sells stronger **Ammunition** the character can use at its level, that is bought and followed in place of the strongest followed kind that has a Want (or fills the ammo bag), with its numbers unless it has its own. The old kind is no longer followed but keeps its numbers. Nothing changes until some of the stronger kind is in the bags, so without the money or room the old one is still bought. It does not equip.
+_Avoid_: Auto-upgrade, best ammo
+
 **Fill ammo bag**:
 In place of the Wants of **Ammunition**: as much of the strongest followed kind the vendor sells as the worn quiver or ammo pouch still takes. Other ammunition in it counts as taken. Only offered while one is worn; without it the typed numbers hold again.
 _Avoid_: Fill quiver, max

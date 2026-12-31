@@ -276,6 +276,37 @@ H.test("Fill ammo bag goes to the strongest followed kind sold, and says when th
   H.eq(Reagents.BuyText(plan, {}, function() return "Sharp Arrow" end, tostring), "Not bought: Sharp Arrow (your ammo bag is full).")
 end)
 
+H.test("Always upgrade: stronger ammunition sold takes over from the strongest followed with a Want", function()
+  local ROUGH, SHARP, RAZOR = 2512, 2515, 3030
+  local function rows(saved, counts, bag)
+    return Reagents.Rows("ROGUE", saved, counts or {}, {}, { list = { RAZOR, SHARP, ROUGH }, slot = ROUGH, bag = bag })
+  end
+  local vendor = { sold(1, ROUGH, 10, 200, 200), sold(2, SHARP, 50, 200, 200), sold(3, RAZOR, 90, 200, 200) }
+  local saved = { [ROUGH] = { on = true, showAt = 50, want = 400 } }
+  local up = Reagents.Upgrade(rows(saved), vendor, 24)
+  H.eq({ up.from, up.to, up.showAt, up.want }, { ROUGH, SHARP, 50, 400 }) -- Razor needs level 25
+  H.eq(Reagents.Upgrade(rows(saved), vendor, 25).to, RAZOR)
+  H.eq(Reagents.Upgrade(rows(saved), vendor, 9), nil)
+  H.eq(Reagents.Upgrade(rows(saved), { vendor[1] }, 60), nil)
+  H.eq(Reagents.Upgrade(rows({ [ROUGH] = { on = true } }), vendor, 60), nil) -- no Want: nothing is bought
+  H.eq(Reagents.Upgrade(rows({ [ROUGH] = { want = 400 } }), vendor, 60), nil) -- not followed
+  H.eq(Reagents.Upgrade(rows({ [RAZOR] = { on = true, want = 1 }, [ROUGH] = { on = true, want = 400 } }), vendor, 60), nil)
+  H.eq(Reagents.Upgrade(rows({ [0] = { fill = true }, [ROUGH] = { on = true } }, {}, true), vendor, 10).to, SHARP)
+  saved[SHARP] = { on = false, want = 1000 }
+  H.eq(Reagents.Upgrade(rows(saved), vendor, 10).want, 1000) -- its own number holds
+  saved[SHARP] = nil
+  -- Bought: the numbers go over, the old kind keeps its own.
+  local plan = Reagents.BuyPlan(vendor, up.rows, 1e6, { normal = empty(5) })
+  H.eq({ calls(plan), Reagents.UpgradeResult(plan, up) }, { "2x200=50 2x200=50", "buys" })
+  Reagents.ApplyUpgrade(saved, up)
+  H.eq(saved, { [ROUGH] = { on = false, showAt = 50, want = 400 }, [SHARP] = { on = true, showAt = 50, want = 400 } })
+  -- No money or room: not now. Enough of it already: at once.
+  H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 0, { normal = empty(5) }), up), nil)
+  H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 1e6, { normal = {} }), up), nil)
+  up = Reagents.Upgrade(rows({ [ROUGH] = { on = true, want = 400 } }, { [SHARP] = 500 }), vendor, 10)
+  H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 0, { normal = {} }), up), "has")
+end)
+
 H.test("the ammunition listed, to equip and to swap to", function()
   local ROUGH, SHARP, RAZOR, FEATHERED = 2512, 2515, 3030, 3464
   local bags = { [ROUGH] = 10, [SHARP] = 5, [RAZOR] = 1, [2519] = 50 }

@@ -3233,7 +3233,7 @@ do
     _G.BuyMerchantItem = function(i, n)
       if i ~= 3 then return buy(i, n) end
       calls[#calls + 1] = i .. "x" .. n
-      snackNs.Game.After(0.3, function() bags[SHARP] = bags[SHARP] + n end)
+      if lands(#calls) then snackNs.Game.After(0.3, function() bags[SHARP] = bags[SHARP] + n end) end
     end
     App.SetReagent(0, "fill", false)
     bags[ARROW], bags[SHARP] = 700, 0
@@ -3254,6 +3254,30 @@ do
     quiver = 0
     Tab.Refresh()
     check(not row(ARROW).fill and #buttons("Fill ammo bag") == 0 and row(ARROW).want == 700, "without a quiver the number holds")
+    -- Always upgrade: off from the start; on, the Sharp Arrows take over.
+    App.SetReagent(0, "fill", false)
+    App.SetReagent(SHARP, "on", false)
+    App.SetReagent(SHARP, "want", "")
+    bags[ARROW], bags[SHARP] = 100, 0
+    visit()
+    check(bags[ARROW] == 700 and bags[SHARP] == 0, "without Always upgrade the followed arrows are bought although stronger ones are sold")
+    click(buttons("Always upgrade")[1])
+    bags[ARROW], bags[SHARP] = 100, 0
+    local get = _G.GetMoney
+    _G.GetMoney = function() return 0 end
+    visit()
+    check(#calls == 0 and not row(SHARP).on and row(ARROW).on, "with it, no money for them changes nothing")
+    _G.GetMoney, lands = get, function() return false end
+    visit()
+    check(calls[1] == "3x200" and not row(SHARP).on and row(ARROW).on, "... nor does a buy that fails")
+    _G.GetMoney, lands = get, function() return true end
+    visit()
+    check(bags[SHARP] == 700 and bags[ARROW] == 100, "with the money the stronger ones are bought up to the same Want")
+    check(row(SHARP).on and row(SHARP).want == 700 and not row(ARROW).on and row(ARROW).want == 700, "... and followed in place of the old ones")
+    check(chatHas("You now follow Sharp Arrow in place of Rough Arrow."), "... and the chat says so")
+    visit()
+    check(#calls == 0 and #chat == 0, "the next visit is silent")
+    App.SetSetting("ammoUpgrade", false)
     App.SetSetting("autoBuy", false)
     OmnyForeverHub:Hide()
     _G.C_Container = container

@@ -487,6 +487,54 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
   return plan
 end
 
+-- Always upgrade: the strongest ammunition sold here for money that the
+-- character can use at its level, when it is stronger than the strongest it
+-- follows with a Want (or to fill the ammo bag); nil otherwise. Returns { from, to
+-- (item IDs), showAt, want (what `to` has from then on: its own numbers, else those
+-- of `from`), rows = the rows as they are then, for BuyPlan }.
+function Reagents.Upgrade(rows, vendor, level)
+  local sold, from, to = {}, nil, nil
+  for _, v in ipairs(vendor) do
+    if not v.other and not v.barred then sold[v.itemID] = true end
+  end
+  for _, r in ipairs(rows) do -- the strongest first
+    local kind = Reagents.ARROWS[r.itemID] or Reagents.BULLETS[r.itemID]
+    if r.ammo and r.on and (r.fill or r.want) then
+      from = r
+      break
+    end
+    if not to and r.ammo and kind and kind[2] <= level and sold[r.itemID] then to = r end
+  end
+  if not from or not to or to.ammo <= from.ammo then return nil end
+  local up = { from = from.itemID, to = to.itemID, want = to.want or from.want, rows = {},
+    showAt = to.showAt ~= to.shipped and to.showAt or from.showAt }
+  for i, r in ipairs(rows) do
+    local copy = {}
+    for k, v in pairs(r) do copy[k] = v end
+    if r == from then copy.on = false end
+    if r == to then copy.on, copy.showAt, copy.want = true, up.showAt, up.want end
+    up.rows[i] = copy
+  end
+  return up
+end
+
+-- What a plan made with up.rows does about the stronger kind: "buys" it, "has"
+-- enough of it already, or nil: it can't be bought now, so the old one stays.
+function Reagents.UpgradeResult(plan, up)
+  for _, b in ipairs(plan.buys) do if b.itemID == up.to then return "buys" end end
+  for _, m in ipairs(plan.missing) do if m.itemID == up.to then return nil end end
+  return "has"
+end
+
+-- Saves an upgrade: the stronger kind is followed, the old one no longer (its
+-- numbers stay for when it is ticked again).
+function Reagents.ApplyUpgrade(saved, up)
+  Reagents.SetOn(saved, up.from, false)
+  Reagents.SetOn(saved, up.to, true)
+  Reagents.SetShowAt(saved, up.to, up.showAt ~= Reagents.AMMO_SHOW_AT and up.showAt or nil)
+  Reagents.SetWant(saved, up.to, up.want)
+end
+
 local WHY = {
   money = "not enough money", space = "no room in your bags", stock = "the vendor has no more",
   other = "costs more than money", barred = "not sold to you", failed = "the game did not sell it",

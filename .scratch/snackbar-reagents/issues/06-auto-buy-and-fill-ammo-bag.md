@@ -35,3 +35,5 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 2026-12-31, in game: with the Rough Arrows used up but still in the slot and 200 Sharp Arrows in the bags, the row and the strip showed 0 until the Sharp Arrows were put in the slot. Built: the best carried ammunition stands in then, marked "Not in your ammo slot yet". Not in game yet.
 
 2026-12-31, asked by the user: a row for each kind of ammunition the character can use. Built in place of the one row that followed the slot: own Follow, Show at and Want each, Auto-buy buys the followed ones, no automatic upgrade (a decision card asks whether that is wanted). The old row's numbers move to the kind in the slot. Not in game yet.
+
+2026-12-31, asked by the user: "a setting to always upgrade would be nice too". Built as the switch Always upgrade (setting `ammoUpgrade`, off by default) beside Auto-buy: `Reagents.Upgrade`. It buys and follows the stronger kind; putting it in the slot stays a click. Not in game yet.

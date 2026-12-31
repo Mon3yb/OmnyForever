@@ -915,8 +915,23 @@ local function autoBuy()
   ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows, vendor, names = App.ReagentRows(), ns.Vendor.Rows(), {}
   for _, v in ipairs(vendor) do names[v.itemID] = v.name end
-  local plan = ns.Reagents.BuyPlan(vendor, rows, ns.Vendor.Money(), ns.Vendor.Bags())
+  local money, bags = ns.Vendor.Money(), ns.Vendor.Bags()
+  local up = App.Settings().ammoUpgrade and ns.Reagents.Upgrade(rows, vendor, Game.Level() or 0)
+  local plan = up and ns.Reagents.BuyPlan(vendor, up.rows, money, bags)
+  local result = up and ns.Reagents.UpgradeResult(plan, up)
+  if not result then plan = ns.Reagents.BuyPlan(vendor, rows, money, bags) end
+  local who = Game.Character()
   ns.Vendor.Buy(plan.buys, function(bought)
+    -- Only what is in the bags takes over: a buy that failed changes nothing.
+    local saved = (result == "has" or result and (bought[up.to] or 0) > 0) and App.store:Reagents(who, true)
+    if saved then
+      ns.Reagents.ApplyUpgrade(saved, up)
+      dismissed[up.to] = nil
+      App.Print("You now follow " .. (names[up.to] or "stronger ammunition") .. " in place of "
+        .. (App.Item(up.from).name or "the weaker one") .. ".")
+      ns.Strip.Update()
+      ns.Tab.Refresh()
+    end
     local text = ns.Reagents.BuyText(plan, bought, function(id) return names[id] or ("item " .. id) end, ns.Shopping.Money)
     if text then App.Print(text) end
   end)
@@ -1521,7 +1536,7 @@ local function debugLines(print)
   if #low > 0 then
     print("  Reagents followed = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")
       .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(settings.reagentsDocked)
-      .. ", Auto-buy = " .. tostring(settings.autoBuy))
+      .. ", Auto-buy = " .. tostring(settings.autoBuy) .. ", Always upgrade = " .. tostring(settings.ammoUpgrade))
   end
   for i, id in ipairs(App.List()) do
     local item = App.Item(id)

@@ -36,6 +36,7 @@ Snacks.DEFAULTS = {
   twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
   reagentsDocked = true, -- the Reagent Strip stands beside the first Bar; off: at a place of its own
   autoBuy = false, -- at a vendor, the followed Reagents are bought up to their Want (Reagents.BuyPlan)
+  ammoUpgrade = false, -- Always upgrade: stronger ammunition sold there takes over from the followed one (Reagents.Upgrade)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
