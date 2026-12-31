@@ -141,7 +141,8 @@ local tooltip = {}
 _G.GameTooltip = {
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
   AddDoubleLine = function(_, left, right) tooltip[#tooltip + 1] = left .. " | " .. right end,
-  Show = function() end, Hide = function() end,
+  Show = function() end, Hide = function() tooltip = {} end,
+  ClearAllPoints = function() end, SetPoint = function() end,
 }
 local timers = {}
 local CLOCK_TIMER = { After = function(seconds, fn) timers[#timers + 1] = { at = clock + seconds, fn = fn } end }
@@ -586,6 +587,17 @@ check(barButton(1).time:IsShown() and not barButton(1).timer:IsShown(), "One Bar
 -- Settings -------------------------------------------------------------------------------------------
 
 local before = SnackBarDB.settings.size or 36
+do
+  local plus = buttons("+")[1]
+  plus.scripts.OnEnter(plus)
+  check(tooltip[1] == "Icon size" and tooltip[2] == "How big the icons are.", "a setting's tooltip says what it does")
+  plus.scripts.OnLeave(plus)
+  check(#tooltip == 0 and not visibleText("Point at a setting"), "it goes with the mouse, and nothing is said at the bottom")
+  local line = plus.parent
+  line.scripts.OnEnter(line)
+  check(tooltip[1] == "Icon size", "the whole line has it")
+  line.scripts.OnLeave(line)
+end
 click(buttons("+")[1])
 check(SnackBarDB.settings.size == before + 2 and barButton(1).sizeW == before + 2, "+ makes the icons bigger")
 bags[POTION] = 0

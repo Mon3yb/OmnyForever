@@ -40,6 +40,11 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - Move... lists all Bars first, then Reagents (while it has a place of its own) and the Replace popup.
 - To check in game: the x, a Snack dropped on the empty Bar, the order in Move..., the look of the dashes at the UI scale used.
 
+## Marco's wish, 2026-12-31 23:36
+
+- Settings page: what a setting does is in its tooltip, no longer said at the bottom. The tooltip stands between the names and the buttons.
+- To check in game: the tooltip stays put along a line and covers neither the names nor the buttons.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.

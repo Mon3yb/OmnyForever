@@ -1,7 +1,6 @@
 -- SnackBar: the Settings sub-tab (UI/Tab.lua shows it). On the left the groups
--- of settings, on the right those of the group picked, one line each; what the
--- setting pointed at does is said at the bottom. They count for every Setup and
--- every Bar.
+-- of settings, on the right those of the group picked, one line each; the
+-- tooltip of a line says what it does. They count for every Setup and every Bar.
 local _, ns = ...
 
 local Style = ns.Style
@@ -15,7 +14,7 @@ local PAD, LEFT_W = 16, 212
 local ROW_Y, ROW_H, MAX_W = 46, 36, 600
 local SELECTED = { 0.153, 0.2, 0.271, 1 }
 local QUIET = { 0.765, 0.808, 0.855 }
-local HINT = "Point at a setting to read what it does. They count for every Setup and every Bar."
+local TIP_X = 170 -- the tooltips stand between the names and the buttons of the lines
 
 -- The groups in their order. A setting is a switch, a choice (options) or a
 -- number (step); `labels` name an option by the Bar's direction.
@@ -66,7 +65,7 @@ local GROUPS = {
   } },
 }
 
-local view, title, hint
+local view, title
 local current = 1
 local groupRows = {}
 
@@ -94,11 +93,22 @@ local function createLine(host, def, y)
   rule:SetPoint("TOPLEFT")
   rule:SetPoint("TOPRIGHT")
   rule:SetHeight(1)
-  local function explain() hint:SetText(def.note) end
-  line:SetScript("OnEnter", explain)
+  -- One place for the whole line, so that it stays put on the way to a button.
+  local function explain(owner)
+    owner:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_NONE")
+      GameTooltip:ClearAllPoints()
+      GameTooltip:SetPoint("TOPLEFT", line, "TOPLEFT", TIP_X, -4)
+      GameTooltip:AddLine(def.label, 1, 1, 1)
+      GameTooltip:AddLine(def.note, 0.7, 0.7, 0.7, true)
+      GameTooltip:Show()
+    end)
+    owner:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
+  explain(line)
   local function button(label, w, onClick)
     local b = Style.Button(line, label, w, 20, onClick)
-    b:SetScript("OnEnter", explain)
+    explain(b)
     return b
   end
 
@@ -143,7 +153,7 @@ local function createLine(host, def, y)
     s:SetPoint("RIGHT")
     s.label:ClearAllPoints()
     s.label:SetPoint("LEFT", line, "LEFT", 2, 0)
-    s:SetScript("OnEnter", explain)
+    explain(s)
     line.switch = s
     local move
     if def.move then
@@ -186,7 +196,6 @@ end
 -- Shows group i.
 function Page.Show(i)
   current = i
-  hint:SetText(HINT)
   Page.Refresh()
 end
 
@@ -214,7 +223,6 @@ function Page.Layout(w)
       if line.switch then line.switch:SetHitRectInsets(-(width - 30), 0, -9, -9) end
     end
   end
-  hint:SetWidth(width)
 end
 
 -- Builds the page into `frame` (once).
@@ -231,10 +239,8 @@ function Page.Build(frame)
   edge:SetWidth(1)
   title = Style.Text(view, "GameFontNormalLarge", C.text)
   title:SetPoint("TOPLEFT", LEFT_W + PAD, -13)
-  hint = Style.Text(view, "GameFontHighlightSmall", C.dim)
-  hint:SetPoint("BOTTOMLEFT", LEFT_W + PAD, 14)
-  hint:SetJustifyH("LEFT")
-  hint:SetSpacing(2)
-  hint:SetText(HINT)
+  local scope = Style.Text(view, "GameFontHighlightSmall", C.dim)
+  scope:SetPoint("LEFT", title, "RIGHT", 12, -1)
+  scope:SetText("for every Setup and every Bar")
   for i, group in ipairs(GROUPS) do createGroup(i, group) end
 end
