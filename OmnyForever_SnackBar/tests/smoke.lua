@@ -3122,14 +3122,14 @@ do
     fireEvent("MERCHANT_SHOW")
     check(#calls == 1, "a visit starts with one call; the next waits for the bags")
     for _ = 1, 100 do wait(0.1) end
-    check(table.concat(calls, ",") == "2x200,2x200,2x200" and bags[ARROW] == 700, "each call is one full stack, up to the Want")
+    check(table.concat(calls, ",") == "2x100,2x200,2x200,2x100" and bags[ARROW] == 700, "the started stack first, then full stacks, up to the Want")
     check(chatHas("Bought 600 Rough Arrow for 30c."), "the chat says what and for how much")
     visit()
     check(#calls == 0 and #chat == 0, "with the Want in the bags the next visit is silent")
     bags[ARROW] = 100
     lands = function(n) return n == 1 end
     visit()
-    check(#calls == 2 and chatHas("Bought 200 Rough Arrow for 10c. Not bought: 400 Rough Arrow (the game did not sell it)."),
+    check(#calls == 2 and chatHas("Bought 100 Rough Arrow for 5c. Not bought: 500 Rough Arrow (the game did not sell it)."),
       "a call that brings nothing ends it, and the chat says so")
     lands = function() return true end
     bags[ARROW] = 100
@@ -3137,7 +3137,7 @@ do
     box.scripts.OnEditFocusGained(box)
     box:SetText("300")
     visit()
-    check(#calls == 1 and bags[ARROW] == 300 and App.ReagentRows()[1].want == 300, "a Want still being typed when the vendor opens counts")
+    check(#calls == 2 and bags[ARROW] == 300 and App.ReagentRows()[1].want == 300, "a Want still being typed when the vendor opens counts")
     App.SetReagent(0, "want", 700)
     bags[ARROW], calls, chat = 100, {}, {}
     fireEvent("MERCHANT_SHOW")

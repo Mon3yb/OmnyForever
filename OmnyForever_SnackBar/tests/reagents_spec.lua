@@ -206,7 +206,7 @@ H.test("Auto-buy keeps within money, bag space and stock, and says what is left 
   local p = plan(3500, empty(10))
   H.eq({ calls(p), left(p) }, { "1x3=3000", "7 money" })
   p = plan(1e6, { {}, { itemID = ANKH, count = 3 }, { itemID = SYMBOL, count = 1 } }, nil, wanted(ANKH, 13, 3))
-  H.eq({ calls(p), left(p) }, { "1x5=5000 1x2=2000", "3 space" })
+  H.eq({ calls(p), left(p) }, { "1x2=2000 1x5=5000", "3 space" })
   p = plan(1e6, empty(10), { stock = 2 })
   H.eq({ calls(p), left(p) }, { "1x2=2000", "8 stock" })
   p = plan(1e6, empty(10), { other = true })
@@ -226,11 +226,11 @@ H.test("Fill ammo bag buys what the ammo bag takes, other ammunition counting as
   H.eq(Reagents.AmmoBagRoom({}, ARROW, 200), 0)
   local r = { id = 0, itemID = ARROW, ammo = true, on = true, canWant = true, want = 5000, count = 150, fill = true }
   local plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(10), ammo = quiver })
-  H.eq({ calls(plan), left(plan) }, { "3x200=10 3x200=10 3x50=3", "" })
+  H.eq({ calls(plan), left(plan) }, { "3x50=3 3x200=10 3x200=10", "" })
   -- By number they go to the other bags too once the quiver is full.
   r.fill, r.want = false, 950
   plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(1), ammo = quiver })
-  H.eq({ calls(plan), left(plan) }, { "3x200=10 3x200=10 3x200=10 3x50=3", "150 space" })
+  H.eq({ calls(plan), left(plan) }, { "3x50=3 3x200=10 3x200=10 3x200=10", "150 space" })
 end)
 
 H.test("Fill ammo bag is kept for ammunition only and offered with an ammo bag on", function()

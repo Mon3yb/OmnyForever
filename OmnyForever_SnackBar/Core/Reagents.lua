@@ -362,8 +362,11 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
           local used = math.ceil(math.max(0, n - started) / v.stack)
           local inAmmoBag = r.ammo and math.min(used, ammoFree) or 0
           ammoFree, free = ammoFree - inAmmoBag, free - (used - inAmmoBag)
+          -- Started stacks are topped up first: the full stacks after that arrive whole.
+          local top = math.min(started, n)
           while n > 0 do
-            local now = math.min(v.stack, n)
+            local now = math.min(v.stack, top > 0 and top or n)
+            top = top - now
             local cost = math.ceil(now * v.price / v.bundle)
             plan.buys[#plan.buys + 1] = { index = v.index, itemID = v.itemID, n = now, cost = cost }
             n, money = n - now, math.max(0, money - cost)
