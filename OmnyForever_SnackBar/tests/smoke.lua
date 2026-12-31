@@ -115,6 +115,7 @@ function Widget:ClearAllPoints() self.point = nil end
 function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:SetParent(p) self.parent = p end
+function Widget:SetHitRectInsets(l, r, t, b) self.hit = { l, r, t, b } end
 function Widget:SetFrameLevel(level) self.level = level end
 function Widget:GetFrameLevel() return self.level or self.parent and self.parent:GetFrameLevel() + 1 or 1 end
 -- A Cooldown frame: whether the game's countdown numbers are switched off on it.
@@ -3987,6 +3988,14 @@ do
     page(3)
     click(control("shown").switch)
     check(not bar2:IsShown() and bar():IsShown() and not App.BarSettings(2).shown, "Show this Bar off hides it alone")
+    for t = 2, 5 do
+      page(t)
+      for _, line in ipairs(Tab.barPanel.pages[t]) do
+        local s = line.switch
+        check(not s or s.hit[2] == 0 and line.reset:GetFrameLevel() > s:GetFrameLevel(), line.key .. ": a click on the x is not one on the switch")
+      end
+    end
+    page(3)
     click(control("shown").reset)
     check(bar2:IsShown(), "... until it follows the common switch again")
     local kept = bags[b]

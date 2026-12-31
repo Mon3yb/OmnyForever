@@ -91,6 +91,7 @@ local function createRow(def, y)
     end)
     line.reset:SetSize(RESET_W, 20)
     line.reset:SetPoint("RIGHT", 4, 0)
+    line.reset:SetFrameLevel((line:GetFrameLevel() or 0) + 5) -- above the control
     line.reset.resets = def.key -- for tests/smoke.lua
   end
   if def.options then
@@ -130,6 +131,9 @@ local function createRow(def, y)
   else
     local s = Style.Switch(line, "", set)
     s:SetPoint("RIGHT", -right, 0)
+    -- It takes clicks on its name at the left; a Switch's own area reaches far to
+    -- the right, over the x.
+    s:SetHitRectInsets(-(PANEL_W - 24 - right - 30), 0, -6, -6)
     explain(s)
     line.switch = s
     function line.Refresh(settings) s:SetOn(settings[def.key]) end
