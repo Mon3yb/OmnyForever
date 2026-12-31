@@ -31,7 +31,8 @@ Unit, smoke and resize tests. Pages drawn from the real code at the smallest pag
 - Clicking, dragging, right-clicking a Snack and its tooltip did nothing, and Remove this Bar failed on Bar 4. Cause (from the code, to be confirmed in game): the rows of the Bars take the mouse and lay at the same frame level as the icons and buttons on them. Now those lie above, and the smoke test checks the levels.
 - Every Bar can be removed, the first too, and it asks first. The Bars after it move up one number and stay in their place on screen.
 - A right-click removes the Snack. Its old menu is behind More... in the details.
-- Open: a popup beside the + square in place of the area below the Bars; mockup first (project files, snackbar-simple/popup).
+- A popup beside the + square in place of the area below the Bars (mockup, Marco chose the icons, 2026-12-31); the details of a Snack are a card under its icon. To check in game: the popup follows the + once the mouse leaves it, a click beside it closes it, Bars of a full page stay reachable.
+- The question before a Bar goes says that all characters share the Bars (Marco was unsure).
 
 ## Left for the merge
 

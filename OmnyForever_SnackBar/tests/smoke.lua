@@ -458,8 +458,8 @@ click(bagIcon(FOOD))
 check(snacks()[1] == FLASK and snacks()[2] == FOOD, "a click on a bag icon adds it as a Snack, in order")
 check(bagIcon(FLASK).onSetup and not bagIcon(POTION).onSetup and tile(FLASK) and tile(FLASK).count.text == "3" and tile(FOOD),
   "a tracked Snack is greyed out in the bag list and has an icon with its count")
-click(buttons("Done")[1])
-check(not bagIcon(POTION) and visibleStart("Click a Snack for its details"), "Done closes the picker")
+click(snackNs.Tab.addArea.close)
+check(not bagIcon(POTION) and visibleStart("Click a Snack for its details"), "the x closes the picker")
 click(tile(FLASK))
 check(visibleText("Flask of the Titans") and visibleStart("3 in bags, no Buff"), "a click on an icon shows its name and its state")
 check(bar():IsShown() and barButton(1):IsShown() and barButton(2):IsShown(), "the Bar shows the two Snacks")
@@ -1543,10 +1543,10 @@ do
   click(buttons("+ New Setup")[1])
   openPicker("Common")
   local small = icons()
-  check(small > 0 and #buttons("Is") == 0 and tileCount() > 0, "at 838 x 489 the picker opens below the Bar's icons")
+  check(small > 0 and #buttons("Is") == 0 and tileCount() > 0, "at 838 x 489 the picker opens beside the Bar's icons")
   page.OmnyResize(1700, 800)
-  check(icons() > small, "a bigger page has more icons to pick from")
-  click(buttons("Done")[1])
+  check(icons() == small, "on a bigger page it stays as big")
+  click(snackNs.Tab.addArea.close)
   click(buttons("Change")[1])
   check(#buttons("Is") == 5 and tileCount() == 0, "the Conditions take the place of the Snacks")
   click(buttons("Is")[1])
@@ -1562,7 +1562,7 @@ do
   openPicker("Common")
   check(icons() == small, "a page below 838 x 489 is laid out as 838 x 489")
   openPicker("In your bags")
-  click(buttons("Done")[1])
+  click(snackNs.Tab.addArea.close)
   click(buttons("Delete")[1])
   click(buttons("Delete")[#buttons("Delete")])
 end
@@ -2828,14 +2828,30 @@ do
     grabbed.scripts.OnDragStop(grabbed)
     check(App.BarOf(POTION, 1) == 2 and table.concat(snacks(1), ",") == table.concat({ FOOD, POTION, FLASK }, ","), "on the square of its own Bar it is the last there")
     openPicker("Common", 2)
-    check(visibleText("A click puts it on Bar 2.") and plus(2).fill.alpha == 0.4, "a click on the square opens the picker for its Bar")
+    check(visibleText("Add to Bar 2") and plus(2).fill.alpha == 0.4, "a click on the square opens the picker for its Bar")
     click(bagIcon(13452))
     check(App.BarOf(13452, 1) == 2 and tile(13452).barNumber == 2, "what is picked goes there")
     cursor = BREAD
     plus(2).scripts.OnReceiveDrag(plus(2))
     check(App.BarOf(BREAD, 1) == 2 and cursor == nil, "and so does an item from the bags dropped on it")
+    local area = Tab.addArea
+    local was, over = area.point[2], true
+    area.IsMouseOver = function() return over end
+    area.scripts.OnUpdate(area, 0.01)
+    check(area.follow and area.point[2] == was, "while the mouse is over the picker it stays where it is")
+    over = false
+    area.scripts.OnUpdate(area, 0.01)
+    check(not area.follow and area.point[2] > was, "then it follows the + square")
     click(plus(2))
     check(#buttons("Common") == 0, "another click closes it")
+    openPicker("Common", 1)
+    local row = plus(1).parent
+    row.scripts.OnMouseUp(row, "LeftButton")
+    check(#buttons("Common") == 0, "and so does a click beside it")
+    click(tile(FLASK))
+    check(#buttons("More...") == 1, "a click on a Snack shows its card")
+    row.scripts.OnMouseUp(row, "LeftButton")
+    check(#buttons("More...") == 0, "a click beside it closes that too")
     App.Remove(BREAD, 1)
     App.Remove(13452, 1)
     click(buttons("Remove Bar")[2])
@@ -2902,8 +2918,11 @@ do
       end
       check(low <= 489 - 34 - 74, "four Bars, all 24 Snacks and the details fit into the smallest window: " .. low)
       openPicker("Common", 4)
-      check(plus(4) and not plus(1) and bagIcon(13452), "with no room for all Bars the picker leaves only the one it adds to")
-      click(buttons("Done")[1])
+      local area = snackNs.Tab.addArea
+      check(plus(4) and plus(1) and bagIcon(13452) and area:GetFrameLevel() > plus(4):GetFrameLevel() + 2,
+        "all Bars stay in view, the picker lies above them")
+      check(area.point[2] > 0 and -area.point[3] + area:GetHeight() <= 489 - 34 - 74 - 10, "beside the + square and within the page")
+      click(plus(4))
       check(plus(1), "Done brings them back")
       while App.Bars() > 1 do App.RemoveBar() end
     end
