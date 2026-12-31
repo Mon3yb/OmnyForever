@@ -1,0 +1,29 @@
+# 01: A simpler SnackBar window
+
+Status: ready-for-human
+
+Marco, 2026-12-31: the window is "way too overcrowded and complicated". All functions stay, less shows at once.
+
+## What
+
+- Four pages: Setups, Reagents, Shopping, Settings.
+- Setups: one choice "The Bar shows" in place of Automatic / Pin / the Everything in my bags switch; the Snacks as icons, one row for each Bar; a + square at the end of each Bar adds to it and shows where a dragged icon can go; Rename, Duplicate, Delete, sorting and adding or removing a Bar as buttons; Conditions and what the Setup is worth open in place.
+- Reagents: what shows on the Strip (Show, Show at). Shopping: two parts, Snacks and Reagents (Auto-buy, Want, Always upgrade, Fill ammo bag).
+- Settings: five groups, with an explanation of the setting pointed at.
+- Wide windows show no panes side by side any more.
+
+## Checked
+
+Unit, smoke and resize tests. Pages drawn from the real code at the smallest page (838 x 489), with four Bars and 24 Snacks.
+
+## To check in game
+
+- Drag an icon to another place, to another Bar and onto a + square; + adds to its own Bar.
+- Add and remove a Bar; the Snacks of a removed Bar go back to Bar 1.
+- The Bar shows: Automatic, one Setup, Everything in my bags.
+- Conditions and Rename keep what was typed; Auto-buy and Want on Shopping still buy.
+- Entering combat with a menu open or while dragging; the smallest and a large window.
+
+## Left for the merge
+
+Version, CHANGELOG.md and News.lua.

@@ -1,7 +1,10 @@
--- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). A table of the Snacks
--- of every Setup, or of the one picked, yours, another character's or everyone's,
--- each once: how many are in the bags and the bank, the Want (typed here), what is missing and
--- about what it costs (Auctionator's last scan), closed by a Total row. Below, the button that writes the Shopping List.
+-- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). Two sides that a button
+-- each at the top picks: Reagents, for vendors (UI/Reagents.lua), and Snacks, for
+-- the auction house: a table of the Snacks of every Setup, or of the one picked,
+-- yours, another character's or everyone's, each once: how many there are (bags
+-- and bank), the Want (typed here), what is to buy and about what it costs
+-- (Auctionator's last scan), closed by a Total row. What there is enough of is
+-- folded away. Below, the button that writes the Shopping List.
 local _, ns = ...
 
 local Style = ns.Style
@@ -20,8 +23,7 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- not shown. For others there is Send, what to mail from here. For all, Want
 -- is a sum and not typed (sumWant).
 local COLUMNS = {
-  { key = "bags", label = "Bags", own = 320, other = 412, width = 48 },
-  { key = "bank", label = "Bank", otherLabel = "Bank, mail", own = 264, other = 332, width = 48, otherWidth = 72 },
+  { key = "have", label = "Have", own = 272, other = 340, width = 56 },
   { key = "want", label = "Want", own = 204, other = 272, width = 40 },
   { key = "sumWant", label = "Want", all = 348, width = 48 },
   { key = "missing", label = "Missing", all = 272, width = 60 },
@@ -30,10 +32,14 @@ local COLUMNS = {
   { key = "cost", label = "About", own = 8, other = 8, all = 8, width = 104 },
 }
 
-local view, body, bar, totalRow, sum, empty, more, filter, send, fillMail, picker, intro
+local PARTS_X = { snacks = 0, reagents = 74 }
+Shop.PARTS_W = 158 -- what the two buttons at the top take
+local view, body, bar, totalRow, sum, empty, more, fold, send, fillMail, picker, intro
+local parts, partButtons = {}, {} -- "snacks" and "reagents"
+local part = "snacks"
 local rows = {}
 local offset, visible = 0, 1
-local onlyMissing = false
+local folded -- whether what there is enough of is folded away; nil: decided when the page shows next
 local target = {} -- whose Snacks are shown (App.ShoppingRows); back to your own, all Setups, at every login
 local headings = {}
 
@@ -44,7 +50,7 @@ local function place(holder, y)
   local now, first = mode(), nil
   for _, column in ipairs(COLUMNS) do
     local w, right = holder[column.key], column[now]
-    local width = now == "other" and column.otherWidth or column.width
+    local width = column.width
     if right and not first then first = right + width end
     if w then
       w:SetShown(right ~= nil)
@@ -114,7 +120,7 @@ local function wantTooltip(box, itemID)
   GameTooltip:SetOwner(box, "ANCHOR_BOTTOMRIGHT")
   GameTooltip:AddLine("How many you want to carry" .. (target.setup and (" with " .. target.setup) or ""), 1, 1, 1)
   if ns.Reagents.IsAmmo(itemID) then
-    GameTooltip:AddLine("The number under Want on the Reagents page. Empty: off the shopping list.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("The number under Want on the Reagents side. Empty: off the shopping list.", 0.7, 0.7, 0.7, true)
     return GameTooltip:Show()
   end
   local wants, differ = ns.App.SetupWants(itemID, target.who), false
@@ -212,7 +218,7 @@ local function createHint(row)
     local named = row.cheaper and row.cheaper.itemID or row.buys and row.buys.itemID
     line(row.name:GetText(), row.counted and row.ownPrice or row.price, 0, C.dim)
     for _, twin in ipairs(row.twins) do line(twin.name, twin.price, target.all and 0 or twin.owned, twin.itemID == named and C.accent or C.text) end
-    GameTooltip:AddLine(row.counted and "Twins count as one: they are counted together, and the cheapest is bought. The switch is under Bar appearance."
+    GameTooltip:AddLine(row.counted and "Twins count as one: they are counted together, and the cheapest is bought. The switch is under Settings, Using Snacks."
       or target.all and "Pick a character in the menu above to swap it."
       or ("Click: " .. row.cheaper.name .. " takes its place " .. swapWhere() .. ", with its Want."), 0.7, 0.7, 0.7, true)
     GameTooltip:AddLine("Prices are from Auctionator's last scan: see at the auction house how many are on sale.", 0.7, 0.7, 0.7, true)
@@ -256,6 +262,7 @@ local function rowAt(i)
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
     if self.parts then addParts(self.parts) end
+    if self.split then GameTooltip:AddLine(self.split, C.accent[1], C.accent[2], C.accent[3]) end
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -265,13 +272,14 @@ end
 
 local function fill(row, r)
   row.itemID, row.parts = r.itemID, r.parts
+  row.split = not r.parts and r.bank > 0 and (r.bags .. " in the bags, " .. r.bank .. (target.who and " in the bank and the mail." or " in the bank.")) or nil
   -- A cheaper Twin: the name moves up, the hint stands below it.
   local cheaper = r.cheaper
   row.cheaper, row.twins, row.price = cheaper, r.twins, r.price
   row.counted, row.buys, row.ownPrice = r.counted, r.buys, r.ownPrice
   -- Counted with its Twins (Twins count as one): which one is bought when it
   -- is not the Snack itself, else which of them the one shopped for has.
-  local note = r.ammo and "Ammunition from the Reagents page" or nil
+  local note = r.ammo and "Ammunition, as on the Reagents side" or nil
   if cheaper then
     note = cheaper.percent and ("Cheaper: " .. cheaper.name .. ", " .. cheaper.percent .. "% less") or ("On sale: " .. cheaper.name)
   elseif r.counted and r.buy > 0 and r.buys then
@@ -297,9 +305,8 @@ local function fill(row, r)
     setColor(row.sumWant, r.want > 0 and C.text or C.dim)
     row.missing:SetText(tostring(r.missing))
   else
-    row.bags:SetText(tostring(r.bags))
-    setColor(row.bags, r.bags > 0 and C.text or C.dim)
-    row.bank:SetText(r.bank > 0 and tostring(r.bank) or "-")
+    row.have:SetText(tostring(r.bags + r.bank))
+    setColor(row.have, r.bags + r.bank > 0 and C.text or C.dim)
     -- In one Setup: its own number coloured, that of all Setups grey.
     local own = false
     if target.setup then
@@ -319,11 +326,10 @@ end
 -- Shows the Snacks of another target ({ who, setup } or { all }).
 local function choose(who, setup, all)
   Shop.Commit()
-  target, offset = { who = who, setup = setup, all = all }, 0
+  target, offset, folded = { who = who, setup = setup, all = all }, 0, nil
   for _, row in ipairs(rows) do place(row) end
   place(totalRow)
   place(headings, -HEAD_Y)
-  headings.bank:SetText(who and COLUMNS[2].otherLabel or COLUMNS[2].label)
   ns.Tab.Refresh()
 end
 Shop.Choose = choose
@@ -388,18 +394,23 @@ local function checkTarget()
   setColor(picker.label, (target.all or target.who or target.setup) and C.accent or C.text)
   intro:SetText(target.setup and not target.who and "Want: only for this Setup. Grey: as in all Setups."
     or target.all and "Hover a row to see who needs what." or target.who and "Send: mail it from here. Buy: the rest."
-    or ns.App.BagMode() and "What you want to carry. Goes by your Setups, also while they rest." or "What you want to carry.")
+    or ns.App.BagMode() and "Goes by your Setups, also while they rest." or "What you want to carry.")
   return true
 end
 
-function Shop.Refresh()
+local function refresh()
   if not checkTarget() then return end -- shown anew for the target it fell back to
   local all, stock = ns.App.ShoppingRows(target)
-  local list = all
-  if onlyMissing then
-    list = {}
-    for _, r in ipairs(all) do if r.missing > 0 then list[#list + 1] = r end end
+  -- What is missing first; the rest is folded away as long as something is missing.
+  local list, enough = {}, {}
+  for _, r in ipairs(all) do
+    local to = r.missing > 0 and list or enough
+    to[#to + 1] = r
   end
+  if folded == nil then folded = #list > 0 end
+  fold:SetShown(#enough > 0 and (folded or #list > 0))
+  fold.label:SetText(folded and ("+ " .. #enough .. " you have enough of") or "- Only what is missing")
+  if not folded then list = all end
   offset = math.max(0, math.min(offset, #list - visible))
   -- A number being typed for a Snack that leaves its row is kept first; the
   -- rows are then read anew with it.
@@ -407,7 +418,7 @@ function Shop.Refresh()
     local r = i <= visible and list[offset + i]
     if row.want.editing and row.want.editing ~= (r and r.itemID) then
       Shop.Commit()
-      return Shop.Refresh()
+      return refresh()
     end
   end
   for i = 1, math.max(#rows, math.min(visible, #list)) do
@@ -417,6 +428,8 @@ function Shop.Refresh()
   end
   bar:SetView(offset, visible, #list, visible * ROW_H)
   local below = #list - offset - visible
+  more:ClearAllPoints()
+  more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", fold:IsShown() and 190 or 0, -ROW_H - 6) -- below the Total row
   more:SetText(below > 0 and (below .. " more: scroll with the mouse wheel") or "")
   empty:SetText(#all == 0 and "No Snacks yet. Add them to a Setup first." or "Nothing is missing.")
   empty:SetShown(#list == 0)
@@ -426,6 +439,8 @@ function Shop.Refresh()
   totalRow:SetShown(#list > 0 and total.wanted > 0)
   totalRow:ClearAllPoints()
   totalRow:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -math.min(visible, #list) * ROW_H)
+  fold:ClearAllPoints()
+  fold:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(math.min(visible, #list) + (totalRow:IsShown() and 1 or 0)) * ROW_H - (#list == 0 and 28 or 4))
   totalRow.buy:SetText(tostring(total.items))
   setColor(totalRow.buy, total.items > 0 and C.warn or C.text)
   totalRow.send:SetText(tostring(total.send))
@@ -447,15 +462,32 @@ function Shop.Refresh()
   fillMail:SetShown(mode() ~= "own")
   sum:SetPoint("RIGHT", mode() ~= "own" and fillMail or send, "LEFT", -10, 0) -- a list of names ends before the buttons
   setColor(fillMail.label, total.send > 0 and C.accent or C.dim)
-  setColor(filter.label, onlyMissing and C.accent or C.dim)
-  filter.mark:SetShown(onlyMissing)
   setColor(send.label, total.buy > 0 and ns.Auction.Available() and C.accent or C.dim)
+end
+
+-- Shows the page: what there is enough of is folded away anew when it is opened.
+function Shop.Open() folded = nil end
+
+-- Shows one side: "snacks" or "reagents".
+function Shop.Part(key)
+  Shop.Commit()
+  ns.ReagentTab.Commit()
+  part = key
+  ns.Tab.Refresh()
+end
+
+function Shop.Refresh()
+  for key, frame in pairs(parts) do
+    frame:SetShown(key == part)
+    partButtons[key]:SetActive(key == part)
+  end
+  if part == "snacks" then refresh() else ns.ReagentTab.Refresh() end
 end
 
 -- Lays the page out for a view of w x h.
 function Shop.Layout(w, h)
   local width = math.min(MAX_W, w - 2 * PAD - 8)
-  visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H - 18) / ROW_H) - 1) -- one is the Total row
+  visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H - 24) / ROW_H) - 1) -- one is the Total row
   body:SetSize(width, visible * ROW_H)
   totalRow:SetWidth(width)
   view.head:SetWidth(width)
@@ -463,33 +495,41 @@ function Shop.Layout(w, h)
 end
 
 -- The menu that picks whose Snacks to show (What's New links to it).
-function Shop.Picker() return picker end
+function Shop.Picker()
+  if part ~= "snacks" then Shop.Part("snacks") end
+  return picker
+end
 
 -- Builds the page into `frame` (once).
 function Shop.Build(frame)
-  view = frame
+  for _, p in ipairs({ { "snacks", "Snacks", 70 }, { "reagents", "Reagents", 84 } }) do
+    parts[p[1]] = CreateFrame("Frame", nil, frame)
+    parts[p[1]]:SetAllPoints()
+    local b = Style.ViewButton(frame, p[2], p[3], 22)
+    b:SetPoint("TOPLEFT", PAD + PARTS_X[p[1]], -9)
+    b:SetFrameLevel((frame:GetFrameLevel() or 0) + 6) -- above both sides
+    b:SetScript("OnClick", function() Shop.Part(p[1]) end)
+    partButtons[p[1]] = b
+  end
+  tooltip(partButtons.snacks, "Snacks", "What your Setups lack, for the auction house.")
+  tooltip(partButtons.reagents, "Reagents", "What your spells and shots use up, bought from vendors.")
+  ns.ReagentTab.Build(parts.reagents, "buy")
+  view = parts.snacks
   local head = CreateFrame("Frame", nil, view)
   view.head = head
   head:SetPoint("TOPLEFT", PAD, 0)
   head:SetHeight(ROWS_Y)
   intro = Style.Text(head, "GameFontHighlightSmall", C.dim)
-  intro:SetPoint("TOPLEFT", 0, -14)
-  filter = Style.Button(head, "Only missing", 96, 22, function()
-    Shop.Commit()
-    onlyMissing, offset = not onlyMissing, 0
-    ns.Tab.Refresh()
-  end)
-  filter:SetPoint("TOPRIGHT", 0, -9)
-  picker = Style.Button(head, "All Setups", 250, 22, function(self) Shop.OpenMenu(self, choose) end)
-  picker:SetPoint("RIGHT", filter, "LEFT", -6, 0)
-  picker.label:SetWidth(234)
+  picker = Style.Button(head, "All Setups", 240, 22, function(self) Shop.OpenMenu(self, choose) end)
+  picker:SetPoint("TOPRIGHT", 0, -9)
+  intro:SetPoint("TOPLEFT", Shop.PARTS_W + 14, -14)
+  intro:SetPoint("RIGHT", picker, "LEFT", -8, 0)
+  intro:SetJustifyH("LEFT")
+  intro:SetWordWrap(false)
+  picker.label:SetWidth(224)
   picker.label:SetWordWrap(false)
   tooltip(picker, "Whose Snacks", "One of your Setups, another character of the account or all of them: what you can mail to it"
     .. " (what you own beyond your own Want) and what to buy. Other characters need the addon Syndicator.")
-  filter.mark = Style.Rect(filter, C.accent, "OVERLAY")
-  filter.mark:SetPoint("BOTTOMLEFT", 1, 1)
-  filter.mark:SetPoint("BOTTOMRIGHT", -1, 1)
-  filter.mark:SetHeight(2)
   local name = Style.Text(head, "GameFontDisableSmall", C.faint)
   name:SetPoint("TOPLEFT", 34, -HEAD_Y)
   name:SetText("Snack")
@@ -506,15 +546,24 @@ function Shop.Build(frame)
   body:EnableMouseWheel(true)
   body:SetScript("OnMouseWheel", function(_, delta)
     offset = offset - delta * 2
-    Shop.Refresh()
+    refresh()
   end)
   bar = Style.ScrollBar(view, 3, 100, function(n)
     offset = n
-    Shop.Refresh()
+    refresh()
   end)
   bar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
   more = Style.Text(view, "GameFontDisableSmall", C.faint)
-  more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -ROW_H - 3) -- below the Total row
+  fold = CreateFrame("Button", nil, view)
+  fold:SetSize(180, 18)
+  Style.Highlight(fold)
+  fold.label = Style.Text(fold, "GameFontHighlightSmall", C.accent)
+  fold.label:SetPoint("LEFT", 4, 0)
+  fold:SetScript("OnClick", function()
+    Shop.Commit()
+    folded, offset = not folded, 0
+    ns.Tab.Refresh()
+  end)
   empty = Style.Text(view, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -8)
 

@@ -352,8 +352,52 @@ local function buttons(label)
   return found
 end
 local function click(button) button.scripts.OnClick(button) end
--- The tab's sub-tabs: "Setups" or "Bar appearance".
+-- The tab's sub-tabs: "Setups", "Reagents", "Shopping" or "Settings".
 local function subTab(label) click(buttons(label)[1]) end
+-- A group of the settings.
+local function settings(group) subTab("Settings"); click(buttons(group)[1]) end
+-- The icon of a Snack on the Setups page, how many there are, and the + square of Bar n.
+local function tile(id)
+  for _, w in ipairs(widgets) do if rawget(w, "snackTile") and w:IsVisible() and w.itemID == id then return w end end
+end
+local function tileCount()
+  local n = 0
+  for _, w in ipairs(widgets) do if rawget(w, "snackTile") and w:IsVisible() then n = n + 1 end end
+  return n
+end
+local function plus(n)
+  for _, w in ipairs(widgets) do if rawget(w, "plusOf") == (n or 1) and w:IsVisible() then return w end end
+end
+-- Opens the picker (for Bar n) at a source: "In your bags" or "Common".
+local function openPicker(source, n)
+  if #buttons("Common") == 0 then click(plus(n)) end
+  click(buttons(source or "In your bags")[1])
+end
+-- Takes a Snack off the Setup shown, by its details.
+local function removeSnack(id)
+  if #buttons("Remove") > 0 then click(tile(id)) end
+  if #buttons("Remove") == 0 then click(tile(id)) end
+  click(buttons("Remove")[1])
+end
+-- Shows what there is enough of on the Shopping page too.
+local function unfold()
+  for _, w in ipairs(widgets) do
+    if w.kind == "Button" and w:IsVisible() and w.label and type(w.label.text) == "string" and w.label.text:find("^%+ %d+ you have enough of") then return click(w) end
+  end
+end
+local function chooseShop(...)
+  snackNs.Shop.Choose(...)
+  unfold()
+end
+-- An entry of the menu under The Bar shows.
+local function barShows(text)
+  local Tab = snackNs.Tab
+  click(Tab.barButton)
+  for _, e in ipairs(Tab.barMenu.entries) do
+    if e:IsVisible() and e.text.text == text then return click(e) end
+  end
+  error("no entry " .. text, 2)
+end
 -- The row of Setup `name` in the tab's list of Setups.
 local function setupRow(name)
   for _, w in ipairs(widgets) do
@@ -403,14 +447,20 @@ check(minimapTooltip():find("SnackBar | No Snacks tracked", 1, true), "the Minim
 -- The tab: adding Snacks from the bags --------------------------------------------------------
 
 SlashCmdList.SNACKBAR("")
-check(OmnyForeverHub:IsShown() and visibleStart("No Snacks yet."), "/snack opens the Hub on the SnackBar tab, empty")
+check(OmnyForeverHub:IsShown() and visibleStart("No Snacks yet.") and plus(1), "/snack opens the Hub on the SnackBar tab, empty but for the + square")
+check(#buttons("Common") == 0, "the picker is closed at first")
+openPicker()
 check(bagIcon(FLASK) and bagIcon(FOOD) and bagIcon(POTION) and bagIcon(BREAD) and not bagIcon(HEARTH),
   "the tab lists the consumables in the bags (not the Hearthstone)")
 click(bagIcon(FLASK))
 click(bagIcon(FOOD))
 check(snacks()[1] == FLASK and snacks()[2] == FOOD, "a click on a bag icon adds it as a Snack, in order")
-check(bagIcon(FLASK).onSetup and not bagIcon(POTION).onSetup and visibleText("Flask of the Titans") and visibleText("3 in bags, no Buff"),
-  "a tracked Snack is greyed out in the bag list and is listed with its count")
+check(bagIcon(FLASK).onSetup and not bagIcon(POTION).onSetup and tile(FLASK) and tile(FLASK).count.text == "3" and tile(FOOD),
+  "a tracked Snack is greyed out in the bag list and has an icon with its count")
+click(buttons("Done")[1])
+check(not bagIcon(POTION) and visibleStart("Click a Snack for its details"), "Done closes the picker")
+click(tile(FLASK))
+check(visibleText("Flask of the Titans") and visibleStart("3 in bags, no Buff"), "a click on an icon shows its name and its state")
 check(bar():IsShown() and barButton(1):IsShown() and barButton(2):IsShown(), "the Bar shows the two Snacks")
 check(barButton(1):GetAttribute("type") == "item" and barButton(1):GetAttribute("item") == "item:" .. FLASK,
   "a click on a Bar icon uses its Snack (secure item button)")
@@ -440,7 +490,8 @@ wait(20)
 dropBuff("Food")
 wait(0.5)
 check(barButton(2).time.text == "14m", "after eating Well Fed's time shows")
-check(visibleText("9 in bags, 14 min left (Well Fed)"), "the tab names the Learned Buff")
+click(tile(FOOD))
+check(visibleStart("9 in bags, 14 min left (Well Fed)"), "the tab names the Learned Buff")
 check(minimapTooltip():find("Roast Raptor: 9 in bags, 14 min left", 1, true), "the Minimap Button tooltip lists the Snacks")
 
 -- Eating again: the 10 s countdown until Well Fed -----------------------------------------------
@@ -512,9 +563,10 @@ check(ip[5] < tp[5], "the timer sits above its icon")
 check(barButton(2).timer.text.text == "", "a Snack without Buff has an empty timer")
 SlashCmdList.SNACKBAR("")
 check(#buttons("Vertical") == 0, "the Bar's settings are not on the Setups sub-tab")
-subTab("Bar appearance")
-check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("New") == 0,
-  "Bar appearance is a sub-tab of its own; the Hub's status says what the Bar shows, once")
+subTab("Settings")
+check(visibleCount("On the Bar: |cff2ec4b6Default|r (automatic)") == 1 and #buttons("+ New Setup") == 0,
+  "Settings is a sub-tab of its own; the Hub's status says what the Bar shows, once")
+check(#buttons("Low count") == 0 and not visibleText("Low count"), "one group of settings shows at a time")
 click(buttons("Vertical")[1])
 check(SnackBarDB.settings.orientation == "vertical" and barButton(1).timer.point[4] < barButton(1).point[4],
   "Down: the Timer Bar sits left of the icons")
@@ -612,6 +664,7 @@ wait(0.5)
 check(onBar(FLASK) and barButton(3):IsShown(), "switched off: every Snack is back")
 check(not barButton(2).miss:IsShown(), "missing Buffs are not highlighted by default")
 SlashCmdList.SNACKBAR("")
+settings("Warnings")
 click(buttons("Highlight missing Buffs")[1] or (function()
   for _, w in ipairs(widgets) do
     if w.kind == "Button" and w:IsVisible() and w.label and w.label.text == "Highlight missing Buffs" then return w end
@@ -648,27 +701,27 @@ snackNs.App.Changed()
 
 SlashCmdList.SNACKBAR("")
 subTab("Setups")
-click(buttons("^")[2]) -- the potion one up
-check(snacks()[2] == POTION and snacks()[3] == FOOD and barButton(2).itemID == POTION, "^ moves a Snack up on the Bar")
-click(buttons("Forget")[1])
-check(SnackBarDB.buffs[FOOD] == nil or SnackBarDB.buffs[FOOD].spells[24799] == nil,
-  "Forget drops the Learned Buff (Forget is only shown for a Snack that has one)")
+snackNs.App.MoveTo(POTION, 1)
+check(snacks()[2] == POTION and snacks()[3] == FOOD and barButton(2).itemID == POTION, "a Snack moved up is so on the Bar")
 do
-  local row = buttons("x")[1].parent
-  row.scripts.OnEnter(row)
-  check(tooltip[1] ~= nil and row.itemID ~= nil, "hovering a Snack in the list shows its item tooltip")
+  local t = tile(FOOD)
+  t.scripts.OnEnter(t)
+  check(tooltip[1] ~= nil and table.concat(tooltip, " | "):find("in bags", 1, true), "hovering an icon shows its item tooltip and how many there are")
 end
-click(buttons("x")[1])
-check(snacks()[1] == POTION and #snacks() == 2, "x takes a Snack off")
-check(visibleText("2 of 24, in their order"), "the list says how many Snacks the Setup has")
+snackNs.App.Forget(FOOD)
+check(SnackBarDB.buffs[FOOD] == nil or SnackBarDB.buffs[FOOD].spells[24799] == nil, "Forget drops the Learned Buff")
+removeSnack(FLASK)
+check(snacks()[1] == POTION and #snacks() == 2, "Remove takes a Snack off")
+check(visibleText("2 of 24"), "the page says how many Snacks the Setup has")
 cursor = BREAD
 local page = tabPage()
-subTab("Bar appearance")
+subTab("Settings")
 page.scripts.OnReceiveDrag(page)
-check(cursor == BREAD and #snacks() == 2, "an item let go over the Bar appearance sub-tab is not added")
+check(cursor == BREAD and #snacks() == 2, "an item let go over the Settings sub-tab is not added")
 subTab("Setups")
 page.scripts.OnReceiveDrag(page)
 check(snacks()[3] == BREAD and cursor == nil, "an item dragged onto the Setups sub-tab is added")
+click(tile(BREAD))
 check(visibleText("item " .. BREAD), "an item the client has not loaded yet is listed by its ID")
 loaded[BREAD] = true
 fireEvent("GET_ITEM_INFO_RECEIVED", BREAD, true)
@@ -677,12 +730,13 @@ check(visibleText("Tough Hunk of Bread"), "its name shows once the client has lo
 
 -- Not owned: Common, by name, by link --------------------------------------------------------
 
-click(buttons("Common")[1])
+openPicker("Common")
 check(bagIcon(13452) and not bagIcon(13452).onSetup and bagIcon(FLASK),
   "Common offers well-known consumables")
 do
   local grid
   for _, w in ipairs(widgets) do if rawget(w, "scrollBar") then grid = w end end
+  tabPage().OmnyResize(838, 489)
   local bar = grid and grid.scrollBar
   check(bar and bar:IsVisible() and bar.thumb.sizeH > 0 and bar.thumb.sizeH < bar.sizeH,
     "the Common list, longer than the grid, shows a scroll bar")
@@ -773,7 +827,7 @@ do
 end
 click(bagIcon(13452))
 local n = #snacks()
-check(snacks()[n] == 13452 and visibleText("none in bags, no Buff"), "a Snack you do not own is added and shows 0")
+check(snacks()[n] == 13452 and tile(13452).count.text == "0" and tile(13452).art.icon.desaturated, "a Snack you do not own is added and shows 0")
 local mongoose
 for i = 1, 12 do if barButton(i) and barButton(i).itemID == 13452 then mongoose = barButton(i) end end
 check(mongoose and mongoose:IsShown() and mongoose.count.text == "0" and mongoose.icon.desaturated,
@@ -834,10 +888,10 @@ local function same(a, b) return table.concat(a, ",") == table.concat(b, ",") en
 
 SlashCmdList.SNACKBAR("")
 local defaultSnacks = #snacks()
-click(buttons("New")[1])
+click(buttons("+ New Setup")[1])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and setupOf(1).name == "Setup 2" and #snacks(1) == defaultSnacks,
-  "New makes a Setup on top with the Snacks of the one shown")
-check(visibleText("Not on the Bar - |cffe64c4cno Conditions: never shows|r"),
+  "+ New Setup makes a Setup on top with the Snacks of the one shown")
+check(visibleText("|cffe64c4cNever shows by itself: it has no Conditions yet.|r"),
   "a Setup without Conditions never shows, and the tab says so")
 click(buttons("Rename")[1])
 local rename
@@ -852,18 +906,17 @@ do
   check(raid and default and raid.setupIndex == 1 and default.setupIndex == 2 and not setupRow("Setup 2"),
     "the Setups are listed in their order of priority, the Default last")
   check(raid.sel:IsShown() and not default.sel:IsShown(), "the Setup being edited is highlighted")
-  check(default.tag:IsShown() and default.tag.text.text == "ON BAR" and not raid.tag:IsShown(),
-    "the Setup on the Bar is tagged, apart from the highlight")
-  check(raid.rule.text == "|cffe64c4cno Conditions: never shows|r" and default.rule.text == "when no other Setup shows",
-    "each row says when its Setup shows")
-  check(visibleStart("The Bar shows the first Setup in this list whose Conditions all hold. Default comes last"),
-    "Automatic explains the Conditions, the priority and the Default")
+  check(default.dot:IsShown() and not raid.dot:IsShown(), "the Setup on the Bar has the dot, apart from the highlight")
+  check(raid.never:IsShown() and not default.never:IsShown(), "one that never shows by itself is marked")
+  raid.scripts.OnEnter(raid)
+  check(table.concat(tooltip, " "):find("it has no Conditions", 1, true), "... and its tooltip says why")
+  check(snackNs.Tab.barButton.label.text == "Automatic: Default", "The Bar shows names the choice and what it comes to")
   click(default)
   check(snackNs.Tab.Selected() == 2 and default.sel:IsShown() and not raid.sel:IsShown()
-    and visibleText("|cff2ec4b6On the Bar now|r - shows when no other Setup does"), "a click on a row edits that Setup")
+    and visibleText("Shows when no other Setup does."), "a click on a row edits that Setup")
   wait(1)
   click(raid)
-  check(snackNs.Tab.Selected() == 1 and not default.sel:IsShown() and default.tag:IsShown(),
+  check(snackNs.Tab.Selected() == 1 and not default.sel:IsShown() and default.dot:IsShown(),
     "editing another Setup leaves the one on the Bar where it is")
   local function renameBox()
     for _, w in ipairs(widgets) do if w.kind == "EditBox" and w:IsVisible() and w.text == "Raid night" then return w end end
@@ -887,36 +940,38 @@ do
   box.scripts.OnEditFocusLost(box)
   check(setupOf(1).name == "Raid night", "and back to Raid night")
 
-  -- Automatic or Pinned.
-  click(buttons("Pinned")[1])
-  check(SnackBarDB.characters["Omny Bonk"].pinned == "Raid night" and raid.tag:IsShown() and raid.tag.text.text == "PINNED"
-    and not default.tag:IsShown(), "Pinned puts the Setup being edited on the Bar: its row says PINNED")
-  check(visibleStart("|cff2ec4b6Raid night|r is pinned") and #buttons("Unpin") == 1
-    and visibleText("On the Bar: |cff2ec4b6Raid night|r (pinned)"), "the tab says it is pinned, and offers Unpin")
-  click(buttons("Automatic")[1])
-  check(SnackBarDB.characters["Omny Bonk"].pinned == nil and default.tag:IsShown() and not raid.tag:IsShown(),
+  -- Always, or Automatic.
+  barShows("Always Raid night")
+  check(SnackBarDB.characters["Omny Bonk"].pinned == "Raid night" and raid.dot:IsShown() and not default.dot:IsShown()
+    and not raid.never:IsShown(), "Always puts a Setup on the Bar whatever its Conditions say")
+  check(visibleStart("|cff2ec4b6Always on the Bar|r") and snackNs.Tab.barButton.label.text == "Always Raid night"
+    and visibleText("On the Bar: |cff2ec4b6Raid night|r (always)"), "the page says so")
+  barShows("Automatic, by Conditions")
+  check(SnackBarDB.characters["Omny Bonk"].pinned == nil and default.dot:IsShown() and not raid.dot:IsShown(),
     "Automatic lets the Conditions choose again")
-  click(buttons("Pin to the Bar")[1])
-  check(SnackBarDB.characters["Omny Bonk"].pinned == "Raid night", "Pin to the Bar pins the Setup too")
-  click(buttons("Unpin")[1])
-  check(SnackBarDB.characters["Omny Bonk"].pinned == nil and #buttons("Pin to the Bar") == 1, "Unpin unpins it")
 end
-click(buttons("x")[1])
+removeSnack(snacks(1)[1])
 check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
   "its Snacks are its own: removing one leaves the Default alone")
-click(buttons("Conditions")[1])
-check(visibleText("Shows when every row holds (several values: any one).") and #buttons("x") == 0,
-  "Conditions shows the editor in place of the Snacks")
+click(buttons("Change")[1])
+check(visibleStart("Every row that is not on Ignore must hold.") and visibleText("When Raid night shows") and tileCount() == 0,
+  "Change shows the Conditions in place of the Snacks")
 click(buttons("Is")[1]) -- the first row: Instance type
 check(visibleText("Pick at least one") and not buttons("Raid")[1].mark:IsShown(), "empty condition warns and offers unchecked options")
 click(buttons("Raid")[1])
 check(buttons("Raid")[1].mark:IsShown() and not visibleText("Pick at least one"), "chosen option is checked and clears warning")
 check(setupOf(1).conditions.InstanceType.values[1] == "Raid", "Is and a value make a Condition")
-check(visibleText("Not on the Bar - shows when: Raid"), "the tab shows the Setup's rule")
+local function rule(text)
+  click(buttons("Done")[1])
+  local found = visibleText(text) ~= nil
+  click(buttons("Change")[1])
+  return found
+end
+check(rule("Shows when: Raid"), "the tab shows the Setup's rule")
 
 where.type, where.zone, where.sub, where.raid, where.rest = "raid", "Molten Core", "", true, false
 fireEvent("ZONE_CHANGED_NEW_AREA")
-check(visibleText("|cff2ec4b6On the Bar now|r - shows when: Raid") and same(barItems(), snacks(1)),
+check(setupRow("Raid night").dot:IsShown() and same(barItems(), snacks(1)),
   "entering a raid puts the Raid Setup on the Bar")
 
 -- Equipment set, not, AND.
@@ -928,7 +983,7 @@ sets[1].equipped = true
 fireEvent("EQUIPMENT_SWAP_FINISHED", true, 1)
 check(same(barItems(), snacks(1)), "wearing the Tank set brings the Raid Setup back")
 click(buttons("Is not")[4])
-check(same(barItems(), snacks()) and visibleText("Not on the Bar - shows when: Raid, not set Tank"),
+check(same(barItems(), snacks()) and rule("Shows when: Raid, not set Tank"),
   "Is not turns the Condition round")
 click(buttons("Ignore")[4])
 check(setupOf(1).conditions.EquipmentSet == nil and same(barItems(), snacks(1)), "Ignore drops it")
@@ -961,11 +1016,12 @@ do
   check(not picker:IsShown(), "switching Setups closes the zone picker")
   wait(1)
   click(setupRow("Raid night"))
+  click(buttons("Change")[1])
   click(buttons("Zones...")[1])
   check(picker:IsShown(), "Zones reopens an existing Place selection")
 end
-click(buttons("Snacks")[1])
-check(not SnackBarZonePicker:IsShown() and #buttons("Is") == 0 and #buttons("x") > 0, "Snacks shows the Setup's Snacks again")
+click(buttons("Done")[1])
+check(not SnackBarZonePicker:IsShown() and #buttons("Is") == 0 and tileCount() > 0, "Done shows the Setup's Snacks again")
 
 -- Combat: the Setup changes after it.
 inCombat = true
@@ -983,14 +1039,11 @@ check(same(barItems(), snacks(1)) and SnackBarDB.characters["Omny Bonk"].pinned 
   "/snack use pins a Setup whatever its Conditions")
 SlashCmdList.SNACKBAR("use auto")
 check(same(barItems(), snacks()) and SnackBarDB.characters["Omny Bonk"].pinned == nil, "/snack use auto unpins it")
-click(buttons("New")[1])
+click(buttons("+ New Setup")[1])
 check(setupOf(1).name == "Setup 3" and setupOf(2).name == "Raid night", "another Setup goes on top")
-click(buttons("Down")[1])
-check(setupOf(1).name == "Raid night" and setupOf(2).name == "Setup 3" and snackNs.Tab.Selected() == 2
-  and #buttons("Down") == 0, "Down lowers its priority (the Default stays last)")
-click(buttons("Up")[1])
-check(setupOf(1).name == "Setup 3", "Up raises it again")
-click(buttons("Down")[1])
+snackNs.App.MoveSetupTo(1, 2)
+snackNs.Tab.Select(2)
+check(setupOf(1).name == "Raid night" and setupOf(2).name == "Setup 3" and setupOf(3).name == "Default", "moved down it has a lower priority")
 click(buttons("Delete")[1])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 3 and visibleStart("Delete the Setup \"Setup 3\"?"),
   "Delete asks first, naming the Setup")
@@ -1001,7 +1054,7 @@ click(buttons("Delete")[#buttons("Delete")])
 check(#SnackBarDB.characters["Omny Bonk"].setups == 2 and not visibleStart("Delete the Setup"),
   "Delete in the question removes the Setup")
 -- While the question is open, chat still works: /snack preset puts a Setup on top.
-click(buttons("New")[1])
+click(buttons("+ New Setup")[1])
 local asked = setupOf(1).name
 click(buttons("Delete")[1])
 SlashCmdList.SNACKBAR("preset warrior fury")
@@ -1018,10 +1071,8 @@ click(setupRow("Fury Raid"))
 click(buttons("Delete")[1])
 click(buttons("Delete")[#buttons("Delete")])
 click(setupRow("Default"))
-click(buttons("Conditions")[1])
-check(#buttons("Delete") == 0 and #buttons("Is") == 0 and visibleStart("The Default Setup has no Conditions"),
-  "the Default Setup can be neither deleted nor given Conditions, and the tab says why")
-click(buttons("Snacks")[1])
+check(#buttons("Delete") == 0 and #buttons("Change") == 0 and visibleText("Shows when no other Setup does."),
+  "the Default Setup can be neither deleted nor given Conditions, and the page says when it shows")
 
 -- Scrolls that don't stack with a class Buff.
 do
@@ -1063,7 +1114,7 @@ check(chatHas("1. Major Mana Potion (item 13444)"), "/snack debug lists the Snac
 do
   SlashCmdList.SNACKBAR("")
   local frame = OmnyForeverSnackBar
-  subTab("Bar appearance")
+  settings("Shape and size")
   click(buttons("Vertical")[1])
   check(#buttons("Bottom") == 1 and #buttons("Top") == 1, "Down the screen, the Anchor reads Top / Center / Bottom")
   click(buttons("Horizontal")[1])
@@ -1109,8 +1160,10 @@ do
   local before = #SnackBarDB.characters["Omny Bonk"].setups
   SlashCmdList.SNACKBAR("")
   subTab("Setups")
-  click(buttons("Presets")[1])
-  check(root and root.items[1].title and root.items[2].text == "Warrior", "Presets opens a menu, your class first")
+  click(buttons("+ New Setup")[1])
+  check(root and root.items[2].text == "Copy of Default" and root.items[3].text == "From a Preset", "+ New Setup offers a copy and the Presets")
+  root = root.items[3]
+  check(root.items[1].text == "Warrior", "the Presets begin with your class")
   local shaman
   for _, c in ipairs(root.items) do if c.text == "Shaman" then shaman = c end end
   local enh
@@ -1360,7 +1413,8 @@ do
   slots[#slots + 1] = OIL
   fireEvent("BAG_UPDATE_DELAYED")
   SlashCmdList.SNACKBAR("")
-  click(buttons("In your bags")[1])
+  subTab("Setups")
+  openPicker()
   check(bagIcon(OIL), "an oil the client files as Item Enhancement is offered from the bags")
   -- A client that lists both layers: Windfury (an imbue) stays next to the stone.
   local imbues = { [16] = { id = 1669, expires = clock + 3600 } }
@@ -1484,51 +1538,31 @@ do
     return n
   end
   check(type(rawget(page, "OmnyResize")) == "function", "the page has the Hub's resize callback")
-  click(buttons("New")[1])
-  click(buttons("Common")[1])
+  click(buttons("+ New Setup")[1])
+  openPicker("Common")
   local small = icons()
-  local row = setupRow("Default")
-  local rowW = row.sizeW
-  check(small > 0 and #buttons("Is") == 0 and #buttons("Conditions") == 1,
-    "at 838 x 489 the Setup's Snacks and Conditions take turns")
+  check(small > 0 and #buttons("Is") == 0 and tileCount() > 0, "at 838 x 489 the picker opens below the Bar's icons")
   page.OmnyResize(1700, 800)
-  check(icons() > small and row.sizeW > rowW, "a bigger page has more icons to pick from and a wider list of Setups")
-  check(#buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 1 and #buttons("Snacks") == 0,
-    "a wide page shows the Snacks and the Conditions side by side (Conditions and Worth take turns beside them)")
+  check(icons() > small, "a bigger page has more icons to pick from")
+  click(buttons("Done")[1])
+  click(buttons("Change")[1])
+  check(#buttons("Is") == 5 and tileCount() == 0, "the Conditions take the place of the Snacks")
   click(buttons("Is")[1])
-  check(setupOf(1).conditions.InstanceType ~= nil, "and both work there")
-  do
-    local worthLabel = visibleStart("Worth")
-    page.OmnyResize(1500, 800)
-    check(#buttons("Is") == 0 and #buttons("Snacks") == 1, "a page where the list would lose its stats beside another pane keeps one pane")
-    page.OmnyResize(1700, 800)
-    worthLabel = visibleStart("Worth")
-    click(worthLabel.parent)
-    check(visibleText("WHAT THIS SETUP IS WORTH") and #buttons("Is") == 0 and #buttons("x") > 0, "there Worth takes the place of the Conditions")
-    page.OmnyResize(2400, 800)
-    local wideIcons = icons()
-    check(visibleText("WHAT THIS SETUP IS WORTH") and #buttons("Is") == 5 and #buttons("x") > 0 and #buttons("Conditions") == 0
-      and not visibleStart("Worth"), "a very wide page shows the Snacks, Worth and the Conditions, all three, without buttons")
-    page.OmnyResize(3600, 800)
-    wideIcons = icons()
-    page.OmnyResize(5000, 800)
-    check(icons() == wideIcons, "and the picker stops growing with the page")
-    page.OmnyResize(1700, 800)
-    click(buttons("Conditions")[1])
-    check(#buttons("Is") == 5 and not visibleText("WHAT THIS SETUP IS WORTH"), "back at two panes the Conditions show again")
-    page.OmnyResize(838, 489)
-    check(#buttons("Is") == 5 and #buttons("x") == 0, "on a small page the pane chosen last shows")
-    click(buttons("Snacks")[1])
-    page.OmnyResize(1700, 800)
-  end
-  subTab("Bar appearance")
-  check(#buttons("Horizontal") == 1, "Bar appearance at the bigger size")
+  check(setupOf(1).conditions.InstanceType ~= nil, "and work there")
+  page.OmnyResize(838, 489)
+  check(#buttons("Is") == 5, "a smaller page keeps them")
+  click(buttons("Done")[1])
+  settings("Shape and size")
+  page.OmnyResize(1700, 800)
+  check(#buttons("Horizontal") == 1, "Settings at the bigger size")
   subTab("Setups")
   page.OmnyResize(600, 300)
-  check(icons() == small and row.sizeW == rowW and #buttons("Is") == 0, "a page below 838 x 489 is laid out as 838 x 489")
+  openPicker("Common")
+  check(icons() == small, "a page below 838 x 489 is laid out as 838 x 489")
+  openPicker("In your bags")
+  click(buttons("Done")[1])
   click(buttons("Delete")[1])
   click(buttons("Delete")[#buttons("Delete")])
-  click(buttons("In your bags")[1])
 end
 
 -- Bag Mode: the switch Everything in my bags, for the whole Bar.
@@ -1570,18 +1604,18 @@ do
     use(id)
   end
 
-  click(buttons("Everything in my bags")[1])
+  barShows("Everything in my bags")
   local all = { FLASK, JUJU, FOOD, POTION, SCROLL, STONE2 }
   check(same(barItems(), all), "one switch: every consumable in the bags is on the Bar, by kind (the writ and the Hearthstone are not)")
   check(SnackBarDB.settings.bags == true and setupsText() == kept, "it is a setting of the SnackBar, the Setups are as they were")
-  check(visibleText("IN YOUR BAGS NOW") and visibleText("For weapons") and visibleText("6 on the Bar")
-    and visibleStart("Click an item to cross it out"), "the tab turns to In my bags: what is in the bags by kind, and that you can click")
+  check(visibleText("For weapons") and visibleText("6 on the Bar")
+    and visibleStart("Click an item to keep it off the Bar"), "the page turns to it: what is in the bags by kind, and that you can click")
   check(snackNs.Tab.BarState() == "On the Bar: |cff2ec4b6everything in my bags|r", "the Hub's status says so")
 
   -- Setups rest: neither pinning nor a change of place changes the Bar.
-  subTab("Setups")
-  check(visibleStart("|cff2ec4b6Your Setups rest:|r") and visibleStart("|cff2ec4b6Resting|r - ") and visibleCount("ON BAR") == 0
-    and #buttons("Everything in my bags") == 1, "the Setups sub-tab says they rest; the switch is there too")
+  click(setupRow(setupOf(1).name))
+  check(visibleStart("|cff2ec4b6Resting|r") and not setupRow(onBar).dot:IsShown() and snackNs.Tab.barButton.label.text == "Everything in my bags",
+    "a Setup says that it rests")
   chat = {}
   SlashCmdList.SNACKBAR("use " .. setupOf(1).name)
   check(same(barItems(), all) and chatHas("is pinned. Your Setups rest while Everything in my bags is on."), "a pinned Setup does not show meanwhile")
@@ -1591,7 +1625,12 @@ do
   where.type = "none"
   fireEvent("ZONE_CHANGED_NEW_AREA")
   SlashCmdList.SNACKBAR("use auto")
-  subTab("In my bags")
+  local function bagsPage()
+    for _, w in ipairs(widgets) do
+      if w.kind == "Button" and w:IsVisible() and rawget(w, "never") and not rawget(w, "setupIndex") then return click(w) end
+    end
+  end
+  bagsPage()
   local stone = barButton(6)
   check(stone:GetAttribute("type") == "item" or stone.plan ~= nil, "a weapon Snack's button is set up too")
 
@@ -1686,9 +1725,9 @@ do
   slots = slotsBefore
   fireEvent("BAG_UPDATE_DELAYED")
   SlashCmdList.SNACKBAR("")
-  check(visibleText("IN YOUR BAGS NOW"), "the tab opens on In my bags while it is on")
-  click(buttons("Everything in my bags")[1])
-  check(same(barItems(), wasOnBar) and setupsText() == kept and App.Setups()[App.active].name == onBar and visibleCount("ON BAR") == 1,
+  check(visibleStart("Click an item to keep it off the Bar"), "the tab opens on it while it is on")
+  barShows("Automatic, by Conditions")
+  check(same(barItems(), wasOnBar) and setupsText() == kept and App.Setups()[App.active].name == onBar and setupRow(onBar).dot:IsShown(),
     "switched off: the Setups choose the Bar again, as they were")
 end
 
@@ -1703,7 +1742,12 @@ do
   for _, id in ipairs(App.AllSnacks()) do App.SetWant(id, 0) end
   App.Add(FLASK)
   App.Add(POTION)
-  subTab("Shopping")
+  -- Opens the page with everything unfolded.
+  local function shopping()
+    subTab("Shopping")
+    unfold()
+  end
+  shopping()
   local function wantBoxes()
     local ids = {}
     for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() then ids[#ids + 1] = w.parent.itemID end end
@@ -1759,8 +1803,8 @@ do
 
   local b = type_(FLASK, "5")
   b.scripts.OnEnterPressed(b)
-  check(App.Want(FLASK) == 5 and Tab.BarState():find("Shopping: |cffff9d38" .. "1|r to buy", 1, true) and #buttons("Shopping") == 1 and wantBox(FLASK).parent.buy.text == "4"
-    and wantBox(FLASK).parent.bags.text == "1" and totalRow().buy.text == "4" and totalRow().cost.text == "no price",
+  check(App.Want(FLASK) == 5 and visibleText("1") and #buttons("Shopping") == 1 and wantBox(FLASK).parent.buy.text == "4"
+    and wantBox(FLASK).parent.have.text == "1" and totalRow().buy.text == "4" and totalRow().cost.text == "no price",
     "a Want typed: the row says how many to buy, the header counts it")
   b = type_(FLASK, "9")
   b.scripts.OnEscapePressed(b)
@@ -1790,8 +1834,9 @@ do
     and chatHas("2 Snacks on the Auctionator list 'SnackBar'."),
     "the button keeps the number being typed, writes the list (the bank counts) and says so in one line")
   local row = wantBox(POTION).parent
-  check(row.bags.text == "3" and row.bank.text == "2" and row.buy.text == "15" and row.cost.text ~= "",
-    "the row has bags, bank, what to buy and its cost")
+  row.scripts.OnEnter(row)
+  check(row.have.text == "5" and tooltip[#tooltip] == "3 in the bags, 2 in the bank." and row.buy.text == "15" and row.cost.text ~= "",
+    "the row has what there is (its tooltip: bags and bank), what to buy and its cost")
   check(totalRow().buy.text == "19" and totalRow().cost.text == row.cost.text
     and visibleText("The total leaves out 1 Snack without a price."), "the Total row adds up Buy and cost, a line names what has no price")
   local last = 0
@@ -1801,11 +1846,11 @@ do
   Tab.Refresh()
   check(wantBox(POTION).parent.buy.text == "0" and wantBox(POTION).parent.cost.text == "-"
     and wantBox(FLASK).parent.cost.text == "no price", "enough with the bank: 0 to buy, cost -; a missing one without a price says so")
-  click(buttons("Only missing")[1])
-  check(wantBox(FLASK) and not wantBox(POTION), "Only missing hides what you have enough of")
+  click(buttons("- Only what is missing")[1])
+  check(wantBox(FLASK) and not wantBox(POTION), "what you have enough of can be folded away")
   type_(FLASK, "1")
-  click(buttons("Only missing")[1])
-  check(App.Want(FLASK) == 1 and wantBox(POTION), "a click on it keeps the number being typed, and all are back")
+  click(visibleStart("+ ").parent)
+  check(App.Want(FLASK) == 1 and wantBox(POTION), "a click on the line keeps the number being typed, and all are back")
   App.SetWant(FLASK, 5)
   inBank[POTION] = 2
 
@@ -1814,6 +1859,8 @@ do
   subTab("Setups")
   check(App.Want(FLASK) == 7, "leaving the page keeps the number being typed")
   subTab("Shopping")
+  check(wantBox(FLASK) and #wantBoxes() < #App.AllSnacks(), "opened anew it shows only what is missing")
+  shopping()
   local all = App.AllSnacks()
   type_(all[1], "30")
   App.Move(all[1], 1, 1)
@@ -1838,7 +1885,7 @@ do
   bags[FLASK], bags[POTION] = 5, 40
   chat = {}
   SlashCmdList.SNACKBAR("shop")
-  check(#lists.SnackBar == 0 and chatHas("Nothing to buy") and not Tab.BarState():find("Shopping"),
+  check(#lists.SnackBar == 0 and chatHas("Nothing to buy") and App.ShoppingCount() == 0,
     "with nothing missing the old list is emptied and the header says nothing")
 
   -- What a Setup is worth: each Snack's row, the Worth button and its pane.
@@ -1848,11 +1895,13 @@ do
     prices[MONGOOSE] = 30000
     App.Add(MONGOOSE)
     subTab("Setups")
-    check(visibleText(G3) and not visibleText("+25 Agi, +2% crit"), "on the smallest page a Snack's row has room for its price only")
-    tabPage().OmnyResize(1100, 2400)
-    local label = visibleStart("Worth")
+    click(tile(MONGOOSE))
+    local state
+    for _, w in ipairs(widgets) do if w.kind == "FontString" and w:IsVisible() and type(w.text) == "string" and w.text:find("+25 Agi, +2% crit, " .. G3 .. " each", 1, true) then state = w end end
+    check(state, "a Snack's details say what it gives and costs")
+    local label = visibleStart("Full buffs")
     check(label and label.text:find("|cffffffff" .. G3, 1, true) and not visibleText("GONE WHEN YOU DIE"),
-      "the Worth button names what full buffs cost; its pane is closed")
+      "a button names what full buffs cost; its table is closed")
     do -- A right-click changes the sum on the button: Full buffs (the default) or Per wipe.
       local kept
       for _, line in ipairs(App.Worth(snackNs.Tab.Selected()).lines) do if line.part == "kept" then kept = line.itemID end end
@@ -1862,7 +1911,7 @@ do
       local b = label.parent
       check(label.text:find("|cffffffff" .. G4, 1, true) and SnackBarDB.settings.worthShows == nil, "by default it names Full buffs")
       b.scripts.OnEnter(b)
-      check(visibleStart("Full buffs (on the button)") and visibleStart("Right-click Worth: the button names Per wipe"),
+      check(visibleStart("Full buffs (on the button)") and visibleStart("Right-click: the button names Per wipe"),
         "its table marks that sum and says how to change it")
       b.scripts.OnLeave(b)
       b.scripts.OnClick(b, "RightButton")
@@ -1876,23 +1925,19 @@ do
       prices[kept] = nil
       snackNs.Tab.Refresh()
     end
-    check(visibleText("+25 Agi, +2% crit") and visibleText(G3) and not visibleStart("Per wipe"),
-      "each Snack's row says what it gives and costs; the header has no line of sums")
     label.parent.scripts.OnEnter(label.parent)
     local tipSum = visibleStart("Per wipe")
     check(visibleText("GONE WHEN YOU DIE") and tipSum and tipSum.parent.price.text:find(G3, 1, true) and visibleText("+25 Agility, +2% crit")
-      and visibleStart("WHAT ") and #buttons("x") > 0,
-      "hovering the Worth button shows the same table as a tooltip, over the Snacks")
+      and visibleStart("WHAT ") and tileCount() > 0,
+      "hovering the button shows the same table as a tooltip, over the Snacks")
     label.parent.scripts.OnLeave(label.parent)
     check(not visibleText("GONE WHEN YOU DIE"), "and it goes when the mouse leaves")
     click(label.parent)
-    label.parent.scripts.OnEnter(label.parent)
-    check(visibleCount("GONE WHEN YOU DIE") == 1, "with the pane open there is no second table")
     local sum = visibleText("Per wipe") and visibleStart("Per wipe").parent
     check(visibleText("GONE WHEN YOU DIE") and visibleText("STAYS THROUGH DEATH") and sum and sum.price.text:find(G3, 1, true)
       and not sum.price.text:find("without", 1, true) and visibleText("Full buffs (on the button)") and visibleText("+25 Agility, +2% crit")
-      and visibleText("no price") and #buttons("x") == 0,
-      "the Worth pane lists the Snacks by what a death does to them, with stats, prices and the sums")
+      and visibleText("no price") and tileCount() == 0,
+      "a click opens the table in place of the Snacks: it lists the Snacks by what a death does to them, with stats, prices and the sums")
     local stats = visibleStart("+")
     local shown, first, last = {}, nil, nil
     for _, w in ipairs(widgets) do
@@ -1903,12 +1948,12 @@ do
       end
     end
     check(first == 1 and (last or 99) > 1, "the dearest Snack comes first, those without a price last")
-    click(buttons("Snacks")[1])
+    click(buttons("Done")[1])
     App.Remove(MONGOOSE, Tab.Selected())
     prices[MONGOOSE] = nil
     tabPage().OmnyResize(838, 2400)
-    check(not visibleText("+25 Agi, +2% crit") and #buttons("x") > 0, "back on Snacks the rows are there again")
-    subTab("Shopping")
+    check(tileCount() > 0 and not visibleText("GONE WHEN YOU DIE"), "Done brings the Snacks back")
+    shopping()
   end
 
   -- Shopping for one Setup, and for another character (Syndicator).
@@ -1933,6 +1978,7 @@ do
       at = assert(found, "no menu entry " .. text)
     end
     at.fn()
+    shopping()
   end
   local store, me = App.store, "Omny Bonk"
   local first = App.Setups()[1]
@@ -1971,9 +2017,9 @@ do
   click(buttons("All Setups")[1])
   pick(BANKER, "All Setups")
   local r = wantBox(POTION).parent
-  check(#wantBoxes() == 3 and #buttons(BANKER .. ": All Setups") == 1 and visibleText("Bank, mail") and visibleText("Send"),
+  check(#wantBoxes() == 3 and #buttons(BANKER .. ": All Setups") == 1 and visibleText("Have") and visibleText("Send"),
     "the picker shows another character's Snacks, with the Send column")
-  check(r.bags.text == "5" and r.bank.text == "5" and r.send.text == "8" and r.buy.text == "12",
+  check(r.have.text == "10" and r.send.text == "8" and r.buy.text == "12",
     "its bags, bank and mail count; my spare ones are to mail, the rest to buy")
   check(wantBox(FOOD).parent.send.text == "0" and wantBox(FOOD).parent.buy.text == "20" and wantBox(FLASK).parent.buy.text == "0",
     "what I want myself is not to mail")
@@ -2003,11 +2049,11 @@ do
     check(rows() == mine and rows({ who = BANKER }) == theirs and rows({ all = true }) == everyone and theirs:find(JUJU .. ":5:5:5:0", 1, true),
       "neither Everything in my bags nor a crossed out item changes what is to buy and to send")
     subTab("Shopping")
-    snackNs.Shop.Choose()
-    check(visibleText("What you want to carry. Goes by your Setups, also while they rest."), "my own page says that it goes by the Setups")
+    chooseShop()
+    check(visibleText("Goes by your Setups, also while they rest."), "my own page says that it goes by the Setups")
     App.SetWant(POTION, 50)
-    check(Tab.BarState():find("everything in my bags", 1, true) and Tab.BarState():find("(1 crossed out)   Shopping: |cffff9d38" .. "1|r to buy", 1, true),
-      "the header says both what is on the Bar and what is to buy")
+    check(Tab.BarState():find("everything in my bags", 1, true) and Tab.BarState():find("(1 crossed out)", 1, true) and App.ShoppingCount() == 1,
+      "the header says what is on the Bar, the Shopping button what is to buy")
     App.SetWant(POTION, 4)
     App.ToggleCrossedOut(POTION)
     App.SetSetting("bags", false)
@@ -2016,9 +2062,9 @@ do
     store:Remove(BANKER, JUJU)
     slots, bags[JUJU] = slotsBefore, 0
     fireEvent("BAG_UPDATE_DELAYED")
-    snackNs.Shop.Choose(BANKER)
+    chooseShop(BANKER)
   end
-  check(not Tab.BarState():find("Shopping"), "the header stays about my own Snacks")
+  check(App.ShoppingCount() == 0, "the count on the Shopping button stays about my own Snacks")
   -- Mail stays within a faction and a ruleset (Syndicator's realm on Forever).
   do
     local mine = { details = { character = me, faction = "Alliance", realmNormalized = "PvE" } }
@@ -2047,7 +2093,7 @@ do
     "the button lists what to buy and says what to mail")
   data.mail[1].itemCount = 10
   cb.MailCacheUpdate()
-  check(wantBox(POTION).parent.bank.text == "13", "mail sent counts as soon as Syndicator knows")
+  check(wantBox(POTION).parent.have.text == "18", "mail sent counts as soon as Syndicator knows")
   data.bankTabs = {}
   Tab.Refresh()
   check(visibleText("Syndicator has not seen this character's bank yet: it is not counted."), "an unseen bank is said")
@@ -2082,7 +2128,7 @@ do
   end
   -- Potions: I have 12 and want 4 (8 spare), one misses 5 (of 23, 18 there), the other 10 (of 11).
   local p = sumRow(POTION)
-  check(#wantBoxes() == 0 and #buttons("All characters") == 1 and visibleText("Missing") and not visibleText("Bags"),
+  check(#wantBoxes() == 0 and #buttons("All characters") == 1 and visibleText("Missing") and not visibleText("Have"),
     "All characters: the Want is a sum, not typed")
   check(p.sumWant.text == "38" and p.missing.text == "15" and p.send.text == "8" and p.buy.text == "7",
     "my spare potions are shared out once, the rest is bought")
@@ -2356,10 +2402,10 @@ do
       -- The Shopping page's menu: Fill mail goes by its Setup too.
       mail, bag = {}, { { itemID = POTION, stackCount = 9 }, { itemID = FOOD, stackCount = 40 } }
       SendMailNameEditBox:SetText("")
-      snackNs.Shop.Choose(MATE, "Raid")
+      chooseShop(MATE, "Raid")
       fill()
       check(inMail(FOOD) == 5 and inMail(POTION) == 0, "Fill mail on the Shopping page takes the Setup picked there")
-      snackNs.Shop.Choose(nil, nil, true)
+      chooseShop(nil, nil, true)
       store:Add(MATE, FOOD, store:DefaultIndex(MATE))
       store:DeleteSetup(MATE, raid)
       bags[FOOD], mate.bankTabs = foodBefore, bankBefore
@@ -2399,7 +2445,7 @@ do
           and (w.label.text:find("^Cheaper: ") or w.label.text:find("^On sale: ")) then return w end
       end
     end
-    snackNs.Shop.Choose()
+    chooseShop()
     App.SetSetting("twins", false) -- only the food picked counts: the hint offers the swap
     local default = App.Setups()[#App.Setups()].name
     App.Add(FLANK, #App.Setups())
@@ -2421,11 +2467,11 @@ do
     Tab.Refresh()
     check(hint() and hint().label.text == "On sale: Swiftstrike Steak", "a food without a price names a Twin that has one")
     prices[FLANK] = 1000
-    snackNs.Shop.Choose(nil, nil, true)
+    chooseShop(nil, nil, true)
     chat = {}
     click(hint())
     check(App.Want(FLANK) == 20 and #chat == 0, "for all characters the hint only tells")
-    snackNs.Shop.Choose()
+    chooseShop()
     chat = {}
     click(hint())
     local has = {}
@@ -2457,7 +2503,7 @@ do
         if b and b:IsShown() and b.itemID == FLANK then return b end
       end
     end
-    snackNs.Shop.Choose()
+    chooseShop()
     check(snackNs.Snacks.DEFAULTS.twins == true and App.Settings().twins == true, "Twins count as one is on at first")
     App.Add(FLANK, App.active)
     App.SetWant(FLANK, 20)
@@ -2541,7 +2587,7 @@ do
       box:SetText(text)
       box.scripts.OnEditFocusLost(box)
     end
-    snackNs.Shop.Choose(nil, "Dive")
+    chooseShop(nil, "Dive")
     check(wantBox(POTION):GetText() == tostring(before), "a Setup shows the Want for all Setups at first")
     type_(tostring(before))
     check(not App.SetupWants(POTION)[1].own, "a box only clicked into sets nothing")
@@ -2556,7 +2602,7 @@ do
     type_("")
     check(App.Want(POTION, nil, "Dive") == before and wantBox(POTION):GetText() == tostring(before), "emptied it goes back to the one for all")
     type_("33")
-    snackNs.Shop.Choose()
+    chooseShop()
     check(wantBox(POTION):GetText() == "33", "All Setups shows the highest")
     type_("7")
     check(App.Want(POTION, nil, "Dive") == 7 and App.Want(POTION) == 7, "a number typed there is for every Setup")
@@ -2570,7 +2616,7 @@ do
       "the highest number typed again under All Setups is for every Setup too")
     App.SetWant(POTION, before)
     store:DeleteSetup(me, i)
-    snackNs.Shop.Choose(nil, nil, true)
+    chooseShop(nil, nil, true)
   end
 
   -- The button at the auction house.
@@ -2646,7 +2692,7 @@ do
   end
   SlashCmdList.SNACKBAR("")
   subTab("Setups")
-  while #SnackBarDB.characters[ME].setups < 4 do click(buttons("New")[1]) end
+  while #SnackBarDB.characters[ME].setups < 4 do click(buttons("+ New Setup")[1]) end
   local names = {}
   for i, s in ipairs(SnackBarDB.characters[ME].setups) do names[i] = s.name end
   local n = #names
@@ -2655,16 +2701,8 @@ do
   list.snacks = { FOOD, POTION, FLASK }
   App.Changed()
 
-  local function snackRow(id)
-    for _, b in ipairs(buttons("x")) do if b.parent.itemID == id then return b.parent end end
-  end
-  local function driver()
-    for _, w in ipairs(widgets) do
-      if w.scripts.OnUpdate and w.parent == Tab.dropLine.parent and w ~= Tab.dropLine and w ~= Tab.heldFrame
-        and not w.scripts.OnShow and not w.sizeH then return w end
-    end
-  end
-  local tick = driver()
+  local snackRow = tile
+  local tick = Tab.dragDriver
   check(tick ~= nil and not tick:IsShown(), "nothing follows the mouse while no row is held")
   -- The rows of a list are 30 high from 500 down, 200 wide from x = 100.
   local function box(first)
@@ -2687,10 +2725,23 @@ do
     return row.point[3] - second
   end
 
-  -- A Snack.
-  local first = snackRow(FOOD)
-  box(first)
-  local h = step(first)
+  -- A Snack: the Bars' rows are as wide as the page and start at x = 100, the first at 500.
+  local function boxBars()
+    local top = 500
+    for n = 1, 4 do
+      local square = plus(n)
+      if square then
+        local row = square.parent
+        row.box, row.GetEffectiveScale = { 100, 700, top, top - row.sizeH }, function() return 1 end
+        top = top - row.sizeH - 10
+      end
+    end
+  end
+  boxBars()
+  local function overGap(gap, n) -- before the (gap + 1)-th icon of Bar n
+    local b = plus(n).parent.box
+    mouseX, mouseY = b[1] + gap % 12 * 46 + 2, b[3] - 20 - math.floor(gap / 12) * 46 - 20
+  end
   local grabbed = snackRow(FLASK)
   grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
   check(tick:IsShown() and not Tab.heldFrame:IsShown(), "a Snack just pressed is not in hand yet")
@@ -2700,39 +2751,94 @@ do
   check(not Tab.heldFrame:IsShown() and not tick:IsShown() and cursorName == nil, "letting go without moving drops the frame")
   grabbed.scripts.OnMouseDown(grabbed, "LeftButton")
   grabbed.scripts.OnDragStart(grabbed)
-  mouseAt(0, h)
+  overGap(0)
   tick.scripts.OnUpdate(tick, 0.01)
+  check(plus(1).fill.alpha == 0.15, "the + square lights up while a Snack is dragged")
   check(Tab.dropLine:IsShown() and grabbed.alpha == 0.25, "a dragged Snack fades and a line shows where it goes")
   grabbed.scripts.OnDragStop(grabbed)
   check(table.concat(snacks(1), ",") == table.concat({ FLASK, FOOD, POTION }, ",") and not Tab.dropLine:IsShown(),
-    "let go at the top it is first")
+    "let go at the start it is first")
   grabbed = snackRow(FLASK)
   check(grabbed.alpha == 1, "and no longer faded")
   grabbed.scripts.OnDragStart(grabbed)
-  mouseAt(2, h)
+  overGap(2)
   tick.scripts.OnUpdate(tick, 0.01)
   grabbed.scripts.OnDragStop(grabbed)
-  check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","), "let go below the second it is second")
+  check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","), "let go after the second it is second")
   grabbed = snackRow(FLASK)
   grabbed.scripts.OnDragStart(grabbed)
-  mouseX = 400
+  mouseX = 900
   tick.scripts.OnUpdate(tick, 0.01)
-  check(not Tab.dropLine:IsShown(), "beside the list there is no line")
+  check(not Tab.dropLine:IsShown(), "beside the Bars there is no line")
   grabbed.scripts.OnDragStop(grabbed)
   check(table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ",") and snackRow(FLASK).alpha == 1,
-    "let go beside the list nothing moves")
-  mouseX = 150
+    "let go beside them nothing moves")
+  grabbed = snackRow(FLASK)
   grabbed.scripts.OnDragStart(grabbed)
-  mouseAt(3, h)
+  overGap(0)
   tick.scripts.OnUpdate(tick, 0.01)
-  subTab("Bar appearance")
+  subTab("Settings")
   subTab("Setups")
   check(not Tab.dropLine:IsShown() and not tick:IsShown() and table.concat(snacks(1), ",") == table.concat({ FOOD, FLASK, POTION }, ","),
     "another sub-tab ends a drag")
   grabbed.scripts.OnDragStop(grabbed)
-  first.box = nil
 
-  -- A full Setup: the smallest page scrolls it, and two lines on the Bar.
+  -- The + square: the end of its Bar, and the only place of an empty one. (Run
+  -- after the tests of several Bars, which begin with the first one alone.)
+  snackNs.barDrags = function()
+    local cursorNow = GetCursorPosition
+    _G.GetCursorPosition = function() return mouseX, mouseY end
+    SlashCmdList.SNACKBAR("")
+    subTab("Setups")
+    Tab.Select(1)
+    tabPage().OmnyResize(838, 489)
+    SnackBarDB.characters[ME].setups[1].snacks = { FOOD, FLASK, POTION }
+    App.Changed()
+    SlashCmdList.SNACKBAR("bars add")
+    check(plus(2) and #buttons("Remove this Bar") == 1, "a second Bar has a row with its own + square")
+    boxBars()
+    grabbed = snackRow(FOOD)
+    grabbed.scripts.OnDragStart(grabbed)
+    overGap(0, 2)
+    tick.scripts.OnUpdate(tick, 0.01)
+    check(plus(2).fill.alpha == 0.4 and plus(1).fill.alpha == 0.15 and not Tab.dropLine:IsShown(), "the square aimed at is lit most")
+    grabbed.scripts.OnDragStop(grabbed)
+    check(App.BarOf(FOOD, 1) == 2 and App.BarOf(FLASK, 1) == 1 and plus(2).fill.alpha == 0, "let go on it the Snack is on that Bar")
+    boxBars()
+    grabbed = snackRow(POTION)
+    grabbed.scripts.OnDragStart(grabbed)
+    overGap(0, 2)
+    tick.scripts.OnUpdate(tick, 0.01)
+    grabbed.scripts.OnDragStop(grabbed)
+    check(App.BarOf(POTION, 1) == 2 and table.concat(snacks(1), ",") == table.concat({ POTION, FOOD, FLASK }, ","), "before the first of the other Bar: there, in that order")
+    boxBars()
+    grabbed = snackRow(POTION)
+    grabbed.scripts.OnDragStart(grabbed)
+    overGap(2, 2)
+    tick.scripts.OnUpdate(tick, 0.01)
+    grabbed.scripts.OnDragStop(grabbed)
+    check(App.BarOf(POTION, 1) == 2 and table.concat(snacks(1), ",") == table.concat({ FOOD, POTION, FLASK }, ","), "on the square of its own Bar it is the last there")
+    openPicker("Common", 2)
+    check(visibleText("A click puts it on Bar 2.") and plus(2).fill.alpha == 0.4, "a click on the square opens the picker for its Bar")
+    click(bagIcon(13452))
+    check(App.BarOf(13452, 1) == 2 and tile(13452).barNumber == 2, "what is picked goes there")
+    cursor = BREAD
+    plus(2).scripts.OnReceiveDrag(plus(2))
+    check(App.BarOf(BREAD, 1) == 2 and cursor == nil, "and so does an item from the bags dropped on it")
+    click(plus(2))
+    check(#buttons("Common") == 0, "another click closes it")
+    App.Remove(BREAD, 1)
+    App.Remove(13452, 1)
+    click(buttons("Remove this Bar")[1])
+    check(App.Bars() == 1 and App.BarOf(FOOD, 1) == 1 and not plus(2), "Remove this Bar takes it away again")
+    click(buttons("+ Add a Bar")[1])
+    check(App.Bars() == 2 and plus(2), "+ Add a Bar adds one")
+    click(buttons("Remove this Bar")[1])
+    snackNs.fourBars()
+    _G.GetCursorPosition = cursorNow
+  end
+
+  -- A full Setup: two lines of icons.
   do
     local App, before = snackNs.App, table.concat(snacks(1), ",")
     tabPage().OmnyResize(838, 489)
@@ -2745,17 +2851,34 @@ do
     end
     SnackBarDB.characters[ME].setups[1].snacks = { unpack(full, 1, 23) }
     App.Changed()
-    local function shownRows()
-      local ids = {}
-      for _, b in ipairs(buttons("x")) do ids[#ids + 1] = b.parent.itemID end
-      return ids
-    end
     App.Add(full[24], 1)
-    local ids = shownRows()
-    check(#snacks(1) == 24 and #ids == 12 and ids[12] == full[24], "a 24th Snack is taken, and the list scrolls to it")
-    check(visibleText("24 of 24, in their order") and Tab.itemsBar:IsVisible(), "the list says so and has a scroll bar")
+    check(#snacks(1) == 24 and tileCount() == 24 and tile(full[13]).point[3] < tile(full[1]).point[3] and visibleText("24 of 24"),
+      "a 24th Snack is taken: two lines of icons")
+    check(plus(1).point[2] == 12 * 46 and plus(1).point[3] == -(20 + 46), "after a full line the + square stands beside it")
     App.Add(FLASK, 1)
     check(#snacks(1) == 24, "a 25th is not")
+    snackNs.fourBars = function()
+    -- Four Bars and all 24 still end above the bottom of the smallest page; so does the picker.
+      local setup = SnackBarDB.characters[ME].setups[1]
+      setup.snacks = { unpack(full) }
+      App.Changed()
+      for _ = 1, 3 do SlashCmdList.SNACKBAR("bars add") end
+      for i = 14, 24 do App.SetBarOf(full[i], 2, 1) end
+      click(tile(full[1]))
+      local low = 0
+      for _, w in ipairs(widgets) do
+        if w:IsVisible() and w.point and (rawget(w, "plusOf") and w.parent.point or rawget(w, "hint") and rawget(w, "art")) then
+          local own = rawget(w, "plusOf") and w.parent or w
+          low = math.max(low, -own.point[3] + own.sizeH)
+        end
+      end
+      check(low <= 489 - 34 - 74, "four Bars, all 24 Snacks and the details fit into the smallest window: " .. low)
+      openPicker("Common", 4)
+      check(plus(4) and not plus(1) and bagIcon(13452), "with no room for all Bars the picker leaves only the one it adds to")
+      click(buttons("Done")[1])
+      check(plus(1), "Done brings them back")
+      while App.Bars() > 1 do App.RemoveBar() end
+    end
     -- Down and Up with two rows on the Bar: the first row keeps its place on screen.
     do
       local frame = bar()
@@ -2794,35 +2917,8 @@ do
       App.Changed()
     end
 
-    -- Bar appearance ends above the bottom of the smallest page.
-    do
-      local cards, low = 0, 0
-      for _, w in ipairs(widgets) do
-        if rawget(w, "notes") and rawget(w, "point") and w.sizeH then cards, low = cards + 1, math.max(low, -w.point[3] + w.sizeH) end
-      end
-      check(cards == 3 and low <= 489 - 34 - 8, "the boxes of Bar appearance fit into the smallest window")
-    end
-    first = snackRow(ids[1])
-    for _ = 1, 30 do first.scripts.OnMouseWheel(first, 1) end
-    ids = shownRows()
-    check(ids[1] == full[1] and ids[12] == full[12] and not snackRow(full[1]).up:IsShown(), "the wheel goes back to the first")
-    first.scripts.OnMouseWheel(first, -1)
-    check(first.itemID == full[2] and first.up:IsShown(), "and one row down per notch")
-
-    -- Dragged below the last row the list scrolls on, and it goes where the line is.
-    first.scripts.OnMouseWheel(first, 1)
-    box(first)
-    h = step(first)
-    first.scripts.OnDragStart(first)
-    mouseAt(12.5, h)
-    for _ = 1, 40 do tick.scripts.OnUpdate(tick, 0.13) end
-    check(shownRows()[12] == full[24], "a Snack dragged below the rows scrolls the list to its end")
-    first.scripts.OnDragStop(first)
-    check(snacks(1)[24] == full[1] and snacks(1)[1] == full[2], "let go there it is the last")
-    first.box = nil
-
     -- Worth: every line can be reached, the sums stay.
-    click(visibleStart("Worth").parent)
+    click(visibleStart("Full buffs").parent)
     local function worthRows()
       local seen, count = {}, 0
       for _, w in ipairs(widgets) do
@@ -2840,14 +2936,12 @@ do
     local all = true
     for _, id in ipairs(full) do all = all and seen[id] == true end
     check(all, "to its last Snack")
-    click(buttons("Snacks")[1])
-    local worthButton = visibleStart("Worth").parent
+    click(buttons("Done")[1])
+    local worthButton = visibleStart("Full buffs").parent
     worthButton.scripts.OnEnter(worthButton)
-    check(visibleText("click Worth to see them all"), "its tooltip says how many it leaves out")
+    check(visibleText("click to see them all"), "its tooltip says how many it leaves out")
     worthButton.scripts.OnLeave(worthButton)
 
-    tabPage().OmnyResize(838, 2400)
-    check(#shownRows() == 24 and not Tab.itemsBar:IsShown(), "a tall page shows all 24")
     local back = {}
     for id in before:gmatch("%d+") do back[#back + 1] = tonumber(id) end
     SnackBarDB.characters[ME].setups[1].snacks = back
@@ -2856,8 +2950,9 @@ do
 
   -- A Setup: the tab goes on editing the one it edited.
   local firstSetup = setupRow(names[1])
+  mouseX = 150
   box(firstSetup)
-  h = step(firstSetup)
+  local h = step(firstSetup)
   grabbed = setupRow(names[2])
   grabbed.scripts.OnDragStart(grabbed)
   mouseAt(0, h)
@@ -2937,18 +3032,18 @@ do
   local third = db[3].name
   row = setupRow(third)
   row.scripts.OnClick(row, "RightButton")
-  check(texts(root) == "[" .. third .. "],Pin to the Bar,Rename,Duplicate,Move to top,Move to bottom,Delete" and Tab.Selected() == 1,
+  check(texts(root) == "[" .. third .. "],Always show it,Rename,Duplicate,Move to top,Move to bottom,Delete" and Tab.Selected() == 1,
     "a right-click on a Setup opens its menu and chooses nothing: " .. texts(root))
   choose(root, "Move to top")
   db = all()
   check(db[1].name == third and Tab.Selected() == 2, "Move to top from the menu")
-  choose(root, "Pin to the Bar")
-  check(App.Pinned() == third, "Pin to the Bar from the menu")
+  choose(root, "Always show it")
+  check(App.Pinned() == third, "Always show it from the menu")
   row = setupRow(third)
   row.scripts.OnClick(row, "RightButton")
-  check(texts(root):find("Unpin", 1, true) and not texts(root):find("Move to top", 1, true), "pinned and first: Unpin, no Move to top")
-  choose(root, "Unpin")
-  check(App.Pinned() == nil, "Unpin")
+  check(texts(root):find("Automatic again", 1, true) and not texts(root):find("Move to top", 1, true), "pinned and first: Automatic again, no Move to top")
+  choose(root, "Automatic again")
+  check(App.Pinned() == nil, "Automatic again")
   choose(root, "Move to bottom")
   db = all()
   check(db[#db - 1].name == third, "Move to bottom stops above the Default")
@@ -2984,7 +3079,18 @@ do
   local function row(id)
     for _, r in ipairs(App.ReagentRows()) do if r.id == id then return r end end
   end
+  -- Show and Show at are on the page Reagents, Auto-buy and Want on the Reagents side of Shopping.
+  local function reagentPage(kind)
+    subTab(kind == "show" and "Reagents" or "Shopping")
+    if kind == "buy" then click(buttons("Reagents")[2]) end
+  end
   local function widget(id, mark)
+    if OmnyForeverHub:IsShown() and (mark == "on" or mark == "buy" or mark == "want" or mark == "showAt") then
+      local want = (mark == "on" or mark == "showAt") and "showAt" or "want"
+      local there = false
+      for _, w in ipairs(widgets) do there = there or w.reagentBox == want and w.parent:IsVisible() end
+      if not there then reagentPage(want == "showAt" and "show" or "buy") end
+    end
     for _, w in ipairs(widgets) do
       if (w.reagentBox == mark or (mark == "on" and w.reagentSwitch) or (mark == "buy" and w.buySwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
     end
@@ -3000,7 +3106,7 @@ do
   end
   type_(ANKH, "showAt", "3")
   type_(ANKH, "want", "10")
-  check(row(ANKH).showAt == 3 and row(ANKH).want == 10 and row(ANKH).low and visibleText("1 Reagent is low."), "typed numbers are kept: with Show at 3 the three Ankhs are low")
+  check(row(ANKH).showAt == 3 and row(ANKH).want == 10 and row(ANKH).low and (reagentPage("show") or visibleText("1 Reagent is low.")), "typed numbers are kept: with Show at 3 the three Ankhs are low")
   click(widget(FISH_OIL, "on"))
   check(row(FISH_OIL).on and row(FISH_OIL).low and visibleText("2 Reagents are low."), "a click follows Fish Oil, low with none in the bags")
   click(widget(ANKH, "on"))
@@ -3088,8 +3194,8 @@ do
     App.SetSetting("scale", 100)
     check(near(strip.point[4], p.x), "... and a change of Scale leaves it there")
     SlashCmdList.SNACKBAR("")
-    subTab("Reagents")
-    check(buttons("Move...")[1] ~= nil, "the page offers Move... for it")
+    settings("Bars")
+    check(buttons("Move...")[1] ~= nil, "Settings > Bars offers Move... for it")
     SlashCmdList.SNACKBAR("reset")
     check(SnackBarDB.reagentsPosition == nil and strip.point[5] == -232, "/snack reset puts it back")
     App.SetSetting("reagentsDocked", true)
@@ -3236,7 +3342,8 @@ do
     check(#calls == 0 and #chat == 0, "Auto-buy is off from the start: a vendor visit buys nothing")
     SlashCmdList.SNACKBAR("")
     subTab("Reagents")
-    check(not visibleText("Follow") and visibleText("Show") and visibleText("Auto-buy") and not widget(ARROW, "buy").ticked, "each row has Show and Auto-buy, the latter off")
+    check(visibleText("Show") and not visibleText("Auto-buy") and not widget(ARROW, "buy").ticked and visibleText("Auto-buy") and not visibleText("Show at"),
+      "the Reagents page has what shows, Shopping has Auto-buy, off at first")
     check(not widget(FEATHERED, "buy") and widget(FEATHERED, "want"), "arrows no vendor sells have a Want but no Auto-buy")
     click(widget(ARROW, "buy"))
     check(row(ARROW).buy and #calls == 0, "its box turns it on")
@@ -3355,14 +3462,15 @@ do
     local list = table.concat(lists.SnackBar or {}, ",")
     check(list:find("Feathered Arrow x250", 1, true) and chatHas("on the Auctionator list 'SnackBar'"), "the list asks for the 250 missing: " .. list)
     subTab("Shopping")
+    click(buttons("Snacks")[1])
     for _, w in ipairs(widgets) do
       if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, 60 do w.scripts.OnMouseWheel(w, -1) end end
     end
     local box
     for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() and w.parent.itemID == FEATHERED then box = w end end
-    check(box and box:GetText() == "400" and visibleText("Ammunition from the Reagents page"), "its row on the page says where it comes from")
+    check(box and box:GetText() == "400" and visibleText("Ammunition, as on the Reagents side"), "its row on the page says where it comes from")
     box.scripts.OnEnter(box)
-    check(tooltip[2]:find("Reagents page", 1, true), "... and so does the tooltip of its Want")
+    check(tooltip[2]:find("Reagents side", 1, true), "... and so does the tooltip of its Want")
     box.scripts.OnEditFocusGained(box)
     box:SetText("150")
     box.typed = true
@@ -3476,18 +3584,14 @@ do
   SlashCmdList.SNACKBAR("")
   subTab("Setups")
   Tab.Select(App.active)
-  local function rowOf(id)
-    for _, w in ipairs(widgets) do
-      if w.kind == "Frame" and w:IsVisible() and rawget(w, "bar") and rawget(w, "remove") and w.itemID == id then return w end
-    end
-  end
-  local row = rowOf(a)
-  check(row and row.bar:IsShown() and row.bar.label.text == "1" and rowOf(b).bar.label.text == "2",
-    "with several Bars each Snack's row names its Bar")
-  click(row.bar)
-  check(App.BarOf(a) == 2 and rowOf(a).bar.label.text == "2", "a click on the number puts the Snack on the next Bar")
-  click(rowOf(a).bar)
-  click(rowOf(a).bar)
+  local rowOf = tile
+  local row
+  check(rowOf(a).barNumber == 1 and rowOf(b).barNumber == 2 and visibleText("Bar 2"), "with several Bars each has its row of icons")
+  click(rowOf(a))
+  click(buttons("To Bar 2")[1])
+  check(App.BarOf(a) == 2 and rowOf(a).barNumber == 2, "To Bar 2 puts the Snack clicked on the next Bar")
+  click(buttons("To Bar 3")[1])
+  click(buttons("To Bar 1")[1])
   check(App.BarOf(a) == 1, "... and round to the first again")
   local root
   local function node()
@@ -3515,13 +3619,12 @@ do
     "picking a Bar there puts the Snack on it")
   _G.MenuUtil = nil
 
-  subTab("Bar appearance")
-  check(visibleText("3 of 4"), "the Bar page says how many Bars there are")
+  check(visibleText("Bar 3") and #buttons("Remove this Bar") == 1, "the page shows three Bars; the last can be removed")
   -- Removing the last Bar: its Snacks are on Bar 1 again, its anchor leaves the editor.
   chat = {}
   SlashCmdList.SNACKBAR("bars remove")
   check(App.Bars() == 2 and App.BarOf(a) == 1 and not OmnyForeverSnackBar3:IsShown() and chatHas("Bar 3 is removed")
-    and anchorOf("SnackBar.Bar3").size == nil and anchorOf("SnackBar.Bar3").module == nil and visibleText("2 of 4"),
+    and anchorOf("SnackBar.Bar3").size == nil and anchorOf("SnackBar.Bar3").module == nil and visibleText("Bar 2") and not visibleText("Bar 3"),
     "removing the last Bar puts its Snacks on Bar 1 and takes its anchor out of the editor")
   SlashCmdList.SNACKBAR("bars remove")
   check(App.Bars() == 1 and shownOn(bar()) == table.concat(list, ",") and not bar2:IsShown() and SnackBarDB.bars == nil
@@ -3538,6 +3641,7 @@ do
   SlashCmdList.SNACKBAR("bars add")
   check(App.Bars() == 4 and chatHas("4 Bars already"), "four Bars at most")
   while App.Bars() > 1 do App.RemoveBar() end
+  snackNs.barDrags()
   OmnyForeverHub:Hide()
 end
 

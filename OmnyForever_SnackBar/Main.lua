@@ -190,7 +190,7 @@ function App.AddBar()
     return
   end
   App.Changed()
-  App.Print("Bar " .. n .. " is added. Put Snacks on it with a right-click on their row (Show on), then place it with"
+  App.Print("Bar " .. n .. " is added. On the Setups page click its + square or drag Snacks onto it, then place it with"
     .. " Move... > Bar " .. n .. "." .. (Game.InCombat() and " It shows when combat ends." or ""))
   return n
 end
@@ -634,8 +634,8 @@ local REFUSED = {
 local RESTING = "Your Setups rest while Everything in my bags is on."
 
 -- Adds the item to Setup i (nil: the one the tab shows while it is open,
--- else the one on the Bar).
-function App.Add(itemID, i)
+-- else the one on the Bar), on Bar `bar` when given.
+function App.Add(itemID, i, bar)
   if not App.store then return end
   i = i or (ns.Tab.Visible() and ns.Tab.Selected()) or App.active
   local ok, why = App.store:Add(Game.Character(), itemID, i)
@@ -643,6 +643,7 @@ function App.Add(itemID, i)
     App.Print((App.Item(itemID).name or ("item " .. tostring(itemID))) .. " " .. REFUSED[why])
     return
   end
+  if bar then App.store:SetBarOf(Game.Character(), itemID, bar, i) end
   readCount(itemID)
   readAuras()
   changed()
@@ -766,22 +767,22 @@ function App.FindText(text)
 end
 
 -- Adds the item a typed text names. Returns true when one was found.
-function App.AddText(text)
+function App.AddText(text, bar)
   local id = App.FindText(text)
   if not id then
     App.Print("No item found for '" .. tostring(text) .. "'. Shift-click the item, or type its item ID.")
     return false
   end
-  App.Add(id)
+  App.Add(id, nil, bar)
   return true
 end
 
--- The item dragged onto the tab, if any: added.
-function App.Drop()
+-- The item dragged onto the tab, if any: added, to Bar `bar` when given.
+function App.Drop(bar)
   local id = Game.CursorItem()
   if not id then return end
   Game.ClearCursor()
-  App.Add(id)
+  App.Add(id, nil, bar)
 end
 
 -- The Shopping List (Core/Shopping.lua) -----------------------------------------------------
@@ -803,7 +804,7 @@ end
 
 -- Reagents ------------------------------------------------------------------------------
 
--- The Reagents of your class as the Reagents sub-tab and the Strip show them
+-- The Reagents of your class as the Reagents page and the Strip show them
 -- (Reagents.Rows), each with name, icon and quality; {} for a class without.
 -- A count the client hides keeps the last one it told; one it never told is
 -- taken as plenty (no false alarm).
