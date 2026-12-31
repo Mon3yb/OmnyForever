@@ -56,6 +56,7 @@ local function restorePosition(bar)
   local frame = bar.frame
   frame:ClearAllPoints()
   local p = (ns.App.store and ns.App.store:Position(bar.n)) or ns.Layout.DefaultPlace(bar.n)
+  p = ns.Layout.Pin(p, ns.App.Settings())
   frame:SetPoint(p.point, UIParent, p.relPoint, p.x, p.y)
 end
 
@@ -66,7 +67,7 @@ local function reanchor(bar, settings)
   local frame = bar.frame
   local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
   if not (left and right and top and bottom) then return false end
-  local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor)
+  local point = ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow)
   local x, y = ns.Layout.PointOf(point, left, right, top, bottom)
   frame:ClearAllPoints()
   frame:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
@@ -622,13 +623,16 @@ local function anchorRead(n)
   return p and scaled(p, scaleNow()) or nil
 end
 
-local function anchorDefault(n) return scaled(ns.Layout.DefaultPlace(n), scaleNow()) end
+local function anchorDefault(n) return scaled(ns.Layout.Pin(ns.Layout.DefaultPlace(n), ns.App.Settings()), scaleNow()) end
 
 -- Saves position p (UIParent units; nil: the default place) and moves Bar n there.
 local function anchorSave(n, p)
   if not p then return Bar.ResetPosition(n) end
   local s = scaleNow()
-  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint or p.point, (p.x or 0) / s, (p.y or 0) / s, n) end
+  local w, h = anchorSize(n)
+  local settings = ns.App.Settings()
+  p = ns.Layout.Pin(scaled(p, 1 / s), settings, (settings.orientation == "vertical" and w or h) / s)
+  if ns.App.store then ns.App.store:SetPosition(p.point, p.relPoint, p.x, p.y, n) end
   local bar = bars[n]
   if not bar then return true end
   if ns.Game.InCombat() then

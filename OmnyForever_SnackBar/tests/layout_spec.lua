@@ -57,9 +57,9 @@ H.test("a new Scale turns the offsets so the place on screen stays", function()
 end)
 
 H.test("the Anchor point per direction, and where it is on a box", function()
-  H.eq({ Layout.AnchorPoint("horizontal", "start"), Layout.AnchorPoint("horizontal", "end"),
-    Layout.AnchorPoint("vertical", "start"), Layout.AnchorPoint("vertical", "end"), Layout.AnchorPoint("vertical", "center"),
-    Layout.AnchorPoint("x", "y") }, { "LEFT", "RIGHT", "TOP", "BOTTOM", "CENTER", "CENTER" })
+  H.eq({ Layout.AnchorPoint("horizontal", "start", "after"), Layout.AnchorPoint("horizontal", "end", "before"),
+    Layout.AnchorPoint("vertical", "start", "before"), Layout.AnchorPoint("vertical", "end", "after"), Layout.AnchorPoint("vertical", "center", "after"),
+    Layout.AnchorPoint("x", "y") }, { "TOPLEFT", "BOTTOMRIGHT", "TOPRIGHT", "BOTTOMLEFT", "LEFT", "TOP" })
   H.eq({ Layout.PointOf("LEFT", 10, 50, 100, 80) }, { 10, 90 })
   H.eq({ Layout.PointOf("BOTTOM", 10, 50, 100, 80) }, { 30, 80 })
   H.eq({ Layout.PointOf("CENTER", 10, 50, 100, 80) }, { 30, 90 })
@@ -87,4 +87,30 @@ H.test("Stacked: every row has its own Timer Bar on top, apart from the icons ab
   H.eq(l.cells[1].y, 24)
   H.eq(l.cells[13], { x = 4, y = 4 + 56 + 8 + 20, timer = { x = 4, y = 4 + 56 + 8, w = 36, h = 16 } })
   H.eq(l.height, 4 + 56 + 8 + 56 + 4)
+end)
+
+H.test("After 12 up (left): the first line at the bottom (right), the next above (left of) it", function()
+  local s = settings("one", "horizontal")
+  s.grow = "before"
+  local l = Layout.Compute(s, 14)
+  H.eq({ l.cells[1], l.cells[13] }, { { x = 4, y = 44 }, { x = 4, y = 4 } })
+  H.eq(Layout.Compute(s, 12).cells[1], { x = 4, y = 4 })
+  s = settings("stacked", "vertical")
+  s.grow = "before"
+  l = Layout.Compute(s, 13)
+  H.eq(l.cells[13].timer.x, 4)
+  H.eq(l.cells[1].x - l.cells[13].x, 50 + 4 + 36 + 8)
+end)
+
+H.test("a place held by the middle is held by the first line's side: one line stays where it was", function()
+  local s = settings("one", "horizontal") -- one line is 44 thick
+  local p = { point = "LEFT", relPoint = "BOTTOMLEFT", x = 100, y = 200 }
+  H.eq(Layout.Pin(p, s), { point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = 100, y = 222 })
+  H.eq(Layout.Pin(p, s, 84).y, 242)
+  s.grow = "before"
+  H.eq(Layout.Pin({ point = "CENTER", relPoint = "CENTER", x = 0, y = -180 }, s), { point = "BOTTOM", relPoint = "CENTER", x = 0, y = -202 })
+  s.orientation = "vertical"
+  H.eq(Layout.Pin({ point = "TOP", relPoint = "BOTTOMLEFT", x = 100, y = 200 }, s), { point = "TOPRIGHT", relPoint = "BOTTOMLEFT", x = 122, y = 200 })
+  p = { point = "TOPRIGHT", relPoint = "CENTER", x = 1, y = 2 }
+  H.eq(Layout.Pin(p, s) == p, true)
 end)

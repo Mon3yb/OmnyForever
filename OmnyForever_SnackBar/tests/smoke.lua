@@ -660,7 +660,7 @@ do
 end
 click(buttons("x")[1])
 check(snacks()[1] == POTION and #snacks() == 2, "x takes a Snack off")
-check(visibleText("2 of 12, in their order"), "the list says how many Snacks the Setup has")
+check(visibleText("2 of 24, in their order"), "the list says how many Snacks the Setup has")
 cursor = BREAD
 local page = tabPage()
 subTab("Bar appearance")
@@ -1070,17 +1070,21 @@ do
   frame.box = { 100, 300, 500, 460 } -- left, right, top, bottom
   click(buttons("Right")[1])
   local point, rel, relPoint, x, y = frame:GetPoint(1)
-  check(SnackBarDB.settings.anchor == "end" and point == "RIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
-    and x == 300 and y == 480, "Anchor Right pins the Bar by its right side where it is")
-  check(SnackBarDB.position and SnackBarDB.position.point == "RIGHT", "and keeps it saved")
+  check(SnackBarDB.settings.anchor == "end" and point == "TOPRIGHT" and rel == UIParent and relPoint == "BOTTOMLEFT"
+    and x == 300 and y == 500, "Anchor Right pins the Bar by its right side where it is")
+  check(SnackBarDB.position and SnackBarDB.position.point == "TOPRIGHT", "and keeps it saved")
+  click(buttons("Up")[1])
+  check(SnackBarDB.settings.grow == "before" and frame:GetPoint(1) == "BOTTOMRIGHT" and select(5, frame:GetPoint(1)) == 460,
+    "After 12: Up holds the Bar by its bottom, so a second row goes above the first")
+  click(buttons("Down")[1])
   click(buttons("Center")[1])
-  check(select(1, frame:GetPoint(1)) == "CENTER" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
+  check(select(1, frame:GetPoint(1)) == "TOP" and select(4, frame:GetPoint(1)) == 200, "Center: by its middle")
   -- Scale: the offsets are in the Bar's own units, so they shrink as it grows
   -- (the place on screen, offset * scale, stays).
   local plus = buttons("+")[3]
   click(plus)
   local _, _, _, sx, sy = frame:GetPoint(1)
-  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 200) < 1e-6 and math.abs(sy * 1.1 - 480) < 1e-6
+  check(SnackBarDB.settings.scale == 110 and math.abs(sx * 1.1 - 200) < 1e-6 and math.abs(sy * 1.1 - 500) < 1e-6
     and math.abs(SnackBarDB.position.x - sx) < 1e-6, "a bigger Scale keeps the Bar in its place on screen (and saves that)")
   click(buttons("-")[3])
   check(SnackBarDB.settings.scale == 100, "Scale back to 100%")
@@ -1156,7 +1160,7 @@ do
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   local point, _, _, x, y = frame:GetPoint(1)
-  check(point == "CENTER" and x == 0 and y == -180 and SnackBarDB.position == nil, "and after combat it is back")
+  check(point == "TOP" and x == 0 and y == -180 + (SnackBarDB.settings.size + 8) / 2 and SnackBarDB.position == nil, "and after combat it is back")
 end
 
 -- Learning without the Bar: a food in the bags that no Setup has learns its Buff too.
@@ -1421,7 +1425,7 @@ do
   check(w > 0 and h > 0 and near(w, frame:GetWidth() * 1.5) and near(h, frame:GetHeight() * 1.5),
     "the Bar's size is the Bar of the Setup shown, in UIParent units (Scale 150)")
   local def = Bar.AnchorDefault()
-  check(Bar.AnchorRead() == nil and def.point == "CENTER" and near(def.x, 0) and near(def.y, -270),
+  check(Bar.AnchorRead() == nil and def.point == "TOP" and near(def.x, 0) and near(def.y, (-180 + (SnackBarDB.settings.size + 8) / 2) * 1.5),
     "no saved place: read is nil, the default in UIParent units")
   Bar.AnchorSave({ point = "TOPLEFT", relPoint = "TOPLEFT", x = 150, y = -300 })
   check(near(SnackBarDB.position.x, 100) and near(SnackBarDB.position.y, -200) and frame.point[1] == "TOPLEFT"
@@ -1437,7 +1441,10 @@ do
   fireEvent("PLAYER_REGEN_ENABLED")
   check(near(frame.point[4], 20) and near(frame.point[5], -40), "... it moves when combat ends")
   Bar.AnchorSave(nil)
-  check(SnackBarDB.position == nil and frame.point[1] == "CENTER" and frame.point[5] == -180, "save nil: the default place")
+  check(SnackBarDB.position == nil and frame.point[1] == "TOP" and frame.point[5] == -180 + (SnackBarDB.settings.size + 8) / 2, "save nil: the default place")
+  Bar.AnchorSave({ point = "CENTER", relPoint = "CENTER", x = 0, y = 0 })
+  check(SnackBarDB.position.point == "TOP" and near(SnackBarDB.position.y, h / 1.5 / 2), "saved by its middle it is held by its first line")
+  Bar.AnchorSave(nil)
   SnackBarDB.settings.scale = 100
   App.Changed()
 
@@ -2631,6 +2638,82 @@ do
     "another sub-tab ends a drag")
   grabbed.scripts.OnDragStop(grabbed)
   first.box = nil
+
+  -- A full Setup: the smallest page scrolls it, and two lines on the Bar.
+  do
+    local App, before = snackNs.App, table.concat(snacks(1), ",")
+    tabPage().OmnyResize(838, 489)
+    local full = {}
+    for i = 1, 24 do
+      local id = 280000 + i
+      ITEMS[id] = { name = "Stew " .. i, sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+      loaded[id] = true
+      full[i] = id
+    end
+    SnackBarDB.characters[ME].setups[1].snacks = { unpack(full, 1, 23) }
+    App.Changed()
+    local function shownRows()
+      local ids = {}
+      for _, b in ipairs(buttons("x")) do ids[#ids + 1] = b.parent.itemID end
+      return ids
+    end
+    App.Add(full[24], 1)
+    local ids = shownRows()
+    check(#snacks(1) == 24 and #ids == 12 and ids[12] == full[24], "a 24th Snack is taken, and the list scrolls to it")
+    check(visibleText("24 of 24, in their order") and Tab.itemsBar:IsVisible(), "the list says so and has a scroll bar")
+    App.Add(FLASK, 1)
+    check(#snacks(1) == 24, "a 25th is not")
+    first = snackRow(ids[1])
+    for _ = 1, 30 do first.scripts.OnMouseWheel(first, 1) end
+    ids = shownRows()
+    check(ids[1] == full[1] and ids[12] == full[12] and not snackRow(full[1]).up:IsShown(), "the wheel goes back to the first")
+    first.scripts.OnMouseWheel(first, -1)
+    check(first.itemID == full[2] and first.up:IsShown(), "and one row down per notch")
+
+    -- Dragged below the last row the list scrolls on, and it goes where the line is.
+    first.scripts.OnMouseWheel(first, 1)
+    box(first)
+    h = step(first)
+    first.scripts.OnDragStart(first)
+    mouseAt(12.5, h)
+    for _ = 1, 40 do tick.scripts.OnUpdate(tick, 0.13) end
+    check(shownRows()[12] == full[24], "a Snack dragged below the rows scrolls the list to its end")
+    first.scripts.OnDragStop(first)
+    check(snacks(1)[24] == full[1] and snacks(1)[1] == full[2], "let go there it is the last")
+    first.box = nil
+
+    -- Worth: every line can be reached, the sums stay.
+    click(visibleStart("Worth").parent)
+    local function worthRows()
+      local seen, count = {}, 0
+      for _, w in ipairs(widgets) do
+        if w.itemID and w.price and w.stats and w:IsVisible() then seen[w.itemID] = true; count = count + 1 end
+      end
+      return seen, count
+    end
+    local seen, count = worthRows()
+    check(Tab.worthBar:IsVisible() and count < 24, "the Worth pane of a full Setup scrolls")
+    local panel = Tab.worthBar.parent
+    for _ = 1, 30 do
+      panel.scripts.OnMouseWheel(panel, -1)
+      for id in pairs((worthRows())) do seen[id] = true end
+    end
+    local all = true
+    for _, id in ipairs(full) do all = all and seen[id] == true end
+    check(all, "to its last Snack")
+    click(buttons("Snacks")[1])
+    local worthButton = visibleStart("Worth").parent
+    worthButton.scripts.OnEnter(worthButton)
+    check(visibleText("click Worth to see them all"), "its tooltip says how many it leaves out")
+    worthButton.scripts.OnLeave(worthButton)
+
+    tabPage().OmnyResize(838, 2400)
+    check(#shownRows() == 24 and not Tab.itemsBar:IsShown(), "a tall page shows all 24")
+    local back = {}
+    for id in before:gmatch("%d+") do back[#back + 1] = tonumber(id) end
+    SnackBarDB.characters[ME].setups[1].snacks = back
+    App.Changed()
+  end
 
   -- A Setup: the tab goes on editing the one it edited.
   local firstSetup = setupRow(names[1])
