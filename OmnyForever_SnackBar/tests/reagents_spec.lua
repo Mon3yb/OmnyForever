@@ -182,7 +182,7 @@ local function sold(index, id, price, bundle, stack, more)
   for k, x in pairs(more or {}) do v[k] = x end
   return v
 end
-local function wanted(id, want, count) return { id = id, itemID = id, on = true, canWant = true, want = want, count = count } end
+local function wanted(id, want, count) return { id = id, itemID = id, buy = true, canWant = true, want = want, count = count } end
 local function empty(n) local s = {} for i = 1, n do s[i] = {} end return s end
 local function calls(plan)
   local list = {}
@@ -203,10 +203,10 @@ H.test("Auto-buy fills up to exactly the Want, part of a bundle too, one full st
   H.eq(left(plan), "")
 end)
 
-H.test("Auto-buy buys nothing without a Want, when not followed, or with enough", function()
+H.test("Auto-buy buys nothing without a Want, when not ticked, or with enough", function()
   local vendor, bags = { sold(1, ANKH, 1000, 1, 5) }, { normal = empty(10) }
   local off = wanted(ANKH, 10, 0)
-  off.on = false
+  off.buy = false
   for _, r in ipairs({ wanted(ANKH, nil, 0), wanted(ANKH, 5, 5), wanted(ANKH, 5, 9), wanted(SYMBOL, 9, 0), off }) do
     local plan = Reagents.BuyPlan(vendor, { r }, 1e6, bags)
     H.eq({ #plan.buys, #plan.missing }, { 0, 0 })
@@ -238,7 +238,7 @@ H.test("Fill ammo bag buys what the ammo bag takes, other ammunition counting as
   local quiver = { { itemID = ARROW, count = 150 }, { itemID = 2515, count = 10 }, {}, {} }
   H.eq(Reagents.AmmoBagRoom(quiver, ARROW, 200), 450)
   H.eq(Reagents.AmmoBagRoom({}, ARROW, 200), 0)
-  local r = { id = 0, itemID = ARROW, ammo = true, on = true, canWant = true, want = 5000, count = 150, fill = true }
+  local r = { id = 0, itemID = ARROW, ammo = true, buy = true, canWant = true, want = 5000, count = 150, fill = true }
   local plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(10), ammo = quiver })
   H.eq({ calls(plan), left(plan) }, { "3x50=3 3x200=10 3x200=10", "" })
   -- By number they go to the other bags too once the quiver is full.
@@ -264,9 +264,9 @@ H.test("the chat line of Auto-buy goes by what the bags got", function()
   H.eq(Reagents.BuyText({ buys = {}, missing = {} }, {}, tostring, tostring), nil)
 end)
 
-H.test("Fill ammo bag goes to the strongest followed kind sold, and says when the bag is full of others", function()
+H.test("Fill ammo bag goes to the strongest ticked kind sold, and says when the bag is full of others", function()
   local ROUGH, SHARP, RAZOR = 2512, 2515, 3030
-  local function row(id, count) return { id = id, itemID = id, ammo = 1, on = true, canWant = true, want = 900, count = count, fill = true } end
+  local function row(id, count) return { id = id, itemID = id, ammo = 1, buy = true, canWant = true, want = 900, count = count, fill = true } end
   local vendor = { sold(1, ROUGH, 10, 200, 200), sold(2, SHARP, 50, 200, 200) }
   local rows = { row(RAZOR, 0), row(SHARP, 0), row(ROUGH, 0) }
   local plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), ammo = empty(2) })
@@ -276,60 +276,92 @@ H.test("Fill ammo bag goes to the strongest followed kind sold, and says when th
   H.eq(Reagents.BuyText(plan, {}, function() return "Sharp Arrow" end, tostring), "Not bought: Sharp Arrow (your ammo bag is full).")
 end)
 
-H.test("Always upgrade: stronger ammunition sold takes over from the strongest followed with a Want", function()
+H.test("Always upgrade: stronger ammunition sold takes over from the strongest one bought", function()
   local ROUGH, SHARP, RAZOR = 2512, 2515, 3030
   local function rows(saved, counts, bag)
     return Reagents.Rows("ROGUE", saved, counts or {}, {}, { list = { RAZOR, SHARP, ROUGH }, slot = ROUGH, bag = bag })
   end
   local vendor = { sold(1, ROUGH, 10, 200, 200), sold(2, SHARP, 50, 200, 200), sold(3, RAZOR, 90, 200, 200) }
-  local saved = { [ROUGH] = { on = true, showAt = 50, want = 400 } }
+  local saved = { [ROUGH] = { buy = true, showAt = 50, want = 400 } }
   local up = Reagents.Upgrade(rows(saved), vendor, 24)
   H.eq({ up.from, up.to, up.showAt, up.want }, { ROUGH, SHARP, 50, 400 }) -- Razor needs level 25
   H.eq(Reagents.Upgrade(rows(saved), vendor, 25).to, RAZOR)
   H.eq(Reagents.Upgrade(rows(saved), vendor, 9), nil)
   H.eq(Reagents.Upgrade(rows(saved), { vendor[1] }, 60), nil)
-  H.eq(Reagents.Upgrade(rows({ [ROUGH] = { on = true } }), vendor, 60), nil) -- no Want: nothing is bought
-  H.eq(Reagents.Upgrade(rows({ [ROUGH] = { want = 400 } }), vendor, 60), nil) -- not followed
-  H.eq(Reagents.Upgrade(rows({ [RAZOR] = { on = true, want = 1 }, [ROUGH] = { on = true, want = 400 } }), vendor, 60), nil)
-  H.eq(Reagents.Upgrade(rows({ [0] = { fill = true }, [ROUGH] = { on = true } }, {}, true), vendor, 10).to, SHARP)
-  saved[SHARP] = { on = false, want = 1000 }
+  H.eq(Reagents.Upgrade(rows({ [ROUGH] = { buy = true } }), vendor, 60), nil) -- no Want: nothing is bought
+  H.eq(Reagents.Upgrade(rows({ [ROUGH] = { want = 400 } }), vendor, 60), nil) -- not ticked
+  H.eq(Reagents.Upgrade(rows({ [RAZOR] = { buy = true, want = 1 }, [ROUGH] = { buy = true, want = 400 } }), vendor, 60), nil)
+  H.eq(Reagents.Upgrade(rows({ [0] = { fill = true }, [ROUGH] = { buy = true } }, {}, true), vendor, 10).to, SHARP)
+  saved[SHARP] = { buy = false, want = 1000 }
   H.eq(Reagents.Upgrade(rows(saved), vendor, 10).want, 1000) -- its own number holds
   saved[SHARP] = nil
   -- Bought: the numbers go over, the old kind keeps its own.
   local plan = Reagents.BuyPlan(vendor, up.rows, 1e6, { normal = empty(5) })
   H.eq({ calls(plan), Reagents.UpgradeResult(plan, up) }, { "2x200=50 2x200=50", "buys" })
   Reagents.ApplyUpgrade(saved, up)
-  H.eq(saved, { [ROUGH] = { on = false, showAt = 50, want = 400 }, [SHARP] = { on = true, showAt = 50, want = 400 } })
+  H.eq(saved, { [ROUGH] = { buy = false, showAt = 50, want = 400 }, [SHARP] = { buy = true, want = 400 } })
+  -- Shown as well: Show and Show at go over too.
+  saved = { [ROUGH] = { on = true, buy = true, showAt = 50, want = 400 } }
+  Reagents.ApplyUpgrade(saved, Reagents.Upgrade(rows(saved), vendor, 24))
+  H.eq(saved, { [ROUGH] = { on = false, buy = false, showAt = 50, want = 400 }, [SHARP] = { on = true, buy = true, showAt = 50, want = 400 } })
   -- No money or room: not now. Enough of it already: at once.
   H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 0, { normal = empty(5) }), up), nil)
   H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 1e6, { normal = {} }), up), nil)
-  up = Reagents.Upgrade(rows({ [ROUGH] = { on = true, want = 400 } }, { [SHARP] = 500 }), vendor, 10)
+  up = Reagents.Upgrade(rows({ [ROUGH] = { buy = true, want = 400 } }, { [SHARP] = 500 }), vendor, 10)
   H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 0, { normal = {} }), up), "has")
 end)
 
-H.test("ammunition no vendor sells says so, and is passed over by an upgrade to a weaker kind", function()
-  local ROUGH, SHARP, FEATHERED, JAGGED, DOOMSHOT = 2512, 2515, 3464, 11285, 12654
-  local function rows(saved, slot) return Reagents.Rows("ROGUE", saved, {}, {}, { list = { DOOMSHOT, JAGGED, FEATHERED, SHARP, ROUGH, 999 }, slot = slot, bag = true }) end
+H.test("ammunition no vendor sells says so, has no Auto-buy, and is looked up at the auction house", function()
+  local SHARP, FEATHERED, DOOMSHOT = 2515, 3464, 12654
+  local function rows(saved, slot) return Reagents.Rows("ROGUE", saved, {}, {}, { list = { DOOMSHOT, FEATHERED, SHARP, 999 }, slot = slot }) end
   local r = rows({}, FEATHERED)
-  H.eq({ r[1].unsold, r[2].unsold, r[3].unsold, r[6].unsold, r[3].canWant }, { true, false, true, false, true })
-  H.eq({ Reagents.UseText(r[1]), Reagents.UseText(r[3]), Reagents.UseText(r[4]) },
+  H.eq({ r[1].unsold, r[2].unsold, r[3].unsold, r[4].unsold }, { true, true, false, false })
+  H.eq({ r[1].canBuy, r[2].canBuy, r[3].canBuy, r[4].canBuy, r[2].canWant, r[3].buy }, { false, false, true, true, true, false })
+  H.eq({ Reagents.UseText(r[1]), Reagents.UseText(r[2]), Reagents.UseText(r[3]) },
     { "+20 damage per second, not sold", "In your ammo slot, from the auction house", "+3.5 damage per second" })
   local list = {}
-  for _, row in ipairs(Reagents.ForAuction(rows({ [FEATHERED] = { on = true, want = 5 }, [DOOMSHOT] = { on = true, want = 5 }, [SHARP] = { on = true, want = 5 } }))) do list[#list + 1] = row.id end
-  H.eq(list, { FEATHERED })
-  H.eq(#Reagents.ForAuction(rows({ [FEATHERED] = { want = 5 } })) + #Reagents.ForAuction(rows({ [FEATHERED] = { on = true } })), 0)
-  local sharp, jagged = { sold(1, SHARP, 50, 200, 200) }, { sold(1, JAGGED, 90, 200, 200) }
-  local saved = { [FEATHERED] = { on = true, want = 400 } }
-  H.eq(Reagents.Upgrade(rows(saved), sharp, 60), nil)
-  H.eq(Reagents.Upgrade(rows(saved), jagged, 60).from, FEATHERED)
-  saved[ROUGH] = { on = true, want = 200 }
-  local up = Reagents.Upgrade(rows(saved), sharp, 60)
-  H.eq({ up.from, up.to, up.want }, { ROUGH, SHARP, 200 })
-  up = Reagents.Upgrade(rows({ [0] = { fill = true }, [FEATHERED] = { on = true }, [ROUGH] = { on = true } }), sharp, 60)
-  H.eq({ up.from, up.to }, { ROUGH, SHARP })
-  -- A vendor that sells it all the same: bought up to its Want.
+  for _, row in ipairs(Reagents.ForAuction(rows({ [FEATHERED] = { on = false, want = 5 }, [DOOMSHOT] = { want = 5 }, [SHARP] = { want = 5 } }))) do list[#list + 1] = row.id end
+  H.eq(list, { FEATHERED }) -- shown or not
+  H.eq(#Reagents.ForAuction(rows({ [FEATHERED] = { on = true } })), 0)
+  -- A vendor that sells it all the same: an upgrade buys it, and its box is there from then on.
+  local saved = { [SHARP] = { buy = true, want = 200 } }
   local vendor = { sold(1, FEATHERED, 10, 200, 200) }
-  H.eq(calls(Reagents.BuyPlan(vendor, Reagents.Rows("ROGUE", saved, {}, {}, { list = { FEATHERED } }), 1e6, { normal = empty(5) })), "1x200=10 1x200=10")
+  Reagents.ApplyUpgrade(saved, Reagents.Upgrade(rows(saved), vendor, 1))
+  r = rows(saved)
+  H.eq({ r[2].buy, r[2].canBuy, r[2].want, calls(Reagents.BuyPlan(vendor, r, 1e6, { normal = empty(5) })) }, { true, true, 200, "1x200=10" })
+end)
+
+H.test("Auto-buy is ticked for each Reagent; Soul Shards take none", function()
+  local saved = {}
+  H.eq({ Reagents.SetBuy(saved, ANKH, true), Reagents.SetBuy(saved, ANKH, "x"), Reagents.SetBuy(saved, Reagents.SOUL_SHARD, true) }, { true, false, false })
+  H.eq(saved, { [ANKH] = { buy = true } })
+  saved[ANKH].buy = 1
+  H.eq(Reagents.Clean(saved), {})
+end)
+
+H.test("what the one Auto-buy switch of older builds bought keeps being bought, nothing else", function()
+  local ROUGH, SHARP, FEATHERED = 2512, 2515, 3464
+  local function move(saved, defaultOn, slot, bag)
+    Reagents.MoveAutoBuy(saved, Reagents.Rows("SHAMAN", saved, {}, defaultOn, { list = { FEATHERED, SHARP, ROUGH }, slot = slot, bag = bag }))
+    return saved
+  end
+  H.eq(move({ [ANKH] = { want = 5 } }, { [ANKH] = true }), { [ANKH] = { want = 5, buy = true } }) -- shown from the start
+  H.eq(move({ [ANKH] = { want = 5, on = false }, [SHARP] = { on = true } }, {}), { [ANKH] = { want = 5, on = false }, [SHARP] = { on = true } })
+  H.eq(move({ [SHARP] = { on = true, want = 9 }, [FEATHERED] = { on = true, want = 9 }, [2519] = { on = true, want = 9 } }, {}),
+    { [SHARP] = { on = true, want = 9, buy = true }, [FEATHERED] = { on = true, want = 9 }, [2519] = { on = true, want = 9, buy = true } }) -- 2519: with the gun not worn
+  H.eq(move({ [0] = { fill = true }, [ROUGH] = { on = true } }, {}, nil, true), { [0] = { fill = true }, [ROUGH] = { on = true, buy = true } })
+  H.eq(move({ [ROUGH] = { on = true, want = 9, buy = false } }, {}), { [ROUGH] = { on = true, want = 9, buy = false } })
+end)
+
+H.test("the store moves the old switch once for each character that has Reagents from then", function()
+  local db = { settings = { autoBuy = true }, characters = { Old = { reagents = {} } } }
+  local store = ns.Snacks.Open(db)
+  H.eq({ store:AutoBuyToMove("Old"), store:AutoBuyToMove("New") }, { true, false })
+  store:Reagents("New", true)
+  store:SetAutoBuyMoved("Old")
+  H.eq({ store:AutoBuyToMove("Old"), store:AutoBuyToMove("New") }, { false, false })
+  store = ns.Snacks.Open({ characters = { Old = { reagents = {} } } })
+  H.eq(store:AutoBuyToMove("Old"), false)
 end)
 
 H.test("the ammunition listed, to equip and to swap to", function()

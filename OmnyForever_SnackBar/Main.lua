@@ -839,7 +839,14 @@ function App.ReagentRows()
   for _, e in ipairs(list) do reagentCount(e.id) end
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
   if saved and ammo then ns.Reagents.MoveAmmo(saved, ammo.slot) end
-  local rows = ns.Reagents.Rows(class, saved, reagentCounts, ns.Reagents.DefaultOn(class, Game.IsPlayerSpell), ammo)
+  local on = ns.Reagents.DefaultOn(class, Game.IsPlayerSpell)
+  local rows = ns.Reagents.Rows(class, saved, reagentCounts, on, ammo)
+  -- (A hunter's ammunition is only known with the weapon.)
+  if saved and App.store:AutoBuyToMove(Game.Character()) and (ammo or not ns.Reagents.AMMO_CLASS[class]) then
+    ns.Reagents.MoveAutoBuy(saved, rows)
+    App.store:SetAutoBuyMoved(Game.Character())
+    rows = ns.Reagents.Rows(class, saved, reagentCounts, on, ammo)
+  end
   for _, r in ipairs(rows) do
     local item = App.Item(r.itemID)
     r.name, r.icon, r.quality = item.name, item.icon, item.quality
@@ -847,7 +854,7 @@ function App.ReagentRows()
   return rows
 end
 
--- Sets what you chose for a Reagent: field "on" or "fill" (true / false), "showAt"
+-- Sets what you chose for a Reagent: field "on", "buy" or "fill" (true / false), "showAt"
 -- or "want" (a number; empty goes back to the shipped one or to none). False
 -- when the value does not fit.
 local dismissed = {} -- itemID -> true: off the Strip until the next loading screen
@@ -856,6 +863,7 @@ local function setReagent(itemID, field, value)
   local saved = App.store:Reagents(Game.Character(), true)
   if not saved then return false end
   if field == "on" then return ns.Reagents.SetOn(saved, itemID, value) end
+  if field == "buy" then return ns.Reagents.SetBuy(saved, itemID, value) end
   if field == "showAt" then return ns.Reagents.SetShowAt(saved, itemID, value) end
   if field == "want" then return ns.Reagents.SetWant(saved, itemID, value) end
   if field == "fill" then return ns.Reagents.SetFill(saved, value) end
@@ -869,7 +877,7 @@ function App.SetReagent(itemID, field, value)
   return done
 end
 
--- The Reagents on the Strip: followed, low and not Dismissed.
+-- The Reagents on the Strip: ticked under Show, low and not Dismissed.
 function App.LowReagents() return ns.Reagents.Shown(App.ReagentRows(), dismissed) end
 
 -- Puts carried ammunition into the ammo slot; in a fight, once it is over.
@@ -910,10 +918,10 @@ function App.DismissReagent(itemID)
   ns.Strip.Update()
 end
 
--- Auto-buy: a vendor opened. Buys the followed Reagents up to their Want, once
+-- Auto-buy: a vendor opened. Buys the Reagents with Auto-buy up to their Want, once
 -- per opening, and says in the chat what came of it.
 local function autoBuy()
-  if not (App.store and App.Settings().autoBuy) or ns.Vendor.IsBuying() then return end
+  if not App.store or ns.Vendor.IsBuying() then return end
   ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows, vendor, names = App.ReagentRows(), ns.Vendor.Rows(), {}
   for _, v in ipairs(vendor) do names[v.itemID] = v.name end
@@ -929,7 +937,7 @@ local function autoBuy()
     if saved then
       ns.Reagents.ApplyUpgrade(saved, up)
       dismissed[up.to] = nil
-      App.Print("You now follow " .. (names[up.to] or "stronger ammunition") .. " in place of "
+      App.Print("Auto-buy now buys " .. (names[up.to] or "stronger ammunition") .. " in place of "
         .. (App.Item(up.from).name or "the weaker one") .. ".")
       ns.Strip.Update()
       ns.Tab.Refresh()
@@ -1555,15 +1563,16 @@ local function debugLines(print)
     for n = 1, App.Bars() do on[n] = "Bar " .. n .. (ns.Bar.IsShown(n) and " shown" or " not shown") end
     print("  bars = " .. App.Bars() .. ": " .. table.concat(on, ", "))
   end
-  local low, gone = {}, {}
+  local low, gone, buys = {}, {}, {}
   for _, r in ipairs(App.ReagentRows()) do
     if r.on then low[#low + 1] = (r.name or ("item " .. r.itemID)) .. " " .. r.count .. " (at " .. r.showAt .. ")" end
+    if r.buy then buys[#buys + 1] = (r.name or ("item " .. r.itemID)) .. " " .. (r.fill and "full bag" or r.want or "without a Want") end
     if dismissed[r.id] then gone[#gone + 1] = r.name or ("item " .. r.itemID) end
   end
-  if #low > 0 then
-    print("  Reagents followed = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")
+  if #low > 0 or #buys > 0 then
+    print("  Reagents shown = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")
       .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(settings.reagentsDocked)
-      .. ", Auto-buy = " .. tostring(settings.autoBuy) .. ", Always upgrade = " .. tostring(settings.ammoUpgrade))
+      .. ", Auto-buy = " .. (#buys > 0 and table.concat(buys, ", ") or "none") .. ", Always upgrade = " .. tostring(settings.ammoUpgrade))
   end
   for i, id in ipairs(App.List()) do
     local item = App.Item(id)

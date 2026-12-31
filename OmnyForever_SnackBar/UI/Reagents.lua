@@ -1,7 +1,7 @@
 -- SnackBar: the Reagents sub-tab (UI/Tab.lua shows it). One row for each
 -- Reagent of the character's class (Core/Reagents.lua): how many are in the
--- bags, whether it is followed, the count it shows at (Show at) and how many
--- to carry (Want).
+-- bags, whether it shows on the Strip (Show) and at which count (Show at),
+-- whether vendors fill it up (Auto-buy) and to how many (Want).
 local _, ns = ...
 
 local Style = ns.Style
@@ -16,14 +16,15 @@ local MAX_W = 760
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- How far each column's right edge is from the row's.
 local COLUMNS = {
-  { key = "bags", label = "Bags", right = 208, width = 48 },
-  { key = "on", label = "Follow", right = 148, width = 48 },
-  { key = "showAt", label = "Show at", right = 76, width = 52 },
+  { key = "bags", label = "Bags", right = 254, width = 48 },
+  { key = "on", label = "Show", right = 204, width = 44 },
+  { key = "showAt", label = "Show at", right = 146, width = 52 },
+  { key = "buy", label = "Auto-buy", right = 66, width = 56 },
   { key = "want", label = "Want", right = 8, width = 52 },
 }
-local NAME_RIGHT = 268
+local NAME_RIGHT = 312
 
-local view, body, bar, empty, more, intro, docked, move, autoBuy, upgrade, fillBag
+local view, body, bar, empty, more, intro, docked, move, upgrade, fillBag
 local rows = {}
 local offset, visible = 0, 1
 
@@ -114,7 +115,7 @@ local function rowAt(i)
   row.bags = Style.Text(row, "GameFontHighlightSmall", C.dim)
   row.bags:SetPoint("RIGHT", -COLUMNS[1].right, 0)
   row.bags:SetWidth(COLUMNS[1].width)
-  row.bags:SetJustifyH("RIGHT")
+  row.bags:SetJustifyH("CENTER")
   row.on = Style.Check(row, function(on)
     if row.itemID then
       ns.App.SetReagent(row.itemID, "on", on)
@@ -122,21 +123,33 @@ local function rowAt(i)
     end
   end)
   row.on.reagentSwitch = true
-  row.on:SetPoint("RIGHT", -(COLUMNS[2].right + 16), 0)
+  row.on:SetPoint("RIGHT", -(COLUMNS[2].right + (COLUMNS[2].width - 16) / 2), 0)
+  tooltip(row.on, "Show", "Shows its icon once your bags hold as many as Show at says, or fewer.")
+  row.buy = Style.Check(row, function(on)
+    if row.itemID then
+      Page.Commit()
+      ns.App.SetReagent(row.itemID, "buy", on)
+      ns.Tab.Refresh()
+    end
+  end)
+  row.buy.buySwitch = true
+  row.buy:SetPoint("RIGHT", -(COLUMNS[4].right + (COLUMNS[4].width - 16) / 2), 0)
+  tooltip(row.buy, "Auto-buy", "When you open a vendor who sells it, it is bought up to its Want, with your money. The chat says what"
+    .. " was bought.")
   tooltip(createBox(row, COLUMNS[3], "showAt"), "Show at", function()
     return "The Reagent shows once your bags hold this many or fewer. 0: only once you have none."
       .. (row.shipped and (" Empty: back to " .. row.shipped .. ".") or "")
   end)
-  tooltip(createBox(row, COLUMNS[4], "want"), "Want", function()
+  tooltip(createBox(row, COLUMNS[5], "want"), "Want", function()
     if row.unsold then return "How many you like to carry. Empty: none set. "
       .. (ns.Reagents.BOUND_AMMO[row.itemID] and "Neither vendors nor the auction house sell it."
-        or "Vendors don't sell it. While you follow it, what you are short of goes on the Shopping page and its Auctionator list.") end
+        or "Vendors don't sell it. What you are short of goes on the Shopping page and its Auctionator list.") end
     return "How many you like to carry. Empty: none set."
-      .. (ns.App.Settings().autoBuy and " A vendor who sells it fills you up to this." or " Auto-buy below buys up to it.")
+      .. " With Auto-buy ticked a vendor who sells it fills you up to this."
   end)
   row.noWant = Style.Text(row, "GameFontDisableSmall", C.faint)
-  row.noWant:SetPoint("RIGHT", -COLUMNS[4].right, 0)
-  row.noWant:SetWidth(COLUMNS[4].width)
+  row.noWant:SetPoint("RIGHT", -COLUMNS[5].right, 0)
+  row.noWant:SetWidth(COLUMNS[5].width)
   row.noWant:SetJustifyH("CENTER")
   row:EnableMouse(true)
   row:SetScript("OnEnter", function(self)
@@ -161,22 +174,26 @@ end
 local function fill(row, r)
   row.itemID, row.tipID, row.shipped, row.ammo, row.slotted, row.unsold = r.id, r.itemID, r.shipped, r.ammo, r.slotted, r.unsold
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
-  row.icon:SetAlpha(r.on and 1 or 0.45)
+  local used = r.on or r.buy or r.unsold and r.want ~= nil
+  row.icon:SetAlpha(used and 1 or 0.45)
   row.name:SetText(r.name or ("item " .. r.itemID))
-  setColor(row.name, r.on and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
+  setColor(row.name, used and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
   row.spells:SetText(ns.Reagents.UseText(r))
   setColor(row.spells, r.loose and C.warn or r.slotted and C.accent or C.faint)
   row.bags:SetText(tostring(r.count))
   setColor(row.bags, r.on and r.low and C.warn or r.count > 0 and C.text or C.dim)
   row.on:SetTicked(r.on)
+  row.buy:SetShown(r.canBuy)
+  row.buy:SetTicked(r.buy)
   if not row.showAt.editing then row.showAt:SetText(tostring(r.showAt)) end
   setColor(row.showAt, r.on and C.text or C.dim)
-  local typed = r.canWant and (not r.fill or r.unsold)
+  local full = r.fill and r.buy
+  local typed = r.canWant and not full
   row.want:SetShown(typed)
   row.noWant:SetShown(not typed)
-  row.noWant:SetText(r.fill and "full bag" or "-")
+  row.noWant:SetText(full and "full bag" or "-")
   if not row.want.editing then row.want:SetText(r.want and tostring(r.want) or "") end
-  setColor(row.want, r.on and C.text or C.dim)
+  setColor(row.want, (r.buy or r.unsold) and C.text or C.dim)
 end
 
 function Page.Refresh()
@@ -205,7 +222,6 @@ function Page.Refresh()
   local beside = ns.App.Settings().reagentsDocked
   docked:SetOn(beside)
   move:SetShown(not beside and ns.Bar.Editor() ~= nil)
-  autoBuy:SetOn(ns.App.Settings().autoBuy)
   upgrade:SetOn(ns.App.Settings().ammoUpgrade)
   upgrade:SetShown(list[1] ~= nil and list[1].ammo ~= nil)
   local ammo = list[1] and list[1].canFill and list[1]
@@ -214,7 +230,7 @@ function Page.Refresh()
   local low = 0
   for _, r in ipairs(list) do if r.on and r.low then low = low + 1 end end
   intro:SetText(low > 0 and (low .. (low == 1 and " Reagent is" or " Reagents are") .. " low.")
-    or "The items your spells and shots use up. A followed one shows once it is low.")
+    or "The items your spells and shots use up. One ticked under Show appears once it is low.")
 end
 
 -- Lays the page out for a view of w x h.
@@ -247,11 +263,11 @@ function Page.Build(frame)
   local name = Style.Text(head, "GameFontDisableSmall", C.faint)
   name:SetPoint("TOPLEFT", 36, -HEAD_Y)
   name:SetText("Reagent")
-  for i, column in ipairs(COLUMNS) do
+  for _, column in ipairs(COLUMNS) do
     local label = Style.Text(head, "GameFontDisableSmall", C.faint)
     label:SetPoint("TOPRIGHT", -column.right, -HEAD_Y)
-    label:SetWidth(column.width + (i == 2 and 16 or 0))
-    label:SetJustifyH(i == 1 and "RIGHT" or "CENTER")
+    label:SetWidth(column.width)
+    label:SetJustifyH("CENTER")
     label:SetText(column.label)
   end
 
@@ -270,24 +286,16 @@ function Page.Build(frame)
   bar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
   more = Style.Text(view, "GameFontDisableSmall", C.faint)
   more:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -3)
-  -- Auto-buy, and for a character with an ammo bag what it buys of ammunition.
-  autoBuy = Style.Switch(view, "Auto-buy", function(on)
-    ns.App.SetSetting("autoBuy", on)
-    Page.Refresh()
-  end)
-  autoBuy:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 4, -24)
-  autoBuy:SetHitRectInsets(0, -64, -3, -3)
-  tooltip(autoBuy, "Auto-buy", "When you open a vendor, the Reagents you follow are bought up to their Want, with your"
-    .. " money. The chat says what was bought.")
+  -- What Auto-buy does about ammunition.
   upgrade = Style.Switch(view, "Always upgrade", function(on)
     Page.Commit()
     ns.App.SetSetting("ammoUpgrade", on)
     Page.Refresh()
   end)
-  upgrade:SetPoint("LEFT", autoBuy, "RIGHT", 90, 0)
+  upgrade:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 4, -24)
   upgrade:SetHitRectInsets(0, -96, -3, -3)
-  tooltip(upgrade, "Always upgrade", "When a vendor sells stronger ammunition that you can use, Auto-buy buys that and follows it"
-    .. " in place of the strongest you follow, with the same numbers. You still put it in your ammo slot yourself.")
+  tooltip(upgrade, "Always upgrade", "When a vendor sells stronger ammunition that you can use, Auto-buy buys that"
+    .. " in place of the strongest one ticked, with the same numbers. You still put it in your ammo slot yourself.")
   fillBag = Style.Switch(view, "Fill ammo bag", function(on)
     Page.Commit()
     ns.App.SetReagent(ns.Reagents.AMMO, "fill", on)
@@ -295,7 +303,7 @@ function Page.Build(frame)
   end)
   fillBag:SetPoint("LEFT", upgrade, "RIGHT", 122, 0)
   fillBag:SetHitRectInsets(0, -90, -3, -3)
-  tooltip(fillBag, "Fill ammo bag", "Auto-buy buys as much of the strongest ammunition you follow as your quiver or ammo pouch still"
+  tooltip(fillBag, "Fill ammo bag", "Auto-buy buys as much of the strongest ammunition ticked under Auto-buy as your quiver or ammo pouch still"
     .. " takes, in place of a number under Want.")
   empty = Style.Text(view, "GameFontHighlightSmall", C.dim)
   empty:SetPoint("TOPLEFT", PAD + 4, -(ROWS_Y + 8))

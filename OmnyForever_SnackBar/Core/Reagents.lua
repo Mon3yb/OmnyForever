@@ -214,7 +214,8 @@ function Reagents.DefaultOn(class, isKnown)
 end
 
 -- What the character saved ---------------------------------------------------------------
--- saved = { [itemID] = { on = true/false, showAt = n, want = n } }, each
+-- saved = { [itemID] = { on = true/false (shown on the Strip when low), showAt = n,
+-- buy = true/false (Auto-buy), want = n } }, each
 -- field only once the player set it. saved[Reagents.AMMO].fill = true: the ammo
 -- bag is filled in place of the Want of ammunition.
 
@@ -234,6 +235,7 @@ function Reagents.Clean(saved)
       saved[id] = nil
     else
       if type(r.on) ~= "boolean" then r.on = nil end
+      if type(r.buy) ~= "boolean" then r.buy = nil end
       r.showAt = whole(r.showAt, 0)
       r.want = not Reagents.NO_WANT[id] and whole(r.want, 1) or nil
       r.fill = id == Reagents.AMMO and r.fill == true or nil
@@ -252,6 +254,13 @@ end
 function Reagents.SetOn(saved, id, on)
   if type(on) ~= "boolean" then return false end
   slot(saved, id).on = on
+  return true
+end
+
+-- Auto-buy of a Reagent on or off; false for one that takes no Want.
+function Reagents.SetBuy(saved, id, on)
+  if type(on) ~= "boolean" or Reagents.NO_WANT[id] then return false end
+  slot(saved, id).buy = on
   return true
 end
 
@@ -293,19 +302,35 @@ end
 function Reagents.MoveAmmo(saved, slotID)
   local old = saved[Reagents.AMMO]
   if type(old) ~= "table" or not slotID or (old.on == nil and old.showAt == nil and old.want == nil) then return end
-  if type(saved[slotID]) ~= "table" then saved[slotID] = { on = old.on, showAt = old.showAt, want = old.want } end
+  if type(saved[slotID]) ~= "table" then saved[slotID] = { on = old.on, showAt = old.showAt, buy = old.buy, want = old.want } end
   saved[Reagents.AMMO] = old.fill and { fill = true } or nil
 end
 
 -- Whether itemID is ammunition this file knows.
 function Reagents.IsAmmo(itemID) return (Reagents.ARROWS[itemID] or Reagents.BULLETS[itemID]) ~= nil end
 
--- The rows that go on the Shopping List: followed ammunition with a Want that
+-- What an older build bought with its one Auto-buy switch on (each shown Reagent
+-- with a Want, or ammunition to fill the ammo bag) keeps being bought.
+function Reagents.MoveAutoBuy(saved, rows)
+  local ids = {}
+  for id, r in pairs(saved) do
+    if type(r) == "table" and r.on == true and r.want then ids[id] = true end
+  end
+  for _, r in ipairs(rows) do
+    if r.on and (r.want or r.fill) then ids[r.id] = true end
+  end
+  for id in pairs(ids) do
+    local unsold = Reagents.IsAmmo(id) and not Reagents.SOLD_AMMO[id]
+    if not unsold and slot(saved, id).buy == nil then Reagents.SetBuy(saved, id, true) end
+  end
+end
+
+-- The rows that go on the Shopping List: ammunition with a Want that
 -- vendors don't sell and that does not bind.
 function Reagents.ForAuction(rows)
   local list = {}
   for _, r in ipairs(rows) do
-    if r.ammo and r.unsold and r.on and r.want and not Reagents.BOUND_AMMO[r.itemID] then list[#list + 1] = r end
+    if r.ammo and r.unsold and r.want and not Reagents.BOUND_AMMO[r.itemID] then list[#list + 1] = r end
   end
   return list
 end
@@ -313,7 +338,7 @@ end
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
--- minor, on, showAt, shipped (the shipped Show at), want, canWant, count,
+-- minor, on, showAt, shipped (the shipped Show at), buy (Auto-buy), canBuy, want, canWant, count,
 -- low (count is at or below Show at), uses }. counts = { [itemID] = n in the
 -- bags }, defaultOn as Reagents.DefaultOn gives it. ammo (only for a character
 -- who wears a weapon that shoots) = { list = the kinds to list (Reagents.AmmoList),
@@ -346,7 +371,9 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
     rows[i] = {
       id = e.id, itemID = e.id, ammo = e.ammo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
-      unsold = unsold,
+      unsold = unsold, buy = own.buy == true and not Reagents.NO_WANT[e.id],
+      -- A kind that a vendor turned out to sell (Always upgrade) keeps its box.
+      canBuy = not Reagents.NO_WANT[e.id] and (not unsold or own.buy == true),
       count = count, low = count <= showAt or loose, uses = e.uses,
       loose = loose, slotted = e.ammo ~= nil and ammo.slot == e.id,
       canFill = canFill, fill = canFill and all.fill == true,
@@ -458,7 +485,7 @@ end
 -- missing = what is wanted and sold here but can't be bought, { itemID, n, why =
 -- "money" / "space" / "stock" / "other" / "barred", or "full" (n = 0: the ammo
 -- bag has no room for a kind that is not in it) } }. Fill ammo bag goes to the
--- first (strongest) followed kind sold here. A vendor sells part of a
+-- first (strongest) kind with Auto-buy that is sold here. Only rows with buy. A vendor sells part of a
 -- bundle too (114 of 200 arrows; wow-data forever/FACTS.md), so exactly the Want.
 function Reagents.BuyPlan(vendor, rows, money, bags)
   local plan = { buys = {}, missing = {} }
@@ -468,7 +495,7 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
   for _, r in ipairs(rows) do
     local need, why
     for _, v in ipairs(vendor) do
-      if r.on and v.itemID == r.itemID and not (r.fill and filled and filled ~= r.itemID) then
+      if r.buy and v.itemID == r.itemID and not (r.fill and filled and filled ~= r.itemID) then
         if not need then
           if r.fill then
             filled, need = r.itemID, Reagents.AmmoBagRoom(bags.ammo, r.itemID, v.stack)
@@ -515,9 +542,8 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
 end
 
 -- Always upgrade: the strongest ammunition sold here for money that the
--- character can use at its level, when it is stronger than the strongest it
--- follows with a Want (or to fill the ammo bag; a followed kind that vendors don't
--- sell is passed over when nothing stronger than it is sold here); nil otherwise. Returns { from, to
+-- character can use at its level, when it is stronger than the strongest
+-- with Auto-buy and a Want (or to fill the ammo bag); nil otherwise. Returns { from, to
 -- (item IDs), showAt, want (what `to` has from then on: its own numbers, else those
 -- of `from`), rows = the rows as they are then, for BuyPlan }.
 function Reagents.Upgrade(rows, vendor, level)
@@ -527,20 +553,20 @@ function Reagents.Upgrade(rows, vendor, level)
   end
   for _, r in ipairs(rows) do -- the strongest first
     local kind = Reagents.ARROWS[r.itemID] or Reagents.BULLETS[r.itemID]
-    if r.ammo and r.on and (r.want or r.fill) and (to or sold[r.itemID] or not r.unsold) then
+    if r.ammo and r.buy and (r.want or r.fill) then
       from = r
       break
     end
     if not to and r.ammo and kind and kind[2] <= level and sold[r.itemID] then to = r end
   end
   if not from or not to or to.ammo <= from.ammo then return nil end
-  local up = { from = from.itemID, to = to.itemID, want = to.want or from.want, rows = {},
+  local up = { from = from.itemID, to = to.itemID, on = from.on, want = to.want or from.want, rows = {},
     showAt = to.showAt ~= to.shipped and to.showAt or from.showAt }
   for i, r in ipairs(rows) do
     local copy = {}
     for k, v in pairs(r) do copy[k] = v end
-    if r == from then copy.on = false end
-    if r == to then copy.on, copy.showAt, copy.want = true, up.showAt, up.want end
+    if r == from then copy.buy = false end
+    if r == to then copy.buy, copy.want = true, up.want end
     up.rows[i] = copy
   end
   return up
@@ -554,12 +580,16 @@ function Reagents.UpgradeResult(plan, up)
   return "has"
 end
 
--- Saves an upgrade: the stronger kind is followed, the old one no longer (its
--- numbers stay for when it is ticked again).
+-- Saves an upgrade: Auto-buy goes over to the stronger kind, and Show too when
+-- the old one had it (its numbers stay for when it is ticked again).
 function Reagents.ApplyUpgrade(saved, up)
-  Reagents.SetOn(saved, up.from, false)
-  Reagents.SetOn(saved, up.to, true)
-  Reagents.SetShowAt(saved, up.to, up.showAt ~= Reagents.AMMO_SHOW_AT and up.showAt or nil)
+  Reagents.SetBuy(saved, up.from, false)
+  Reagents.SetBuy(saved, up.to, true)
+  if up.on then
+    Reagents.SetOn(saved, up.from, false)
+    Reagents.SetOn(saved, up.to, true)
+    Reagents.SetShowAt(saved, up.to, up.showAt ~= Reagents.AMMO_SHOW_AT and up.showAt or nil)
+  end
   Reagents.SetWant(saved, up.to, up.want)
 end
 

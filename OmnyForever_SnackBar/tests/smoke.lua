@@ -2986,7 +2986,7 @@ do
   end
   local function widget(id, mark)
     for _, w in ipairs(widgets) do
-      if (w.reagentBox == mark or (mark == "on" and w.reagentSwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
+      if (w.reagentBox == mark or (mark == "on" and w.reagentSwitch) or (mark == "buy" and w.buySwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
     end
   end
   check(#App.ReagentRows() == 3 and not visibleText("The spells of your class use up no items, and you wear no weapon that shoots."), "a shaman has three")
@@ -3097,7 +3097,7 @@ do
   end
   chat = {}
   SlashCmdList.SNACKBAR("debug")
-  check(chatHas("Reagents followed = item " .. ANKH .. " 0 (at 1)"), "/snack debug names them")
+  check(chatHas("Reagents shown = item " .. ANKH .. " 0 (at 1)"), "/snack debug names them")
   classes.player, _G.IsPlayerSpell, bags[ANKH] = "WARRIOR", nil, nil
   App.SetReagent(FISH_OIL, "on", false)
   check(not strip:IsShown(), "a class without Reagents has no Strip")
@@ -3236,8 +3236,10 @@ do
     check(#calls == 0 and #chat == 0, "Auto-buy is off from the start: a vendor visit buys nothing")
     SlashCmdList.SNACKBAR("")
     subTab("Reagents")
-    click(buttons("Auto-buy")[1])
-    check(App.Settings().autoBuy and #calls == 0, "its switch turns it on")
+    check(not visibleText("Follow") and visibleText("Show") and visibleText("Auto-buy") and not widget(ARROW, "buy").ticked, "each row has Show and Auto-buy, the latter off")
+    check(not widget(FEATHERED, "buy") and widget(FEATHERED, "want"), "arrows no vendor sells have a Want but no Auto-buy")
+    click(widget(ARROW, "buy"))
+    check(row(ARROW).buy and #calls == 0, "its box turns it on")
     fireEvent("MERCHANT_SHOW")
     check(#calls == 1, "a visit starts with one call; the next waits for the bags")
     for _ = 1, 100 do wait(0.1) end
@@ -3285,12 +3287,13 @@ do
     App.SetReagent(0, "fill", false)
     bags[ARROW], bags[SHARP] = 700, 0
     visit()
-    check(#calls == 0, "arrows that are not followed are left alone")
+    check(#calls == 0, "arrows without Auto-buy are left alone")
     App.SetReagent(SHARP, "on", true)
+    App.SetReagent(SHARP, "buy", true)
     App.SetReagent(SHARP, "want", 250)
     bags[ARROW] = 600
     visit()
-    check(table.concat(calls, ",") == "3x200,3x50,2x100" and bags[SHARP] == 250 and bags[ARROW] == 700, "each followed kind up to its own Want")
+    check(table.concat(calls, ",") == "3x200,3x50,2x100" and bags[SHARP] == 250 and bags[ARROW] == 700, "each ticked kind up to its own Want")
     App.SetReagent(0, "fill", true)
     bags[SHARP] = 0
     visit()
@@ -3304,38 +3307,38 @@ do
     -- Always upgrade: off from the start; on, the Sharp Arrows take over.
     App.SetReagent(0, "fill", false)
     App.SetReagent(SHARP, "on", false)
+    App.SetReagent(SHARP, "buy", false)
     App.SetReagent(SHARP, "want", "")
     bags[ARROW], bags[SHARP] = 100, 0
     visit()
-    check(bags[ARROW] == 700 and bags[SHARP] == 0, "without Always upgrade the followed arrows are bought although stronger ones are sold")
+    check(bags[ARROW] == 700 and bags[SHARP] == 0, "without Always upgrade the ticked arrows are bought although stronger ones are sold")
     click(buttons("Always upgrade")[1])
     bags[ARROW], bags[SHARP] = 100, 0
     local get = _G.GetMoney
     _G.GetMoney = function() return 0 end
     visit()
-    check(#calls == 0 and not row(SHARP).on and row(ARROW).on, "with it, no money for them changes nothing")
+    check(#calls == 0 and not row(SHARP).buy and row(ARROW).buy, "with it, no money for them changes nothing")
     _G.GetMoney, lands = get, function() return false end
     visit()
-    check(calls[1] == "3x200" and not row(SHARP).on and row(ARROW).on, "... nor does a buy that fails")
+    check(calls[1] == "3x200" and not row(SHARP).buy and row(ARROW).buy, "... nor does a buy that fails")
     _G.GetMoney, lands = get, function() return true end
     visit()
     check(bags[SHARP] == 700 and bags[ARROW] == 100, "with the money the stronger ones are bought up to the same Want")
-    check(row(SHARP).on and row(SHARP).want == 700 and not row(ARROW).on and row(ARROW).want == 700, "... and followed in place of the old ones")
-    check(chatHas("You now follow Sharp Arrow in place of Rough Arrow."), "... and the chat says so")
+    check(row(SHARP).on and row(SHARP).buy and row(SHARP).want == 700 and not row(ARROW).on and not row(ARROW).buy and row(ARROW).want == 700, "... and ticked in place of the old ones")
+    check(chatHas("Auto-buy now buys Sharp Arrow in place of Rough Arrow."), "... and the chat says so")
     visit()
     check(#calls == 0 and #chat == 0, "the next visit is silent")
     App.SetSetting("ammoUpgrade", false)
-    App.SetSetting("autoBuy", false)
     -- Arrows no vendor sells go on the Shopping page and the Auctionator list.
     local function shopRowOf(target)
       for _, r in ipairs((App.ShoppingRows(target))) do if r.itemID == FEATHERED then return r end end
     end
+    check(not shopRowOf(), "without a Want not on the Shopping page")
     App.SetReagent(FEATHERED, "want", 400)
-    check(not shopRowOf(), "not followed: not on the Shopping page")
-    App.SetReagent(FEATHERED, "on", true)
+    check(not row(FEATHERED).on, "a Want alone does not tick Show")
     bags[FEATHERED], inBank[FEATHERED] = 50, 100
     local r = shopRowOf()
-    check(r and r.want == 400 and r.missing == 250 and r.buy == 250, "followed with a Want: missing is what bags and bank lack")
+    check(r and r.want == 400 and r.missing == 250 and r.buy == 250, "with a Want: missing is what bags and bank lack")
     check(not shopRowOf({ setup = App.Setups()[1].name }), "... not in the list of one Setup")
     local sold = false
     for _, other in ipairs((App.ShoppingRows())) do sold = sold or other.itemID == SHARP or other.itemID == ARROW end
@@ -3357,7 +3360,7 @@ do
     end
     local box
     for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() and w.parent.itemID == FEATHERED then box = w end end
-    check(box and box:GetText() == "400" and visibleText("Ammunition you follow on the Reagents page"), "its row on the page says where it comes from")
+    check(box and box:GetText() == "400" and visibleText("Ammunition from the Reagents page"), "its row on the page says where it comes from")
     box.scripts.OnEnter(box)
     check(tooltip[2]:find("Reagents page", 1, true), "... and so does the tooltip of its Want")
     box.scripts.OnEditFocusGained(box)
@@ -3365,6 +3368,14 @@ do
     box.typed = true
     box.scripts.OnEnterPressed(box)
     check(row(FEATHERED).want == 150 and shopRowOf().buy == 0, "a number typed there is the one of the Reagents page")
+    -- What the one switch of older builds bought keeps being bought.
+    local me = SnackBarDB.characters[snackNs.Game.Character()]
+    me.reagents, SnackBarDB.settings.autoBuy = { [ARROW] = { on = true, want = 5 }, [SHARP] = { want = 5 } }, true
+    check(row(ARROW).buy and not row(SHARP).buy, "the old switch is moved to the rows it bought")
+    App.SetReagent(ARROW, "buy", false)
+    App.SetReagent(SHARP, "on", true)
+    check(not row(ARROW).buy and not row(SHARP).buy, "... once")
+    SnackBarDB.settings.autoBuy, me.autoBuyMoved = nil, nil
     _G.Auctionator = nil
     bags[FEATHERED], inBank[FEATHERED] = nil, nil
     OmnyForeverHub:Hide()

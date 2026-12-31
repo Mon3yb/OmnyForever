@@ -1,5 +1,5 @@
 -- SnackBar: the Reagent Strip on screen. A plain icon with its count for each
--- followed Reagent that is low (Core/Reagents.lua: Reagents.Shown), nothing
+-- Reagent ticked under Show that is low (Core/Reagents.lua: Reagents.Shown), nothing
 -- while all are plenty. Docked beside the first Bar, at the end it grows to
 -- (Layout.Dock), or on its own with an anchor in the Core's layout editor
 -- (setting reagentsDocked).

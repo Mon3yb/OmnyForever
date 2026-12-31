@@ -35,8 +35,7 @@ Snacks.DEFAULTS = {
   worthShows = "full", -- the sum the tab's Worth button names: "full" (Full buffs) or "wipe" (Per wipe)
   twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
   reagentsDocked = true, -- the Reagent Strip stands beside the first Bar; off: at a place of its own
-  autoBuy = false, -- at a vendor, the followed Reagents are bought up to their Want (Reagents.BuyPlan)
-  ammoUpgrade = false, -- Always upgrade: stronger ammunition sold there takes over from the followed one (Reagents.Upgrade)
+  ammoUpgrade = false, -- Always upgrade: stronger ammunition sold there takes over from the one bought (Reagents.Upgrade)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
 Snacks.RANGES = {
@@ -250,7 +249,7 @@ function Store:Setups(name)
 end
 
 -- What the character saved about its Reagents (Core/Reagents.lua), for
--- writing: { [itemID] = { on, showAt, want } }. Without create, nil for a
+-- writing: { [itemID] = { on, showAt, buy, want } }. Without create, nil for a
 -- character that has none yet.
 function Store:Reagents(name, create)
   local c = character(self, name, create)
@@ -258,8 +257,22 @@ function Store:Reagents(name, create)
   if type(c.reagents) ~= "table" then
     if not create then return nil end
     c.reagents = {}
+    c.autoBuyMoved = self.db.settings.autoBuy == true or nil -- nothing of an older build to move
   end
   return c.reagents
+end
+
+-- Older builds had one Auto-buy switch for the account (settings.autoBuy), now
+-- each Reagent has its own (Reagents.MoveAutoBuy). Whether that is still to be
+-- done for the character: the switch was on and its Reagents are from then.
+function Store:AutoBuyToMove(name)
+  local c = character(self, name, false)
+  return c ~= nil and self.db.settings.autoBuy == true and type(c.reagents) == "table" and not c.autoBuyMoved
+end
+
+function Store:SetAutoBuyMoved(name)
+  local c = character(self, name, false)
+  if c then c.autoBuyMoved = true end
 end
 
 -- Setup i of the character for writing (nil when there is none).
