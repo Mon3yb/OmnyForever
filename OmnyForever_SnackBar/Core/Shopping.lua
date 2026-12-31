@@ -127,6 +127,13 @@ function Shopping.Money(copper)
   return #parts > 0 and table.concat(parts, " ") or "0c"
 end
 
+-- What to call n of the things to buy: with ammunition among them "items".
+function Shopping.Noun(rows, n)
+  local noun = "Snack"
+  for _, r in ipairs(rows) do if r.ammo and r.buy > 0 then noun = "item" end end
+  return noun .. (n == 1 and "" or "s")
+end
+
 -- Sums up worked rows: { wanted, buy = Snacks to buy, items = how many items
 -- that is, send = items to mail, cost, unpriced = Snacks to buy without a price }.
 function Shopping.Total(rows)

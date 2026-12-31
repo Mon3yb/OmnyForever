@@ -307,6 +307,31 @@ H.test("Always upgrade: stronger ammunition sold takes over from the strongest f
   H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 0, { normal = {} }), up), "has")
 end)
 
+H.test("ammunition no vendor sells says so, and is passed over by an upgrade to a weaker kind", function()
+  local ROUGH, SHARP, FEATHERED, JAGGED, DOOMSHOT = 2512, 2515, 3464, 11285, 12654
+  local function rows(saved, slot) return Reagents.Rows("ROGUE", saved, {}, {}, { list = { DOOMSHOT, JAGGED, FEATHERED, SHARP, ROUGH, 999 }, slot = slot, bag = true }) end
+  local r = rows({}, FEATHERED)
+  H.eq({ r[1].unsold, r[2].unsold, r[3].unsold, r[6].unsold, r[3].canWant }, { true, false, true, false, true })
+  H.eq({ Reagents.UseText(r[1]), Reagents.UseText(r[3]), Reagents.UseText(r[4]) },
+    { "+20 damage per second, not sold", "In your ammo slot, from the auction house", "+3.5 damage per second" })
+  local list = {}
+  for _, row in ipairs(Reagents.ForAuction(rows({ [FEATHERED] = { on = true, want = 5 }, [DOOMSHOT] = { on = true, want = 5 }, [SHARP] = { on = true, want = 5 } }))) do list[#list + 1] = row.id end
+  H.eq(list, { FEATHERED })
+  H.eq(#Reagents.ForAuction(rows({ [FEATHERED] = { want = 5 } })) + #Reagents.ForAuction(rows({ [FEATHERED] = { on = true } })), 0)
+  local sharp, jagged = { sold(1, SHARP, 50, 200, 200) }, { sold(1, JAGGED, 90, 200, 200) }
+  local saved = { [FEATHERED] = { on = true, want = 400 } }
+  H.eq(Reagents.Upgrade(rows(saved), sharp, 60), nil)
+  H.eq(Reagents.Upgrade(rows(saved), jagged, 60).from, FEATHERED)
+  saved[ROUGH] = { on = true, want = 200 }
+  local up = Reagents.Upgrade(rows(saved), sharp, 60)
+  H.eq({ up.from, up.to, up.want }, { ROUGH, SHARP, 200 })
+  up = Reagents.Upgrade(rows({ [0] = { fill = true }, [FEATHERED] = { on = true }, [ROUGH] = { on = true } }), sharp, 60)
+  H.eq({ up.from, up.to }, { ROUGH, SHARP })
+  -- A vendor that sells it all the same: bought up to its Want.
+  local vendor = { sold(1, FEATHERED, 10, 200, 200) }
+  H.eq(calls(Reagents.BuyPlan(vendor, Reagents.Rows("ROGUE", saved, {}, {}, { list = { FEATHERED } }), 1e6, { normal = empty(5) })), "1x200=10 1x200=10")
+end)
+
 H.test("the ammunition listed, to equip and to swap to", function()
   local ROUGH, SHARP, RAZOR, FEATHERED = 2512, 2515, 3030, 3464
   local bags = { [ROUGH] = 10, [SHARP] = 5, [RAZOR] = 1, [2519] = 50 }

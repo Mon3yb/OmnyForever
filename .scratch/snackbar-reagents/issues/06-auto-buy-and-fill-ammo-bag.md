@@ -37,3 +37,5 @@ Spec: `../spec.md` (Want and Auto-buy, Fill ammo bag)
 2026-12-31, asked by the user: a row for each kind of ammunition the character can use. Built in place of the one row that followed the slot: own Follow, Show at and Want each, Auto-buy buys the followed ones, no automatic upgrade (a decision card asks whether that is wanted). The old row's numbers move to the kind in the slot. Not in game yet.
 
 2026-12-31, asked by the user: "a setting to always upgrade would be nice too". Built as the switch Always upgrade (setting `ammoUpgrade`, off by default) beside Auto-buy: `Reagents.Upgrade`. It buys and follows the stronger kind; putting it in the slot stays a click. Not in game yet.
+
+2026-12-31, told by the user: vendors don't sell Feathered Arrows, the auction house does; asked for (yes to the question): missing ones like these go on the Auctionator list. Built: such a row says "from the auction house" (bound kinds "not sold"), and followed with a Want it is on the Shopping page and list. What a vendor sells stays off it. Not in game yet.

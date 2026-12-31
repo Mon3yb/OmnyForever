@@ -146,6 +146,15 @@ Reagents.BULLETS = {
 }
 -- In the client but not known to be obtainable: listed only when carried.
 Reagents.RARE_AMMO = { [10579] = true }
+-- The kinds vendors sell; the others are made, looted or quest rewards (partly
+-- from web sources, so Auto-buy still buys one that a vendor does sell).
+Reagents.SOLD_AMMO = {
+  [2512] = true, [2515] = true, [3030] = true, [11285] = true, -- Rough, Sharp, Razor, Jagged Arrow
+  [2516] = true, [2519] = true, [3033] = true, [11284] = true, -- Light, Heavy, Solid Shot, Accurate Slugs
+}
+-- Binds when picked up, so it is not in the auction house either: Ice Threaded
+-- Arrow and Bullet, Doomshot, Miniature Cannon Balls.
+Reagents.BOUND_AMMO = { [19316] = true, [19317] = true, [12654] = true, [13377] = true }
 -- Classes that follow it from the start; others often wear a bow for its stats.
 Reagents.AMMO_CLASS = { HUNTER = true }
 
@@ -288,6 +297,19 @@ function Reagents.MoveAmmo(saved, slotID)
   saved[Reagents.AMMO] = old.fill and { fill = true } or nil
 end
 
+-- Whether itemID is ammunition this file knows.
+function Reagents.IsAmmo(itemID) return (Reagents.ARROWS[itemID] or Reagents.BULLETS[itemID]) ~= nil end
+
+-- The rows that go on the Shopping List: followed ammunition with a Want that
+-- vendors don't sell and that does not bind.
+function Reagents.ForAuction(rows)
+  local list = {}
+  for _, r in ipairs(rows) do
+    if r.ammo and r.unsold and r.on and r.want and not Reagents.BOUND_AMMO[r.itemID] then list[#list + 1] = r end
+  end
+  return list
+end
+
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
@@ -297,7 +319,8 @@ end
 -- who wears a weapon that shoots) = { list = the kinds to list (Reagents.AmmoList),
 -- slot = the one in the ammo slot, loose = the one that should be there but is
 -- not (Reagents.BetterAmmo), bag = whether an ammo bag is worn }: a row for each
--- comes first, with ammo = its damage, slotted, loose (always low), canFill and
+-- comes first, with ammo = its damage, unsold (no vendor is known to sell it),
+-- slotted, loose (always low), canFill and
 -- fill (Fill ammo bag).
 function Reagents.Rows(class, saved, counts, defaultOn, ammo)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
@@ -319,9 +342,11 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
     local showAt = own.showAt or shipped
     local count = counts[e.id] or 0
     local canFill = e.ammo ~= nil and ammo.bag == true
+    local unsold = Reagents.IsAmmo(e.id) and not Reagents.SOLD_AMMO[e.id]
     rows[i] = {
       id = e.id, itemID = e.id, ammo = e.ammo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
+      unsold = unsold,
       count = count, low = count <= showAt or loose, uses = e.uses,
       loose = loose, slotted = e.ammo ~= nil and ammo.slot == e.id,
       canFill = canFill, fill = canFill and all.fill == true,
@@ -343,8 +368,10 @@ end
 -- What uses a Reagent, for the page and the tooltip.
 function Reagents.UseText(row)
   if row.loose then return "Not in your ammo slot yet" end
-  if row.slotted then return "In your ammo slot" end
-  if row.ammo then return ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2) end
+  if row.ammo then
+    return (row.slotted and "In your ammo slot" or ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2))
+      .. (row.unsold and (Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
+  end
   return table.concat(Reagents.SpellNames(row), ", ")
 end
 
@@ -489,7 +516,8 @@ end
 
 -- Always upgrade: the strongest ammunition sold here for money that the
 -- character can use at its level, when it is stronger than the strongest it
--- follows with a Want (or to fill the ammo bag); nil otherwise. Returns { from, to
+-- follows with a Want (or to fill the ammo bag; a followed kind that vendors don't
+-- sell is passed over when nothing stronger than it is sold here); nil otherwise. Returns { from, to
 -- (item IDs), showAt, want (what `to` has from then on: its own numbers, else those
 -- of `from`), rows = the rows as they are then, for BuyPlan }.
 function Reagents.Upgrade(rows, vendor, level)
@@ -499,7 +527,7 @@ function Reagents.Upgrade(rows, vendor, level)
   end
   for _, r in ipairs(rows) do -- the strongest first
     local kind = Reagents.ARROWS[r.itemID] or Reagents.BULLETS[r.itemID]
-    if r.ammo and r.on and (r.fill or r.want) then
+    if r.ammo and r.on and (r.want or r.fill) and (to or sold[r.itemID] or not r.unsold) then
       from = r
       break
     end

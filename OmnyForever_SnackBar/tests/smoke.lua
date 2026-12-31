@@ -3058,9 +3058,10 @@ do
   -- Ammunition: the item in the ammo slot, for who wears a weapon that shoots.
   local ARROW, SHARP, BOW = 2512, 2515, 2504
   ITEMS[ARROW] = { name = "Rough Arrow", class = 6, sub = 2, quality = 1 }
+  ITEMS[3464] = { name = "Feathered Arrow", class = 6, sub = 2, quality = 1 }
   ITEMS[SHARP] = { name = "Sharp Arrow", class = 6, sub = 2, quality = 1 }
   ITEMS[BOW] = { name = "Worn Shortbow", class = 2, sub = 2, quality = 1 }
-  loaded[ARROW], loaded[SHARP], loaded[BOW] = true, true, true
+  loaded[ARROW], loaded[SHARP], loaded[BOW], loaded[3464] = true, true, true, true
   local worn, getInventory = { [18] = BOW, [0] = ARROW }, _G.GetInventoryItemID
   _G.GetInventoryItemID = function(_, slot) return worn[slot] end
   local level = 10
@@ -3279,6 +3280,47 @@ do
     check(#calls == 0 and #chat == 0, "the next visit is silent")
     App.SetSetting("ammoUpgrade", false)
     App.SetSetting("autoBuy", false)
+    -- Arrows no vendor sells go on the Shopping page and the Auctionator list.
+    local function shopRowOf(target)
+      for _, r in ipairs((App.ShoppingRows(target))) do if r.itemID == FEATHERED then return r end end
+    end
+    App.SetReagent(FEATHERED, "want", 400)
+    check(not shopRowOf(), "not followed: not on the Shopping page")
+    App.SetReagent(FEATHERED, "on", true)
+    bags[FEATHERED], inBank[FEATHERED] = 50, 100
+    local r = shopRowOf()
+    check(r and r.want == 400 and r.missing == 250 and r.buy == 250, "followed with a Want: missing is what bags and bank lack")
+    check(not shopRowOf({ setup = App.Setups()[1].name }), "... not in the list of one Setup")
+    local sold = false
+    for _, other in ipairs((App.ShoppingRows())) do sold = sold or other.itemID == SHARP or other.itemID == ARROW end
+    check(row(SHARP).on and row(SHARP).want and not sold, "arrows a vendor sells stay off it")
+    local lists = {}
+    _G.Auctionator = { API = { v1 = {
+      ConvertToSearchString = function(_, term) return term.searchString .. " x" .. term.quantity end,
+      CreateShoppingList = function(_, name, terms) lists[name] = terms end,
+      GetAuctionPriceByItemID = function() return 3 end,
+      GetShoppingListItems = function(_, name) return lists[name] or error("List does not exist") end,
+    } } }
+    chat = {}
+    App.WriteShoppingList()
+    local list = table.concat(lists.SnackBar or {}, ",")
+    check(list:find("Feathered Arrow x250", 1, true) and chatHas("on the Auctionator list 'SnackBar'"), "the list asks for the 250 missing: " .. list)
+    subTab("Shopping")
+    for _, w in ipairs(widgets) do
+      if w.scripts.OnMouseWheel and w:IsVisible() then for _ = 1, 60 do w.scripts.OnMouseWheel(w, -1) end end
+    end
+    local box
+    for _, w in ipairs(widgets) do if w.wantBox and w:IsVisible() and w.parent.itemID == FEATHERED then box = w end end
+    check(box and box:GetText() == "400" and visibleText("Ammunition you follow on the Reagents page"), "its row on the page says where it comes from")
+    box.scripts.OnEnter(box)
+    check(tooltip[2]:find("Reagents page", 1, true), "... and so does the tooltip of its Want")
+    box.scripts.OnEditFocusGained(box)
+    box:SetText("150")
+    box.typed = true
+    box.scripts.OnEnterPressed(box)
+    check(row(FEATHERED).want == 150 and shopRowOf().buy == 0, "a number typed there is the one of the Reagents page")
+    _G.Auctionator = nil
+    bags[FEATHERED], inBank[FEATHERED] = nil, nil
     OmnyForeverHub:Hide()
     _G.C_Container = container
     for _, name in ipairs({ "GetMoney", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemMaxStack", "C_MerchantFrame", "BuyMerchantItem" }) do _G[name] = nil end

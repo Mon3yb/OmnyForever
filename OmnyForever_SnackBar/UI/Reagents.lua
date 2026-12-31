@@ -128,6 +128,9 @@ local function rowAt(i)
       .. (row.shipped and (" Empty: back to " .. row.shipped .. ".") or "")
   end)
   tooltip(createBox(row, COLUMNS[4], "want"), "Want", function()
+    if row.unsold then return "How many you like to carry. Empty: none set. "
+      .. (ns.Reagents.BOUND_AMMO[row.itemID] and "Neither vendors nor the auction house sell it."
+        or "Vendors don't sell it. While you follow it, what you are short of goes on the Shopping page and its Auctionator list.") end
     return "How many you like to carry. Empty: none set."
       .. (ns.App.Settings().autoBuy and " A vendor who sells it fills you up to this." or " Auto-buy below buys up to it.")
   end)
@@ -156,7 +159,7 @@ local function rowAt(i)
 end
 
 local function fill(row, r)
-  row.itemID, row.tipID, row.shipped, row.ammo, row.slotted = r.id, r.itemID, r.shipped, r.ammo, r.slotted
+  row.itemID, row.tipID, row.shipped, row.ammo, row.slotted, row.unsold = r.id, r.itemID, r.shipped, r.ammo, r.slotted, r.unsold
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
   row.icon:SetAlpha(r.on and 1 or 0.45)
   row.name:SetText(r.name or ("item " .. r.itemID))
@@ -168,7 +171,7 @@ local function fill(row, r)
   row.on:SetTicked(r.on)
   if not row.showAt.editing then row.showAt:SetText(tostring(r.showAt)) end
   setColor(row.showAt, r.on and C.text or C.dim)
-  local typed = r.canWant and not r.fill
+  local typed = r.canWant and (not r.fill or r.unsold)
   row.want:SetShown(typed)
   row.noWant:SetShown(not typed)
   row.noWant:SetText(r.fill and "full bag" or "-")

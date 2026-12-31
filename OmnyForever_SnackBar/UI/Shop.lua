@@ -113,6 +113,10 @@ end
 local function wantTooltip(box, itemID)
   GameTooltip:SetOwner(box, "ANCHOR_BOTTOMRIGHT")
   GameTooltip:AddLine("How many you want to carry" .. (target.setup and (" with " .. target.setup) or ""), 1, 1, 1)
+  if ns.Reagents.IsAmmo(itemID) then
+    GameTooltip:AddLine("The number under Want on the Reagents page. Empty: off the shopping list.", 0.7, 0.7, 0.7, true)
+    return GameTooltip:Show()
+  end
   local wants, differ = ns.App.SetupWants(itemID, target.who), false
   for _, w in ipairs(wants) do differ = differ or w.own end
   if differ then
@@ -267,7 +271,7 @@ local function fill(row, r)
   row.counted, row.buys, row.ownPrice = r.counted, r.buys, r.ownPrice
   -- Counted with its Twins (Twins count as one): which one is bought when it
   -- is not the Snack itself, else which of them the one shopped for has.
-  local note
+  local note = r.ammo and "Ammunition you follow on the Reagents page" or nil
   if cheaper then
     note = cheaper.percent and ("Cheaper: " .. cheaper.name .. ", " .. cheaper.percent .. "% less") or ("On sale: " .. cheaper.name)
   elseif r.counted and r.buy > 0 and r.buys then
@@ -279,7 +283,7 @@ local function fill(row, r)
     end
     if #names > 0 then note = "Counts " .. table.concat(names, ", ") end
   end
-  row.gain = note and ns.Gains.Text(ns.Gains.Of(r.itemID)) or ""
+  row.gain = note and not r.ammo and ns.Gains.Text(ns.Gains.Of(r.itemID)) or ""
   row.nameY = note and 6 or 0
   row.name:SetPoint("LEFT", 34, row.nameY)
   row.name:SetPoint("RIGHT", -row.nameRight, row.nameY)
@@ -301,6 +305,7 @@ local function fill(row, r)
     if target.setup then
       for _, w in ipairs(ns.App.SetupWants(r.itemID, target.who)) do own = own or w.setup == target.setup and w.own end
     end
+    row.want:SetMaxLetters(r.ammo and 4 or 3)
     if not row.want.editing then row.want:SetText((r.want > 0 or own) and tostring(r.want) or "") end
     setColor(row.want, own and C.accent or target.setup and C.dim or C.text)
   end
@@ -436,7 +441,7 @@ function Shop.Refresh()
   elseif target.who and not stock.bankSeen then text = "Syndicator has not seen this character's bank yet: it is not counted."
   elseif total.buy == 0 and total.send == 0 then text = (target.who or target.all) and "Nothing is missing." or "You have everything you want."
   elseif total.cost > 0 and total.unpriced > 0 then
-    text = "The total leaves out " .. total.unpriced .. (total.unpriced == 1 and " Snack" or " Snacks") .. " without a price."
+    text = "The total leaves out " .. total.unpriced .. " " .. Shopping.Noun(all, total.unpriced) .. " without a price."
   end
   sum:SetText(text)
   fillMail:SetShown(mode() ~= "own")

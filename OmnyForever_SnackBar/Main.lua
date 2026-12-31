@@ -795,7 +795,9 @@ local OWN = {}
 -- set), in one Setup (its name) or for all of them (Store:Want).
 function App.Want(itemID, who, setup) return App.store and App.store:Want(who or Game.Character(), itemID, setup) or 0 end
 
+-- The Want of ammunition is that of the Reagents page, for all Setups.
 function App.SetWant(itemID, amount, who, setup)
+  if not who and ns.Reagents.IsAmmo(itemID) then return App.SetReagent(itemID, "want", amount) end
   return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount, setup)
 end
 
@@ -1059,6 +1061,18 @@ local function groupRow(row, group, owned, mail)
   return row
 end
 
+-- The rows of the ammunition to look up at the auction house (Reagents.ForAuction),
+-- not worked yet: { ..., ammo = true }. Only of the character you play.
+local function ammoRows()
+  local list = {}
+  for i, r in ipairs(ns.Reagents.ForAuction(App.ReagentRows())) do
+    local row = shopRow(r.itemID)
+    row.key, row.ammo, row.twins, row.want = r.itemID, true, {}, r.want
+    list[i] = row
+  end
+  return list
+end
+
 -- The rows for every character at once (Shopping.WorkAll): your Snacks first,
 -- then those only others have. The second result: { all = true, unseen = the
 -- characters left out as Syndicator never saw them, noBank = those whose bank
@@ -1096,6 +1110,11 @@ local function allRows()
     if #row.group > 1 then ns.Shopping.WorkAll(groupRow(row, row.group, nil, true))
     else addTwins(ns.Shopping.WorkAll(row)) end
   end
+  for _, row in ipairs(ammoRows()) do
+    row.group = { row.itemID }
+    row.parts = { { name = Game.Character(), want = row.want, owned = Game.Owned(row.itemID), me = true } }
+    list[#list + 1] = ns.Shopping.WorkAll(row)
+  end
   return list, stock
 end
 
@@ -1132,6 +1151,13 @@ function App.ShoppingRows(target)
     if #group > 1 then list[i] = ns.Shopping.Work(groupRow(row, group, has, who ~= nil))
     else list[i] = addTwins(ns.Shopping.Work(row), has) end
   end
+  if not who and not target.setup then -- a Setup holds Snacks only
+    for _, row in ipairs(ammoRows()) do
+      row.bags = Game.Count(row.itemID)
+      row.bank = math.max(0, Game.Owned(row.itemID) - row.bags)
+      list[#list + 1] = ns.Shopping.Work(row)
+    end
+  end
   return list, stock
 end
 
@@ -1158,6 +1184,7 @@ function App.WriteShoppingList(target)
     App.Print("The shopping list needs the addon Auctionator.")
     return
   end
+  ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows, stock = App.ShoppingRows(target)
   if target.who and not stock then
     App.Print(App.StockMissing(target.who))
@@ -1182,7 +1209,7 @@ function App.WriteShoppingList(target)
       return
     end
     App.store:SetWroteList()
-    line = #plan.buy .. (#plan.buy == 1 and " Snack" or " Snacks") .. " on the Auctionator list '" .. list .. "'"
+    line = #plan.buy .. " " .. ns.Shopping.Noun(rows, #plan.buy) .. " on the Auctionator list '" .. list .. "'"
   elseif plan.unnamed == 0 and not foreign then
     ns.Auction.Clear(list) -- no old amounts left to buy by mistake
   end
