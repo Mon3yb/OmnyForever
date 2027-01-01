@@ -142,6 +142,17 @@ local function paint(b, item)
   Style.PaintMark(b.mark, mark)
 end
 
+-- Layout: runs with every frame while the Hub's corner is dragged, so it reads
+-- nothing from the game, and touches only what stands or shows differently.
+
+-- Places a region of the page, when it is not there already.
+local function place(region, x, y)
+  if region.atX == x and region.atY == y then return end
+  region.atX, region.atY = x, y
+  region:ClearAllPoints()
+  region:SetPoint("TOPLEFT", x, -y)
+end
+
 local function head(i, x, y, w, name, hint)
   local f = heads[i]
   if not f then
@@ -157,12 +168,17 @@ local function head(i, x, y, w, name, hint)
     line:SetPoint("RIGHT")
     heads[i] = f
   end
-  f.text:SetText(name)
-  f.hint:SetText(hint)
-  f:SetWidth(w)
-  f:ClearAllPoints()
-  f:SetPoint("TOPLEFT", Style.PAD + x, -y)
-  f:Show()
+  if f.name ~= name then
+    f.name = name
+    f.text:SetText(name)
+    f.hint:SetText(hint)
+  end
+  if f.w ~= w then
+    f.w = w
+    f:SetWidth(w)
+  end
+  place(f, Style.PAD + x, y)
+  f.used = true
 end
 
 -- Lays out `columns` side by side: each { x, per (items in a line), groups: lists
@@ -196,31 +212,34 @@ local function showGrid(columns, top)
         if y >= 0 and y + CELL <= room then
           used = used + 1
           local b = cell(used)
-          b:ClearAllPoints()
-          b:SetPoint("TOPLEFT", Style.PAD + column.x + (n - 1) % column.per * STEP, -top - y)
-          paint(b, item)
+          place(b, Style.PAD + column.x + (n - 1) % column.per * STEP, top + y)
+          if b.item ~= item then paint(b, item) end -- a read of the bags makes new items
           b:Show()
         end
       end
     end
   end
   for i = used + 1, #cells do
-    cells[i].item = nil
-    cells[i]:Hide()
+    if cells[i].item then
+      cells[i].item = nil
+      cells[i]:Hide()
+    end
   end
-  bar:ClearAllPoints()
-  bar:SetPoint("TOPRIGHT", -Style.PAD + 6, -top)
-  bar:SetView(first, lines, lines + more, lines * STEP - (STEP - CELL))
+  if bar.top ~= top then
+    bar.top = top
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPRIGHT", -Style.PAD + 6, -top)
+  end
+  local seen = first .. "/" .. lines .. "/" .. more
+  if bar.seen ~= seen then
+    bar.seen = seen
+    bar:SetView(first, lines, lines + more, lines * STEP - (STEP - CELL))
+  end
 end
 
 -- The bags in two columns: what can go without a Mark on the left, the rest on
 -- the right, below it what no vendor buys (Pick.Group).
-local function showBags(items)
-  local groups = { free = {}, mark = {}, none = { name = "", hint = "no vendor buys them" } }
-  for _, item in ipairs(items) do
-    local list = groups[ns.Pick.Group(item)]
-    list[#list + 1] = item
-  end
+local function showBags(groups)
   local all = math.max(6, math.floor((width - 2 * Style.PAD - GUTTER + STEP - CELL) / STEP))
   local right = math.max(2, math.floor(all * 0.36 + 0.5))
   local left = all - right
@@ -228,15 +247,34 @@ local function showBags(items)
   local leftW, rightW = left * STEP - (STEP - CELL), right * STEP - (STEP - CELL)
   head(1, 0, GRID_Y, leftW, "Armor, weapons and grey (" .. #groups.free .. ")", "can go without a mark")
   head(2, x, GRID_Y, rightW, "Everything else (" .. #groups.mark .. ")", "only with a mark")
-  divider:ClearAllPoints()
-  divider:SetPoint("TOPLEFT", Style.PAD + x - GUTTER / 2, -GRID_Y)
+  place(divider, Style.PAD + x - GUTTER / 2, GRID_Y)
   divider:SetHeight(height - GRID_Y - FOOT_H - 8)
-  divider:Show()
-  groups.none.name = "No selling price (" .. #groups.none .. ")"
   showGrid({ { x = 0, per = left, width = leftW, groups.free },
     { x = x, per = right, width = rightW, groups.mark, #groups.none > 0 and groups.none or nil } }, GRID_Y + HEAD_H2)
 end
 
+local content -- what the grid shows: groups (the bags' columns) or list
+
+local function grouped(items)
+  local groups = { free = {}, mark = {}, none = { hint = "no vendor buys them" } }
+  for _, item in ipairs(items) do
+    local list = groups[ns.Pick.Group(item)]
+    list[#list + 1] = item
+  end
+  groups.none.name = "No selling price (" .. #groups.none .. ")"
+  return groups
+end
+
+local function layout()
+  if not content then return end
+  for _, f in pairs(heads) do f.used = false end
+  if content.groups then showBags(content.groups)
+  else showGrid({ { x = 0, per = math.max(1, math.floor((width - 2 * Style.PAD + STEP - CELL) / STEP)), content.list } }, GRID_Y) end
+  for _, f in pairs(heads) do f:SetShown(f.used) end
+  divider:SetShown(content.groups ~= nil)
+end
+
+-- Reads everything anew and shows it.
 function Tab.Refresh()
   local db = ns.App and ns.App.db
   if not (db and Tab.Visible()) then return end
@@ -269,24 +307,26 @@ function Tab.Refresh()
   views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
   views.keep.label:SetText("Marked Keep (" .. #lists.keep .. ")")
   for key, b in pairs(views) do b:SetActive(view == key) end
-  for _, f in pairs(heads) do f:Hide() end
-  divider:Hide()
   for what, b in pairs(signs) do b:SetActive(db.signs == what) end
   for how, b in pairs(sorts) do b:SetActive(db.sort == how) end
   local list = ns.Pick.Sort(lists[view], db.sort, rankOf)
-  if view == "bags" and #list > 0 then showBags(list)
-  else showGrid({ { x = 0, per = math.max(1, math.floor((width - 2 * Style.PAD + STEP - CELL) / STEP)), list } }, GRID_Y) end
+  content = view == "bags" and #list > 0 and { groups = grouped(list) } or { list = list }
+  layout()
   empty:SetShown(#list == 0)
   empty:SetText(view == "bags" and "Your bags are empty." or "None yet. Click an item under In your bags.")
   showInfo()
 end
 
-local function scrollTo(n) first = n; Tab.Refresh() end
+local function scrollTo(n)
+  first = n
+  layout()
+  showInfo()
+end
 
 local function viewButton(key, label, width, x)
   local b = Style.ViewButton(page, label, width, 22)
   b:SetPoint("TOPLEFT", x, -VIEW_Y)
-  b:SetScript("OnClick", function() view, ranks = key, {}; scrollTo(0) end)
+  b:SetScript("OnClick", function() view, ranks, first = key, {}, 0; Tab.Refresh() end)
   views[key] = b
 end
 
@@ -383,7 +423,7 @@ function Tab.Build(p)
   page.OmnyResize = function(w, h)
     for _, x in ipairs(rows) do x:SetWidth(w - 2 * Style.PAD) end
     width, height = w, h
-    Tab.Refresh()
+    layout()
   end
   page.OmnyResize(OmnyForever.PAGE_W, OmnyForever.PAGE_H or 489)
   page:SetScript("OnShow", function() ranks = {}; Tab.Refresh() end)

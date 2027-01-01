@@ -605,6 +605,7 @@ for slot = 1, 16 do for bag = 2, 4 do
   put(bag, slot, id)
 end end
 local page = visibleText("What goes to the vendor?").parent.parent
+ns.App.Refresh()
 for _, size in ipairs({ { 838, 489 }, { 1500, 700 }, { 620, 420 } }) do
   page.OmnyResize(size[1], size[2])
   for _ = 1, 40 do page.scripts.OnMouseWheel(nil, 1) end
@@ -624,6 +625,21 @@ for _, size in ipairs({ { 838, 489 }, { 1500, 700 }, { 620, 420 } }) do
   for bag = 0, 4 do for _, info in pairs(bags[bag]) do all = all and seen[info.itemID] end end
   check(all and clean and right <= size[1] - 16, "full bags on a page of " .. size[1] .. " x " .. size[2] .. ": every item can be reached, inside the grid")
 end
+-- A drag of the corner: a step for every frame. Nothing is read from the game, and
+-- a step that changes no line moves no item.
+page.OmnyResize(900, 500)
+local reads, placed, painted = 0, 0, 0
+local slots, setPoint, setTexture = C_Container.GetContainerItemInfo, Widget.SetPoint, Widget.SetTexture
+C_Container.GetContainerItemInfo = function(...) reads = reads + 1; return slots(...) end
+function Widget:SetPoint(...) placed = placed + 1; return setPoint(self, ...) end
+function Widget:SetTexture(...) painted = painted + 1; return setTexture(self, ...) end
+page.OmnyResize(901, 501)
+check(reads == 0 and placed == 0 and painted == 0, "a small step of a resize: nothing read, nothing moved")
+for w = 902, 1300 do page.OmnyResize(w, 501) end
+check(reads == 0 and placed < 1500, "a long drag reads nothing either (" .. placed .. " places set in 399 steps)")
+for _ = 1, 5 do page.scripts.OnMouseWheel(nil, -1) end
+check(reads == 0, "nor does scrolling")
+C_Container.GetContainerItemInfo, Widget.SetPoint, Widget.SetTexture = slots, setPoint, setTexture
 page.OmnyResize(838, 489)
 for bag = 2, 4 do bags[bag] = {} end
 _G.OmnyForever_DustBuster = nil
