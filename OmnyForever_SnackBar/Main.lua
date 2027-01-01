@@ -1935,3 +1935,31 @@ SlashCmdList.SNACKBAR = function(msg)
   elseif cmd == "debug" then debugDump()
   else App.Print(HELP) end
 end
+
+-- Runs fn(...) with what the pages show read only once: what these App functions
+-- returned stays in `read`, which the caller keeps for as long as that may count
+-- (the drag of the Hub's corner). Outside of fn they read anew as ever.
+do
+  local still
+  for _, name in ipairs({ "ShoppingRows", "ReagentRows", "BuyClashes", "ShopTargets", "Worth", "BagSnacks", "Cell" }) do
+    local get = App[name]
+    App[name] = function(...)
+      if not still then return get(...) end
+      local a, b, c = ...
+      local at = still
+      for _, key in ipairs({ name, a == nil and "" or a, b == nil and "" or b, c == nil and "" or c }) do
+        at[key] = at[key] or {}
+        at = at[key]
+      end
+      if not at.known then at.known, at.first, at.second = true, get(...) end
+      return at.first, at.second
+    end
+  end
+
+  function App.Still(read, fn, ...)
+    still = read
+    local ok, err = pcall(fn, ...)
+    still = nil
+    if not ok then error(err, 0) end
+  end
+end

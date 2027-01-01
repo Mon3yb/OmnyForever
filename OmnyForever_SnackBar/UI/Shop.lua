@@ -485,14 +485,15 @@ function Shop.Refresh()
   if part == "snacks" then refresh() else ns.ReagentTab.Refresh() end
 end
 
--- Lays the page out for a view of w x h.
+-- Lays the page out for a view of w x h. Whether another number of rows fits now.
 function Shop.Layout(w, h)
-  local width = math.min(MAX_W, w - 2 * PAD - 8)
+  local before, width = visible, math.min(MAX_W, w - 2 * PAD - 8)
   visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H - 24) / ROW_H) - 1) -- one is the Total row
   body:SetSize(width, visible * ROW_H)
   totalRow:SetWidth(width)
   view.head:SetWidth(width)
   view.foot:SetWidth(width)
+  return visible ~= before
 end
 
 -- The menu that picks whose Snacks to show (What's New links to it).

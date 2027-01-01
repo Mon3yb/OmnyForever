@@ -1687,22 +1687,40 @@ do
   page.OmnyResize(1700, 800)
   check(#buttons("Stacked") == 1, "Settings at the bigger size")
   subTab("Setups")
-  do -- while the corner is dragged nothing is read or drawn until the mouse rests or lets go
-    local App, held, draws = snackNs.App, true, 0
-    local count = App.ShoppingCount
+  do -- while the corner is dragged the page follows, without reading or laying out everything
+    local App, held, draws, reads = snackNs.App, true, 0, 0
+    local count, price = App.ShoppingCount, snackNs.Auction.Price
     App.ShoppingCount = function() draws = draws + 1; return count() end
+    snackNs.Auction.Price = function(...) reads = reads + 1; return price(...) end
     IsMouseButtonDown = function() return held end
     local update = page.scripts.OnUpdate
-    for i = 1, 30 do page.OmnyResize(1000 + i, 600); update(page, 0.016) end
-    check(draws == 0, "dragging the Hub's corner draws nothing anew")
-    update(page, 0.2)
-    check(draws == 1, "a moment's rest lays the page out")
-    page.OmnyResize(900, 600); update(page, 0.016)
-    held = false; update(page, 0.016)
-    check(draws == 2, "letting go does at once")
-    update(page, 0.3)
-    check(draws == 2, "and only once")
-    IsMouseButtonDown, App.ShoppingCount = nil, count
+    local function bar() for _, w in ipairs(widgets) do if w.plus and w.turn and w:IsVisible() then return w end end end
+    local function drag()
+      held = true
+      for i = 1, 30 do page.OmnyResize(1000 + i * 4, 500 + i * 10); update(page, 0.016) end
+    end
+    local function drop() held = false; update(page, 0.016) end
+    page.OmnyResize(1000, 500)
+    local narrow = bar():GetWidth()
+    drag()
+    check(bar():GetWidth() == narrow + 120, "the boxes of the Bars follow the dragged corner")
+    check(draws == 0 and reads == 0, "without reading anything")
+    drop(); update(page, 0.016)
+    check(draws == 1, "letting go lays the whole page out, once")
+    check(bar():GetWidth() == narrow + 120, "at the same size")
+    for _, name in ipairs({ "Shopping", "Reagents", "Settings" }) do
+      subTab(name)
+      page.OmnyResize(838, 489)
+      draws, reads = 0, 0
+      drag()
+      local once = reads
+      drag()
+      check(draws == 0 and reads == once, name .. " follows and reads at most once in a drag")
+      drop()
+      check(draws == 1, name .. " is laid out when the corner is let go")
+    end
+    subTab("Setups")
+    IsMouseButtonDown, App.ShoppingCount, snackNs.Auction.Price = nil, count, price
   end
   page.OmnyResize(600, 300)
   openPicker("Common")

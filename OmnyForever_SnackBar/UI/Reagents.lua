@@ -294,14 +294,17 @@ function Page.Refresh()
   end
 end
 
--- Lays the pages out for a view of w x h.
+-- Lays the pages out for a view of w x h. Whether another number of rows fits now.
 function Page.Layout(w, h)
-  local width = math.min(MAX_W, w - 2 * PAD - 8)
+  local width, other = math.min(MAX_W, w - 2 * PAD - 8), false
   for kind, p in pairs(pages) do
+    local before = p.visible
     p.visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H[kind]) / ROW_H))
     p.body:SetSize(width, p.visible * ROW_H)
     p.head:SetWidth(width)
+    other = other or p.visible ~= before
   end
+  return other
 end
 
 -- A switch under the rows for what Auto-buy does about ammunition, with one line beside it.

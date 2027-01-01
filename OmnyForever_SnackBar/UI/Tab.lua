@@ -684,6 +684,16 @@ local function createDetail()
   snacksPane = CreateFrame("Frame", nil, detail)
   rulesPane = CreateFrame("Frame", nil, detail)
   worthPane = CreateFrame("Frame", nil, detail)
+  snacksPane:SetPoint("TOPLEFT", PAD, -PANE_Y)
+  rulesPane:SetPoint("TOPLEFT", PAD, -PANE_Y)
+  worthPane:SetPoint("TOPLEFT", PAD, -(PANE_Y - 16)) -- its lines leave room for a title
+end
+
+-- The name and the line below it end before the buttons.
+function Tab.FitHead()
+  local width = W - LEFT_W - PAD
+  setupName:SetWidth(math.max(60, width - (headButtons.taken or 0) - 4))
+  setupRule:SetWidth(width - PAD - (headButtons.change:IsShown() and 84 or 0))
 end
 
 local function showSetup()
@@ -731,9 +741,8 @@ local function showSetup()
       x = x + button.w + 4
     end
   end
-  local width = W - LEFT_W - PAD
-  setupName:SetWidth(math.max(60, width - x - 4))
-  setupRule:SetWidth(width - PAD - (headButtons.change:IsShown() and 84 or 0))
+  headButtons.taken = x
+  Tab.FitHead()
   snacksPane:SetShown(home)
   rulesPane:SetShown(mode == "rules")
   worthPane:SetShown(mode == "worth")
@@ -898,30 +907,33 @@ function Tab.CreateGhost()
   b:SetScript("OnReceiveDrag", add)
   tooltip(b, "Add a Bar", "Click for one more Bar, or drop a Snack here to start it with that one."
     .. " Move... at the top places each on its own.")
-  -- Lays the dashes along the edges of a width w.
+  -- Lays the dashes along the edges of a width w. Those along the top and the bottom
+  -- stay where they are, so another width shows or hides some and cuts the last.
+  local function dash(point, x, y, w, h)
+    local t = Style.Rect(b, C.popupLine, "BORDER")
+    b.dashes[#b.dashes + 1] = t
+    t:SetPoint(point, x, y)
+    t:SetSize(w, h)
+    return t
+  end
+  for y = 0, b:GetHeight() - 1, 10 do
+    dash("TOPLEFT", 0, -y, 1, math.min(6, b:GetHeight() - y))
+    dash("TOPRIGHT", 0, -y, 1, math.min(6, b:GetHeight() - y))
+  end
+  local along, shown = {}, 0 -- the pairs above and below, and how many show
   function b.Dash(w)
     if b.dashed == w then return end
     b.dashed = w
     b:SetWidth(w)
-    local h, used = b:GetHeight(), 0
-    local function dash(point, x, y, dw, dh)
-      used = used + 1
-      local t = b.dashes[used] or Style.Rect(b, C.popupLine, "BORDER")
-      b.dashes[used] = t
-      t:ClearAllPoints()
-      t:SetPoint(point, x, y)
-      t:SetSize(dw, dh)
-      t:Show()
+    local need = math.ceil(w / 10)
+    if along[shown] then for _, t in ipairs(along[shown]) do t:SetWidth(6) end end -- the one that was cut
+    for i = shown + 1, need do
+      along[i] = along[i] or { dash("TOPLEFT", (i - 1) * 10, 0, 6, 1), dash("BOTTOMLEFT", (i - 1) * 10, 0, 6, 1) }
+      for _, t in ipairs(along[i]) do t:Show() end
     end
-    for x = 0, w - 1, 10 do
-      dash("TOPLEFT", x, 0, math.min(6, w - x), 1)
-      dash("BOTTOMLEFT", x, 0, math.min(6, w - x), 1)
-    end
-    for y = 0, h - 1, 10 do
-      dash("TOPLEFT", 0, -y, 1, math.min(6, h - y))
-      dash("TOPRIGHT", 0, -y, 1, math.min(6, h - y))
-    end
-    for i = used + 1, #b.dashes do b.dashes[i]:Hide() end
+    for i = need + 1, shown do for _, t in ipairs(along[i]) do t:Hide() end end
+    shown = need
+    for _, t in ipairs(along[need]) do t:SetWidth(math.min(6, w - (need - 1) * 10)) end
   end
   return b
 end
@@ -941,6 +953,8 @@ function Tab.IsDown(n) return ns.App.BarSettings(n, Tab.Selected()).orientation 
 -- Writes a Bar's name into its narrow column: smaller, down to three quarters,
 -- when a word of it is wider than the column.
 function Tab.FitName(text, name)
+  if text.fitted == name then return end
+  text.fitted = name
   if text.SetTextScale and text.GetUnboundedStringWidth then
     text:SetTextScale(1)
     local widest = 0
@@ -1273,7 +1287,7 @@ local function showSnacks()
   addBar:SetShown(bars < ns.Snacks.MAX_BARS)
   addBar:ClearAllPoints()
   addBar:SetPoint("TOPLEFT", BOX.x, -y)
-  addBar.Dash(boxW)
+  if addBar:IsShown() then addBar.Dash(boxW) end
   addBar.label:SetText("+ Add Bar " .. bars + 1)
   paintPlus()
 
@@ -1970,60 +1984,93 @@ end
 
 -- Layout -----------------------------------------------------------------------------------
 
--- Lays the tab out for a page of w x h (at least 838 x 489) and shows it anew.
+-- Takes the page's size (at least 838 x 489) and sizes the panes.
 -- Extra width and height go to the Conditions and the tables.
-local function layout(w, h)
-  if not page then return end
+local function takeSize(w, h)
   W = math.max(MIN_W, tonumber(w) or 0)
   H = math.max(MIN_H, tonumber(h) or 0)
   paneW, paneH = W - LEFT_W - 2 * PAD, H - HEAD_H - PANE_Y - 10
-  for _, pane in ipairs({ snacksPane, rulesPane, worthPane }) do
-    pane:ClearAllPoints()
-    pane:SetPoint("TOPLEFT", PAD, -PANE_Y)
-    pane:SetSize(math.min(paneW, pane == snacksPane and paneW or 700), paneH)
-  end
-  worthPane:SetPoint("TOPLEFT", PAD, -(PANE_Y - 16)) -- its lines leave room for a title
-  addArea.bar = nil -- the picker finds its place anew
-  local tableW = math.min(paneW, 700)
-  local lineH = clamp(math.floor((paneH - 74) / WORTH_FIT), 15, 20)
-  layoutWorth(worthTable, tableW - 8, lineH, math.floor((paneH - 74) / lineH))
-  editor.Resize(tableW, paneH)
-  local step = CELL + CELL_GAP
+  snacksPane:SetSize(paneW, paneH)
+  rulesPane:SetSize(math.min(paneW, 700), paneH)
+  worthPane:SetSize(math.min(paneW, 700), paneH)
+end
+
+-- The parts of the page that follow its size. Each returns whether other rows
+-- fit than before, so that its content has to be filled in anew.
+function Tab.LayoutWorth()
+  local w, lineH = math.min(paneW, 700) - 8, clamp(math.floor((paneH - 74) / WORTH_FIT), 15, 20)
+  local fit = math.floor((paneH - 74) / lineH)
+  local other = worthTable.w ~= w or worthTable.rowH ~= lineH or worthTable.fit ~= fit
+  worthTable.w = w
+  if other then layoutWorth(worthTable, w, lineH, fit) end
+  return other
+end
+
+function Tab.LayoutBags()
+  local step, cols, lines = CELL + CELL_GAP, bagCols, bagLines
   bagCols = math.max(1, math.floor((paneW - ICONS_X + CELL_GAP) / step))
   bagLines = math.max(1, math.floor((paneH + CELL_GAP) / step))
   bagIntro:SetWidth(paneW - 110)
+  return cols ~= bagCols or lines ~= bagLines
+end
+
+-- Lays the whole tab out for a page of w x h and shows it anew.
+local function layout(w, h)
+  if not page then return end
+  takeSize(w, h)
+  addArea.bar = nil -- the picker finds its place anew
+  Tab.LayoutWorth()
+  editor.Resize(math.min(paneW, 700), paneH)
+  Tab.LayoutBags()
   ns.SettingsTab.Layout(W, H - HEAD_H)
   ns.Shop.Layout(W, H - HEAD_H)
   ns.ReagentTab.Layout(W, H - HEAD_H)
   Tab.Refresh()
 end
 
-function Tab.Clip(on)
-  if page.SetClipsChildren then page:SetClipsChildren(on) end
+-- While the Hub's corner is dragged a new size comes with every frame. To lay out
+-- and read everything anew (layout) is too much for each frame, so only what is on
+-- screen follows, filled in anew only when other rows fit, from what was read at the
+-- start of the drag (ns.App.Still). The whole tab is laid out once the mouse lets go.
+function Tab.Follow(w, h)
+  takeSize(w, h)
+  if view == "shop" then
+    local rows, reagents = ns.Shop.Layout(W, H - HEAD_H), ns.ReagentTab.Layout(W, H - HEAD_H)
+    if rows or reagents then ns.Shop.Refresh() end
+  elseif view == "reagents" then
+    if ns.ReagentTab.Layout(W, H - HEAD_H) then ns.ReagentTab.Refresh() end
+  elseif view == "settings" then ns.SettingsTab.Layout(W)
+  elseif onBags then
+    if Tab.LayoutBags() then showBagView() end
+  else
+    Tab.FitHead()
+    if mode == "rules" then editor.Resize(math.min(paneW, 700), paneH); showConditions()
+    elseif mode == "worth" then
+      if Tab.LayoutWorth() then showWorth(worthTable) end
+    else
+      local boxW = paneW - 2 * BOX.x
+      for _, row in ipairs(barRows) do if row:IsShown() then row:SetWidth(boxW) end end
+      if addBar:IsShown() then addBar.Dash(boxW) end
+    end
+  end
 end
 
--- While the Hub's corner is dragged a new size comes with every frame, and
--- layout() reads the bags and prices and draws the open view anew: too much for
--- each frame. So while the left button is down the size only waits here, and the
--- page follows once the mouse rests for a moment or lets go.
-local SETTLE = 0.15 -- seconds without a new size
+-- The Hub's resize callback.
 function Tab.Resize(w, h)
-  if not ns.Game.LeftButtonDown() then
-    Tab.waiting = nil
-    Tab.Clip(false)
+  if not (ns.Game.LeftButtonDown() and page:IsVisible()) then
+    Tab.dragged = nil
     return layout(w, h)
   end
-  Tab.waiting = { w = w, h = h, since = 0 }
-  Tab.Clip(true) -- what is still laid out for a larger page
+  Tab.dragged = Tab.dragged or { read = {} }
+  Tab.dragged.w, Tab.dragged.h = w, h
+  ns.App.Still(Tab.dragged.read, Tab.Follow, w, h)
 end
 
-function Tab.Settle(elapsed)
-  local size = Tab.waiting
-  if not size then return end
-  size.since = size.since + elapsed
-  if size.since < SETTLE and ns.Game.LeftButtonDown() then return end
-  Tab.waiting = nil
-  Tab.Clip(false)
+-- Each frame: has the mouse let go of the corner?
+function Tab.Settle()
+  local size = Tab.dragged
+  if not size or ns.Game.LeftButtonDown() then return end
+  Tab.dragged = nil
   layout(size.w, size.h)
 end
 
@@ -2227,7 +2274,7 @@ function Tab.Build(p)
   -- The counts and times run while they are shown.
   local waited = 0
   page:SetScript("OnUpdate", function(_, elapsed)
-    Tab.Settle(elapsed)
+    Tab.Settle()
     waited = waited + elapsed
     if waited < 1 then return end
     waited = 0

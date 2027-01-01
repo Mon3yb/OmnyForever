@@ -116,6 +116,10 @@ Marco: resizing on SnackBar's page makes the whole game stutter, other Modules' 
 
 - To check in game: drag the corner on all four pages, slowly, fast, resting in between, and on the Conditions: no stutter, the content follows on a rest and on letting go, nothing sticks out of the window.
 
+Marco, 11:34 (recording): no stutter with the above, but the content lags behind the edge, other Modules' does not. So the page now follows with each frame, and only what is on screen: widths are set, rows are filled in anew only when another number fits, from what was read once at the start of the drag (`Tab.Follow`, `App.Still`). Everything is laid out once the button is let go. Two costs of a redraw are gone too: the dashes of "+ Add Bar" were all placed anew for each width, also while hidden, and the names of the Bars were fitted anew each time. In the test client a step on Setups makes 107 widget calls in place of 2070.
+
+- To check in game: the same drags; the content keeps up with the edge and nothing jumps when letting go; "+ Add Bar" with fewer than four Bars keeps its dashes.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.
