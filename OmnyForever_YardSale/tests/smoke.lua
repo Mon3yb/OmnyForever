@@ -217,6 +217,8 @@ visit()
 check(#chat == 0, "no vendor window yet: no error")
 leave()
 _G.MerchantFrame = newWidget("Frame")
+_G.MerchantExtraCurrencyInset = newWidget("Frame", MerchantFrame)
+MerchantExtraCurrencyInset:Hide()
 
 -- Marks in the bags ----------------------------------------------------------------------------
 
@@ -239,6 +241,11 @@ ns.App.CycleMark(1)
 visit()
 settle()
 check(count() == 3 and visibleText("Sell 1 item"), "a vendor opens: nothing sold, the button says 1 item")
+check(button().point[1] == "BOTTOMLEFT" and button().point[3] == "BOTTOMLEFT", "it stands in the window, left of the money")
+MerchantExtraCurrencyInset:Show()
+check(button().point[3] == "BOTTOMRIGHT" and button().point[5] == -34, "a vendor with other currencies: below the window")
+MerchantExtraCurrencyInset:Hide()
+check(button().point[3] == "BOTTOMLEFT", "and back")
 button().scripts.OnEnter(button())
 check(table.concat(tooltip, "\n"):find("Wolf Fang x5  |cff999999marked|r | 2s 50c\nTotal | 2s 50c\nThe vendor", 1, true) ~= nil,
   "its tooltip names it, why, and the price of the stack, with the total below")

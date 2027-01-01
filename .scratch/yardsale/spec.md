@@ -42,7 +42,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
 - Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
 - The button carries the Omny logo and a coloured border, as SnackBar's at the auction house; its tooltip gives each line's vendor price, the whole stack's, in a column with a line and the total right below the last item (Mon3yb, 2027-01-01).
-- The button hangs 34 below the vendor's window, always: the row above it is where the tabs and other AddOns' buttons are (a Restock button covered it there).
+- The button stands in the vendor's window, in the strip left of the player's money (Mon3yb, 2027-01-01: below the window it floated when no Restock button was there, and was covered by one when it hung higher). Measured: the strip is 208 x 22 and empty at ordinary vendors, also with repairs and the junk button, which are above it. Only when the game shows other currencies there, it hangs 34 below the window, under the tabs and other AddOns' buttons.
 
 ## What never sells
 
@@ -58,7 +58,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 
 1. `/yard` with items in the bags: the grid shows all of them; a click gives SELL, KEEP, nothing; the line at the bottom says why an item goes or stays.
 2. SELL and KEEP show on the items in Baganator, and change at once.
-3. The button hangs below the vendor's window, one row below the tabs, and nothing covers it; its tooltip lists the items.
+3. The button stands at the bottom left inside the vendor's window, left of the money, and nothing covers it, also at a vendor who repairs and on the Buyback tab; its tooltip lists the items.
 4. Two cheap marked items: a press sells them, chat gives the right sum.
 5. More than ten marked: ten are sold, all ten are in Buyback, the button says Continue and sells the next ones, also while the Buyback tab is open.
 6. Buy one back: it is marked Keep.

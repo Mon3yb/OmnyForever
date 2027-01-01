@@ -1,6 +1,7 @@
--- YardSale: the button at the vendor's window, below its bottom right corner
--- one row down: the tabs reach 31 below the window (measured
--- 2027-01-01), and the row beside them is where other AddOns put buttons. Its tooltip names what the next press sells.
+-- YardSale: the button in the vendor's window, in the strip along its bottom edge
+-- left of the player's money, which is empty at ordinary vendors (measured
+-- 2027-01-01: 208 x 22 from the left; below the window other AddOns put buttons).
+-- Its tooltip names what the next press sells.
 local _, ns = ...
 
 local Style = ns.Style
@@ -67,18 +68,34 @@ local function showTooltip()
   if total then drawSum(total) end
 end
 
+-- A vendor who takes other currencies shows them in the strip: then the button hangs
+-- below the window, one row under the tabs and other AddOns' buttons.
+local function place()
+  local other = MerchantExtraCurrencyInset
+  local taken = type(other) == "table" and other:IsShown()
+  button:ClearAllPoints()
+  if taken then button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
+  else button:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMLEFT", 7, 5) end
+end
+
 local function build()
   if button or type(MerchantFrame) ~= "table" then return end
-  button = Style.Button(MerchantFrame, "", 150, 22, function(_, mouse)
+  button = Style.Button(MerchantFrame, "", 150, 18, function(_, mouse)
     if mouse == "RightButton" then OmnyForever.OpenHub("YardSale") else ns.App.Sell() end
   end)
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
+  button:SetFrameLevel((ns.Game.Number(MerchantFrame:GetFrameLevel()) or 1) + 10) -- above the window's border
+  local other = MerchantExtraCurrencyInset
+  if type(other) == "table" then
+    other:HookScript("OnShow", place)
+    other:HookScript("OnHide", place)
+  end
+  place()
   -- The logo and a coloured border, as on SnackBar's button at the auction house.
   Style.Border(button, Style.COLOR.accent, "ARTWORK")
   local icon = button:CreateTexture(nil, "ARTWORK")
   icon:SetTexture(OmnyForever.ICON)
-  icon:SetSize(16, 16)
+  icon:SetSize(14, 14)
   icon:SetPoint("LEFT", 4, 0)
   button.label:ClearAllPoints()
   button.label:SetPoint("LEFT", icon, "RIGHT", 5, 0)
