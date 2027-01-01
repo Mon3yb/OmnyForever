@@ -36,3 +36,5 @@
 Asked by the user: each ticker line has a 12 px icon in front of its name (the item's icon via `Game.ItemIcon`, `Interface\Icons\INV_Misc_Coin_01` for money, none on `+N more`, whose name stays aligned with the others). The mouse over an item line shows the item's tooltip. The item rows of an opened saved Session in the tab already had icons (ticket 04). Smoke test checks the coin, the item icon and link, and no icon on `+N more`.
 
 In-game: the icons sit in line with the text, the coin icon exists on Forever, the tooltip shows over an item line and not over the money line.
+
+2026-12-31, Marco ticked the check on the in-game list as working (GoldDigger 0.25.0 installed): the three most valuable drops and `+N more`, replaced by the next kill (steps 1 and 2). Not part of the check: steps 3 and 4 and the icons.

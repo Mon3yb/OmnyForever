@@ -1,6 +1,6 @@
 # LootSnitch (LootWatch up to 0.2.3) – the group's loot rules, and a warning when they change
 
-Status: ready-for-human (built 2026-12-17; 0.3.1 tested in game 2026-12-21)
+Status: done (0.3.1 tested in game 2026-12-21, the master looter's full name in 0.3.2 on 2026-12-31)
 
 Terms: LootSnitch GLOSSARY (Loot Rules, Join Popup, Change Popup, Alarm, Popup) and the Omny Forever GLOSSARY (Module, Core, Hub, Module Tab, Minimap Button).
 

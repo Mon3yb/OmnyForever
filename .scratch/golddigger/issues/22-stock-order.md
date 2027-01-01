@@ -4,7 +4,7 @@
 
 **Blocked by:** 19, 21
 
-**Status:** ready-for-human (built in 0.22.1, in-game check open)
+**Status:** done (0.22.1, confirmed in game 2026-12-31)
 
 ## Decided with the user (2026-12-25)
 

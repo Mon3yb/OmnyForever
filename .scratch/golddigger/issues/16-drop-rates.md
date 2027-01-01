@@ -4,7 +4,7 @@
 
 **Blocked by:** 15
 
-**Status:** ready-for-human (built in 0.19.0, in-game check open)
+**Status:** done (0.19.0, confirmed in game 2026-12-25 and 2026-12-31)
 
 ## Design
 
@@ -50,3 +50,5 @@ Mooncloth Bag               1     ~1 per 100     (dim)
 4. Skin a corpse someone else looted: it is listed as `(skinned)`, the mob's corpse count does not go up.
 
 2026-12-25, user: the drop rates work in game. Since 0.19.1 they are written `42%` in place of `42 per 100`, at the user's wish.
+
+2026-12-31, Marco ticked the check on the in-game list as working (GoldDigger 0.25.0 installed): a corpse someone else looted, then skinned, is listed as skinned and does not raise the mob's corpse count (step 4).

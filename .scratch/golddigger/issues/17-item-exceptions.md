@@ -4,7 +4,7 @@
 
 **Blocked by:** 12, 15
 
-**Status:** ready-for-human (built in 0.19.0, in-game check open)
+**Status:** ready-for-human (in game 2026-12-31: all but step 2, a running Session)
 
 ## Design
 
@@ -42,3 +42,5 @@ After a change one short chat line (user, 2026-12-25): `GoldDigger: Scroll of Sp
 3. `/gd stock`: right-click an item, ignore it. It is gone, the total drops, the last line says `1 ignored`; a click on that line opens the list.
 4. Settings: `Item exceptions  1 item`, `Show`, `Remove`. The item is back in the Stock.
 5. `Always vendor price` on an item with an auction price: the tooltip says `vendor price (always)`.
+
+2026-12-31, Marco ticked the check on the in-game list as working (GoldDigger 0.25.0 installed): steps 1, 3, 4 and 5. Not part of the check: step 2, Haul and Rate of a running Session drop at once.
