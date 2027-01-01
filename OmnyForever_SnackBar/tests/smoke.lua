@@ -3519,6 +3519,21 @@ do
     end
     return table.concat(parts, ",")
   end
+  do -- a Setup without Snacks: in the Bar's place, in its middle, and beside it again with one
+    local cells, held = App.Cells, bags[ANKH]
+    App.Cells = function() return {} end
+    bags[ANKH] = 1
+    fireEvent("BAG_UPDATE_DELAYED")
+    snackNs.Bar.Update()
+    local p = strip.point
+    check(strip:IsShown() and not OmnyForeverSnackBar:IsShown() and p[1] == p[3] and p[4] == 0,
+      "while the first Bar shows nothing the Reagents stand in its place")
+    App.Cells = cells
+    snackNs.Bar.Update()
+    check(OmnyForeverSnackBar:IsShown() and strip.point[1] ~= strip.point[3], "... and beside it once it shows a Snack")
+    bags[ANKH] = held
+    fireEvent("BAG_UPDATE_DELAYED")
+  end
   local function iconOf(id)
     for _, w in ipairs(widgets) do if w.reagentIcon and w:IsVisible() and w.reagent.id == id then return w end end
   end

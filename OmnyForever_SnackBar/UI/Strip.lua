@@ -1,7 +1,7 @@
 -- SnackBar: the Reagent Strip on screen. A plain icon with its count for each
 -- Reagent on the Setup's Reagent Bar that is low (Core/Reagents.lua: Reagents.Shown), nothing
 -- while all are plenty. Docked beside the first Bar, at the end it grows to
--- (Layout.Dock), or on its own with an anchor in the Core's layout editor. Which
+-- (Layout.Dock), in the Bar's place while that shows nothing, or on its own with an anchor in the Core's layout editor. Which
 -- Reagents, where and how it looks is each Setup's own (Store:ReagentSettings).
 --
 -- Nothing on it is secure: a click uses no item, a right-click makes the
@@ -59,7 +59,7 @@ local function place(settings, like)
   frame:ClearAllPoints()
   local bar = like and ns.Bar.Frame()
   if bar then
-    local d, ratio = ns.Layout.Dock(like), like.scale / settings.scale
+    local d, ratio = ns.Layout.Dock(like, not ns.Bar.IsShown()), like.scale / settings.scale
     frame:SetPoint(d.point, bar, d.relPoint, d.x * ratio, d.y * ratio)
     return
   end

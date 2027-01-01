@@ -45,3 +45,9 @@ Marco, 2027-01-01 13:25: unify the wording of Snacks and Reagents.
 - The headings of both tables have tooltips that say what they count. Side by side now from a page of 1322 units on, as the Conditions.
 - To see in game: Bags and Bank & alts against the real bank and alts, the tooltip's list, an alt that appears after its login, Buy unchanged by alts.
 - Seen in game (Marco, 2027-01-01 14:05, build 4618a65): all four work: Bags and Bank & alts match, the tooltip lists the bank and each alt, an alt's items show after its login, Buy is not changed by alts.
+
+## Two faults, 2027-01-01 14:09
+
+- Marco: the shared columns stood in the middle on the Reagents side, at the right on the Snacks side. Now all in the middle on both, only the money of About at the right.
+- Marco: in a Setup whose Bars are empty the Reagents beside the Bar stood to the right of its place, as the empty Bar still had the width of one icon. While the first Bar shows nothing (empty, switched off, or all hidden) they now stand in its place, in the middle or at the side that stays put (`Layout.Dock`, `empty`).
+- To see in game: Default without Snacks, then one Snack added: the Reagents move beside it; a Setup change in a fight.

@@ -499,10 +499,12 @@ function Bar.Rebuild()
   local key = ns.App.BarsKey()
   if shownBars and shownBars ~= key then Bar.Renumbered(1) end
   shownBars = key
+  local was = Bar.IsShown()
   for n = 1, math.max(#byBar, #bars) do
     local bar = bars[n] or (byBar[n] and createBar(n))
     if bar then rebuildBar(bar, ns.App.BarSettings(n), byBar[n]) end
   end
+  if was ~= Bar.IsShown() then ns.Strip.Update() end -- beside the first Bar, or in its place
   Bar.Update()
 end
 

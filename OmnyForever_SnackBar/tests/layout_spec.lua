@@ -122,10 +122,10 @@ H.test("a Bar's default place: the first as ever, each further one a row above",
 end)
 
 H.test("the Reagent Strip docks at the end the Bar grows to, in line with the first line of icons", function()
-  local function dock(layout, orientation, anchor, grow)
+  local function dock(layout, orientation, anchor, grow, empty)
     local s = settings(layout, orientation)
     s.anchor, s.grow = anchor, grow
-    local d = Layout.Dock(s)
+    local d = Layout.Dock(s, empty)
     return { d.point, d.relPoint, d.x, d.y }
   end
   H.eq(dock("one", "horizontal", "center", "after"), { "TOPLEFT", "TOPRIGHT", 4, 0 })
@@ -137,6 +137,10 @@ H.test("the Reagent Strip docks at the end the Bar grows to, in line with the fi
   H.eq(dock("stacked", "horizontal", "center", "after"), { "TOPLEFT", "TOPRIGHT", 4, -20 })
   H.eq(dock("stacked", "horizontal", "center", "before"), { "BOTTOMLEFT", "BOTTOMRIGHT", 4, 0 })
   H.eq(dock("stacked", "vertical", "center", "after"), { "TOPLEFT", "BOTTOMLEFT", 54, -4 })
+  -- The Bar shows nothing: in its place, held by the side that stays put.
+  H.eq(dock("one", "horizontal", "center", "after", true), { "TOP", "TOP", 0, 0 })
+  H.eq(dock("one", "horizontal", "end", "before", true), { "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 })
+  H.eq(dock("stacked", "vertical", "center", "after", true), { "LEFT", "LEFT", 54, 0 })
 end)
 
 H.test("a place held by another side: the box stays where it is", function()

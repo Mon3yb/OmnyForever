@@ -36,6 +36,9 @@ local COLUMNS = {
     note = "About what that costs at the auction house, by Auctionator's last scan." },
 }
 
+-- How a column stands, heading and numbers alike, as on the Reagents side; only money at the right.
+local function justify(column) return column.key == "cost" and "RIGHT" or "CENTER" end
+
 local PARTS_X = { snacks = 0, reagents = 74 }
 Shop.PARTS_W = 158 -- what the two buttons at the top take
 -- Side by side: the least width of each table, the room between them, and what the
@@ -270,7 +273,7 @@ local function rowAt(i)
     if column.key == "want" then createWant(row, column)
     else
       local text = Style.Text(row, "GameFontHighlightSmall", C.dim)
-      text:SetJustifyH("RIGHT")
+      text:SetJustifyH(justify(column))
       text:SetWordWrap(false)
       row[column.key] = text
     end
@@ -597,7 +600,7 @@ function Shop.Build(frame)
   name:SetText("Snack")
   for _, column in ipairs(COLUMNS) do
     local label = Style.Text(head, "GameFontDisableSmall", C.faint)
-    label:SetJustifyH(column.key == "want" and "CENTER" or "RIGHT")
+    label:SetJustifyH(justify(column))
     label:SetText(column.label)
     headings[column.key] = label
     if column.note then Shop.HeadTip(head, label, column.label, column.note) end
@@ -642,7 +645,7 @@ function Shop.Build(frame)
   for _, column in ipairs(COLUMNS) do
     if column.key == "send" or column.key == "buy" or column.key == "cost" then
       local text = Style.Text(totalRow, "GameFontHighlightSmall", C.text)
-      text:SetJustifyH("RIGHT")
+      text:SetJustifyH(justify(column))
       totalRow[column.key] = text
     end
   end

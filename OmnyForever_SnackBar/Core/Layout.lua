@@ -158,7 +158,9 @@ Layout.STRIP_Y = Layout.DEFAULT_Y - Layout.DEFAULT_STEP -- its place on its own:
 -- Bar), x, y }. It stands at the end the Bar grows to (Anchor right or
 -- bottom: at the other end, the one that moves), its icons in line with those
 -- of the Bar's first line (Stacked: beside the Count Bar, not the Timer Bar).
-function Layout.Dock(settings)
+-- With `empty` (the Bar shows nothing) it stands where the Bar would: at the side that
+-- stays put, so in its middle for Anchor center.
+function Layout.Dock(settings, empty)
   local vertical = settings.orientation == "vertical"
   local low = settings.anchor == "end" -- at the Bar's left (top) end
   local before = settings.grow == "before"
@@ -166,6 +168,10 @@ function Layout.Dock(settings)
   -- The timers stand above (left of) the icons: past them when the first line is the Bar's top (left) one.
   local past = settings.layout == "stacked" and not before
     and Layout.TimerSize(settings.size, settings.orientation) + math.max(2, gap) or 0
+  if empty then
+    local point = Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow)
+    return { point = point, relPoint = point, x = vertical and past or 0, y = not vertical and past > 0 and -past or 0 }
+  end
   if vertical then
     local side = before and "RIGHT" or "LEFT"
     return { point = (low and "BOTTOM" or "TOP") .. side, relPoint = (low and "TOP" or "BOTTOM") .. side,
