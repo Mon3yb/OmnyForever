@@ -166,3 +166,7 @@ Version, CHANGELOG.md and News.lua.
 - Marco (check snack-rune): with the numbers switched off in the settings they stayed on the SnackBar. SnackBar took it that the client follows its option Show Numbers for Cooldowns on every Cooldown frame. It does not: Blizzard's own buttons and other addons (EllesmereUI, LibActionButton) read the option and set each frame. SnackBar does that now, five times a second.
 - A rune put the healthstone on cooldown, not the healing potion: that is how Forever shares them (spell category 1153 against 4, wow-data), so SnackBar showed it right.
 - To see in game: the option off and on while a potion and a rune run; no reload.
+
+## Scrolls under an elixir of their stat, 2027-01-01 14:48
+
+- Marco (check snack-scroll): with Elixir of Greater Intellect on, the game refused Scroll of Intellect IV ("a more powerful spell is active"). SnackBar compared the Intellect, Spirit and Stamina scrolls with class Buffs only. Now every scroll counts with its amount, as the Strength and Agility III and IV ones did. Only the Intellect pair is seen in game.
