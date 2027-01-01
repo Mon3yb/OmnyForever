@@ -46,6 +46,7 @@ function Widget:IsShown() return self.shown end
 function Widget:IsVisible() return self.shown and (self.parent == nil or self.parent:IsVisible()) end
 function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
 function Widget:SetHeight(h) self.sizeH = h end
+function Widget:SetFrameLevel(n) self.level = n end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
 function Widget:SetAlpha(a) self.alpha = a end
@@ -73,6 +74,7 @@ end
 _G.UISpecialFrames, _G.tinsert = {}, table.insert
 local tooltip = {}
 _G.GameTooltip = {
+  GetFrameLevel = function() return 9100 end,
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
   SetBagItem = function(_, bag, slot) tooltip[#tooltip + 1] = "bag " .. bag .. "/" .. slot end,
   SetHyperlink = function(_, l) tooltip[#tooltip + 1] = l end,
@@ -242,7 +244,7 @@ ns.App.CycleMark(1)
 visit()
 settle()
 check(count() == 3 and visibleText("Sell 1 item"), "a vendor opens: nothing sold, the button says 1 item")
-check(button().point[1] == "BOTTOMLEFT" and button().point[3] == "BOTTOMLEFT", "it stands in the window, left of the money")
+check(button().point[1] == "BOTTOMLEFT" and button().point[3] == "BOTTOMLEFT" and button().point[5] >= 7 and button().point[5] + button().sizeH <= 24, "it stands in the window, left of the money, clear of the borders")
 currencies = { 1 }; ns.App.Refresh()
 check(button().point[3] == "BOTTOMRIGHT" and button().point[5] == -34, "a vendor with other currencies: below the window")
 currencies = {}; ns.App.Refresh()
@@ -254,7 +256,7 @@ local function sumLine() for _, w in ipairs(widgets) do if w.sizeW == 220 and w.
 check(sumLine() == nil, "no text of the tooltip to hang it on: no line, no error")
 _G.GameTooltipTextLeft3 = newWidget("FontString")
 button().scripts.OnEnter(button())
-check(sumLine() and sumLine().point[2] == GameTooltipTextLeft3 and tooltip[3]:find("Total"), "a line above the total")
+check(sumLine() and sumLine().point[2] == GameTooltipTextLeft3 and tooltip[3]:find("Total") and sumLine().level > 9100, "a line above the total, over the tooltip")
 button().scripts.OnLeave(button())
 check(not sumLine(), "the mouse leaves: the line goes")
 drop = 1

@@ -29,9 +29,10 @@ local function drawSum(total)
   if not sum then
     sum = CreateFrame("Frame", nil, button)
     sum:SetFrameStrata("TOOLTIP")
-    sum:SetFrameLevel(500)
-    Style.Fill(sum, { 0.6, 0.6, 0.6, 1 })
+    Style.Fill(sum, { 0.7, 0.7, 0.7, 1 })
   end
+  -- Above the tooltip itself: at level 500 its background lay over the line (in game, 2027-01-01).
+  sum:SetFrameLevel(math.min(10000, math.max(9000, (ns.Game.Number(GameTooltip:GetFrameLevel()) or 0) + 20)))
   sum:SetSize(width - 20, 1) -- the tooltip keeps 10 free on each side
   sum:ClearAllPoints()
   sum:SetPoint("BOTTOMLEFT", text, "TOPLEFT", 0, 1)
@@ -70,17 +71,18 @@ end
 
 -- A vendor who takes other currencies shows them in the strip: then the button hangs
 -- below the window, one row under the tabs and other AddOns' buttons.
+-- The window's metal border and its shadow cover the lowest 7 units (screenshot and probe).
 -- Asked of the vendor at every look, not of the frame that shows them: that one
 -- starts out shown, and is put away before it was ever visible, without an OnHide.
 local function place()
   button:ClearAllPoints()
   if ns.Game.OtherCurrencies() then button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
-  else button:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMLEFT", 7, 5) end
+  else button:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMLEFT", 9, 8) end
 end
 
 local function build()
   if button or type(MerchantFrame) ~= "table" then return end
-  button = Style.Button(MerchantFrame, "", 150, 18, function(_, mouse)
+  button = Style.Button(MerchantFrame, "", 150, 15, function(_, mouse)
     if mouse == "RightButton" then OmnyForever.OpenHub("YardSale") else ns.App.Sell() end
   end)
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -89,7 +91,7 @@ local function build()
   Style.Border(button, Style.COLOR.accent, "ARTWORK")
   local icon = button:CreateTexture(nil, "ARTWORK")
   icon:SetTexture(OmnyForever.ICON)
-  icon:SetSize(14, 14)
+  icon:SetSize(12, 12)
   icon:SetPoint("LEFT", 4, 0)
   button.label:ClearAllPoints()
   button.label:SetPoint("LEFT", icon, "RIGHT", 5, 0)
