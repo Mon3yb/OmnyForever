@@ -101,7 +101,7 @@ _Avoid_: Guess, prediction
 Setting (off by default): a **Snack** whose **Buff** (or weapon enchant) is running is left off the **Bar** and comes back once it is running out (setting Running out, `warnSeconds`; at never: once it has ended). While eating it still shows (the Buff is not there yet). As the Bar's buttons are secure, a change in combat waits for its end.
 
 **Bar**:
-The frame on screen that shows the **Snacks**. Moved with the Hub's Move... > Bar (the layout editor) or `/snack unlock`; a click on a Snack uses it when "Click to use" is on. With "Show cooldowns" (on) each icon carries the game's cooldown swipe, as in the bags: the short wait after any use, the shared potion cooldown, a food's own.
+The frame on screen that shows the **Snacks**. Moved with the Hub's Move... > Bar (the layout editor) or `/snack unlock`; a click on a Snack uses it when "Click to use" is on. With "Show cooldowns" (on) each icon carries the game's cooldown swipe, as in the bags: the short wait after any use, the shared potion cooldown, a food's own. On a healing or mana potion, a healthstone or a Demonic or Dark Rune (`Known.Restores`: also Rejuvenation Potions and Draughts; no mana gems, teas or other potions) the game writes the seconds left in numbers too, when its own option "Show Numbers for Cooldowns" is on; SnackBar has no setting for that.
 _Avoid_: Window, frame, tracker
 
 **Layout**:

@@ -10,6 +10,10 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.4.1",
+    { "Cooldowns in numbers", "Healing and mana potions, healthstones and runes count down on the Bar when the game's "
+      .. "Show Numbers for Cooldowns is on." },
+  },
   { "0.4.0",
     { "Setups by talents", "New Condition Talents: a Setup for your Primary or your Secondary talents." },
     { "Mounted", "A Setup can also show while you are on a mount, or while you are not." },

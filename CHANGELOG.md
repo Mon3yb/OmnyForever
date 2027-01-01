@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **SnackBar 0.4.1**: healing and mana potions, **healthstones** and the **Demonic and Dark Rune** count their cooldown down in numbers on the **Bar**.
+  - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
+  - Potions: those that give health or mana back at once, so the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions'.
+  - Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon: also the mana gems, teas, Whipper Root Tuber and the Frozen Rune.
+  - With **Show cooldowns** off there is no swipe and no number.
 - **YardSale 0.1.0**: a new Module that **sells your farm loot** at a vendor (`/yard`). It is a new folder.
   - **Mark items** in `/yard`, a grid of your bags: a click goes round Sell, Keep and no mark, a right-click opens a menu. A mark counts for every copy, on all characters, and shows on the items in Baganator's, EllesmereUI's and Blizzard's bags.
   - **One button** in the vendor's window sells them, ten at a time, so all of it can be bought back; then it says **Continue**. Its tooltip lists what goes, with the prices and the total.
