@@ -52,6 +52,7 @@ function Widget:SetAlpha(a) self.alpha = a end
 function Widget:SetTextColor(r) self.red = r end
 function Widget:SetTexture(t) self.texture = t end
 function Widget:SetPoint(...) self.point = { ... } end
+function Widget:SetWidth(w) self.sizeW = w end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:GetBottom() return self.bottom end
 function Widget:GetTop() return self.top end
@@ -448,16 +449,21 @@ check(cellOf(2) and not cellOf(4), "Marked Keep: only what is marked Keep")
 cellOf(2).scripts.OnEnter(cellOf(2))
 check(tooltip[1] == "item:2", "a marked item has its tooltip too, in the bags or not")
 cellOf(2).scripts.OnLeave(cellOf(2))
-check(db.marks[8] == nil and not cellOf(8), "no selling price: not in the grid of the bags")
-visibleText("No selling price (1)").parent.scripts.OnClick()
-check(cellOf(8) and not cellOf(4) and visibleText("left out there"), "but in a tab of its own, which says why")
+visibleText("In your bags").parent.scripts.OnClick()
+local function across(id) return cellOf(id).point[2] end
+check(visibleText("No selling price (1)") and cellOf(8), "no selling price: a section of its own below the rest")
+check(visibleText("Armor, weapons and grey (") and visibleText("Everything else ("), "two columns, each with its heading")
+check(across(4) < 480 and across(7) < 480 and across(8) > 480, "gear on the left, also worn; the rest on the right")
+cellOf(8).scripts.OnEnter(cellOf(8))
+check(visibleText("Quest Rock: stays. It has no selling price."), "it says why")
+cellOf(8).scripts.OnLeave(cellOf(8))
 cellOf(8).scripts.OnClick(cellOf(8))
 check(db.marks[8] == nil, "a click marks nothing there")
 local rock
 for slot, info in pairs(bags[0]) do if info.itemID == 8 then rock = slot end end
 bags[0][rock] = nil
 ns.App.Refresh()
-check(not visibleText("No selling price") and cellOf(4), "none left: the tab goes, the bags come back")
+check(not visibleText("No selling price") and cellOf(4), "none left: the section goes")
 visibleText("Marked Keep (").parent.scripts.OnClick()
 -- At the smallest page nothing in the rarities' row may run into the switches
 -- (6 units a letter is more than the game's small font needs on average).
@@ -536,6 +542,35 @@ put(1, 3, 4) -- the marked sword again
 -- The legend fits under the smallest page (6 units a letter, as above).
 local legend = visibleText("marked   "):GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 check(#legend * 6 < OmnyForever.PAGE_W - 32, "the legend fits")
+-- Full bags at the smallest page and at a large one: scrolling reaches every item,
+-- none lies outside the grid or over another.
+for slot = 1, 16 do for bag = 2, 4 do
+  local id = 300 + bag * 20 + slot
+  ITEMS[id] = { "Full " .. id, 2, bag == 4 and 0 or 9, bag == 2 and 4 or 15, 0 }
+  put(bag, slot, id)
+end end
+local page = visibleText("What goes to the vendor?").parent.parent
+for _, size in ipairs({ { 838, 489 }, { 1500, 700 }, { 620, 420 } }) do
+  page.OmnyResize(size[1], size[2])
+  for _ = 1, 40 do page.scripts.OnMouseWheel(nil, 1) end
+  local seen, clean, right = {}, true, 0
+  for _ = 1, 40 do
+    local at = {}
+    for _, w in ipairs(widgets) do if w.item and w:IsVisible() then
+      seen[w.item.id] = true
+      local x, y = w.point[2], -w.point[3]
+      right = math.max(right, x + 40)
+      if y < 254 or y + 40 > size[2] - 58 or at[x .. "/" .. y] then clean = false end
+      at[x .. "/" .. y] = true
+    end end
+    page.scripts.OnMouseWheel(nil, -1)
+  end
+  local all = true
+  for bag = 0, 4 do for _, info in pairs(bags[bag]) do all = all and seen[info.itemID] end end
+  check(all and clean and right <= size[1] - 16, "full bags on a page of " .. size[1] .. " x " .. size[2] .. ": every item can be reached, inside the grid")
+end
+page.OmnyResize(838, 489)
+for bag = 2, 4 do bags[bag] = {} end
 _G.OmnyForever_DustBuster = nil
 ns.App.Refresh()
 check(visibleText("The others need the Module DustBuster"), "without DustBuster the setting says what it needs")

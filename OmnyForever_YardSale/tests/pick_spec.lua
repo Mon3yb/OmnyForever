@@ -83,3 +83,9 @@ H.test("a quest item stays, whatever its rarity, unless it is marked Sell", func
   H.eq(of({ quest = true }, { marks = { [1] = "sell" } }), { "mark" })
   H.eq(of({ quest = true }, { marks = { [1] = "keep" } }), { "nil", "keep" })
 end)
+
+H.test("what can go without a mark stands apart from the rest", function()
+  local g = function(i) return Pick.Group(item(i)) end
+  H.eq({ g(), g({ quality = 0, gear = false }), g({ gear = false }), g({ quest = true }), g({ quality = 0, quest = true }), g({ worthless = true }) },
+    { "free", "free", "mark", "mark", "mark", "none" })
+end)

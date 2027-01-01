@@ -28,7 +28,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - **Marking in `/yard`**, a grid of the bags, one click: Sell, Keep, none. Alt-click in the bags is gone: with Baganator it never arrived, and Alt + left click is also Polestar's, Baganator's and Auctionator's.
 - SELL and KEEP also show in Baganator (a corner widget the player can move).
 - After the first look in game (Mon3yb, 2027-01-01): what YardSale keeps by itself has its own sign on the icon (WORN, SET, SAFE), also while its rarity is off; Sell and Keep have a tab each, with the number in it; the rarities' hint no longer runs under the switches in the compact Hub.
-- Items without a selling price are left out of the grid and have a tab of their own, "No selling price (n)", which says why (Mon3yb, 2027-01-01). It shows only when there are any; a click there marks nothing.
+- **In your bags has two columns** (Mon3yb, 2027-01-01, layout C of three mockups): left what can go without a mark (armor, weapons, everything grey), whether its rarity is on or not; right everything else, tools and quest items too, and below it "No selling price (n)", when there is any; a click there marks nothing. Both columns scroll together.
 - Pointing at an item shows the game's own tooltip, with YardSale's reason as its last line as well as at the bottom of the page (Mon3yb, 2027-01-01).
 - The grid has an order of its own, best quality first, then by name: sorting the bags moves nothing in it (Mon3yb, 2027-01-01), and neither does a click on a mark.
 - Equal copies are one entry with their sum (Mon3yb, 2027-01-01); copies that fare differently, one worn and one not, stay apart. A Batch still counts bag slots, since each takes a place in Buyback.

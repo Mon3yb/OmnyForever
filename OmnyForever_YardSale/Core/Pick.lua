@@ -33,6 +33,14 @@ function Pick.Of(item, ctx)
   return nil, "worth more"
 end
 
+-- Where an item stands in the bags' grid: "free" can go without a Mark (armor,
+-- weapons, everything grey), whether its rarity is on or not; "mark" goes only
+-- with one; "none" has no selling price. A click never moves an item.
+function Pick.Group(item)
+  if item.worthless then return "none" end
+  return not item.quest and (item.gear or item.quality == 0) and "free" or "mark"
+end
+
 -- The items for sale in bag order, each with its `why` (Pick.Of).
 function Pick.List(items, ctx)
   local out = {}

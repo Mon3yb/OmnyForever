@@ -12,17 +12,18 @@ ns.Tab = Tab
 local HEAD_H, ROW_H = 60, 44
 local RULE_Y, VIEW_Y, GRID_Y, FOOT_H = 156, 202, 234, 58
 local CELL, STEP = 40, 48 -- an item, and from one to the next
+local HEAD_LINE, HEAD_H2, GUTTER = 14, 20, 32 -- a heading in the grid, with the gap below it; between the two columns
 local CHIP_W, CHIP_STEP = 60, 65
 local HINT = "Grey: all. Others: armor and weapons the vendor pays best for." -- short: the switches stand beside it
 local NEEDS = "Grey: everything. The others need the Module DustBuster."
 local POINT = "Point at an item to see why it goes or stays."
-local PRICELESS = "These are in your bags too, but left out there: they have no selling price, so no vendor buys them."
 
 local AUTO_HINT = "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells."
-local page, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar
-local rows, chips, views, cells = {}, {}, {}, {}
+local page, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar, divider
+local rows, chips, views, cells, heads = {}, {}, {}, {}, {}
 local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
-local first, lines, columns = 0, 1, 1
+local first = 0 -- lines scrolled away
+local width, height = 838, 489 -- the page
 
 function Tab.Visible() return page ~= nil and page:IsVisible() end
 
@@ -77,7 +78,7 @@ local function showInfo()
     info:SetText(reason(item))
     showTooltip(over, item)
   else
-    info:SetText(view == "priceless" and PRICELESS or POINT)
+    info:SetText(POINT)
   end
 end
 
@@ -133,26 +134,99 @@ local function paint(b, item)
   Style.PaintMark(b.mark, mark)
 end
 
-local function showGrid(list)
-  local total = math.ceil(#list / columns)
-  first = math.max(0, math.min(first, total - lines))
-  local shown = lines * columns
-  for i = 1, math.max(shown, #cells) do
-    local item = i <= shown and list[first * columns + i] or nil
-    if item then
-      local b = cell(i)
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", Style.PAD + (i - 1) % columns * STEP, -GRID_Y - math.floor((i - 1) / columns) * STEP)
-      paint(b, item)
-      b:Show()
-    elseif cells[i] then
-      cells[i].item = nil
-      cells[i]:Hide()
+local function head(i, x, y, w, name, hint)
+  local f = heads[i]
+  if not f then
+    f = CreateFrame("Frame", nil, page)
+    f:SetHeight(HEAD_LINE)
+    f.text = Style.Text(f, "GameFontHighlightSmall", C.text)
+    f.text:SetPoint("LEFT")
+    f.hint = Style.Text(f, "GameFontHighlightSmall", C.dim)
+    f.hint:SetPoint("LEFT", f.text, "RIGHT", 7, 0)
+    local line = Style.Rect(f, C.line)
+    line:SetHeight(1)
+    line:SetPoint("LEFT", f.hint, "RIGHT", 7, 0)
+    line:SetPoint("RIGHT")
+    heads[i] = f
+  end
+  f.text:SetText(name)
+  f.hint:SetText(hint)
+  f:SetWidth(w)
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", Style.PAD + x, -y)
+  f:Show()
+end
+
+-- Lays out `columns` side by side: each { x, per (items in a line), groups: lists
+-- below each other, from the second on with `name` and `hint` above }. All scroll
+-- together, by lines; what does not fit whole is left out.
+local function showGrid(columns, top)
+  local room = height - top - FOOT_H - 4
+  local lines = math.max(1, math.floor((room + STEP - CELL) / STEP))
+  local tall = 0
+  for _, column in ipairs(columns) do
+    local y = 0
+    for i, group in ipairs(column) do
+      if i > 1 then
+        group.y = y + 2
+        y = group.y + HEAD_H2
+      end
+      group.top = y
+      y = y + math.ceil(#group / column.per) * STEP
+    end
+    tall = math.max(tall, y - (STEP - CELL))
+  end
+  local more = math.max(0, math.ceil((tall - room) / STEP))
+  first = math.max(0, math.min(first, more))
+  local offset, used = first * STEP, 0
+  for c, column in ipairs(columns) do
+    for i, group in ipairs(column) do
+      local y = (group.y or 0) - offset
+      if i > 1 and y >= 0 and y + HEAD_LINE <= room then head(1 + c, column.x, top + y, column.width, group.name, group.hint) end
+      for n, item in ipairs(group) do
+        y = group.top + math.floor((n - 1) / column.per) * STEP - offset
+        if y >= 0 and y + CELL <= room then
+          used = used + 1
+          local b = cell(used)
+          b:ClearAllPoints()
+          b:SetPoint("TOPLEFT", Style.PAD + column.x + (n - 1) % column.per * STEP, -top - y)
+          paint(b, item)
+          b:Show()
+        end
+      end
     end
   end
-  empty:SetShown(#list == 0)
-  empty:SetText(view == "bags" and "Nothing in your bags that a vendor buys." or "None yet. Click an item under In your bags.")
-  bar:SetView(first, lines, total, lines * STEP - (STEP - CELL))
+  for i = used + 1, #cells do
+    cells[i].item = nil
+    cells[i]:Hide()
+  end
+  bar:ClearAllPoints()
+  bar:SetPoint("TOPRIGHT", -Style.PAD + 6, -top)
+  bar:SetView(first, lines, lines + more, lines * STEP - (STEP - CELL))
+end
+
+-- The bags in two columns: what can go without a Mark on the left, the rest on
+-- the right, below it what no vendor buys (Pick.Group).
+local function showBags(items)
+  local groups = { free = {}, mark = {}, none = { name = "", hint = "no vendor buys them" } }
+  for _, item in ipairs(items) do
+    local list = groups[ns.Pick.Group(item)]
+    list[#list + 1] = item
+  end
+  local all = math.max(6, math.floor((width - 2 * Style.PAD - GUTTER + STEP - CELL) / STEP))
+  local right = math.max(2, math.floor(all * 0.36 + 0.5))
+  local left = all - right
+  local x = left * STEP - (STEP - CELL) + GUTTER
+  local leftW, rightW = left * STEP - (STEP - CELL), right * STEP - (STEP - CELL)
+  head(1, 0, GRID_Y, leftW, "Armor, weapons and grey (" .. #groups.free .. ")", "can go without a mark")
+  head(2, x, GRID_Y, rightW, "Everything else (" .. #groups.mark .. ")", "only with a mark")
+  divider:ClearAllPoints()
+  divider:SetPoint("TOPLEFT", Style.PAD + x - GUTTER / 2, -GRID_Y)
+  divider:SetHeight(height - GRID_Y - FOOT_H - 8)
+  divider:Show()
+  groups.none.name = "No selling price (" .. #groups.none .. ")"
+  showGrid({ { x = 0, per = left, width = leftW, groups.free },
+    { x = x, per = right, width = rightW, groups.mark, #groups.none > 0 and groups.none or nil } }, GRID_Y + HEAD_H2)
 end
 
 function Tab.Refresh()
@@ -178,24 +252,22 @@ function Tab.Refresh()
   end
   local items = ns.App.Look()
   local n, worth = 0, 0
-  local bags, priceless = {}, {}
   for _, item in ipairs(items) do
     if item.why then n, worth = n + 1, worth + item.vendor * item.count end
   end
-  for _, item in ipairs(ns.Pick.Merge(items)) do
-    local list = item.worthless and priceless or bags
-    list[#list + 1] = item
-  end
   rule:SetText(Text.Rule(db.rarity, has))
   now:SetText(Text.Now(n, worth, db.auto and #clashes == 0))
-  local lists = { bags = bags, sell = marked("sell"), keep = marked("keep"), priceless = priceless }
-  if view == "priceless" and #priceless == 0 then view = "bags" end
+  local lists = { bags = ns.Pick.Merge(items), sell = marked("sell"), keep = marked("keep") }
   views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
   views.keep.label:SetText("Marked Keep (" .. #lists.keep .. ")")
-  views.priceless.label:SetText("No selling price (" .. #priceless .. ")")
-  views.priceless:SetShown(#priceless > 0)
   for key, b in pairs(views) do b:SetActive(view == key) end
-  showGrid(lists[view])
+  for _, f in pairs(heads) do f:Hide() end
+  divider:Hide()
+  local list = lists[view]
+  if view == "bags" and #list > 0 then showBags(list)
+  else showGrid({ { x = 0, per = math.max(1, math.floor((width - 2 * Style.PAD + STEP - CELL) / STEP)), list } }, GRID_Y) end
+  empty:SetShown(#list == 0)
+  empty:SetText(view == "bags" and "Your bags are empty." or "None yet. Click an item under In your bags.")
   showInfo()
 end
 
@@ -250,7 +322,6 @@ function Tab.Build(p)
   viewButton("bags", "In your bags", 92, Style.PAD)
   viewButton("sell", "", 116, Style.PAD + 96)
   viewButton("keep", "", 116, Style.PAD + 216)
-  viewButton("priceless", "", 136, Style.PAD + 336)
   legend()
   empty = text("GameFontHighlightSmall", C.dim, GRID_Y + 4)
   footLine = Style.Rect(page, C.line)
@@ -260,13 +331,13 @@ function Tab.Build(p)
   info = Style.Text(page, "GameFontHighlightSmall", C.text)
   info:SetPoint("BOTTOMLEFT", Style.PAD, 34)
   bar = Style.ScrollBar(page, 3, CELL, scrollTo)
-  bar:SetPoint("TOPRIGHT", -Style.PAD + 6, -GRID_Y)
+  divider = Style.Rect(page, C.line)
+  divider:SetWidth(1)
   page:EnableMouseWheel(true)
   page:SetScript("OnMouseWheel", function(_, delta) scrollTo(first - delta) end)
   page.OmnyResize = function(w, h)
     for _, x in ipairs(rows) do x:SetWidth(w - 2 * Style.PAD) end
-    columns = math.max(1, math.floor((w - 2 * Style.PAD + STEP - CELL) / STEP))
-    lines = math.max(1, math.floor((h - GRID_Y - FOOT_H - 4 + STEP - CELL) / STEP))
+    width, height = w, h
     Tab.Refresh()
   end
   page.OmnyResize(OmnyForever.PAGE_W, OmnyForever.PAGE_H or 489)
