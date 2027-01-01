@@ -306,6 +306,14 @@ EUI_Bags.locked = 3
 ns.App.Refresh()
 check(visibleText("Sell 1 item"), "not what EllesmereUI protects")
 EUI_Bags.locked = nil
+_G.OmnyForever_BetaCarrot = { SituationsOf = function(id) if id == 3 then return { "Mounted" }, false end end }
+ns.App.Mark(3, "sell")
+check(visibleText("Sell 1 item"), "nor what BetaCarrot needs, also marked Sell")
+OmnyForever_BetaCarrot.SituationsOf = function() error("broken") end
+ns.App.Refresh()
+check(visibleText("Nothing to sell"), "BetaCarrot cannot say: everything stays")
+_G.OmnyForever_BetaCarrot = nil
+ns.App.Mark(3, nil)
 ns.App.SetRarity(3, true)
 check(visibleText("Sell 3 items"), "blue on: the sword too")
 ns.App.SetRarity(2, false)

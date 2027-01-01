@@ -673,6 +673,14 @@ check(after ~= db and same(after.order, before.order) and same(after.situations,
 check(after.baseline[13] == before.baseline[13] and after.baseline[14] == before.baseline[14]
   and after.baseline[13] ~= nil, "a reload keeps the Baseline")
 
+-- What other Modules may ask.
+local Of = OmnyForever_BetaCarrot.SituationsOf
+local names, worn = Of(HAT)
+check(names and table.concat(names, ","):find("Fishing in Tanaris", 1, true) and not worn, "SituationsOf: an assigned item, by the Situation's name")
+names, worn = Of(after.baseline[13])
+check(names and worn == true, "SituationsOf: a Baseline item")
+check(Of(999999) == nil and Of(nil) == nil and Of("x") == nil, "SituationsOf: neither, or nothing asked: nil")
+
 -- Hand Override: in Scholomance the player swaps the Undead Area trinket for another by hand.
 local SEAL, MARK = 13209, 23206
 state.mounted = false

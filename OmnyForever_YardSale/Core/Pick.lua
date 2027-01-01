@@ -10,6 +10,7 @@ ns.Pick = Pick
 -- the vendor), else nil and why it stays (Text.STAYS).
 -- item = { id, link, quality, bound, gear (armor or a weapon, no tool), equipBind (binds
 --   when equipped), vendor (copper each), refundable, inSet (an equipment set),
+--   setup (part of a BetaCarrot Situation, Others.Setup),
 --   protected (pinned or protected in EllesmereUI's bags), quest (a quest item) }
 -- ctx = { marks, rarity, boe (settings), worn ({ [id] = true } of this character; nil
 --   while it is not known), best = function(id, bound) }
@@ -19,6 +20,7 @@ function Pick.Of(item, ctx)
   if not item.vendor or item.vendor <= 0 then return nil, "no price" end
   if item.refundable then return nil, "refundable" end
   if item.inSet then return nil, "set" end
+  if item.setup then return nil, "setup" end
   if item.protected then return nil, "protected" end
   if mark == "sell" then return "mark" end
   if item.quest then return nil, "quest" end
@@ -68,7 +70,7 @@ end
 
 -- How the sign on an item ranks when the grid is sorted by mark: what goes first
 -- (Sell, then without a mark), then Keep and what stays by itself, then the rest.
-local SIGNS = { keep = 3, boe = 4, worn = 5, quest = 6, set = 7, protected = 8, refundable = 8 }
+local SIGNS = { keep = 3, boe = 4, worn = 5, quest = 6, set = 7, setup = 7, protected = 8, refundable = 8 }
 function Pick.Rank(item)
   if item.why then return item.why == "mark" and 1 or 2 end
   return SIGNS[item.stays] or 9

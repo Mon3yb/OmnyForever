@@ -1,5 +1,6 @@
 -- YardSale: what it asks other AddOns, when they are there: DustBuster for the
--- Verdict, EllesmereUI's bags for what the player pinned or protected.
+-- Verdict, EllesmereUI's bags for what the player pinned or protected, BetaCarrot
+-- for the gear of its Situations.
 local _, ns = ...
 
 local Others = {}
@@ -30,6 +31,19 @@ function Others.Protected(id, link)
     return pinned and bags.IsItemPinned and bags.IsItemPinned(pinned, link, id) and true or false
   end)
   return not ok or kept
+end
+
+-- { names of the BetaCarrot Situations that put the item on, baseline = it is what
+-- BetaCarrot puts back on afterwards }, nil when it is in none. This character only.
+function Others.Setup(id)
+  local b = OmnyForever_BetaCarrot
+  if type(b) ~= "table" or type(b.SituationsOf) ~= "function" then return nil end
+  local ok, names, baseline = pcall(b.SituationsOf, id)
+  if not ok then return {} end -- it cannot say: kept
+  if type(names) ~= "table" then return nil end
+  local setup = { baseline = baseline == true }
+  for i, name in ipairs(names) do setup[i] = name end
+  return setup
 end
 
 -- Who else sells by itself at a vendor ------------------------------------------------

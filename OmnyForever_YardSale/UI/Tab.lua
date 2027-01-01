@@ -68,7 +68,7 @@ local function reason(item)
   if view == "sell" then return name .. ": marked Sell. A click marks it Keep." end
   local also = not item.why and not item.worthless and ns.Others.EllesmereSells() and Text.Ellesmere(item.quality, item.stays) or ""
   if view == "keep" then return name .. ": marked Keep. A click takes the mark away." .. also end
-  return Text.Fate(name, item.quality, item.why, item.stays, item.worthless) .. also
+  return Text.Fate(name, item.quality, item.why, item.stays, item.worthless, item.setup) .. also
 end
 
 -- The game's own tooltip beside the item, with YardSale's line at its end: near

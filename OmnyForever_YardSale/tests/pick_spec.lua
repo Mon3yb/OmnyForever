@@ -23,6 +23,7 @@ H.test("a Mark does not sell what has no price, can be refunded, is in a set or 
   H.eq(of({ vendor = 0 }, c), { "nil", "no price" })
   H.eq(of({ refundable = true }, c), { "nil", "refundable" })
   H.eq(of({ inSet = true }, c), { "nil", "set" })
+  H.eq(of({ setup = { "Mounted" } }, c), { "nil", "setup" })
   H.eq(of({ protected = true }, c), { "nil", "protected" })
 end)
 

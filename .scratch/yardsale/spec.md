@@ -40,6 +40,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - A grey item that stays says so when EllesmereUI may sell it all the same.
 - Resizing the Hub stuttered on this page (Mon3yb, 2027-01-01): every frame of the drag read all bags and prices and repainted the grid. Now a resize and scrolling only lay out what was read last, and move only the items whose place changes.
 - **Sell gear that isn't bound yet (BoE)**, a switch (Mon3yb, 2027-01-01: bought back from a vendor such gear is soulbound), for every rarity from white up. Off at first, as everything that sells (our choice). Off: what would go by the Verdict shows BOE and stays. The player's Sell and Keep always win over it (Mon3yb); what shows SET or SAFE still stays when it is marked Sell (Mon3yb, 2027-01-01: "leave them"). It stands beside the sum below the rarities, as a row of its own would cost the smallest window one of three lines of items.
+- **Gear of a BetaCarrot Situation stays** (Mon3yb, 2027-01-01), Paused or not, with the sign SET and the Situations' names; its Baseline too, as it is what BetaCarrot puts back on. Like an equipment set it also stays when it is marked Sell. BetaCarrot saves per character, so this covers the character that is logged in. Asked through `OmnyForever_BetaCarrot.SituationsOf`.
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
 - Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
 - The button carries the Omny logo and a coloured border, as SnackBar's at the auction house; its tooltip gives each line's vendor price, the whole stack's, in a column with a line and the total below the last item; the line is part of the game's tooltip, in an empty row, as a frame of our own stays under the tooltip's background (Mon3yb, 2027-01-01).
@@ -47,7 +48,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 
 ## What never sells
 
-- By a Mark or the Verdict: no vendor price, refundable, in an equipment set, pinned or protected in EllesmereUI's bags, marked Keep, not loaded or hidden by the client.
+- By a Mark or the Verdict: no vendor price, refundable, in an equipment set, part of a BetaCarrot Situation or its Baseline, pinned or protected in EllesmereUI's bags, marked Keep, not loaded or hidden by the client.
 - Without a Mark also: a quest item; a rarity that is off; from white up Worn gear, gear that binds when equipped and is bound, such gear while it is not bound and its switch is off, no armor or weapon, tools.
 
 ## Known limits
@@ -70,3 +71,4 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 11. Group loot that can still be traded: the game asks, YardSale stops.
 12. A quest item with a selling price shows QUEST and stays; marked Sell it shows SELL. What stays is greyed a little and still easy to recognise.
 13. A rarity on, "Sell gear that isn't bound yet (BoE)" off: green loot that binds when equipped shows BOE and is not in the button's tooltip; on, it shows AUTO. Marked Sell it goes either way.
+14. An item assigned in BetaCarrot and lying in the bags shows SET, names the Situation, and stays also when it is marked Sell. Taken out of the Situation it is free again.

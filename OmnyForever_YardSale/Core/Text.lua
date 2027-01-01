@@ -60,11 +60,23 @@ local STAYS = {
   unknown = "The game does not say enough about it.",
 }
 
+local function join(list)
+  if #list < 2 then return list[1] or "" end
+  return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+end
+
+-- Why an item stays that is part of a BetaCarrot Situation (Others.Setup).
+local function inSetup(setup)
+  if setup[1] then return "BetaCarrot puts it on for " .. join(setup) .. "." end
+  return setup.baseline and "BetaCarrot puts it back on when no Situation needs the slot." or "BetaCarrot does not say whether it needs it."
+end
+
 -- Why an item of the bags goes or stays: the line below them in /yard.
 -- worthless: the vendor pays nothing for it, for certain.
-function Text.Fate(name, quality, why, stays, worthless)
+function Text.Fate(name, quality, why, stays, worthless, setup)
   if worthless then return name .. ": stays. It has no selling price." end
   if why then return name .. ": goes to the vendor. " .. GOES[why] end
+  if stays == "setup" then return name .. ": stays. " .. inSetup(setup or {}) end
   if stays == "rarity off" then return name .. ": stays. " .. (Text.RARITY[quality] or "Its rarity") .. " is off." end
   return name .. ": stays. " .. (STAYS[stays] or "")
 end
@@ -84,11 +96,6 @@ function Text.ClashNote(list, grey)
   end
   if not grey then parts[2] = "Grey is off in YardSale: switch it on in /yard, or grey items stay." end
   return table.concat(parts, " ")
-end
-
-local function join(list)
-  if #list < 2 then return list[1] or "" end
-  return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
 end
 
 -- What goes without a Mark with these switches. gear: whether anybody can say

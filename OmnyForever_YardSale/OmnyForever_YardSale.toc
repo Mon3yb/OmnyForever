@@ -9,7 +9,7 @@
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
 ## Dependencies: OmnyForever
-## OptionalDeps: OmnyForever_DustBuster, EllesmereUIBags, Baganator
+## OptionalDeps: OmnyForever_DustBuster, OmnyForever_BetaCarrot, EllesmereUIBags, Baganator
 ## SavedVariables: YardSaleDB
 
 Core\Settings.lua

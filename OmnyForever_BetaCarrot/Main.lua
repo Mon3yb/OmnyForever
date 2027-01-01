@@ -111,6 +111,27 @@ function App.SetPaused(paused)
   App.Evaluate()
 end
 
+-- BetaCarrot's public face for other Modules (YardSale keeps such items).
+-- Side-effect free and never errors. Only the character that is logged in.
+OmnyForever_BetaCarrot = {
+  -- SituationsOf(itemID): the names of the Situations whose Assignment holds the
+  -- item, in Priority order, and whether it is a Baseline item; nil when neither.
+  -- Paused or not makes no difference.
+  SituationsOf = function(itemID)
+    local db = App.db
+    if not db or type(itemID) ~= "number" then return nil end
+    local keys, baseline = {}, false
+    for _, key in ipairs(db.order) do
+      for _, assigned in pairs(db.assignments[key] or {}) do
+        if assigned == itemID then keys[#keys + 1] = key break end
+      end
+    end
+    for _, worn in pairs(db.baseline) do baseline = baseline or worn == itemID end
+    if #keys == 0 and not baseline then return nil end
+    return ns.Situations.Labels(keys, db), baseline
+  end,
+}
+
 -- Events ---------------------------------------------------------------------
 
 local frame = CreateFrame("Frame")

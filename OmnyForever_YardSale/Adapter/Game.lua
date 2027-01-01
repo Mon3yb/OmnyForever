@@ -95,6 +95,7 @@ function Game.Item(bag, slot)
   item.inSet = Game.IsSecret(inSet) or inSet == true
   local bought = readable(call(container("GetContainerItemPurchaseInfo"), bag, slot, false), "table")
   item.refundable = bought ~= nil and (readable(bought.refundSeconds, "number") or 1) > 0
+  item.setup = ns.Others.Setup(item.id)
   item.protected = ns.Others.Protected(item.id, item.link)
   return item
 end

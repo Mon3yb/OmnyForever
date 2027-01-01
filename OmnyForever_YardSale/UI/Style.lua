@@ -12,7 +12,7 @@ ns.Style.MARK.auto = ns.Style.COLOR.accent
 local KEPT = { 1, 0.62, 0.42 }
 ns.Style.MARK.boe, ns.Style.MARK.worn, ns.Style.MARK.set, ns.Style.MARK.safe, ns.Style.MARK.quest = KEPT, KEPT, KEPT, KEPT, KEPT
 -- The sign for a reason of Pick.Of to keep an item although its rarity may be on.
-ns.Style.KEPT = { boe = "boe", worn = "worn", set = "set", protected = "safe", refundable = "safe", quest = "quest" }
+ns.Style.KEPT = { boe = "boe", worn = "worn", set = "set", setup = "set", protected = "safe", refundable = "safe", quest = "quest" }
 
 -- The sign for an item (a key of LABEL, or nil): its Mark, and what Pick.Of says.
 function ns.Style.SignOf(mark, why, stays)
