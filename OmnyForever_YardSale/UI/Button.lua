@@ -23,11 +23,12 @@ local function showTooltip()
     local price = item.vendor * item.count -- of the whole stack, so the lines add up to the sum below
     worth = worth + price
     local c = Style.QUALITY[item.quality or 1] or Style.QUALITY[1]
-    GameTooltip:AddDoubleLine((item.name or "?") .. (item.count > 1 and " x" .. item.count or ""), "|cff999999" .. Text.WHY[item.why] .. "|r   " .. Text.Money(price),
+    GameTooltip:AddDoubleLine((item.name or "?") .. (item.count > 1 and " x" .. item.count or "") .. "  |cff999999" .. Text.WHY[item.why] .. "|r", Text.Column(price),
       c[1], c[2], c[3], 1, 1, 1)
   end
   if #items > 0 then
-    GameTooltip:AddLine("Together " .. Text.Money(worth) .. ". The vendor's Buyback holds them all.", 0.6, 0.6, 0.6)
+    GameTooltip:AddDoubleLine("Total", Text.Column(worth), 1, 0.82, 0, 1, 0.82, 0)
+    GameTooltip:AddLine("The vendor's Buyback holds them all.", 0.6, 0.6, 0.6)
   end
   if #items > Batch.LIMIT then
     GameTooltip:AddLine((#items - Batch.LIMIT) .. " more wait for the next press.", 0.6, 0.6, 0.6)

@@ -47,3 +47,7 @@ H.test("the warning says what choosing YardSale does not do", function()
   H.eq(Text.ClashNote({ { name = "A", off = off }, { name = "B" } }, false),
     "YardSale cannot switch off B: do that in its own settings. Grey is off in YardSale: switch it on in /yard, or grey items stay.")
 end)
+
+H.test("prices in a column keep their smaller units", function()
+  H.eq({ Text.Column(57582), Text.Column(10900), Text.Column(205), Text.Column(7) }, { "5g 75s 82c", "1g 09s 00c", "2s 05c", "7c" })
+end)

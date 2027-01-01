@@ -14,6 +14,15 @@ function Text.Money(copper)
   return table.concat(parts, " ")
 end
 
+-- The same for a column of prices: the smaller units are always there, with two
+-- digits, so that they stand below each other: "1g 09s 00c".
+function Text.Column(copper)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return string.format("%dg %02ds %02dc", g, s, c) end
+  if s > 0 then return string.format("%ds %02dc", s, c) end
+  return c .. "c"
+end
+
 function Text.Items(n) return n .. (n == 1 and " item" or " items") end
 
 -- The button's label with `n` items for sale. again: a Batch was already sold
