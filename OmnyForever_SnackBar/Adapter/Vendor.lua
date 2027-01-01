@@ -54,7 +54,8 @@ local function familyOf(bag)
 end
 
 -- The slots of the bags, each { itemID, count } or {} when empty: normal = of
--- the bags that take anything, ammo = of the quiver or ammo pouch (nil: none worn).
+-- the bags that take anything, arrows = of the quiver, bullets = of the ammo
+-- pouch (nil: none worn). Neither takes the other's ammunition.
 function Vendor.Bags()
   local bags = { normal = {} }
   local container = type(C_Container) == "table" and C_Container or {}
@@ -63,8 +64,9 @@ function Vendor.Bags()
     local slots
     if kind == 0 then slots = bags.normal
     elseif kind == QUIVER or kind == POUCH then
-      bags.ammo = bags.ammo or {}
-      slots = bags.ammo
+      local of = kind == QUIVER and "arrows" or "bullets"
+      bags[of] = bags[of] or {}
+      slots = bags[of]
     end
     for slot = 1, slots and number(try(container.GetContainerNumSlots, bag)) or 0 do
       local id = try(container.GetContainerItemID, bag, slot)
@@ -81,10 +83,10 @@ function Vendor.Bags()
   return bags
 end
 
-function Vendor.HasAmmoBag()
+-- Whether a bag for bullets (gun) or for arrows is worn.
+function Vendor.HasAmmoBag(gun)
   for _, bag in ipairs(BAGS) do
-    local kind = familyOf(bag)
-    if kind == QUIVER or kind == POUCH then return true end
+    if familyOf(bag) == (gun and POUCH or QUIVER) then return true end
   end
   return false
 end

@@ -504,6 +504,12 @@ function Reagents.AmmoBagRoom(slots, ammoID, stack)
   return started + empty * stack
 end
 
+-- Which of Vendor.Bags beside the normal ones takes the item: "arrows" (a
+-- quiver), "bullets" (an ammo pouch) or nil.
+local function ammoBagOf(itemID)
+  return Reagents.ARROWS[itemID] and "arrows" or Reagents.BULLETS[itemID] and "bullets" or nil
+end
+
 -- What to buy from a vendor. vendor = its rows (Vendor.Rows), rows =
 -- Reagents.Rows, money in copper, bags = Vendor.Bags. Returns { buys = the
 -- calls in their order, { index, itemID, n, cost }, each at most a full stack;
@@ -515,15 +521,17 @@ end
 function Reagents.BuyPlan(vendor, rows, money, bags)
   local plan = { buys = {}, missing = {} }
   local _, free = room(bags.normal)
-  local _, ammoFree = room(bags.ammo)
+  local ammoFree = {}
+  for _, of in ipairs({ "arrows", "bullets" }) do ammoFree[of] = select(2, room(bags[of])) end
   local filled -- the kind that fills the ammo bag
   for _, r in ipairs(rows) do
     local need, why
+    local of = r.ammo and ammoBagOf(r.itemID) or nil
     for _, v in ipairs(vendor) do
       if r.buy and v.itemID == r.itemID and not (r.fill and filled and filled ~= r.itemID) then
         if not need then
           if r.fill then
-            filled, need = r.itemID, Reagents.AmmoBagRoom(bags.ammo, r.itemID, v.stack)
+            filled, need = r.itemID, Reagents.AmmoBagRoom(bags[of], r.itemID, v.stack)
             if need == 0 and r.count == 0 then why = "full" end
           else
             need = r.canWant and r.want and r.want - r.count or 0
@@ -533,8 +541,8 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
         if want > 0 then
           -- The tightest limit is the reason when it is not enough.
           local started = room(bags.normal, r.itemID, v.stack)
-          if r.ammo then started = started + room(bags.ammo, r.itemID, v.stack) end
-          local slots = free + (r.ammo and ammoFree or 0)
+          if of then started = started + room(bags[of], r.itemID, v.stack) end
+          local slots = free + (of and ammoFree[of] or 0)
           local most = want
           local function limit(n, reason)
             if n < most then most, why = math.max(0, n), reason end
@@ -546,8 +554,9 @@ function Reagents.BuyPlan(vendor, rows, money, bags)
           local n = most
           need = need - n
           local used = math.ceil(math.max(0, n - started) / v.stack)
-          local inAmmoBag = r.ammo and math.min(used, ammoFree) or 0
-          ammoFree, free = ammoFree - inAmmoBag, free - (used - inAmmoBag)
+          local inAmmoBag = of and math.min(used, ammoFree[of]) or 0
+          if of then ammoFree[of] = ammoFree[of] - inAmmoBag end
+          free = free - (used - inAmmoBag)
           -- Started stacks are topped up first: the full stacks after that arrive whole.
           local top = math.min(started, n)
           while n > 0 do

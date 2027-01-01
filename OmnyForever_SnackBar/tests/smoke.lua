@@ -3708,6 +3708,7 @@ do
     fireEvent("MERCHANT_CLOSED")
     for _ = 1, 50 do wait(0.1) end
     check(#calls == 1 and chatHas("(the vendor closed)"), "closing the vendor stops it")
+    check(snackNs.Vendor.HasAmmoBag(false) and not snackNs.Vendor.HasAmmoBag(true), "a quiver is no bag for bullets")
     click(buttons("Fill ammo bag")[1])
     check(row(ARROW).fill and visibleText("full bag"), "with a quiver on, Fill ammo bag takes the place of the number")
     bags[ARROW] = 100
@@ -3812,6 +3813,26 @@ do
     box.typed = true
     box.scripts.OnEnterPressed(box)
     check(row(FEATHERED).want == 150 and shopRowOf().buy == 0, "a number typed there is the one of the Reagents page")
+    -- As a Snack too (the hunter Presets have arrows): one row, its own Want, the higher of both counts.
+    do
+      App.Add(FEATHERED, 1)
+      local n = 0
+      for _, other in ipairs((App.ShoppingRows())) do if other.itemID == FEATHERED then n = n + 1 end end
+      local both = shopRowOf()
+      check(n == 1 and not both.ammo and both.want == 0 and both.missing == 0 and both.reagentWant == 150, "arrows that are a Snack too have one row")
+      bags[FEATHERED] = 10
+      check(shopRowOf().missing == 40, "... and the Want as a Reagent still counts")
+      App.SetWant(FEATHERED, 300)
+      check(App.Want(FEATHERED) == 300 and row(FEATHERED).want == 150 and shopRowOf().missing == 190, "the Snack's Want is its own, the higher one counts")
+      App.SetWant(FEATHERED, 20, nil, App.Setups()[1].name)
+      check(shopRowOf({ setup = App.Setups()[1].name }).want == 20 and row(FEATHERED).want == 150, "... in one Setup too")
+      local all = shopRowOf({ all = true })
+      check(all and all.parts[1].want == 150, "... and for all characters")
+      App.Remove(FEATHERED, 1)
+      App.SetWant(FEATHERED, 0)
+      bags[FEATHERED] = 50
+      check(shopRowOf().ammo and shopRowOf().want == 150, "off the Setup it is the Reagents' row again")
+    end
     -- What the one switch of older builds bought keeps being bought.
     local me = SnackBarDB.characters[snackNs.Game.Character()]
     me.reagents, SnackBarDB.settings.autoBuy = { [ARROW] = { on = true, want = 5 }, [SHARP] = { want = 5 } }, true
