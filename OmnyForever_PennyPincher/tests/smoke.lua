@@ -355,6 +355,7 @@ local function cellFor(price)
   local c = newWidget("Frame", AuctionatorSellingFrame)
   for k, v in pairs(OmnyPennyPincherCellMixin) do c[k] = v end
   c.text, c.icon = c:CreateFontString(), c:CreateTexture()
+  rawget(c, "Init")(c) -- without a check whether the cell has one
   c:Populate({ price = price })
   return c
 end
@@ -373,6 +374,12 @@ check(columns() == "Buyout Price, Bid Price, Available" and not visibleText("Ven
   "before the player was told nothing of Auctionator's tab changes")
 check(chatHas("can show your margin here too"), "a line in chat says what there is")
 check(rightClick() == "Buyout Price, Bid Price, Available, Time Left", "a right click offers the columns as ever")
+
+local known = AuctionatorSellingFrame.CurrentPricesListing
+local update = known.UpdateTable
+known.UpdateTable = false
+check(ns.Selling.Attach() == nil, "a list without the method we follow: left alone")
+known.UpdateTable = update
 
 ns.App.Told() -- the news was read while the auction house is open
 ns.App.Refresh()

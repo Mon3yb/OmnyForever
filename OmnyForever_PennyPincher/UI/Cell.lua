@@ -12,6 +12,9 @@ local cells = setmetatable({}, { __mode = "k" })
 
 OmnyPennyPincherCellMixin = {}
 
+-- The client's table builder calls it on every new cell.
+function OmnyPennyPincherCellMixin:Init() end
+
 function OmnyPennyPincherCellMixin:Populate(rowData)
   self.rowData = rowData
   cells[self] = true

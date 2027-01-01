@@ -75,7 +75,7 @@ end
 -- Once the tab is built, at the first visit: its price list for the Marks, or nil.
 function Selling.Attach()
   local list = parts()
-  if not list or type(list.ScrollArea) ~= "table" then return nil end
+  if not list or type(list.ScrollArea) ~= "table" or type(list.UpdateTable) ~= "function" then return nil end
   trimMenu(list)
   return list
 end
