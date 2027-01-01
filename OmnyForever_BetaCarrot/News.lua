@@ -3,6 +3,7 @@
 if not OmnyForever.RegisterNews then return end -- a Core from before What's New
 
 OmnyForever.RegisterNews("BetaCarrot", "INV_Misc_Food_54", {
+  { "3.2.1", quiet = true }, -- SituationsOf, for YardSale
   { "3.2.0",
     { "Gear by talents", "New Condition Talents: a Situation for your Primary or your Secondary talents, so "
       .. "switching them switches your gear." },

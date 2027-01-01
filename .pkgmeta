@@ -18,6 +18,7 @@ move-folders:
   OmnyForever/OmnyForever_PennyPincher: OmnyForever_PennyPincher
   OmnyForever/OmnyForever_SnackBar: OmnyForever_SnackBar
   OmnyForever/OmnyForever_UwUnravelator: OmnyForever_UwUnravelator
+  OmnyForever/OmnyForever_YardSale: OmnyForever_YardSale
 
 manual-changelog:
   filename: CHANGELOG.md
