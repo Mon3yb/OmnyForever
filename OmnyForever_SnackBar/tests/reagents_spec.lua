@@ -418,3 +418,27 @@ H.test("the ammunition listed, to equip and to swap to", function()
   H.eq(Reagents.NextAmmo({ ROUGH }, ROUGH), nil)
   H.eq(Reagents.NextAmmo({}, nil), nil)
 end)
+
+H.test("what another addon buys too clashes, and is held back", function()
+  local rows = {
+    { id = ANKH, itemID = ANKH, buy = true, want = 6 },
+    { id = 17057, itemID = 17057, buy = true }, -- no Want: Auto-buy buys none
+    { id = 17058, itemID = 17058, buy = false, want = 5 },
+  }
+  local goods = { { key = ANKH, keep = 5 }, { key = 17057, keep = 10 }, { key = 17058, keep = 10 } }
+  local clashes = Reagents.Clashes(rows, goods)
+  H.eq(clashes, { { itemID = ANKH, want = 6, key = ANKH, keep = 5 } })
+  H.eq(Reagents.Clashes(rows, {}), {})
+  local held = Reagents.HoldClashes(rows, clashes)
+  H.eq({ held[1].buy, held[1].want, rows[1].buy, held[2] == rows[2] }, { false, 6, true, true })
+end)
+
+H.test("its ammunition is any kind of arrow or bullet", function()
+  local rows = {
+    { id = 2515, itemID = 2515, ammo = 3, buy = true, want = 400 },
+    { id = 2512, itemID = 2512, ammo = 1, buy = true, fill = true, want = 200 },
+    { id = ANKH, itemID = ANKH, buy = true, want = 6 },
+  }
+  H.eq(Reagents.Clashes(rows, { { key = Reagents.AMMO, keep = 1000 } }), {
+    { itemID = 2515, want = 400, key = Reagents.AMMO, keep = 1000 }, { itemID = 2512, key = Reagents.AMMO, keep = 1000 } })
+end)

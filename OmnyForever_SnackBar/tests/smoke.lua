@@ -3850,6 +3850,54 @@ do
       bags[FEATHERED] = 50
       check(shopRowOf().ammo and shopRowOf().want == 150, "off the Setup it is the Reagents' row again")
     end
+    -- EllesmereUI's restock set to buy arrows too: SnackBar waits for a choice.
+    do
+      local cfg = { enabled = true, on = true }
+      local AMMO_ENTRY = { key = "ammo" }
+      _G.EllesmereUI = { _Restock = {
+        Get = function(k) return cfg[k] end,
+        ClassGoods = function() return { { key = "water" }, AMMO_ENTRY, { key = 17030, id = 17030 } }, "HUNTER" end,
+        Wanted = function(_, e) return e == AMMO_ENTRY and cfg.on end,
+        Keep = function() return 1000 end,
+        SetEntry = function(_, e, field, v) assert(e == AMMO_ENTRY and field == "on"); cfg.on = v end,
+      } }
+      local Clash = snackNs.Clash
+      for _, r in ipairs(App.ReagentRows()) do if r.ammo then App.SetReagent(r.id, "buy", false) end end
+      App.SetReagent(snackNs.Reagents.AMMO, "fill", false)
+      App.SetSetting("ammoUpgrade", false)
+      App.SetReagent(ARROW, "want", 700)
+      lands = function() return true end
+      bags[ARROW] = 500
+      visit()
+      check(#calls == 0 and not Clash.IsShown(), "without Auto-buy there is no clash")
+      SlashCmdList.SNACKBAR("")
+      subTab("Reagents")
+      check(not visibleText("Choose who buys"), "... and none on the page")
+      click(widget(ARROW, "buy"))
+      check(Clash.IsShown() and visibleText("Choose who buys") and visibleText("EllesmereUI buys this too: waits for your choice")
+        and visibleText("SnackBar: up to 700   EllesmereUI: up to 1000"), "ticking Auto-buy warns and asks")
+      Clash.Hide()
+      visit()
+      check(#calls == 0 and Clash.IsShown(), "without a choice a vendor visit buys none of it and asks again")
+      click(buttons("SnackBar buys them")[1])
+      for _ = 1, 50 do wait(0.1) end
+      check(cfg.on == false and row(ARROW).buy and bags[ARROW] == 700 and not Clash.IsShown() and not visibleText("Choose who buys"),
+        "SnackBar chosen: it is off in EllesmereUI, and what is missing is bought at once")
+      cfg.on, bags[ARROW] = true, 500
+      visit()
+      click(buttons("EllesmereUI buys them")[1])
+      for _ = 1, 50 do wait(0.1) end
+      check(cfg.on and not row(ARROW).buy and bags[ARROW] == 500 and not Clash.IsShown(), "EllesmereUI chosen: the tick is gone and SnackBar buys none")
+      App.SetReagent(ARROW, "buy", true)
+      cfg.enabled = false
+      visit()
+      check(bags[ARROW] == 700 and not Clash.IsShown(), "with its restock off SnackBar buys as ever")
+      cfg.enabled, bags[ARROW] = true, 500
+      _G.EllesmereUI._Restock.ClassGoods = function() error("changed") end
+      visit()
+      check(bags[ARROW] == 700 and not Clash.IsShown(), "a restock that changed its workings is no clash and no error")
+      _G.EllesmereUI = nil
+    end
     -- What the one switch of older builds bought keeps being bought.
     local me = SnackBarDB.characters[snackNs.Game.Character()]
     me.reagents, SnackBarDB.settings.autoBuy = { [ARROW] = { on = true, want = 5 }, [SHARP] = { want = 5 } }, true

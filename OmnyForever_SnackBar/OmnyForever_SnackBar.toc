@@ -33,12 +33,14 @@ Adapter\Auctionator.lua
 Adapter\Syndicator.lua
 Adapter\Mailbox.lua
 Adapter\Vendor.lua
+Adapter\Ellesmere.lua
 UI\Style.lua
 UI\Bar.lua
 UI\Strip.lua
 UI\Replace.lua
 UI\Shop.lua
 UI\Reagents.lua
+UI\Clash.lua
 UI\Settings.lua
 UI\Missing.lua
 UI\MailMenu.lua

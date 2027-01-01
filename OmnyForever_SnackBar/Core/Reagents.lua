@@ -627,6 +627,39 @@ function Reagents.ApplyUpgrade(saved, up)
   Reagents.SetWant(saved, up.to, up.want)
 end
 
+-- Another addon that buys at vendors by itself ------------------------------------------
+
+-- The Reagents Auto-buy and another addon would both buy. goods = { { key = an item ID
+-- or Reagents.AMMO (any ammunition), keep = how many it fills up to } }. Returns
+-- { { itemID, want (nil: fills the ammo bag), key, keep } } in the order of the rows.
+function Reagents.Clashes(rows, goods)
+  local keeps, list = {}, {}
+  for _, g in ipairs(goods) do keeps[g.key] = g.keep or 0 end
+  for _, r in ipairs(rows) do
+    local key = r.ammo and keeps[Reagents.AMMO] and Reagents.AMMO or r.itemID
+    if keeps[key] and r.buy and (r.fill or (r.want or 0) > 0) then
+      list[#list + 1] = { itemID = r.itemID, want = not r.fill and r.want or nil, key = key, keep = keeps[key] }
+    end
+  end
+  return list
+end
+
+-- The rows with Auto-buy off for what clashes, for BuyPlan and Upgrade: nothing of
+-- it is bought before the player has chosen who buys it.
+function Reagents.HoldClashes(rows, clashes)
+  local held, list = {}, {}
+  for _, c in ipairs(clashes) do held[c.itemID] = true end
+  for i, r in ipairs(rows) do
+    list[i] = r
+    if held[r.itemID] then
+      list[i] = {}
+      for k, v in pairs(r) do list[i][k] = v end
+      list[i].buy = false
+    end
+  end
+  return list
+end
+
 local WHY = {
   money = "not enough money", space = "no room in your bags", stock = "the vendor has no more",
   other = "costs more than money", barred = "not sold to you", failed = "the game did not sell it",

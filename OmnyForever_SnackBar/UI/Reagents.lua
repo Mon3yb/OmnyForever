@@ -30,6 +30,8 @@ local COLUMNS = {
 local NAME_RIGHT = 214
 local FOOT_H = { show = 24, buy = 74 } -- below the rows; under Shopping with the switches for ammunition
 
+local BUY_INTRO = "With Auto-buy ticked, a vendor who sells it fills you up to its Want."
+
 local pages = {} -- by kind, once built
 
 local function setColor(text, color) text:SetTextColor(color[1], color[2], color[3]) end
@@ -115,6 +117,9 @@ local function createTick(row, column, field, note)
     Page.Commit()
     ns.App.SetReagent(row.itemID, field, on)
     ns.Tab.Refresh()
+    if field == "buy" and on then
+      for _, c in ipairs(ns.App.BuyClashes()) do if c.itemID == row.itemID then return ns.Clash.Open() end end
+    end
   end)
   box:SetPoint("RIGHT", -(column.right + (column.width - 16) / 2), 0)
   tooltip(box, column.label, note)
@@ -195,7 +200,7 @@ local function rowAt(p, i)
   return row
 end
 
-local function fill(p, row, r)
+local function fill(p, row, r, clash)
   row.itemID, row.tipID, row.shipped, row.ammo, row.slotted, row.unsold = r.id, r.itemID, r.shipped, r.ammo, r.slotted, r.unsold
   local used = p.kind == "show" and r.on and not r.unlearned or p.kind == "buy" and (r.buy or r.unsold and r.want ~= nil)
   row.icon.icon:SetTexture(r.icon or QUESTION_MARK)
@@ -204,6 +209,10 @@ local function fill(p, row, r)
   setColor(row.name, used and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
   row.spells:SetText(ns.Reagents.UseText(r))
   setColor(row.spells, r.unlearned and C.dim or r.loose and C.warn or r.slotted and C.accent or C.faint)
+  if clash then
+    row.spells:SetText("EllesmereUI buys this too: waits for your choice")
+    setColor(row.spells, C.warn)
+  end
   row.bags:SetText(tostring(r.count))
   if p.kind == "show" then
     setColor(row.bags, used and r.low and C.warn or r.count > 0 and C.text or C.dim)
@@ -248,10 +257,12 @@ local function refresh(p)
       end
     end
   end
+  local clashes, clash = p.kind == "buy" and ns.App.BuyClashes(all) or {}, {}
+  for _, c in ipairs(clashes) do clash[c.itemID] = true end
   for i = 1, math.max(#p.rows, math.min(visible, #list)) do
     local row, r = rowAt(p, i), i <= visible and list[p.offset + i] or nil
     row:SetShown(r ~= nil)
-    if r then fill(p, row, r) else row.itemID = nil end
+    if r then fill(p, row, r, clash[r.itemID]) else row.itemID = nil end
   end
   p.bar:SetView(p.offset, visible, #list, visible * ROW_H)
   local below = #list - p.offset - visible
@@ -266,6 +277,9 @@ local function refresh(p)
     p.upgrade:SetOn(ns.App.Settings().ammoUpgrade)
     p.fillBag:SetShown(ammo and all[1].canFill and true or false)
     p.fillBag:SetOn(all[1] ~= nil and all[1].fill or false)
+    p.choose:SetShown(#clashes > 0)
+    p.intro:SetText(#clashes > 0 and "EllesmereUI's restock buys some of these too." or BUY_INTRO)
+    setColor(p.intro, #clashes > 0 and C.warn or C.dim)
     return
   end
   local low = 0
@@ -314,7 +328,13 @@ function Page.Build(frame, kind)
   if kind == "show" then p.intro:SetPoint("TOPLEFT", PAD, -14)
   else -- beside the two buttons of the Shopping page
     p.intro:SetPoint("TOPLEFT", PAD + ns.Shop.PARTS_W + 14, -14)
-    p.intro:SetText("With Auto-buy ticked, a vendor who sells it fills you up to its Want.")
+    p.intro:SetText(BUY_INTRO)
+    p.choose = Style.Button(frame, "Choose who buys", 112, 20, function()
+      Page.Commit()
+      ns.Clash.Open()
+    end)
+    p.choose:SetPoint("LEFT", p.intro, "RIGHT", 10, 0)
+    p.choose:Hide()
   end
   p.head = CreateFrame("Frame", nil, frame)
   p.head:SetPoint("TOPLEFT", PAD, 0)

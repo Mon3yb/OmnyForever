@@ -26,7 +26,7 @@ The icons of the **Reagents** with Show ticked that are low, each with its count
 _Avoid_: Reagent bar, warning
 
 **Auto-buy**:
-At a vendor, buying the **Reagents** with Auto-buy ticked up to their Want, once each time the vendor opens; each has its own box, off until the player ticks it (Shopping page, part Reagents), whether Show is ticked or not. Soul Shards and **Ammunition** no vendor is known to sell have no box. (Older builds had one switch for the account; what it bought is ticked.) Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. One chat line says what the bags then hold more, the cost, and what was left out and why.
+At a vendor, buying the **Reagents** with Auto-buy ticked up to their Want, once each time the vendor opens; each has its own box, off until the player ticks it (Shopping page, part Reagents), whether Show is ticked or not. Soul Shards and **Ammunition** no vendor is known to sell have no box. (Older builds had one switch for the account; what it bought is ticked.) Exactly the Want, as a vendor sells part of a bundle too; only for money, within the money, the bag space and the vendor's stock. One chat line says what the bags then hold more, the cost, and what was left out and why. What EllesmereUI's own restock ("Restock at Vendors") is set to buy too is left out until the player has chosen which addon buys it, in a window that opens when the box is ticked and at a vendor who sells it.
 _Avoid_: Restock, auto-shop, purchase
 
 **Always upgrade**:

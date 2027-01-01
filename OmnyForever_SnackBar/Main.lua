@@ -1106,13 +1106,27 @@ function App.DismissReagent(itemID)
   ns.Strip.Update()
 end
 
+-- What both Auto-buy and EllesmereUI's restock would buy (Reagents.Clashes).
+function App.BuyClashes(rows) return ns.Reagents.Clashes(rows or App.ReagentRows(), ns.Ellesmere.Goods()) end
+
 -- Auto-buy: a vendor opened. Buys the Reagents with Auto-buy up to their Want, once
--- per opening, and says in the chat what came of it.
+-- per opening, and says in the chat what came of it. What EllesmereUI would buy too
+-- waits until the player has chosen who buys it: both count the bags before
+-- either purchase is in them, so together they buy too much.
+local atVendor = false
 local function autoBuy()
   if not App.store or ns.Vendor.IsBuying() then return end
   ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows, vendor, names = App.ReagentRows(), ns.Vendor.Rows(), {}
   for _, v in ipairs(vendor) do names[v.itemID] = v.name end
+  local clashes = App.BuyClashes(rows)
+  rows = ns.Reagents.HoldClashes(rows, clashes)
+  for _, c in ipairs(clashes) do
+    if names[c.itemID] then
+      ns.Clash.Open()
+      break
+    end
+  end
   local money, bags = ns.Vendor.Money(), ns.Vendor.Bags()
   local up = App.Settings().ammoUpgrade and ns.Reagents.Upgrade(rows, vendor, Game.Level() or 0)
   local plan = up and ns.Reagents.BuyPlan(vendor, up.rows, money, bags)
@@ -1133,6 +1147,22 @@ local function autoBuy()
     local text = ns.Reagents.BuyText(plan, bought, function(id) return names[id] or ("item " .. id) end, ns.Shopping.Money)
     if text then App.Print(text) end
   end)
+end
+
+-- The player's choice for what clashes now: who = "snackbar" switches those goods
+-- off in EllesmereUI's restock, "ellesmere" takes the tick from Auto-buy.
+-- With a vendor open SnackBar then buys what is still missing. False when
+-- EllesmereUI did not take it.
+function App.ResolveClash(who)
+  local done = true
+  for _, c in ipairs(App.BuyClashes()) do
+    if who == "ellesmere" then App.SetReagent(c.itemID, "buy", false)
+    elseif not ns.Ellesmere.SwitchOff(c.key) then done = false end
+  end
+  if not done then App.Print("EllesmereUI did not take the change. Switch it off there: Restock at Vendors.") end
+  ns.Tab.Refresh()
+  if done and who == "snackbar" and atVendor then autoBuy() end
+  return done
 end
 
 -- The Want of the Snack in each Setup that holds it (Store:SetupWants).
@@ -1689,8 +1719,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "BAG_UPDATE_COOLDOWN" then
     ns.Bar.UpdateCooldowns()
   elseif event == "MERCHANT_SHOW" then
+    atVendor = true
     autoBuy()
   elseif event == "MERCHANT_CLOSED" then
+    atVendor = false
     ns.Vendor.Stop(true)
   elseif event == "SPELLS_CHANGED" then
     ns.Strip.Update() -- which Reagents show goes by the spells known
