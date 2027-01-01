@@ -174,6 +174,18 @@ Reagents.NO_WANT = { [Reagents.SOUL_SHARD] = true }
 -- in none of 163 vendors' goods; no Horde vendor seen).
 Reagents.UNSOLD = { [17056] = true, [17057] = true, [17058] = true, [5530] = true, [3818] = true }
 
+-- What one costs at a vendor in copper, without a discount (client data 1.60.1.71619,
+-- ItemSparse: BuyPrice for VendorStackCount). A price seen at a vendor goes before it.
+Reagents.VENDOR_PRICE = {
+  [2512] = 10 / 200, [2515] = 50 / 200, [3030] = 300 / 200, [11285] = 1000 / 200,
+  [2516] = 10 / 200, [2519] = 50 / 200, [3033] = 300 / 200, [11284] = 1000 / 200,
+  [2928] = 20, [2930] = 50, [3371] = 20 / 5, [3372] = 200 / 5, [5140] = 25, [5173] = 100,
+  [5565] = 5000, [8923] = 200, [8924] = 100, [8925] = 2500 / 5, [16583] = 10000, [17020] = 1000,
+  [17021] = 700, [17026] = 1000, [17028] = 700, [17029] = 1000, [17030] = 2000, [17031] = 1000,
+  [17032] = 2000, [17033] = 2000, [17034] = 200, [17035] = 400, [17036] = 800, [17037] = 1400,
+  [17038] = 2000, [21177] = 3000 / 20,
+}
+
 Reagents.MAX = 9999 -- the highest Low at and Want
 
 -- The list ------------------------------------------------------------------------------
@@ -376,6 +388,24 @@ function Reagents.ToBuy(r)
   return math.max(0, (r.want or 0) - r.count - (r.unsold and r.bank or 0))
 end
 
+-- Where a row comes from: "vendor", "auction", or nil when neither has it.
+function Reagents.Source(r)
+  if Reagents.NO_WANT[r.itemID] or Reagents.BOUND_AMMO[r.itemID] then return nil end
+  return r.unsold and "auction" or "vendor"
+end
+
+-- What the page says it costs, for `price` of one (nil: unknown): text, and whether that is
+-- what is still to pay (Buy times the price) and not just the price of one (ammunition: of
+-- 200). money(copper) gives the text of a sum.
+function Reagents.CostText(r, price, money)
+  if not Reagents.Source(r) then return "-", false end
+  if not price then return "no price", false end
+  local buy = Reagents.ToBuy(r) or 0
+  if buy > 0 then return money(math.ceil(price * buy)), true end
+  if r.ammo then return money(math.ceil(price * 200)) .. " per 200", false end
+  return money(math.ceil(price)) .. " each", false
+end
+
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
@@ -446,7 +476,7 @@ function Reagents.UseText(row)
     return (row.slotted and "In your ammo slot" or ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2))
       .. (row.unsold and (Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
   end
-  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". From the auction house" or "")
+  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". Auction house" or "")
 end
 
 -- The spells that use a Reagent, each name once, in the shipped order.

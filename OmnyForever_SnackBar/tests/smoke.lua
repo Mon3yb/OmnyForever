@@ -2020,8 +2020,8 @@ do
   check(totalRow().point[5] == last - 30, "the Total row is right below the last row")
   inBank[POTION] = 30
   Tab.Refresh()
-  check(wantBox(POTION).parent.buy.text == "0" and wantBox(POTION).parent.cost.text == "-"
-    and wantBox(FLASK).parent.cost.text == "no price", "enough with the bank: 0 to buy, cost -; a missing one without a price says so")
+  check(wantBox(POTION).parent.buy.text == "0" and wantBox(POTION).parent.cost.text:find(" each", 1, true)
+    and wantBox(FLASK).parent.cost.text == "no price", "enough with the bank: 0 to buy, the price of one; a missing one without a price says so")
   click(buttons("- Only what is missing")[1])
   check(wantBox(FLASK) and not wantBox(POTION), "what you have enough of can be folded away")
   type_(FLASK, "1")
@@ -3580,6 +3580,15 @@ do
     check(ankh.bags.text == "0" and ankh.rest.text == "4" and ankh.missing.text == "8", "of one a vendor sells the bags lack all 8: the bank does not count for Auto-buy")
     for _, w in ipairs(widgets) do if w.headTip == "Buy" and w:IsVisible() then w.scripts.OnEnter(w) end end
     check(tooltip[2]:find("bank", 1, true), "... and the heading says so")
+local function plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    check(plain(ankh.cost.text) == "1g 60s" and line.cost.text == "no price", "8 Ankhs cost 1g 60s, oil without a scan has no price: " .. ankh.cost.text .. ", " .. line.cost.text)
+    App.store:SetVendorPrice(ANKH, 1800)
+    App.SetReagent(ANKH, "want", 0)
+    Tab.Refresh()
+    check(plain(ankh.cost.text) == "18s each", "with none to buy the price of one, as the vendor last asked")
+    SnackBarDB.vendorPrices[ANKH] = nil
+    App.SetReagent(ANKH, "want", 8)
+    Tab.Refresh()
     -- Other characters: shown with the bank, each in the tooltip, never counted for Buy.
     SnackBarDB.owned["Deep Pockets"] = { faction = "Alliance", bags = { [ANKH] = 2, [FISH_OIL] = 30 }, bank = { [ANKH] = 1 } }
     SnackBarDB.owned["Far Away"] = { faction = "Horde", bags = { [ANKH] = 9 }, bank = {} }
@@ -3679,9 +3688,9 @@ do
       local snack, reagent = visibleText("Total") or visibleText("Snack"), visibleText("Low at")
       return snack and reagent
     end
-    page.OmnyResize(1321, 600)
+    page.OmnyResize(1387, 600)
     check(not both() and #buttons("Reagents") > 0 and buttons("Reagents")[1]:IsVisible(), "a page too narrow for both has the two buttons")
-    page.OmnyResize(1322, 600)
+    page.OmnyResize(1388, 600)
     check(both() and not (buttons("Reagents")[1] and buttons("Reagents")[1]:IsVisible()), "a wide one shows both, without the buttons")
     type_(ANKH, "want", "7")
     check(row(ANKH).want == 7 and both(), "a Want can be typed there")
@@ -4007,6 +4016,7 @@ do
     bags[ARROW], bags[SHARP] = 700, 0
     visit()
     check(#calls == 0, "arrows without Auto-buy are left alone")
+    check(App.store:VendorPrice(SHARP) == 50 / 200 and App.store:VendorPrice(159) == nil, "what the vendor asks for ammunition is kept, not for other goods")
     App.SetReagent(SHARP, "on", true)
     App.SetReagent(SHARP, "buy", true)
     App.SetReagent(SHARP, "want", 250)

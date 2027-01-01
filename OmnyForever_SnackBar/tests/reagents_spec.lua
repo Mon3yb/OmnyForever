@@ -477,6 +477,26 @@ H.test("its ammunition is any kind of arrow or bullet", function()
     { itemID = 2515, want = 400, key = Reagents.AMMO, keep = 1000 }, { itemID = 2512, key = Reagents.AMMO, keep = 1000 } })
 end)
 
+H.test("what a Reagent costs: what is to buy, else the price of one; ammunition of 200", function()
+  local function money(copper) return copper .. "c" end
+  local function text(r, price) return { Reagents.CostText(r, price, money) } end
+  local ankh = { itemID = ANKH, canWant = true, want = 5, count = 2, bank = 9 }
+  H.eq(text(ankh, 2000), { "6000c", true })
+  ankh.count = 5
+  H.eq(text(ankh, 2000), { "2000c each", false })
+  H.eq(text({ itemID = 17057, unsold = true, canWant = true, count = 0, bank = 0 }, nil), { "no price", false })
+  H.eq(text({ itemID = 2512, ammo = 1.5, canWant = true, want = 100, count = 100, bank = 0 }, 10 / 200), { "10c per 200", false })
+  H.eq(text({ itemID = 2512, ammo = 1.5, canWant = true, want = 300, count = 0, bank = 0 }, 10 / 200), { "15c", true })
+  H.eq(text({ itemID = SHARD, count = 3, bank = 0 }, nil), { "-", false })
+  -- Every one a vendor sells has a price from the client's data.
+  for _, list in pairs(Reagents.LIST) do
+    for _, e in ipairs(list) do
+      H.eq(Reagents.VENDOR_PRICE[e.id] ~= nil, not Reagents.IsUnsold(e.id) and e.id ~= SHARD)
+    end
+  end
+  for id in pairs(Reagents.SOLD_AMMO) do H.eq(Reagents.VENDOR_PRICE[id] ~= nil, true) end
+end)
+
 H.test("what no vendor sells has no Auto-buy and goes to the auction house", function()
   local SCALES, OIL = 17057, 17058
   local saved = { [SCALES] = { buy = true, want = 20 }, [ANKH] = { buy = true, want = 6 } }
@@ -485,7 +505,7 @@ H.test("what no vendor sells has no Auto-buy and goes to the auction house", fun
   H.eq({ scales.unsold, scales.canBuy, scales.buy, scales.canWant, scales.want }, { true, false, false, true, 20 })
   H.eq({ ankh.unsold, ankh.canBuy, ankh.buy }, { false, true, true })
   H.eq(ids(Reagents.ForAuction(rows)), { SCALES }) -- Fish Oil has no Want
-  H.eq({ Reagents.UseText(scales), Reagents.UseText(ankh) }, { "Water Breathing. From the auction house", "Reincarnation" })
+  H.eq({ Reagents.UseText(scales), Reagents.UseText(ankh) }, { "Water Breathing. Auction house", "Reincarnation" })
   H.eq({ Reagents.IsUnsold(OIL), Reagents.IsUnsold(3464), Reagents.IsUnsold(2512), Reagents.IsUnsold(SHARD) }, { true, true, false, false })
   saved = { [SCALES] = { on = true, want = 20 }, [ANKH] = { on = true, want = 6 } }
   Reagents.MoveAutoBuy(saved, {})

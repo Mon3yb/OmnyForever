@@ -17,15 +17,17 @@ local MAX_W = 760
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- The columns: how far their right edge is from the row's.
 local COLUMNS = {
-  { key = "bags", label = "Bags", right = 308, width = 40, note = "In your bags." },
-  { key = "rest", label = "Bank & alts", right = 228, width = 72, note = ns.Shop.REST_NOTE },
-  { key = "want", label = "Want", right = 174, width = 48, note = "How many you like to carry." },
-  { key = "missing", label = "Buy", right = 122, width = 46, note = "What is missing to the Want. From a vendor: what your bags lack, the bank does not count."
+  { key = "bags", label = "Bags", right = 406, width = 40, note = "In your bags." },
+  { key = "rest", label = "Bank & alts", right = 326, width = 72, note = ns.Shop.REST_NOTE },
+  { key = "want", label = "Want", right = 272, width = 48, note = "How many you like to carry." },
+  { key = "missing", label = "Buy", right = 220, width = 46, note = "What is missing to the Want. From a vendor: what your bags lack, the bank does not count."
     .. " From the auction house: what bags and bank lack. Your other characters never count." },
+  { key = "cost", label = "About", right = 126, width = 86, note = "About what Buy costs where it comes from: at a vendor, or at the auction house by Auctionator's last scan."
+    .. " With nothing to buy, the price of one (ammunition: of 200)." },
   { key = "buy", label = "Auto-buy", right = 64, width = 54, note = "A vendor who sells it fills your bags up to the Want." },
   { key = "showAt", label = "Low at", right = 10, width = 46, note = "It shows on screen once your bags hold this many or fewer. The bank does not count." },
 }
-local NAME_RIGHT = 356
+local NAME_RIGHT = 454
 local FOOT_H = 74 -- below the rows: the switches for ammunition
 
 local BUY_INTRO = "With Auto-buy ticked, a vendor who sells it fills you up to its Want."
@@ -109,6 +111,11 @@ function CREATE.bags(row, column)
 end
 CREATE.rest, CREATE.missing = CREATE.bags, CREATE.bags
 
+function CREATE.cost(row, column)
+  CREATE.bags(row, column)
+  row.cost:SetJustifyH("RIGHT")
+end
+
 local function createTick(row, column, field, note)
   local box = Style.Check(row, function(on)
     if not row.itemID then return end
@@ -181,6 +188,7 @@ local function rowAt(p, i)
     if not (GameTooltip.SetItemByID and self.tipID and pcall(GameTooltip.SetItemByID, GameTooltip, self.tipID)) then
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
+    if self.priceNote then GameTooltip:AddLine(self.priceNote, 0.7, 0.7, 0.7, true) end
     if self.places then ns.Shop.AddPlaces(unpack(self.places)) end
     if self.ammo then
       GameTooltip:AddLine(self.slotted and "Right-click: swap to other ammunition you carry." or "Right-click: put it in your ammo slot.", 0.7, 0.7, 0.7, true)
@@ -220,6 +228,15 @@ local function fill(row, r, clash)
   local missing = ns.Reagents.ToBuy(r)
   row.missing:SetText(not missing and "-" or missing > 0 and ns.Reagents.BOUND_AMMO[r.itemID] and "not sold" or tostring(missing))
   setColor(row.missing, (missing or 0) > 0 and not ns.Reagents.BOUND_AMMO[r.itemID] and C.warn or C.dim)
+  local price, seen = ns.App.ReagentPrice(r)
+  local cost, due = ns.Reagents.CostText(r, price, function(copper) return Style.Coins(ns.Shopping.Money(copper)) end)
+  row.cost:SetText(cost)
+  setColor(row.cost, due and C.text or C.dim)
+  local source = ns.Reagents.Source(r)
+  row.priceNote = source == "auction" and (price and "The price is from Auctionator's last scan."
+      or "No price yet: scan the auction house with Auctionator.")
+    or source == "vendor" and (seen and "The price is what a vendor last asked." or price and "The usual price at a vendor, without a discount."
+      or "No price yet: open a vendor who sells it.") or nil
   row.buy:SetShown(r.canBuy)
   row.buy:SetTicked(r.buy)
   local typed = r.canWant and not full
@@ -318,7 +335,7 @@ function Page.Build(frame)
     local label = Style.Text(p.head, "GameFontDisableSmall", C.faint)
     label:SetPoint("TOPRIGHT", -column.right, -HEAD_Y)
     label:SetWidth(column.width)
-    label:SetJustifyH("CENTER")
+    label:SetJustifyH(column.key == "cost" and "RIGHT" or "CENTER")
     label:SetText(column.label)
     ns.Shop.HeadTip(p.head, label, column.label, column.note)
   end

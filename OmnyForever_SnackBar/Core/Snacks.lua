@@ -715,6 +715,16 @@ end
 
 -- Whether SnackBar has written its list in Auctionator: one of that name from
 -- before is the player's own, not to be replaced.
+-- What one of an item cost at the vendor who last sold it, in copper, or nil.
+function Store:VendorPrice(id)
+  local p = type(self.db.vendorPrices) == "table" and self.db.vendorPrices[id]
+  return type(p) == "number" and p > 0 and p or nil
+end
+function Store:SetVendorPrice(id, price)
+  if type(self.db.vendorPrices) ~= "table" then self.db.vendorPrices = {} end
+  self.db.vendorPrices[id] = price
+end
+
 function Store:WroteList() return self.db.wroteList == true end
 function Store:SetWroteList() self.db.wroteList = true end
 

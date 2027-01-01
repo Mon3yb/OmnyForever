@@ -42,7 +42,7 @@ Marco, 2027-01-01 13:25: unify the wording of Snacks and Reagents.
 - Both tables start with Bags, Bank & alts, Want; the row's tooltip lists the bank and each other character. Snacks then have Buy and About, Reagents Buy, Auto-buy and Low at. All characters keeps its own columns (its tooltip says who has what).
 - Buy of a Reagent a vendor sells is what the bags lack, as Auto-buy fills the bags; of all others what bags and bank lack. Low at is orange when low.
 - Other characters (`Adapter/Alts.lua`): each one's own counts are kept in `SnackBarDB.owned` while it is played, so it shows after its first login with this build; where Syndicator knows it, its record is used (mail too). Characters of the other faction are listed in the tooltip but not added up, as mail does not reach them.
-- The headings of both tables have tooltips that say what they count. Side by side now from a page of 1322 units on, as the Conditions.
+- The headings of both tables have tooltips that say what they count. Side by side from a page of 1388 units on (1322 before About came).
 - To see in game: Bags and Bank & alts against the real bank and alts, the tooltip's list, an alt that appears after its login, Buy unchanged by alts.
 - Seen in game (Marco, 2027-01-01 14:05, build 4618a65): all four work: Bags and Bank & alts match, the tooltip lists the bank and each alt, an alt's items show after its login, Buy is not changed by alts.
 
@@ -51,3 +51,12 @@ Marco, 2027-01-01 13:25: unify the wording of Snacks and Reagents.
 - Marco: the shared columns stood in the middle on the Reagents side, at the right on the Snacks side. Now all in the middle on both, only the money of About at the right.
 - Marco: in a Setup whose Bars are empty the Reagents beside the Bar stood to the right of its place, as the empty Bar still had the width of one icon. While the first Bar shows nothing (empty, switched off, or all hidden) they now stand in its place, in the middle or at the side that stays put (`Layout.Dock`, `empty`).
 - To see in game: Default without Snacks, then one Snack added: the Reagents move beside it; a Setup change in a fight.
+
+## Prices, 2027-01-01 14:10
+
+Marco: Reagents show no prices; they should not count for a wipe, but have a price.
+
+- Column About after Buy, as of the Snacks: what Buy costs, in white; with nothing to buy the price of one in grey ("20s each", ammunition "per 200"). The Snacks do that too now in place of "-".
+- A vendor's goods: what a vendor last asked (`SnackBarDB.vendorPrices`, kept whenever a vendor opens), until then the price of the client's data (`Reagents.VENDOR_PRICE`). The others: Auctionator's last scan, else "no price". The row's tooltip says which.
+- Full buffs and Per wipe go by the Snacks alone, unchanged.
+- To see in game: an Ankh's price before and after a visit to its vendor, scales and oil after a scan.

@@ -1109,6 +1109,16 @@ function App.ReagentRows(i)
   return rows
 end
 
+-- What one of a row of App.ReagentRows costs where it comes from, in copper (nil: not known),
+-- and whether a vendor asked that (not the price of the client's data).
+function App.ReagentPrice(r)
+  local source = ns.Reagents.Source(r)
+  if source == "auction" then return ns.Auction.Price(r.itemID) end
+  if source ~= "vendor" then return nil end
+  local seen = App.store and App.store:VendorPrice(r.itemID)
+  return seen or ns.Reagents.VENDOR_PRICE[r.itemID], seen ~= nil
+end
+
 -- Sets what you chose for a Reagent: field "on", "buy" or "fill" (true / false), "showAt"
 -- or "want" (a number; empty goes back to the shipped one or to none). "on" is for Setup i
 -- (nil: the one on screen), the others for all. False when the value does not fit.
@@ -1210,7 +1220,10 @@ local function autoBuy()
   if not App.store or ns.Vendor.IsBuying() then return end
   ns.ReagentTab.Commit() -- a Want still being typed counts
   local rows, vendor, names = App.ReagentRows(), ns.Vendor.Rows(), {}
-  for _, v in ipairs(vendor) do names[v.itemID] = v.name end
+  for _, v in ipairs(vendor) do
+    names[v.itemID] = v.name
+    if v.price > 0 and not v.other and ns.Reagents.VENDOR_PRICE[v.itemID] then App.store:SetVendorPrice(v.itemID, v.price / v.bundle) end
+  end
   local clashes = App.BuyClashes(rows)
   rows = ns.Reagents.HoldClashes(rows, clashes)
   for _, c in ipairs(clashes) do

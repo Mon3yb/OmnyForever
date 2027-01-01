@@ -33,7 +33,7 @@ local COLUMNS = {
   { key = "send", label = "Send", other = 204, all = 204, width = 48 },
   { key = "buy", label = "Buy", own = 128, other = 128, all = 128, width = 60, note = "What bags and bank lack to the Want. For another character without what you can send." },
   { key = "cost", label = "About", own = 8, other = 8, all = 8, width = 104,
-    note = "About what that costs at the auction house, by Auctionator's last scan." },
+    note = "About what Buy costs at the auction house, by Auctionator's last scan. With nothing to buy, the price of one." },
 }
 
 -- How a column stands, heading and numbers alike, as on the Reagents side; only money at the right.
@@ -43,7 +43,7 @@ local PARTS_X = { snacks = 0, reagents = 74 }
 Shop.PARTS_W = 158 -- what the two buttons at the top take
 -- Side by side: the least width of each table, the room between them, and what the
 -- title of each takes, in place of the buttons.
-local SNACKS_MIN, REAGENTS_MIN, GAP, TITLE_W = 640, 594, 48, 66
+local SNACKS_MIN, REAGENTS_MIN, GAP, TITLE_W = 640, 660, 48, 66
 local beside, width, height = false, 0, 0 -- whether they are, and the view as last laid out
 local titles, divider = {}, nil
 local view, body, bar, totalRow, sum, empty, more, fold, send, fillMail, picker, intro
@@ -348,7 +348,9 @@ local function fill(row, r)
   setColor(row.buy, r.buy > 0 and C.warn or C.dim)
   row.send:SetText(tostring(r.send))
   setColor(row.send, r.send > 0 and C.accent or C.dim)
-  row.cost:SetText(r.cost and money(r.cost) or (r.buy > 0 and "no price") or "-")
+  local each = r.buy == 0 and not r.notSold and r.price and money(r.price) .. " each"
+  row.cost:SetText(r.cost and money(r.cost) or (r.buy > 0 and "no price") or each or "-")
+  setColor(row.cost, r.cost and C.text or C.dim)
 end
 
 -- Shows the Snacks of another target ({ who, setup } or { all }).
