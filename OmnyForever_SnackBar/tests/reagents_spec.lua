@@ -261,12 +261,20 @@ H.test("Fill ammo bag buys what the ammo bag takes, other ammunition counting as
   H.eq(Reagents.AmmoBagRoom(quiver, ARROW, 200), 450)
   H.eq(Reagents.AmmoBagRoom({}, ARROW, 200), 0)
   local r = { id = 0, itemID = ARROW, ammo = true, buy = true, canWant = true, want = 5000, count = 150, fill = true }
-  local plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(10), ammo = quiver })
+  local plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(10), arrows = quiver })
   H.eq({ calls(plan), left(plan) }, { "3x50=3 3x200=10 3x200=10", "" })
   -- By number they go to the other bags too once the quiver is full.
   r.fill, r.want = false, 950
-  plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(1), ammo = quiver })
+  plan = Reagents.BuyPlan({ sold(3, ARROW, 10, 200, 200) }, { r }, 1e6, { normal = empty(1), arrows = quiver })
   H.eq({ calls(plan), left(plan) }, { "3x50=3 3x200=10 3x200=10 3x200=10", "150 space" })
+  -- Bullets find no room in a quiver.
+  local BULLET = 2516
+  local b = { id = 0, itemID = BULLET, ammo = true, buy = true, canWant = true, want = 900, count = 0 }
+  plan = Reagents.BuyPlan({ sold(4, BULLET, 10, 200, 200) }, { b }, 1e6, { normal = empty(1), arrows = empty(6) })
+  H.eq({ calls(plan), left(plan) }, { "4x200=10", "700 space" })
+  b.fill = true
+  plan = Reagents.BuyPlan({ sold(4, BULLET, 10, 200, 200) }, { b }, 1e6, { normal = empty(9), arrows = empty(6), bullets = empty(1) })
+  H.eq({ calls(plan), left(plan) }, { "4x200=10", "" })
 end)
 
 H.test("Fill ammo bag is kept for ammunition only and offered with an ammo bag on", function()
@@ -291,9 +299,9 @@ H.test("Fill ammo bag goes to the strongest ticked kind sold, and says when the 
   local function row(id, count) return { id = id, itemID = id, ammo = 1, buy = true, canWant = true, want = 900, count = count, fill = true } end
   local vendor = { sold(1, ROUGH, 10, 200, 200), sold(2, SHARP, 50, 200, 200) }
   local rows = { row(RAZOR, 0), row(SHARP, 0), row(ROUGH, 0) }
-  local plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), ammo = empty(2) })
+  local plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), arrows = empty(2) })
   H.eq({ calls(plan), left(plan) }, { "2x200=50 2x200=50", "" })
-  plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), ammo = { { itemID = ROUGH, count = 200 } } })
+  plan = Reagents.BuyPlan(vendor, rows, 1e6, { normal = empty(5), arrows = { { itemID = ROUGH, count = 200 } } })
   H.eq({ calls(plan), left(plan) }, { "", "0 full" })
   H.eq(Reagents.BuyText(plan, {}, function() return "Sharp Arrow" end, tostring), "Not bought: Sharp Arrow (your ammo bag is full).")
 end)

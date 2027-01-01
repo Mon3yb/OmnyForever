@@ -10,10 +10,10 @@ ns.Game = Game
 Game.EVENTS = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED",
   "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "SPELL_DATA_LOAD_RESULT",
   "BAG_UPDATE_COOLDOWN", "SPELLS_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED" }
--- The events after which another Setup may hold (Conditions: where, group,
--- resting, the equipment set worn).
-Game.WORLD_EVENTS = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE",
-  "PLAYER_UPDATE_RESTING", "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }
+-- The events after which another Setup may hold: the Core's for the shared
+-- Conditions, and those of the equipment set worn.
+Game.WORLD_EVENTS = { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }
+for _, e in ipairs(OmnyForever.WORLD_EVENTS) do Game.WORLD_EVENTS[#Game.WORLD_EVENTS + 1] = e end
 for _, e in ipairs(Game.WORLD_EVENTS) do Game.EVENTS[#Game.EVENTS + 1] = e end
 -- A weapon's temporary enchant came, went or changed; the game asks to replace one.
 Game.WEAPON_EVENTS = { "WEAPON_ENCHANT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT" }
@@ -94,25 +94,11 @@ function Game.EquipmentSets()
   return sets
 end
 
--- Where the player is and with whom, for the Conditions: { instanceType,
--- zone, subZone, group ("Solo", "Party", "Raid"), resting, sets }.
+-- The world the Conditions ask about: the Core's (OmnyForever.World), and the
+-- equipment sets worn, sets = { [name] = true }.
 function Game.World()
-  local world = { instanceType = "none", group = "Solo", resting = false, sets = {} }
-  local r = { call({ "GetInstanceInfo" }) }
-  if r[1] then world.instanceType = plain(r[3], "string") or "none" end
-  world.instanceID = r[1] and plain(r[9], "number") or nil
-  local okMap, map = call({ "C_Map.GetBestMapForUnit" }, "player")
-  world.mapID = okMap and plain(map, "number") or nil
-  local ok, zone = call({ "GetRealZoneText" })
-  world.zone = ok and plain(zone, "string") or nil
-  local okSub, sub = call({ "GetSubZoneText" })
-  world.subZone = okSub and plain(sub, "string") or nil
-  world.zoneText, world.subZoneText = world.zone, world.subZone
-  local okRaid, raid = call({ "IsInRaid" })
-  local okGroup, group = call({ "IsInGroup" })
-  if okRaid and raid == true then world.group = "Raid" elseif okGroup and group == true then world.group = "Party" end
-  local okRest, resting = call({ "IsResting" })
-  world.resting = okRest and resting == true
+  local world = OmnyForever.World()
+  world.sets = {}
   for _, set in ipairs(Game.EquipmentSets()) do
     if set.equipped then world.sets[set.name] = true end
   end
@@ -255,6 +241,73 @@ function Game.BagItems()
     end
   end
   return found
+end
+
+-- The windows in which using a bag slot does something else with the item:
+-- sells it, puts it in the bank, the mail, a trade, the auction house ...
+local HANDS_OVER = { "TradePartner", "Merchant", "Banker", "GuildBanker", "Vendor", "MailInfo", "Auctioneer",
+  "VoidStorageBanker", "BlackMarketAuctioneer", "ScrappingMachine", "ItemInteraction", "ItemUpgrade",
+  "ProfessionsCustomerOrder", "CharacterBanker", "AccountBanker" }
+local HANDS_OVER_FRAMES = { "TradeFrame", "MerchantFrame", "BankFrame", "GuildBankFrame", "MailFrame", "AuctionHouseFrame" }
+
+-- Whether using a bag slot now uses the item. False also when the client can't say.
+local function slotUseIsSafe()
+  local types = type(Enum) == "table" and Enum.PlayerInteractionType
+  if type(types) ~= "table" then return false end
+  for _, name in ipairs(HANDS_OVER) do
+    if types[name] ~= nil then
+      local ok, busy = call({ "C_PlayerInteractionManager.IsInteractingWithNpcOfType" }, types[name])
+      if not ok or plain(busy, "boolean") ~= false then return false end
+    end
+  end
+  for _, name in ipairs(HANDS_OVER_FRAMES) do
+    local f = _G[name]
+    if type(f) == "table" and f.IsShown then
+      local ok, shown = pcall(f.IsShown, f)
+      if not ok or shown then return false end
+    end
+  end
+  -- A spell waiting for an item would go on the one in the slot.
+  local ok, targeting = call({ "SpellIsTargeting" })
+  return not (ok and targeting)
+end
+
+-- The charges left on the item in a bag slot, from its tooltip (no other
+-- function says them per item), or nil.
+local function slotCharges(bag, slot)
+  local ok, data = call({ "C_TooltipInfo.GetBagItem" }, bag, slot)
+  if not ok or type(data) ~= "table" or Game.IsSecret(data) or type(data.lines) ~= "table" then return nil end
+  for _, line in ipairs(data.lines) do
+    local n = type(line) == "table" and ns.Bags.Charges(plain(line.leftText, "string"), ITEM_SPELL_CHARGES)
+    if n then return n end
+  end
+  return nil
+end
+
+-- What a secure button's "item" is set to for the item's place with the
+-- fewest charges, or its smallest stack ("bag slot"; Bags.Fewest). Nil: name
+-- the item and let the game pick (no difference, or a bag slot must not be used now).
+function Game.FewestSlot(itemID)
+  if not slotUseIsSafe() then return nil end
+  local places = {}
+  for _, bag in ipairs(BAGS) do
+    local ok, slots = call({ "C_Container.GetContainerNumSlots", "GetContainerNumSlots" }, bag)
+    slots = ok and plain(slots, "number") or 0
+    for slot = 1, slots do
+      local okID, id = call({ "C_Container.GetContainerItemID", "GetContainerItemID" }, bag, slot)
+      if okID and plain(id, "number") == itemID then
+        local okInfo, info = call({ "C_Container.GetContainerItemInfo" }, bag, slot)
+        info = okInfo and type(info) == "table" and not Game.IsSecret(info) and info or {}
+        if plain(info.isLocked, "boolean") ~= true then
+          places[#places + 1] = { bag = bag, slot = slot, count = plain(info.stackCount, "number") }
+        end
+      end
+    end
+  end
+  if #places < 2 then return nil end
+  for _, p in ipairs(places) do p.charges = slotCharges(p.bag, p.slot) end
+  local best = ns.Bags.Fewest(places)
+  return best and (best.bag .. " " .. best.slot) or nil
 end
 
 -- The item on the cursor (dragged from the bags), or nil.
@@ -494,6 +547,12 @@ function Game.IsActionPhase(down)
   local ok, keyDown = call({ "C_CVar.GetCVarBool", "GetCVarBool" }, "ActionButtonUseKeyDown")
   keyDown = ok and plain(keyDown, "boolean") or false
   return (down == true) == keyDown
+end
+
+-- Is the left mouse button held? Unreadable: no.
+function Game.LeftButtonDown()
+  local ok, down = call({ "IsMouseButtonDown" }, "LeftButton")
+  return ok and plain(down, "boolean") == true
 end
 
 -- Runs fn after seconds (C_Timer), or never on a client without it.

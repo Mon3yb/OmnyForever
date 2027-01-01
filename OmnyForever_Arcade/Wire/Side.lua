@@ -41,7 +41,9 @@ function App.People()
   local now = Game.Now()
   if peopleAt and now - peopleAt < PEOPLE_FOR then return people end
   peopleAt = now
-  local sources = { { from = "group", list = App.Members() }, { from = "friend", list = Game.Friends() }, { from = "recent", list = recent() } }
+  local before = recent()
+  for _, p in ipairs(before) do p.unreachable = App.Unreachable(p.name) end
+  local sources = { { from = "group", list = App.Members() }, { from = "friend", list = Game.Friends() }, { from = "recent", list = before } }
   if App.Setting("sideGuild") then
     if now - rosterAt >= ROSTER_EVERY then
       rosterAt = now
@@ -180,7 +182,7 @@ local WHY = { self = "That is one of your own characters.", full = "You have fou
 function App.SideFull() App.Print(WHY.full) end
 
 function App.InviteAside(name, text, class)
-  if not App.side then return false end
+  if not App.side or not App.MayReach(name) then return false end
   local g, why, there = App.side:Invite(name, text, class)
   if not g and not there then
     App.Print(WHY[why] or "That did not work.")

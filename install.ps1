@@ -1,9 +1,12 @@
 # Copies the Core and the Modules (every folder holding a <folder>.toc; without tests, docs, Markdown, .git files
 # and scripts) into the WoW Forever AddOns folder, and deletes the old
 # stand-alone BetaCarrot and UwUnravelator folders there so nothing runs twice.
-#   powershell -ExecutionPolicy Bypass -File install.ps1
+#   powershell -ExecutionPolicy Bypass -File install.ps1 [-Retail]
+# -Retail installs into the Retail client instead: every folder, like the ZIP; the TOCs keep the
+# Forever-only Modules from loading there.
 param(
-  [string]$AddOns = "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns"
+  [switch]$Retail,
+  [string]$AddOns = "C:\Program Files (x86)\World of Warcraft\$(if ($Retail) { "_retail_" } else { "_forever_" })\Interface\AddOns"
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot

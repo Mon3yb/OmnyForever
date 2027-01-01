@@ -15,7 +15,6 @@ ns.MurlocWindow = Window
 
 local TITLE_H = 30
 local MIN_W, MIN_H = 620, 480
-local SOON = 8 -- seconds left from which on the line says what happens then
 local SOUND = { play = "card", draw = "card", hit = "bonk", forgot = "bonk", call = "mrgl", jump = "card", swap = "card", round = "card" } -- by what happened
 
 local frame, night, titleText, tbl, over
@@ -56,7 +55,7 @@ end
 -- The stock: one card, all that are pending, or (nothing left in it) the end of my turn.
 local function clickStock()
   if over:IsShown() or not tbl.myTurn or tbl.picking then return end
-  if Cards.CanDraw(match.st) then act("draw") elseif Cards.CanEnd(match.st) then act("pass") end
+  if Cards.CanDraw(match.st) then act("draw") elseif #match.st.stock == 0 and Cards.CanEnd(match.st) then act("pass") end -- else a click too many would end the turn
 end
 
 -- Building ----------------------------------------------------------------------------------------------
@@ -120,7 +119,7 @@ end
 
 local function refreshCard()
   if showRules and (match.over or tables:Countdown() == 0) then
-    return over:Rules(Murlocs.name, Murlocs.Rules(match.set), function()
+    return over:Rules(Murlocs.name, Murlocs.Rules(match.set, #match.names), function()
       showRules = nil
       Window.Refresh()
     end)
@@ -129,52 +128,29 @@ local function refreshCard()
     return over:Card({ title = "YOU LEFT THE ROUND", color = C.dim, text = "A dummy plays on for you.", main = "Close", onMain = Window.Hide })
   elseif tables:Countdown() > 0 then
     return over:Big(tostring(ceil(tables:Countdown())), match.me and "Your cards are below." or "You look on. You play from the next round.")
-  elseif match.st.over then return over:Card(handCard()) end
+  elseif match.st.over and not match.st.done then return over:Card(handCard()) end
   over:Hide()
 end
 
-local THREAT = { take = function(n) return "take " .. cards(n) end, draw = function() return "draw a card and end your turn" end,
-  pass = function() return "end your turn" end }
-
--- What is to be done now, over my hand; and whether it is my turn.
+-- What is said over my hand while I wait. On my turn the table shows what is wanted of me, and nothing is said.
 local function todo()
   local st, me = match.st, match.me
-  local function wait(text) return Style.Colored(text, C.dim), false end
-  local function gold(text, mine) return Style.Colored(text, MurlocTable.GOLD), mine end
+  local WAIT = { 0.902, 0.784, 0.698 } -- readable on the wood
+  local function wait(text) return Style.Colored(text, WAIT) end
   local due = Cards.Due(st)
-  if not due then return "", false end
-  if match.away then return gold("You are away. A dummy plays for you.", false) end
-  if st.owes > 0 and st.owes == me then return gold("One card left: call it, or take two!", false) end
+  if not due then return "" end
+  if match.away then return Style.Colored("You are away. A dummy plays for you.", MurlocTable.GOLD) end
+  if due == me then return "" end
   if st.owes > 0 then return wait(name(st.owes) .. " has one card left. Will there be a Mrgl?") end
-  if due ~= me then
-    local next = not me and ". You are watching." or Cards.Next(st) == me and ". You are next." or "..."
-    if st.pending > 0 then return wait(name(due) .. " faces " .. Style.Colored("+" .. st.pending, MurlocTable.RED) .. "|c" .. Style.Hex(C.dim) .. next) end
-    return wait(name(due) .. " is thinking" .. next)
-  end
-  local left = max(0, ceil(tables:Left()))
-  if left <= SOON then
-    local what, n = Murlocs.Threat(match)
-    return gold(left .. " s, then you " .. THREAT[what](n) .. (match.missed + 1 >= Murlocs.AWAY and ", and a dummy plays on for you" or "") .. ".", true)
-  end
-  if tbl.picking then return Cards.Choice(st, me, tbl.picking) == "player" and "Whose hand do you take? Click a player above." or "Pick a colour. Click the card again to cancel.", true end
-  local can, more = #Cards.Playable(st) > 0, Cards.CanDraw(st)
-  if st.pending > 0 then
-    local _, n = Murlocs.Threat(match)
-    local take = Style.Colored(cards(n), MurlocTable.RED) .. "."
-    return can and "Pass it on, or take " .. take or (st.from > 0 and st.from ~= me and name(st.from):match("^%S+") .. " hit you: take " or "Take ") .. take, true
-  end
-  if #st.drew > 0 then
-    if can then return more and "This fits. Play, draw again or end your turn." or "Play a card or end your turn.", true end
-    return not more and "Nothing fits. End your turn." or st.draws == 9 and "Still nothing. Keep drawing." or "Nothing fits. Draw again or end your turn.", true
-  end
-  if not can then return more and "Nothing fits: draw a card." or "No cards left. Pass.", true end
-  local top = Cards.ALL[st.pile[#st.pile]]
-  return "Play " .. Cards.COLORS[st.color] .. (top.s > 0 and " or a " .. (top.r or Cards.WORDS[top.k]) or "") .. "."
-    .. (match.calling and Style.Colored(" Mrgl! is called.", MurlocTable.GOLD) or ""), true
+  local far = me and Cards.Between(st, due, me) or 0
+  if st.dir < 0 then far = (st.n - far) % st.n end
+  local next = not me and ". You are watching." or far == 1 and ". You are next." or ". You are on in " .. far .. " turns."
+  if st.pending > 0 then return wait(name(due) .. " faces " .. Style.Colored("+" .. st.pending, MurlocTable.RED) .. "|c" .. Style.Hex(WAIT) .. next) end
+  return wait(name(due) .. " is thinking" .. next)
 end
 
 local function refreshLine()
-  if tables:Countdown() > 0 or match.over then return tbl:Say("", false) end
+  if tables:Countdown() > 0 or match.over then return tbl:Say("") end
   tbl:Say(todo())
 end
 

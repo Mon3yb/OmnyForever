@@ -63,6 +63,7 @@ _G.UnitOnTaxi = function() return false end
 _G.InCombatLockdown = function() return state.combat end
 _G.UnitAffectingCombat = function() return state.combat end
 _G.GetInstanceInfo = function() return "Eastern Kingdoms", "none", 0, "", 5, 0, false, 0 end
+_G.C_SpecializationInfo = { GetActiveSpecGroup = function() return state.spec or 1 end }
 _G.C_Map = { GetBestMapForUnit = function() return 1429 end }
 _G.GetRealZoneText = function() return "Elwynn Forest" end
 _G.GetSubZoneText = function() return "Goldshire" end
@@ -382,10 +383,9 @@ check(page.hint.text == "Active when mounted and in Durotar, The Barrens, Thousa
   "the hint under the heading is generated from the Conditions")
 check(grid.Mounted.state == "is" and grid.InstanceType.state == "ignore" and grid.Place.state == "is"
   and grid.FishingPole.state == "ignore" and grid.Gathering.state == "ignore",
-  "all five building blocks are shown with Ignore / Is / Is not")
+  "the building blocks are shown with Ignore / Is / Is not")
 check(bar.tag.text.text == "PRESET" and not bar.reset.shown, "an unchanged Preset: tag PRESET, no Reset to Preset")
-check(grid.Place.chips[1].label.text == "Durotar" and grid.Place.chips[9].shown and not grid.Place.more.shown
-  and grid.Place.zones.shown, "Desert's nine Places are chips, with a Zones... button")
+check(grid.Place.chips[1].label.text == "Durotar" and grid.Place.chips[9].shown and #grid.Place.chips == 9, "Desert's nine Places are chips, with a Zones... button")
 
 select("Undead Area")
 check(page.conditionsView.shown and page.heading.text == "Undead Area", "the chosen sub-view stays when switching Situations")
@@ -479,6 +479,19 @@ check(db.situations.Raid.conditions.Gathering and grid.Gathering.empty, "Is on a
 click(grid.Gathering.segments.ignore)
 check(db.situations.Raid.conditions.Gathering == nil and not grid.Gathering.empty, "Ignore removes the Condition")
 
+click(grid.Talents.segments.is)
+click(grid.Talents.options[2])
+for _, option in ipairs(grid.InstanceType.options) do if option.value == "OpenWorld" then click(option) end end
+check(page.hint.text == "Active when using your Secondary talents and in the open world." and not isActiveNow("Raid"),
+  "a Situation for the Secondary talents is not active while the Primary ones are")
+state.spec = 2
+fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+check(isActiveNow("Raid"), "switching the talents makes it active")
+state.spec = 1
+fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+check(not isActiveNow("Raid"), "and back")
+click(grid.Talents.segments.ignore)
+
 check(isActiveNow("Mounted"), "Riding (Mounted) is active while mounted")
 select("Riding")
 click(grid.Mounted.segments.isnot)
@@ -502,12 +515,13 @@ for _, entry in ipairs(ns.ZoneList.ENTRIES) do
 end
 ns.Settings.SetCondition(db, own, "Place", { negated = false, values = eastern })
 ns.UI.RefreshTab()
-local more = grid.Place.more.label.text
-local hidden = tonumber(more and more:match("^%+(%d+) more$") or "")
 local chipsShown = 0
 for _, chip in ipairs(grid.Place.chips) do if chip.shown then chipsShown = chipsShown + 1 end end
-check(grid.Place.more.shown and hidden and chipsShown + hidden == 25 and chipsShown > 0,
-  "Places that do not fit in three lines are summed up as '+n more'")
+local editor = ns.UI.conditionsEditor
+check(chipsShown == 25 and editor.layout.total > editor.layout.height,
+  "every Place is a chip: the row grows and the Conditions scroll")
+editor.view.scripts.OnMouseWheel(editor.view, -1)
+check(editor.scrolled() == 30, "the mouse wheel scrolls them")
 click(grid.Place.segments.ignore)
 click(grid.Place.segments.isnot)
 check(#db.situations[own].conditions.Place.values == 25 and db.situations[own].conditions.Place.negated and not zp:IsShown(),
@@ -522,7 +536,7 @@ local rowsShown = 0
 for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
 check(#db.order == 16 and rowsShown == 14 and not sideRow("Dungeon"), "the list shows 14 of 16 Situations (the Baseline row is pinned below)")
 -- A larger Hub page (OmnyResize): the list keeps its width and shows more
--- rows, the right side takes the width, Place more chip lines.
+-- rows, the right side takes the width.
 check(type(page.OmnyResize) == "function", "the tab hands the Hub its OmnyResize")
 page.OmnyResize(1200, 700)
 rowsShown = 0
@@ -531,15 +545,15 @@ local layout = ns.UI.TabLayout()
 check(layout.mainW == 1000 and layout.sideRows == 22 and layout.headingMax == 662 and rowsShown == 16 and sideRow("Dungeon") ~= nil
   and page.hint.w == 960 and page.subTabRule.w == 960 and page.slots[1].name.w == 381 and page.gearColumns[2].rule.w == 458,
   "1200 x 700: the list shows all 16 Situations, the right side is 1000 px wide (hint 960, gear columns 474)")
-check(ns.UI.conditionsLayout.width == 968 and ns.UI.conditionsLayout.placeLines == 12 and ns.UI.conditions.Place.w == 968
-  and ns.UI.conditions.Place.h == 100 + 9 * 24 and page.baselineCards[1].w == 474 and page.baselineView.hint.w == 960,
-  "the Conditions are 968 px wide with 12 chip lines for Place, the Baseline cards 474 px")
+check(editor.layout.width == 968 and editor.layout.height == 534
+  and page.baselineCards[1].w == 474 and page.baselineView.hint.w == 960,
+  "the Conditions are 968 px wide and use the height, the Baseline cards 474 px")
 page.OmnyResize(838, 489)
 rowsShown = 0
 for _, row in ipairs(ns.UI.sideRows) do if row.shown then rowsShown = rowsShown + 1 end end
-check(rowsShown == 14 and page.hint.w == 598 and page.slots[1].name.w == 200 and ns.UI.conditionsLayout.placeLines == 3
-  and ns.UI.conditions.Place.h == 100 and page.baselineCards[1].w == 293 and ns.UI.TabLayout().headingMax == 300,
-  "back at 838 x 489: 14 rows, the hint 598, Place 3 chip lines, as before")
+check(rowsShown == 14 and page.hint.w == 598 and page.slots[1].name.w == 200 and editor.layout.width == 606
+  and editor.layout.height == 323 and page.baselineCards[1].w == 293 and ns.UI.TabLayout().headingMax == 300,
+  "back at 838 x 489: 14 rows, the hint 598, the Conditions 606 x 323, as before")
 page.OmnyResize(500, 300)
 check(ns.UI.TabLayout().mainW == 638, "never smaller than the Core's page")
 ns.UI.sideRows[1].scripts.OnMouseWheel(ns.UI.sideRows[1], 5) -- back to the list's top

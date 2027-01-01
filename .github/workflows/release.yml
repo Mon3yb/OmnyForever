@@ -1,6 +1,7 @@
 # Tests, then packages the Core and the Modules into one ZIP (.pkgmeta).
 # A v* tag uploads the ZIP to CurseForge and attaches it to a GitHub release;
 # a manual run (workflow_dispatch) only builds the ZIP as a workflow artifact.
+# The tag's ending says for which game: none (both), -forever or -retail (release-games.sh).
 name: Release
 
 on:
@@ -8,6 +9,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      game:
+        description: Dry run for
+        type: choice
+        options: [both, forever, retail]
+        default: both
 
 permissions:
   contents: write
@@ -20,6 +27,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: For which game
+        id: games
+        env:
+          RELEASE: ${{ github.event_name == 'push' && github.ref_name || inputs.game }}
+        run: bash .github/release-games.sh "$RELEASE" >> "$GITHUB_OUTPUT"
+
       - name: Install LuaJIT
         run: sudo apt-get update && sudo apt-get install -y luajit
 
@@ -30,6 +43,8 @@ jobs:
       - name: Package and upload
         if: github.event_name == 'push'
         uses: BigWigsMods/packager@v2
+        with:
+          args: ${{ steps.games.outputs.args }}
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_KEY }}
           GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,7 +53,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: BigWigsMods/packager@v2
         with:
-          args: -d
+          args: -d ${{ steps.games.outputs.args }}
 
       - name: Keep the dry-run ZIP
         if: github.event_name == 'workflow_dispatch'

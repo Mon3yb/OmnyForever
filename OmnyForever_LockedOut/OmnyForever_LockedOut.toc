@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cfff25f5c[LockedOut]|r
 ## Notes: Counts the new instances you entered this hour against the Limit of 5.
 ## Author: Omny

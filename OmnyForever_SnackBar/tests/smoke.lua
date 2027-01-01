@@ -35,7 +35,7 @@ local KNOWN_EVENTS = { DISPLAY_SIZE_CHANGED = true, UI_SCALE_CHANGED = true, PLA
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "UNIT_AURA", "BAG_UPDATE_DELAYED",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_SPELLCAST_SUCCEEDED", "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT",
   "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_UPDATE_RESTING",
-  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
+  "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "UNIT_INVENTORY_CHANGED", "REPLACE_ENCHANT",
   "SPELLS_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_SEND_INFO_UPDATE" }) do
   KNOWN_EVENTS[e] = true
 end
@@ -180,6 +180,7 @@ _G.GetSubZoneText = function() return where.sub end
 _G.IsInRaid = function() return where.raid end
 _G.IsInGroup = function() return where.group or where.raid end
 _G.IsResting = function() return where.rest end
+_G.C_SpecializationInfo = { GetActiveSpecGroup = function() return where.spec or 1 end }
 -- The classes: you and party1..4.
 local classes = { player = "WARRIOR" }
 _G.UnitClass = function(unit) local c = classes[unit]; if c then return c:lower(), c end end
@@ -1012,7 +1013,7 @@ check(#snacks(1) == defaultSnacks - 1 and #snacks() == defaultSnacks,
 click(buttons("Conditions")[1])
 check(visibleStart("Every row that is not on Ignore must hold.") and visibleText("When Raid night shows") and tileCount() == 0,
   "Change shows the Conditions in place of the Snacks")
-click(buttons("Is")[1]) -- the first row: Instance type
+click(buttons("Is")[2]) -- the second row: Instance Type
 check(visibleText("Pick at least one") and not buttons("Raid")[1].mark:IsShown(), "empty condition warns and offers unchecked options")
 click(buttons("Raid")[1])
 check(buttons("Raid")[1].mark:IsShown() and not visibleText("Pick at least one"), "chosen option is checked and clears warning")
@@ -1031,21 +1032,36 @@ check(setupRow("Raid night").dot:IsShown() and same(barItems(), snacks(1)),
   "entering a raid puts the Raid Setup on the Bar")
 
 -- Equipment set, not, AND.
-click(buttons("Is")[4]) -- Equipment set: Is
+click(buttons("Is")[6]) -- Equipment Set: Is
 check(visibleText("Tank") and visibleText("Fishing"), "the editor offers the game's equipment sets")
 click(buttons("Tank")[1])
 check(same(barItems(), snacks()), "Raid and the Tank set must both hold: without the set the Default shows")
 sets[1].equipped = true
 fireEvent("EQUIPMENT_SWAP_FINISHED", true, 1)
 check(same(barItems(), snacks(1)), "wearing the Tank set brings the Raid Setup back")
-click(buttons("Is not")[4])
+click(buttons("Is not")[6])
 check(same(barItems(), snacks()) and rule("Shows when: Raid, not set Tank"),
   "Is not turns the Condition round")
-click(buttons("Ignore")[4])
+click(buttons("Ignore")[6])
 check(setupOf(1).conditions.EquipmentSet == nil and same(barItems(), snacks(1)), "Ignore drops it")
 
+-- Talents: the Talents window's Primary / Secondary.
+click(buttons("Is")[1])
+click(buttons("Secondary")[1])
+check(same(barItems(), snacks()) and rule("Shows when: Secondary talents, Raid"),
+  "a Setup for the Secondary talents is not on the Bar while the Primary ones are active")
+where.spec = 2
+fireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+check(same(barItems(), snacks(1)), "switching the talents puts it on the Bar")
+click(buttons("Ignore")[1])
+click(buttons("Is")[1])
+check(setupOf(1).conditions.Talents.values[1] == "Secondary", "a misclick on Ignore loses nothing")
+click(buttons("Ignore")[1])
+where.spec = 1
+fireEvent("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+
 -- Place.
-click(buttons("Is")[5])
+click(buttons("Is")[7])
 do
   local picker = SnackBarZonePicker
   check(picker:IsVisible(), "enabling Place opens the shared zone picker")
@@ -1063,7 +1079,10 @@ do
   picker.manual.scripts.OnEnterPressed(picker.manual)
   check(setupOf(1).conditions.Place.values[1] == "Booty Bay", "custom places stay editable")
   click(picker.close)
-  click(buttons("Booty Bay  x")[1])
+  local chip
+  for _, w in ipairs(widgets) do if w.remove and w:IsVisible() and w.label.text == "\"Booty Bay\"" then chip = w end end
+  click(chip.remove)
+  check(#setupOf(1).conditions.Place.values == 0, "the chip's x takes the place out")
   click(buttons("+ Choose zones...")[1])
   click(picker.addCurrent)
   check(setupOf(1).conditions.Place.values[1] == "Molten Core" and same(barItems(), snacks(1)), "Add current zone adds it")
@@ -1533,6 +1552,44 @@ do
   local oilButton
   for i = 1, 12 do if barButton(i) and barButton(i).itemID == WIZARD_OIL and barButton(i):IsShown() then oilButton = barButton(i) end end
   check(oilButton ~= nil and oilButton.count.text == "15", "a wizard oil shows its uses left (3 oils x 5 charges)")
+  -- The oil with the fewest charges goes first: by its bag slot, only while the click runs.
+  do
+    local savedSlots, savedInfo, savedTip = slots, C_Container.GetContainerItemInfo, C_TooltipInfo.GetBagItem
+    local charges = { [2] = 5, [4] = 2, [5] = 3 }
+    slots = { FLASK, WIZARD_OIL, FOOD, WIZARD_OIL, WIZARD_OIL }
+    C_Container.GetContainerItemInfo = function() return { stackCount = 1, isLocked = false } end
+    C_TooltipInfo.GetBagItem = function(_, slot) return { lines = { { leftText = "Oil" }, { leftText = charges[slot] .. " Charges" } } } end
+    _G.ITEM_SPELL_CHARGES = "%d |4Charge:Charges;"
+    _G.Enum = _G.Enum or {}
+    local savedTypes, savedManager = Enum.PlayerInteractionType, _G.C_PlayerInteractionManager
+    local open
+    Enum.PlayerInteractionType = { Merchant = 5, Banker = 8 }
+    _G.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function(t) return t == open end }
+    local plan, kind = oilButton.plan, oilButton.attributes.type
+    oilButton.plan, oilButton.attributes.type = nil, "item"
+    oilButton.attributes.item = "item:" .. WIZARD_OIL
+    local function during()
+      oilButton.scripts.PreClick(oilButton, "LeftButton", false)
+      local item = oilButton.attributes.item
+      oilButton.scripts.PostClick(oilButton, "LeftButton", false)
+      return item
+    end
+    check(during() == "0 4", "a click uses the oil with the fewest charges")
+    check(oilButton.attributes.item == "item:" .. WIZARD_OIL, "after the click the button names just the item again")
+    open = 5
+    check(during() == "item:" .. WIZARD_OIL, "at a merchant it never names a bag slot (that would sell the oil)")
+    open = nil
+    _G.TradeFrame = { IsShown = function() return true end }
+    check(during() == "item:" .. WIZARD_OIL, "nor while a trade window is open")
+    _G.TradeFrame = nil
+    inCombat = true
+    check(during() == "item:" .. WIZARD_OIL, "in combat the button stays as it is")
+    inCombat = false
+    oilButton.plan, oilButton.attributes.type = plan, kind
+    if kind ~= "item" then oilButton.attributes.item = nil end
+    slots, C_Container.GetContainerItemInfo, C_TooltipInfo.GetBagItem = savedSlots, savedInfo, savedTip
+    Enum.PlayerInteractionType, _G.C_PlayerInteractionManager = savedTypes, savedManager
+  end
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("imbue 1669"), "/snack debug lists the imbue and the temporary enchant apart")
   check(chatHas("weapon Snack " .. STONE .. ": click = apply:17") and chatHas("replace: "), "/snack debug shows the weapons, the plan and the replace log")
@@ -1620,16 +1677,33 @@ do
   check(icons() == small, "on a bigger page it stays as big")
   click(snackNs.Tab.addArea.close)
   click(buttons("Conditions")[1])
-  check(#buttons("Is") == 5 and tileCount() == 0, "the Conditions take the place of the Snacks")
-  click(buttons("Is")[1])
+  check(#buttons("Is") == 7 and tileCount() == 0, "the Conditions take the place of the Snacks")
+  click(buttons("Is")[2])
   check(setupOf(1).conditions.InstanceType ~= nil, "and work there")
   page.OmnyResize(838, 489)
-  check(#buttons("Is") == 5, "a smaller page keeps them")
+  check(#buttons("Is") == 7, "a smaller page keeps them")
   click(buttons("Done")[1])
   settings("Shape and size")
   page.OmnyResize(1700, 800)
   check(#buttons("Stacked") == 1, "Settings at the bigger size")
   subTab("Setups")
+  do -- while the corner is dragged nothing is read or drawn until the mouse rests or lets go
+    local App, held, draws = snackNs.App, true, 0
+    local count = App.ShoppingCount
+    App.ShoppingCount = function() draws = draws + 1; return count() end
+    IsMouseButtonDown = function() return held end
+    local update = page.scripts.OnUpdate
+    for i = 1, 30 do page.OmnyResize(1000 + i, 600); update(page, 0.016) end
+    check(draws == 0, "dragging the Hub's corner draws nothing anew")
+    update(page, 0.2)
+    check(draws == 1, "a moment's rest lays the page out")
+    page.OmnyResize(900, 600); update(page, 0.016)
+    held = false; update(page, 0.016)
+    check(draws == 2, "letting go does at once")
+    update(page, 0.3)
+    check(draws == 2, "and only once")
+    IsMouseButtonDown, App.ShoppingCount = nil, count
+  end
   page.OmnyResize(600, 300)
   openPicker("Common")
   check(icons() == small, "a page below 838 x 489 is laid out as 838 x 489")
@@ -2604,6 +2678,15 @@ do
     local b = onBar()
     check(b and b.count.text == "25", "the Bar counts the food and its Twin together")
     check(b:GetAttribute("item") == "item:" .. SWIFT and b.icon.texture == "icon" .. SWIFT, "a click eats the Twin there are fewer of, and its icon shows")
+    do -- its place in the bags is looked up by the Twin it uses, and given back to it
+      local was, asked = snackNs.Game.FewestSlot, nil
+      snackNs.Game.FewestSlot = function(id) asked = id return "0 9" end
+      b.scripts.PreClick(b, "LeftButton", false)
+      local during = b:GetAttribute("item")
+      b.scripts.PostClick(b, "LeftButton", false)
+      snackNs.Game.FewestSlot = was
+      check(asked == SWIFT and during == "0 9" and b:GetAttribute("item") == "item:" .. SWIFT, "a click looks for the place of the Twin it eats, not of the food picked")
+    end
     b.scripts.OnEnter(b)
     check(tip("25 in bags (20 Flank au Poivre, 5 Swiftstrike Steak), no Buff"), "the tooltip names what is in the bags")
     b.scripts.OnLeave(b)
@@ -3642,6 +3725,7 @@ do
     fireEvent("MERCHANT_CLOSED")
     for _ = 1, 50 do wait(0.1) end
     check(#calls == 1 and chatHas("(the vendor closed)"), "closing the vendor stops it")
+    check(snackNs.Vendor.HasAmmoBag(false) and not snackNs.Vendor.HasAmmoBag(true), "a quiver is no bag for bullets")
     click(buttons("Fill ammo bag")[1])
     check(row(ARROW).fill and visibleText("full bag"), "with a quiver on, Fill ammo bag takes the place of the number")
     bags[ARROW] = 100
@@ -3746,6 +3830,26 @@ do
     box.typed = true
     box.scripts.OnEnterPressed(box)
     check(row(FEATHERED).want == 150 and shopRowOf().buy == 0, "a number typed there is the one of the Reagents page")
+    -- As a Snack too (the hunter Presets have arrows): one row, its own Want, the higher of both counts.
+    do
+      App.Add(FEATHERED, 1)
+      local n = 0
+      for _, other in ipairs((App.ShoppingRows())) do if other.itemID == FEATHERED then n = n + 1 end end
+      local both = shopRowOf()
+      check(n == 1 and not both.ammo and both.want == 0 and both.missing == 0 and both.reagentWant == 150, "arrows that are a Snack too have one row")
+      bags[FEATHERED] = 10
+      check(shopRowOf().missing == 40, "... and the Want as a Reagent still counts")
+      App.SetWant(FEATHERED, 300)
+      check(App.Want(FEATHERED) == 300 and row(FEATHERED).want == 150 and shopRowOf().missing == 190, "the Snack's Want is its own, the higher one counts")
+      App.SetWant(FEATHERED, 20, nil, App.Setups()[1].name)
+      check(shopRowOf({ setup = App.Setups()[1].name }).want == 20 and row(FEATHERED).want == 150, "... in one Setup too")
+      local all = shopRowOf({ all = true })
+      check(all and all.parts[1].want == 150, "... and for all characters")
+      App.Remove(FEATHERED, 1)
+      App.SetWant(FEATHERED, 0)
+      bags[FEATHERED] = 50
+      check(shopRowOf().ammo and shopRowOf().want == 150, "off the Setup it is the Reagents' row again")
+    end
     -- What the one switch of older builds bought keeps being bought.
     local me = SnackBarDB.characters[snackNs.Game.Character()]
     me.reagents, SnackBarDB.settings.autoBuy = { [ARROW] = { on = true, want = 5 }, [SHARP] = { want = 5 } }, true

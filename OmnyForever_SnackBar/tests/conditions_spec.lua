@@ -5,8 +5,8 @@ local Conditions = ns.Conditions
 
 print("Conditions")
 
-local RAID = { instanceType = "raid", zone = "Molten Core", group = "Raid", resting = false, sets = { Tank = true } }
-local CITY = { instanceType = "none", zone = "Stormwind City", subZone = "Trade District", group = "Solo", resting = true,
+local RAID = { instanceType = "raid", zoneText = "Molten Core", group = "Raid", resting = false, sets = { Tank = true } }
+local CITY = { instanceType = "none", zoneText = "Stormwind City", subZoneText = "Trade District", group = "Solo", resting = true,
   sets = {} }
 
 local function c(block, values, negated) return { [block] = { values = values, negated = negated } } end
@@ -60,9 +60,20 @@ H.test("Choose: the pinned Setup, else the first active one, else the Default", 
   H.eq(Conditions.Choose(setups, RAID, "Gone"), 1)
 end)
 
+H.test("Choose: a Setup for each set of talents", function()
+  local setups = {
+    { name = "Holy", conditions = c("Talents", { "Secondary" }) },
+    { name = "Default", default = true, conditions = {} },
+  }
+  H.eq(Conditions.Choose(setups, { talents = "Secondary" }), 1)
+  H.eq(Conditions.Choose(setups, { talents = "Primary" }), 2)
+end)
+
 H.test("the summary of a Setup's Conditions", function()
   H.eq(Conditions.Summary({ InstanceType = { values = { "Raid", "Dungeon" } }, Resting = { negated = true },
     EquipmentSet = { values = { "Tank" } } }), "Raid or Dungeon, not Resting, set Tank")
+  H.eq(Conditions.Summary({ Talents = { values = { "Secondary" } }, Mounted = { negated = true }, Place = { values = { "Raid" } } }),
+    "Secondary talents, not Mounted, Raid")
   H.eq(Conditions.Summary({ Group = { values = {} } }), "Group: pick one")
   H.eq(Conditions.Summary({}), nil)
 end)

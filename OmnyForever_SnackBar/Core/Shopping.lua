@@ -26,11 +26,12 @@ end
 
 -- Works out a row { itemID, name, bindType, want, bags, bank (with the mail of
 -- another character), spare = what the character you play can mail to the one
--- shopped for (0 for itself), price = of one, nil unknown }. Adds: missing =
--- the Want less what is owned, send = how many of those to mail, buy = the
+-- shopped for (0 for itself), price = of one, nil unknown, reagentWant = its
+-- Want as a Reagent too, for ammunition that is a Snack }. Adds: missing =
+-- the (higher) Want less what is owned, send = how many of those to mail, buy = the
 -- rest, cost of the rest (nil: none, or no price known), notSold.
 function Shopping.Work(row)
-  row.missing = math.max(0, row.want - row.bags - row.bank)
+  row.missing = math.max(0, math.max(row.want, row.reagentWant or 0) - row.bags - row.bank)
   return finish(row)
 end
 
@@ -139,7 +140,7 @@ end
 function Shopping.Total(rows)
   local total = { wanted = 0, buy = 0, items = 0, send = 0, cost = 0, unpriced = 0 }
   for _, r in ipairs(rows) do
-    if r.want > 0 then total.wanted = total.wanted + 1 end
+    if r.want > 0 or (r.reagentWant or 0) > 0 then total.wanted = total.wanted + 1 end
     total.send = total.send + r.send
     if r.buy > 0 then
       total.buy = total.buy + 1

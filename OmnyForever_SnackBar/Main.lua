@@ -981,9 +981,10 @@ local OWN = {}
 -- set), in one Setup (its name) or for all of them (Store:Want).
 function App.Want(itemID, who, setup) return App.store and App.store:Want(who or Game.Character(), itemID, setup) or 0 end
 
--- The Want of ammunition is that of the Reagents page, for all Setups.
-function App.SetWant(itemID, amount, who, setup)
-  if not who and ns.Reagents.IsAmmo(itemID) then return App.SetReagent(itemID, "want", amount) end
+-- reagent: the row is ammunition from the Reagents, whose Want is theirs, for
+-- all Setups (ammunition can be a Snack too: then it has a Want of its own).
+function App.SetWant(itemID, amount, who, setup, reagent)
+  if reagent then return App.SetReagent(itemID, "want", amount) end
   return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount, setup)
 end
 
@@ -1013,7 +1014,7 @@ local function readAmmo()
   for _, id in ipairs(list) do reagentCount(id) end
   local carried = ns.Reagents.CarriedAmmo(gun, level, list, function(id) return Game.CountIfKnown(id) or 0 end)
   return {
-    list = list, slot = slotID, carried = carried, bag = ns.Vendor.HasAmmoBag(),
+    list = list, slot = slotID, carried = carried, bag = ns.Vendor.HasAmmoBag(gun),
     loose = ns.Reagents.BetterAmmo(gun, carried, slotID, slotID and reagentCounts[slotID] or 0),
   }
 end
@@ -1257,13 +1258,17 @@ local function groupRow(row, group, owned, mail)
 end
 
 -- The rows of the ammunition to look up at the auction house (Reagents.ForAuction),
--- not worked yet: { ..., ammo = true }. Only of the character you play.
-local function ammoRows()
+-- not worked yet: { ..., ammo = true }. Only of the character you play. Ammunition
+-- that is a Snack too has one row, the Snack's: asSnack(itemID, want) says
+-- whether there is one and takes the Reagents' Want to it.
+local function ammoRows(asSnack)
   local list = {}
-  for i, r in ipairs(ns.Reagents.ForAuction(App.ReagentRows())) do
-    local row = shopRow(r.itemID)
-    row.key, row.ammo, row.twins, row.want = r.itemID, true, {}, r.want
-    list[i] = row
+  for _, r in ipairs(ns.Reagents.ForAuction(App.ReagentRows())) do
+    if not asSnack(r.itemID, r.want) then
+      local row = shopRow(r.itemID)
+      row.key, row.ammo, row.twins, row.want = r.itemID, true, {}, r.want
+      list[#list + 1] = row
+    end
   end
   return list
 end
@@ -1301,11 +1306,16 @@ local function allRows()
       end
     end
   end
+  local ammo = ammoRows(function(id, want)
+    local mine = byID[id] and byID[id].parts[1]
+    if mine then mine.want = math.max(mine.want, want) end
+    return mine ~= nil
+  end)
   for _, row in ipairs(list) do
     if #row.group > 1 then ns.Shopping.WorkAll(groupRow(row, row.group, nil, true))
     else addTwins(ns.Shopping.WorkAll(row)) end
   end
-  for _, row in ipairs(ammoRows()) do
+  for _, row in ipairs(ammo) do
     row.group = { row.itemID }
     row.parts = { { name = Game.Character(), want = row.want, owned = Game.Owned(row.itemID), me = true } }
     list[#list + 1] = ns.Shopping.WorkAll(row)
@@ -1329,11 +1339,21 @@ function App.ShoppingRows(target)
     for _, id in ipairs(own) do mine[keyOf(id)] = wantOf(merged[id]) end
   end
   local snacks, merged = shopSnacks(target)
+  local reagentWant, ammo = {}, {} -- a Setup holds Snacks only
+  if not who and not target.setup then
+    local snack = {}
+    for _, id in ipairs(snacks) do snack[id] = true end
+    ammo = ammoRows(function(id, want)
+      if snack[id] then reagentWant[id] = want end
+      return snack[id] == true
+    end)
+  end
   for i, id in ipairs(snacks) do
     local row, group = shopRow(id), membersOf(id)
     local owned = sumOf(group, Game.Owned)
     row.key = keyOf(id)
     row.want = wantOf(merged[id], who, target.setup)
+    row.reagentWant = reagentWant[id]
     if who then
       row.bags = sumOf(group, function(m) return stock.bags[m] end)
       row.bank = sumOf(group, function(m) return stock.away[m] end)
@@ -1346,12 +1366,10 @@ function App.ShoppingRows(target)
     if #group > 1 then list[i] = ns.Shopping.Work(groupRow(row, group, has, who ~= nil))
     else list[i] = addTwins(ns.Shopping.Work(row), has) end
   end
-  if not who and not target.setup then -- a Setup holds Snacks only
-    for _, row in ipairs(ammoRows()) do
-      row.bags = Game.Count(row.itemID)
-      row.bank = math.max(0, Game.Owned(row.itemID) - row.bags)
-      list[#list + 1] = ns.Shopping.Work(row)
-    end
+  for _, row in ipairs(ammo) do
+    row.bags = Game.Count(row.itemID)
+    row.bank = math.max(0, Game.Owned(row.itemID) - row.bags)
+    list[#list + 1] = ns.Shopping.Work(row)
   end
   return list, stock
 end
@@ -1691,6 +1709,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
       ns.Bar.Update()
     end
     App.Evaluate()
+    -- The client may still name the old talents while it tells of the switch.
+    if event == "ACTIVE_TALENT_GROUP_CHANGED" and C_Timer and C_Timer.After then C_Timer.After(0.5, App.Evaluate) end
   elseif event == "WEAPON_ENCHANT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
     App.WeaponsChanged()
     ns.Bar.Update()
@@ -1733,8 +1753,9 @@ local function debugLines(print)
   local setups = App.Setups()
   local w = Game.World()
   print("  " .. (App.BagMode() and "Setup, resting = " or "Setup on the Bar = ") .. tostring(setups[App.active] and setups[App.active].name) .. ", pinned = "
-    .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zone) .. " / "
-    .. tostring(w.subZone) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting))
+    .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zoneText) .. " / "
+    .. tostring(w.subZoneText) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting) .. ", mounted "
+    .. tostring(w.mounted) .. ", talents " .. tostring(w.talents))
   print("  everything in my bags = " .. tostring(App.BagMode()))
   if App.BagMode() then
     local bags, left, crossed = App.BagSnacks(), {}, {}

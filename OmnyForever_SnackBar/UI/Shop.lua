@@ -75,7 +75,7 @@ local function keep(box)
   if not box.typed and box:GetText() == box.before then return true end
   local amount = tonumber(box:GetText())
   if not box.setup then amount = amount or 0 end -- empty in a Setup: none of its own
-  ns.App.SetWant(id, amount, box.who, box.setup)
+  ns.App.SetWant(id, amount, box.who, box.setup, box.reagent)
   return true
 end
 
@@ -116,10 +116,10 @@ local function tooltip(owner, line, note)
 end
 
 -- What a number typed here is for, and the numbers of the Setups when they differ.
-local function wantTooltip(box, itemID)
+local function wantTooltip(box, itemID, reagent, reagentWant)
   GameTooltip:SetOwner(box, "ANCHOR_BOTTOMRIGHT")
   GameTooltip:AddLine("How many you want to carry" .. (target.setup and (" with " .. target.setup) or ""), 1, 1, 1)
-  if ns.Reagents.IsAmmo(itemID) then
+  if reagent then
     GameTooltip:AddLine("The number under Want on the Reagents side. Empty: off the shopping list.", 0.7, 0.7, 0.7, true)
     return GameTooltip:Show()
   end
@@ -131,6 +131,7 @@ local function wantTooltip(box, itemID)
       GameTooltip:AddLine(w.setup .. ": " .. w.want, color[1], color[2], color[3])
     end
   end
+  if reagentWant then GameTooltip:AddLine("The Reagents side wants " .. reagentWant .. ". The higher number counts.", C.accent[1], C.accent[2], C.accent[3], true) end
   GameTooltip:AddLine(target.setup and "Only for this Setup. Empty: the number typed under All Setups."
     or differ and "The highest of them counts. A number typed here replaces them all."
     or "For every Setup. Pick one in the menu above to type another number for it. Empty: never on the shopping list.", 0.7, 0.7, 0.7, true)
@@ -150,7 +151,7 @@ local function createWant(row, column)
   box:SetMaxLetters(3)
   box:SetScript("OnEditFocusGained", function(self)
     self.editing, self.who, self.setup, self.before = row.itemID, target.who, target.setup, self:GetText()
-    self.typed = false
+    self.reagent, self.typed = row.reagent, false
     self:HighlightText()
   end)
   box:SetScript("OnTextChanged", function(self, userInput)
@@ -170,7 +171,7 @@ local function createWant(row, column)
     ns.Tab.Refresh()
   end)
   box:SetScript("OnEnter", function(self)
-    if row.itemID then wantTooltip(self, row.itemID) end
+    if row.itemID then wantTooltip(self, row.itemID, row.reagent, row.reagentWant) end
   end)
   box:SetScript("OnLeave", function() GameTooltip:Hide() end)
   row.want = box
@@ -271,7 +272,7 @@ local function rowAt(i)
 end
 
 local function fill(row, r)
-  row.itemID, row.parts = r.itemID, r.parts
+  row.itemID, row.parts, row.reagent, row.reagentWant = r.itemID, r.parts, r.ammo == true, r.reagentWant
   row.split = not r.parts and r.bank > 0 and (r.bags .. " in the bags, " .. r.bank .. (target.who and " in the bank and the mail." or " in the bank.")) or nil
   -- A cheaper Twin: the name moves up, the hint stands below it.
   local cheaper = r.cheaper

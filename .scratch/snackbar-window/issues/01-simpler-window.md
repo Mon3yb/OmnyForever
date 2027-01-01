@@ -104,6 +104,18 @@ Marco on 2027-01-01 01:17, asked about the open checks below, those four first: 
 - Conditions and Rename keep what was typed; Auto-buy and Want on Shopping still buy.
 - Entering combat with a menu open or while dragging; the smallest and a large window.
 
+## Brought together with master (SnackBar 0.4.3), 2027-01-01
+
+- Conditions uses the Core's shared editor: new rows Talents and Mounted; a misclick on Ignore keeps the values.
+- The oil with the fewest charges goes first; for Twins it goes by the one the click uses.
+- To check in game: the Conditions page (Talents, Mounted, Place); a click on a food, an oil with two stacks of different charges; Bars and Setups as before.
+
+## Stutter while resizing, 2027-01-01
+
+Marco: resizing on SnackBar's page makes the whole game stutter, other Modules' pages don't. Cause by reading the code (cost in the client not measured): with each frame of the drag the page read bags and prices and drew its view anew. Now it waits until the mouse rests for 0.15 s or lets go; until then the content keeps its old layout, cut off at the edge.
+
+- To check in game: drag the corner on all four pages, slowly, fast, resting in between, and on the Conditions: no stutter, the content follows on a rest and on letting go, nothing sticks out of the window.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.
