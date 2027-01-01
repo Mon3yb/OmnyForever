@@ -69,19 +69,18 @@ end
 -- Which food a Snack that stands for its Twins uses now (Twins count as one):
 -- of members = { { itemID, count = in the bags, usable = false when the
 -- character can't eat it yet (its level) } } the one with the fewest left, so
--- that leftovers go first, and the Snack picked (`picked`, its item ID) only
--- when no Twin is left; of two alike the lower item ID. The Snack picked when
--- nothing is in the bags.
+-- that leftovers go first, be it the Snack picked (`picked`, its item ID) or a
+-- Twin; of two alike the Snack picked, else the lower item ID. The Snack picked
+-- when nothing is in the bags.
 function View.Use(picked, members)
   local best
   for _, m in ipairs(members or {}) do
     if (m.count or 0) > 0 and m.usable ~= false then
       local better = best == nil
       if best then
-        local mine, bestMine = m.itemID == picked, best.itemID == picked
-        if mine ~= bestMine then better = bestMine
-        elseif m.count ~= best.count then better = m.count < best.count
-        else better = m.itemID < best.itemID end
+        if m.count ~= best.count then better = m.count < best.count
+        elseif best.itemID == picked then better = false
+        else better = m.itemID == picked or m.itemID < best.itemID end
       end
       if better then best = m end
     end

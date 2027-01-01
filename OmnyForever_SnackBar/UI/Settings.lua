@@ -53,7 +53,7 @@ local GROUPS = {
     { label = "Ask before replacing", key = "askReplace", note = "Stones, oils and poisons go on the main hand, then on the off hand. When every"
       .. " weapon already has an enchant, a click asks which to replace (not in combat). Off: the one that runs out first is replaced." },
     { label = "Twins count as one", key = "twins", note = "A food stands for every food with the very same Well Fed. The Bar counts all of them"
-      .. " in your bags and a click eats leftovers first; the Shopping page buys the cheapest. Off: only the food you picked counts." },
+      .. " in your bags and a click eats the one you have fewest of; the Shopping page buys the cheapest. Off: only the food you picked counts." },
   } },
 }
 Page.ROW = {} -- key -> its line above

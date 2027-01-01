@@ -170,3 +170,9 @@ Version, CHANGELOG.md and News.lua.
 ## Scrolls under an elixir of their stat, 2027-01-01 14:48
 
 - Marco (check snack-scroll): with Elixir of Greater Intellect on, the game refused Scroll of Intellect IV ("a more powerful spell is active"). SnackBar compared the Intellect, Spirit and Stamina scrolls with class Buffs only. Now every scroll counts with its amount, as the Strength and Agility III and IV ones did. Only the Intellect pair is seen in game.
+
+## Which Twin a click eats first, 2027-01-01 14:50
+
+- Marco (check twins-eat): with 12 Prehistoric Pulled Raptor and 20 Bat Hachee a click ate the hachee. That was the rule as built: the food on the Bar was saved for last, however few of it there were.
+- Now the smallest stack goes first, be it the food on the Bar or a Twin; of two alike the food on the Bar. Asked Marco whether it should be this, the cheaper one, or the old rule.
+- To see in game: with both in the bags the icon and the tooltip show the smaller stack, and a click eats it.

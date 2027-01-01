@@ -78,13 +78,16 @@ H.test("Highlight missing marks a Snack with a known Buff that is not running", 
   H.eq(View.Cell(FLASK, 2, nil, SETTINGS, nil, true).missing, false) -- switched off
 end)
 
-H.test("a Snack that stands for its Twins eats leftovers first, the food picked last", function()
+H.test("a Snack that stands for its Twins eats the smallest stack first", function()
   local function m(id, count, usable) return { itemID = id, count = count, usable = usable } end
   H.eq(View.Use(10, { m(10, 20), m(11, 3), m(12, 7) }), 11, "the fewest left")
-  H.eq(View.Use(10, { m(10, 1), m(11, 3) }), 11, "the food picked only when no Twin is left")
+  H.eq(View.Use(10, { m(10, 12), m(11, 20) }), 10, "the food picked too, when it is the smaller stack")
+  H.eq(View.Use(11, { m(10, 12), m(11, 20) }), 10, "whichever of the two is picked")
+  H.eq(View.Use(11, { m(10, 5), m(11, 5) }), 11, "of two alike the food picked")
+  H.eq(View.Use(10, { m(10, 5), m(11, 5) }), 10)
   H.eq(View.Use(10, { m(10, 1), m(11, 0) }), 10)
   H.eq(View.Use(10, { m(10, 5), m(12, 3), m(11, 3) }), 11, "of two alike the lower item ID")
-  H.eq(View.Use(10, { m(10, 5), m(11, 3, false), m(12, 9) }), 12, "not one the character can't eat yet")
+  H.eq(View.Use(10, { m(10, 15), m(11, 3, false), m(12, 9) }), 12, "not one the character can't eat yet")
   H.eq(View.Use(10, { m(10, 0), m(11, 0) }), 10, "nothing in the bags: the food picked")
   H.eq(View.Use(10, nil), 10)
 end)
