@@ -27,6 +27,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - **A switch for each rarity**, grey to legendary, in place of one switch and an "up to" limit, which hid what was sold and could not turn green off. Grey sells everything grey. White and legendary go by vendor against auction house (`Appraise.Plain` in DustBuster), armor and weapons only. 0.1.0's setting is carried over.
 - **Marking in `/yard`**, a grid of the bags, one click: Sell, Keep, none. Alt-click in the bags is gone: with Baganator it never arrived, and Alt + left click is also Polestar's, Baganator's and Auctionator's.
 - SELL and KEEP also show in Baganator (a corner widget the player can move).
+- After the first look in game (Mon3yb, 2027-01-01): what YardSale keeps by itself has its own sign on the icon (WORN, SET, SAFE), also while its rarity is off; Sell and Keep have a tab each, with the number in it; the rarities' hint no longer runs under the switches in the compact Hub.
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
 - Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
 - The button hangs 34 below the vendor's window, always: the row above it is where the tabs and other AddOns' buttons are (a Restock button covered it there).

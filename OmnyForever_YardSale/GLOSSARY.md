@@ -15,7 +15,7 @@ One for each quality from grey to legendary, all off at first. On, items of it g
 What the vendor pays best for: armor and weapons, no tools, and only when DustBuster says so for the very item (bound or not, an unbound one with a known auction price). Green to epic is DustBuster's own Verdict, see its GLOSSARY; white and legendary cannot be disenchanted, so DustBuster only compares vendor and auction house.
 
 **Worn**:
-Gear a character has worn, or that was bound and in its bags the first time YardSale ran there, or came out of its bank. Per character. Never sold by the **Verdict**; a **Mark** still sells it.
+Gear a character has worn, or that was bound and in its bags the first time YardSale ran there, or came out of its bank. Per character. Shown as WORN in the tab, next to SET (equipment set) and SAFE (pinned, protected or refundable): what YardSale keeps without a **Mark**. Never sold by the **Verdict**; a **Mark** still sells it.
 
 **Batch**:
 At most ten items (bag slots) sold in a row, two fewer than the vendor's Buyback keeps, so all of it can be bought back. One press of the button, or one by itself per vendor visit. After the first of a visit the button says Continue and sells the next one.

@@ -22,12 +22,12 @@ function Pick.Of(item, ctx)
   if item.protected then return nil, "protected" end
   if mark == "sell" then return "mark" end
   if not item.quality then return nil, "unknown" end
+  -- Bound although it binds when equipped: someone wore it.
+  if item.quality > 0 and item.gear and ((ctx.worn and ctx.worn[item.id]) or (item.bound == true and item.equipBind)) then return nil, "worn" end
   if not ctx.rarity[item.quality] then return nil, "rarity off" end
   if item.quality == 0 then return "grey" end
   if not item.gear then return nil, "no gear" end
   if type(item.bound) ~= "boolean" or not ctx.worn then return nil, "unknown" end
-  -- Bound although it binds when equipped: someone wore it.
-  if ctx.worn[item.id] or (item.bound and item.equipBind) then return nil, "worn" end
   if ctx.best(item.id, item.bound) then return "verdict" end
   return nil, "worth more"
 end

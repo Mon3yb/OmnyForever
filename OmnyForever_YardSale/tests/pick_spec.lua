@@ -40,6 +40,11 @@ H.test("each rarity has its own switch", function()
   H.eq(of({}, { best = function() return false end }), { "nil", "worth more" })
 end)
 
+H.test("worn gear says so also while its rarity is off", function()
+  H.eq(of({}, { rarity = {}, worn = { [1] = true } }), { "nil", "worn" })
+  H.eq(of({ gear = false }, { rarity = {}, worn = { [1] = true } }), { "nil", "rarity off" })
+end)
+
 H.test("while it is not known what was worn, no gear goes by its rarity", function()
   local c = ctx()
   c.worn = nil

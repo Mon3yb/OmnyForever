@@ -405,9 +405,16 @@ cellOf(4).scripts.OnEnter(cellOf(4))
 check(visibleText("Blue Sword: goes to the vendor. You marked it Sell."), "an item says why it goes")
 cellOf(4).scripts.OnClick(cellOf(4))
 check(db.marks[4] == "keep" and visibleText("Blue Sword: stays. You marked it Keep."), "a click marks it, and the line follows")
-db.marks[4] = "sell"
-visibleText("All marked items").parent.scripts.OnClick()
-check(cellOf(4) and cellOf(2) and not cellOf(7), "the other view: only what is marked")
+ns.App.Mark(4, "sell")
+check(cellOf(7).mark.text == "WORN" and cellOf(9).mark.text == "SET", "what it keeps by itself says so on the icon")
+visibleText("Marked Sell (1)").parent.scripts.OnClick()
+check(cellOf(4) and not cellOf(2) and not cellOf(7), "Marked Sell: only what is marked Sell")
+visibleText("Marked Keep (").parent.scripts.OnClick()
+check(cellOf(2) and not cellOf(4), "Marked Keep: only what is marked Keep")
+-- At the smallest page nothing in the rarities' row may run into the switches
+-- (6 units a letter is more than the game's small font needs on average).
+local hint = visibleText("Grey: all.")
+check(16 + #hint.text * 6 < OmnyForever.PAGE_W - 16 - 4 - 5 * 65 - 60, "the rarities' hint ends before the switches")
 visibleText("Legendary").parent.scripts.OnClick()
 check(db.rarity[5] and visibleText("green and legendary"), "a click on a rarity switches it")
 visibleText("Legendary").parent.scripts.OnClick()
@@ -415,10 +422,10 @@ check(not db.rarity[5], "and off again")
 check(OmnyForever.Modules()[1].status() == "Sells when a vendor opens", "the Hub's status")
 for id = 100, 260 do ITEMS[id] = { "Thing " .. id, 1, 1, 15, 0 }; db.marks[id] = "keep" end
 ns.App.Refresh()
-check(visibleText("KEEP") and cellOf(4) and not cellOf(260), "more marks than fit: the first ones")
+check(visibleText("KEEP") and cellOf(2) and not cellOf(260), "more marks than fit: the first ones")
 OmnyForever.Modules()[1].wheel = visibleText("What goes to the vendor?").parent.parent
 for _ = 1, 20 do OmnyForever.Modules()[1].wheel.scripts.OnMouseWheel(nil, -1) end
-check(cellOf(260) and not cellOf(4), "the wheel scrolls to the last")
+check(cellOf(260) and not cellOf(2), "the wheel scrolls to the last")
 visibleText("In your bags").parent.scripts.OnClick()
 _G.OmnyForever_DustBuster = nil
 ns.App.Refresh()
