@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **SnackBar 0.5.0** (fork): a **simpler window**, several **Bars** for each Setup, **reagents**, and up to 24 Snacks on a Bar.
+  - **Before going back to an older SnackBar**, keep a copy of its saved settings: older versions cut each Setup to its first 12 Snacks when they load.
+  - **The window** has three pages: Setups, Shopping and Settings. The Snacks are icons in one box per Bar. Drag them, add with the + square, right-click for a menu. **Undo** brings back what you removed. Explanations are in tooltips.
+  - **Up to four Bars per Setup**, each with a name, a place and a direction of its own. The Settings page holds what is the same for all; each Bar can have its own setting in its place, and the x beside it goes back. **Copy Bar to** in a Bar's right-click menu puts it in another Setup.
+  - **Up to 24 Snacks on each Bar**, 12 to a line. **After 12** says to which side the next line goes.
+  - **Reagent Bar**: below the Bars of a Setup you pick which class reagents and ammunition show on screen once they are low, in combat too.
+  - **Auto-buy**: reagents and ammunition with the box ticked are bought up to their Want when you open a vendor who sells them. **Fill ammo bag** buys as much as the quiver or pouch still takes, **Always upgrade** goes over to stronger ammunition. What no vendor sells goes on the Auctionator list. If EllesmereUI would restock the same item, you are asked which addon buys it.
+  - **Shopping** shows Snacks and Reagents side by side on a wide window, with the same columns: Bags, Bank & alts, Want, Buy, and prices.
+  - **Twins count as one** (a switch, on at first): foods with the very same Well Fed share one icon, one count and one Want. A click eats the smallest stack first, and the cheapest is bought.
+  - **Everything in my bags** looks and works like the other Setups. A click hides an item or shows it again.
+  - **Missing** at the mailbox lists what is not at hand for Fill mail.
+  - The cooldown numbers now do follow the game's option **Show Numbers for Cooldowns**, without a reload. Every scroll is weighed against the stronger elixirs of its stat.
+
 - **PennyPincher 0.2.0** (fork): your margin on **Auctionator's Selling tab** too.
   - A **Margin** column stands where Bid Price was: what one item leaves over the vendor at each listed price, after the 5% cut. Red: the vendor pays as much or more. Yellow: less than the deposit you risk.
   - **You are told before anything changes**: with Auctionator installed, What's New has a highlighted section with a switch. The column comes with your next visit to the auction house after that.

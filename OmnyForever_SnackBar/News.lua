@@ -10,6 +10,16 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
+  { "0.5.0",
+    { "A simpler window", "Snacks are icons in one box per Bar: drag them, add with the + square, right-click for a menu. "
+      .. "Undo brings back what you removed." },
+    { "Several Bars per Setup", "Up to four, each with its own name, place and settings, and up to 24 Snacks. Copy one to "
+      .. "another Setup with a right-click." },
+    { "Reagents and ammunition", "They show on a Reagent Bar once they are low. Tick Auto-buy on the [Shopping](shopping) "
+      .. "page and vendors refill them." },
+    { "Twins count as one", "Foods with the very same Well Fed share one icon and one count. A click eats the smallest "
+      .. "stack first." },
+  },
   { "0.4.3",
     { "Healthstones and runes too", "Healthstones and the Demonic and Dark Rune count their cooldown down in numbers too, "
       .. "like healing and mana potions." },
