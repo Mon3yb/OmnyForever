@@ -10,7 +10,7 @@ For many items the lowest auction price is what a vendor pays, or barely more. A
 
 ## Decisions (from two rounds of HTML prototypes)
 
-- In the game's own Sell tab, not in Auctionator's.
+- In the game's own Sell tab. Since 2027-01-01 also on Auctionator's Selling tab, see below.
 - Rows under Create Auction, a line with the lowest good price, and Marks in the price list. **No brake**: no second click, no dialog. Showing is enough.
 - Its own Module. No marks in the bags.
 
@@ -27,6 +27,34 @@ For many items the lowest auction price is what a vendor pays, or barely more. A
 - `hooksecurefunc(sellFrame, "UpdateTotalPrice")` on `CommoditiesSellFrame` and `ItemSellFrame`: the game calls it after every change of item, amount, price and duration.
 - Our rows are on a frame of ours below `PostButton`; with little room (Buyout Mode, a bid price) only the Margin and the line show.
 - Marks: painted a frame after the list's `RefreshScrollFrame`, its scroll event or a change of ours. Textures of ours, kept by row; no field on the game's rows.
+
+## On Auctionator's Selling tab (2027-01-01)
+
+The user picked it from mockups A to F: F, the Margin in the place of Bid Price.
+
+- Two switches: **Margin column in Auctionator** (on by default) and **Side panel for Auctionator** (off by default). Both can show at once (the user, 2027-01-01, after one choice of three in the first build).
+- **The player is told before their interface changes.** Until they have seen the notice in What's New (only shown with Auctionator, with a switch) or the setting in the Module Tab (`PennyPincherDB.told`), nothing changes; one chat line per session on that tab says what there is. Once told, it comes with the next visit to the auction house; picking it in the setting works at once.
+- Column: the Margin of one at each listed price, for the amount and duration chosen, right-aligned in the colour of its Rating, the icon at its left. Stripe and wash on the row as in the Sell tab. Sorted by the price, which orders it the same way.
+- A right click on any of Auctionator's column headers chooses the columns (Auctionator's own menu). The news, the setting's page and the header's tooltip say so. What the player picks there stays. Margin is always in that menu, also while its switch is off (the user, 2027-01-01); the two are one setting, so ticking it there puts it in the place of Bid Price and unticking brings Bid Price back. Only with PennyPincher off is it not there.
+- Side panel: the rows, the line with the lowest good price (a click takes it) and the Usual Price; right of the window, or of UwUnravelator's panel.
+
+How it hangs in there (read in Auctionator 361, `Adapter/Selling.lua`, every access guarded):
+
+- `AuctionatorSearchDataProviderMixin.GetTableLayout` is wrapped at login, before Auctionator builds the tab at the first visit: our column is always among them, hidden. Shown and hidden by Auctionator's own table of hidden columns. The menu tells nobody what was picked, so the list's `UpdateDimensionsForHiding` is hooked and the table compared.
+- Bid Price is hidden in that table too. At logout it is put back, so nothing stays hidden if PennyPincher is removed, and hidden again at the next visit.
+- Amount, price and duration have no event: looked at ten times a second while the tab shows.
+
+Seen in game by the user, 2027-01-01: the column and where its numbers stand (measured with a probe), the menu and the switch in step. Not reported yet: the rest of this list.
+
+To check there:
+
+1. After the update, before reading the news: the tab is as ever. The news has the section with its switch; without Auctionator it has not.
+2. Next visit: Margin where Bid Price was, widths and order of the rest unchanged; text and icon sit well, for cloth and for gear; the column follows amount and duration.
+3. A right click on a header lists Margin and Bid Price; hiding, showing, `/reload` and a new visit keep the choice.
+4. A click on the Margin header sorts; a click on a row, also on its Margin, takes the price as before; shift-click etc. unchanged.
+5. Side panel, alone and together with the column: beside the window, beside UwUnravelator's panel, a click on "Fine from" writes the price.
+6. Off, and `/penny toggle`: Auctionator's tab as it was.
+7. Posting and buying from that tab: no "blocked action" message.
 
 ## To check in game
 

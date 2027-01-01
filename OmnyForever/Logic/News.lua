@@ -5,6 +5,12 @@
 --   { "0.3.4", quiet = true }   a version with nothing to tell
 -- The first pair is the one shown large; its headline also stands in the list
 -- of Modules.
+-- A line may also carry:
+--   when = function   it only shows where this returns true
+--   notice = { label, get(), set(on), shown() }   something that is about to
+--     change for the player: a highlighted box under the large news with a
+--     switch (get and set); shown() is called each time the player has the
+--     page with it in front of them. Never the first line of its version.
 -- "Seen" is the version whose news the player has had, per Module key
 -- (OmnyForeverDB.whatsNew.seen).
 local _, ns = ...
@@ -25,6 +31,24 @@ function News.Compare(a, b)
   return 0
 end
 
+-- Whether a line is for this player.
+local function applies(line)
+  if not line.when then return true end
+  local ok, yes = pcall(line.when)
+  return ok and yes == true
+end
+
+-- An entry with only the lines that are for this player; nil when it has nothing to tell them.
+local function told(e)
+  if e.quiet then return nil end
+  local out, all = { e[1] }, true
+  for i = 2, #e do
+    if type(e[i]) ~= "table" or applies(e[i]) then out[#out + 1] = e[i] else all = false end
+  end
+  if all then return e end
+  return #out > 1 and out or nil
+end
+
 -- The versions seen as this session starts. modules = { { key, version,
 -- entries } }; seen = what was saved, or nil when this AddOn saves it for the
 -- first time; fresh = the Core itself is new to this account.
@@ -40,7 +64,7 @@ function News.Start(modules, seen, fresh)
     local known = result[m.key]
     if known == nil and not seen and not fresh then
       for i, e in ipairs(m.entries or {}) do
-        if not e.quiet then
+        if told(e) then
           known = m.entries[i + 1] and m.entries[i + 1][1] or "0"
           break
         end
@@ -60,9 +84,9 @@ function News.Sections(modules, seen)
   for _, m in ipairs(modules) do
     local entries = {}
     for _, e in ipairs(m.entries or {}) do
-      if not e.quiet and News.Compare(e[1], m.version) <= 0
+      if News.Compare(e[1], m.version) <= 0
         and (not seen or News.Compare(e[1], seen[m.key] or m.version) > 0) then
-        entries[#entries + 1] = e
+        entries[#entries + 1] = told(e) -- nil adds nothing
       end
     end
     if #entries > 0 then

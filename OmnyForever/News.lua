@@ -3,6 +3,7 @@
 local _, ns = ...
 
 OmnyForever.RegisterNews("OmnyForever", OmnyForever.ICON, {
+  { "0.6.2", quiet = true }, -- News with a notice, and only for whom it concerns
   { "0.6.0",
     { "The same Conditions", "BetaCarrot and SnackBar now use the same Conditions and editor, with a new one: Primary or "
       .. "Secondary talents." },

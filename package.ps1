@@ -39,7 +39,7 @@ foreach ($extra in "LICENSE", "CHANGELOG.md") {
   if (Test-Path $path) { Copy-Item $path (Join-Path $stage "OmnyForever") }
 }
 
-# The check: only .lua and .toc (plus the two extras, the icon in the Core, Arcade's shapes and NeedyGreedy's
+# The check: only .lua, .toc and .xml (plus the two extras, the icon in the Core, Arcade's shapes and NeedyGreedy's
 # Roll effects), every
 # folder at the top has its TOC, and every file a TOC lists is there.
 $problems = @()
@@ -59,7 +59,7 @@ $allowed += "body", "flame", "glow", "smoke", "coin", "spark", "happy", "gasp", 
 $allowed += "win", "luck", "close", "tie", "one" | ForEach-Object { "OmnyForever_NeedyGreedy\Media\$_.ogg" }
 foreach ($file in Get-ChildItem -Recurse -File $stage) {
   $rel = $file.FullName.Substring($stage.Length + 1)
-  if ($file.Extension -ne ".lua" -and $file.Extension -ne ".toc" -and $allowed -notcontains $rel) {
+  if ($file.Extension -ne ".lua" -and $file.Extension -ne ".toc" -and $file.Extension -ne ".xml" -and $allowed -notcontains $rel) {
     $problems += "unexpected file: $rel"
   }
 }
