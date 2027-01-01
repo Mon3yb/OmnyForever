@@ -35,7 +35,7 @@ function Text.Result(sold, worth, unsold, left, stopped)
   local parts = {}
   if sold > 0 then parts[1] = "sold " .. Text.Items(sold) .. " for " .. Text.Money(worth) .. "." end
   if stopped == "combat" then parts[#parts + 1] = "Stopped: you are in combat."
-  elseif stopped == "cursor" then parts[#parts + 1] = "Stopped: an item is on your cursor, or the game asks you about one."
+  elseif stopped == "cursor" then parts[#parts + 1] = "Stopped: your cursor holds an item, a spell or the repair hammer, or the game asks you about an item."
   elseif unsold > 0 then parts[#parts + 1] = Text.Items(unsold) .. " could not be sold." end
   if sold > 0 and left > unsold then
     parts[#parts + 1] = (left - unsold) .. " more to sell: check Buyback, then press Continue."

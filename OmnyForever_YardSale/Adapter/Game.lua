@@ -119,7 +119,12 @@ function Game.Sell(item)
 end
 
 function Game.InCombat() return call(InCombatLockdown) == true end
-function Game.CursorBusy() return call(CursorHasItem) == true end
+-- Whether a call for a bag item may do something else than sell it: an item on
+-- the cursor, a spell that waits for a target (Disenchant, a poison: it would
+-- be used on the item), the repair hammer.
+function Game.CursorBusy()
+  return call(CursorHasItem) == true or call(SpellIsTargeting) == true or call(InRepairMode) == true
+end
 
 -- Calls fn(item ID) when the player buys an item back.
 function Game.OnBuyback(fn)

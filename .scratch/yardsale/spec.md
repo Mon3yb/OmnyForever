@@ -43,4 +43,5 @@ Chosen while building:
 7. Sell when a vendor opens, with grey items in the bags and EllesmereUI's Auto Sell Junk on: the grey ones go first, ours are all in Buyback.
 8. The Verdict on: a second set of gear in the bags stays.
 9. Close the vendor in the middle of a Batch: nothing is worn or used.
-10. Group loot that can still be traded: the game asks, YardSale stops.
+10. Start Disenchant (or click the repair hammer) while a Batch runs: YardSale stops, and no item is disenchanted or used.
+11. Group loot that can still be traded: the game asks, YardSale stops.

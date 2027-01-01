@@ -142,6 +142,9 @@ _G.GetInventoryItemID = function(_, slot) return worn[slot] end
 _G.UnitName = function() return "Barric", "Copperbeard" end
 _G.InCombatLockdown = function() return combat end
 _G.CursorHasItem = function() return cursor end
+local targeting, repairing = false, false
+_G.SpellIsTargeting = function() return targeting end
+_G.InRepairMode = function() return repairing end
 _G.IsAltKeyDown = function() return alt end
 _G.GetBuybackItemLink = function(i) return buyback[i] and buyback[i].hyperlink end
 _G.BuybackItem = function() end
@@ -329,7 +332,25 @@ settle()
 check(count() == before, "an item on the cursor: nothing is sold")
 cursor = false
 leave()
+targeting = true
+visit()
+settle()
+check(count() == before, "a spell waits for its target: nothing is sold")
+targeting, repairing = false, true
+press()
+check(count() == before, "nor with the repair hammer")
+repairing = false
+leave()
+visit()
+runTimers() -- the first is sold
+targeting, chat = true, {}
+before = count()
+settle()
+check(count() == before and chatHas("your cursor holds"), "a spell started in the middle of a Batch stops it, and chat says so")
+targeting = false
+leave()
 drop = 1000
+before = count()
 chat = {}
 visit()
 settle(200)
