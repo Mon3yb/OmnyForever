@@ -14,37 +14,38 @@ local button
 local items = {}
 local continues = false -- a Batch was already sold at this visit
 
--- The line above the total. It belongs to the button, not to the game's tooltip,
--- which others use too: it goes when the mouse leaves or the vendor closes.
+-- The line above the total, in the middle of an empty row. It is a texture of the
+-- tooltip itself: a frame of our own lay under the tooltip's background however high its
+-- level was (seen in game at 500 and at 9000, 2027-01-01). Others use the tooltip too, so
+-- the line goes whenever the tooltip is cleared or hidden.
 local sum
+local function hideSum() if sum then sum:Hide() end end
 local function hideTooltip()
-  if sum then sum:Hide() end
+  hideSum()
   if GameTooltip then GameTooltip:Hide() end
 end
 
-local function drawSum(total)
-  local text = _G["GameTooltipTextLeft" .. total]
+local function drawSum(row)
+  local text = _G["GameTooltipTextLeft" .. row]
   local width = ns.Game.Number(GameTooltip:GetWidth())
   if not (text and width) then return end
   if not sum then
-    sum = CreateFrame("Frame", nil, button)
-    sum:SetFrameStrata("TOOLTIP")
-    Style.Fill(sum, { 0.7, 0.7, 0.7, 1 })
+    sum = Style.Rect(GameTooltip, { 0.6, 0.6, 0.6, 1 }, "OVERLAY")
+    GameTooltip:HookScript("OnTooltipCleared", hideSum)
+    GameTooltip:HookScript("OnHide", hideSum)
   end
-  -- Above the tooltip itself: at level 500 its background lay over the line (in game, 2027-01-01).
-  sum:SetFrameLevel(math.min(10000, math.max(9000, (ns.Game.Number(GameTooltip:GetFrameLevel()) or 0) + 20)))
   sum:SetSize(width - 20, 1) -- the tooltip keeps 10 free on each side
   sum:ClearAllPoints()
-  sum:SetPoint("BOTTOMLEFT", text, "TOPLEFT", 0, 1)
+  sum:SetPoint("LEFT", text, "LEFT")
   sum:Show()
 end
 
 local function showTooltip()
-  if sum then sum:Hide() end
+  hideSum()
   if not button:IsVisible() or not GameTooltip then return end
   GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT")
   GameTooltip:AddLine("YardSale", 1, 1, 1)
-  local worth, total = 0, nil
+  local worth, row = 0, nil
   for i = 1, math.min(#items, Batch.LIMIT) do
     local item = items[i]
     local price = item.vendor * item.count -- of the whole stack, so the lines add up to the sum below
@@ -54,8 +55,9 @@ local function showTooltip()
       c[1], c[2], c[3], 1, 1, 1)
   end
   if #items > 0 then
+    GameTooltip:AddLine(" ")
+    row = GameTooltip:NumLines()
     GameTooltip:AddDoubleLine("Total", Text.Column(worth), 1, 0.82, 0, 1, 0.82, 0)
-    total = GameTooltip:NumLines()
     GameTooltip:AddLine("The vendor's Buyback holds them all.", 0.6, 0.6, 0.6)
   end
   if #items > Batch.LIMIT then
@@ -66,7 +68,7 @@ local function showTooltip()
   end
   GameTooltip:AddLine("Right-click: choose what is sold.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
-  if total then drawSum(total) end
+  if row then drawSum(row) end
 end
 
 -- A vendor who takes other currencies shows them in the strip: then the button hangs

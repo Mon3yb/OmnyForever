@@ -73,8 +73,10 @@ _G.hooksecurefunc = function(t, name, fn)
 end
 _G.UISpecialFrames, _G.tinsert = {}, table.insert
 local tooltip = {}
+local tipHooks = {}
 _G.GameTooltip = {
-  GetFrameLevel = function() return 9100 end,
+  CreateTexture = function() local t = newWidget("Texture"); t.ofTooltip = true; return t end,
+  HookScript = function(_, name, f) tipHooks[name] = f end,
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
   SetBagItem = function(_, bag, slot) tooltip[#tooltip + 1] = "bag " .. bag .. "/" .. slot end,
   SetHyperlink = function(_, l) tooltip[#tooltip + 1] = l end,
@@ -250,13 +252,17 @@ check(button().point[3] == "BOTTOMRIGHT" and button().point[5] == -34, "a vendor
 currencies = {}; ns.App.Refresh()
 check(button().point[3] == "BOTTOMLEFT", "and back")
 button().scripts.OnEnter(button())
-check(table.concat(tooltip, "\n"):find("Wolf Fang x5  |cff999999marked|r | 2s 50c\nTotal | 2s 50c\nThe vendor", 1, true) ~= nil,
+check(table.concat(tooltip, "\n"):find("Wolf Fang x5  |cff999999marked|r | 2s 50c\n \nTotal | 2s 50c\nThe vendor", 1, true) ~= nil,
   "its tooltip names it, why, and the price of the stack, with the total below")
 local function sumLine() for _, w in ipairs(widgets) do if w.sizeW == 220 and w.sizeH == 1 and w:IsVisible() then return w end end end
 check(sumLine() == nil, "no text of the tooltip to hang it on: no line, no error")
 _G.GameTooltipTextLeft3 = newWidget("FontString")
 button().scripts.OnEnter(button())
-check(sumLine() and sumLine().point[2] == GameTooltipTextLeft3 and tooltip[3]:find("Total") and sumLine().level > 9100, "a line above the total, over the tooltip")
+check(sumLine() and sumLine().point[2] == GameTooltipTextLeft3 and tooltip[3] == " " and tooltip[4]:find("Total") and sumLine().ofTooltip,
+  "a line in the empty row above the total, part of the tooltip")
+tipHooks.OnTooltipCleared()
+check(not sumLine(), "another AddOn fills the tooltip: the line goes")
+button().scripts.OnEnter(button())
 button().scripts.OnLeave(button())
 check(not sumLine(), "the mouse leaves: the line goes")
 drop = 1
