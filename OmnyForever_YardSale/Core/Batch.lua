@@ -44,6 +44,12 @@ function Batch:Next(peek)
   return "wait"
 end
 
+-- Whether the server still owes an answer for an item it was asked to buy.
+function Batch:Pending()
+  for _, e in ipairs(self.entries) do if e.tries > 0 and not e.ended then return true end end
+  return false
+end
+
 -- What came of it: how many slots were sold, their worth, how many are left unsold.
 function Batch:Result()
   local sold, worth, unsold = 0, 0, 0

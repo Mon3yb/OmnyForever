@@ -64,7 +64,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 6. Buy one back: it is marked Keep.
 7. Sell when a vendor opens, with EllesmereUI's Auto Sell Junk on: the window asks who sells, and YardSale sells nothing by itself. "YardSale sells": it starts, and the switch in EllesmereUI is off, also after a `/reload`.
 8. Green on: a second set of gear in the bags stays. White on: mining pick, skinning knife and fishing pole stay. Grey on: AUTO on every grey item.
-9. Close the vendor in the middle of a Batch: nothing is worn or used.
+9. Close the vendor in the middle of a Batch: nothing is worn or used. The line in chat counts the sales the server still took afterwards (two in Mon3yb's first try, 2027-01-01; the report waits up to 2 seconds for them) and calls the others "still to sell".
 10. Start Disenchant (or click the repair hammer) while a Batch runs: YardSale stops, and no item is disenchanted or used.
 11. Group loot that can still be traded: the game asks, YardSale stops.
 12. A quest item with a selling price shows QUEST and stays; marked Sell it shows SELL. What stays is greyed a little and still easy to recognise.

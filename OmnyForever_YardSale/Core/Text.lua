@@ -109,10 +109,14 @@ function Text.Now(n, worth, auto)
 end
 
 -- The line in chat after a Batch; nil when there is nothing to say.
--- stopped: why it ended early ("combat", "cursor"), else nil.
+-- stopped: why it ended early ("combat", "cursor", "closed"), else nil.
 function Text.Result(sold, worth, unsold, left, stopped)
   local parts = {}
   if sold > 0 then parts[1] = "sold " .. Text.Items(sold) .. " for " .. Text.Money(worth) .. "." end
+  if stopped == "closed" then
+    if left > 0 then parts[#parts + 1] = "Stopped: the vendor was closed. " .. Text.Items(left) .. " still to sell." end
+    return parts[1] and table.concat(parts, " ") or nil
+  end
   if stopped == "combat" then parts[#parts + 1] = "Stopped: you are in combat."
   elseif stopped == "cursor" then parts[#parts + 1] = "Stopped: your cursor holds an item, a spell or the repair hammer, or the game asks you about an item."
   elseif unsold > 0 then parts[#parts + 1] = Text.Items(unsold) .. " could not be sold." end

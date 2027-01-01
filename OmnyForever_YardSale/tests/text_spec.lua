@@ -15,6 +15,8 @@ H.test("the line in chat", function()
   H.eq(tostring(Text.Result(0, 0, 0, 0)), "nil")
   H.eq(Text.Result(2, 10250, 0, 0), "sold 2 items for 1g 2s 50c.")
   H.eq(Text.Result(9, 100, 1, 6), "sold 9 items for 1s. 1 item could not be sold. 5 more to sell: check Buyback, then press Continue.")
+  H.eq(Text.Result(2, 548, 6, 6, "closed"), "sold 2 items for 5s 48c. Stopped: the vendor was closed. 6 items still to sell.")
+  H.eq(Text.Result(2, 548, 0, 0, "closed"), "sold 2 items for 5s 48c.")
   H.eq(Text.Result(0, 0, 3, 3, "combat"), "Stopped: you are in combat.")
 end)
 

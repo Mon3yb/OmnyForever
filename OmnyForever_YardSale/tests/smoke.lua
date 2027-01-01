@@ -114,6 +114,7 @@ local function link(id) return "|Hitem:" .. id .. "::::|h[" .. ITEMS[id][1] .. "
 local bags, buyback, worn, used = {}, {}, {}, {}
 for bag = 0, 4 do bags[bag] = {} end
 local open, drop, combat, cursor = false, 0, false, false
+local slow -- the server's answers that are still on their way, nil: it answers at once
 local function put(bag, slot, id, more)
   local info = { itemID = id, hyperlink = link(id), stackCount = 1, isBound = ITEMS[id][5] == 1, isLocked = false,
     quality = ITEMS[id][2], hasNoValue = ITEMS[id][3] == 0 }
@@ -137,9 +138,12 @@ _G.C_Container = {
     local info = bags[bag][slot]
     if not open then used[#used + 1] = info.itemID return end
     if drop > 0 then drop = drop - 1 return end -- the server drops the sale
-    table.insert(buyback, info)
-    if #buyback > 12 then table.remove(buyback, 1) end
-    bags[bag][slot] = nil
+    local function taken()
+      table.insert(buyback, info)
+      if #buyback > 12 then table.remove(buyback, 1) end
+      bags[bag][slot] = nil
+    end
+    if slow then info.isLocked = true; slow[#slow + 1] = taken else taken() end
   end,
 }
 _G.C_Item = {
@@ -359,6 +363,30 @@ open = false
 fireEvent("MERCHANT_CLOSED")
 settle()
 check(before - count() < 5 and #used == 0, "the vendor closes: it stops, nothing is used or worn by mistake")
+local kept = {}
+for b = 0, 4 do kept[b], bags[b] = bags[b], {} end
+for slot = 1, 8 do put(2, slot, 2) end
+slow, chat = {}, {}
+visit()
+runTimers(); runTimers() -- two are on their way
+check(#slow == 2, "the server takes its time: two sales are under way")
+open = false
+fireEvent("MERCHANT_CLOSED")
+runTimers()
+check(#chat == 0, "the vendor closes: no word before the server has answered")
+for _, taken in ipairs(slow) do taken() end
+slow = nil
+settle()
+check(#chat == 1 and chatHas("sold 2 items for 18s. Stopped: the vendor was closed. 6 items still to sell."), "what arrives late counts as sold")
+slow, chat = {}, {}
+visit()
+runTimers()
+leave()
+for _, info in pairs(bags[2]) do info.isLocked = false end -- the server refused it
+slow = nil
+settle()
+check(#chat == 1 and chatHas("Stopped: the vendor was closed. 6 items still to sell.") and not chatHas("sold"), "no answer: after a while it says nothing was sold")
+for b = 0, 4 do bags[b] = kept[b] end
 visit()
 runTimers()
 open = false -- gone, and the game has not said so yet

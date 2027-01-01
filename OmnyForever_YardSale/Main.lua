@@ -20,10 +20,13 @@ OmnyForever.RegisterModule({
 })
 
 local STEP = 0.15   -- seconds between two sales
+local LATE = 14    -- looks, STEP apart, for sales the server takes after a Batch was stopped
 local QUIET = 1     -- the bags must rest this long before a Batch starts by itself
 
 local vendor = false -- a vendor is open (MERCHANT_SHOW to MERCHANT_CLOSED)
 local batch          -- the Batch being sold
+local late           -- tells the outcome of a stopped Batch that still waits for the server
+local visits = 0     -- counts the visits, so that a late report knows its own
 local again = false  -- a Batch was sold at this visit: the button continues
 local waiting        -- the token of the wait before the automatic Batch
 local held = false   -- this visit's automatic Batch waits for the player's choice (App.ResolveClash)
@@ -96,16 +99,38 @@ local function peek(item)
   return full and Pick.Of(full, context()) and "there" or "kept"
 end
 
-local function finish(stopped)
-  local done = batch
-  batch = nil
-  done:Next(function(item) return peek(item) == "gone" and "gone" or "locked" end) -- a last look, sells nothing
+-- For a last look with Batch:Next: sells nothing.
+local function stillThere(item) return peek(item) == "gone" and "gone" or "locked" end
+
+-- The line in chat and the button's label, once it is known what was sold.
+local function report(done, stopped, visit)
+  done:Next(stillThere)
   for _, e in ipairs(done.entries) do if e.ended == "sold" then sold[e.item.id] = true end end
   local n, worth, unsold = done:Result()
-  if n > 0 then again = true end
+  if n > 0 and visit == visits then again = true end
   local line = Text.Result(n, worth, unsold, #App.ForSale(), stopped)
   if line then App.Print(line) end
   App.Refresh()
+end
+
+-- Ends the Batch. Stopped in the middle, the server may still take the sales it was
+-- asked for (seen in game 2027-01-01: up to two after the vendor had closed), so
+-- the report waits for them, but not forever.
+local function finish(stopped)
+  local done, visit, looks = batch, visits, 0
+  batch = nil
+  if not stopped then return report(done, nil, visit) end
+  App.Refresh()
+  local function tell() late = nil; report(done, stopped, visit) end
+  local function look()
+    if late ~= tell then return end -- told already: the next Batch began
+    done:Next(stillThere)
+    if not done:Pending() or looks >= LATE then return tell() end
+    looks = looks + 1
+    Game.After(STEP, look)
+  end
+  late = tell
+  look()
 end
 
 local function step(mine)
@@ -125,6 +150,7 @@ function App.Sell()
   if batch or not vendor or Game.InCombat() or Game.CursorBusy() then return end
   local list = App.ForSale()
   if #list == 0 then return end
+  if late then late() end
   batch = Batch.New(list)
   ns.Button.Show(list, true)
   step(batch)
@@ -262,7 +288,7 @@ local EVENTS = {
     noteWorn(now)
   end,
   MERCHANT_SHOW = function()
-    vendor, again = true, false
+    vendor, again, visits = true, false, visits + 1
     noteWorn(Game.Worn())
     App.Refresh()
     if not App.db.auto then return end
