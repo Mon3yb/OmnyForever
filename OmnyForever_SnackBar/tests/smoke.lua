@@ -3549,6 +3549,8 @@ do
   local ANKH, FISH_OIL = 17030, 17058
   SlashCmdList.SNACKBAR("")
   check(#buttons("Reagents") == 0, "there is no page Reagents")
+  check(App.Settings().showReagents == false, "low Reagents do not show until the player wants them")
+  App.SetSetting("showReagents", true)
   subTab("Shopping")
   click(buttons("Reagents")[1])
   check(visibleText("The spells of your class use up no items, and you wear no weapon that shoots.") and #App.ReagentRows() == 0, "a warrior has no Reagents, and the page says so")
@@ -3658,6 +3660,14 @@ do
   carry(2)
   check(not strip:IsShown(), "two Ankhs with Show at 1: no Strip")
   carry(1)
+  App.SetSetting("showReagents", false)
+  check(not strip:IsShown(), "Show low Reagents off: nothing of them on screen")
+  SlashCmdList.SNACKBAR("")
+  subTab("Setups")
+  check(not Tab.reagents.row:IsShown(), "... nor on the Setups page")
+  App.SetSetting("showReagents", true)
+  check(Tab.reagents.row:IsShown(), "on: the row is back at once")
+  OmnyForeverHub:Hide()
   check(strip:IsShown() and onStrip() == ANKH .. "x1" and strip.point[2] == OmnyForeverSnackBar and strip.parent == UIParent,
     "at Show at the Ankh appears beside the Bar, on a frame that is no part of it")
   local warn, empty = snackNs.Style.COLOR.warn, snackNs.Style.COLOR.empty

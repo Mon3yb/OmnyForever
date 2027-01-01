@@ -22,7 +22,7 @@ The arrows (bow, crossbow) or bullets (gun) of a character who wears a weapon th
 _Avoid_: Ammo (in texts), projectile
 
 **Reagent Bar**:
-The row below the **Bars** of a **Setup** on the Setups page (and of **Bag Mode**) with the **Reagents** it shows once they are low: put on with its + square or dropped from the bags, taken off with Remove in the menu a right-click opens (Undo brings it back). It is no Bar: always there, counted neither among the Bars nor as Snacks, in the fixed order of the list. A new Setup copies it with the Bars of the one it copies; every Setup starts with what older builds showed for all. Not there for a character without Reagents.
+Only with the setting Show low Reagents, which is off at first, as is the **Reagent Strip**; Shopping and **Auto-buy** do not depend on it. The row below the **Bars** of a **Setup** on the Setups page (and of **Bag Mode**) with the **Reagents** it shows once they are low: put on with its + square or dropped from the bags, taken off with Remove in the menu a right-click opens (Undo brings it back). It is no Bar: always there, counted neither among the Bars nor as Snacks, in the fixed order of the list. A new Setup copies it with the Bars of the one it copies; every Setup starts with what older builds showed for all. Not there for a character without Reagents.
 _Avoid_: fifth Bar, Show (the tick box it replaced)
 
 **Reagent Strip**:

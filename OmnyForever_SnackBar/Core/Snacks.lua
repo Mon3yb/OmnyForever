@@ -35,6 +35,7 @@ Snacks.DEFAULTS = {
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
   worthShows = "full", -- the sum the button on a Setup names: "full" (Full buffs) or "wipe" (Per wipe)
   twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
+  showReagents = false, -- the Reagent Strip and the Setups' Reagent Bars; off at first: SnackBar is for what one clicks
   reagentsDocked = true, -- where the Reagent Strip starts: beside the first Bar; each Setup has its own (Store:ReagentsDocked)
   ammoUpgrade = false, -- Always upgrade: stronger ammunition sold there takes over from the one bought (Reagents.Upgrade)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest

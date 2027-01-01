@@ -192,7 +192,7 @@ function Strip.Update()
   if not frame then return end
   local settings, like = look()
   Strip.SyncAnchor()
-  local list = settings.shown and ns.App.LowReagents() or {}
+  local list = settings.shown and ns.App.Settings().showReagents and ns.App.LowReagents() or {}
   shownCount = #list
   local layout = layoutFor(settings, #list)
   if #list > 0 then

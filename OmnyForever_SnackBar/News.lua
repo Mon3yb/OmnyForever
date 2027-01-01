@@ -15,8 +15,8 @@ OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
       .. "Undo brings back what you removed." },
     { "Several Bars per Setup", "Up to four, each with its own name, place and settings, and up to 24 Snacks. Copy one to "
       .. "another Setup with a right-click." },
-    { "Reagents and ammunition", "They show on a Reagent Bar once they are low. Tick Auto-buy on the [Shopping](shopping) "
-      .. "page and vendors refill them." },
+    { "Reagents and ammunition", "Switch on Show low Reagents in the Settings to see what runs out. Tick Auto-buy on the "
+      .. "[Shopping](shopping) page and vendors refill them." },
     { "Twins count as one", "Foods with the very same Well Fed share one icon and one count. A click eats the smallest "
       .. "stack first." },
     { "Cooldowns in numbers", "Healing and mana potions, healthstones and runes count down on the Bar when the game's "

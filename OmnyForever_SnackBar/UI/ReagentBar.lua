@@ -1,6 +1,6 @@
 -- SnackBar: the Reagent Bar of a Setup on the Setups page (UI/Tab.lua): a row below
 -- the boxes of the Bars, with the Reagents (Core/Reagents.lua) this Setup shows
--- once they are low. It is no Bar: it is always there, and what is on it counts
+-- once they are low. It is no Bar: with the setting Show low Reagents it is always there, and what is on it counts
 -- neither as Snacks nor toward the number of Bars. The + square lists the other
 -- Reagents of the class, a right-click opens the menu of one, the small button at the right has
 -- its place and look (UI/Popups.lua). Everything in my bags has
@@ -255,7 +255,7 @@ function Tab.CreateReagentBar(pane)
       local to = (r.on or r.hidden and setup() == 0) and on or off
       to[#to + 1] = r
     end
-    row:SetShown(#on + #off > 0)
+    row:SetShown(ns.App.Settings().showReagents and #on + #off > 0)
     row.top = y
     if not row:IsShown() then
       if bar.list then bar.list:Hide() end

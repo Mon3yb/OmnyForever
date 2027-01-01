@@ -32,6 +32,9 @@ local GROUPS = {
   { title = "What shows", rows = {
     { label = "Show the Bars", one = "Show this Bar", key = "shown", note = "Off: not on screen. The common switch also hides the Reagents."
       .. " How many Bars a Setup has is set on the Setups page." },
+    { label = "Show low Reagents", key = "showReagents", note = "What your spells or weapon use up, such as Symbol of Kings, an Ankh or arrows,"
+      .. " shows beside the first Bar once you are low on it. Each Setup then has a row Reagents on the Setups page to choose them."
+      .. " Shopping and Auto-buy work without it." },
     { label = "Hide empty", key = "hideEmpty", note = "Leaves out a Snack with none left in the bags and no Buff running." },
     { label = "Hide used", key = "hideUsed", note = "Leaves out a Snack while its Buff runs, until it has as little time left as Running out says"
       .. " (or has ended, with Running out at never). In combat the Bar waits until it ends." },
