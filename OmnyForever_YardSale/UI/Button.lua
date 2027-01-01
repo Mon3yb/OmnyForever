@@ -1,6 +1,6 @@
 -- YardSale: the button at the vendor's window, below its bottom right corner
--- and below what hangs there: the tabs at the left reach 31 down, Polestar's
--- Restock button at the right 30 (measured 2027-01-01). Its tooltip names what the next press sells.
+-- one row down: the tabs reach 31 below the window (measured
+-- 2027-01-01), and the row beside them is where other AddOns put buttons. Its tooltip names what the next press sells.
 local _, ns = ...
 
 local Style = ns.Style

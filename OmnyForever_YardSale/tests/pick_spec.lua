@@ -40,12 +40,6 @@ H.test("each rarity has its own switch", function()
   H.eq(of({}, { best = function() return false end }), { "nil", "worth more" })
 end)
 
-H.test("what Polestar keeps goes only by a Mark", function()
-  H.eq(of({ quality = 0, kept = true }, { rarity = { [0] = true } }), { "nil", "kept" })
-  H.eq(of({ kept = true }), { "nil", "kept" })
-  H.eq(of({ kept = true }, { marks = { [1] = "sell" } }), { "mark" })
-end)
-
 H.test("while it is not known what was worn, no gear goes by its rarity", function()
   local c = ctx()
   c.worn = nil

@@ -76,7 +76,6 @@ function Game.Item(bag, slot)
   local bought = readable(call(container("GetContainerItemPurchaseInfo"), bag, slot, false), "table")
   item.refundable = bought ~= nil and (readable(bought.refundSeconds, "number") or 1) > 0
   item.protected = ns.Others.Protected(item.id, item.link)
-  item.kept = ns.Others.Kept(item.id)
   return item
 end
 

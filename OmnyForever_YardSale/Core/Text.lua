@@ -43,7 +43,6 @@ local STAYS = {
   refundable = "You can still return it for a refund.",
   set = "It is in an equipment set.",
   protected = "It is pinned or protected in EllesmereUI's bags.",
-  kept = "Polestar keeps it for a guide or a quest.",
   ["no gear"] = "Without a mark only armor and weapons go, no tools.",
   worn = "You have worn it, or it was in your bags before YardSale.",
   ["worth more"] = "The vendor is not its best place, or its auction price is unknown.",

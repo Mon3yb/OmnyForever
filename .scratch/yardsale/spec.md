@@ -28,13 +28,13 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - **Marking in `/yard`**, a grid of the bags, one click: Sell, Keep, none. Alt-click in the bags is gone: with Baganator it never arrived, and Alt + left click is also Polestar's, Baganator's and Auctionator's.
 - SELL and KEEP also show in Baganator (a corner widget the player can move).
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
-- What Polestar keeps for a guide or quest goes only by a Mark.
-- The button hangs 34 below the vendor's window: Polestar's Restock button had the same place and covered it.
+- Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
+- The button hangs 34 below the vendor's window, always: the row above it is where the tabs and other AddOns' buttons are (a Restock button covered it there).
 
 ## What never sells
 
 - By a Mark or the Verdict: no vendor price, refundable, in an equipment set, pinned or protected in EllesmereUI's bags, marked Keep, not loaded or hidden by the client.
-- Without a Mark also: a rarity that is off, what Polestar keeps; from white up Worn gear, gear that binds when equipped and is bound, no armor or weapon, tools.
+- Without a Mark also: a rarity that is off; from white up Worn gear, gear that binds when equipped and is bound, no armor or weapon, tools.
 
 ## Known limits
 
@@ -45,7 +45,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 
 1. `/yard` with items in the bags: the grid shows all of them; a click gives SELL, KEEP, nothing; the line at the bottom says why an item goes or stays.
 2. SELL and KEEP show on the items in Baganator, and change at once.
-3. The button hangs below the vendor's window, under Polestar's Restock button and not on it; its tooltip lists the items.
+3. The button hangs below the vendor's window, one row below the tabs, and nothing covers it; its tooltip lists the items.
 4. Two cheap marked items: a press sells them, chat gives the right sum.
 5. More than ten marked: ten are sold, all ten are in Buyback, the button says Continue and sells the next ones, also while the Buyback tab is open.
 6. Buy one back: it is marked Keep.

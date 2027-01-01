@@ -48,7 +48,7 @@ The Core and Arcade also run on Retail: `## Interface: 16001, 120107`. Every oth
 | `OmnyForever_LootSnitch` | `Omny Forever [LootSnitch]` (sand `#E0A458`) | `OmnyForever` | `LootSnitchDB` (per account: on/off, the Popup's place, Show switches, Reactions) |
 | `OmnyForever_DingDong` | `Omny Forever [DingDong]` (blue `#4FA3FF`) | `OmnyForever` (optional: `Auctionator`) | `DingDongDB` (per account: the Reminders, their Progress per account and character, the profession cooldowns per character, the characters seen, the settings, the frames' places) |
 | `OmnyForever_PennyPincher` | `Omny Forever [PennyPincher]` (copper `#D08770`) | `OmnyForever` (optional: `Auctionator`) | `PennyPincherDB` (per account: on/off, what shows, the Caution) |
-| `OmnyForever_YardSale` | `Omny Forever [YardSale]` (olive `#A9B665`) | `OmnyForever` (optional: `OmnyForever_DustBuster`, `EllesmereUIBags`, `Baganator`, `Polestar`) | `YardSaleDB` (per account: the switches, the Marks, what each character has worn) |
+| `OmnyForever_YardSale` | `Omny Forever [YardSale]` (olive `#A9B665`) | `OmnyForever` (optional: `OmnyForever_DustBuster`, `EllesmereUIBags`, `Baganator`) | `YardSaleDB` (per account: the switches, the Marks, what each character has worn) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -186,7 +186,7 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 
 ### YardSale (new, 2026-12-31, fork)
 
-- Sells at a vendor what the player gave a **Mark** (a click on the bags shown in its tab: Sell, Keep, none) and, for each rarity switched on, what needs no Mark: everything grey, and from white to legendary the armor and weapons the vendor pays best for (DustBuster's `VendorIsBest`), never gear that was **Worn**, tools, or what Polestar keeps. By a button at the vendor's window or, when switched on, by itself. In **Batches** of ten, so Buyback holds all of it.
+- Sells at a vendor what the player gave a **Mark** (a click on the bags shown in its tab: Sell, Keep, none) and, for each rarity switched on, what needs no Mark: everything grey, and from white to legendary the armor and weapons the vendor pays best for (DustBuster's `VendorIsBest`), never gear that was **Worn** or tools. By a button at the vendor's window or, when switched on, by itself. In **Batches** of ten, so Buyback holds all of it.
 - Olive accent `#A9B665`; `/yard` (`/yardsale`) opens the Hub on its tab; `/yard sell|keep|clear <item>`, `/yard debug`. In the sidebar's Economy group. Everything is off for a new account.
 - Details: [spec](../.scratch/yardsale/spec.md); terms: [YardSale GLOSSARY](../OmnyForever_YardSale/GLOSSARY.md).
 

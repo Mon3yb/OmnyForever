@@ -98,7 +98,7 @@ local ITEMS = {
   [4] = { "Blue Sword", 3, 5000, 2, 1 }, [5] = { "Dear Cloak", 2, 400, 4, 2 }, [6] = { "Old Shield", 2, 600, 4, 1 },
   [7] = { "Bank Boots", 2, 300, 4, 1 }, [8] = { "Quest Rock", 1, 0, 12, 4 }, [9] = { "Set Ring", 2, 250, 4, 1 },
   [10] = { "Torn Scrap", 0, 7, 15, 0 }, [11] = { "Mining Pick", 1, 2, 2, 0, "INVTYPE_WEAPONMAINHAND", 14 },
-  [12] = { "Plain Boots", 1, 80, 4, 2 }, [13] = { "White Shirt", 1, 5, 4, 0, "INVTYPE_BODY", 0 }, [14] = { "Guide Scrap", 0, 7, 15, 0 },
+  [12] = { "Plain Boots", 1, 80, 4, 2 }, [13] = { "White Shirt", 1, 5, 4, 0, "INVTYPE_BODY", 0 },
 }
 local function link(id) return "|Hitem:" .. id .. "::::|h[" .. ITEMS[id][1] .. "]|h" end
 local bags, buyback, worn, used = {}, {}, {}, {}
@@ -163,7 +163,6 @@ _G.Baganator = { API = {
   RegisterCornerWidget = function(_, _, update, init) widget.update, widget.init = update, init end,
   RequestItemButtonsRefresh = function() refreshed = refreshed + 1 end,
 } }
-_G.Polestar = { QoL = { Marks = { Protected = function(id) return id == 14 end } } }
 
 local function loadAddOn(dir, addonName)
   local ns = {}
@@ -276,9 +275,9 @@ ns.App.SetRarity(2, false)
 check(visibleText("Sell 1 item"), "green off: only the sword")
 ns.App.SetRarity(3, false)
 best[11], best[12], best[13] = true, true, true
-for i, id in ipairs({ 10, 11, 12, 13, 14 }) do put(3, i, id) end
+for i, id in ipairs({ 10, 11, 12, 13 }) do put(3, i, id) end
 ns.App.SetRarity(0, true)
-check(visibleText("Sell 1 item") and ns.App.ForSale()[1].id == 10, "grey on: the scrap, not the one Polestar keeps")
+check(visibleText("Sell 1 item") and ns.App.ForSale()[1].id == 10, "grey on: the scrap")
 ns.App.SetRarity(0, false)
 ns.App.SetRarity(1, true)
 check(visibleText("Sell 1 item") and ns.App.ForSale()[1].id == 12, "white on: the boots, no tool, no shirt")
