@@ -685,7 +685,10 @@ local function createDetail()
   rulesPane = CreateFrame("Frame", nil, detail)
   worthPane = CreateFrame("Frame", nil, detail)
   snacksPane:SetPoint("TOPLEFT", PAD, -PANE_Y)
-  rulesPane:SetPoint("TOPLEFT", PAD, -PANE_Y)
+  Tab.rulesEdge = Style.Rect(rulesPane, C.line, "BORDER") -- between the Bars and the Conditions beside them
+  Tab.rulesEdge:SetPoint("TOPLEFT", -Tab.BESIDE_GAP / 2, 0)
+  Tab.rulesEdge:SetPoint("BOTTOMLEFT", -Tab.BESIDE_GAP / 2, 0)
+  Tab.rulesEdge:SetWidth(1)
   worthPane:SetPoint("TOPLEFT", PAD, -(PANE_Y - 16)) -- its lines leave room for a title
 end
 
@@ -699,7 +702,7 @@ end
 local function showSetup()
   local i = Tab.Selected()
   local s = setups()[i]
-  if s.default and mode == "rules" then mode = "snacks" end
+  if (s.default or Tab.beside) and mode == "rules" then mode = "snacks" end
   local home = mode == "snacks"
   setupName:SetText(mode == "rules" and ("When " .. s.name .. " shows") or mode == "worth" and ("What " .. s.name .. " is worth") or s.name)
 
@@ -729,7 +732,7 @@ local function showSetup()
   headButtons.rename:SetShown(home)
   headButtons.duplicate:SetShown(home and #setups() < ns.Snacks.MAX_SETUPS)
   headButtons.delete:SetShown(home and not s.default)
-  headButtons.change:SetShown(home and not s.default)
+  headButtons.change:SetShown(home and not s.default and not Tab.beside)
   headButtons.done:SetShown(not home)
   -- From the right edge, those shown.
   local x = home and PAD or PAD + 68
@@ -744,7 +747,7 @@ local function showSetup()
   headButtons.taken = x
   Tab.FitHead()
   snacksPane:SetShown(home)
-  rulesPane:SetShown(mode == "rules")
+  rulesPane:SetShown(mode == "rules" or home and Tab.beside and not s.default)
   worthPane:SetShown(mode == "worth")
 end
 
@@ -760,6 +763,9 @@ local tiles, barRows = {}, {}
 local counter, sortKind, sortName, addBar, info
 local showPicker -- defined with the picker
 local paneW, paneH = 594, 370
+-- The boxes of the Bars end after a line of icons and the + square. On a page with room
+-- for it the Conditions show beside them (Tab.beside), else in their place.
+Tab.SNACKS_W, Tab.BESIDE_GAP, Tab.BESIDE_MIN = 594, 32, 440
 
 -- The Snacks of the Setup shown by the Bar they sit on.
 local function byBar()
@@ -1200,7 +1206,7 @@ local function showInfo(id, x, y)
   if not id then return end
   local below = y + TILE + 6
   info:ClearAllPoints()
-  info:SetPoint("TOPLEFT", clamp(x, 0, paneW - CARD_W), -(below + CARD_H <= paneH and below or y - CARD_H - 6))
+  info:SetPoint("TOPLEFT", clamp(x, 0, Tab.SNACKS_W - CARD_W), -(below + CARD_H <= paneH and below or y - CARD_H - 6))
   local item, i = ns.App.Item(id), Tab.Selected()
   info.art.icon:SetTexture(item.icon or QUESTION_MARK)
   info.name:SetText(item.name or ("item " .. id))
@@ -1230,7 +1236,7 @@ local function showSnacks()
   local bars = #by
   if adding and adding > bars then adding = 1 end
   local y, used = BOX.head, 0
-  local boxW = paneW - 2 * BOX.x
+  local boxW = Tab.SNACKS_W - 2 * BOX.x
   local heldX, heldY -- where the Snack clicked is
   local asked = false
   for n, row in ipairs(barRows) do
@@ -1308,7 +1314,7 @@ local function showSnacks()
   Tab.undo:SetShown(ns.App.UndoText(Tab.Selected()) ~= nil)
   showPicker()
   local row = barRows[Tab.setting or 0]
-  Tab.ShowBarPanel(LEFT_W + PAD + paneW - BOX.x - 26, PANE_Y + (row and row.top or 0), H - HEAD_H)
+  Tab.ShowBarPanel(LEFT_W + PAD + Tab.SNACKS_W - BOX.x - 26, PANE_Y + (row and row.top or 0), H - HEAD_H)
 end
 
 -- Worth: what a wipe costs and the stats of the Setup -------------------------------------
@@ -1964,7 +1970,14 @@ local editor = OmnyForever.NewConditionsEditor(Style, {
   setState = function(block, state) ns.App.SetBlock(Tab.Selected(), block, state) end,
   toggle = function(block, value) ns.App.ToggleValue(Tab.Selected(), block, value) end,
   edited = function() Tab.Refresh() end,
-  openPlaces = function() picker.OpenZonePicker(setups()[Tab.Selected()]) end,
+  openPlaces = function()
+    picker.OpenZonePicker(setups()[Tab.Selected()])
+    -- Beside the Bars it opens over them, so that the Places stay in sight.
+    local zones = _G.SnackBarZonePicker
+    zones:ClearAllPoints()
+    if Tab.beside then zones:SetPoint("TOPRIGHT", rulesPane, "TOPLEFT", -Tab.BESIDE_GAP / 2, PANE_Y + HEAD_H - 8)
+    else zones:SetPoint("TOPRIGHT", page, "TOPRIGHT", -13, -8) end
+  end,
   closePlaces = function() picker.CloseZonePicker() end,
 })
 
@@ -1990,8 +2003,13 @@ local function takeSize(w, h)
   W = math.max(MIN_W, tonumber(w) or 0)
   H = math.max(MIN_H, tonumber(h) or 0)
   paneW, paneH = W - LEFT_W - 2 * PAD, H - HEAD_H - PANE_Y - 10
-  snacksPane:SetSize(paneW, paneH)
-  rulesPane:SetSize(math.min(paneW, 700), paneH)
+  snacksPane:SetSize(Tab.SNACKS_W, paneH)
+  local left = Tab.SNACKS_W + Tab.BESIDE_GAP
+  Tab.beside = paneW - left >= Tab.BESIDE_MIN
+  Tab.rulesW = math.min(Tab.beside and paneW - left or paneW, 700)
+  Tab.rulesEdge:SetShown(Tab.beside)
+  rulesPane:SetPoint("TOPLEFT", PAD + (Tab.beside and left or 0), -PANE_Y)
+  rulesPane:SetSize(Tab.rulesW, paneH)
   worthPane:SetSize(math.min(paneW, 700), paneH)
 end
 
@@ -2020,7 +2038,7 @@ local function layout(w, h)
   takeSize(w, h)
   addArea.bar = nil -- the picker finds its place anew
   Tab.LayoutWorth()
-  editor.Resize(math.min(paneW, 700), paneH)
+  editor.Resize(Tab.rulesW, paneH)
   Tab.LayoutBags()
   ns.SettingsTab.Layout(W, H - HEAD_H)
   ns.Shop.Layout(W, H - HEAD_H)
@@ -2033,6 +2051,7 @@ end
 -- screen follows, filled in anew only when other rows fit, from what was read at the
 -- start of the drag (ns.App.Still). The whole tab is laid out once the mouse lets go.
 function Tab.Follow(w, h)
+  local beside = Tab.beside
   takeSize(w, h)
   if view == "shop" then
     local rows, reagents = ns.Shop.Layout(W, H - HEAD_H), ns.ReagentTab.Layout(W, H - HEAD_H)
@@ -2044,13 +2063,11 @@ function Tab.Follow(w, h)
     if Tab.LayoutBags() then showBagView() end
   else
     Tab.FitHead()
-    if mode == "rules" then editor.Resize(math.min(paneW, 700), paneH); showConditions()
-    elseif mode == "worth" then
-      if Tab.LayoutWorth() then showWorth(worthTable) end
-    else
-      local boxW = paneW - 2 * BOX.x
-      for _, row in ipairs(barRows) do if row:IsShown() then row:SetWidth(boxW) end end
-      if addBar:IsShown() then addBar.Dash(boxW) end
+    if beside ~= Tab.beside then showSetup() end
+    if mode == "worth" and Tab.LayoutWorth() then showWorth(worthTable) end
+    if rulesPane:IsShown() then
+      editor.Resize(Tab.rulesW, paneH)
+      showConditions()
     end
   end
 end
@@ -2190,7 +2207,11 @@ function Tab.Refresh()
   viewButtons.shop.count:SetText(missing > 0 and tostring(missing) or "")
   ns.Bar.SyncAnchors() -- Move... is about the Setup open here
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
-  if view ~= "setups" or onBags or mode ~= "rules" then picker.CloseZonePicker() end
+  -- The zone picker stays open only over the Conditions it was opened for.
+  local open = setups()[Tab.Selected()]
+  local rules = view == "setups" and not onBags and (mode == "rules" or Tab.beside and mode == "snacks") and open and open.name
+  if not rules or rules ~= Tab.rulesOf then picker.CloseZonePicker() end
+  Tab.rulesOf = rules
   if view == "shop" then return ns.Shop.Refresh() end
   if view == "reagents" then return ns.ReagentTab.Refresh() end
   if view == "settings" then return ns.SettingsTab.Refresh() end
@@ -2202,10 +2223,11 @@ function Tab.Refresh()
   hideWorthTip()
   if mode ~= "snacks" then Tab.ShowBarPanel() end
   if mode == "worth" then showWorth(worthTable)
-  elseif mode == "rules" then
+  elseif mode == "snacks" then showSnacks() end
+  if rulesPane:IsShown() then
     showConditions()
     picker.RefreshZonePicker()
-  else showSnacks() end
+  end
 end
 
 -- Builds the Module Tab into `p` (OmnyForever.RegisterModule's `tab`; once).

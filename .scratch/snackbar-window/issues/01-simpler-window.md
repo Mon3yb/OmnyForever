@@ -120,6 +120,12 @@ Marco, 11:34 (recording): no stutter with the above, but the content lags behind
 
 - To check in game: the same drags; the content keeps up with the edge and nothing jumps when letting go; "+ Add Bar" with fewer than four Bars keeps its dashes.
 
+## Wide windows, 2027-01-01
+
+Marco, 11:37: the boxes of the Bars need not stretch much beyond their 12 icons; with enough room the Conditions could show there instead, "not sure if that is better". Built to try: the boxes keep the width of the smallest page, and from a page of 1322 units (the whole window about 1500) the Conditions stand beside them, without the button "Conditions". The Default Setup has none, so its right side stays empty. "Zones..." opens over the Bars then.
+
+- To check in game: widen and narrow the window past that width, also on the Conditions; edit Conditions beside the Bars, with a Place; switch Setups, Default too; a drag or the picker of the + near the Conditions.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.

@@ -1676,12 +1676,18 @@ do
   page.OmnyResize(1700, 800)
   check(icons() == small, "on a bigger page it stays as big")
   click(snackNs.Tab.addArea.close)
-  click(buttons("Conditions")[1])
-  check(#buttons("Is") == 7 and tileCount() == 0, "the Conditions take the place of the Snacks")
+  check(#buttons("Is") == 7 and plus() ~= nil and #buttons("Conditions") == 0, "with room the Conditions show beside the Bars")
   click(buttons("Is")[2])
   check(setupOf(1).conditions.InstanceType ~= nil, "and work there")
+  click(buttons("Is")[#buttons("Is")])
+  check(SnackBarZonePicker:IsShown(), "Place opens the zone picker there")
+  snackNs.Tab.Select(#snackNs.App.Setups())
+  check(#buttons("Is") == 0 and not SnackBarZonePicker:IsShown(), "the Default has none, and the zone picker closes with the Setup")
+  snackNs.Tab.Select(1)
   page.OmnyResize(838, 489)
-  check(#buttons("Is") == 7, "a smaller page keeps them")
+  check(#buttons("Is") == 0, "a smaller page has no room beside them")
+  click(buttons("Conditions")[1])
+  check(#buttons("Is") == 7 and tileCount() == 0, "there the Conditions take the place of the Snacks")
   click(buttons("Done")[1])
   settings("Shape and size")
   page.OmnyResize(1700, 800)
@@ -1694,20 +1700,24 @@ do
     snackNs.Auction.Price = function(...) reads = reads + 1; return price(...) end
     IsMouseButtonDown = function() return held end
     local update = page.scripts.OnUpdate
-    local function bar() for _, w in ipairs(widgets) do if w.plus and w.turn and w:IsVisible() then return w end end end
+    local function bar() for _, w in ipairs(widgets) do if w.plus and w.turn and w:IsVisible() then return w:GetWidth() end end end
+    local function rules() return #buttons("Is") end
     local function drag()
       held = true
-      for i = 1, 30 do page.OmnyResize(1000 + i * 4, 500 + i * 10); update(page, 0.016) end
+      for i = 1, 30 do page.OmnyResize(1000 + i * 16, 500 + i * 10); update(page, 0.016) end
     end
     local function drop() held = false; update(page, 0.016) end
     page.OmnyResize(1000, 500)
-    local narrow = bar():GetWidth()
+    local narrow = bar()
+    check(rules() == 0, "no room for the Conditions yet")
     drag()
-    check(bar():GetWidth() == narrow + 120, "the boxes of the Bars follow the dragged corner")
-    check(draws == 0 and reads == 0, "without reading anything")
+    check(rules() == 7 and bar() == narrow, "the Conditions come beside the Bars while the corner is dragged; the boxes stay as wide as their icons")
+    local once = reads
+    drag()
+    check(draws == 0 and reads == once, "reading at most once in a drag")
     drop(); update(page, 0.016)
     check(draws == 1, "letting go lays the whole page out, once")
-    check(bar():GetWidth() == narrow + 120, "at the same size")
+    check(rules() == 7 and bar() == narrow, "as it was")
     for _, name in ipairs({ "Shopping", "Reagents", "Settings" }) do
       subTab(name)
       page.OmnyResize(838, 489)
