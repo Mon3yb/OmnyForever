@@ -84,8 +84,8 @@ The setting "Everything in my bags" (off by default, for the account like the ot
 _Avoid_: Automatic (that is the Conditions choosing the Setup), auto mode, Bag Setup
 
 **Crossed out**:
-A consumable the player keeps off the **Bar** in **Bag Mode**, by a click on it under Everything in my bags on the Setups page; another click brings it back. Per item for the account, for good: also when it is used up and looted again. It stays on that page, dimmed with a cross, and counts nowhere as on the Bar. It does not concern the Snacks of a **Setup**.
-_Avoid_: Hidden, excluded, blacklist
+A consumable the player keeps off the **Bar** in **Bag Mode**, by a click on it (or Hide in its menu) under Everything in my bags on the Setups page; another click (or Show) brings it back. The page calls it hidden. A **Reagent** is hidden there the same way, for Bag Mode's **Reagent Bar** alone, per character. Per item for the account, for good: also when it is used up and looted again. It stays on that page, dimmed with a cross, and counts nowhere as on the Bar. It does not concern the Snacks of a **Setup**.
+_Avoid_: excluded, blacklist
 
 **Condition**:
 One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its values and whether it is negated (Ignore / Is / Is not). All Conditions of a Setup must hold (AND); one with several values holds when one of them matches (OR). A Condition that needs values but has none never holds, and a Setup without Conditions never shows (but the Default).

@@ -417,7 +417,7 @@ end
 -- not (Reagents.BetterAmmo), bag = whether an ammo bag is worn }: a row for each
 -- comes first, with ammo = its damage, unsold (no vendor is known to sell it),
 -- slotted, loose (always low), canFill and
--- fill (Fill ammo bag). setupOn is what the Setup shows (Store:ReagentsOn).
+-- fill (Fill ammo bag). hidden: taken off, not merely never on. setupOn is what the Setup shows (Store:ReagentsOn).
 function Reagents.Rows(class, saved, counts, defaultOn, ammo, setupOn)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
   local entries, rows = {}, {}
@@ -444,7 +444,7 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo, setupOn)
     local buy = own.buy == true and not Reagents.NO_WANT[e.id] and not Reagents.UNSOLD[e.id]
     rows[i] = {
       id = e.id, itemID = e.id, ammo = e.ammo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
-      on = on, start = start, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
+      on = on, start = start, hidden = not on and (start or setupOn ~= nil and setupOn[e.id] == false), showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
       unsold = unsold, buy = buy,
       -- Ammunition that a vendor turned out to sell (Always upgrade) keeps its box.
       canBuy = not Reagents.NO_WANT[e.id] and (not unsold or buy),

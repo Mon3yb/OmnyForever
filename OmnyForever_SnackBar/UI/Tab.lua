@@ -15,7 +15,7 @@
 --   opens the picker beside it for that Bar and takes what is dropped on it. Below
 --   the Bars the Setup's Reagent Bar (UI/ReagentBar.lua).
 --   Everything in my bags: the consumables in the bags now, by kind. A click
---   crosses an item out (off the Bar for good, still listed), another brings it
+--   hides an item or a Reagent (off the Bar for good, still listed), another brings it
 --   back.
 -- Shopping (UI/Shop.lua)
 --   Snacks with their Want and the Shopping List; Reagents (UI/Reagents.lua) with
@@ -394,6 +394,25 @@ function Tab.SnackMenu(owner, itemID, details)
       root:CreateButton("Forget its Buff", function() ns.App.Forget(itemID) end)
     end
     root:CreateButton("Remove", function() if index() then ns.App.Remove(itemID, index()) end end)
+  end)
+end
+
+-- The menu of an item of Everything in my bags.
+function Tab.BagMenu(owner, itemID)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local hidden = ns.App.IsCrossedOut(itemID)
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(ns.App.Item(itemID).name or ("item " .. itemID))
+    root:CreateButton(hidden and "Show" or "Hide", function()
+      if ns.App.IsCrossedOut(itemID) == hidden then ns.App.ToggleCrossedOut(itemID) end
+    end)
+    local to = root:CreateButton("Copy to")
+    for _, s in ipairs(setups()) do
+      to:CreateButton(s.name, function()
+        local k = setupIndex(s.name)
+        if k then ns.App.Add(itemID, k) end
+      end)
+    end
   end)
 end
 
@@ -954,7 +973,18 @@ function Tab.CreateGhost()
 end
 
 -- Opens Bar n's own settings, or closes them there.
+-- On the page Everything in my bags they show in any case: n says which.
+function Tab.SettingOpen(n)
+  if onBags then return (Tab.bagShows or 1) == n end
+  return Tab.setting == n
+end
+
 function Tab.ToggleSetting(n)
+  if onBags then
+    Tab.ClosePopups()
+    Tab.bagShows = n ~= 1 and not Tab.SettingOpen(n) and n or nil
+    return Tab.Refresh()
+  end
   local open = Tab.setting ~= n
   Tab.Dismiss()
   adding, picked = nil, nil
@@ -1020,10 +1050,10 @@ function Tab.StartBarName(n)
   box.bar, box.setup = n, Tab.Selected()
 end
 
-local function createBarRow(n)
-  local row = CreateFrame("Frame", nil, snacksPane)
-  row:SetFrameLevel((snacksPane:GetFrameLevel() or 0) + 1)
-  row.count = 0
+-- The box of a Bar with the place for its name.
+function Tab.CreateBox(pane)
+  local row = CreateFrame("Frame", nil, pane)
+  row:SetFrameLevel((pane:GetFrameLevel() or 0) + 1)
   row.title = Style.Text(row, "GameFontHighlightSmall", C.dim)
   row.title:SetPoint("LEFT", row, "TOPLEFT", 7, -(BOX.top + TILE / 2))
   row.title:SetWidth(BOX.icons - 9)
@@ -1035,6 +1065,38 @@ local function createBarRow(n)
   Style.Fill(row, C.bg) -- darker than the page
   Style.Border(row, C.track)
   row:EnableMouse(true)
+  return row
+end
+
+-- The small button at the right of a box that opens the settings of Bar n; the little
+-- bar on it lies or stands as the Bar does (Paint).
+function Tab.SettingsButton(row, n, line, note)
+  local b = Tab.Small(row, "", 16, function() Tab.ToggleSetting(n) end, line, note)
+  b.turns = n
+  b.setBorder = Style.Border(b, C.line)
+  b.sign = Style.Rect(b, C.dim, "OVERLAY")
+  b.sign:SetPoint("CENTER")
+  function b.Paint(down)
+    b.sign:SetSize(down and 4 or 10, down and 10 or 4)
+    local edge = Tab.SettingOpen(n) and C.accent or C.line
+    b.setBorder(edge[1], edge[2], edge[3], 1)
+  end
+  return b
+end
+
+-- The cross over an icon that is hidden in Everything in my bags.
+function Tab.HiddenCross(art)
+  local cross = art:CreateTexture(nil, "OVERLAY")
+  cross:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
+  cross:SetPoint("TOPLEFT", 5, -5)
+  cross:SetPoint("BOTTOMRIGHT", -5, 5)
+  cross:Hide()
+  return cross
+end
+
+local function createBarRow(n)
+  local row = Tab.CreateBox(snacksPane)
+  row.count = 0
   local function take() ns.App.Drop(n) end
   row:SetScript("OnReceiveDrag", take)
   row:SetScript("OnMouseUp", function()
@@ -1052,14 +1114,9 @@ local function createBarRow(n)
   row.remove = Tab.Small(row, "x", 16, function() Tab.AskRemoveBar(n) end, function() return "Remove " .. ns.App.BarName(n, Tab.Selected()) end,
     function() return "Its Snacks go to " .. (n == 1 and "the next Bar" or ns.App.BarName(1, Tab.Selected())) .. ". Asks first." end)
   row.remove:SetPoint("TOPRIGHT", -4, -(BOX.top + 1))
-  -- Its own settings; the little bar on it lies or stands as the Bar does.
-  row.turn = Tab.Small(row, "", 16, function() Tab.ToggleSetting(n) end, function() return "Settings of " .. ns.App.BarName(n, Tab.Selected()) end,
+  row.turn = Tab.SettingsButton(row, n, function() return "Settings of " .. ns.App.BarName(n, Tab.Selected()) end,
     function() return "Runs " .. (Tab.IsDown(n) and "down" or "across") .. " the screen. Click to change that, and to give this Bar its own size, look and warnings." end)
   row.turn:SetPoint("TOPRIGHT", -4, -(BOX.top + TILE - 17))
-  row.turn.turns = n
-  row.turn.setBorder = Style.Border(row.turn, C.line)
-  row.turn.sign = Style.Rect(row.turn, C.dim, "OVERLAY")
-  row.turn.sign:SetPoint("CENTER")
   local plus = Tab.Above(CreateFrame("Button", nil, row))
   plus.plusOf = n
   plus:SetSize(TILE, TILE)
@@ -1248,10 +1305,7 @@ local function showSnacks()
       row:SetSize(boxW, barHeight(#ids))
       Tab.FitName(row.title, ns.App.BarTitle(n, Tab.Selected()))
       row.remove:SetShown(bars > 1)
-      local down = Tab.IsDown(n)
-      row.turn.sign:SetSize(down and 4 or 10, down and 10 or 4)
-      local edge = Tab.setting == n and C.accent or C.line
-      row.turn.setBorder(edge[1], edge[2], edge[3], 1)
+      row.turn.Paint(Tab.IsDown(n))
       row.top = y
       local settings = ns.App.BarSettings(n, Tab.Selected())
       for k, id in ipairs(ids) do
@@ -1796,10 +1850,11 @@ end
 
 -- Everything in my bags ------------------------------------------------------------------
 
-local ICONS_X, ICONS_Y = 100, PANE_Y -- the icons: beside their kind, below the title and the hint
+-- Looks as a Setup with one Bar: a box with the items, a line of 12 each, and the Reagent
+-- Bar below it. What is hidden stays in its place, grey with a cross.
 local bagIntro, bagCount, bagScroll
-local bagIcons, bagLabels = {}, {}
-local bagCols, bagLines, bagOffset = 12, 8, 0
+local bagIcons = {}
+local bagLines, bagOffset = 2, 0 -- the lines that fit, and how many are scrolled past
 
 local function createBagView()
   bagsPane = CreateFrame("Frame", nil, views.setups)
@@ -1821,6 +1876,12 @@ local function createBagView()
     bagOffset = bagOffset - delta
     Tab.Refresh()
   end)
+  local row = Tab.CreateBox(bagsPane)
+  Tab.bagRow = row
+  row:SetPoint("TOPLEFT", PAD + BOX.x, -PANE_Y)
+  row.title:SetText("Bar")
+  row.kinds = {} -- the lines between two kinds
+  row.turn = Tab.SettingsButton(row, 1, "Settings of its Bar", "They show on this page.")
   Tab.bagReagents = Tab.CreateReagentBar(bagsPane)
   Tab.bagSettings = Tab.CreateBagSettings(bagsPane)
 end
@@ -1829,22 +1890,25 @@ end
 local function bagIcon(i)
   local b = bagIcons[i]
   if b then return b end
-  b = CreateFrame("Button", nil, bagsPane)
-  b:SetSize(CELL, CELL)
-  b.bagItem = Style.Icon(b, CELL)
+  b = Tab.Above(CreateFrame("Button", nil, bagsPane))
+  b.bagItem = Style.Icon(b, TILE)
   b.bagItem:SetAllPoints()
   b.count = Style.Text(b.bagItem, "NumberFontNormalSmall", C.text, "OVERLAY")
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.cross = b.bagItem:CreateTexture(nil, "OVERLAY")
-  b.cross:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
-  b.cross:SetSize(CELL - 6, CELL - 6)
-  b.cross:SetPoint("CENTER")
-  Style.Highlight(b, 0.3)
+  b.cross = Tab.HiddenCross(b.bagItem)
+  Style.Highlight(b, 0.2)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   local function enter(self)
-    itemTooltip(self, "ANCHOR_BOTTOMRIGHT", self.itemID, ns.App.IsCrossedOut(self.itemID)
-      and "Crossed out: not on the Bar. Click to bring it back." or (ns.App.Line(self.itemID) .. ". Click to cross it out."))
+    local hidden = ns.App.IsCrossedOut(self.itemID)
+    itemTooltip(self, "ANCHOR_RIGHT", self.itemID, "Click: " .. (hidden and "show it again" or "hide it") .. ". Right-click: menu.",
+      self.group .. ". " .. (hidden and "Hidden: not on the Bar." or ns.App.Line(self.itemID) .. "."))
   end
-  b:SetScript("OnClick", function(self)
+  b:SetScript("OnClick", function(self, button)
+    Tab.ClosePopups()
+    if button == "RightButton" then
+      GameTooltip:Hide()
+      return Tab.BagMenu(self, self.itemID)
+    end
     ns.App.ToggleCrossedOut(self.itemID)
     enter(self)
   end)
@@ -1854,87 +1918,61 @@ local function bagIcon(i)
   return b
 end
 
--- Too many lines for the page: kinds with few icons stand two to a line (line.pair is
--- the second), from half of the page on.
-function Tab.PairKinds(lines)
-  local out, fit = {}, math.floor((Tab.bagHalf - ICONS_X + CELL_GAP) / (CELL + CELL_GAP))
-  for k, line in ipairs(lines) do
-    local last, next = out[#out], lines[k + 1]
-    local whole = line.first and #line.ids <= fit and not (next and next.kind == line.kind)
-    if whole and last and last.open then last.pair, last.open = line, nil
-    else
-      line.open = whole or nil
-      out[#out + 1] = line
-    end
-  end
-  return out
-end
-
 local function showBagView()
   local bags, on = ns.App.BagSnacks(), ns.App.BagMode()
   bagIntro:SetText((#bags.all == 0 and "No consumables in your bags. They show here as soon as you carry some."
-    or "Click an item to keep it off the Bar, also when you loot it again. Click it again to bring it back.")
+    or "Click an item or a Reagent to hide it, also when you loot it again. Click it again to show it.")
     .. "\n" .. (on and "The Bar shows these now; your Setups rest."
     or "|cffff9d38Not on the Bar now.|r Choose Everything in my bags under The Bar shows."))
-  -- One line per kind, more when its icons don't fit in one.
-  local lines = {}
-  for _, id in ipairs(bags.all) do
-    local line, kind = lines[#lines], bags.kinds[id]
-    if not line or line.kind ~= kind or #line.ids >= bagCols then
-      line = { kind = kind, ids = {}, first = not line or line.kind ~= kind }
-      lines[#lines + 1] = line
-    end
-    line.ids[#line.ids + 1] = id
-  end
-  local used, step = 0, CELL + CELL_GAP
   Tab.LayoutBags()
-  if #lines > bagLines then lines = Tab.PairKinds(lines) end
-  -- Right below the icons the Reagent Bar, then the settings (or those at the right).
-  local y = ICONS_Y + clamp(#lines, 1, bagLines) * step + 4
-  Tab.bagReagents.Show(PAD + BOX.x, y, Tab.SNACKS_W - 2 * BOX.x, ICONS_Y + paneH)
-  local reagentRow = Tab.bagReagents.row
-  if reagentRow:IsShown() then y = y + reagentRow:GetHeight() + 8 end
-  Tab.bagSettings:SetPoint("TOPLEFT", Tab.bagBeside and PAD + Tab.SNACKS_W + Tab.BESIDE_GAP or PAD - 12, -(Tab.bagBeside and ICONS_Y or y))
-  Tab.bagSettings.Fill()
-  bagOffset = clamp(bagOffset, 0, math.max(0, #lines - bagLines))
-  -- One piece of a line: the name of the kind and its icons.
-  local function show(at, line, n, x)
-    local label = bagLabels[at]
-    if line and not label then
-      label = Style.Text(bagsPane, "GameFontHighlightSmall", C.dim)
-      bagLabels[at] = label
+  local row = Tab.bagRow
+  local lines = math.max(1, math.ceil(#bags.all / LINE))
+  local fit = math.min(lines, bagLines)
+  bagOffset = clamp(bagOffset, 0, lines - fit)
+  local down, settings = ns.App.BarSettings(1, 0).orientation == "vertical", ns.App.BarSettings(1, 0)
+  row:SetSize(Tab.SNACKS_W - 2 * BOX.x, Tab.BagHeight(fit))
+  row.turn:SetPoint("TOPRIGHT", -4, -(BOX.top + math.max(BOX.size, BOX.least) - 17))
+  row.turn.Paint(down)
+  local used, marks = 0, 0
+  for k = bagOffset * LINE + 1, math.min(#bags.all, (bagOffset + fit) * LINE) do
+    used = used + 1
+    local id = bags.all[k]
+    local b, cell, hidden = bagIcon(used), ns.App.Cell(id, 1, 0, settings), ns.App.IsCrossedOut(id)
+    local x, y = placeOf(used)
+    b.itemID, b.group = id, bags.kinds[id].label or bags.kinds[id].key
+    b:SetSize(BOX.size, BOX.size)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", PAD + BOX.x + x, -(PANE_Y + y))
+    b.bagItem.icon:SetTexture(cell.icon or QUESTION_MARK)
+    b.bagItem.icon:SetDesaturated(hidden)
+    b.bagItem.icon:SetAlpha(hidden and 0.35 or 1)
+    b.cross:SetShown(hidden)
+    b.count:SetText(hidden and "" or cell.countText)
+    b:Show()
+    -- A line where the next kind starts.
+    if k > 1 and bags.kinds[id] ~= bags.kinds[bags.all[k - 1]] then
+      marks = marks + 1
+      row.kinds[marks] = row.kinds[marks] or Style.Rect(row, C.faint, "OVERLAY")
+      local mark = row.kinds[marks]
+      mark:SetSize(1, BOX.size)
+      mark:ClearAllPoints()
+      mark:SetPoint("TOPLEFT", x - math.ceil((BOX.step - BOX.size) / 2), -y)
+      mark:Show()
     end
-    if label then
-      label:SetShown(line ~= nil)
-      label:SetPoint("TOPLEFT", PAD + x, -(ICONS_Y + (n - 1) * step + 8))
-      -- The kind again on the first line shown, when the list is scrolled.
-      label:SetText(line and (line.first or n == 1) and (line.kind.label or line.kind.key) or "")
-    end
-    for k, id in ipairs(line and line.ids or {}) do
-      used = used + 1
-      local b, cell, crossed = bagIcon(used), ns.App.Cell(id, 1, 0), ns.App.IsCrossedOut(id)
-      b.itemID = id
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", PAD + x + ICONS_X + (k - 1) * step, -(ICONS_Y + (n - 1) * step))
-      b.bagItem.icon:SetTexture(cell.icon or QUESTION_MARK)
-      b.bagItem.icon:SetDesaturated(crossed)
-      b.bagItem.icon:SetAlpha(crossed and 0.35 or 1)
-      b.cross:SetShown(crossed)
-      b.count:SetText(crossed and "" or cell.countText)
-      b:Show()
-    end
-  end
-  Tab.bagRows = math.max(bagLines, Tab.bagRows or 0) -- lines that may have labels
-  for n = 1, Tab.bagRows do
-    local line = n <= bagLines and lines[bagOffset + n] or nil
-    show(2 * n - 1, line, n, 0)
-    show(2 * n, line and line.pair, n, Tab.bagHalf)
   end
   for i = used + 1, #bagIcons do bagIcons[i]:Hide() end
-  bagScroll:SetView(bagOffset, bagLines, #lines, bagLines * step - CELL_GAP)
+  for i = marks + 1, #row.kinds do row.kinds[i]:Hide() end
+  bagScroll:SetView(bagOffset, fit, lines, row:GetHeight())
+  -- Right below the Reagent Bar, then the settings (or those at the right).
+  local y = PANE_Y + row:GetHeight() + BOX.gap
+  Tab.bagReagents.Show(PAD + BOX.x, y, Tab.SNACKS_W - 2 * BOX.x, PANE_Y + paneH)
+  local reagentRow = Tab.bagReagents.row
+  if reagentRow:IsShown() then y = y + reagentRow:GetHeight() + BOX.gap + 2 elseif Tab.bagShows then Tab.bagShows = nil end
+  Tab.bagSettings:SetPoint("TOPLEFT", Tab.bagBeside and PAD + Tab.SNACKS_W + Tab.BESIDE_GAP or PAD - 12, -(Tab.bagBeside and PANE_Y or y))
+  Tab.bagSettings.Fill(Tab.bagShows ~= nil)
   local crossedOut = #bags.all - #bags.shown
-  Tab.ShowBarPanel(LEFT_W + PAD + Tab.SNACKS_W - BOX.x - 26, reagentRow.top, H - HEAD_H)
-  bagCount:SetText(#bags.shown .. (on and " on the Bar" or " for the Bar") .. (crossedOut > 0 and (", " .. crossedOut .. " crossed out") or ""))
+  Tab.ShowBarPanel() -- none here
+  bagCount:SetText(#bags.shown .. (on and " on the Bar" or " for the Bar") .. (crossedOut > 0 and (", " .. crossedOut .. " hidden") or ""))
 end
 
 -- Conditions --------------------------------------------------------------------------------
@@ -2056,18 +2094,27 @@ end
 
 function Tab.PageSize() return W, H end -- for tests/smoke.lua
 
+-- The box of the bags with so many lines of icons.
+function Tab.BagHeight(lines) return math.max(BOX.least, lines * BOX.step - (BOX.step - BOX.size)) + 2 * BOX.top end
+
+-- Smaller icons until all of them fit, then as many lines as do.
 function Tab.LayoutBags()
-  local step, cols, lines, beside = CELL + CELL_GAP, bagCols, bagLines, Tab.bagBeside
+  local lines, size, beside = bagLines, BOX.size, Tab.bagBeside
   Tab.bagBeside = paneW >= Tab.SNACKS_W + Tab.BESIDE_GAP + Tab.BAG_W
-  local w, h = Tab.bagBeside and Tab.SNACKS_W or paneW, paneH
-  if not Tab.bagBeside then h = h - Tab.BAG_H - 4 end
-  if #ns.App.ReagentRows(0) > 0 then h = h - TILE - 2 * BOX.top - 8 end
-  bagCols = math.max(1, math.floor((w - ICONS_X + CELL_GAP) / step))
-  bagLines = math.max(1, math.floor(h / step))
-  Tab.bagHalf = math.floor(w / 2)
-  bagIntro:SetWidth(w)
-  bagScroll:SetPoint("TOPLEFT", PAD + w + 4, -ICONS_Y)
-  return cols ~= bagCols or lines ~= bagLines or beside ~= Tab.bagBeside
+  local h = paneH
+  if not Tab.bagBeside then h = h - Tab.BAG_H - 2 end
+  if #ns.App.ReagentRows(0) > 0 then h = h - TILE - 2 * BOX.top - BOX.gap end
+  h = h - BOX.gap
+  local need = math.max(1, math.ceil(#ns.App.BagSnacks().all / LINE))
+  for s = TILE, 26, -1 do
+    BOX.size, BOX.step = s, s + (s == TILE and GAP or 4)
+    if Tab.BagHeight(need) <= h then break end
+  end
+  bagLines = need
+  while bagLines > 1 and Tab.BagHeight(bagLines) > h do bagLines = bagLines - 1 end
+  bagIntro:SetWidth(Tab.SNACKS_W)
+  bagScroll:SetPoint("TOPLEFT", PAD + Tab.SNACKS_W - BOX.x + 3, -PANE_Y)
+  return lines ~= bagLines or size ~= BOX.size or beside ~= Tab.bagBeside
 end
 
 -- Lays the whole tab out for a page of w x h and shows it anew.
@@ -2230,7 +2277,7 @@ function Tab.BarState()
   if ns.App.BagMode() then
     local bags = ns.App.BagSnacks()
     local crossedOut = #bags.all - #bags.shown
-    return "On the Bar: |cff2ec4b6everything in my bags|r" .. (crossedOut > 0 and (" (" .. crossedOut .. " crossed out)") or "")
+    return "On the Bar: |cff2ec4b6everything in my bags|r" .. (crossedOut > 0 and (" (" .. crossedOut .. " hidden)") or "")
   end
   local s = setups()[ns.App.active]
   return "On the Bar: |cff2ec4b6" .. (s and s.name or "?") .. "|r" .. (ns.App.Pinned() and " (always)" or " (automatic)")

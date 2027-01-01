@@ -3,7 +3,8 @@
 -- once they are low. It is no Bar: it is always there, and what is on it counts
 -- neither as Snacks nor toward the number of Bars. The + square lists the other
 -- Reagents of the class, a right-click opens the menu of one, the small button at the right has
--- its place and look (UI/Popups.lua). Everything in my bags has one too.
+-- its place and look (UI/Popups.lua). Everything in my bags has
+-- one too: there a click hides one, as it does an item, and it stays in its place.
 local _, ns = ...
 
 local Style = ns.Style
@@ -44,6 +45,13 @@ local function openShopping()
   ns.Shop.Part("reagents")
 end
 
+-- Hides a Reagent in Everything in my bags, or shows it again.
+local function show(id, on)
+  if not on then return ns.App.RemoveReagent(id, 0) end
+  ns.App.SetReagent(id, "on", true, 0)
+  Tab.Refresh()
+end
+
 -- The menu of a Reagent on the row. The Setup is the one it was opened for, while it is there.
 local function menu(owner, r)
   if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -52,8 +60,8 @@ local function menu(owner, r)
   MenuUtil.CreateContextMenu(owner, function(_, root)
     root:CreateTitle(name(r))
     root:CreateButton("Numbers on Shopping", openShopping)
+    if of == 0 then return root:CreateButton(r.on and "Hide" or "Show", function() show(r.id, not r.on) end) end
     root:CreateButton("Remove", function()
-      if of == 0 then return ns.App.RemoveReagent(r.id, 0) end
       for i, s in ipairs(ns.App.Setups()) do if s.name == named then ns.App.RemoveReagent(r.id, i) end end
     end)
   end)
@@ -66,17 +74,21 @@ local function createTile(bar, k)
   b.art:SetAllPoints()
   b.count = Style.Text(b.art, "NumberFontNormalSmall", C.text, "OVERLAY")
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+  b.cross = Tab.HiddenCross(b.art)
   Style.Highlight(b, 0.2)
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   local function enter(self)
-    itemTip(self, self.reagent, "Click: its numbers on the Shopping page. Right-click: menu.")
+    if setup() ~= 0 then return itemTip(self, self.reagent, "Click: its numbers on the Shopping page. Right-click: menu.") end
+    itemTip(self, self.reagent, self.reagent.on and "Click: hide it. Right-click: menu." or "Hidden. Click: show it again. Right-click: menu.")
   end
   b:SetScript("OnClick", function(self, button)
     if ns.Game.CursorItem() then return ns.App.DropReagent(setup()) end
     Tab.ClosePopups()
     hideTip()
     if button == "RightButton" then return menu(self, self.reagent) end
-    openShopping()
+    if setup() ~= 0 then return openShopping() end
+    show(self.reagent.id, not self.reagent.on)
+    enter(self)
   end)
   b:SetScript("OnReceiveDrag", function() ns.App.DropReagent(setup()) end)
   b:SetScript("OnEnter", enter)
@@ -196,12 +208,9 @@ function Tab.CreateReagentBar(pane)
   local function take() ns.App.DropReagent(setup()) end
   row:SetScript("OnReceiveDrag", take)
   row:SetScript("OnMouseUp", function() if ns.Game.CursorItem() then take() else Tab.ClosePopups() end end)
-  row.turn = Tab.Small(row, "", 16, function() Tab.ToggleSetting(ns.Snacks.REAGENT_BAR) end, "Settings of the Reagents",
+  row.turn = Tab.SettingsButton(row, ns.Snacks.REAGENT_BAR, "Settings of the Reagents",
     "Where they show on screen, which way they run, and their own size and look.")
   row.turn:SetPoint("BOTTOMRIGHT", -4, BOX.top + 1)
-  row.turn.setBorder = Style.Border(row.turn, C.line)
-  row.turn.sign = Style.Rect(row.turn, C.dim, "OVERLAY")
-  row.turn.sign:SetPoint("CENTER")
   local plus = Tab.Above(CreateFrame("Button", nil, row))
   row.plus = plus
   plus.setBorder = Style.Border(plus, C.track)
@@ -223,7 +232,7 @@ function Tab.CreateReagentBar(pane)
   function bar.Show(x, y, width, height)
     local on, off = {}, {}
     for _, r in ipairs(ns.App.ReagentRows(setup())) do
-      local to = r.on and on or off
+      local to = (r.on or r.hidden and setup() == 0) and on or off
       to[#to + 1] = r
     end
     row:SetShown(#on + #off > 0)
@@ -248,9 +257,10 @@ function Tab.CreateReagentBar(pane)
         b:SetPoint("TOPLEFT", ICONS_X + (k - 1) * step, -BOX.top)
         local none = r.count == 0
         b.art.icon:SetTexture(r.icon or QUESTION_MARK)
-        b.art.icon:SetDesaturated(none or r.unlearned ~= nil)
-        b.art.icon:SetAlpha(r.unlearned and 0.35 or 1)
-        b.count:SetText(tostring(r.count))
+        b.art.icon:SetDesaturated(none or r.unlearned ~= nil or not r.on)
+        b.art.icon:SetAlpha((r.unlearned or not r.on) and 0.35 or 1)
+        b.cross:SetShown(not r.on)
+        b.count:SetText(r.on and tostring(r.count) or "")
         setColor(b.count, r.unlearned and C.dim or none and C.empty or r.low and C.warn or C.text)
       end
     end
@@ -263,10 +273,7 @@ function Tab.CreateReagentBar(pane)
     plus.setBorder(c[1], c[2], c[3], 1)
     row.note:SetShown(ICONS_X + places * step + (row.note:GetStringWidth() or 0) + 44 <= width)
     local settings = ns.App.ReagentSettings(setup())
-    local down = settings.orientation == "vertical"
-    row.turn.sign:SetSize(down and 4 or 10, down and 10 or 4)
-    c = Tab.setting == ns.Snacks.REAGENT_BAR and C.accent or C.line
-    row.turn.setBorder(c[1], c[2], c[3], 1)
+    row.turn.Paint(settings.orientation == "vertical")
     showList(bar, off, x + plusX, y + BOX.top, size, x + width, height)
   end
   return bar

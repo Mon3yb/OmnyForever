@@ -142,3 +142,12 @@ Version, CHANGELOG.md and News.lua.
 - Marco: the settings of its Bar show on the page, below or beside the items, not behind a button; the Reagents were lost at the bottom of the page.
 - The Reagents follow right below the items. The settings stand beside them from a page of 1246 units on, below the Reagents in a narrower one. When the kinds need more lines than fit there, those with few icons stand two to a line; beyond that the items scroll and the settings stay in view.
 - To see in game: both window widths, each page of the settings, many items in the smallest window.
+- Seen by Marco, 14:32: looks good, but it should behave like the rest of the page.
+
+## Everything in my bags like the other Setups, 2027-01-01 14:32
+
+- The items stand in the box of a Bar, 12 to a line, in the order of their kinds (a thin line where the next kind starts, its name in the tooltip). No + and no dragging, as the bags fill it. Smaller icons until all fit, then it scrolls.
+- A click hides an item or a Reagent, another shows it again. Hidden ones stay in place, grey with a cross. A Reagent hidden here stays in the Setups. In a Setup a click on a Reagent still opens Shopping.
+- A right-click opens the menu: Hide or Show, and Copy to a Setup (items) or Numbers on Shopping (Reagents).
+- The settings stay on the page; the small button of each row says whose show.
+- To see in game: hide and show an item and a Reagent, also in a fight (the Bar changes after it), both menus, both small buttons, the page with many items.

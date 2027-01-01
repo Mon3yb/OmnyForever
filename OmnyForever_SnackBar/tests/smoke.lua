@@ -1797,8 +1797,8 @@ do
   local all = { FLASK, JUJU, FOOD, POTION, SCROLL, STONE2 }
   check(same(barItems(), all), "one switch: every consumable in the bags is on the Bar, by kind (the writ and the Hearthstone are not)")
   check(SnackBarDB.settings.bags == true and setupsText() == kept, "it is a setting of the SnackBar, the Setups are as they were")
-  check(visibleText("For weapons") and visibleText("6 on the Bar")
-    and visibleStart("Click an item to keep it off the Bar"), "the page turns to it: what is in the bags by kind, and that you can click")
+  check(cardIcon(STONE2).group == "For weapons" and visibleText("6 on the Bar")
+    and visibleStart("Click an item or a Reagent to hide it"), "the page turns to it: what is in the bags by kind, and that you can click")
   check(snackNs.Tab.BarState() == "On the Bar: |cff2ec4b6everything in my bags|r", "the Hub's status says so")
 
   -- Setups rest: neither pinning nor a change of place changes the Bar.
@@ -1853,10 +1853,10 @@ do
   check(not cardIcon(POTION).cross:IsShown(), "nothing is crossed out at first")
   click(cardIcon(POTION))
   check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, STONE2 }), "a click on an item in the card takes it off the Bar")
-  check(cardIcon(POTION).cross:IsShown() and cardIcon(POTION).bagItem.icon.desaturated and visibleText("6 on the Bar, 1 crossed out"),
+  check(cardIcon(POTION).cross:IsShown() and cardIcon(POTION).bagItem.icon.desaturated and visibleText("6 on the Bar, 1 hidden"),
     "it stays in the card, dimmed with a cross, and is counted apart")
-  check(table.concat(tooltip, " "):find("Click to bring it back", 1, true), "its tooltip says how to bring it back")
-  check(not minimapTooltip():find("Major Mana Potion", 1, true) and snackNs.Tab.BarState():find("(1 crossed out)", 1, true),
+  check(table.concat(tooltip, " "):find("show it again", 1, true), "its tooltip says how to bring it back")
+  check(not minimapTooltip():find("Major Mana Potion", 1, true) and snackNs.Tab.BarState():find("(1 hidden)", 1, true),
     "neither the Minimap Button tooltip nor the status count it")
   local potions = bags[POTION]
   for i, v in ipairs(slots) do if v == POTION then table.remove(slots, i) end end
@@ -1875,6 +1875,14 @@ do
   inCombat = false
   fireEvent("PLAYER_REGEN_ENABLED")
   check(same(barItems(), { FLASK, JUJU, 13452, BREAD, FOOD, POTION, STONE2 }), "then the potion is back at its place")
+
+  do -- the same menu as elsewhere, with Hide and Show
+    local function menu() return menuOf(function() cardIcon(POTION).scripts.OnClick(cardIcon(POTION), "RightButton") end) end
+    menu().Hide()
+    check(cardIcon(POTION).cross:IsShown() and #barItems() == 6, "Hide in its menu takes it off the Bar")
+    menu().Show()
+    check(not cardIcon(POTION).cross:IsShown() and #barItems() == 7, "Show brings it back")
+  end
 
   -- Hide used: a flask whose Buff runs is left off, also here.
   App.SetSetting("hideUsed", true)
@@ -1914,7 +1922,7 @@ do
   slots = slotsBefore
   fireEvent("BAG_UPDATE_DELAYED")
   SlashCmdList.SNACKBAR("")
-  check(visibleStart("Click an item to keep it off the Bar"), "the tab opens on it while it is on")
+  check(visibleStart("Click an item or a Reagent to hide it"), "the tab opens on it while it is on")
   barShows("Automatic, by Conditions")
   check(same(barItems(), wasOnBar) and setupsText() == kept and App.Setups()[App.active].name == onBar and setupRow(onBar).dot:IsShown(),
     "switched off: the Setups choose the Bar again, as they were")
@@ -2242,7 +2250,7 @@ do
     chooseShop()
     check(visibleText("Goes by your Setups, also while they rest."), "my own page says that it goes by the Setups")
     App.SetWant(POTION, 50)
-    check(Tab.BarState():find("everything in my bags", 1, true) and Tab.BarState():find("(1 crossed out)", 1, true) and App.ShoppingCount() == 1,
+    check(Tab.BarState():find("everything in my bags", 1, true) and Tab.BarState():find("(1 hidden)", 1, true) and App.ShoppingCount() == 1,
       "the header says what is on the Bar, the Shopping button what is to buy")
     App.SetWant(POTION, 4)
     App.ToggleCrossedOut(POTION)
@@ -3865,18 +3873,38 @@ local function plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r"
     barShows("Everything in my bags")
     do
       check(Tab.BarsOpen() == 0 and Tab.bagReagents.row:IsVisible() and #tiles() == 2, "its page has the row")
-      Tab.ToggleSetting("reagents")
-      check(visibleText("Reagents of Everything in my bags"), "... with its settings")
-      Tab.ClosePopups()
+      click(Tab.bagReagents.row.turn)
+      check(visibleText("Reagent settings") and not visibleText("Bar settings"), "its small button shows its settings in place of the Bar's")
+      click(Tab.bagRow.turn)
+      check(visibleText("Bar settings") and not visibleText("Reagent settings"), "the one of the items brings those back")
+      -- A click hides a Reagent, as it does an item; it stays where it is.
+      local id = tiles()[1].reagent.id
+      local function onSetups()
+        local list = {}
+        for k = 1, #App.Setups() do for _, r in ipairs(App.ReagentRows(k)) do list[#list + 1] = tostring(r.on) end end
+        return table.concat(list, ",")
+      end
+      local before = onSetups()
+      click(tiles()[1])
+      check(#tiles() == 2 and tiles()[1].cross:IsShown() and tiles()[1].reagent.id == id and tiles()[1].reagent.hidden,
+        "a click hides a Reagent, it stays on the page")
+      check(onSetups() == before, "the Setups keep theirs")
+      click(tiles()[1])
+      check(#tiles() == 2 and not tiles()[1].cross:IsShown(), "another click shows it again")
+      menuOf(function() tiles()[1].scripts.OnClick(tiles()[1], "RightButton") end).Hide()
+      check(tiles()[1].cross:IsShown(), "so does Hide in its menu")
+      menuOf(function() tiles()[1].scripts.OnClick(tiles()[1], "RightButton") end).Show()
+      check(not tiles()[1].cross:IsShown(), "... and Show")
       -- The settings of its Bar are on the page: below the Reagents, or beside the icons.
       local own, row = Tab.bagSettings, Tab.bagReagents.row
+      local tabs, pages = own.bar.tabs, own.bar.pages
       local was = { Tab.PageSize() }
       tabPage().OmnyResize(838, 489)
       check(own:IsVisible() and -own.point[3] >= -row.point[3] + row.sizeH and -own.point[3] + own.sizeH <= 489 - 34,
         "its settings show below the Reagents, within the smallest window: " .. -own.point[3] + own.sizeH)
-      click(own.tabs[2])
-      check(own.pages[2][5]:IsVisible() and -own.pages[2][5].point[3] + own.pages[2][5].sizeH <= own.sizeH, "all five lines fit")
-      click(own.tabs[1])
+      click(tabs[2])
+      check(pages[2][5]:IsVisible() and -pages[2][5].point[3] + pages[2][5].sizeH <= own.sizeH, "all five lines fit")
+      click(tabs[1])
       tabPage().OmnyResize(1300, 600)
       check(own.point[2] >= 594 and own.point[3] == -74, "with room they show beside the icons")
       tabPage().OmnyResize(was[1], was[2])

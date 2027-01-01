@@ -236,16 +236,26 @@ local function fill(panel, n, i)
 end
 
 -- The settings of the Bar of Everything in my bags, on its page itself: a frame of
--- Tab.BAG_W x Tab.BAG_H with Fill().
+-- Tab.BAG_W x Tab.BAG_H with Fill(reagents), which shows those of its Reagents instead.
 Tab.BAG_W, Tab.BAG_H = PANEL_W, 20 + ROWS_Y - TABS_Y + 5 * 26
 function Tab.CreateBagSettings(pane)
   local frame = CreateFrame("Frame", nil, pane)
   frame:SetSize(Tab.BAG_W, Tab.BAG_H)
-  local title = Style.Text(frame, "GameFontHighlightSmall", C.text)
-  title:SetPoint("TOPLEFT", 12, -2)
-  title:SetText("Bar settings")
-  addTabs(frame, TABS, 20, 26)
-  function frame.Fill() fill(frame, 1, 0) end
+  frame.title = Style.Text(frame, "GameFontHighlightSmall", C.text)
+  frame.title:SetPoint("TOPLEFT", 12, -2)
+  local function part(defs)
+    local f = CreateFrame("Frame", nil, frame)
+    f:SetAllPoints()
+    return addTabs(f, defs, 20, 26)
+  end
+  frame.bar = part(TABS)
+  function frame.Fill(reagents)
+    if reagents and not frame.reagents then frame.reagents = part(REAGENT_TABS) end
+    frame.bar:SetShown(not reagents)
+    if frame.reagents then frame.reagents:SetShown(reagents) end
+    frame.title:SetText(reagents and "Reagent settings" or "Bar settings")
+    if reagents then fill(frame.reagents, ns.Snacks.REAGENT_BAR, 0) else fill(frame.bar, 1, 0) end
+  end
   return frame
 end
 
