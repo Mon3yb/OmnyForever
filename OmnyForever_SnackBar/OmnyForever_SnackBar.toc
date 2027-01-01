@@ -31,6 +31,7 @@ Core\Reagents.lua
 Adapter\Game.lua
 Adapter\Auctionator.lua
 Adapter\Syndicator.lua
+Adapter\Alts.lua
 Adapter\Mailbox.lua
 Adapter\Vendor.lua
 Adapter\Ellesmere.lua

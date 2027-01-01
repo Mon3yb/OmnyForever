@@ -1980,7 +1980,7 @@ do
   local b = type_(FLASK, "5")
   b.scripts.OnEnterPressed(b)
   check(App.Want(FLASK) == 5 and visibleText("1") and #buttons("Shopping") == 1 and wantBox(FLASK).parent.buy.text == "4"
-    and wantBox(FLASK).parent.have.text == "1" and totalRow().buy.text == "4" and totalRow().cost.text == "no price",
+    and wantBox(FLASK).parent.bags.text == "1" and totalRow().buy.text == "4" and totalRow().cost.text == "no price",
     "a Want typed: the row says how many to buy, the header counts it")
   b = type_(FLASK, "9")
   b.scripts.OnEscapePressed(b)
@@ -2011,7 +2011,7 @@ do
     "the button keeps the number being typed, writes the list (the bank counts) and says so in one line")
   local row = wantBox(POTION).parent
   row.scripts.OnEnter(row)
-  check(row.have.text == "5" and tooltip[#tooltip] == "3 in the bags, 2 in the bank." and row.buy.text == "15" and row.cost.text ~= "",
+  check(row.bags.text == "3" and row.rest.text == "2" and tooltip[#tooltip] == "Bank | 2" and row.buy.text == "15" and row.cost.text ~= "",
     "the row has what there is (its tooltip: bags and bank), what to buy and its cost")
   check(totalRow().buy.text == "19" and totalRow().cost.text == row.cost.text
     and visibleText("The total leaves out 1 Snack without a price."), "the Total row adds up Buy and cost, a line names what has no price")
@@ -2185,7 +2185,8 @@ do
     GetAllCharacters = function() return { "Omny Bonk-PvE", BANKER .. "-PvE" } end,
     GetByCharacterFullName = function(name) if name == BANKER .. "-PvE" then return data end return { details = { character = me } } end,
   }, CallbackRegistry = { RegisterCallback = function(_, event, fn) cb[event] = fn end } }
-  snackNs.Stock.OnChange(function() Tab.Refresh() end)
+  snackNs.Stock.OnChange(function() snackNs.Alts.Forget(); Tab.Refresh() end)
+  snackNs.Alts.Forget()
   -- Mine: 12 potions, of which I want 4: 8 to spare. No food to spare: I want all.
   bags[POTION], inBank[POTION], bags[FOOD] = 10, 2, 6
   App.SetWant(POTION, 4)
@@ -2193,9 +2194,9 @@ do
   click(buttons("All Setups")[1])
   pick(BANKER, "All Setups")
   local r = wantBox(POTION).parent
-  check(#wantBoxes() == 3 and #buttons(BANKER .. ": All Setups") == 1 and visibleText("Have") and visibleText("Send"),
+  check(#wantBoxes() == 3 and #buttons(BANKER .. ": All Setups") == 1 and visibleText("Bank & alts") and visibleText("Send"),
     "the picker shows another character's Snacks, with the Send column")
-  check(r.have.text == "10" and r.send.text == "8" and r.buy.text == "12",
+  check(r.bags.text == "5" and r.rest.text == "17" and r.send.text == "8" and r.buy.text == "12",
     "its bags, bank and mail count; my spare ones are to mail, the rest to buy")
   check(wantBox(FOOD).parent.send.text == "0" and wantBox(FOOD).parent.buy.text == "20" and wantBox(FLASK).parent.buy.text == "0",
     "what I want myself is not to mail")
@@ -2269,7 +2270,7 @@ do
     "the button lists what to buy and says what to mail")
   data.mail[1].itemCount = 10
   cb.MailCacheUpdate()
-  check(wantBox(POTION).parent.have.text == "18", "mail sent counts as soon as Syndicator knows")
+  check(wantBox(POTION).parent.rest.text == "25", "mail sent counts as soon as Syndicator knows")
   data.bankTabs = {}
   Tab.Refresh()
   check(visibleText("Syndicator has not seen this character's bank yet: it is not counted."), "an unseen bank is said")
@@ -2304,7 +2305,7 @@ do
   end
   -- Potions: I have 12 and want 4 (8 spare), one misses 5 (of 23, 18 there), the other 10 (of 11).
   local p = sumRow(POTION)
-  check(#wantBoxes() == 0 and #buttons("All characters") == 1 and visibleText("Missing") and not visibleText("Have"),
+  check(#wantBoxes() == 0 and #buttons("All characters") == 1 and visibleText("Missing") and not visibleText("Bags"),
     "All characters: the Want is a sum, not typed")
   check(p.sumWant.text == "38" and p.missing.text == "15" and p.send.text == "8" and p.buy.text == "7",
     "my spare potions are shared out once, the rest is bought")
@@ -3555,7 +3556,38 @@ do
     for _, r in ipairs((App.ShoppingRows())) do if r.itemID == FISH_OIL then found = r end end
     check(found.missing == 0, "with them nothing is missing")
     reagentPage()
-    check(visibleText("Water Walking. 20 in the bank"), "... and the page says where they are")
+    local line = widget(FISH_OIL, "want").parent
+    check(line.bags.text == "0" and line.rest.text == "20" and line.missing.text == "0", "the page says where they are, and there is none to buy")
+    App.SetReagent(ANKH, "want", 8)
+    inBank[ANKH] = 4
+    Tab.Refresh()
+    local ankh = widget(ANKH, "want").parent
+    check(ankh.bags.text == "0" and ankh.rest.text == "4" and ankh.missing.text == "8", "of one a vendor sells the bags lack all 8: the bank does not count for Auto-buy")
+    for _, w in ipairs(widgets) do if w.headTip == "Buy" and w:IsVisible() then w.scripts.OnEnter(w) end end
+    check(tooltip[2]:find("bank", 1, true), "... and the heading says so")
+    -- Other characters: shown with the bank, each in the tooltip, never counted for Buy.
+    SnackBarDB.owned["Deep Pockets"] = { faction = "Alliance", bags = { [ANKH] = 2, [FISH_OIL] = 30 }, bank = { [ANKH] = 1 } }
+    SnackBarDB.owned["Far Away"] = { faction = "Horde", bags = { [ANKH] = 9 }, bank = {} }
+    _G.UnitFactionGroup = function() return "Alliance" end
+    snackNs.Alts.Forget()
+    inBank[FISH_OIL] = nil
+    Tab.Refresh()
+    check(ankh.rest.text == "7" and ankh.missing.text == "8" and line.rest.text == "30" and line.missing.text == "20",
+      "what an alt has is shown with the bank and not taken off Buy, one mail does not reach is left out")
+    tooltip = {}
+    ankh.scripts.OnEnter(ankh)
+    local said = table.concat(tooltip, "|")
+    check(said:find("Bank | 4|Deep Pockets | 3|Far Away (your mail does not reach it) | 9", 1, true), "the tooltip names the bank and each alt")
+    bags[ANKH] = 3
+    fireEvent("BAG_UPDATE_DELAYED")
+    wait(2)
+    check(SnackBarDB.owned["Omny Bonk"].bags[ANKH] == 3 and SnackBarDB.owned["Omny Bonk"].bank[ANKH] == 4, "this character's own counts are kept for the others")
+    bags[ANKH] = nil
+    SnackBarDB.owned["Deep Pockets"], SnackBarDB.owned["Far Away"], _G.UnitFactionGroup = nil, nil, nil
+    snackNs.Alts.Forget()
+    fireEvent("BAG_UPDATE_DELAYED")
+    inBank[ANKH] = nil
+    App.SetReagent(ANKH, "want", nil)
     inBank[FISH_OIL] = 5
     for _, r in ipairs((App.ShoppingRows())) do if r.itemID == FISH_OIL then found = r end end
     check(found.missing == 15, "with 5 there 15 are missing")
@@ -3632,9 +3664,9 @@ do
       local snack, reagent = visibleText("Total") or visibleText("Snack"), visibleText("Low at")
       return snack and reagent
     end
-    page.OmnyResize(1260, 600)
+    page.OmnyResize(1321, 600)
     check(not both() and #buttons("Reagents") > 0 and buttons("Reagents")[1]:IsVisible(), "a page too narrow for both has the two buttons")
-    page.OmnyResize(1268, 600)
+    page.OmnyResize(1322, 600)
     check(both() and not (buttons("Reagents")[1] and buttons("Reagents")[1]:IsVisible()), "a wide one shows both, without the buttons")
     type_(ANKH, "want", "7")
     check(row(ANKH).want == 7 and both(), "a Want can be typed there")

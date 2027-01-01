@@ -817,6 +817,36 @@ local function readAuras()
   ns.Bar.Update()
 end
 
+-- Keeps what this character has of every item Shopping can list on any character, for the
+-- others' column "Bank & alts" (Adapter/Alts.lua). Once a second at most: bags change often.
+local recording
+local function record()
+  if recording or not App.store then return end
+  recording = true
+  local function run()
+    recording = nil
+    local ids, seen = {}, {}
+    local function add(id)
+      if not seen[id] then seen[id] = true; ids[#ids + 1] = id end
+    end
+    for _, id in ipairs(App.store:EverySnack()) do
+      for _, twin in ipairs(ns.Gains.Group(id) or { id }) do add(twin) end
+    end
+    for _, list in pairs(ns.Reagents.LIST) do for _, e in ipairs(list) do add(e.id) end end
+    for id in pairs(ns.Reagents.ARROWS) do add(id) end
+    for id in pairs(ns.Reagents.BULLETS) do add(id) end
+    for _, id in ipairs(bagOrder) do add(id) end
+    ns.Alts.Record(App.store.db, ids)
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
+end
+
+-- Who else of the account has some of the items (Alts.Of).
+function App.OnAlts(ids, but)
+  if not App.store then return 0, {} end
+  return ns.Alts.Of(App.store.db, ids, but)
+end
+
 -- The counts in the bags: a Snack whose count dropped by one was used; while
 -- the Auras are hidden its Buff gets an Estimate.
 local function readCounts()
@@ -840,6 +870,7 @@ local function readCounts()
   end
   ns.Bar.Update()
   ns.Tab.Refresh()
+  record()
 end
 
 -- Changing the Snacks ---------------------------------------------------------------------------
@@ -1073,8 +1104,7 @@ function App.ReagentRows(i)
   for _, r in ipairs(rows) do
     local item = App.Item(r.itemID)
     r.name, r.icon, r.quality = item.name, item.icon, item.quality
-    -- What is in the bank counts for the Want of one no vendor sells (App.ShoppingRows).
-    if r.unsold then r.bank = math.max(0, Game.Owned(r.itemID) - Game.Count(r.itemID)) end
+    r.bank = math.max(0, Game.Owned(r.itemID) - Game.Count(r.itemID))
   end
   return rows
 end
@@ -1455,6 +1485,7 @@ function App.ShoppingRows(target)
       row.bags = sumOf(group, Game.Count)
       row.bank = math.max(0, owned - row.bags)
     end
+    row.alts, row.altList = App.OnAlts(group, who)
     local has = who and function(twin) return (stock.bags[twin] or 0) + (stock.away[twin] or 0) end or Game.Owned
     if #group > 1 then list[i] = ns.Shopping.Work(groupRow(row, group, has, who ~= nil))
     else list[i] = addTwins(ns.Shopping.Work(row), has) end
@@ -1462,6 +1493,7 @@ function App.ShoppingRows(target)
   for _, row in ipairs(ammo) do
     row.bags = Game.Count(row.itemID)
     row.bank = math.max(0, Game.Owned(row.itemID) - row.bags)
+    row.alts, row.altList = App.OnAlts({ row.itemID })
     list[#list + 1] = ns.Shopping.Work(row)
   end
   return list, stock
@@ -1756,7 +1788,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.Replace.Create()
     ns.MailMenu.Create()
     ns.AuctionMenu.Create()
-    ns.Stock.OnChange(function() ns.Tab.Refresh(); ns.MailMenu.Queue(); ns.Missing.Queue() end)
+    ns.Stock.OnChange(function() ns.Alts.Forget(); ns.Tab.Refresh(); ns.MailMenu.Queue(); ns.Missing.Queue() end)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if App.store then
       -- At every loading screen: drop Buffs older builds learned by mistake

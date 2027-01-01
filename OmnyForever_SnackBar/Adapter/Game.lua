@@ -158,6 +158,18 @@ function Game.Owned(itemID)
   return ok and plain(n, "number") or 0
 end
 
+-- Game.Owned of the item, or nil when the client can't say (a secret value).
+function Game.OwnedIfKnown(itemID)
+  local ok, n = call({ "C_Item.GetItemCount", "GetItemCount" }, itemID, true, false)
+  return ok and plain(n, "number") or nil
+end
+
+-- "Alliance" or "Horde", or nil.
+function Game.Faction()
+  local ok, faction = call({ "UnitFactionGroup" }, "player")
+  return ok and plain(faction, "string") or nil
+end
+
 -- The item's cooldown as the bags show it (the global cooldown after any
 -- use, the shared potion cooldown, a food's own): start (GetTime seconds),
 -- duration; nil when none runs or the client can't say. Not secret in combat.

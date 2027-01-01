@@ -29,3 +29,18 @@ Marco, 2027-01-01 13:19: on a wide window Shopping should show Snacks and Reagen
 - From a page of 1268 units on both tables stand next to each other, without the two buttons (`Shop.Fits`), unless the character has no Reagents.
 - The row of a Reagent no vendor sells says "20 in the bank" when some are there. Those a vendor sells don't: Auto-buy counts the bags alone.
 - To see in game: make the window wide and narrow again on Shopping; the scales' row names the bank.
+
+## Seen in game
+
+Marco, 2027-01-01 13:25, build 83a765a: everything asked about works (same start, per Setup, own place, Shopping wide and narrow), but the fight checks are still open: an icon that comes when a Reagent runs low in a fight, and a Setup's Reagents that change only after the fight.
+
+## The same columns in both tables
+
+Marco, 2027-01-01 13:25: unify the wording of Snacks and Reagents.
+
+- Marco, 13:26 and 13:27: split Have into Bags and "Bank & alts"; Buy goes by bags and bank, what alts own is only shown.
+- Both tables start with Bags, Bank & alts, Want; the row's tooltip lists the bank and each other character. Snacks then have Buy and About, Reagents Buy, Auto-buy and Low at. All characters keeps its own columns (its tooltip says who has what).
+- Buy of a Reagent a vendor sells is what the bags lack, as Auto-buy fills the bags; of all others what bags and bank lack. Low at is orange when low.
+- Other characters (`Adapter/Alts.lua`): each one's own counts are kept in `SnackBarDB.owned` while it is played, so it shows after its first login with this build; where Syndicator knows it, its record is used (mail too). Characters of the other faction are listed in the tooltip but not added up, as mail does not reach them.
+- The headings of both tables have tooltips that say what they count. Side by side now from a page of 1322 units on, as the Conditions.
+- To see in game: Bags and Bank & alts against the real bank and alts, the tooltip's list, an alt that appears after its login, Buy unchanged by alts.

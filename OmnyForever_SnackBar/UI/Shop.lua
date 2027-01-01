@@ -1,8 +1,8 @@
 -- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). Two sides, next to each other
 -- on a wide page, else a button each at the top picks one: Reagents, for vendors (UI/Reagents.lua), and Snacks, for
 -- the auction house: a table of the Snacks of every Setup, or of the one picked,
--- yours, another character's or everyone's, each once: how many there are (bags
--- and bank), the Want (typed here), what is to buy and about what it costs
+-- yours, another character's or everyone's, each once: how many there are in the bags,
+-- and in the bank and on the other characters, the Want (typed here), what is to buy and about what it costs
 -- (Auctionator's last scan), closed by a Total row. What there is enough of is
 -- folded away. Below, the button that writes the Shopping List.
 local _, ns = ...
@@ -13,6 +13,8 @@ local Shopping = ns.Shopping
 
 local Shop = {}
 ns.Shop = Shop
+Shop.REST_NOTE = "In the bank and on your other characters. Point at a row to see how many are where. The bank counts for Buy, your"
+  .. " other characters don't. One shows up after you played it once with this version, or at once if the addon Syndicator knows it."
 
 local PAD = 16
 local HEAD_Y, ROWS_Y, FOOT_H, ROW_H = 40, 58, 46, 30
@@ -23,20 +25,22 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- not shown. For others there is Send, what to mail from here. For all, Want
 -- is a sum and not typed (sumWant).
 local COLUMNS = {
-  { key = "have", label = "Have", own = 272, other = 340, width = 56 },
-  { key = "want", label = "Want", own = 204, other = 272, width = 40 },
+  { key = "bags", label = "Bags", own = 352, other = 420, width = 44, note = "In the bags." },
+  { key = "rest", label = "Bank & alts", own = 260, other = 328, width = 76, note = Shop.REST_NOTE },
+  { key = "want", label = "Want", own = 204, other = 272, width = 40, note = "How many to carry." },
   { key = "sumWant", label = "Want", all = 348, width = 48 },
   { key = "missing", label = "Missing", all = 272, width = 60 },
   { key = "send", label = "Send", other = 204, all = 204, width = 48 },
-  { key = "buy", label = "Buy", own = 128, other = 128, all = 128, width = 60 },
-  { key = "cost", label = "About", own = 8, other = 8, all = 8, width = 104 },
+  { key = "buy", label = "Buy", own = 128, other = 128, all = 128, width = 60, note = "What bags and bank lack to the Want. For another character without what you can send." },
+  { key = "cost", label = "About", own = 8, other = 8, all = 8, width = 104,
+    note = "About what that costs at the auction house, by Auctionator's last scan." },
 }
 
 local PARTS_X = { snacks = 0, reagents = 74 }
 Shop.PARTS_W = 158 -- what the two buttons at the top take
 -- Side by side: the least width of each table, the room between them, and what the
 -- title of each takes, in place of the buttons.
-local SNACKS_MIN, REAGENTS_MIN, GAP, TITLE_W = 640, 540, 48, 66
+local SNACKS_MIN, REAGENTS_MIN, GAP, TITLE_W = 640, 594, 48, 66
 local beside, width, height = false, 0, 0 -- whether they are, and the view as last laid out
 local titles, divider = {}, nil
 local view, body, bar, totalRow, sum, empty, more, fold, send, fillMail, picker, intro
@@ -59,6 +63,7 @@ local function place(holder, y)
     if right and not first then first = right + width end
     if w then
       w:SetShown(right ~= nil)
+      if w.tip then w.tip:SetShown(right ~= nil) end
       if right then
         w:ClearAllPoints()
         w:SetPoint(y and "TOPRIGHT" or "RIGHT", -right, y or 0)
@@ -107,6 +112,18 @@ local function addParts(parts)
       local color = part.missing > part.send and C.warn or C.text
       GameTooltip:AddLine(text, color[1], color[2], color[3])
     end
+  end
+end
+
+-- Where a row's items are, in its tooltip: the bags, the bank, each other character.
+function Shop.AddPlaces(bags, bank, alts, bankName)
+  local function line(name, n, color) GameTooltip:AddDoubleLine(name, tostring(n), color[1], color[2], color[3], color[1], color[2], color[3]) end
+  if bank == 0 and #alts == 0 then return end
+  GameTooltip:AddLine(" ")
+  line("Bags", bags, C.text)
+  line(bankName or "Bank", bank, C.text)
+  for _, alt in ipairs(alts) do
+    line(alt.name .. (alt.far and " (your mail does not reach it)" or ""), alt.n, alt.far and C.dim or C.accent)
   end
 end
 
@@ -268,7 +285,7 @@ local function rowAt(i)
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
     if self.parts then addParts(self.parts) end
-    if self.split then GameTooltip:AddLine(self.split, C.accent[1], C.accent[2], C.accent[3]) end
+    if self.places then Shop.AddPlaces(unpack(self.places)) end
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -278,7 +295,7 @@ end
 
 local function fill(row, r)
   row.itemID, row.parts, row.reagent, row.reagentWant = r.itemID, r.parts, r.ammo == true, r.reagentWant
-  row.split = not r.parts and r.bank > 0 and (r.bags .. " in the bags, " .. r.bank .. (target.who and " in the bank and the mail." or " in the bank.")) or nil
+  row.places = not r.parts and { r.bags, r.bank, r.altList, target.who and "Bank and mail" } or nil
   -- A cheaper Twin: the name moves up, the hint stands below it.
   local cheaper = r.cheaper
   row.cheaper, row.twins, row.price = cheaper, r.twins, r.price
@@ -311,8 +328,10 @@ local function fill(row, r)
     setColor(row.sumWant, r.want > 0 and C.text or C.dim)
     row.missing:SetText(tostring(r.missing))
   else
-    row.have:SetText(tostring(r.bags + r.bank))
-    setColor(row.have, r.bags + r.bank > 0 and C.text or C.dim)
+    row.bags:SetText(tostring(r.bags))
+    setColor(row.bags, r.bags > 0 and C.text or C.dim)
+    row.rest:SetText(tostring(r.bank + r.alts))
+    setColor(row.rest, r.bank + r.alts > 0 and C.text or C.dim)
     -- In one Setup: its own number coloured, that of all Setups grey.
     local own = false
     if target.setup then
@@ -527,6 +546,16 @@ function Shop.Picker()
   return picker
 end
 
+-- A tooltip on the heading of a column (on `parent`): what it counts.
+function Shop.HeadTip(parent, label, title, note)
+  label.tip = CreateFrame("Frame", nil, parent)
+  label.tip:SetPoint("TOPLEFT", label, "TOPLEFT", 0, 4)
+  label.tip:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 0, -4)
+  label.tip:EnableMouse(true)
+  label.tip.headTip = title -- for tests/smoke.lua
+  tooltip(label.tip, title, note)
+end
+
 -- Builds the page into `frame` (once).
 function Shop.Build(frame)
   for _, p in ipairs({ { "snacks", "Snacks", 70 }, { "reagents", "Reagents", 84 } }) do
@@ -571,6 +600,7 @@ function Shop.Build(frame)
     label:SetJustifyH(column.key == "want" and "CENTER" or "RIGHT")
     label:SetText(column.label)
     headings[column.key] = label
+    if column.note then Shop.HeadTip(head, label, column.label, column.note) end
   end
   place(headings, -HEAD_Y)
 

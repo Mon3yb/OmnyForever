@@ -368,6 +368,14 @@ function Reagents.ForAuction(rows)
   return list
 end
 
+-- How many of a row (with bank) are to buy for its Want: where the auction house has it, what
+-- bags and bank lack, as of a Snack; where a vendor does, what the bags lack, as that
+-- is what Auto-buy fills up. nil: it takes none, or fills the ammo bag.
+function Reagents.ToBuy(r)
+  if not r.canWant or r.fill and r.buy then return nil end
+  return math.max(0, (r.want or 0) - r.count - (r.unsold and r.bank or 0))
+end
+
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
@@ -428,19 +436,17 @@ function Reagents.Shown(rows, dismissed)
   return shown
 end
 
--- What uses a Reagent, for the page and the tooltip. bank (optional): how many are in
--- the bank, named for one no vendor sells, as those count for its Want.
-function Reagents.UseText(row, bank)
+-- What uses a Reagent, for the page and the tooltip.
+function Reagents.UseText(row)
   if row.unlearned then
     return "Not learned yet: " .. row.unlearned.name .. (row.unlearned.level and ", level " .. row.unlearned.level or "")
   end
-  bank = row.unsold and (bank or 0) > 0 and bank .. " in the bank" or nil
   if row.loose then return "Not in your ammo slot yet" end
   if row.ammo then
     return (row.slotted and "In your ammo slot" or ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2))
-      .. (row.unsold and (bank and ", " .. bank or Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
+      .. (row.unsold and (Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
   end
-  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". " .. (bank or "From the auction house") or "")
+  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". From the auction house" or "")
 end
 
 -- The spells that use a Reagent, each name once, in the shipped order.

@@ -1,6 +1,6 @@
 -- SnackBar: the Reagents of the character's class (Core/Reagents.lua), one row
--- each, on the Reagents side of Shopping (UI/Shop.lua shows it): from which count on
--- each is low (Low at), what vendors fill up (Auto-buy) and to how many (Want),
+-- each, on the Reagents side of Shopping (UI/Shop.lua shows it): Bags, Bank & alts, Want and Buy as of
+-- the Snacks, what vendors fill up (Auto-buy) and from which count on each is low (Low at),
 -- the same in every Setup. Which of them show on screen is each Setup's own
 -- (UI/ReagentBar.lua).
 local _, ns = ...
@@ -17,12 +17,15 @@ local MAX_W = 760
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 -- The columns: how far their right edge is from the row's.
 local COLUMNS = {
-  { key = "bags", label = "Bags", right = 224, width = 48 },
-  { key = "showAt", label = "Low at", right = 156, width = 52 },
-  { key = "buy", label = "Auto-buy", right = 84, width = 56 },
-  { key = "want", label = "Want", right = 16, width = 52 },
+  { key = "bags", label = "Bags", right = 308, width = 40, note = "In your bags." },
+  { key = "rest", label = "Bank & alts", right = 228, width = 72, note = ns.Shop.REST_NOTE },
+  { key = "want", label = "Want", right = 174, width = 48, note = "How many you like to carry." },
+  { key = "missing", label = "Buy", right = 122, width = 46, note = "What is missing to the Want. From a vendor: what your bags lack, the bank does not count."
+    .. " From the auction house: what bags and bank lack. Your other characters never count." },
+  { key = "buy", label = "Auto-buy", right = 64, width = 54, note = "A vendor who sells it fills your bags up to the Want." },
+  { key = "showAt", label = "Low at", right = 10, width = 46, note = "It shows on screen once your bags hold this many or fewer. The bank does not count." },
 }
-local NAME_RIGHT = 282
+local NAME_RIGHT = 356
 local FOOT_H = 74 -- below the rows: the switches for ammunition
 
 local BUY_INTRO = "With Auto-buy ticked, a vendor who sells it fills you up to its Want."
@@ -98,11 +101,13 @@ end
 local CREATE = {}
 
 function CREATE.bags(row, column)
-  row.bags = Style.Text(row, "GameFontHighlightSmall", C.dim)
-  row.bags:SetPoint("RIGHT", -column.right, 0)
-  row.bags:SetWidth(column.width)
-  row.bags:SetJustifyH("CENTER")
+  local text = Style.Text(row, "GameFontHighlightSmall", C.dim)
+  text:SetPoint("RIGHT", -column.right, 0)
+  text:SetWidth(column.width)
+  text:SetJustifyH("CENTER")
+  row[column.key] = text
 end
+CREATE.rest, CREATE.missing = CREATE.bags, CREATE.bags
 
 local function createTick(row, column, field, note)
   local box = Style.Check(row, function(on)
@@ -121,13 +126,13 @@ local function createTick(row, column, field, note)
 end
 
 function CREATE.buy(row, column)
-  createTick(row, column, "buy", "When you open a vendor who sells it, it is bought up to its Want, with your money. The chat says what"
-    .. " was bought.").buySwitch = true
+  createTick(row, column, "buy", "When you open a vendor who sells it, your bags are filled up to its Want, with your money. What is in the"
+    .. " bank does not count. The chat says what was bought.").buySwitch = true
 end
 
 function CREATE.showAt(row, column)
   tooltip(createBox(row, column, "showAt"), "Low at", function()
-    return "It counts as low once your bags hold this many or fewer. 0: only once you have none. Every Setup that has it on its Reagents shows it then."
+    return "It counts as low once your bags hold this many or fewer, whatever is in the bank. 0: only once you have none. Every Setup that has it on its Reagents shows it then."
       .. (row.shipped and (" Empty: back to " .. row.shipped .. ".") or "")
   end)
 end
@@ -138,7 +143,7 @@ function CREATE.want(row, column)
       .. (ns.Reagents.BOUND_AMMO[row.itemID] and "Neither vendors nor the auction house sell it."
         or "Vendors don't sell it. What your bags and bank lack is among the Snacks on this page, for the Auctionator list.") end
     return "How many you like to carry. Empty: none set."
-      .. " With Auto-buy ticked a vendor who sells it fills you up to this."
+      .. " With Auto-buy ticked a vendor who sells it fills your bags up to this."
   end)
   row.noWant = Style.Text(row, "GameFontDisableSmall", C.faint)
   row.noWant:SetPoint("RIGHT", -column.right, 0)
@@ -176,6 +181,7 @@ local function rowAt(p, i)
     if not (GameTooltip.SetItemByID and self.tipID and pcall(GameTooltip.SetItemByID, GameTooltip, self.tipID)) then
       GameTooltip:AddLine(self.name:GetText(), 1, 1, 1)
     end
+    if self.places then ns.Shop.AddPlaces(unpack(self.places)) end
     if self.ammo then
       GameTooltip:AddLine(self.slotted and "Right-click: swap to other ammunition you carry." or "Right-click: put it in your ammo slot.", 0.7, 0.7, 0.7, true)
     end
@@ -196,17 +202,24 @@ local function fill(row, r, clash)
   row.icon:SetAlpha(used and 1 or 0.45)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, used and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
-  row.spells:SetText(ns.Reagents.UseText(r, r.bank))
+  row.spells:SetText(ns.Reagents.UseText(r))
   setColor(row.spells, r.unlearned and C.dim or r.loose and C.warn or r.slotted and C.accent or C.faint)
   if clash then
     row.spells:SetText("EllesmereUI buys this too: waits for your choice")
     setColor(row.spells, C.warn)
   end
+  local alts, altList = ns.App.OnAlts({ r.itemID })
+  row.places = { r.count, r.bank, altList }
   row.bags:SetText(tostring(r.count))
+  setColor(row.bags, r.count > 0 and C.text or C.dim)
+  row.rest:SetText(tostring(r.bank + alts))
+  setColor(row.rest, r.bank + alts > 0 and C.text or C.dim)
   if not row.showAt.editing then row.showAt:SetText(tostring(r.showAt)) end
-  setColor(row.showAt, r.on and not r.unlearned and C.text or C.dim)
+  setColor(row.showAt, r.on and not r.unlearned and (r.low and C.warn or C.text) or C.dim)
   local full = r.fill and r.buy
-  setColor(row.bags, (r.on and r.low and not r.unlearned or r.buy and not full and r.want and r.count < r.want) and C.warn or r.count > 0 and C.text or C.dim)
+  local missing = ns.Reagents.ToBuy(r)
+  row.missing:SetText(not missing and "-" or missing > 0 and ns.Reagents.BOUND_AMMO[r.itemID] and "not sold" or tostring(missing))
+  setColor(row.missing, (missing or 0) > 0 and not ns.Reagents.BOUND_AMMO[r.itemID] and C.warn or C.dim)
   row.buy:SetShown(r.canBuy)
   row.buy:SetTicked(r.buy)
   local typed = r.canWant and not full
@@ -307,6 +320,7 @@ function Page.Build(frame)
     label:SetWidth(column.width)
     label:SetJustifyH("CENTER")
     label:SetText(column.label)
+    ns.Shop.HeadTip(p.head, label, column.label, column.note)
   end
 
   p.body = CreateFrame("Frame", nil, frame)

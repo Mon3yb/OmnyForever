@@ -579,6 +579,19 @@ function Store:Others(name)
   return list
 end
 
+-- Every item ID that is a Snack of any character, each once.
+function Store:EverySnack()
+  local list, seen = {}, {}
+  for name in pairs(self.db.characters) do
+    for _, s in ipairs(type(name) == "string" and self:Setups(name) or {}) do
+      for _, id in ipairs(s.snacks) do
+        if not seen[id] then seen[id] = true; list[#list + 1] = id end
+      end
+    end
+  end
+  return list
+end
+
 -- The account's other characters that have a Snack in a Setup, by name.
 function Store:OtherCharacters(name)
   local list = {}
