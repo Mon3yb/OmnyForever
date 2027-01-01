@@ -8,8 +8,9 @@ local Snacks = {}
 ns.Snacks = Snacks
 
 Snacks.VERSION = 1
-Snacks.MAX = 24 -- Snacks picked per Setup (Bag Mode has no limit)
+Snacks.MAX = 24 -- Snacks on one Bar of a Setup: two lines (Bag Mode has no limit)
 Snacks.MAX_BARS = 4 -- Bars on screen: the first is always there, the others the player adds
+Snacks.SETUP_MAX = Snacks.MAX * Snacks.MAX_BARS
 
 -- The Layouts: "one" = One Bar (count and time on each icon), "stacked" =
 -- Stacked (the Count Bar with the Timer Bar on top of it).
@@ -184,12 +185,12 @@ Snacks.MAX_SETUPS = 8
 Snacks.NAME_MAX = 24
 Snacks.BAR_NAME_MAX = 16 -- letters: it stands in three short lines beside the Bar's icons
 
--- The item IDs of a list, valid and each once, at most MAX.
+-- The item IDs of a list, valid and each once, at most SETUP_MAX.
 local function cleanList(list)
   local clean, seen = {}, {}
   for _, id in ipairs(type(list) == "table" and list or {}) do
     id = tonumber(id)
-    if id and id > 0 and not seen[id] and #clean < Snacks.MAX then
+    if id and id > 0 and not seen[id] and #clean < Snacks.SETUP_MAX then
       seen[id] = true
       clean[#clean + 1] = id
     end
@@ -334,16 +335,36 @@ function Store:List(name, i)
   return s and cleanList(s.snacks) or {}
 end
 
--- Adds item ID to the end of Setup i. Returns true, or false and why not
--- ("tracked", "full", "invalid").
-function Store:Add(name, id, i)
+-- How many Snacks each Bar of Setup i holds: { [n] = count }.
+function Store:BarCounts(name, i)
+  local counts, barOf = {}, self:BarMap(name, i)
+  for n = 1, self:Bars(name, i) do counts[n] = 0 end
+  for _, id in ipairs(self:List(name, i)) do counts[barOf(id)] = counts[barOf(id)] + 1 end
+  return counts
+end
+
+-- The first Bar with room for one more, or nil.
+local function roomy(counts)
+  for n, count in ipairs(counts) do if count < Snacks.MAX then return n end end
+end
+
+-- Adds item ID to the end of Setup i, on Bar `bar` (nil: the first with room).
+-- Returns true, or false and why not ("tracked", "invalid", "full": that Bar, or
+-- without `bar` every one).
+function Store:Add(name, id, i, bar)
   id = tonumber(id)
   if not name or not id or id <= 0 then return false, "invalid" end
   local s = setup(self, name, i)
   if not s then return false, "invalid" end
   for _, v in ipairs(s.snacks) do if v == id then return false, "tracked" end end
-  if #s.snacks >= Snacks.MAX then return false, "full" end
+  local counts = self:BarCounts(name, i)
+  if not counts[bar] then bar = roomy(counts) end
+  if not bar or counts[bar] >= Snacks.MAX then return false, "full" end
   s.snacks[#s.snacks + 1] = id
+  if bar > 1 then
+    s.bars = s.bars or {}
+    s.bars[id] = bar
+  end
   return true
 end
 
@@ -433,11 +454,9 @@ function Store:NewSetup(name, from, like, title)
   if not c or #c.setups >= Snacks.MAX_SETUPS then return nil end
   local source = c.setups[from or #c.setups] or {}
   title = title or self:FreeName(name)
-  self:NewSetupWith(name, title, source.snacks, like or from)
+  self:NewSetupWith(name, title, source.snacks, like or from, source.bars)
   local new = character(self, name, false).setups[1]
   for id, amount in pairs(type(source.want) == "table" and source.want or {}) do new.want = new.want or {}; new.want[id] = amount end
-  new.bars = cleanBars(source.bars, new.snacks)
-  for id, bar in pairs(new.bars or {}) do if bar > self:Bars(name, 1) then new.bars[id] = nil end end
   return 1
 end
 
@@ -450,10 +469,10 @@ function Store:FreeName(name)
 end
 
 -- A new Setup on top of the priority named `title` ("Fury Raid", then
--- "Fury Raid 2" when taken) holding `ids` (at most MAX, each once), with no
--- Conditions, and with Bars like those of Setup `like`. Returns its index (1), or nil when there
+-- "Fury Raid 2" when taken) holding `ids` (each once; bars: their Bars), with no
+-- Conditions, and with Bars like those of Setup `like`, and more when its Snacks need them. Returns its index (1), or nil when there
 -- are MAX_SETUPS already.
-function Store:NewSetupWith(name, title, ids, like)
+function Store:NewSetupWith(name, title, ids, like, bars)
   local c = self:Settle(name)
   if not c or #c.setups >= Snacks.MAX_SETUPS or type(title) ~= "string" then return nil end
   title = title:sub(1, Snacks.NAME_MAX)
@@ -466,12 +485,28 @@ function Store:NewSetupWith(name, title, ids, like)
   local snacks, seen = {}, {}
   for _, id in ipairs(ids or {}) do
     id = tonumber(id)
-    if id and id > 0 and not seen[id] and #snacks < Snacks.MAX then
+    if id and id > 0 and not seen[id] and #snacks < Snacks.SETUP_MAX then
       seen[id] = true
       snacks[#snacks + 1] = id
     end
   end
   table.insert(c.setups, 1, { name = final, snacks = snacks, conditions = {}, ownBars = copyBars((c.setups[like or #c.setups] or c).ownBars or c.ownBars or self.db) })
+  local new = c.setups[1]
+  new.bars = cleanBars(bars, snacks)
+  for id, bar in pairs(new.bars or {}) do if bar > self:Bars(name, 1) then new.bars[id] = nil end end
+  -- What is too much for its Bar goes to one with room, or a new one.
+  local taken, barOf = {}, self:BarMap(name, 1)
+  local counts = self:BarCounts(name, 1)
+  for _, id in ipairs(snacks) do
+    local bar = barOf(id)
+    taken[bar] = (taken[bar] or 0) + 1
+    if taken[bar] > Snacks.MAX then
+      local to = roomy(counts) or self:AddBar(name, 1)
+      counts[bar], counts[to] = counts[bar] - 1, (counts[to] or 0) + 1
+      new.bars = new.bars or {}
+      new.bars[id] = to > 1 and to or nil
+    end
+  end
   return 1
 end
 
@@ -1124,28 +1159,43 @@ local function putBar(own, n, record)
   end
 end
 
+-- Where the Snacks of Bar n would go when it is removed: { [itemID] = Bar } by the
+-- numbers of now, and whether that is more than one Bar. The first Bar (of the first the
+-- second) takes them while it has room, then the others; nil when all are too full.
+function Store:RemovedTo(name, n, i)
+  local counts, barOf, to, first, several = self:BarCounts(name, i), self:BarMap(name, i), {}, n == 1 and 2 or 1, false
+  counts[n] = Snacks.MAX
+  for _, id in ipairs(self:List(name, i)) do
+    if barOf(id) == n then
+      local bar = (counts[first] or Snacks.MAX) < Snacks.MAX and first or roomy(counts)
+      if not bar then return nil end
+      to[id], counts[bar], several = bar, counts[bar] + 1, several or bar ~= first
+    end
+  end
+  return to, several
+end
+
 -- Removes the Setup's Bar n (default: the last), not the only one. Its Snacks
--- are on Bar 1, its name, position and direction are forgotten; the Bars after
+-- are on Bar 1 (or where it has room: RemovedTo), its name, position and direction are forgotten; the Bars after
 -- it move up one number, with all that is theirs (so of the first Bar the
 -- Snacks join those of the second, which is Bar 1 then). Returns its number and
--- how many Snacks went back, or nil when there is only one Bar or no such Bar.
+-- how many Snacks went to others, or nil when there is only one Bar or no such Bar, with
+-- "full" when the others have no room for its Snacks.
 function Store:RemoveBar(name, n, i)
   local count = self:Bars(name, i)
   n = n or count
   if not name or count <= 1 or n < 1 or n > count then return nil end
+  local to = self:RemovedTo(name, n, i)
+  if not to then return nil, "full" end
   local own = barsOf(self, name, i, true)
-  local back, s, ids = 0, setup(self, name, i), {}
-  for _, id in ipairs(s.snacks) do if self:BarOf(name, id, i) == n then ids[#ids + 1] = id end end
-  self:Remember({ setup = s, removedBar = n, title = self:BarName(name, n, i) or ("Bar " .. n), ids = ids, record = takeBar(own, n) })
-  for id, bar in pairs(s.bars or {}) do
-    if bar == n or bar > count then
-      s.bars[id] = nil
-      back = back + 1
-    elseif bar > n then
-      s.bars[id] = bar > 2 and bar - 1 or nil
-    end
+  local back, s, ids, barOf, bars = 0, setup(self, name, i), {}, self:BarMap(name, i), {}
+  for _, id in ipairs(s.snacks) do
+    local bar = to[id] or barOf(id)
+    bars[id] = bar > n and bar - 1 or bar
+    if to[id] then ids[id], back = bars[id], back + 1 end
   end
-  if s.bars and next(s.bars) == nil then s.bars = nil end
+  self:Remember({ setup = s, removedBar = n, title = self:BarName(name, n, i) or ("Bar " .. n), ids = ids, record = takeBar(own, n) })
+  s.bars = cleanBars(bars, s.snacks)
   for k = n, count do putBar(own, k, k < count and takeBar(own, k + 1) or {}) end
   own.bars = count > 2 and count - 1 or nil
   return n, back
@@ -1156,7 +1206,7 @@ end
 -- The Snacks and Bars removed, the last one at the end, until the UI reloads
 -- (not saved). An entry holds its Setup itself, so a new name or place of it does
 -- not matter: { setup, id, at, after (the Snack before it), bar } of a Snack,
--- { setup, removedBar = n, title, ids (its Snacks), record (takeBar) } of a Bar,
+-- { setup, removedBar = n, title, ids (its Snacks -> the Bar each went to), record (takeBar) } of a Bar,
 -- { setup, reagent = id, was } of a Reagent taken off the Reagent Bar.
 
 Snacks.MAX_UNDO = 20
@@ -1197,7 +1247,7 @@ function Store:Undo(name, i)
     return entry
   end
   if entry.id then
-    if #s.snacks >= Snacks.MAX then return nil, "full" end
+    if (self:BarCounts(name, i)[entry.bar] or self:BarCounts(name, i)[1]) >= Snacks.MAX then return nil, "full" end
     local at = math.min(entry.at, #s.snacks + 1)
     for j, id in ipairs(s.snacks) do if id == entry.after then at = j + 1 end end
     table.insert(s.snacks, at, entry.id)
@@ -1210,7 +1260,7 @@ function Store:Undo(name, i)
   n = math.min(n, count + 1)
   local own = barsOf(self, name, i, true)
   local back = {}
-  for _, id in ipairs(entry.ids) do back[id] = self:BarOf(name, id, i) == 1 or nil end
+  for id, bar in pairs(entry.ids) do back[id] = self:BarOf(name, id, i) == bar or nil end
   local bars = {}
   for _, id in ipairs(s.snacks) do
     local bar = self:BarOf(name, id, i)
@@ -1224,6 +1274,17 @@ function Store:Undo(name, i)
   return entry, n
 end
 
+-- BarOf of Setup i as a function, for many Snacks at once.
+function Store:BarMap(name, i)
+  local c = character(self, name, false)
+  local s, count = c and c.setups[i or #c.setups], self:Bars(name, i)
+  local bars = s and s.bars or {}
+  return function(id)
+    local n = bars[id]
+    return n and n <= count and n or 1
+  end
+end
+
 -- The Bar the Snack of Setup i (default: the Default Setup) sits on: 1 unless
 -- it was put on another Bar that still exists.
 function Store:BarOf(name, id, i)
@@ -1234,13 +1295,14 @@ function Store:BarOf(name, id, i)
 end
 
 -- Puts the Snack of Setup i on Bar n. False when the Setup does not hold it,
--- there is no such Bar or it is there already.
+-- there is no such Bar or it is there already, with "full" when that Bar has no room.
 function Store:SetBarOf(name, id, n, i)
   local s = setup(self, name, i)
   if not s or type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > self:Bars(name, i) then return false end
   local held = false
   for _, v in ipairs(s.snacks) do held = held or v == id end
   if not held or self:BarOf(name, id, i) == n then return false end
+  if self:BarCounts(name, i)[n] >= Snacks.MAX then return false, "full" end
   if n == 1 then
     s.bars[id] = nil
     if next(s.bars) == nil then s.bars = nil end

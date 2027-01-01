@@ -297,10 +297,25 @@ function App.BarOf(itemID, i)
   return App.store:BarOf(Game.Character(), itemID, i or App.active)
 end
 
--- Puts the Snack of Setup i (nil: the one on the Bar) on Bar n.
+-- App.BarOf as a function, for many Snacks at once.
+function App.BarMap(i)
+  if not App.store or (not i and App.BagMode()) then return function() return 1 end end
+  return App.store:BarMap(Game.Character(), i or App.active)
+end
+
+-- Whether Bar n of Setup i has all the Snacks it can take.
+function App.BarFull(n, i)
+  return App.store ~= nil and (App.store:BarCounts(Game.Character(), i or App.active)[n] or 0) >= Snacks.MAX
+end
+
+-- Puts the Snack of Setup i (nil: the one on the Bar) on Bar n; says so when that is full.
 function App.SetBarOf(itemID, n, i)
-  if App.store and App.store:SetBarOf(Game.Character(), itemID, n, i or App.active) then App.Changed() return true end
-  return false
+  if not App.store then return false end
+  i = i or App.active
+  local ok, why = App.store:SetBarOf(Game.Character(), itemID, n, i)
+  if ok then App.Changed()
+  elseif why == "full" then App.Print(App.BarName(n, i) .. " is full: a Bar takes " .. Snacks.MAX .. " Snacks.") end
+  return ok
 end
 
 -- One more Bar for Setup i (empty until a Snack is put on it); says so in chat.
@@ -319,6 +334,9 @@ function App.AddBar(i)
   return n
 end
 
+-- Where the Snacks of Bar n go when it is removed (Store:RemovedTo).
+function App.RemovedTo(n, i) return App.store:RemovedTo(Game.Character(), n, i) end
+
 -- Removes Setup i's Bar n (nil: the last); its Snacks are on Bar 1. The Bars
 -- after it stay where they are on screen and move up one number.
 function App.RemoveBar(n, i)
@@ -331,16 +349,17 @@ function App.RemoveBar(n, i)
     if not App.BarPlace(k, i) then App.SaveBarPlace(k, i == shown and ns.Bar.Place(k) or ns.Layout.DefaultPlace(k), i) end
   end
   local name = App.BarName(n, i)
+  local _, several = App.store:RemovedTo(Game.Character(), n, i)
   local removed, back = App.store:RemoveBar(Game.Character(), n, i)
   if not removed then
-    App.Print("The first Bar stays.")
+    App.Print(back == "full" and (name .. " stays: the other Bars have no room for its Snacks. Remove some first.") or "The first Bar stays.")
     return
   end
   if i == shown and n < count then ns.Bar.Renumbered(n) end
   App.Changed()
   App.Print(name .. " is removed." .. (n < count and (" The Bars after it moved up one number"
     .. (n == 1 and ", and its Snacks are with those of the next one." or ".")) or "") .. (back > 0 and (" Its Snacks are on "
-    .. App.BarName(1, i) .. " again (" .. back .. ").") or ""))
+    .. (several and "the other Bars" or App.BarName(1, i)) .. " again (" .. back .. ").") or ""))
   return n
 end
 
@@ -363,7 +382,7 @@ function App.Undo(i)
   end
   local done, n = App.store:Undo(Game.Character(), i)
   if not done then
-    App.Print(n == "nothing" and "There is nothing to undo." or entry.id and ("This Setup has " .. Snacks.MAX .. " Snacks already. Remove one first.")
+    App.Print(n == "nothing" and "There is nothing to undo." or entry.id and ("Its Bar is full (" .. Snacks.MAX .. " Snacks). Remove one or move it to another Bar first.")
       or ("There are " .. Snacks.MAX_BARS .. " Bars already. Remove one first."))
     return
   end
@@ -748,9 +767,9 @@ end
 
 -- By the settings of the Bar each sits on.
 function App.Cells()
-  local by, now, cells = {}, Game.Now(), {}
+  local by, now, cells, barOf = {}, Game.Now(), {}, App.BarMap()
   for _, id in ipairs(App.List()) do
-    local n = App.BarOf(id)
+    local n = barOf(id)
     by[n] = by[n] or App.BarSettings(n)
     cells[#cells + 1] = (cellOf(id, by[n], now))
   end
@@ -758,8 +777,9 @@ function App.Cells()
 end
 
 -- One Snack's cell, on Bar n of Setup i (without them: where it is on screen).
-function App.Cell(itemID, n, i)
-  return (cellOf(itemID, App.BarSettings(n or App.BarOf(itemID), i), Game.Now()))
+-- settings: that Bar's, when they are at hand.
+function App.Cell(itemID, n, i, settings)
+  return (cellOf(itemID, settings or App.BarSettings(n or App.BarOf(itemID), i), Game.Now()))
 end
 
 -- "12 in bags, 1 h 59 min left".
@@ -876,7 +896,7 @@ end
 -- Changing the Snacks ---------------------------------------------------------------------------
 
 local REFUSED = {
-  tracked = "is tracked already.", full = "cannot be added: " .. Snacks.MAX .. " Snacks is the most.",
+  tracked = "is tracked already.", full = "cannot be added: every Bar of the Setup is full (" .. Snacks.MAX .. " Snacks each). Add a Bar or remove a Snack first.",
   invalid = "is no item.",
 }
 
@@ -888,12 +908,12 @@ local RESTING = "Your Setups rest while Everything in my bags is on."
 function App.Add(itemID, i, bar)
   if not App.store then return end
   i = i or (ns.Tab.Visible() and ns.Tab.Selected()) or App.active
-  local ok, why = App.store:Add(Game.Character(), itemID, i)
+  local ok, why = App.store:Add(Game.Character(), itemID, i, bar)
   if not ok then
-    App.Print((App.Item(itemID).name or ("item " .. tostring(itemID))) .. " " .. REFUSED[why])
+    App.Print((App.Item(itemID).name or ("item " .. tostring(itemID))) .. " "
+      .. (why == "full" and bar and "cannot be added: " .. App.BarName(bar, i) .. " is full (" .. Snacks.MAX .. " Snacks)." or REFUSED[why]))
     return
   end
-  if bar then App.store:SetBarOf(Game.Character(), itemID, bar, i) end
   readCount(itemID)
   readAuras()
   changed()

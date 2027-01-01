@@ -62,18 +62,17 @@ local REAGENT_TABS = {
   } },
 }
 local PANEL_W, PANEL_H, ROW_H, OPTION_W = 376, 220, 30, 72
-local ROWS_Y, RESET_W = 62, 18 -- where the lines start; the room for the x at their right
+local TABS_Y, ROWS_Y, RESET_W = 34, 62, 18 -- where the tabs and the lines start; the room for the x at their right
 local panel
 local panels = {} -- of a Bar, and of the Reagent Bar (by what Tab.setting says)
 
 -- One line of a page: its name and its control.
-local function createRow(def, y)
-  local panel = panel
+local function createRow(panel, def, y)
   local reagents = panel.defs == REAGENT_TABS
   local own = panel.tab ~= 1 -- a common setting, with an x
   local line = CreateFrame("Frame", nil, panel)
   line:SetPoint("TOPLEFT", 14, -y)
-  line:SetSize(PANEL_W - 24, ROW_H - 2)
+  line:SetSize(PANEL_W - 24, panel.rowH - 2)
   line:EnableMouse(true)
   line.key = def.key
   local label = Style.Text(line, "GameFontHighlightSmall", C.dim)
@@ -172,19 +171,19 @@ local function createRow(def, y)
   return line
 end
 
-local function createPanel(defs)
-  local panel = popup(PANEL_W, PANEL_H, function() Tab.ClosePopups() end)
-  panel.defs, panel.tab = defs, 1
+-- Gives `panel` the tabs of its settings, `tabsY` below its top.
+local function addTabs(panel, defs, tabsY, rowH)
+  panel.defs, panel.tab, panel.rowsY, panel.rowH = defs, 1, tabsY + ROWS_Y - TABS_Y, rowH
   local rule = Style.Rect(panel, C.line, "BORDER")
-  rule:SetPoint("TOPLEFT", 12, -56)
-  rule:SetPoint("TOPRIGHT", -12, -56)
+  rule:SetPoint("TOPLEFT", 12, -tabsY - 22)
+  rule:SetPoint("TOPRIGHT", -12, -tabsY - 22)
   rule:SetHeight(1)
   panel.tabs, panel.pages = {}, {}
   local x = 8
   for t, def in ipairs(defs) do
     local b = CreateFrame("Button", nil, panel)
     b:SetSize(def[2], 22)
-    b:SetPoint("TOPLEFT", x, -34)
+    b:SetPoint("TOPLEFT", x, -tabsY)
     x = x + def[2] + 2
     b.label = Style.Text(b, "GameFontHighlightSmall", C.dim)
     b.label:SetPoint("CENTER", 0, 1)
@@ -207,31 +206,18 @@ local function createPanel(defs)
   return panel
 end
 
--- Shows the settings of the Bar in Tab.setting (nil: none), left of `x`, its top at
--- `y` or as low as the page (`height`) allows.
-function Tab.ShowBarPanel(x, y, height)
-  local n = Tab.setting
-  local defs = n == ns.Snacks.REAGENT_BAR and REAGENT_TABS or TABS
-  if panel and (not n or panel.defs ~= defs) then panel:Hide() end
-  if not n then return end
-  panels[defs] = panels[defs] or createPanel(defs)
-  panel = panels[defs]
-  Tab.barPanel = panel -- for tests/smoke.lua
-  local i = Tab.BarsOpen()
+-- Fills `panel` in with the settings of Bar n (or the Reagent Bar) of Setup i.
+local function fill(panel, n, i)
   panel.bar, panel.setup = n, i
-  local settings, own, title
-  if defs == REAGENT_TABS then
-    settings, own = ns.App.ReagentSettings(i)
-    title = "Reagents of " .. (i == 0 and "Everything in my bags" or ns.App.Setups()[i].name)
-  else
-    settings, own = ns.App.BarSettings(n, i), ns.App.BarOwn(n, i)
-    title = i == 0 and "The Bar of Everything in my bags" or ns.App.BarTitle(n, i)
-  end
-  panel.title:SetText(title)
-  for t, def in ipairs(defs) do
+  local settings, own
+  if panel.defs == REAGENT_TABS then settings, own = ns.App.ReagentSettings(i)
+  else settings, own = ns.App.BarSettings(n, i), ns.App.BarOwn(n, i) end
+  for t, def in ipairs(panel.defs) do
     local rows, on, some = panel.pages[t], t == panel.tab, false
     for r, key in ipairs(def[3]) do
-      if on and not rows[r] then rows[r] = createRow(type(key) == "table" and key or ns.SettingsTab.ROW[key], ROWS_Y + (r - 1) * ROW_H) end
+      if on and not rows[r] then
+        rows[r] = createRow(panel, type(key) == "table" and key or ns.SettingsTab.ROW[key], panel.rowsY + (r - 1) * panel.rowH)
+      end
       if t > 1 and own[type(key) == "table" and key.key or key] then some = true end
       if rows[r] then rows[r]:SetShown(on and not (type(key) == "table" and key.when and not key.when(settings))) end
     end
@@ -247,6 +233,36 @@ function Tab.ShowBarPanel(x, y, height)
     b.dot:SetShown(some)
     setColor(b.label, on and C.accent or C.dim)
   end
+end
+
+-- The settings of the Bar of Everything in my bags, on its page itself: a frame of
+-- Tab.BAG_W x Tab.BAG_H with Fill().
+Tab.BAG_W, Tab.BAG_H = PANEL_W, 20 + ROWS_Y - TABS_Y + 5 * 26
+function Tab.CreateBagSettings(pane)
+  local frame = CreateFrame("Frame", nil, pane)
+  frame:SetSize(Tab.BAG_W, Tab.BAG_H)
+  local title = Style.Text(frame, "GameFontHighlightSmall", C.text)
+  title:SetPoint("TOPLEFT", 12, -2)
+  title:SetText("Bar settings")
+  addTabs(frame, TABS, 20, 26)
+  function frame.Fill() fill(frame, 1, 0) end
+  return frame
+end
+
+-- Shows the settings of the Bar in Tab.setting (nil: none), left of `x`, its top at
+-- `y` or as low as the page (`height`) allows.
+function Tab.ShowBarPanel(x, y, height)
+  local n = Tab.setting
+  local defs = n == ns.Snacks.REAGENT_BAR and REAGENT_TABS or TABS
+  if panel and (not n or panel.defs ~= defs) then panel:Hide() end
+  if not n then return end
+  panels[defs] = panels[defs] or addTabs(popup(PANEL_W, PANEL_H, function() Tab.ClosePopups() end), defs, TABS_Y, ROW_H)
+  panel = panels[defs]
+  Tab.barPanel = panel -- for tests/smoke.lua
+  local i = Tab.BarsOpen()
+  panel.title:SetText(defs == REAGENT_TABS and "Reagents of " .. (i == 0 and "Everything in my bags" or ns.App.Setups()[i].name)
+    or ns.App.BarTitle(n, i))
+  fill(panel, n, i)
   panel:ClearAllPoints()
   panel:SetPoint("TOPRIGHT", Tab.host, "TOPLEFT", x, -math.max(0, math.min(y, height - PANEL_H - 6)))
   panel:Show()

@@ -445,6 +445,20 @@ local function wait(seconds)
   end
 end
 local bar = function() return OmnyForeverSnackBar end
+-- What a right-click opens: its entries by text (those of a submenu too), and `names` in order.
+local function menuOf(open)
+  local was, list = _G.MenuUtil, { names = {} }
+  local function node()
+    local n = {}
+    local function put(_, text, a, b) list.names[#list.names + 1] = text; list[text] = b or a or true; return node() end
+    n.CreateTitle, n.CreateButton, n.CreateRadio = put, put, put
+    return n
+  end
+  _G.MenuUtil = { CreateContextMenu = function(owner, gen) gen(owner, node()) end }
+  open()
+  _G.MenuUtil = was
+  return list
+end
 local function barButton(i) return _G["OmnyForeverSnackBarButton" .. i] end
 -- The bag icons in the tab, by item ID.
 local function bagIcon(id)
@@ -763,7 +777,6 @@ snackNs.App.Forget(FOOD)
 check(SnackBarDB.buffs[FOOD] == nil or SnackBarDB.buffs[FOOD].spells[24799] == nil, "Forget drops the Learned Buff")
 removeSnack(FLASK)
 check(snacks()[1] == POTION and #snacks() == 2, "Remove takes a Snack off")
-check(visibleText("2 of 24"), "the page says how many Snacks the Setup has")
 cursor = BREAD
 local page = tabPage()
 subTab("Settings")
@@ -3039,37 +3052,28 @@ do
     check(#buttons("More...") == 1, "a click on a Snack shows its card")
     row.scripts.OnMouseUp(row, "LeftButton")
     check(#buttons("More...") == 0, "a click beside it closes that too")
-    -- A right-click asks with a red X, a click on it removes, Undo brings it back.
+    -- A right-click opens a menu; Remove takes the Snack off at once, Undo brings it back.
     do
       local function right(id)
-        local b = tile(id)
-        b.scripts.OnMouseDown(b, "RightButton")
-        b.scripts.OnMouseUp(b, "RightButton")
+        return menuOf(function()
+          local b = tile(id)
+          b.scripts.OnMouseDown(b, "RightButton")
+          b.scripts.OnMouseUp(b, "RightButton")
+        end)
       end
-      local function asks(id) return tile(id).cross:IsShown() and tile(id).art.icon.desaturated == true end
       local before, barWas = table.concat(snacks(1), ","), App.BarOf(POTION, 1)
       local function undo() return buttons("Undo")[1] end
       while undo() do table.remove(App.store.removed); Tab.Refresh() end
-      right(POTION)
-      check(asks(POTION) and not asks(FOOD) and #snacks(1) == 5, "a right-click removes nothing yet: the icon is grey behind a red X")
-      right(POTION)
-      check(not asks(POTION) and #snacks(1) == 5, "another right-click brings it back")
-      right(POTION)
-      right(FOOD)
-      check(not asks(POTION) and asks(FOOD), "one asks at a time")
-      Tab.MouseDown()
-      check(not asks(FOOD), "a click anywhere else brings it back too")
-      right(POTION)
-      subTab("Settings")
-      subTab("Setups")
-      check(not asks(POTION), "and so does another page")
-      right(POTION)
-      tile(POTION).IsMouseOver = function() return true end
-      Tab.MouseDown()
-      check(asks(POTION), "the mouse down on the X itself keeps it")
-      tile(POTION).IsMouseOver = nil
-      click(tile(POTION))
-      check(#snacks(1) == 4 and not tile(POTION) and #buttons("More...") == 0, "a click on the X removes the Snack")
+      local menu = right(POTION)
+      check(#snacks(1) == 5 and menu.names[1] == "Major Mana Potion" and menu.names[2] == "Details" and menu.names[3] == "Move to Bar"
+        and menu.names[#menu.names] == "Remove", "a right-click opens the Snack's menu and removes nothing yet")
+      menu.Details()
+      check(#buttons("More...") == 1, "Details shows its card")
+      inCombat = true
+      right(POTION).Remove()
+      inCombat = false
+      fireEvent("PLAYER_REGEN_ENABLED")
+      check(#snacks(1) == 4 and not tile(POTION) and #buttons("More...") == 0, "Remove takes it off at once, also from a menu left open into a fight")
       undo().scripts.OnEnter(undo())
       check(tooltip[2]:find("^Brings .+ back"), "Undo says what it brings back: " .. tooltip[2])
       click(undo())
@@ -3180,11 +3184,64 @@ do
     SnackBarDB.characters[ME].setups[1].snacks = { unpack(full, 1, 23) }
     App.Changed()
     App.Add(full[24], 1)
-    check(#snacks(1) == 24 and tileCount() == 24 and tile(full[13]).point[3] < tile(full[1]).point[3] and visibleText("24 of 24"),
+    check(#snacks(1) == 24 and tileCount() == 24 and tile(full[13]).point[3] < tile(full[1]).point[3],
       "a 24th Snack is taken: two lines of icons")
-    check(plus(1).point[2] == 40 and plus(1).point[3] == -(5 + 2 * 46), "after a full line the + square starts the next")
+    check(plus(1) == nil, "a full Bar has no + square")
+    chat = {}
     App.Add(FLASK, 1)
-    check(#snacks(1) == 24, "a 25th is not")
+    check(#snacks(1) == 24 and chatHas("every Bar of the Setup is full"), "a 25th is not while there is one Bar, and it says why")
+    snackNs.fullBars = function() -- up to 24 on each of the four Bars; run at the end
+      OmnyForever.OpenHub("SnackBar")
+      subTab("Setups")
+      setupRow(SnackBarDB.characters[ME].setups[1].name).scripts.OnClick(setupRow(SnackBarDB.characters[ME].setups[1].name), "LeftButton")
+      tabPage().OmnyResize(838, 489)
+      local had = SnackBarDB.characters[ME].setups[1].snacks
+      SnackBarDB.characters[ME].setups[1].snacks = { unpack(full) }
+      App.Changed()
+      local setup, more = SnackBarDB.characters[ME].setups[1], {}
+      for i = 1, 73 do
+        local id = 290000 + i
+        ITEMS[id] = { name = "Soup " .. i, sub = 5, spell = 433, spellName = "Food", class = 0, quality = 1 }
+        loaded[id] = true
+        more[i] = id
+      end
+      local wasActive = App.active
+      App.Pin(App.Setups()[1].name)
+      App.AddBar(1)
+      App.Add(FLASK, 1)
+      check(#snacks(1) == 25 and App.BarOf(FLASK, 1) == 2, "with a second Bar the next one goes there")
+      chat = {}
+      check(not App.SetBarOf(FLASK, 1, 1) and chatHas("Bar 1 is full"), "it can't move onto the full one")
+      App.Add(more[73], 1, 1)
+      check(#snacks(1) == 25, "nor can one be added there")
+      App.Remove(FLASK, 1)
+      App.AddBar(1); App.AddBar(1)
+      for i = 1, 72 do App.Add(more[i], 1) end
+      check(#snacks(1) == 96 and App.BarOf(more[24], 1) == 2 and App.BarOf(more[72], 1) == 4 and tileCount() == 96, "96 Snacks on four Bars")
+      check(OmnyForeverSnackBar4Button24:IsShown() and not rawget(_G, "OmnyForeverSnackBar4Button25"), "each has its button, and no more are made")
+      local low = 0
+      for _, w in ipairs(widgets) do
+        if w:IsVisible() and rawget(w, "reagentRow") and w.point then
+          low = math.max(low, -w.point[3] + w.sizeH)
+        end
+      end
+      check(low <= 371, "all of them fit into the smallest window: " .. low)
+      chat = {}
+      App.RemoveBar(2, 1)
+      check(App.Bars(1) == 4 and chatHas("no room for its Snacks"), "a Bar whose Snacks fit nowhere else stays, and it says why")
+      for i = 1, 24 do App.Remove(more[i + 24], 1) end
+      check(App.Bars(1) == 4 and #snacks(1) == 72, "the third Bar is empty now")
+      App.RemoveBar(2, 1)
+      check(App.Bars(1) == 3 and #snacks(1) == 72 and App.BarOf(more[1], 1) == 2, "with room on another Bar its Snacks go there")
+      App.Undo(1)
+      check(App.Bars(1) == 4 and App.BarOf(more[1], 1) == 2 and App.BarOf(more[49], 1) == 4 and App.store:BarCounts(ME, 1)[3] == 0, "Undo puts them back")
+      setup.bars = nil
+      setup.snacks = had
+      while App.Bars(1) > 1 do App.RemoveBar(nil, 1) end
+      App.store.removed = {}
+      App.Pin(nil)
+      App.Changed()
+    end
     snackNs.fourBars = function()
     -- Four Bars and all 24 still end above the bottom of the smallest page; so does the picker.
       local setup = SnackBarDB.characters[ME].setups[1]
@@ -3388,8 +3445,8 @@ do
   App.Add(FLASK, 1)
   row = snackRow(FLASK)
   row.scripts.OnMouseUp(row, "RightButton")
-  click(row)
-  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "a right-click and a click on its icon removes a Snack")
+  choose(root, "Remove")
+  check(#snacks(1) == 2 and snackRow(FLASK) == nil, "a right-click opens the same menu")
 
   local third = db[3].name
   row = setupRow(third)
@@ -3744,18 +3801,11 @@ local function plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r"
     check(#tiles() == 3 and #lines() == 0 and not Tab.reagents.row.plus:IsShown(), "a click puts it on; with all on it there is no + square")
     check(on(i) == ANKH .. "," .. FISH_OIL, "the other Setup is as it was")
     check(#App.List() == snacks and App.Bars() == bars, "it counts neither as a Snack nor as a Bar")
-    -- Right-click, the red X, Undo.
-    local function right(b) b.scripts.OnClick(b, "RightButton") end
-    right(tiles()[1])
-    check(tiles()[1].cross:IsShown() and on(first):find(tostring(ANKH)), "a right-click asks first")
-    right(tiles()[1])
-    check(not tiles()[1].cross:IsShown(), "another one keeps it")
-    right(tiles()[1])
-    Tab.MouseDown()
-    check(not tiles()[1].cross:IsShown(), "so does a click elsewhere")
-    right(tiles()[1])
-    click(tiles()[1])
-    check(#tiles() == 2 and not on(first):find(tostring(ANKH)) and on(i):find(tostring(ANKH)), "a click on the X takes it off this Setup only")
+    -- Right-click: a menu; Undo.
+    local menu = menuOf(function() tiles()[1].scripts.OnClick(tiles()[1], "RightButton") end)
+    check(#menu.names == 3 and menu.names[2] == "Numbers on Shopping" and on(first):find(tostring(ANKH)), "a right-click opens its menu")
+    menu.Remove()
+    check(#tiles() == 2 and not on(first):find(tostring(ANKH)) and on(i):find(tostring(ANKH)), "Remove takes it off this Setup only")
     check(App.UndoText(first) == (App.Item(ANKH).name or "item " .. ANKH), "Undo names it")
     App.Undo(first)
     check(#tiles() == 3, "... and brings it back")
@@ -3818,6 +3868,18 @@ local function plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r"
       Tab.ToggleSetting("reagents")
       check(visibleText("Reagents of Everything in my bags"), "... with its settings")
       Tab.ClosePopups()
+      -- The settings of its Bar are on the page: below the Reagents, or beside the icons.
+      local own, row = Tab.bagSettings, Tab.bagReagents.row
+      local was = { Tab.PageSize() }
+      tabPage().OmnyResize(838, 489)
+      check(own:IsVisible() and -own.point[3] >= -row.point[3] + row.sizeH and -own.point[3] + own.sizeH <= 489 - 34,
+        "its settings show below the Reagents, within the smallest window: " .. -own.point[3] + own.sizeH)
+      click(own.tabs[2])
+      check(own.pages[2][5]:IsVisible() and -own.pages[2][5].point[3] + own.pages[2][5].sizeH <= own.sizeH, "all five lines fit")
+      click(own.tabs[1])
+      tabPage().OmnyResize(1300, 600)
+      check(own.point[2] >= 594 and own.point[3] == -74, "with room they show beside the icons")
+      tabPage().OmnyResize(was[1], was[2])
     end
     App.SetSetting("bags", bag)
     App.DeleteSetup(i)
@@ -4336,8 +4398,8 @@ do
   end
   if not rowOf(a).ring:IsShown() then click(rowOf(a)) end
   click(buttons("More...")[1])
-  local on = entry(root, "Show on")
-  check(on and #on.items == 3 and entry(on, "Bar 1").isOn() and not entry(on, "Bar 3").isOn(), "the menu offers Show on > each Bar")
+  local on = entry(root, "Move to Bar")
+  check(on and #on.items == 3 and entry(on, "Bar 1").isOn() and not entry(on, "Bar 3").isOn(), "the menu offers Move to Bar > each Bar")
   entry(on, "Bar 3").fn()
   check(App.BarOf(a) == 3 and OmnyForeverSnackBar3:IsShown() and shownOn(OmnyForeverSnackBar3) == tostring(a),
     "picking a Bar there puts the Snack on it")
@@ -4521,6 +4583,8 @@ do
   snackNs.barDrags()
   OmnyForeverHub:Hide()
 end
+
+snackNs.fullBars()
 
 do -- What's New: each link of SnackBar's news lands on something on screen
   local news = OmnyForever.News("SnackBar")

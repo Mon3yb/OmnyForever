@@ -59,6 +59,23 @@ H.test("Snacks are kept per character, in the order added", function()
   H.eq(store:List(ALT), { 929 })
 end)
 
+H.test("a Bar takes at most MAX: a copy for fewer Bars gets more, in place of one too full", function()
+  local store = Snacks.Open({})
+  local other = store:NewSetup(ME) -- one Bar, no Snacks
+  H.eq(other, 1)
+  store:AddBar(ME)
+  for id = 1, 30 do store:Add(ME, id) end
+  H.eq(store:BarCounts(ME), { 24, 6 })
+  H.eq(store:NewSetup(ME, 2, 1), 1) -- the Snacks of the Default, the Bars of the one with one
+  H.eq({ store:Bars(ME, 1), #store:List(ME, 1), store:BarCounts(ME, 1) }, { 2, 30, { 24, 6 } })
+  H.eq({ store:SetBarOf(ME, 30, 1) }, { false, "full" })
+  store:AddBar(ME)
+  H.eq({ store:RemoveBar(ME, 1) }, { 1, 24 })
+  H.eq(store:BarCounts(ME), { 24, 6 })
+  store:Undo(ME)
+  H.eq(store:BarCounts(ME), { 24, 6, 0 })
+end)
+
 H.test("an item is tracked once, at most MAX, and only a real item ID", function()
   local store = Snacks.Open({})
   store:Add(ME, 1)

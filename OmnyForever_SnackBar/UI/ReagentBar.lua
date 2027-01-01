@@ -2,7 +2,7 @@
 -- the boxes of the Bars, with the Reagents (Core/Reagents.lua) this Setup shows
 -- once they are low. It is no Bar: it is always there, and what is on it counts
 -- neither as Snacks nor toward the number of Bars. The + square lists the other
--- Reagents of the class, a right-click takes one off, the small button at the right has
+-- Reagents of the class, a right-click opens the menu of one, the small button at the right has
 -- its place and look (UI/Popups.lua). Everything in my bags has one too.
 local _, ns = ...
 
@@ -17,8 +17,7 @@ local NOTE = "Each shows once it is low. Not counted as Snacks."
 local LIST_W, LINE_H, LINES, LIST_TOP = 290, 28, 7, 28
 local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
--- The Tab keeps what is open: Tab.reagentAsked, the Reagent whose red X waits for
--- its click, and Tab.reagentAdding, whether the list shows (Tab.Dismiss ends both).
+-- The Tab keeps what is open: Tab.reagentAdding, whether the list shows (Tab.Dismiss ends it).
 
 local function setColor(text, color) text:SetTextColor(color[1], color[2], color[3]) end
 
@@ -40,6 +39,26 @@ end
 
 local function hideTip() GameTooltip:Hide() end
 
+local function openShopping()
+  Tab.Show("shop")
+  ns.Shop.Part("reagents")
+end
+
+-- The menu of a Reagent on the row. The Setup is the one it was opened for, while it is there.
+local function menu(owner, r)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local of = setup()
+  local named = of ~= 0 and ns.App.Setups()[of].name
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(name(r))
+    root:CreateButton("Numbers on Shopping", openShopping)
+    root:CreateButton("Remove", function()
+      if of == 0 then return ns.App.RemoveReagent(r.id, 0) end
+      for i, s in ipairs(ns.App.Setups()) do if s.name == named then ns.App.RemoveReagent(r.id, i) end end
+    end)
+  end)
+end
+
 local function createTile(bar, k)
   local b = Tab.Above(CreateFrame("Button", nil, bar.row))
   b.reagentTile = true
@@ -47,30 +66,17 @@ local function createTile(bar, k)
   b.art:SetAllPoints()
   b.count = Style.Text(b.art, "NumberFontNormalSmall", C.text, "OVERLAY")
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.cross = b.art:CreateTexture(nil, "OVERLAY")
-  b.cross:SetTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
-  b.cross:SetPoint("TOPLEFT", 2, -2)
-  b.cross:SetPoint("BOTTOMRIGHT", -2, 2)
   Style.Highlight(b, 0.2)
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   local function enter(self)
-    if Tab.reagentAsked == self.reagent.id then itemTip(self, self.reagent, "Click: take it off. Right-click: keep it.")
-    else itemTip(self, self.reagent, "Click: its numbers on the Shopping page. Right-click: take it off.") end
+    itemTip(self, self.reagent, "Click: its numbers on the Shopping page. Right-click: menu.")
   end
   b:SetScript("OnClick", function(self, button)
     if ns.Game.CursorItem() then return ns.App.DropReagent(setup()) end
-    local id, asked = self.reagent.id, Tab.reagentAsked
     Tab.ClosePopups()
-    if button == "RightButton" then
-      Tab.reagentAsked = asked ~= id and id or nil
-      Tab.Refresh()
-      if self:IsShown() and self:IsMouseOver() then enter(self) end -- the tooltip says the other now
-      return
-    end
     hideTip()
-    if asked == id then return ns.App.RemoveReagent(id, setup()) end
-    Tab.Show("shop")
-    ns.Shop.Part("reagents")
+    if button == "RightButton" then return menu(self, self.reagent) end
+    openShopping()
   end)
   b:SetScript("OnReceiveDrag", function() ns.App.DropReagent(setup()) end)
   b:SetScript("OnEnter", enter)
@@ -232,7 +238,6 @@ function Tab.CreateReagentBar(pane)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", x, -y)
     row:SetSize(width, size + 2 * BOX.top)
-    local asked = false
     for k = 1, math.max(#on, #bar.tiles) do
       local b, r = bar.tiles[k] or createTile(bar, k), on[k]
       b:SetShown(r ~= nil)
@@ -241,17 +246,14 @@ function Tab.CreateReagentBar(pane)
         b:SetSize(size, size)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", ICONS_X + (k - 1) * step, -BOX.top)
-        local asking, none = Tab.reagentAsked == r.id, r.count == 0
-        asked = asked or asking
+        local none = r.count == 0
         b.art.icon:SetTexture(r.icon or QUESTION_MARK)
-        b.art.icon:SetDesaturated(none or asking or r.unlearned ~= nil)
-        b.art.icon:SetAlpha((asking or r.unlearned) and 0.35 or 1)
-        b.cross:SetShown(asking)
-        b.count:SetText(asking and "" or tostring(r.count))
+        b.art.icon:SetDesaturated(none or r.unlearned ~= nil)
+        b.art.icon:SetAlpha(r.unlearned and 0.35 or 1)
+        b.count:SetText(tostring(r.count))
         setColor(b.count, r.unlearned and C.dim or none and C.empty or r.low and C.warn or C.text)
       end
     end
-    if not asked then Tab.reagentAsked = nil end
     local plusX = ICONS_X + #on * step
     plus:SetShown(#off > 0)
     plus:SetSize(size, size)
@@ -266,14 +268,6 @@ function Tab.CreateReagentBar(pane)
     c = Tab.setting == ns.Snacks.REAGENT_BAR and C.accent or C.line
     row.turn.setBorder(c[1], c[2], c[3], 1)
     showList(bar, off, x + plusX, y + BOX.top, size, x + width, height)
-  end
-
-  -- Whether the mouse is on the Reagent whose red X waits (its own click says what happens).
-  function bar.OverAsked()
-    for _, b in ipairs(bar.tiles) do
-      if b:IsVisible() and b.reagent.id == Tab.reagentAsked and b:IsMouseOver() then return true end
-    end
-    return false
   end
   return bar
 end

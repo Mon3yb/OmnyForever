@@ -129,3 +129,16 @@ Marco, 11:37: the boxes of the Bars need not stretch much beyond their 12 icons;
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.
+
+## Up to 24 Snacks on each Bar, a menu on right-click, 2027-01-01
+
+- Marco, 14:13: no limit of 24 per Setup with several Bars. Now up to 24 on each Bar (two lines of 12), 96 in a Setup; the counter is gone. A full Bar has no + square; adding, moving onto it or removing a Bar whose Snacks fit nowhere else says so. The icons on the page get smaller until all Bars fit into the smallest window.
+- An older build keeps only the first 24 Snacks of a Setup: put its settings back with it.
+- Marco, 14:14: a right-click opens a menu in place of the red X, as in the other Modules: Details, Move to another Bar, to the top or bottom, Copy to, Forget, Remove (at once; Undo brings it back). A Reagent's has Numbers on Shopping and Remove.
+- To see in game: more than 24 Snacks on two Bars, a full Bar refusing one, each entry of both menus, a menu left open into a fight, a click on a Snack of the second Bar.
+
+## Everything in my bags, 2027-01-01 14:17
+
+- Marco: the settings of its Bar show on the page, below or beside the items, not behind a button; the Reagents were lost at the bottom of the page.
+- The Reagents follow right below the items. The settings stand beside them from a page of 1246 units on, below the Reagents in a narrower one. When the kinds need more lines than fit there, those with few icons stand two to a line; beyond that the items scroll and the settings stay in view.
+- To see in game: both window widths, each page of the settings, many items in the smallest window.

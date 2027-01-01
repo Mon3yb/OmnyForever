@@ -476,7 +476,7 @@ end
 -- Hide used, and all cells.
 local function split()
   local all = ns.App.Cells()
-  local byBar = ns.View.Split(all, ns.App.BarOf, ns.App.Bars())
+  local byBar = ns.View.Split(all, ns.App.BarMap(), ns.App.Bars())
   for n, cells in ipairs(byBar) do byBar[n] = ns.View.Shown(cells, ns.App.BarSettings(n)) end
   return byBar, all
 end
