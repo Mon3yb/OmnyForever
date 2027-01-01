@@ -3,7 +3,21 @@
 local _, ns = ...
 if not OmnyForever.RegisterNews then return end -- a Core from before What's New
 
+local function auctionator() return ns.Selling.Available() end
+
 OmnyForever.RegisterNews("PennyPincher", "INV_Misc_Coin_06", {
+  { "0.2.0",
+    { "Margins in Auctionator", "Every price on Auctionator's Selling tab now shows what it leaves you over the vendor.", when = auctionator },
+    { "Your Selling tab will change", "From your next visit, a Margin column replaces Bid Price there. Right-click any column header to "
+      .. "choose your columns. Prefer a side panel? See [Settings](auctionator).",
+      when = auctionator,
+      notice = {
+        label = "Show it on Auctionator's Selling tab",
+        get = function() return ns.App.db ~= nil and ns.App.db.auctionator ~= "off" end,
+        set = function(on) ns.App.Set("auctionator", on and "column" or "off") end,
+        shown = function() ns.App.Told() end,
+      } },
+  },
   { "0.1.0",
     { "Is it worth posting?", "New Module: the auction house's Sell tab shows your margin over the vendor, after the 5% cut." },
     { "Bad prices are marked", "Red: the vendor pays more. Yellow: the margin is smaller than the deposit you risk." },
@@ -11,4 +25,5 @@ OmnyForever.RegisterNews("PennyPincher", "INV_Misc_Coin_06", {
   },
 }, {
   settings = function() return ns.Tab.settings end,
+  auctionator = function() return ns.Tab.auctionator end,
 })
