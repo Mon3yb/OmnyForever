@@ -87,7 +87,7 @@ Confirmed by Marco:
 - A Bar's icon size changed right before combat: nothing jumps, no error.
 - The x beside a changed setting brings the common value back, at once and without changing the page; its empty place does nothing.
 
-Open, most important first:
+Marco on 2027-01-01 01:17, asked about the open checks below, those four first: "everything works". Counted as passed:
 
 - Two Setups with different Bars, switched by Conditions in and out of combat: the right Bars stand in the right places after the fight.
 - Move... from the page of a Setup that is not on screen: it moves that Setup's Bars only; also with a fight in between.
