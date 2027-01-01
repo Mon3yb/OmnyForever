@@ -19,7 +19,7 @@
 --   back.
 -- Shopping (UI/Shop.lua)
 --   Snacks with their Want and the Shopping List; Reagents (UI/Reagents.lua) with
---   the count from which each is low, Auto-buy and Want.
+--   the count from which each is low, Auto-buy and Want; side by side on a wide page.
 -- Settings (UI/Settings.lua)
 --   The settings of the Bar, the same for every Setup, in groups. The Bar is
 --   moved with the Hub's Move... (the Core's layout editor), not from here.
@@ -2057,7 +2057,6 @@ local function layout(w, h)
   Tab.LayoutBags()
   ns.SettingsTab.Layout(W, H - HEAD_H)
   ns.Shop.Layout(W, H - HEAD_H)
-  ns.ReagentTab.Layout(W, H - HEAD_H)
   Tab.Refresh()
 end
 
@@ -2069,8 +2068,7 @@ function Tab.Follow(w, h)
   local beside = Tab.beside
   takeSize(w, h)
   if view == "shop" then
-    local rows, reagents = ns.Shop.Layout(W, H - HEAD_H), ns.ReagentTab.Layout(W, H - HEAD_H)
-    if rows or reagents then ns.Shop.Refresh() end
+    if ns.Shop.Layout(W, H - HEAD_H) then ns.Shop.Refresh() end
   elseif view == "settings" then ns.SettingsTab.Layout(W)
   elseif onBags then
     if Tab.LayoutBags() then showBagView() end

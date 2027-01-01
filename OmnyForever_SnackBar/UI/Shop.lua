@@ -1,5 +1,5 @@
--- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). Two sides that a button
--- each at the top picks: Reagents, for vendors (UI/Reagents.lua), and Snacks, for
+-- SnackBar: the Shopping sub-tab (UI/Tab.lua shows it). Two sides, next to each other
+-- on a wide page, else a button each at the top picks one: Reagents, for vendors (UI/Reagents.lua), and Snacks, for
 -- the auction house: a table of the Snacks of every Setup, or of the one picked,
 -- yours, another character's or everyone's, each once: how many there are (bags
 -- and bank), the Want (typed here), what is to buy and about what it costs
@@ -34,6 +34,11 @@ local COLUMNS = {
 
 local PARTS_X = { snacks = 0, reagents = 74 }
 Shop.PARTS_W = 158 -- what the two buttons at the top take
+-- Side by side: the least width of each table, the room between them, and what the
+-- title of each takes, in place of the buttons.
+local SNACKS_MIN, REAGENTS_MIN, GAP, TITLE_W = 640, 540, 48, 66
+local beside, width, height = false, 0, 0 -- whether they are, and the view as last laid out
+local titles, divider = {}, nil
 local view, body, bar, totalRow, sum, empty, more, fold, send, fillMail, picker, intro
 local parts, partButtons = {}, {} -- "snacks" and "reagents"
 local part = "snacks"
@@ -478,22 +483,42 @@ function Shop.Part(key)
 end
 
 function Shop.Refresh()
+  if Shop.Fits() ~= beside then Shop.Layout(width, height) end -- a weapon that shoots was put on or off
   for key, frame in pairs(parts) do
-    frame:SetShown(key == part)
+    frame:SetShown(beside or key == part)
     partButtons[key]:SetActive(key == part)
+    partButtons[key]:SetShown(not beside)
+    titles[key]:SetShown(beside)
   end
-  if part == "snacks" then refresh() else ns.ReagentTab.Refresh() end
+  divider:SetShown(beside)
+  if parts.snacks:IsShown() then refresh() end
+  if parts.reagents:IsShown() then ns.ReagentTab.Refresh() end
+end
+
+-- Whether both sides have room next to each other (and there are Reagents).
+function Shop.Fits()
+  return width - 2 * PAD - 8 >= SNACKS_MIN + GAP + REAGENTS_MIN and #ns.App.ReagentRows() > 0
 end
 
 -- Lays the page out for a view of w x h. Whether another number of rows fits now.
 function Shop.Layout(w, h)
-  local before, width = visible, math.min(MAX_W, w - 2 * PAD - 8)
+  width, height = w, h
+  local before, was = visible, beside
+  beside = Shop.Fits()
+  local room = w - 2 * PAD - 8
+  local right = beside and math.min(MAX_W, math.max(REAGENTS_MIN, math.floor((room - GAP) * 0.45))) or room
+  local width = math.min(MAX_W, beside and room - GAP - right or room)
   visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H - 24) / ROW_H) - 1) -- one is the Total row
   body:SetSize(width, visible * ROW_H)
   totalRow:SetWidth(width)
   view.head:SetWidth(width)
   view.foot:SetWidth(width)
-  return visible ~= before
+  intro:SetPoint("TOPLEFT", beside and TITLE_W or Shop.PARTS_W + 14, -14)
+  parts.reagents:SetPoint("TOPLEFT", beside and width + GAP or 0, 0)
+  divider:SetPoint("TOPLEFT", PAD + width + GAP / 2 + 4, -12)
+  divider:SetPoint("BOTTOMLEFT", PAD + width + GAP / 2 + 4, 12)
+  local rows = ns.ReagentTab.Layout(right, h, PAD + (beside and TITLE_W or Shop.PARTS_W + 14))
+  return rows or visible ~= before or beside ~= was
 end
 
 -- The menu that picks whose Snacks to show (What's New links to it).
@@ -506,13 +531,19 @@ end
 function Shop.Build(frame)
   for _, p in ipairs({ { "snacks", "Snacks", 70 }, { "reagents", "Reagents", 84 } }) do
     parts[p[1]] = CreateFrame("Frame", nil, frame)
-    parts[p[1]]:SetAllPoints()
+    parts[p[1]]:SetPoint("TOPLEFT")
+    parts[p[1]]:SetPoint("BOTTOMRIGHT")
+    titles[p[1]] = Style.Text(parts[p[1]], "GameFontHighlight", C.accent)
+    titles[p[1]]:SetPoint("TOPLEFT", PAD + 4, -13)
+    titles[p[1]]:SetText(p[2])
     local b = Style.ViewButton(frame, p[2], p[3], 22)
     b:SetPoint("TOPLEFT", PAD + PARTS_X[p[1]], -9)
     b:SetFrameLevel((frame:GetFrameLevel() or 0) + 6) -- above both sides
     b:SetScript("OnClick", function() Shop.Part(p[1]) end)
     partButtons[p[1]] = b
   end
+  divider = Style.Rect(frame, C.line, "BORDER")
+  divider:SetWidth(1)
   tooltip(partButtons.snacks, "Snacks", "What your Setups lack, for the auction house.")
   tooltip(partButtons.reagents, "Reagents", "What your spells and shots use up: when it is low, and what vendors fill up.")
   ns.ReagentTab.Build(parts.reagents)

@@ -3548,6 +3548,18 @@ do
     subTab("Shopping")
     click(buttons("Snacks")[1])
     check(visibleText("Reagent, as on the Reagents side"), "... and says where it comes from")
+    -- What is in the bank counts, and the page says so.
+    inBank[FISH_OIL] = 20
+    Tab.Refresh()
+    check(App.ReagentRows()[3].bank == 20 or App.ReagentRows()[2].bank == 20, "the row knows of the 20 in the bank")
+    for _, r in ipairs((App.ShoppingRows())) do if r.itemID == FISH_OIL then found = r end end
+    check(found.missing == 0, "with them nothing is missing")
+    reagentPage()
+    check(visibleText("Water Walking. 20 in the bank"), "... and the page says where they are")
+    inBank[FISH_OIL] = 5
+    for _, r in ipairs((App.ShoppingRows())) do if r.itemID == FISH_OIL then found = r end end
+    check(found.missing == 15, "with 5 there 15 are missing")
+    inBank[FISH_OIL] = nil
     App.SetReagent(FISH_OIL, "want", nil)
     SlashCmdList.SNACKBAR("")
   end
@@ -3611,6 +3623,32 @@ do
   chat = {}
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("Reagents shown = item " .. ANKH .. " 0 (at 1)"), "/snack debug names them")
+  -- A wide page has both sides of Shopping next to each other.
+  do
+    SlashCmdList.SNACKBAR("")
+    subTab("Shopping")
+    local page = tabPage()
+    local function both()
+      local snack, reagent = visibleText("Total") or visibleText("Snack"), visibleText("Low at")
+      return snack and reagent
+    end
+    page.OmnyResize(1260, 600)
+    check(not both() and #buttons("Reagents") > 0 and buttons("Reagents")[1]:IsVisible(), "a page too narrow for both has the two buttons")
+    page.OmnyResize(1268, 600)
+    check(both() and not (buttons("Reagents")[1] and buttons("Reagents")[1]:IsVisible()), "a wide one shows both, without the buttons")
+    type_(ANKH, "want", "7")
+    check(row(ANKH).want == 7 and both(), "a Want can be typed there")
+    classes.player = "WARRIOR"
+    Tab.Refresh()
+    check(not both(), "a class without Reagents has the Snacks alone")
+    classes.player = "SHAMAN"
+    Tab.Refresh()
+    check(both(), "... and with them both again")
+    App.SetReagent(ANKH, "want", nil)
+    page.OmnyResize(838, 489)
+    check(not both(), "narrow again: one side")
+    OmnyForeverHub:Hide()
+  end
   -- The Reagent Bar on the Setups page: below the Bars, each Setup its own.
   do
     forget({ [ANKH] = { want = 10 }, [FISH_OIL] = { on = true } }) -- as an older build left it

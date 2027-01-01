@@ -428,17 +428,19 @@ function Reagents.Shown(rows, dismissed)
   return shown
 end
 
--- What uses a Reagent, for the page and the tooltip.
-function Reagents.UseText(row)
+-- What uses a Reagent, for the page and the tooltip. bank (optional): how many are in
+-- the bank, named for one no vendor sells, as those count for its Want.
+function Reagents.UseText(row, bank)
   if row.unlearned then
     return "Not learned yet: " .. row.unlearned.name .. (row.unlearned.level and ", level " .. row.unlearned.level or "")
   end
+  bank = row.unsold and (bank or 0) > 0 and bank .. " in the bank" or nil
   if row.loose then return "Not in your ammo slot yet" end
   if row.ammo then
     return (row.slotted and "In your ammo slot" or ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2))
-      .. (row.unsold and (Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
+      .. (row.unsold and (bank and ", " .. bank or Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
   end
-  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". From the auction house" or "")
+  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". " .. (bank or "From the auction house") or "")
 end
 
 -- The spells that use a Reagent, each name once, in the shipped order.

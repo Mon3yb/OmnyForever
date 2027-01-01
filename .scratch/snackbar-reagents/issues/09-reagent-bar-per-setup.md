@@ -21,3 +21,11 @@ Marco, 2027-01-01: reagents should move into the Setups, but not count against t
 - Use up a Reagent in a fight: its icon comes at once.
 - Beside the first Bar off, then Move...: the place is that Setup's alone.
 - Drop a Reagent from the bags onto the row; right-click and Undo.
+
+## Shopping: both sides at once, and the bank
+
+Marco, 2027-01-01 13:19: on a wide window Shopping should show Snacks and Reagents side by side. And Shiny Fish Scales with Want 5 and 0 in the bags were not on the list: 20 are in the bank, which counts, but the page did not say so.
+
+- From a page of 1268 units on both tables stand next to each other, without the two buttons (`Shop.Fits`), unless the character has no Reagents.
+- The row of a Reagent no vendor sells says "20 in the bank" when some are there. Those a vendor sells don't: Auto-buy counts the bags alone.
+- To see in game: make the window wide and narrow again on Shopping; the scales' row names the bank.

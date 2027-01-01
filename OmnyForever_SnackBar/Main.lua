@@ -1073,6 +1073,8 @@ function App.ReagentRows(i)
   for _, r in ipairs(rows) do
     local item = App.Item(r.itemID)
     r.name, r.icon, r.quality = item.name, item.icon, item.quality
+    -- What is in the bank counts for the Want of one no vendor sells (App.ShoppingRows).
+    if r.unsold then r.bank = math.max(0, Game.Owned(r.itemID) - Game.Count(r.itemID)) end
   end
   return rows
 end

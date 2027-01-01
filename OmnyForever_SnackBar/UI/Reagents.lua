@@ -136,7 +136,7 @@ function CREATE.want(row, column)
   tooltip(createBox(row, column, "want"), "Want", function()
     if row.unsold then return "How many you like to carry. Empty: none set. "
       .. (ns.Reagents.BOUND_AMMO[row.itemID] and "Neither vendors nor the auction house sell it."
-        or "Vendors don't sell it. What you are short of is on the Snacks side of this page, for the Auctionator list.") end
+        or "Vendors don't sell it. What your bags and bank lack is among the Snacks on this page, for the Auctionator list.") end
     return "How many you like to carry. Empty: none set."
       .. " With Auto-buy ticked a vendor who sells it fills you up to this."
   end)
@@ -196,7 +196,7 @@ local function fill(row, r, clash)
   row.icon:SetAlpha(used and 1 or 0.45)
   row.name:SetText(r.name or ("item " .. r.itemID))
   setColor(row.name, used and (Style.QUALITY[r.quality or 1] or C.text) or C.dim)
-  row.spells:SetText(ns.Reagents.UseText(r))
+  row.spells:SetText(ns.Reagents.UseText(r, r.bank))
   setColor(row.spells, r.unlearned and C.dim or r.loose and C.warn or r.slotted and C.accent or C.faint)
   if clash then
     row.spells:SetText("EllesmereUI buys this too: waits for your choice")
@@ -257,12 +257,13 @@ function Page.Refresh()
   if page and page.view:IsVisible() then refresh(page) end
 end
 
--- Lays the page out for a view of w x h. Whether another number of rows fits now.
-function Page.Layout(w, h)
-  local p, width, before = page, math.min(MAX_W, w - 2 * PAD - 8), page.visible
+-- Lays the page out for a table w wide in a view h high, its first line at introX. Whether another number of rows fits now.
+function Page.Layout(w, h, introX)
+  local p, width, before = page, math.min(MAX_W, w), page.visible
   p.visible = math.max(1, math.floor((h - ROWS_Y - FOOT_H) / ROW_H))
   p.body:SetSize(width, p.visible * ROW_H)
   p.head:SetWidth(width)
+  p.intro:SetPoint("TOPLEFT", introX, -14) -- beside the two buttons, or its title
   return p.visible ~= before
 end
 
@@ -287,7 +288,6 @@ function Page.Build(frame)
   local p = { view = frame, rows = {}, offset = 0, visible = 1 }
   page = p
   p.intro = Style.Text(frame, "GameFontHighlightSmall", C.dim)
-  p.intro:SetPoint("TOPLEFT", PAD + ns.Shop.PARTS_W + 14, -14) -- beside the two buttons of the Shopping page
   p.intro:SetText(BUY_INTRO)
   p.choose = Style.Button(frame, "Choose who buys", 112, 20, function()
     Page.Commit()
