@@ -25,6 +25,13 @@ function Game.Number(obj, method, ...)
   return type(obj) == "table" and number(obj[method], obj, ...) or nil
 end
 
+-- What a vendor pays for one of the item `link` (0: none takes it); nil when it cannot be read.
+function Game.Vendor(link)
+  local ok, vendor = pcall(function() return (select(11, C_Item.GetItemInfo(link))) end)
+  if not ok or Game.IsSecret(vendor) or type(vendor) ~= "number" then return nil end
+  return vendor
+end
+
 -- What is up for sale in one of the game's sell frames: { link, count, price
 -- (each; the buyout, else the bid), vendor (each; 0: no vendor takes it),
 -- deposit (for all, as the game says) }; nil without an item or when it
@@ -36,8 +43,8 @@ function Game.Sale(sell)
   if not okValid or not valid then return nil end
   local okLink, link = pcall(C_Item.GetItemLink, location)
   if not okLink or Game.IsSecret(link) or type(link) ~= "string" then return nil end
-  local okInfo, vendor = pcall(function() return (select(11, C_Item.GetItemInfo(link))) end)
-  if not okInfo or Game.IsSecret(vendor) or type(vendor) ~= "number" then return nil end
+  local vendor = Game.Vendor(link)
+  if not vendor then return nil end
   local count, total = Game.Number(sell, "GetQuantity"), Game.Number(sell, "GetTotalPrice")
   local deposit = Game.Number(sell, "GetDepositAmount")
   if not count or not total or not deposit then return nil end

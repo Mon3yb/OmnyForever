@@ -782,6 +782,43 @@ check(win.next.shown and win.next.label.text == "Next: Omny Forever", "a button 
 win.next.scripts.OnClick(win.next)
 check(newsText():find("Omny Forever", 1, true) and not win.railRows[2].dot.shown and not win.next.shown, "it opens it; with all read, dot and button go")
 
+-- A notice: something that is about to change for the player, in a box of its own with a switch.
+local switched, told = true, 0
+SNACK[1][3].notice = {
+  label = "Do it", get = function() return switched end, set = function(on) switched = on end, shown = function() told = told + 1 end,
+}
+SNACK[1][3].when = function() return true end
+saved = OmnyForeverDB
+saved.whatsNew.seen = { Snack = "0.2.0", OmnyForever = "0.4.0" }
+forget()
+newsLogin(saved)
+check(told == 0, "nobody has seen the notice before the window opens")
+runTimers()
+win = OmnyForeverWhatsNew
+local box = win.notices[SNACK[1][3]]
+check(newsShown() and box and box.shown and box.title.text == "Also" and box.text.text == "In the shop." and box.switch.on and told == 1,
+  "a notice stands in its box with its switch, and its Module hears that it was shown")
+local rest = 0
+for text in newsText():gmatch("[^\n]+") do if text == "Also" then rest = rest + 1 end end
+check(rest == 1, "and not among the other news again")
+box.switch.scripts.OnClick(box.switch)
+check(switched == false, "the switch sets it")
+win.railRows[2].scripts.OnClick(win.railRows[2])
+check(not box.shown and told == 1, "on another Module's page it is gone")
+win.railRows[1].scripts.OnClick(win.railRows[1])
+check(box.shown and not box.switch.on and told == 2, "back on its page it is as the player left it")
+-- Two Modules with news, the one with the notice second: its page opens first.
+SNACK[1][3].notice, SNACK[1][3].when = nil, nil
+saved.whatsNew.seen = { Snack = "0.2.0", OmnyForever = "0.4.0" }
+forget()
+newsLogin(saved)
+for _, e in ipairs(OmnyForever.News("OmnyForever").entries) do
+  if e[2] then e[2].notice = { label = "Do it", get = function() return true end, set = function() end } end
+end
+runTimers()
+check(OmnyForeverWhatsNew.railRows[2].active.shown and not OmnyForeverWhatsNew.railRows[1].active.shown,
+  "the window opens on the page with a notice, even where another Module stands first")
+
 -- Updated, but only reloaded: the client does not load new files until it restarts.
 resetClient()
 _G.OmnyForeverDB = { minimap = { angle = 90 } }
