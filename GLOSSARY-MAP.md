@@ -15,9 +15,10 @@
 - [LootSnitch](./OmnyForever_LootSnitch/GLOSSARY.md): shows the group's Loot Rules on joining and snitches when they change (Join Popup, Change Popup, Reaction, Alarm)
 - [DingDong](./OmnyForever_DingDong/GLOSSARY.md): Reminders the player puts together (Rhythm, Conditions, what makes them Done), announced as a Note, Toast, Banner or on the List. Not LootBoss's Reminder
 - [PennyPincher](./OmnyForever_PennyPincher/GLOSSARY.md): shows in the auction house's Sell tab what a price leaves over the vendor (the Margin and its Rating) and Marks the prices not worth posting at
+- [YardSale](./OmnyForever_YardSale/GLOSSARY.md): sells at the vendor what the player Marked and, on request, what DustBuster's Verdict sends there, in Batches that fit into Buyback
 - [GoldDigger](./OmnyForever_GoldDigger/GLOSSARY.md): measures the Haul and Rate of a farming Session, keeps the Ledger of the account's gold and values its Hoard (bags, banks and mail)
 
 ## Relationships
 
 - **Core → Modules**: every Module depends on the Core; the Core knows Modules only through what they register (name, Module Tab, Minimap Button tooltip section).
-- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong ↔ PennyPincher**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one). A few read one another's public function when the other is there: GoldDigger LockedOut's Free Slots, InstaYoink DustBuster's Verdict and GoldDigger's Dropped by, GoldDigger what InstaYoink left for the mail.
+- **BetaCarrot ↔ UwUnravelator ↔ NeedyGreedy ↔ Arcade ↔ LootBoss ↔ LockedOut ↔ GoldDigger ↔ DustBuster ↔ SnackBar ↔ InstaYoink ↔ LootSnitch ↔ DingDong ↔ PennyPincher ↔ YardSale**: independent; they share only the Core's look. Arcade keeps its AddOn messages to itself (no Core service until a second Module needs one). A few read one another's public function when the other is there: GoldDigger LockedOut's Free Slots, InstaYoink and YardSale DustBuster's Verdict, YardSale BetaCarrot's Situations, InstaYoink GoldDigger's Dropped by, GoldDigger what InstaYoink left for the mail.

@@ -49,6 +49,10 @@ local EXPECTED = {
     Title = "Omny Forever |cffd08770[PennyPincher]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator",
     SavedVariables = "PennyPincherDB",
   },
+  OmnyForever_YardSale = {
+    Title = "Omny Forever |cffa9b665[YardSale]|r", Dependencies = "OmnyForever", OptionalDeps = "OmnyForever_DustBuster, OmnyForever_BetaCarrot, EllesmereUIBags, Baganator",
+    SavedVariables = "YardSaleDB",
+  },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",
   },
@@ -82,7 +86,7 @@ for _, folder in ipairs(folders) do
   for line in io.lines(folder .. "/" .. folder .. ".toc") do
     local key, value = line:match("^##%s*([%w%-]+):%s*(.-)%s*$")
     if key then fields[key] = value
-    elseif line:match("%.lua%s*$") then files[#files + 1] = (line:gsub("\\", "/"):gsub("%s+$", "")) end
+    elseif line:match("%.lua%s*$") or line:match("%.xml%s*$") then files[#files + 1] = (line:gsub("\\", "/"):gsub("%s+$", "")) end
   end
   local want = {}
   for k, v in pairs(SHARED) do want[k] = v end

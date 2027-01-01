@@ -111,3 +111,19 @@ H.test("Show Disenchant always: a bound item this character cannot disenchant sa
   H.eq({ a.result.verdict, a.context.wouldGive }, { "vendor", false }, "no prices")
   H.eq(A.Of(MANTLE, ctx({ bound = true, settings = { showDisenchant = "possible" } })).context.wouldGive, nil)
 end)
+
+H.test("white and legendary gear: vendor or auction house, no Verdict", function()
+  local function plain(item, auction, bound)
+    local r = A.Plain(item, { bound = bound, price = function() return auction end })
+    return r and r.verdict
+  end
+  local white = { id = 1, class = 4, quality = 1, level = 20, vendor = 300 }
+  H.eq(A.Of(white, { price = function() end }), nil)
+  H.eq(plain(white, 200, false), "vendor")
+  H.eq(plain(white, 2000, false), "auction")
+  H.eq(plain(white, 2000, true), "vendor")
+  H.eq(plain({ id = 1, class = 2, quality = 5, level = 60, vendor = 300 }, 200, false), "vendor")
+  H.eq(plain({ id = 1, class = 7, quality = 1, vendor = 300 }, 200, false), nil)
+  H.eq(plain({ id = 1, class = 4, quality = 2, vendor = 300 }, 200, false), nil)
+  H.eq(plain({ id = 1, class = 4, quality = 1, vendor = 0 }, nil, true), nil)
+end)

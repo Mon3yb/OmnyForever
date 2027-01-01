@@ -274,6 +274,10 @@ local link = hover({ id = 9881 })
 check(link[1] ~= nil, "no enchanting: a Mantle link (bind type when equipped) gets a Verdict")
 local VerdictFor = OmnyForever_DustBuster and OmnyForever_DustBuster.VerdictFor
 check(type(VerdictFor) == "function", "DustBuster's public VerdictFor is on its global OmnyForever_DustBuster")
+local VendorIsBest = OmnyForever_DustBuster.VendorIsBest
+check(VendorIsBest(12927, true) and not VendorIsBest(12927, false),
+  "VendorIsBest: a bound blue without enchanting yes; the same unbound, with no auction price known, no")
+check(not VendorIsBest(2589, false) and not VendorIsBest(nil) and not VendorIsBest(SECRET, SECRET), "VendorIsBest: no Verdict, nothing, a secret -> no")
 check(VerdictFor(ITEMS[12927][2], 1) == "vendor", "VerdictFor: no enchanting, a BoP blue (bound by its bind type) -> vendor")
 check(VerdictFor(ITEMS[2589][2], 20) == nil and VerdictFor("|cff1eff00|Hitem:4242::::::::|h[Not Loaded]|h|r") == nil,
   "VerdictFor: Linen Cloth (not disenchantable) and an item not loaded yet -> nil")
@@ -312,6 +316,7 @@ check(has(unknown, "no prices (Auctionator missing)"), "without Auctionator: say
 chat = {}
 SlashCmdList.DUSTBUSTER("debug")
 check(chatHas("Auctionator.API.v1 = MISSING"), "/dust debug: Auctionator missing")
+check(not OmnyForever_DustBuster.VendorIsBest(9881, false), "VendorIsBest without Auctionator: no")
 check(OmnyForever_DustBuster.VerdictFor(ITEMS[9881][2], 1) == nil, "VerdictFor without Auctionator: Unknown is no Verdict -> nil")
 
 -- An Auctionator that errors.
