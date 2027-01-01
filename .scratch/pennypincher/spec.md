@@ -44,6 +44,8 @@ How it hangs in there (read in Auctionator 361, `Adapter/Selling.lua`, every acc
 - Bid Price is hidden in that table too. At logout it is put back, so nothing stays hidden if PennyPincher is removed, and hidden again at the next visit.
 - Amount, price and duration have no event: looked at ten times a second while the tab shows.
 
+Seen in game by Mon3yb, 2027-01-01: the column and where its numbers stand (measured with a probe), the menu and the switch in step. Not reported yet: the rest of this list.
+
 To check there:
 
 1. After the update, before reading the news: the tab is as ever. The news has the section with its switch; without Auctionator it has not.
