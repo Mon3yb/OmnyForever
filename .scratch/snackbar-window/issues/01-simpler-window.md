@@ -160,3 +160,9 @@ Version, CHANGELOG.md and News.lua.
 - Undo takes the copy back on both pages. What was added to the other Setup since stays.
 - The Reagents row has the same (Copy Reagents to): which ones show, and their look; their place stays.
 - To see in game: a copy into a Setup with room, its place on screen once that Setup shows, one in place of a Bar, Undo on both pages, the Reagents.
+
+## Cooldown numbers stay when the game's option goes off, 2027-01-01 14:46
+
+- Marco (check snack-rune): with the numbers switched off in the settings they stayed on the SnackBar. SnackBar took it that the client follows its option Show Numbers for Cooldowns on every Cooldown frame. It does not: Blizzard's own buttons and other addons (EllesmereUI, LibActionButton) read the option and set each frame. SnackBar does that now, five times a second.
+- A rune put the healthstone on cooldown, not the healing potion: that is how Forever shares them (spell category 1153 against 4, wow-data), so SnackBar showed it right.
+- To see in game: the option off and on while a potion and a rune run; no reload.

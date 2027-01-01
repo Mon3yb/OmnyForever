@@ -703,6 +703,16 @@ _G.C_Container.GetItemCooldown = function(id) if id == POTION then return cdStar
 wait(0.5)
 check(potionButton.cooldown:IsShown() and swiped[potionButton.cooldown][2] == 120 and potionButton.cooldown.hidesNumbers == false,
   "the potion cooldown runs on the mana potion's button, numbers allowed")
+do -- the game's option, switched while it runs
+  local was, on = _G.GetCVarBool, false
+  _G.GetCVarBool = function(name) if name == "countdownForCooldowns" then return on end return was and was(name) end
+  wait(0.5)
+  check(potionButton.cooldown.hidesNumbers == true and potionButton.cooldown:IsShown(), "the game's option off: the numbers go at once, the swipe stays")
+  on = true
+  wait(0.5)
+  check(potionButton.cooldown.hidesNumbers == false and flaskButton.cooldown.hidesNumbers == true, "on again: they are back, on the potion only")
+  _G.GetCVarBool = was
+end
 _G.C_Container.GetItemCooldown = function(id) if id == FLASK then return cdStart, 120, 1 end return 0, 0, 1 end
 wait(0.5)
 SnackBarDB.settings.showCooldown = false
