@@ -20,13 +20,14 @@ local function showTooltip()
   local worth = 0
   for i = 1, math.min(#items, Batch.LIMIT) do
     local item = items[i]
-    worth = worth + item.vendor * item.count
+    local price = item.vendor * item.count -- of the whole stack, so the lines add up to the sum below
+    worth = worth + price
     local c = Style.QUALITY[item.quality or 1] or Style.QUALITY[1]
-    GameTooltip:AddDoubleLine((item.name or "?") .. (item.count > 1 and " x" .. item.count or ""), Text.WHY[item.why],
-      c[1], c[2], c[3], 0.6, 0.6, 0.6)
+    GameTooltip:AddDoubleLine((item.name or "?") .. (item.count > 1 and " x" .. item.count or ""), "|cff999999" .. Text.WHY[item.why] .. "|r   " .. Text.Money(price),
+      c[1], c[2], c[3], 1, 1, 1)
   end
   if #items > 0 then
-    GameTooltip:AddLine("For " .. Text.Money(worth) .. ". The vendor's Buyback holds them all.", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine("Together " .. Text.Money(worth) .. ". The vendor's Buyback holds them all.", 0.6, 0.6, 0.6)
   end
   if #items > Batch.LIMIT then
     GameTooltip:AddLine((#items - Batch.LIMIT) .. " more wait for the next press.", 0.6, 0.6, 0.6)
@@ -40,11 +41,19 @@ end
 
 local function build()
   if button or type(MerchantFrame) ~= "table" then return end
-  button = Style.Button(MerchantFrame, "", 130, 22, function(_, mouse)
+  button = Style.Button(MerchantFrame, "", 150, 22, function(_, mouse)
     if mouse == "RightButton" then OmnyForever.OpenHub("YardSale") else ns.App.Sell() end
   end)
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
+  -- The logo and a coloured border, as on SnackBar's button at the auction house.
+  Style.Border(button, Style.COLOR.accent, "ARTWORK")
+  local icon = button:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(OmnyForever.ICON)
+  icon:SetSize(16, 16)
+  icon:SetPoint("LEFT", 4, 0)
+  button.label:ClearAllPoints()
+  button.label:SetPoint("LEFT", icon, "RIGHT", 5, 0)
   button:SetScript("OnEnter", function(self) self.hovered = true; showTooltip() end)
   button:SetScript("OnLeave", function(self) self.hovered = false; if GameTooltip then GameTooltip:Hide() end end)
 end
@@ -55,7 +64,7 @@ function Button.Show(list, selling, again)
   if not button then return end
   items, continues = list, again or false
   button.label:SetText(Text.Button(#list, selling, again))
-  local c = (#list > 0 and not selling) and Style.COLOR.text or Style.COLOR.dim
+  local c = (#list > 0 and not selling) and Style.COLOR.accent or Style.COLOR.dim
   button.label:SetTextColor(c[1], c[2], c[3])
   button:Show()
   if button.hovered then showTooltip() end

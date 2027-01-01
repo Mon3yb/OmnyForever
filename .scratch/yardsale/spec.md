@@ -40,6 +40,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - A grey item that stays says so when EllesmereUI may sell it all the same.
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
 - Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
+- The button carries the Omny logo and a coloured border, as SnackBar's at the auction house; its tooltip gives each line's vendor price, the whole stack's (Mon3yb, 2027-01-01).
 - The button hangs 34 below the vendor's window, always: the row above it is where the tabs and other AddOns' buttons are (a Restock button covered it there).
 
 ## What never sells

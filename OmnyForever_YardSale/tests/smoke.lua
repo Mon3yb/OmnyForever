@@ -239,7 +239,7 @@ visit()
 settle()
 check(count() == 3 and visibleText("Sell 1 item"), "a vendor opens: nothing sold, the button says 1 item")
 button().scripts.OnEnter(button())
-check(table.concat(tooltip, "\n"):find("Wolf Fang x5 | marked", 1, true) ~= nil, "its tooltip names it and why")
+check(table.concat(tooltip, "\n"):find("Wolf Fang x5 | |cff999999marked|r   2s 50c", 1, true) ~= nil, "its tooltip names it, why, and the price of the stack")
 drop = 1
 press()
 check(not bags[0][2] and count() == 2 and chatHas("sold 1 item for 2s 50c."), "a press sells it, though the server dropped the first try")
