@@ -4122,6 +4122,15 @@ local function plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r"
     check(#calls == 2 and chatHas("Bought 100 Rough Arrow for 5c. Not bought: 500 Rough Arrow (the game did not sell it)."),
       "a call that brings nothing ends it, and the chat says so")
     lands = function() return true end
+    do -- the player changes the vendor's filter during the purchase
+      local at = _G.GetMerchantItemID
+      bags[ARROW], calls, arrived, chat = 100, {}, 0, {}
+      fireEvent("MERCHANT_SHOW")
+      _G.GetMerchantItemID = function(i) return i == 2 and 159 or ARROW end
+      for _ = 1, 100 do wait(0.1) end
+      check(table.concat(calls, ",") == "2x100" and chatHas("Not bought: 500 Rough Arrow"), "another item in that row by now: it is not bought")
+      _G.GetMerchantItemID = at
+    end
     bags[ARROW] = 100
     local box = widget(ARROW, "want")
     box.scripts.OnEditFocusGained(box)

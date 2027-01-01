@@ -98,7 +98,8 @@ function Vendor.IsBuying() return running ~= nil end
 -- Buys the calls of a plan one after the other. done(bought) once all are
 -- through or the vendor closed: bought = { [itemID] = n } by the bag counts,
 -- with closed = true when the vendor closed first. A call that brings nothing
--- drops the other ones of its item.
+-- drops the other ones of its item, and so does a row that holds something
+-- else by now: the vendor's filter moves them.
 function Vendor.Buy(buys, done)
   local token = { bought = {}, done = done }
   running = token
@@ -111,6 +112,10 @@ function Vendor.Buy(buys, done)
     local id = buy.itemID
     local before = count(id)
     if failed[id] or not before then return step(i + 1) end
+    if number(try(GetMerchantItemID, buy.index)) ~= id then
+      failed[id] = true
+      return step(i + 1)
+    end
     try(BuyMerchantItem, buy.index, buy.n)
     local waited, had = 0, bought[id] or 0
     local function look()
