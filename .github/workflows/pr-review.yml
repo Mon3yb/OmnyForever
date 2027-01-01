@@ -7,7 +7,7 @@ name: PR review
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, labeled]
+    types: [opened, ready_for_review, labeled]
 
 permissions:
   contents: read
@@ -21,6 +21,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft &&
       (github.event.action != 'labeled' || github.event.label.name == 'claude-review')
+    # One at a time per PR: a second review waits, then sees the first one's findings.
+    concurrency:
+      group: pr-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -28,9 +32,9 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
+      # Also one that was put on while the PR was a draft. Fails harmlessly when there is none.
       - name: Take the label off again
-        if: github.event.action == 'labeled'
-        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/claude-review"
+        run: gh api --silent -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/claude-review" || true
 
       # The branch itself, not GitHub's merge commit, so line numbers match the PR.
       - uses: actions/checkout@v6
@@ -107,7 +111,7 @@ jobs:
         if: failure() && steps.review.outcome == 'failure'
         run: |
           reason=$(jq -r '[.[] | select(.type == "result" and .is_error)] | last | (.result // (.errors // [] | join("; ")))[0:300]' \
-            "$RUNNER_TEMP/claude-execution-output.json" | tr '\n' ' ')
+            "$RUNNER_TEMP/claude-execution-output.json" | tr '\n' ' ') || true
           echo "::error::Claude stopped: ${reason:-no reason given}"
 
       - name: Post the summary
