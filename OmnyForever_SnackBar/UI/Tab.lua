@@ -2278,16 +2278,19 @@ function Tab.AskDelete(i)
   end)
 end
 
+-- Keeps the Setup by its name too: the Conditions may switch to another meanwhile.
 function Tab.AskRemoveBar(n)
   renameBox:ClearFocus()
   if Tab.barNameBox then Tab.barNameBox:ClearFocus() end
-  local count = ns.App.Bars(Tab.Selected())
+  local i = Tab.Selected()
+  local count, name = ns.App.Bars(i), setups()[i].name
   if n > count or count < 2 then return end
-  local to, several = ns.App.RemovedTo(n, Tab.Selected())
-  if not to then return ns.App.RemoveBar(n, Tab.Selected()) end -- says why it stays
-  Tab.Ask("Remove " .. ns.App.BarName(n, Tab.Selected()) .. "?", several and "Its Snacks move to the other Bars, where there is room." or "Its Snacks move to "
-    .. (n == 1 and (ns.App.BarName(2, Tab.Selected()) .. ", which is the first Bar then.") or (ns.App.BarName(1, Tab.Selected()) .. ".")), "Remove", function()
-    if ns.App.Bars(Tab.Selected()) == count then ns.App.RemoveBar(n, Tab.Selected()) end -- /snack bars may have changed them meanwhile
+  local to, several = ns.App.RemovedTo(n, i)
+  if not to then return ns.App.RemoveBar(n, i) end -- says why it stays
+  Tab.Ask("Remove " .. ns.App.BarName(n, i) .. "?", several and "Its Snacks move to the other Bars, where there is room." or "Its Snacks move to "
+    .. (n == 1 and (ns.App.BarName(2, i) .. ", which is the first Bar then.") or (ns.App.BarName(1, i) .. ".")), "Remove", function()
+    local k = setupIndex(name)
+    if k and ns.App.Bars(k) == count then ns.App.RemoveBar(n, k) end -- /snack bars may have changed them meanwhile
   end)
 end
 

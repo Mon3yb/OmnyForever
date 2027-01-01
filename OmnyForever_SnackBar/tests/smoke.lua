@@ -3156,7 +3156,18 @@ do
     click(buttons("Cancel")[1])
     check(App.Bars() == 2 and not visibleText("Remove Bar 2?"), "Cancel keeps it")
     click(removeBars()[2])
-    click(buttons("Remove")[#buttons("Remove")])
+    do -- the Conditions switch to a new Setup with as many Bars while the question is open
+      local other, was = App.store:NewSetupWith(snackNs.Game.Character(), "Meanwhile", { POTION }, 1), Tab.Selected
+      local function named(title) for k, v in ipairs(App.Setups()) do if v.name == title then return k end end end
+      Tab.Selected = function() return named("Meanwhile") end
+      local yes = buttons("Remove")[#buttons("Remove")]
+      check(other and App.Bars(named("Meanwhile")) == 2, "another Setup has as many Bars")
+      yes.scripts.OnClick(yes)
+      check(App.Bars(named("Meanwhile")) == 2, "a switch meanwhile does not take the other Setup's Bar")
+      Tab.Selected = was
+      App.store:DeleteSetup(snackNs.Game.Character(), named("Meanwhile"))
+      Tab.Refresh()
+    end
     check(App.Bars() == 1 and App.BarOf(FOOD, 1) == 1 and not plus(2), "Remove takes the Bar away")
     click(buttons("+ Add Bar 2")[1])
     check(App.Bars() == 2 and plus(2), "the empty Bar at the end adds one")
