@@ -44,7 +44,7 @@ Text.RARITY = { [0] = "Grey", "White", "Green", "Blue", "Epic", "Legendary" }
 local GOES = {
   mark = "You marked it Sell.",
   grey = "Grey is on.",
-  verdict = "It brings the most there.",
+  verdict = "DustBuster rates the vendor best for it.",
 }
 local STAYS = {
   keep = "You marked it Keep.",

@@ -142,7 +142,8 @@ OmnyForever_DustBuster = {
   -- VendorIsBest(id, bound): whether a vendor is the best place for this very
   -- item, for a Module that sells without asking. Unlike VerdictFor it knows
   -- whether the item is bound, and an unbound one without an auction price is
-  -- not: nobody knows what it would bring there.
+  -- not: nobody knows what it would bring there. Like the Verdict it is the vendor
+  -- too where the auction house pays more, but not enough for the deposit (risky).
   VendorIsBest = function(id, bound)
     local ok, a = pcall(App.Appraise, id, bound)
     if not ok then return false end

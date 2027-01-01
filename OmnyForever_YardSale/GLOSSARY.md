@@ -12,7 +12,7 @@ _Avoid_: Junk (EllesmereUI's word, a list of its own), PennyPincher's Mark (a pr
 One for each quality from grey to legendary, all off at first. On, items of it go without a **Mark**: grey ones all, the others only by the **Verdict**. In the tab such an item shows AUTO. Gear that binds when equipped and is not bound yet has a switch of its own on top, off at first: it would go, and shows BOE, because a vendor gives it back soulbound.
 
 **Verdict**:
-What the vendor pays best for: armor and weapons, no tools, and only when DustBuster says so for the very item (bound or not, an unbound one with a known auction price). Green to epic is DustBuster's own Verdict, see its GLOSSARY; white and legendary cannot be disenchanted, so DustBuster only compares vendor and auction house.
+What the vendor pays best for: armor and weapons, no tools, and only when DustBuster says so for the very item (bound or not, an unbound one with a known auction price). Green to epic is DustBuster's own Verdict, see its GLOSSARY, so it is also the vendor where the auction house pays a little more, but not enough for the deposit at stake; white and legendary cannot be disenchanted, so DustBuster only compares vendor and auction house.
 
 **Worn**:
 Gear a character has worn, or that was bound and in its bags the first time YardSale ran there, or came out of its bank. Per character. Shown as WORN in the tab, next to QUEST (quest item), SET (equipment set, or gear of a BetaCarrot Situation or its Baseline) and SAFE (pinned, protected or refundable): what YardSale keeps without a **Mark**. Never sold by the **Verdict**; a **Mark** still sells it, as it does a quest item.
