@@ -21,7 +21,7 @@ local POINT = "Point at an item to see why it goes or stays."
 
 local AUTO_HINT = "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells."
 local page, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar, divider
-local rows, chips, views, sorts, cells, heads = {}, {}, {}, {}, {}, {}
+local rows, chips, views, sorts, signs, cells, heads = {}, {}, {}, {}, {}, {}, {}
 local ranks = {} -- sorted by mark: where each item stood when the sorting was chosen (rankOf)
 local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
 local first = 0 -- lines scrolled away
@@ -126,9 +126,7 @@ end
 
 local function paint(b, item)
   b.item = item
-  local mark = ns.App.db.marks[item.id]
-  if item.why and not mark then mark = "auto"
-  elseif mark ~= "keep" and Style.KEPT[item.stays] then mark = Style.KEPT[item.stays] end -- also when marked Sell: it stays
+  local mark = Style.SignOf(ns.App.db.marks[item.id], item.why, item.stays)
   local goes = item.why ~= nil or view == "sell"
   local edge = goes and Style.MARK[mark] or ((item.quality or 1) > 1 and Style.QUALITY[item.quality]) or C.line
   b.edge:SetVertexColor(edge[1], edge[2], edge[3], goes and 1 or 0.5)
@@ -273,6 +271,7 @@ function Tab.Refresh()
   for key, b in pairs(views) do b:SetActive(view == key) end
   for _, f in pairs(heads) do f:Hide() end
   divider:Hide()
+  for what, b in pairs(signs) do b:SetActive(db.signs == what) end
   for how, b in pairs(sorts) do b:SetActive(db.sort == how) end
   local list = ns.Pick.Sort(lists[view], db.sort, rankOf)
   if view == "bags" and #list > 0 then showBags(list)
@@ -307,6 +306,21 @@ local function sortButtons()
   local label = Style.Text(page, "GameFontHighlightSmall", C.dim)
   label:SetPoint("RIGHT", sorts[Settings.SORTS[1]], "LEFT", -6, 0)
   label:SetText("Sort by")
+end
+
+-- What shows in the bags, at the right of the page's title.
+local function signButtons()
+  local right = Style.PAD
+  for _, e in ipairs({ { "all", "All signs", 66 }, { "marks", "Marks", 54 }, { "off", "Off", 40 } }) do
+    local b = Style.ViewButton(page, e[2], e[3], 22)
+    b:SetPoint("TOPRIGHT", -right, -12)
+    b:SetScript("OnClick", function() ns.App.SetSigns(e[1]) end)
+    signs[e[1]] = b
+    right = right + e[3] + 2
+  end
+  local label = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  label:SetPoint("RIGHT", signs.off, "LEFT", -6, 0)
+  label:SetText("Show in your bags")
 end
 
 local function legend()
@@ -352,6 +366,7 @@ function Tab.Build(p)
   viewButton("sell", "", 116, Style.PAD + 96)
   viewButton("keep", "", 116, Style.PAD + 216)
   sortButtons()
+  signButtons()
   legend()
   empty = text("GameFontHighlightSmall", C.dim, GRID_Y + 4)
   footLine = Style.Rect(page, C.line)

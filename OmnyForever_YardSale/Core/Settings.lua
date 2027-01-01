@@ -16,6 +16,11 @@ Settings.SORTS = { "rarity", "mark", "worth", "name" }
 local SORTS = {}
 for _, how in ipairs(Settings.SORTS) do SORTS[how] = true end
 
+-- What shows on the items in the bags: nothing, the player's Marks, or every sign
+-- of the Tab (AUTO, WORN, ... too).
+Settings.SIGNS = { "off", "marks", "all" }
+local SIGNS = { off = true, marks = true, all = true }
+
 local MARKS = { sell = true, keep = true }
 
 -- rarity = { [0..5] = true }, only what is on; marks = { [item ID] = "sell" | "keep" }; worn = { [character] = { [item ID]
@@ -39,6 +44,7 @@ function Settings.Open(db)
     if on ~= true or type(q) ~= "number" or q < Settings.FIRST or q > Settings.LAST or q % 1 ~= 0 then db.rarity[q] = nil end
   end
   if not SORTS[db.sort] then db.sort = Settings.SORTS[1] end
+  if not SIGNS[db.signs] then db.signs = "marks" end
   if type(db.agreed) ~= "table" then db.agreed = {} end
   if type(db.marks) ~= "table" then db.marks = {} end
   for id, mark in pairs(db.marks) do

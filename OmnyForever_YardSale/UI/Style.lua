@@ -14,6 +14,12 @@ ns.Style.MARK.worn, ns.Style.MARK.set, ns.Style.MARK.safe, ns.Style.MARK.quest =
 -- The sign for a reason of Pick.Of to keep an item whatever is switched on.
 ns.Style.KEPT = { worn = "worn", set = "set", protected = "safe", refundable = "safe", quest = "quest" }
 
+-- The sign for an item (a key of LABEL, or nil): its Mark, and what Pick.Of says.
+function ns.Style.SignOf(mark, why, stays)
+  if why then return mark or "auto" end
+  return mark ~= "keep" and ns.Style.KEPT[stays] or mark -- also when marked Sell: it stays
+end
+
 -- The text across an item's icon, drawn by PaintMark (a key of LABEL, or nil).
 function ns.Style.MarkText(parent)
   local t = parent:CreateFontString(nil, "OVERLAY")

@@ -542,6 +542,27 @@ put(1, 3, 4) -- the marked sword again
 -- The legend fits under the smallest page (6 units a letter, as above).
 local legend = visibleText("marked   "):GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 check(#legend * 6 < OmnyForever.PAGE_W - 32, "the legend fits")
+-- What shows in the bags
+bags[3] = {}
+put(3, 1, 2)
+db.marks[2], db.marks[14] = nil, nil
+ns.App.SetRarity(2, true)
+local onBelt = { itemID = 2, itemLocation = { bagID = 3, slotIndex = 1 } }
+local shelf = newWidget("Button")
+overlay(shelf, { bag = 3, slot = 1 })
+local function onShelf() for _, w in ipairs(widgets) do if w.parent == shelf and w.kind == "FontString" and w.shown then return w.text end end end
+check(widget.update(corner, onBelt) == false and not onShelf(), "the bags show only Marks at first")
+pick("All signs")
+check(widget.update(corner, onBelt) and corner.text == "AUTO" and onShelf() == "AUTO", "All signs: AUTO as well")
+ns.App.SetRarity(2, false)
+check(widget.update(corner, onBelt) == false and not onShelf(), "its rarity off: gone at once")
+db.marks[2] = "keep"
+pick("Off")
+check(widget.update(corner, onBelt) == false and not onShelf(), "Off: nothing, a Mark neither")
+pick("Marks")
+check(widget.update(corner, onBelt) and corner.text == "KEEP" and onShelf() == "KEEP", "Marks: back again")
+check(widget.update(corner, { itemID = 2 }) and corner.text == "KEEP", "a Mark also where the item is not in the bags")
+
 -- Sorting
 bags[3] = {}
 put(3, 1, 2); put(3, 2, 12); put(3, 3, 4)

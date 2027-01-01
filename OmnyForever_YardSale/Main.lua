@@ -60,6 +60,15 @@ function App.ForSale()
   return Pick.List(Game.Items(), context())
 end
 
+-- The sign for the item `id` in a bag slot, as in the Tab; only its Mark when
+-- another item lies there by now.
+function App.Sign(id, bag, slot)
+  local item = Game.Item(bag, slot)
+  local mark = App.db.marks[id]
+  if not item or item.id ~= id then return mark end
+  return ns.Style.SignOf(mark, Pick.Of(item, context()))
+end
+
 -- Every item in the bags with `why` it goes or `stays` (Pick.Of), and `bare`:
 -- what it would be without a Mark.
 function App.Look()
@@ -193,6 +202,12 @@ function App.Set(key, value)
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
 end
 
+-- What shows in the bags (Settings.SIGNS).
+function App.SetSigns(what)
+  App.Set("signs", what)
+  ns.Bags.Repaint()
+end
+
 -- Selling when a vendor opens. Switched on beside another AddOn that does: asks.
 function App.SetAuto(on)
   App.Set("auto", on)
@@ -206,6 +221,7 @@ end
 function App.SetRarity(quality, on)
   if not App.db then return end
   App.db.rarity[quality] = on and true or nil
+  ns.Bags.Repaint()
   App.Refresh()
 end
 
@@ -233,7 +249,7 @@ local EVENTS = {
     App.buyback = Game.OnBuyback(boughtBack)
   end,
   PLAYER_ENTERING_WORLD = function()
-    Game.After(3, function() noteWorn(Game.Worn()) end) -- the bags may not be there yet
+    Game.After(3, function() noteWorn(Game.Worn()); ns.Bags.Repaint() end) -- the bags may not be there yet
   end,
   PLAYER_EQUIPMENT_CHANGED = function() noteWorn(Game.Worn()) end,
   -- Bound gear out of the bank is the character's own, not loot.
