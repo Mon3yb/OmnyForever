@@ -157,12 +157,12 @@ local function describe(p, T, nights)
     local waits = sent.state == "sent" or sent.state == "there"
     return offline and "Offline, hears of it later" or def[1], offline and C.dim or def[2], 2, waits and "undo" or free and "again"
   end
-  if p.unreachable then return "Only the first name is known", C.faint, 8 end
+  if p.unreachable then return ns.Names.Words().unreachable, C.faint, 8 end
   if App().CanInvite(p.version) == false then return "Has " .. p.version .. ", needs " .. App().INVITES_NEED, C.low, 6 end
   if p.online == false then return "Offline", C.faint, 7 end
   local def = STATUS[p.status]
   if def then return def[1], def[2], def[3], p.status ~= "version" and free or nil end
-  if p.typed and not p.name:find(" ", 1, true) then return "First name and surname, please", C.dim, 1 end
+  if p.typed and not ns.Names.Whisperable(p.name) and (not ns.Names.realms or App().Unreachable(p.name)) then return ns.Names.Words().half, C.dim, 1 end
   return p.version and "Had Omny Arcade" or p.status == "silent" and "No answer" or p.from == "group" and "No Omny Arcade seen" or "Not known if they have it", C.faint, p.version and 4 or 5, free
 end
 
@@ -170,11 +170,13 @@ local function searched() return ((there.box:GetText() or ""):match("^%s*(.-)%s*
 
 local function gather(T)
   local items, nights, search, known = {}, App().tables:List(), searched(), false
+  local typed = App().ProperName(search)
+  local whole = ns.Names.LooksWhole(search)
   for _, part in ipairs(PARTS) do
     local list, free = {}, {}
     for _, p in ipairs(App().People()) do
-      known = known or p.name:lower() == search
-      if p.from == part[1] and not Tables.SeatOf(T, p.name) and (search == "" or p.name:lower():find(search, 1, true)) then
+      known = known or p.name:lower() == typed:lower()
+      if p.from == part[1] and not Tables.SeatOf(T, p.name) and (search == "" or (whole and p.name or Style.Short(p.name)):lower():find(search, 1, true)) then
         local e = { kind = "person", h = ROW_H, name = p.name, class = p.class, at = #list }
         e.word, e.color, e.rank, e.act = describe(p, T, nights)
         if e.act == "invite" and p.status ~= "dnd" then free[#free + 1] = p.name end
@@ -193,8 +195,7 @@ local function gather(T)
       if not shut then for _, e in ipairs(list) do items[#items + 1] = e end end
     end
   end
-  local typed = App().ProperName(search)
-  if search ~= "" and not known and (typed:find(" ", 1, true) or not items[1]) and ns.Protocol.IsName(typed) and not same(typed, App().me) and not Tables.SeatOf(T, typed) and T.mine then
+  if search ~= "" and not known and (whole or not items[1]) and ns.Protocol.IsName(typed) and not same(typed, App().me) and not Tables.SeatOf(T, typed) and T.mine then
     local e = { kind = "person", h = ROW_H, name = typed }
     e.word, e.color, e.rank, e.act = describe({ name = typed, typed = true, status = App().lobby:StatusOf(typed, ns.Game.Now()), version = App().lobby:Known(typed) }, T, nights)
     table.insert(items, 1, e)
@@ -298,7 +299,7 @@ function Players.Refresh(T)
   there.box:SetShown(T.mine)
   local items = gather(T)
   there.none:SetShown(#items == 0)
-  there.none:SetText(searched() ~= "" and "Nobody by that name here. Type the whole name, first name and surname."
+  there.none:SetText(searched() ~= "" and "Nobody by that name here. " .. ns.Names.Words().typeWhole
     or "Nobody here yet. Your group, friends who are online and those you have played with show up here.")
   there.stack:Set(items)
 end

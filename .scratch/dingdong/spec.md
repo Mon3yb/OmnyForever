@@ -55,7 +55,7 @@ An HTML walkthrough and an in-game prototype (branch `prototype/dingdong`) showe
 
 `luajit tests/run.lua` (Due, Book, Text) and `luajit tests/smoke.lua` (days with the example Reminder, every style and answer, the editor, the settings, without Auctionator) against a stubbed client.
 
-Seen in game 2026-12-22: Auctionator's scan event (`full_incremental_scan_complete`), the daily reset at 05:00 local time. Open: text widths in the editor, the sounds, whether every icon of the picker has its picture.
+Seen in game 2026-12-22: Auctionator's scan event (`full_incremental_scan_complete`), the daily reset at 05:00 local time. Seen in game 2026-12-31: the texts fit in the editor, every sound plays, every icon of the picker has its picture.
 
 ## Out of Scope
 

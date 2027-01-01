@@ -2,6 +2,8 @@
 -- does not break the Module.
 local _, ns = ...
 
+local Names = ns.Names
+
 local Game = {}
 ns.Game = Game
 
@@ -37,10 +39,26 @@ local function separator()
   return c and c.CHARACTERNAME_SURNAME_SEPARATOR or " "
 end
 
+-- Retail: realms instead of surnames (OmnyForever.Flavor), see Core/Names.lua.
+local flavor = type(OmnyForever) == "table" and OmnyForever.Flavor
+if flavor and flavor.realms then
+  Names.realms = true
+  local home
+  function Names.Home()
+    home = home or call(GetNormalizedRealmName) or call(GetRealmName)
+    return home
+  end
+  function Names.Connected()
+    local list = call(type(C_AutoComplete) == "table" and C_AutoComplete.GetAutoCompleteRealms or GetAutoCompleteRealms)
+    return type(list) == "table" and list or {}
+  end
+end
+
 -- The full name from a UnitName-like function for unit, nil when unreadable.
 local function fullName(fn, unit)
   local first, surname = call(fn, unit)
   if type(first) ~= "string" or first == "" then return nil end
+  if Names.realms then return Names.Full(first, surname) end -- the second one is the realm, nil on mine
   if type(surname) == "string" and surname ~= "" then
     local tail = separator() .. surname
     if first:sub(-#tail) ~= tail then first = first .. tail end
@@ -88,13 +106,20 @@ local function isOtherPlayer(unit)
   return me ~= true
 end
 
--- The other members of the party or raid: { name, class }, sorted by name.
+-- Whether a whisper of ours does not get to that member of my group: they are of another realm or faction (Retail).
+local function isFar(unit, name)
+  if not Names.realms then return nil end
+  local mine, theirs = call(UnitFactionGroup, "player"), call(UnitFactionGroup, unit)
+  return not Names.Whisperable(name) or (mine ~= nil and theirs ~= nil and mine ~= theirs) or nil
+end
+
+-- The other members of the party or raid: { name, class, far (isFar) }, sorted by name.
 function Game.GroupMembers()
   local list = {}
   local function add(unit)
     if not isOtherPlayer(unit) then return end
     local name = unitName(unit)
-    if name then list[#list + 1] = { name = name, class = select(2, call(UnitClass, unit)) } end
+    if name then list[#list + 1] = { name = name, class = select(2, call(UnitClass, unit)), far = isFar(unit, name) } end
   end
   if call(IsInRaid) == true then
     for i = 1, (call(GetNumGroupMembers) or 0) do add("raid" .. i) end
@@ -120,20 +145,24 @@ local function classToken(word)
 end
 
 local function plain(name)
-  return type(name) == "string" and not isSecret(name) and name ~= "" and (name:match("^([^%-]+)") or name) or nil
+  if type(name) ~= "string" or isSecret(name) or name == "" then return nil end
+  return Names.realms and Names.Full(name) or name:match("^([^%-]+)") or name
 end
 
 -- Whether a name has no surname: every character of Forever has one, and a whisper needs it. The client may tell
--- of a friend (above all one by Battle.net) the first name alone.
-local function firstOnly(name) return name ~= nil and not name:find(separator(), 1, true) or nil end
+-- of a friend (above all one by Battle.net) the first name alone. On Retail: whether they are on another realm.
+local function unreachable(name)
+  if Names.realms then return not Names.Whisperable(name) or nil end
+  return not name:find(separator(), 1, true) or nil
+end
 
--- The friends: { name, class, online, unreachable (firstOnly) }.
+-- The friends: { name, class, online, unreachable }.
 function Game.Friends()
   local list, has = {}, {}
   local function add(name, class, online)
     if name and not has[name:lower()] then
       has[name:lower()] = true
-      list[#list + 1] = { name = name, class = class, online = online, unreachable = firstOnly(name) }
+      list[#list + 1] = { name = name, class = class, online = online, unreachable = unreachable(name) }
     end
   end
   local api = C_FriendList
@@ -151,6 +180,9 @@ function Game.Friends()
       -- Only characters of this game and my faction can be whispered to.
       if type(g) == "table" and g.isOnline == true and (WOW_PROJECT_ID == nil or g.wowProjectID == WOW_PROJECT_ID) and (g.factionName == nil or g.factionName == faction) then
         local name = plain(g.characterName)
+        if name and Names.realms then -- without their realm I would take them for somebody on mine
+          name = type(g.realmName) == "string" and not isSecret(g.realmName) and g.realmName ~= "" and Names.Full(g.characterName, g.realmName) or nil
+        end
         add(name, classToken(g.className), true)
       end
     end
@@ -165,7 +197,7 @@ function Game.GuildMembers()
   for i = 1, tonumber((call(GetNumGuildMembers))) or 0 do
     local ok, name, _, _, _, _, _, _, _, online, _, class = pcall(GetGuildRosterInfo, i)
     name = ok and plain(name)
-    if name then list[#list + 1] = { name = name, class = class, online = online == true, unreachable = firstOnly(name) } end
+    if name then list[#list + 1] = { name = name, class = class, online = online == true, unreachable = unreachable(name) } end
   end
   return list
 end
@@ -175,7 +207,11 @@ function Game.AskGuildRoster() call(type(C_GuildInfo) == "table" and C_GuildInfo
 
 function Game.IsIgnored(name)
   local api = C_FriendList
-  return (call(type(api) == "table" and api.IsIgnored or IsIgnored, name)) == true
+  local ask = type(api) == "table" and api.IsIgnored or IsIgnored
+  if call(ask, name) == true then return true end
+  -- Retail lists those of my own realm without it.
+  local bare, home = name:match("^([^%-]+)%-"), Names.Home()
+  return bare ~= nil and home ~= nil and Names.Full(bare):lower() == name:lower() and call(ask, bare) == true
 end
 
 -- Whether Alt is held.
@@ -190,11 +226,14 @@ end
 -- Whether the player is in a party or raid (for /oa debug).
 function Game.InGroup() return call(IsInGroup) == true end
 
+-- Whether that group is one of the group finder's or a battleground's: Retail has a chat of its own for it.
+function Game.InInstanceGroup() return Names.realms and call(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2) == true end
+
 -- Puts text into the chat box without sending it: for the raid or party when in one,
 -- else for /say. The command goes in front, so a sticky guild chat never gets it. false
 -- when this client has no such function.
 function Game.OpenChat(text)
-  local command = call(IsInRaid) == true and (SLASH_RAID1 or "/raid") or Game.InGroup() and (SLASH_PARTY1 or "/p") or (SLASH_SAY1 or "/s")
+  local command = Game.InInstanceGroup() and (SLASH_INSTANCE_CHAT1 or "/i") or call(IsInRaid) == true and (SLASH_RAID1 or "/raid") or Game.InGroup() and (SLASH_PARTY1 or "/p") or (SLASH_SAY1 or "/s")
   local open = ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
   return type(open) == "function" and (pcall(open, command .. " " .. text)) or false
 end

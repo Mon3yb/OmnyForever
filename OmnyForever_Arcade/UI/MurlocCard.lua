@@ -87,7 +87,7 @@ local function dress(f, id, dim)
     f.land:SetVertexColor(land[1], land[2], land[3], 1)
   end
   f.line(card ~= nil, WHITE, 0.55 * light)
-  f.inner(card == nil, BACK[3])
+  f.inner(card == nil, shade(BACK[3], light))
   -- The corner says enough when the next card lies over the rest.
   f.corner:SetText(card and (card.r and tostring(card.r) or card.k == "two" and "+2" or card.k == "four" and "+4") or "")
   f.sign:SetShown(school ~= nil)
@@ -99,7 +99,7 @@ local function dress(f, id, dim)
   for i, tex in ipairs(f.pictures) do
     local p = picture and picture[i]
     tex:SetShown(p ~= nil or not card and i == 1)
-    if p then sprite(tex, p[1], p[2], p[3], p[4], light) elseif not card and i == 1 then sprite(tex, "Card_murloc", 3, 44, 63, 1) end
+    if p then sprite(tex, p[1], p[2], p[3], p[4], light) elseif not card and i == 1 then sprite(tex, "Card_murloc", 3, 44, 63, light) end
   end
 end
 

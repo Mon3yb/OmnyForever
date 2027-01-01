@@ -1,7 +1,7 @@
--- Arcade: a player's icon with its frame and level, one drawing for every size.
+-- Arcade: a player's icon, which is their murloc unless they chose another one, with its frame and level, one drawing for every size.
 --   local a = ns.Avatar.New(parent, size)   a square frame; the caller places it. It takes no mouse.
 --   a:SetPlayer(name, class)   who it is of: me, somebody else, a Dummy. class: what the caller knows of it, nil: nothing
---   a:Set(def)                 or anything: { icon (a key of Profile.ICONS), class, dummy, frame (a number), level }
+--   a:Set(def)                 or anything: { icon (a key of Profile.ICONS, or "m-" and the text of a look), class, dummy, frame (a number), level }
 --   a:SetIconSize(size)        another size
 --   a:SetLocked(on)            pale and grey: a gold icon not earned yet
 -- The level shows from LEVEL_FROM px on, a little over the lower right corner. An icon this client does not
@@ -85,6 +85,16 @@ local function drawWhole(a, path)
   a.pic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 end
 
+-- A murloc before the sea: whole where there is room for all its pixels, else its head.
+local function drawMurloc(a, look)
+  local inner, back = a.size - 2 * a.edge, BACK.a_murlocs
+  ns.Poster.Gradient(a.back, back[2], back[1])
+  a.murloc = a.murloc or ns.MurlocPic.New(a, inner)
+  a.murloc:SetPoint("CENTER")
+  a.murloc:SetSize(inner, inner)
+  a.murloc:Set(look, inner >= 32 and "on" or "idle", 1, inner < 32)
+end
+
 local function redraw(a)
   local def = a.def
   local frame = def.frame and Avatar.FRAMES[def.frame] and def.frame or 0
@@ -96,7 +106,11 @@ local function redraw(a)
   a.back:SetPoint("BOTTOMRIGHT", -a.edge, a.edge)
   a.pic:ClearAllPoints()
   local icon = ns.Profile.ICONS[def.icon or ""]
+  local look = ns.Murloc.Read((def.icon or ""):match("^m%-(.+)$"))
+  a.pic:SetShown(def.dummy or not look)
+  if a.murloc then a.murloc:SetShown(not def.dummy and look ~= nil) end
   if def.dummy then drawWhole(a, DUMMY)
+  elseif look then drawMurloc(a, look)
   elseif icon and icon.art then drawSprite(a, icon.key, icon.art)
   elseif icon and icon.file and hasFile(a.pic, ICONS .. icon.file) then drawWhole(a, ICONS .. icon.file)
   else
@@ -117,7 +131,7 @@ end
 local function newLevel(a)
   local level = CreateFrame("Frame", nil, a)
   level:SetPoint("BOTTOMRIGHT", 4, -4)
-  level:SetFrameLevel((a:GetFrameLevel() or 0) + 1)
+  level:SetFrameLevel((a:GetFrameLevel() or 0) + 2) -- over the murloc
   Style.Fill(level, C.bg)
   level.border = Style.Border(level, C.line)
   level.text = Style.Text(level, "GameFontHighlightSmall", C.text)

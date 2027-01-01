@@ -105,3 +105,17 @@ H.test("DebugHeader names the Module, its version, the client and the time", fun
   H.eq(Core.DebugHeader({ title = "Omny Forever" }), "Omny Forever debug")
   H.eq(Core.DebugHeader({ title = "LootBoss", version = "0.3.1", core = "0.4.1" }), "LootBoss debug, version 0.3.1, Core 0.4.1")
 end)
+
+print("Flavor")
+
+H.test("only Retail has realms and is called Retail Edition; Forever and an unknown client are Forever", function()
+  local function flavor(id, interface)
+    _G.WOW_PROJECT_ID, _G.WOW_PROJECT_MAINLINE = id, 1
+    _G.GetBuildInfo = interface and function() return "x", "1", "d", interface end or nil
+    local f = H.loadCore().Flavor
+    _G.WOW_PROJECT_ID, _G.WOW_PROJECT_MAINLINE, _G.GetBuildInfo = nil, nil, nil
+    return { f.realms, f.subtitle }
+  end
+  H.eq(flavor(1, 120107), { true, "Retail Edition" })
+  for _, c in ipairs({ { 18, 16001 }, { 1, 16001 }, { 1 }, {} }) do H.eq(flavor(c[1], c[2]), { false, "Your WoW Forever AddOns" }) end
+end)

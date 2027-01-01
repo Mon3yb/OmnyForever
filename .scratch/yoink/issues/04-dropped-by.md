@@ -1,6 +1,6 @@
 # 04 – Dropped by in the Item lists
 
-Status: ready-for-human (in-game test)
+Status: done (0.8.5, confirmed in game 2026-12-31)
 
 ## What
 

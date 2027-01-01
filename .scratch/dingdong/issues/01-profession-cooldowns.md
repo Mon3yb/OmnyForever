@@ -1,6 +1,6 @@
 # DingDong: Reminders on the real profession cooldown
 
-Status: ready-for-human (DingDong 0.2.4 on `feature/dingdong-cooldowns`; the user on 2026-12-25: "it works in game"; a Salt Shaker used when ready and a transmute or Mooncloth were not separately reported)
+Status: ready-for-human (in game 2026-12-25 and 2026-12-31: all but a transmute or Mooncloth, which was skipped)
 
 Terms: DingDong GLOSSARY. New here: **Timer** (what the Cooldown Rhythm counts: hours after Done, or a profession cooldown of the game).
 
@@ -175,3 +175,5 @@ Merging with `feature/dingdong-duplicate`: its `Book.Duplicate` copies a Reminde
 2026-12-25: Done by hand is gone for profession cooldowns (0.2.1). The user: "removing it is better. The player can turn it off if he does not want the reminder anymore"; "Skip" could be read as "until the cooldown would be up again" or "until the next login". So a click on a Toast or a Note's button puts it away, there is no Mark done in the editor, and an older `doneAt` is ignored.
 
 2026-12-25: the user: "There is no "general cooldown" option which might confuse a player". After a mockup and their yes, 0.2.4 has a switch below Cooldown: Profession cooldown (with the menu of cooldowns) or Own timer (the hours). Cooldown starts on Own timer, 24 h. To and fro keeps the hours (saved) and the cooldown (until a reload), and leaves name and icon alone. "+ New Reminder" offers Own timer as well.
+
+2026-12-31, Marco ticked the check on the in-game list as working (DingDong 0.2.5 installed): the ready Salt Shaker has a row of its own in To do here, and row and Toast go away within a few seconds after its use (step 5).

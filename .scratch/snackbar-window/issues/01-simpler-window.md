@@ -104,6 +104,12 @@ Marco on 2027-01-01 01:17, asked about the open checks below, those four first: 
 - Conditions and Rename keep what was typed; Auto-buy and Want on Shopping still buy.
 - Entering combat with a menu open or while dragging; the smallest and a large window.
 
+## Brought together with master (SnackBar 0.4.3), 2027-01-01
+
+- Conditions uses the Core's shared editor: new rows Talents and Mounted; a misclick on Ignore keeps the values.
+- The oil with the fewest charges goes first; for Twins it goes by the one the click uses.
+- To check in game: the Conditions page (Talents, Mounted, Place); a click on a food, an oil with two stacks of different charges; Bars and Setups as before.
+
 ## Left for the merge
 
 Version, CHANGELOG.md and News.lua.

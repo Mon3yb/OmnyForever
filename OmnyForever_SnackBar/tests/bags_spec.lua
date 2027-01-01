@@ -57,6 +57,23 @@ H.test("a weapon Snack counts also when the client has not said it can be used",
   H.eq(Bags.List({ item(20749, 0, 8, false), item(20749, 0, 8) }), { 20749 })
 end)
 
+H.test("the charges in a tooltip line, in the client's language", function()
+  local EN, DE = "%d |4Charge:Charges;", "%d |4Aufladung:Aufladungen;"
+  H.eq({ Bags.Charges("3 Charges", EN), Bags.Charges("1 Charge", EN), Bags.Charges("5 |4Charge:Charges;", EN),
+    Bags.Charges("|cffffffff4 Charges|r", EN), Bags.Charges("2 Aufladungen", DE) }, { 3, 1, 5, 4, 2 })
+  H.eq({ Bags.Charges("Use: 3 Charges of it", EN) or "none", Bags.Charges("No charges", EN) or "none",
+    Bags.Charges(nil, EN) or "none", Bags.Charges("3 Charges", nil) or "none" }, { "none", "none", "none", "none" })
+end)
+
+H.test("the fewest charges go first, else the smallest stack; nil when all are alike", function()
+  local function slot(...) local p = Bags.Fewest({ ... }); return p and p.slot or "none" end
+  H.eq(slot({ slot = 1, count = 1, charges = 5 }, { slot = 2, count = 1, charges = 2 }, { slot = 3, count = 1, charges = 2 }), 2)
+  H.eq(slot({ slot = 1, count = 1 }, { slot = 2, count = 1, charges = 4 }), 2) -- no line: taken for full
+  H.eq(slot({ slot = 1, count = 20 }, { slot = 2, count = 3 }), 2)
+  H.eq({ slot({ slot = 1, count = 1, charges = 5 }, { slot = 2, count = 1, charges = 5 }), slot({ slot = 1, count = 3 }), slot() },
+    { "none", "none", "none" })
+end)
+
 H.test("there is no most: 40 consumables are 40 Snacks", function()
   local items = {}
   for i = 1, 40 do items[i] = item(300000 + i, 0, 5) end

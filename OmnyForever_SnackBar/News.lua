@@ -10,31 +10,27 @@ local function shopping()
 end
 
 OmnyForever.RegisterNews("SnackBar", "INV_Potion_76", {
-  { "0.3.15",
-    { "What is missing to send", "When Fill mail finds items that are not in your bags, a window lists them for each "
-      .. "character: still in your bank, or to buy. Also: /snack missing." },
-  },
-  { "0.3.14",
-    { "Same Buff, one Snack", "A food on the Bar now stands for every food with the very same Well Fed: it counts all of "
-      .. "them in your bags and eats what is there, leftovers first." },
-    { "Shopping counts them too", "The [Shopping](shopping) page counts those foods together and buys the cheapest. "
-      .. "Switch: Twins count as one, under Bar appearance." },
-  },
-  { "0.3.13",
+  { "0.4.3",
     { "Healthstones and runes too", "Healthstones and the Demonic and Dark Rune count their cooldown down in numbers too, "
       .. "like healing and mana potions." },
   },
-  { "0.3.12",
-    { "Several Bars", "Under Bar appearance, + beside Bars adds a second Bar (up to four). A right-click on a Snack of a "
-      .. "Setup (Show on) puts it there, and Move... places each Bar on its own." },
-  },
-  { "0.3.11",
+  { "0.4.2",
     { "Potion cooldown in numbers", "A healing or mana potion on the Bar counts its cooldown down in numbers, when the "
       .. "game's own option Show Numbers for Cooldowns (Options > Action Bars) is on." },
   },
-  { "0.3.10",
+  { "0.4.1",
     { "A cheaper food, same Buff", "On the [Shopping](shopping) page a food says when another one gives the same "
       .. "Well Fed for less. A click on that line swaps it in." },
+  },
+  { "0.4.0",
+    { "Setups by talents", "New Condition Talents: a Setup for your Primary or your Secondary talents." },
+    { "Mounted", "A Setup can also show while you are on a mount, or while you are not." },
+    { "One editor", "SnackBar and BetaCarrot now share the same Conditions and the same editor. Point at a name to read "
+      .. "what it means." },
+  },
+  { "0.3.10",
+    { "Opened oils first", "A click on the Bar uses the oil with the fewest charges first, and of other Snacks the "
+      .. "smallest stack. In combat the game picks." },
   },
   { "0.3.9",
     { "What full buffs cost", "The new Worth button says what full buffs or a wipe cost. Each Snack's row shows its price "

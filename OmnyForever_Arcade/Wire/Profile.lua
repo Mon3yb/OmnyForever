@@ -42,7 +42,7 @@ App.On("login", function()
   ns.SideWindow.Refresh() -- it may stand there since a moment ago, without anybody's icon
 end)
 
--- Whoever asks for me, is challenged by me or has challenged me sees my icon next.
+-- Whoever asks for me, is challenged by me or has challenged me sees my profile next.
 local TELLS = { PONG = true, CHAL = true, ACC = true }
 App.On("said", function(name, text)
   local msg = App.profile and ns.Protocol.Decode(text)
@@ -54,11 +54,26 @@ App.OnMessage("PRO", function(from, f)
   if App.profile and App.profile:Hear(from, f) then news = true end
 end, { via = "WHISPER" })
 
+-- Everybody with a seat in my night hears it, too, once for every change: my murloc sits at the table with them.
+local TELL_EVERY = 3
+local toldAt = 0
+local function tellNight()
+  local T = App.tables:Table()
+  if not T or T.blank or playing() then return end
+  for _, seat in ipairs(T.seats) do
+    if not seat.left and not ns.Tables.IsDummy(seat.name) and not App.profile:Told(seat.name) then App.profile:Owe(seat.name) end
+  end
+end
+
 local LOOK_EVERY = 0.5
 local lookedAt = 0
 App.On("tick", function(now)
   if not App.profile then return end
   App.profile:Tick()
+  if now - toldAt >= TELL_EVERY then
+    toldAt = now
+    tellNight()
+  end
   if not news or now - lookedAt < LOOK_EVERY then return end
   news, lookedAt = false, now
   ns.Tab.Refresh()

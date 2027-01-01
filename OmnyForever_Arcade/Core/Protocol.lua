@@ -35,7 +35,7 @@
 --   DYS|<list>                    with it: dailies solved, "number~moves~seconds,...", the newest first; one message each on its own
 -- Crazy Murlocs at a table (Murlocs.lua): CRZ
 -- A profile (Profile.lua), a whisper to who has just asked for me or plays with me; 0.6.0 ignores it:
---   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title
+--   PRO|<level>|<icon>|<title>|<frame>   level "-": hidden; icon and title are keys, "-": no title; the icon also says the murloc (Core/Profile.lua)
 -- Side games (Side.lua), whispers an older client ignores:
 --   SG|<id>|<game;opts>|<phase>|<n>|<moves>|<want>|<x>   the whole state of one: phase i invited, p playing, r1 or r2 (that
 --                                 seat has given the board up), d declined, c closed, v version; n moves, packed (Five.Pack);
@@ -57,13 +57,9 @@ local FIELDS = { PING = 0, PONG = 1, CHAL = 2, ACC = 1, DEC = 2, CAN = 1, LOCK =
   NIT = 15, NIS = 6, NIU = 1, NIQ = 2, INV = 4, INR = 2, INC = 1, RES = 6, WAT = 5, WNT = 3, TRN = 7, PUT = 7, MID = 11 }
 Protocol.FIELDS = FIELDS
 
--- Whether text can be a character's name: letters (bytes from 128 up are parts of one), an apostrophe and at
--- most one space, at most 50 bytes. A message may only name somebody after this has been asked: what is shown
--- of it would else be anybody's text.
-function Protocol.IsName(text)
-  return type(text) == "string" and #text <= 50 and text:find("^[%a\128-\255'%s]+$") ~= nil
-    and (text:find("^[^%s]+$") or text:find("^[^%s]+ [^%s]+$")) ~= nil and text:find("[%a\128-\255]") ~= nil
-end
+-- Whether text can be a character's name (Names.lua). A message may only name somebody after this has been
+-- asked: what is shown of it would else be anybody's text.
+function Protocol.IsName(text) return ns.Names.IsName(text) end
 
 -- The message text for type and its fields (strings or numbers without "|").
 function Protocol.Encode(msgType, ...)

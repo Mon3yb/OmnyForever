@@ -1,4 +1,6 @@
 ## Interface: 16001
+## AllowLoadGameType: camelot
+## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffff66cc[UwUnravelator]|r
 ## Notes: Unravels a Crafted Item into its Reagents and shows what they cost at the auction house.
 ## Author: Omny

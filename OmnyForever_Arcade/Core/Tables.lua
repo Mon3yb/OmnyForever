@@ -2,7 +2,7 @@
 -- play, round after round, and the seats outlast every game. Somebody starts it and is its host: the
 -- host picks the games, everybody else may suggest one. Whoever is in plays every round without being
 -- asked again, until taking a break; before each round there are some seconds for that. A game for everybody has
--- room for five: with more, the host draws up who plays (lineup), the rest look on and are first next time. Training
+-- room for so many (five, Crazy Murlocs for all ten): with more, the host draws up who plays (lineup), the rest look on and are first next time. Training
 -- Dummies fill up, one client plays them; they make room for players. Pure: the client is injected, so five of them can
 -- play a whole evening in a test.
 --
@@ -17,7 +17,7 @@
 -- whom the host has invited. The id is long enough that nobody guesses it.
 --
 --   NIT|id|epoch|host|round|game|who|state|hash|secret|secs|pairs|name~number~wins,...|rev|access|part
---        the host: everything about the night, now and then again. host: the seat; game as in Setup.lua, "-"
+--        the host: everything about the night, now and then again. host: the seat; game as in Setup.lua (with ";v15" behind it: Tables.MARKED), "-"
 --        none yet; who plays a game for two: p pairs, s winner stays, "-" as usual; state o (open), c (the
 --        next round is called, starts in secs), r (running, first card in secs), g (gone); pairs of the
 --        running round: Duels.lua. The number of a seat: digits (in), "-" (has not said so for this
@@ -68,10 +68,11 @@ Tables.__index = Tables
 ns.Tables = Tables
 
 Tables.SEATS = 10 -- in a night
-Tables.ROOM = 5 -- and in a round of a game for everybody
-Tables.LEVEL = 13 -- what this Arcade's nights know, said with every NIS
-Tables.NEEDS = { hooligans = 12 } -- key -> the level a game needs; the others need none
+Tables.ROOM = 5 -- and in a round of a game for everybody that does not say otherwise (its ROOM)
+Tables.LEVEL = 15 -- what this Arcade's nights know, said with every NIS
+Tables.NEEDS = { hooligans = 12, murlocs = 15 } -- key -> the level a game needs; the others need none
 Tables.DRAG_NEEDS = 13 -- and a Solitaire with "Drag only"
+Tables.MARKED = 15 -- a game that needs this or more goes out with its level (";v15"): an older Arcade knows a game of that name, and plays another
 Tables.CALL = 5 -- seconds to say "a break" before a round
 Tables.ROUNDS = 20 -- so many rounds of tonight are remembered
 Tables.COUNTDOWN = 3 -- seconds from the start to the first card
@@ -179,7 +180,10 @@ end
 function Tables.GameName(key) return (Tables.GAMES[key] or Games.Get(key)).name end
 
 -- How many may play one round of a game.
-function Tables.RoomFor(key) return Tables.GAMES[key] and Tables.ROOM or Tables.SEATS end
+function Tables.RoomFor(key)
+  local game = Tables.GAMES[key]
+  return game and (game.ROOM or Tables.ROOM) or Tables.SEATS
+end
 
 function Tables.Ready(T)
   local n = 0
@@ -230,9 +234,10 @@ end
 
 -- The night as one message, or several when the seats do not fit into one: { text, ... }, all alike but for the seats.
 local function encode(T, secs, rev)
-  local running = T.state == "run"
+  local running, game = T.state == "run", T.game or "-"
+  if (Tables.NEEDS[T.key] or 0) >= Tables.MARKED then game = game .. ";v" .. Tables.NEEDS[T.key] end
   local function one(list, part, parts)
-    return Protocol.Encode("NIT", T.id, T.epoch, Tables.SeatOf(T, T.host) or 1, T.round, T.game or "-", T.who or "-", STATE[T.state],
+    return Protocol.Encode("NIT", T.id, T.epoch, Tables.SeatOf(T, T.host) or 1, T.round, game, T.who or "-", STATE[T.state],
       running and "-" or T.hash, running and T.secret or "-", secs, running and T.pairs or "-", list, rev, T.access or "g", part .. "." .. parts)
   end
   local room = Tables.MAX - #one("", 1, 1)
@@ -268,7 +273,7 @@ end
 
 -- My answer for the next round: my number, or why I sit out. The number stays the same all round.
 local function answer(self, T)
-  local s, out = self.s, self:Out()
+  local s, out = self.s, self:Out() or T.stale and "x"
   if out then return out == "idle" and "x" or out end
   if not s.num or s.num.id ~= T.id or s.num.round ~= T.round then s.num = { id = T.id, round = T.round, num = number(self) } end
   return s.num.num
@@ -345,30 +350,42 @@ local function tooOld(self, key, name)
 end
 local function noDrag(self, name) self:Tell(plain(name) .. " has an older Arcade, without \"Drag only\": clicks move cards too.", true) end
 
+-- The game as my night can play it, nil when somebody is in the way: it says who.
+local function fitting(self, game)
+  local old, unheard = self:Lacking(game)
+  if not old[1] and not unheard[1] then return game end
+  local clicks = withClicks(game)
+  if clicks then -- the game goes on without that option
+    if old[1] then noDrag(self, old[1])
+    else self:Tell("No answer from " .. plain(unheard[1]) .. " yet, so no \"Drag only\" for now.", true) end
+    return fitting(self, clicks)
+  end
+  if old[1] then tooOld(self, (Setup.Read(game)), old[1])
+  else self:Tell("No answer from " .. plain(unheard[1]) .. " yet. Try again in a moment.", true) end
+end
+
+-- Somebody whose Arcade is too old for the game picked is here: it makes way, or goes on with clicks.
+local function makeWay(self, T, name)
+  local clicks = withClicks(T.game)
+  if clicks then
+    noDrag(self, name)
+    T.game, T.key, T.set = clicks, Setup.Read(clicks)
+  else
+    tooOld(self, T.key, name)
+    T.game, T.key, T.set = nil, nil, nil
+  end
+end
+
 -- The next game with its options (a text of Setup.lua). It is only picked, not started. Once a round is called
 -- its game, options and players stay as they are.
 function Tables:Pick(game)
-  local T, key, set = mine(self, true, true), Setup.Read(game)
+  local T, key = mine(self, true, true), Setup.Read(game)
   if not T or not key or not Tables.GameOf(key) then return false end
   if game == T.game then return true end
-  local old, unheard = self:Lacking(game)
-  local clicks = (old[1] or unheard[1]) and withClicks(game)
-  if clicks then -- the game goes on without that option
-    local picked = self:Pick(clicks)
-    if old[1] then noDrag(self, old[1])
-    else self:Tell("No answer from " .. plain(unheard[1]) .. " yet, so no \"Drag only\" for now.", true) end
-    self.notify("changed")
-    return picked
-  end
-  if old[1] then
-    tooOld(self, key, old[1])
-    return false
-  elseif unheard[1] then
-    self:Tell("No answer from " .. plain(unheard[1]) .. " yet. Try again in a moment.", true)
-    return false
-  end
+  game = fitting(self, game)
+  if not game then return false end
   for name, wish in pairs(self.s.wishes) do if wish == key then self.s.wishes[name] = nil end end
-  T.game, T.key, T.set = game, key, set
+  T.game, T.key, T.set = game, Setup.Read(game)
   sayTable(self, T)
   self.notify("changed")
   return true
@@ -519,6 +536,9 @@ end
 function Tables:Start()
   local T = mine(self, true)
   if not T or not Tables.CanStart(T) then return false end
+  local game = fitting(self, T.game) -- the host before me may have picked it with an older Arcade
+  if not game then return false end
+  T.game, T.key, T.set = game, Setup.Read(game)
   local asked = false -- somebody who may still say so
   for _, seat in ipairs(T.seats) do
     if not same(seat.name, self.me) and not Tables.IsDummy(seat.name) and not OUT[seat.num] then asked = true end
@@ -578,13 +598,14 @@ end
 
 -- I am the host now: named by the last one, or because that one is silent (the epoch is counted up already).
 local function reign(self, T)
-  T.mine, T.host, T.blank = true, self.me, nil
+  T.mine, T.host, T.blank, T.stale = true, self.me, nil, nil
   T.guests, T.kicked, T.out = {}, {}, {}
   for _, seat in ipairs(T.seats) do
     seat.at, seat.rev = self.now(), nil
     T.guests[seat.name:lower()] = true
   end
-  local m = self.s.match
+  local m, old = self.s.match, T.game and self:Lacking(T.game) or {}
+  if old[1] and T.state ~= "run" then makeWay(self, T, old[1]) end -- else they take no NIT of mine
   if T.state ~= "run" then
     T.round = T.round + 1 -- only the old host knows the secret of this one
     fresh(self, T)
@@ -625,7 +646,7 @@ function Tables:Sit(id)
   local seat, dummy = seatNamed(T, self.me), false
   for _, other in ipairs(T.seats) do dummy = dummy or Tables.IsDummy(other.name) end
   if not seat and not dummy and #T.seats >= Tables.SEATS then return false, "full" end
-  s.at, s.joinAt, s.had, s.out, s.said, s.wish, s.passing = id, self.now(), seat ~= nil and not seat.left, nil, nil, nil, nil
+  s.at, s.joinAt, s.had, s.out, s.said, s.wish, s.passing, s.stale = id, self.now(), seat ~= nil and not seat.left, nil, nil, nil, nil, nil
   s.wishes, s.levels, s.hist, s.rounds, s.waits, self.note = {}, {}, {}, {}, {}, nil
   setTally(self, T)
   self:_answer(T)
@@ -890,8 +911,13 @@ local function read(self, f)
   if not T.id:match("^%d%d%d%d%d%d%d%d$") or not T.rev or not T.access or not T.epoch or not T.round or not state or not host or Tables.IsDummy(host.name) or not secs then return nil end
   T.host = host.name
   if f[5] ~= "-" then
-    T.game, T.key, T.set = f[5], Setup.Read(f[5])
-    if not T.key or not Tables.GameOf(T.key) then return nil end
+    local game, level = f[5]:match("^(.+);v(%d%d?%d?)$")
+    level = tonumber(level or 0)
+    T.game = game or f[5]
+    T.key, T.set = Setup.Read(T.game)
+    if not T.key or not Tables.GameOf(T.key) or level > Tables.LEVEL then return nil end
+    -- The host's Arcade is older than this game as I know it: we would not play the same one.
+    T.stale = (Tables.NEEDS[T.key] or 0) >= Tables.MARKED and level < Tables.NEEDS[T.key] or nil
   end
   T.who = (f[6] == "p" or f[6] == "s") and f[6] or nil
   if state == "call" then
@@ -989,6 +1015,9 @@ function Tables:_myTable(T, old)
   elseif s.had then return self:_off("You no longer have a seat in that game night.")
   end
   setTally(self, T)
+  if T.stale and not s.stale then self:Tell(plain(T.host) .. " has an older Arcade: you sit out while " .. Tables.GameName(T.key) .. " is on.", true) end
+  s.stale = T.stale
+  if T.stale then return end
   if T.state == "run" then
     if m and m.id == T.id .. "." .. T.round then return end
     if seat and isIn(seat) and s.num and s.num.id == T.id and s.num.round == T.round and s.num.num ~= seat.num then
@@ -1021,16 +1050,7 @@ function receive.NIS(self, from, f)
       T.refusedAt = self.now()
       return self.send("NIQ", Protocol.Encode("NIQ", T.id, why), { from })
     end
-    if lacks then
-      local clicks = withClicks(T.game)
-      if clicks then
-        noDrag(self, from)
-        T.game, T.key, T.set = clicks, Setup.Read(clicks)
-      else
-        tooOld(self, T.key, from)
-        T.game, T.key, T.set = nil, nil, nil
-      end
-    end
+    if lacks then makeWay(self, T, from) end
     T.guests[from:lower()], T.out[from], T.dirty = true, nil, true
     if seat then seat.left = nil -- back before the round they left is over: they look on, and play the next one
     else
@@ -1193,12 +1213,12 @@ end
 -- What to keep over a reload (nil: nothing), with the time on the server's clock.
 function Tables:Export(at)
   if not self.s.at and not self:Playing() then return nil end
-  return { v = 4, at = at, me = self.me, clock = self.now(), s = self.s }
+  return { v = 5, at = at, me = self.me, clock = self.now(), s = self.s }
 end
 
 -- Goes on with it. false when it is too old or not mine. Nobody counts as silent for the time I was away.
 function Tables:Restore(saved, at)
-  if type(saved) ~= "table" or saved.v ~= 4 or saved.me ~= self.me or type(saved.s) ~= "table" or type(saved.s.tables) ~= "table"
+  if type(saved) ~= "table" or saved.v ~= 5 or saved.me ~= self.me or type(saved.s) ~= "table" or type(saved.s.tables) ~= "table"
     or type(saved.at) ~= "number" or at - saved.at > Tables.KEEP or at < saved.at or type(saved.clock) ~= "number" or saved.clock > self.now() then return false end
   self.s = saved.s
   local s, now, m = self.s, self.now(), saved.s.match

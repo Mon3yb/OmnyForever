@@ -88,7 +88,7 @@ One requirement of a **Setup**, as in BetaCarrot: a **Building Block**, its valu
 _Avoid_: Rule, filter, trigger
 
 **Building Block**:
-One of the kinds of **Condition**: **Instance type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Equipment set** (a Blizzard equipment set worn completely), **Place** (zone or subzone names, any case).
+One of the kinds of **Condition**. Shared with BetaCarrot (see the Core's GLOSSARY): **Talents** (Primary, Secondary; 0.4.0), **Instance Type** (Open World, Dungeon, Raid, Battleground), **Group** (Solo, Party, Raid), **Resting** (an inn or a city), **Mounted** (0.4.0) and **Place**. SnackBar's own: **Equipment Set** (a Blizzard equipment set worn completely). A **Place** here is kept as text (zone or subzone names, any case).
 
 **Pinned**:
 A **Setup** the player put on the Bar by hand ("Always <Setup>" under The Bar shows, `/snack use <name>`): it shows whatever the **Conditions** say until Automatic is chosen again (`/snack use auto`). The page says "Always", not pinned.
@@ -98,7 +98,7 @@ The effect a **Snack** gives the player, as the client lists it among the player
 _Avoid_: Aura (that is any of the player's buffs), effect, timer
 
 **Weapon Snack**:
-A **Snack** that puts a temporary enchant on a weapon (or shield) instead of a **Buff** on the player: sharpening stones, weightstones, oils, poisons, imbue scrolls, fishing lures, shield coatings (`Core/Weapons.lua`, from Forever's client data: the enchant it gives, how long, the weapon types it fits). A weapon holds two at once on Forever, an imbue (poisons, imbue scrolls, Shaman weapon imbues) and a temporary enchant (stones, oils, lures); a Weapon Snack counts only the enchant of its own kind ("enchant" below). Its time is the enchant's on the weapons it fits (the shortest). Wizard and mana oils hold 5 charges each and don't stack: their count is the charges left in the bags. A click puts it on the main hand, on the off hand once the main hand has an enchant; when every weapon it fits has one, it opens the **Replace popup**. It is a **Missing Buff** while a weapon it fits has no enchant; "other" while every one has another enchant.
+A **Snack** that puts a temporary enchant on a weapon (or shield) instead of a **Buff** on the player: sharpening stones, weightstones, oils, poisons, imbue scrolls, fishing lures, shield coatings (`Core/Weapons.lua`, from Forever's client data: the enchant it gives, how long, the weapon types it fits). A weapon holds two at once on Forever, an imbue (poisons, imbue scrolls, Shaman weapon imbues) and a temporary enchant (stones, oils, lures); a Weapon Snack counts only the enchant of its own kind ("enchant" below). Its time is the enchant's on the weapons it fits (the shortest). Wizard and mana oils hold 5 charges each and don't stack: their count is the charges left in the bags, and out of combat a click uses the one with the fewest first. A click puts it on the main hand, on the off hand once the main hand has an enchant; when every weapon it fits has one, it opens the **Replace popup**. It is a **Missing Buff** while a weapon it fits has no enchant; "other" while every one has another enchant.
 _Avoid_: Weapon buff, imbue (that is one kind)
 
 **Replace popup**:

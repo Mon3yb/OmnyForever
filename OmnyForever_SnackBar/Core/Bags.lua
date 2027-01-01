@@ -101,3 +101,45 @@ function Bags.List(items)
   end)
   return ids, kinds
 end
+
+-- The charges a tooltip line says ("3 Charges"), or nil. format = the client's
+-- ITEM_SPELL_CHARGES ("%d |4Charge:Charges;", in its language): the line may
+-- hold the plural still unresolved or already as one of its forms.
+function Bags.Charges(text, format)
+  if type(text) ~= "string" or type(format) ~= "string" then return nil end
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  local function match(fmt)
+    local before, after = fmt:match("^(.-)%%d(.*)$")
+    if not before then return nil end
+    local function literal(s) return (s:gsub("%p", "%%%0")) end
+    return tonumber(text:match("^" .. literal(before) .. "(%d+)" .. literal(after) .. "$"))
+  end
+  local n = match(format)
+  if n then return n end
+  local head, forms, tail = format:match("^(.-)|4(.-);(.*)$")
+  if not head then return nil end
+  for form in forms:gmatch("[^:]+") do
+    n = match(head .. form .. tail)
+    if n then return n end
+  end
+  return nil
+end
+
+-- Which of an item's places in the bags to use up first: the one with the
+-- fewest charges; for an item without charges the smallest stack. places = a
+-- list, in bag order, of { count, charges (nil: the client says none) }. Nil
+-- when it makes no difference (one place, or all alike).
+function Bags.Fewest(places)
+  local charged = false
+  for _, p in ipairs(places) do charged = charged or p.charges ~= nil end
+  local function uses(p)
+    if charged then return p.charges or math.huge end
+    return p.count or math.huge
+  end
+  local best, differ
+  for _, p in ipairs(places) do
+    if best and uses(p) ~= uses(best) then differ = true end
+    if not best or uses(p) < uses(best) then best = p end
+  end
+  return differ and best or nil
+end

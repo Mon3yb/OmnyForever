@@ -1691,6 +1691,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
       ns.Bar.Update()
     end
     App.Evaluate()
+    -- The client may still name the old talents while it tells of the switch.
+    if event == "ACTIVE_TALENT_GROUP_CHANGED" and C_Timer and C_Timer.After then C_Timer.After(0.5, App.Evaluate) end
   elseif event == "WEAPON_ENCHANT_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
     App.WeaponsChanged()
     ns.Bar.Update()
@@ -1733,8 +1735,9 @@ local function debugLines(print)
   local setups = App.Setups()
   local w = Game.World()
   print("  " .. (App.BagMode() and "Setup, resting = " or "Setup on the Bar = ") .. tostring(setups[App.active] and setups[App.active].name) .. ", pinned = "
-    .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zone) .. " / "
-    .. tostring(w.subZone) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting))
+    .. tostring(App.Pinned()) .. "; world: " .. tostring(w.instanceType) .. ", " .. tostring(w.zoneText) .. " / "
+    .. tostring(w.subZoneText) .. ", " .. tostring(w.group) .. ", resting " .. tostring(w.resting) .. ", mounted "
+    .. tostring(w.mounted) .. ", talents " .. tostring(w.talents))
   print("  everything in my bags = " .. tostring(App.BagMode()))
   if App.BagMode() then
     local bags, left, crossed = App.BagSnacks(), {}, {}

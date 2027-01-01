@@ -190,7 +190,7 @@ In Crazy Murlocs: the cards a player holds; also one deal of them. A round is on
 The call that is due with one card left, before the last but one is played or right after it. Forgotten, it costs two cards.
 
 **House Rule**:
-In Crazy Murlocs: an option that changes the rules (stack, jump in, cards you may draw, swap hands, last card). Off at first, and no limit to drawing; the host decides.
+In Crazy Murlocs: an option that changes the rules (stack, jump in, cards you may draw, swap hands, last card). Off at first, but Jump In is on from six players on, and no limit to drawing; the host decides.
 
 **Jump In**:
 A **House Rule** of Crazy Murlocs: playing the very same card as the one on top out of turn. It wins over the move of whose turn it is.
@@ -199,7 +199,19 @@ A **House Rule** of Crazy Murlocs: playing the very same card as the one on top 
 In Crazy Murlocs: the cards of +2 and +4 that wait for whose turn it is. Taken with a click on the stock, or answered where stacking is on.
 
 **Log**:
-In Crazy Murlocs: all moves of a round in their order, also shown beside the table. Every client has the same one and replays it; there is no client that keeps the round.
+In Crazy Murlocs: all moves of a round in their order, shown in the drawer **History**. Every client has the same one and replays it; there is no client that keeps the round.
+
+**Ring**:
+At the table of Crazy Murlocs: the band on the carpet behind the stock and the pile. Its two arrowheads show the way play runs.
+_Avoid_: compass, pennant
+
+**Lamp**:
+At the table of Crazy Murlocs: the light that swings to whoever is on turn; the rest of the table lies in the dark.
+_Avoid_: spotlight
+
+**Mug**:
+At the table of Crazy Murlocs: the clock. It stands full before whoever is on turn, with the seconds on it, and is drunk empty while their time runs out. Nothing else on the table looks like it.
+_Avoid_: timer bar, stein
 
 **Mark**:
 On a move in the **Log** that another client made for a player it no longer heard. Marked moves win when that player comes back with other ones.
@@ -321,8 +333,19 @@ The **Stats**, Solitaire results and dailies another player's client told on req
 _Avoid_: Leaderboard, ranking, sync
 
 **Profile**:
-How a player shows themselves: icon, **Frame** and title, and whether the **Level** is seen. Only out of lists, never typed.
+How a player shows themselves: **Murloc** or another icon, **Frame** and title, and whether the **Level** is seen. Only out of lists, never typed.
 _Avoid_: Account, character
+
+**Murloc** (of a player):
+A colour and five **Parts** (head, eyes, mouth, clothes, extra), dressed in the **Profile**. Everybody has one: until they dress it, the one of their name. It is their icon, and who they are at the table of Crazy Murlocs, where it looks as if it waits, has its turn, shouts Mrgl! or sleeps.
+_Avoid_: character, skin
+
+**Part**:
+One thing a **Murloc** wears. Some come with a feat.
+_Avoid_: item, cosmetic
+
+**Costume**:
+A ready-made look: a colour and all five **Parts**.
 
 **Avatar**:
 The drawing of a **Profile** at any size: the icon in its **Frame**, with the **Level** where there is room.

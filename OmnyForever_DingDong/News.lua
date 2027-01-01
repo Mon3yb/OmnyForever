@@ -12,6 +12,10 @@ local function reminders(name)
 end
 
 OmnyForever.RegisterNews("DingDong", "INV_Misc_Bell_01", {
+  { "0.2.5",
+    { "A row for each cooldown", "The To do here list names every profession cooldown that is ready on a row of its "
+      .. "own, with its character." },
+  },
   { "0.2.4",
     { "Real profession cooldowns", "Reminders can follow cooldowns such as Transmute, Mooncloth or Salt Shaker, for every "
       .. "character that has logged in once. Start with the template under [+ New Reminder](new)." },

@@ -2,27 +2,60 @@
 
 ## Unreleased
 
-- **SnackBar 0.3.15** (fork): a **Missing window** lists what is not at hand of what your other characters are to get by mail. New file: restart the client once.
-  - Until now **Fill mail** only said in chat that some items are not in your bags. Now the window opens and lists them under each character: **Bank** is how many are still in the bank of the character you play, **Buy** how many it misses beyond what you can send, to be bought at the auction house.
-  - It stays open away from the mailbox and follows your bags: a line goes when its items are taken out of the bank, and Buy turns into something to send once the items are bought. Drag it by its title; Escape or the x closes it.
-  - Also opened by a new last line in the list of the SnackBar tab at the mail window ("Missing: 12 in the bank, 5 to buy") and by `/snack missing`.
-  - Numbered 0.3.15, as 0.3.14 is the Twins change on its own branch.
-  - It counts every Setup of a character together, also after Fill mail for one Setup. Left out: the character you play, characters your mail does not reach, and items that are bound.
-
-- **SnackBar 0.3.13** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.3.11.
+- **DingDong 0.2.5** (fork): the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
+- **SnackBar 0.4.3** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.4.2.
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.
   - Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions', so a potion and a healthstone count down separately.
   - Nothing else got numbers: not the mana gems, teas, Whipper Root Tuber or the Frozen Rune.
 
-- **SnackBar 0.3.11** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
+- **SnackBar 0.4.2** (fork): a healing or mana potion on the **Bar** counts its cooldown down in numbers.
   - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
   - Only on potions that give health or mana back at once: the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon.
   - With **Show cooldowns** off there is no swipe and no number.
 
-- **SnackBar 0.3.10** (fork): the **Shopping** page says when another food gives the same Buff for less.
+- **SnackBar 0.4.1** (fork): the **Shopping** page says when another food gives the same Buff for less.
   - Under the name of a food you are about to buy stands **Cheaper: Swiftstrike Steak, 60% less** when a food with the very same Well Fed (a **Twin**, for example another +20 Agility food) costs less at Auctionator's last scan. A food without a price names a Twin that is **on sale**.
   - Hover the line to see every Twin with its price and how many you have. A click puts the cheaper one in the food's place, with its Want: in every Setup, or only in the Setup picked in the menu above. Under All characters the line only tells.
   - Which foods are Twins comes from Forever's client data (the stat and the amount of their Well Fed). The prices are those of one item at the last scan: see at the auction house how many are really on sale.
+
+## v0.9.0-beta27
+
+- **Now on Retail too** (12.1.7): this is the first release for WoW Forever and Retail together, one file for both. On Retail you get the Hub and **Arcade** (experimental), nothing else shows up in the AddOn list. Arcade was played there between two players of different realms and factions in one group, before the new table of Crazy Murlocs; that table and rounds with many players are untested on Retail. More under v0.9.0-beta25-forever below.
+- **The same Conditions in BetaCarrot and SnackBar** (Core 0.6.0, BetaCarrot 3.2.0, SnackBar 0.4.0). WoW Forever only. Needs a full client restart once (new files).
+  - **New Condition: Talents**. Primary or Secondary, as in the Talents window: a Situation or a Setup for each of your two sets of talents.
+  - **BetaCarrot** also gets **Group** (Solo, Party, Raid) and **Resting** from SnackBar, **SnackBar** gets **Mounted** from BetaCarrot. Fishing Pole and Gathering stay with BetaCarrot, Equipment Set with SnackBar.
+  - **One editor for both**: the same rows in the same order, places as chips with their x, and a misclick on Ignore loses nothing in SnackBar either. Point at a Condition's name to read what it means. All places are shown now; what does not fit scrolls.
+  - What you have set up stays as it is.
+- **SnackBar 0.3.10**: **opened oils first**. A click on the Bar, or on Replace, uses the wizard or mana oil with the fewest charges left; of a Snack without charges it uses the smallest stack, so a bag slot gets free sooner. In combat, and while a merchant, bank, mailbox, trade or auction house is open, the game picks as before. Untested in game.
+
+## v0.9.0-beta26-forever
+
+- **Arcade 0.16.0** (experimental): **a new light on the table of Crazy Murlocs**. Needs a full client restart once (new files). Can be played together with 0.15.0. Untested between real clients.
+  - **A lamp shows whose turn it is**: the table lies in the dark, and a cone of light swings to whoever is on. On your turn it falls on the stock, the pile and your hand, and a golden line lies above your cards, a red one when there are cards to take.
+  - **Your turn**: the sign YOUR TURN stands in the middle above your hand, with your murloc before it and your mug behind it. The sign also says PICK A COLOUR, PICK A PLAYER and ONE CARD LEFT. The sentence with what happens when the time is up is gone: every mug has its seconds as a number.
+  - **How many cards the others hold** stands in large numbers beside their murlocs, red at one or two.
+  - **A carpet** with the woven sign of the colour that counts fills the middle of the table. The ring on it, behind the stock and the pile, shows the way play runs; the arrow at the upper right and the NEXT pennants of the others are gone. Your own NEXT stays.
+  - **Swapping hands with a 7**: the numbers beside the murlocs become cards to click, the smallest hand has a star.
+  - **Mrgl!**: when you have to call, the bubble beside your hand turns red. It no longer covers the middle of the table.
+  - Murlocs at the sides always look to the table; only those at the far end look the way play runs.
+
+## v0.9.0-beta25-forever
+
+- **Arcade 0.15.0** (experimental): **Crazy Murlocs for the whole Game Night**, two to ten players in one round, at a new table. Needs a full client restart once (new files). Untested between real clients.
+  - **From six players on** there are 156 cards instead of 104, a turn has 15 seconds instead of 25, and a dummy takes over after one missed turn instead of two; "I'm back" takes the seat again. The option **Jump in** has a new usual setting, "With 6+": on in a large round, off in a small one.
+  - **New seats for every hand**: the order around the table is shuffled each time. You always sit at the near end, points and colours stay with their player, and whoever won the last hand begins.
+  - **Whose turn it is**: their murloc sits on a golden plate behind a mug of beer. The mug is the clock: it is drunk empty as the time runs out and turns red for the last five seconds. Yours stands large above your hand, beside YOUR TURN. Whoever is next has a hollow pennant with NEXT, your own says in how many turns it is you, and all murlocs look the way play runs; so does the large arrow at the upper right.
+  - **END TURN** lies beside AGAIN, under the pile. The bubble for **Mrgl!** only comes up beside your hand when you can call.
+  - **The history** is a drawer behind a small button. Below everybody's cards stands their last move.
+  - **Your murloc**: everybody has one, and in your profile you dress it up: ten colours, 66 hats, glasses, beards, clothes and other things, 20 ready costumes, and a button for a surprise. Thirteen pieces come with feats. It is your icon everywhere in Arcade and your place at the table. The icons from before are still there, under **Icons**.
+  - Everybody at the table needs 0.15.0: in a Game Night with an older Arcade, Crazy Murlocs cannot be picked, and the list says who that is.
+- **Omny Forever on Retail** (Core 0.5.2, Arcade 0.14.0): the Hub and **Arcade** can now run on Retail (12.1.7) too. This release is for WoW Forever only; the one for Retail comes separately, with the same files. On Retail only these two show up in the AddOn list; the other Modules are made for WoW Forever and stay out of the way there. Needs a full client restart once (new files).
+  - All games, against the Training Dummy, in a duel and in a Game Night. Played on Retail between two players of different realms and factions in one group: Crazy Murlocs and Shove Off.
+  - Players of **your realm** and the realms connected with it can be invited anytime. Somebody of **another realm or the other faction** has to be in your group first; Arcade says so instead of sending something that never arrives.
+  - Type `/oa duel bob` for somebody of your realm, `/oa duel bob-realm` for another one. The windows show names without the realm.
+  - Groups of the group finder should work too, but are untested in game.
+  - The two games cannot play with each other, and each keeps its own scores.
+  - **On WoW Forever nothing changes**, and players with Arcade 0.13.0 can still play with you, except in Crazy Murlocs (see above).
 
 ## v0.9.0-beta24
 
