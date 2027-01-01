@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **DingDong 0.2.5**: the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
+- **DingDong 0.2.5**: the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder. With more cooldowns ready than the list has room for, the other Reminders keep their rows and the last one says how many more there are.
 
 ## v0.9.0-beta27
 

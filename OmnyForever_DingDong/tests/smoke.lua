@@ -815,7 +815,29 @@ check(button("list").title:GetText() == "Transmute: Maren Flask" and button("lis
 button("list", 2).scripts.OnEnter(button("list", 2))
 check(tooltip[1] == cd.name and tooltip[2] == "Salt Shaker: Tobin Salt" and not table.concat(tooltip, "|"):find("Transmute", 1, true),
   "a row's tooltip names the Reminder and its own cooldown")
+check(table.concat(tooltip, "|"):find("Right-click: later, for all of this Reminder.", 1, true), "and that a right-click is for all its rows")
 check(table.concat(tooltip, "|"):find("Goes away when you use it", 1, true) and not button("list").box:IsShown(), "nothing to tick there")
+do -- More cooldowns than the List has rows: no other Reminder is pushed off it.
+  local ready, names = App.Ready, {}
+  for i = 1, 10 do names[i] = "Transmute: Alt " .. i end
+  App.Ready = function(r, max) return r.id == "many" and names or r.id == "two" and { "Salt Shaker: A", "Salt Shaker: B" } or {} end
+  local function reminder(id) return { id = id, name = "The " .. id, text = "", every = "day", sound = "none" } end
+  local function show(...)
+    ns.Announce.Show({}, {}, nil, { ... }, DingDongDB.settings, {})
+    local out, i = {}, 1
+    while button("list", i) do out[i] = button("list", i).title:GetText(); i = i + 1 end
+    return table.concat(out, ", "), #out
+  end
+  local text, n = show(reminder("many"), reminder("two"), reminder("mail"))
+  check(n == 8 and text:find("Transmute: Alt 4, and 6 more, Salt Shaker: A, Salt Shaker: B, The mail", 1, true)
+    and OmnyDingDong_list.count:GetText() == "13", "ten cooldowns leave room for the other Reminders, and the count is of all")
+  text, n = show(reminder("many"), reminder("a"), reminder("b"), reminder("c"), reminder("d"), reminder("e"), reminder("f"), reminder("g"))
+  check(n == 8 and text == "The many, The a, The b, The c, The d, The e, The f, The g", "with no room to spare it has one row, with its own name")
+  App.Ready = ready
+  fireEvent("ZONE_CHANGED")
+  pass(1)
+  check(button("list", 2) and not button("list", 3), "back to the real ones")
+end
 click(button("list"))
 App.MarkDone(cd)
 check(word(cd) == "Put away" and frameShown("list"), "a click does not make it Done")
