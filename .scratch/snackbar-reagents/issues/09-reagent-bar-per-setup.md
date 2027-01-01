@@ -44,3 +44,4 @@ Marco, 2027-01-01 13:25: unify the wording of Snacks and Reagents.
 - Other characters (`Adapter/Alts.lua`): each one's own counts are kept in `SnackBarDB.owned` while it is played, so it shows after its first login with this build; where Syndicator knows it, its record is used (mail too). Characters of the other faction are listed in the tooltip but not added up, as mail does not reach them.
 - The headings of both tables have tooltips that say what they count. Side by side now from a page of 1322 units on, as the Conditions.
 - To see in game: Bags and Bank & alts against the real bank and alts, the tooltip's list, an alt that appears after its login, Buy unchanged by alts.
+- Seen in game (Marco, 2027-01-01 14:05, build 4618a65): all four work: Bags and Bank & alts match, the tooltip lists the bank and each alt, an alt's items show after its login, Buy is not changed by alts.
