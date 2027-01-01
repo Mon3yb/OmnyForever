@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Core 0.6.1** (fork): the **Hub is locked in combat**, so nothing in it can be changed by accident during a fight.
+  - From the start of combat to its end it is slightly faded and grey, its icons too, with **Locked in combat** in red in the middle. The pages of every Module take no clicks and do not scroll; typing, a drag or an open picker ends when the fight starts.
+  - The x (in its normal colour), Escape and `/omny` still close and open it, and the sidebar and moving it still work.
+  - Windows outside the Hub (the SnackBar, NeedyGreedy's Board, GoldDigger's Session window, the Arcade games) and slash commands are not affected.
+
 - **DingDong 0.2.5** (fork): the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
 - **SnackBar 0.4.3** (fork): **healthstones** and the **Demonic and Dark Rune** on the Bar count their cooldown down in numbers too, like healing and mana potions since 0.4.2.
   - As before the numbers are the game's own and follow its option **Show Numbers for Cooldowns**.
