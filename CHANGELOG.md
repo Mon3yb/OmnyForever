@@ -1,5 +1,9 @@
 # Omny Forever
 
+## Unreleased
+
+- **DingDong 0.2.5**: the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder.
+
 ## v0.9.0-beta27
 
 - **Now on Retail too** (12.1.7): this is the first release for WoW Forever and Retail together, one file for both. On Retail you get the Hub and **Arcade** (experimental), nothing else shows up in the AddOn list. Arcade was played there between two players of different realms and factions in one group, before the new table of Crazy Murlocs; that table and rounds with many players are untested on Retail. More under v0.9.0-beta25-forever below.
