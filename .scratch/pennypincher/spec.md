@@ -1,6 +1,6 @@
 # PennyPincher – is it worth posting at this price?
 
-Status: ready-for-human (built 2026-12-27; seen in game with a single item, the rest of the checklist is open)
+Status: ready-for-human (built 2026-12-27; in game 2026-12-31: a single item with and without Buyout Mode, check 2; the rest is open)
 
 Terms: [PennyPincher GLOSSARY](../../OmnyForever_PennyPincher/GLOSSARY.md).
 

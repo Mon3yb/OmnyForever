@@ -51,3 +51,5 @@ Nothing here is verified on Forever yet. Status is `resolved` for the build; the
 5. Drag the bar with the left button; right-drag does not move it. `/reload`: still compact, same place. `II`: stripe and square grey, `>`; `>` resumes.
 6. Right-click the bar: the normal window again (with its ticker). `/gd compact` twice: compact, normal, the chat says which.
 7. Does a right-click on the title still let you drag with the left button afterwards (no stuck drag)?
+
+2026-12-31, Marco ticked the check on the in-game list as working (GoldDigger 0.25.0 installed): right-click to the compact bar and back, dragging, its place after a `/reload`, nothing cut off (steps 4 to 7, without `II` and `/gd compact`).

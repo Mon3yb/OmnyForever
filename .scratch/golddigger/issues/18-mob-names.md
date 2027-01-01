@@ -4,7 +4,7 @@
 
 **Blocked by:** 16, 17 and 19 to 23 (same files; built on 0.22.2).
 
-**Status:** ready-for-human (built in 0.23.0, in-game check open)
+**Status:** ready-for-human (in game 2026-12-31: all but check 3, an unknown mob in a dungeon)
 
 ## Built (0.23.0), and where it differs from the design below
 
@@ -118,3 +118,5 @@ Not covered by the check: another client language.
 - Test-first: the queue as a pure `Core/Names.lua` (what to ask next, retries, the change of language), the smoke test with a fake tooltip (nil, then a name; secret; error).
 - GLOSSARY: a term for the name book. SPEC line "Places and Loot from", CHANGELOG, TOC (one new file).
 - Drop rates (16) get their names from the same `App.NameOf`, so neither ticket needs the other's code; both change `Main.lua` and `UI/SessionsView.lua`. Suggested order: 16 and 17 first, then this on top of that branch.
+
+2026-12-31, Marco ticked the check on the in-game list as working (GoldDigger 0.25.0 installed): checks 1, 2 and 4: names without QuestieDB, `waiting` 0 and `hidden = 0` in a city, a pet's name stays out of the book.

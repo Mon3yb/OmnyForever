@@ -82,6 +82,12 @@ has one AddOns folder. These rules keep an installed build findable and the bran
    first one's branch**, not off `master`, and says so in its PR (base = the first branch, or "merge
    after #N"). When the first branch changes, the second rebases onto it.
 
+## PR reviews
+`.github/workflows/pr-review.yml` has a fresh Claude review each fork PR once, when it is opened or leaves
+draft. Pushes don't start another review: put the label `claude-review` on the PR for that, e.g. after
+larger changes. Read its comments before a merge; it reads code only and replaces neither the tests nor
+the check in game. The workflow is fork-only, so leave it out of `omny/` branches.
+
 ## Sending a change upstream
 Upstream takes PRs into **`dev`**; `dev` goes to `master` only as a release.
 Sessions can't open PRs on Omnyseus/OmnyForever (the token only reaches the fork). Instead:
