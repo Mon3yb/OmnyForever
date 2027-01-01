@@ -24,3 +24,4 @@ UI\Bags.lua
 UI\Clash.lua
 UI\Tab.lua
 Main.lua
+News.lua
