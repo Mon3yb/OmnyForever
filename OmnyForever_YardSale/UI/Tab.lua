@@ -1,23 +1,28 @@
--- YardSale: its Module Tab in the Omny Forever Hub: the settings above, the
--- marked items below.
+-- YardSale: its Module Tab in the Omny Forever Hub: the settings above, below
+-- them the bags (or every marked item) to mark with a click, and a line that
+-- says why the item under the mouse goes or stays.
 local _, ns = ...
 
-local Style = ns.Style
+local Style, Text, Settings = ns.Style, ns.Text, ns.Settings
 local C = Style.COLOR
 
 local Tab = {}
 ns.Tab = Tab
 
-local HEAD_H, ROW_H, LINE_H = 60, 44, 24
-local QUALITIES = { { 2, "Green" }, { 3, "Up to blue" }, { 4, "Up to epic" } }
-local SWITCHES = {
-  { "auto", "Sell when a vendor opens", "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells." },
-  { "verdict", "Sell what DustBuster rates best for the vendor", "Armor and weapons you have not marked. Never gear you have worn or keep in an equipment set." },
-}
+local HEAD_H, ROW_H = 60, 44
+local RULE_Y, VIEW_Y, GRID_Y, FOOT_H = 160, 206, 240, 44
+local CELL, STEP = 40, 48 -- an item, and from one to the next
+local CHIP_W, CHIP_STEP = 60, 65
+local HINT = "Grey: everything. Others: only armor and weapons that bring the most at the vendor."
+local NEEDS = "Grey: everything. The others need the Module DustBuster."
+local POINT = "Point at an item to see why it goes or stays."
 
-local page, listHead, empty, bar, listTop
-local rows, switches, qualities, lines = {}, {}, {}, {}
-local first, visible = 0, 1
+local page, auto, rarityRow, rule, now, info, footLine, empty, bar
+local rows, chips, views, cells = {}, {}, {}, {}
+local view, over = "bags", nil -- over: the cell under the mouse
+local first, lines, columns = 0, 1, 1
+
+function Tab.Visible() return page ~= nil and page:IsVisible() end
 
 local function row(label, hint)
   local r = Style.Row(page, OmnyForever.PAGE_W - 2 * Style.PAD, label, hint)
@@ -27,12 +32,12 @@ local function row(label, hint)
   return r
 end
 
--- The marked items as { id, mark, name, quality, icon }, "sell" first, by name.
+-- The marked items, "sell" first, by name.
 local function marked()
   local out = {}
   for id, mark in pairs(ns.App.db.marks) do
     local name, quality, icon = ns.Game.Describe(id)
-    out[#out + 1] = { id = id, mark = mark, name = name or ("Item " .. id), quality = quality, icon = icon }
+    out[#out + 1] = { id = id, mark = mark, name = name or ("Item " .. id), quality = quality, icon = icon, count = 1 }
   end
   table.sort(out, function(a, b)
     if a.mark ~= b.mark then return a.mark == "sell" end
@@ -42,90 +47,167 @@ local function marked()
   return out
 end
 
-local function line(i)
-  if lines[i] then return lines[i] end
-  local l = CreateFrame("Frame", nil, page)
-  l:SetHeight(LINE_H)
-  l:SetPoint("TOPLEFT", Style.PAD, -listTop - (i - 1) * LINE_H)
-  l:SetPoint("RIGHT", page, "RIGHT", -Style.PAD - 10, 0)
-  l.icon = Style.Icon(l, 20)
-  l.icon:SetPoint("LEFT")
-  l.name = Style.Text(l, "GameFontHighlightSmall")
-  l.name:SetPoint("LEFT", 28, 0)
-  l.remove = Style.CloseButton(l, function() ns.App.Mark(l.id, nil) end)
-  l.remove:SetSize(LINE_H, LINE_H)
-  l.remove:SetPoint("RIGHT")
-  l.mark = Style.ViewButton(l, "", 60, 20)
-  l.mark:SetPoint("RIGHT", -30, 0)
-  l.mark:SetScript("OnClick", function() ns.App.Mark(l.id, l.now == "sell" and "keep" or "sell") end)
-  lines[i] = l
-  return l
+local function showInfo()
+  local item = over and over:IsShown() and over.item
+  if not item then info:SetText(POINT) return end
+  local name = item.name or ("Item " .. item.id)
+  if view == "marked" then
+    info:SetText(name .. ": " .. (item.mark == "sell" and "sold at the next vendor." or "never sold.") .. " A click changes the mark.")
+  else
+    info:SetText(Text.Fate(name, item.quality, item.why, item.stays))
+  end
 end
 
-local function showList()
-  local list = marked()
-  first = math.max(0, math.min(first, #list - visible))
-  for i = 1, math.max(visible, #lines) do
-    local e = i <= visible and list[first + i] or nil
-    if e then
-      local l = line(i)
-      l.id, l.now = e.id, e.mark
-      l.icon.icon:SetTexture(e.icon)
-      local q = Style.QUALITY[e.quality or 1] or Style.QUALITY[1]
-      l.name:SetText(e.name)
-      l.name:SetTextColor(q[1], q[2], q[3])
-      local m = Style.MARK[e.mark]
-      l.mark.label:SetText(e.mark == "sell" and "Sell" or "Keep")
-      l.mark.label:SetTextColor(m[1], m[2], m[3])
-      l:Show()
-    elseif lines[i] then lines[i]:Hide() end
+local function cell(i)
+  if cells[i] then return cells[i] end
+  local b = CreateFrame("Button", nil, page)
+  b:SetSize(CELL, CELL)
+  b.edge = Style.Fill(b, C.line)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.count = Style.Text(b, "NumberFontNormalSmall", C.text, "OVERLAY")
+  b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+  b.mark = Style.MarkText(b)
+  Style.Highlight(b)
+  b:SetScript("OnClick", function(self) if self.item then ns.App.CycleMark(self.item.id) end end)
+  b:SetScript("OnEnter", function(self) over = self; showInfo() end)
+  b:SetScript("OnLeave", function(self) if over == self then over = nil; showInfo() end end)
+  cells[i] = b
+  return b
+end
+
+local function paint(b, item)
+  b.item = item
+  local mark = ns.App.db.marks[item.id]
+  if not mark and item.why then mark = "auto" end
+  -- Marked Sell, but it stays all the same (no price, in a set ...): no frame.
+  local goes = item.why ~= nil or (view == "marked" and mark == "sell")
+  local edge = goes and Style.MARK[mark] or ((item.quality or 1) > 1 and Style.QUALITY[item.quality]) or C.line
+  b.edge:SetVertexColor(edge[1], edge[2], edge[3], 1)
+  local w = goes and 2 or 1
+  b.icon:ClearAllPoints()
+  b.icon:SetPoint("TOPLEFT", w, -w)
+  b.icon:SetPoint("BOTTOMRIGHT", -w, w)
+  b.icon:SetTexture(item.icon)
+  b.count:SetText(item.count > 1 and item.count or "")
+  Style.PaintMark(b.mark, mark)
+  b:SetAlpha(mark and 1 or 0.6)
+end
+
+local function showGrid(list)
+  local total = math.ceil(#list / columns)
+  first = math.max(0, math.min(first, total - lines))
+  local shown = lines * columns
+  for i = 1, math.max(shown, #cells) do
+    local item = i <= shown and list[first * columns + i] or nil
+    if item then
+      local b = cell(i)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", Style.PAD + (i - 1) % columns * STEP, -GRID_Y - math.floor((i - 1) / columns) * STEP)
+      paint(b, item)
+      b:Show()
+    elseif cells[i] then
+      cells[i].item = nil
+      cells[i]:Hide()
+    end
   end
   empty:SetShown(#list == 0)
-  bar:SetView(first, visible, #list, visible * LINE_H)
+  empty:SetText(view == "marked" and "None yet. Click an item under In your bags." or "Your bags are empty.")
+  bar:SetView(first, lines, total, lines * STEP - (STEP - CELL))
 end
 
 function Tab.Refresh()
   local db = ns.App and ns.App.db
-  if not (page and db and page:IsVisible()) then return end
-  for key, sw in pairs(switches) do sw:SetOn(db[key]) end
-  for q, b in pairs(qualities) do b:SetActive(db.quality == q) end
+  if not (db and Tab.Visible()) then return end
+  auto:SetOn(db.auto)
   local has = ns.Others.HasVerdicts()
-  rows[2]:SetDisabled(not has, "Needs the Module DustBuster.")
-  rows[3]:SetDisabled(not (has and db.verdict))
-  showList()
+  rarityRow:SetHint(has and HINT or NEEDS)
+  for q, b in pairs(chips) do
+    local usable = q == 0 or has
+    local on = usable and db.rarity[q] == true
+    b:SetActive(on)
+    if on then
+      local c = Style.QUALITY[q]
+      b.label:SetTextColor(c[1], c[2], c[3])
+    end
+    b:SetEnabled(usable)
+    b:SetAlpha(usable and 1 or 0.4)
+  end
+  for key, b in pairs(views) do b:SetActive(view == key) end
+  local items = ns.App.Look()
+  local n, worth = 0, 0
+  for _, item in ipairs(items) do
+    if item.why then n, worth = n + 1, worth + item.vendor * item.count end
+  end
+  rule:SetText(Text.Rule(db.rarity, has))
+  now:SetText(Text.Now(n, worth, db.auto))
+  showGrid(view == "bags" and items or marked())
+  showInfo()
+end
+
+local function scrollTo(n) first = n; Tab.Refresh() end
+
+local function viewButton(key, label, width, x)
+  local b = Style.ViewButton(page, label, width, 22)
+  b:SetPoint("TOPLEFT", x, -VIEW_Y)
+  b:SetScript("OnClick", function() view = key; scrollTo(0) end)
+  views[key] = b
+end
+
+local function legend()
+  local keys = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  keys:SetPoint("TOPRIGHT", -Style.PAD, -VIEW_Y - 5)
+  local parts = {}
+  for _, e in ipairs({ { "sell", "you marked it" }, { "auto", "its rarity is on" }, { "keep", "never sold" } }) do
+    local c = Style.MARK[e[1]]
+    parts[#parts + 1] = string.format("|cff%02x%02x%02x%s|r %s", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), Style.LABEL[e[1]], e[2])
+  end
+  keys:SetText(table.concat(parts, "    "))
+end
+
+local function text(template, color, y)
+  local t = Style.Text(page, template, color)
+  t:SetPoint("TOPLEFT", Style.PAD, -y)
+  return t
 end
 
 function Tab.Build(p)
   page = p
   Style.PageHeader(page, "What goes to the vendor?",
-    "Alt-click an item in your bags to mark it: sell, keep, no mark. A mark counts for every copy, on all characters.")
-  for _, def in ipairs(SWITCHES) do
-    local r = row(def[2], def[3])
-    local sw = Style.Switch(r, "", function(on) ns.App.Set(def[1], on) end)
-    sw:SetHitRectInsets(0, 0, -6, -6)
-    sw:SetPoint("RIGHT", r.value, "RIGHT", -4, 0)
-    switches[def[1]] = sw
+    "Click an item below to mark it: sell, keep, no mark. A mark counts for every copy, on all characters.")
+  local r = row("Sell when a vendor opens",
+    "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells.")
+  auto = Style.Switch(r, "", function(on) ns.App.Set("auto", on) end)
+  auto:SetHitRectInsets(0, 0, -6, -6)
+  auto:SetPoint("RIGHT", r.value, "RIGHT", -4, 0)
+  rarityRow = row("Sell without a mark", HINT)
+  for q = Settings.FIRST, Settings.LAST do
+    local b = Style.ViewButton(rarityRow, Text.RARITY[q], CHIP_W, 22)
+    Style.Border(b, C.line)
+    b:SetPoint("RIGHT", rarityRow.value, "RIGHT", -(Settings.LAST - q) * CHIP_STEP - 4, 0)
+    b:SetScript("OnClick", function() ns.App.SetRarity(q, not ns.App.db.rarity[q]) end)
+    chips[q] = b
   end
-  local r = row("DustBuster may sell", "The best quality it may sell without a mark.")
-  for i, def in ipairs(QUALITIES) do
-    local b = Style.ViewButton(r, def[2], 76, 22)
-    b:SetPoint("RIGHT", r.value, "RIGHT", -(#QUALITIES - i) * 80 - 4, 0)
-    b:SetScript("OnClick", function() ns.App.Set("quality", def[1]) end)
-    qualities[def[1]] = b
-  end
-  listTop = HEAD_H + #rows * ROW_H + 34
-  listHead = Style.Heading(page, "Marked items")
-  listHead:SetPoint("TOPLEFT", Style.PAD, -listTop + 20)
-  empty = Style.Text(page, "GameFontHighlightSmall", C.dim)
-  empty:SetPoint("TOPLEFT", Style.PAD, -listTop - 4)
-  empty:SetText("None yet. If Alt-click does not work in your bags: /yard sell, then shift-click the item into chat.")
-  bar = Style.ScrollBar(page, 3, LINE_H, function(n) first = n; showList() end)
-  bar:SetPoint("TOPRIGHT", -Style.PAD, -listTop)
+  rule = text("GameFontHighlight", C.accent, RULE_Y)
+  now = text("GameFontHighlightSmall", C.text, RULE_Y + 18)
+  viewButton("bags", "In your bags", 92, Style.PAD)
+  viewButton("marked", "All marked items", 112, Style.PAD + 96)
+  legend()
+  empty = text("GameFontHighlightSmall", C.dim, GRID_Y + 4)
+  footLine = Style.Rect(page, C.line)
+  footLine:SetHeight(1)
+  footLine:SetPoint("BOTTOMLEFT", Style.PAD, FOOT_H)
+  footLine:SetPoint("BOTTOMRIGHT", -Style.PAD, FOOT_H)
+  info = Style.Text(page, "GameFontHighlightSmall", C.text)
+  info:SetPoint("BOTTOMLEFT", Style.PAD, 20)
+  bar = Style.ScrollBar(page, 3, CELL, scrollTo)
+  bar:SetPoint("TOPRIGHT", -Style.PAD + 6, -GRID_Y)
   page:EnableMouseWheel(true)
-  page:SetScript("OnMouseWheel", function(_, delta) first = first - delta * 3; showList() end)
+  page:SetScript("OnMouseWheel", function(_, delta) scrollTo(first - delta) end)
   page.OmnyResize = function(w, h)
     for _, x in ipairs(rows) do x:SetWidth(w - 2 * Style.PAD) end
-    visible = math.max(1, math.floor((h - listTop - Style.PAD) / LINE_H))
+    columns = math.max(1, math.floor((w - 2 * Style.PAD + STEP - CELL) / STEP))
+    lines = math.max(1, math.floor((h - GRID_Y - FOOT_H - 8 + STEP - CELL) / STEP))
     Tab.Refresh()
   end
   page.OmnyResize(OmnyForever.PAGE_W, OmnyForever.PAGE_H or 489)

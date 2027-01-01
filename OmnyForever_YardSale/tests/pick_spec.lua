@@ -7,14 +7,14 @@ local function item(more)
   return i
 end
 local function ctx(more)
-  local c = { marks = {}, worn = {}, verdict = true, quality = 2, best = function() return true end }
+  local c = { marks = {}, worn = {}, rarity = { [2] = true }, best = function() return true end }
   for k, v in pairs(more or {}) do c[k] = v end
   return c
 end
 local function of(i, c) return { tostring((Pick.Of(item(i), ctx(c)))), (select(2, Pick.Of(item(i), ctx(c)))) } end
 
 H.test("a Mark sells whatever the item is, also worn and of any quality", function()
-  local c = { marks = { [1] = "sell" }, worn = { [1] = true }, verdict = false }
+  local c = { marks = { [1] = "sell" }, worn = { [1] = true }, rarity = {} }
   H.eq(of({ quality = 4, gear = false, bound = false }, c), { "mark" })
 end)
 
@@ -28,14 +28,29 @@ end)
 
 H.test("Keep wins over the Verdict", function() H.eq(of({}, { marks = { [1] = "keep" } }), { "nil", "keep" }) end)
 
-H.test("the Verdict sells gear up to the quality chosen", function()
+H.test("each rarity has its own switch", function()
   H.eq(of(), { "verdict" })
-  H.eq(of({ quality = 3 }), { "nil", "quality" })
-  H.eq(of({ quality = 3 }, { quality = 3 }), { "verdict" })
-  H.eq(of({ quality = 1 }), { "nil", "quality" })
-  H.eq(of({ gear = false }), { "nil", "not marked" })
-  H.eq(of({}, { verdict = false }), { "nil", "not marked" })
+  for q = 0, 5 do
+    H.eq(of({ quality = q }, { rarity = {} }), { "nil", "rarity off" })
+    H.eq(of({ quality = q }, { rarity = { [q] = true } }), { q == 0 and "grey" or "verdict" })
+  end
+  H.eq(of({ quality = 2 }, { rarity = { [3] = true } }), { "nil", "rarity off" })
+  H.eq(of({ quality = 1, gear = false }, { rarity = { true } }), { "nil", "no gear" })
+  H.eq(of({ quality = 0, gear = false, worn = true }, { rarity = { [0] = true }, best = function() return false end }), { "grey" })
   H.eq(of({}, { best = function() return false end }), { "nil", "worth more" })
+end)
+
+H.test("what Polestar keeps goes only by a Mark", function()
+  H.eq(of({ quality = 0, kept = true }, { rarity = { [0] = true } }), { "nil", "kept" })
+  H.eq(of({ kept = true }), { "nil", "kept" })
+  H.eq(of({ kept = true }, { marks = { [1] = "sell" } }), { "mark" })
+end)
+
+H.test("while it is not known what was worn, no gear goes by its rarity", function()
+  local c = ctx()
+  c.worn = nil
+  H.eq(select(2, Pick.Of(item(), c)), "unknown")
+  H.eq(Pick.Of(item({ quality = 0 }), { marks = {}, rarity = { [0] = true } }), "grey")
 end)
 
 H.test("the Verdict never sells gear that was worn", function()

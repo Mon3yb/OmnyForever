@@ -50,13 +50,20 @@ end
 
 local function context()
   local mine = worn()
-  return { marks = App.db.marks, worn = mine or {}, verdict = App.db.verdict and mine ~= nil, quality = App.db.quality,
-    best = Others.VendorIsBest }
+  return { marks = App.db.marks, rarity = App.db.rarity, worn = mine, best = Others.VendorIsBest }
 end
 
 function App.ForSale()
   if not App.db then return {} end
   return Pick.List(Game.Items(), context())
+end
+
+-- Every item in the bags with `why` it goes or `stays` (Pick.Of).
+function App.Look()
+  local items = App.db and Game.Items() or {}
+  local ctx = App.db and context()
+  for _, item in ipairs(items) do item.why, item.stays = Pick.Of(item, ctx) end
+  return items
 end
 
 function App.Refresh()
@@ -138,18 +145,25 @@ function App.Set(key, value)
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
 end
 
+-- Switches the sale without a Mark on or off for one rarity (0 to 5).
+function App.SetRarity(quality, on)
+  if not App.db then return end
+  App.db.rarity[quality] = on and true or nil
+  App.Refresh()
+end
+
 -- Bought back: it was not meant to go, so it is not sold again.
 local function boughtBack(id)
   if not sold[id] or App.db.marks[id] == "keep" then return end
   App.Mark(id, "keep")
-  App.Print((Game.Describe(id) or "The item") .. " is marked Keep now, because you bought it back. Alt-click it to change that.")
+  App.Print((Game.Describe(id) or "The item") .. " is marked Keep now, because you bought it back. /yard changes that.")
 end
 
 -- Events --------------------------------------------------------------------------------------------
 
 local queued = false
 local function refreshSoon()
-  if queued or not vendor then return end
+  if queued or not (vendor or ns.Tab.Visible()) then return end
   queued = true
   Game.After(0.1, function() queued = false; App.Refresh() end)
 end
@@ -203,11 +217,14 @@ end)
 
 local function debugLines(print)
   local db = App.db or {}
-  print("  auto = " .. tostring(db.auto) .. ", verdict = " .. tostring(db.verdict) .. ", quality = " .. tostring(db.quality))
+  local on = {}
+  for q = Settings.FIRST, Settings.LAST do if db.rarity and db.rarity[q] then on[#on + 1] = Text.RARITY[q] end end
+  print("  auto = " .. tostring(db.auto) .. ", without a Mark = " .. (on[1] and table.concat(on, ", ") or "nothing"))
   print("  DustBuster = " .. tostring(Others.HasVerdicts()) .. ", vendor open = " .. tostring(vendor) .. " / " .. tostring(Game.VendorOpen())
     .. ", buyback seen = " .. tostring(App.buyback))
   local hooks = ns.Bags.hooked or {}
-  print("  Marks on: EllesmereUIBags = " .. tostring(hooks.ellesmere) .. ", Blizzard bags = " .. tostring(hooks.blizzard))
+  print("  Marks on: EllesmereUIBags = " .. tostring(hooks.ellesmere) .. ", Blizzard bags = " .. tostring(hooks.blizzard)
+    .. ", Baganator = " .. tostring(hooks.baganator))
   if not App.db then return end
   local n = 0
   for _ in pairs(worn() or {}) do n = n + 1 end

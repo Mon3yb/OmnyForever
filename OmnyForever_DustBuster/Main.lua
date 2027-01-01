@@ -101,6 +101,14 @@ function App.Appraise(id, bound)
   return a
 end
 
+-- White or legendary armor or weapon: vendor or auction house (Appraise.Plain); else nil.
+function App.Plain(id, bound)
+  local item = Game.Item(id)
+  if not item then return nil end
+  item.id = item.id or id
+  return ns.Appraise.Plain(item, { bound = bound, price = Auction.Price, settings = App.Settings() })
+end
+
 -- The tooltip lines of item `id` (Core/Lines.lua), with `details` also what
 -- they are based on; nil and why when it has no Verdict.
 function App.TooltipLines(id, bound, details)
@@ -137,8 +145,14 @@ OmnyForever_DustBuster = {
   -- not: nobody knows what it would bring there.
   VendorIsBest = function(id, bound)
     local ok, a = pcall(App.Appraise, id, bound)
-    if not ok or not a or a.result.verdict ~= "vendor" then return false end
-    return bound == true or a.result.auction ~= nil
+    if not ok then return false end
+    local result = a and a.result
+    if not a then
+      ok, result = pcall(App.Plain, id, bound)
+      if not ok then return false end
+    end
+    if not result or result.verdict ~= "vendor" then return false end
+    return bound == true or result.auction ~= nil
   end,
 }
 

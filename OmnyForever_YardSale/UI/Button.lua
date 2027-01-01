@@ -1,5 +1,6 @@
 -- YardSale: the button at the vendor's window, below its bottom right corner
--- (the tabs hang at the left). Its tooltip names what the next press sells.
+-- and below what hangs there: the tabs at the left reach 31 down, Polestar's
+-- Restock button at the right 30 (measured 2027-01-01). Its tooltip names what the next press sells.
 local _, ns = ...
 
 local Style = ns.Style
@@ -33,7 +34,7 @@ local function showTooltip()
   if continues and #items > 0 then
     GameTooltip:AddLine("Look at Buyback first: these push the items you just sold out of it.", 1, 0.82, 0, true)
   end
-  GameTooltip:AddLine("Alt-click an item in your bags: sell, keep, no mark. Right-click here: settings.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Right-click: choose what is sold.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -43,7 +44,7 @@ local function build()
     if mouse == "RightButton" then OmnyForever.OpenHub("YardSale") else ns.App.Sell() end
   end)
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -4)
+  button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
   button:SetScript("OnEnter", function(self) self.hovered = true; showTooltip() end)
   button:SetScript("OnLeave", function(self) self.hovered = false; if GameTooltip then GameTooltip:Hide() end end)
 end

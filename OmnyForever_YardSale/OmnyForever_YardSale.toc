@@ -2,14 +2,14 @@
 ## AllowLoadGameType: camelot
 ## ExcludeLoadGameType: standard, classic
 ## Title: Omny Forever |cffa9b665[YardSale]|r
-## Notes: Sells marked items, and gear DustBuster rates best for the vendor, ten at a time so all of it can be bought back.
+## Notes: Sells marked items, and the rarities you switch on, ten at a time so all of it can be bought back.
 ## Author: Omny
 ## Version: 0.1.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
 ## Dependencies: OmnyForever
-## OptionalDeps: OmnyForever_DustBuster, EllesmereUIBags
+## OptionalDeps: OmnyForever_DustBuster, EllesmereUIBags, Baganator, Polestar
 ## SavedVariables: YardSaleDB
 
 Core\Settings.lua

@@ -8,6 +8,13 @@ ns.Game = Game
 
 local FIRST_BAG, LAST_BAG = 0, 5 -- 5: the reagent bag, where there is one
 local WEAPON, ARMOR, ON_EQUIP = 2, 4, 2
+-- Armor and weapons nobody wears to fight: tools (Mining Pick, hammer, spanner,
+-- Skinning Knife: weapon subclass 14; fishing poles: 20; the few tools among
+-- real weapons by ID), shirts, tabards, and what cannot be worn (Philosopher's
+-- Stone). From the client's item data, 1.60.1.
+local TOOL_KINDS = { [14] = true, [20] = true }
+local TOOLS = { [6206] = true, [13503] = true, [269716] = true, [285280] = true, [285281] = true }
+local NO_GEAR = { [""] = true, INVTYPE_NON_EQUIP = true, INVTYPE_NON_EQUIP_IGNORE = true, INVTYPE_BODY = true, INVTYPE_TABARD = true }
 local FIRST_WORN, LAST_WORN = 1, 19
 
 function Game.IsSecret(v)
@@ -19,6 +26,8 @@ end
 local function readable(v, kind)
   if not Game.IsSecret(v) and type(v) == kind then return v end
 end
+
+function Game.Number(v) return readable(v, "number") end
 
 -- The results of f(...), nothing when it is missing or fails.
 local function call(f, ...)
@@ -33,19 +42,22 @@ local items = function(name) return C_Item and C_Item[name] end
 function Game.InBags(bag) return type(bag) == "number" and bag >= FIRST_BAG and bag <= LAST_BAG end
 
 -- What the slot itself says: { bag, slot, id, link, count, bound, locked,
--- quality }; nil when it is empty or cannot be read.
+-- quality, icon }; nil when it is empty or cannot be read.
 function Game.Slot(bag, slot)
   local info = readable(call(container("GetContainerItemInfo"), bag, slot), "table")
   local id, link = info and readable(info.itemID, "number"), info and readable(info.hyperlink, "string")
   if not id or not link then return nil end
   return { bag = bag, slot = slot, id = id, link = link, count = readable(info.stackCount, "number") or 1,
     bound = readable(info.isBound, "boolean"), locked = readable(info.isLocked, "boolean"),
-    quality = readable(info.quality, "number"), noValue = info.hasNoValue }
+    quality = readable(info.quality, "number"), noValue = info.hasNoValue,
+    icon = readable(info.iconFileID, "number") }
 end
 
 local function isGear(id)
-  local class = readable(select(6, call(items("GetItemInfoInstant"), id)), "number")
-  return class == WEAPON or class == ARMOR
+  local _, _, _, place, _, class, kind = call(items("GetItemInfoInstant"), id)
+  place, class = readable(place, "string"), readable(class, "number")
+  if class ~= WEAPON and class ~= ARMOR or not place or NO_GEAR[place] or TOOLS[id] then return false end
+  return not (class == WEAPON and TOOL_KINDS[readable(kind, "number") or 14])
 end
 
 -- The same with all Core/Pick.lua asks. An item not loaded yet has no vendor
@@ -64,6 +76,7 @@ function Game.Item(bag, slot)
   local bought = readable(call(container("GetContainerItemPurchaseInfo"), bag, slot, false), "table")
   item.refundable = bought ~= nil and (readable(bought.refundSeconds, "number") or 1) > 0
   item.protected = ns.Others.Protected(item.id, item.link)
+  item.kept = ns.Others.Kept(item.id)
   return item
 end
 

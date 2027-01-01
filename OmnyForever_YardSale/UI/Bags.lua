@@ -1,58 +1,41 @@
--- YardSale: the Marks in the bags: "SELL" or "KEEP" across the item's icon,
--- and Alt + left click to change one (the game itself does nothing on that
--- click). Like DustBuster's Badges it uses EllesmereUIBags' overlay API and
--- hooks Blizzard's bags. The buttons are secure: nothing is kept on them, and
--- the click is only listened to (a hook on OnMouseUp).
+-- YardSale: the Marks shown in the bags: "SELL" or "KEEP" on the item. Like
+-- DustBuster's Badges it uses EllesmereUIBags' overlay API and hooks Blizzard's
+-- bags; Baganator gets a corner widget. Marking itself happens in the Tab: in
+-- the bags every click with a key is taken by another AddOn. The bags' buttons
+-- are secure: nothing is kept on them.
 local _, ns = ...
+
+local Style = ns.Style
 
 local Bags = {}
 ns.Bags = Bags
 
-local LABEL = { sell = "SELL", keep = "KEEP" }
+local shown = setmetatable({}, { __mode = "k" }) -- [button] = { host, id }
+local texts = setmetatable({}, { __mode = "k" }) -- [button] = its text, made when first needed
+local baganator -- its API, once the corner widget is registered
 
-local shown = setmetatable({}, { __mode = "k" })  -- [button] = { host, bag, slot, id }
-local texts = setmetatable({}, { __mode = "k" })  -- [button] = its text, made when first needed
-local hooked = setmetatable({}, { __mode = "k" }) -- buttons whose click is listened to
+local function markOf(id) return id and ns.App.db and ns.App.db.marks[id] end
 
 local function update(btn)
   local s = shown[btn]
-  local mark = s and s.id and ns.App.db and ns.App.db.marks[s.id]
-  local t = texts[btn]
-  if mark and not t then
-    t = s.host:CreateFontString(nil, "OVERLAY")
-    if not pcall(t.SetFont, t, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 10, "OUTLINE") then t:SetFontObject("NumberFontNormalSmall") end
-    t:SetPoint("CENTER", s.host, "CENTER", 0, 0)
-    texts[btn] = t
-  end
-  if not t then return end
-  if mark then
-    local c = ns.Style.MARK[mark]
-    t:SetText(LABEL[mark])
-    t:SetTextColor(c[1], c[2], c[3])
-  end
-  t:SetShown(mark ~= nil)
+  local mark = markOf(s.id)
+  if mark and not texts[btn] then texts[btn] = Style.MarkText(s.host) end
+  if texts[btn] then Style.PaintMark(texts[btn], mark) end
 end
 
-local function clicked(btn, mouse)
-  local s = shown[btn]
-  if mouse ~= "LeftButton" or not (s and s.id) or not (IsAltKeyDown and IsAltKeyDown()) or ns.Game.CursorBusy() then return end
-  local ok, over = pcall(btn.IsMouseOver, btn)
-  if ok and over == false then return end -- pressed here, let go elsewhere
-  local now = ns.Game.Slot(s.bag, s.slot) -- what is there at the click, not at the last paint
-  if now then ns.App.CycleMark(now.id) end
-end
-
-local function paint(btn, host, bag, slot, id)
+local function paint(btn, host, bag, id)
   local s = shown[btn] or {}
-  s.host, s.bag, s.slot = host, bag, slot
-  s.id = ns.Game.InBags(bag) and id or nil
+  s.host, s.id = host, ns.Game.InBags(bag) and id or nil
   shown[btn] = s
-  if not hooked[btn] and s.id then hooked[btn] = pcall(btn.HookScript, btn, "OnMouseUp", clicked) end
   update(btn)
 end
 
 function Bags.Repaint()
   for btn in pairs(shown) do update(btn) end
+  if baganator and type(baganator.RequestItemButtonsRefresh) == "function" then
+    local reasons = Baganator.Constants and Baganator.Constants.RefreshReason
+    pcall(baganator.RequestItemButtonsRefresh, reasons and reasons.ItemWidgets and { reasons.ItemWidgets } or nil)
+  end
 end
 
 local function paintFrame(frame)
@@ -61,7 +44,7 @@ local function paintFrame(frame)
     local ok, bag = pcall(btn.GetBagID, btn)
     local slot = btn:GetID()
     local item = ok and ns.Game.Slot(bag, slot)
-    paint(btn, btn, ok and bag or nil, slot, item and item.id)
+    paint(btn, btn, ok and bag or nil, item and item.id)
   end
 end
 
@@ -86,8 +69,26 @@ local function hookEllesmere()
   EUI_Bags.RegisterItemOverlayIcon("YardSale", function(btn, data)
     if type(data) ~= "table" then return end
     local item = ns.Game.InBags(data.bag) and ns.Game.Slot(data.bag, data.slot)
-    paint(btn, btn._textOverlay or btn, data.bag, data.slot, item and item.id)
+    paint(btn, btn._textOverlay or btn, data.bag, item and item.id)
   end)
+  return true
+end
+
+-- Baganator: a widget in the corner of each item. Top right at first; in
+-- Baganator's settings (Icon Corners) the player can move or remove it.
+local function hookBaganator()
+  local api = type(Baganator) == "table" and Baganator.API
+  if not (type(api) == "table" and type(api.RegisterCornerWidget) == "function") then return false end
+  api.RegisterCornerWidget("YardSale: Sell or Keep", "omny_yardsale_mark", function(text, details)
+    local mark = markOf(ns.Game.Number(details.itemID))
+    if mark then Style.PaintMark(text, mark) end
+    return mark ~= nil
+  end, function(itemButton)
+    local text = Style.MarkText(itemButton)
+    text.sizeFont = true -- as large as Baganator's other texts
+    return text
+  end, { corner = "top_right", priority = 1 }, true)
+  baganator = api
   return true
 end
 
@@ -95,5 +96,6 @@ end
 function Bags.Hook()
   local ok1, blizzard = pcall(hookBlizzard)
   local ok2, ellesmere = pcall(hookEllesmere)
-  Bags.hooked = { blizzard = ok1 and blizzard, ellesmere = ok2 and ellesmere }
+  local ok3, other = pcall(hookBaganator)
+  Bags.hooked = { blizzard = ok1 and blizzard, ellesmere = ok2 and ellesmere, baganator = ok3 and other }
 end

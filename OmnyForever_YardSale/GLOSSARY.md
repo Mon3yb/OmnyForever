@@ -1,6 +1,6 @@
 # YardSale
 
-A **Module** of Omny Forever that sells at a vendor what the player marked, and on request the gear DustBuster rates best for the vendor.
+A **Module** of Omny Forever that sells at a vendor what the player marked, and, for each rarity switched on, what needs no mark.
 
 ## Language
 
@@ -8,8 +8,11 @@ A **Module** of Omny Forever that sells at a vendor what the player marked, and 
 What the player decided for an item: **Sell** or **Keep**. It counts for every copy of the item, on all characters. Keep wins over everything, also over the **Verdict**.
 _Avoid_: Junk (EllesmereUI's word, a list of its own), PennyPincher's Mark (a price in a list)
 
+**Rarity switch**:
+One for each quality from grey to legendary, all off at first. On, items of it go without a **Mark**: grey ones all, the others only by the **Verdict**. In the tab such an item shows AUTO.
+
 **Verdict**:
-DustBuster's, see its GLOSSARY. YardSale sells by it only when switched on, only up to the quality chosen, and only when DustBuster says so for the very item (bound or not, an unbound one with a known auction price).
+What the vendor pays best for: armor and weapons, no tools, and only when DustBuster says so for the very item (bound or not, an unbound one with a known auction price). Green to epic is DustBuster's own Verdict, see its GLOSSARY; white and legendary cannot be disenchanted, so DustBuster only compares vendor and auction house.
 
 **Worn**:
 Gear a character has worn, or that was bound and in its bags the first time YardSale ran there, or came out of its bank. Per character. Never sold by the **Verdict**; a **Mark** still sells it.

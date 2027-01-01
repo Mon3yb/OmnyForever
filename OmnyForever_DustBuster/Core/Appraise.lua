@@ -60,3 +60,19 @@ function Appraise.Of(item, ctx)
       hours = settings.hours or Verdict.DEFAULT_HOURS },
   }
 end
+
+local GEAR, NEVER_DISENCHANTED = { [2] = true, [4] = true }, { [1] = true, [5] = true }
+
+-- White and legendary armor and weapons cannot be disenchanted, so they get no
+-- Verdict of their own. Which is better for one, the vendor or the auction
+-- house (Core/Verdict.lua's result), for a Module that sells; nil for anything
+-- else. ctx as in Appraise.Of: bound, price, settings.
+function Appraise.Plain(item, ctx)
+  if not (GEAR[item.class] and NEVER_DISENCHANTED[item.quality]) then return nil end
+  if type(item.vendor) ~= "number" or item.vendor <= 0 then return nil end
+  local bound = ctx.bound
+  if bound == nil then bound = BOUND_TYPES[item.bind] == true end
+  local settings = ctx.settings or {}
+  return Verdict.Of({ price = ctx.price, vendor = item.vendor, auction = not bound and ctx.price(item.id) or nil,
+    disenchant = false, hours = settings.hours, caution = settings.caution })
+end

@@ -27,7 +27,58 @@ function Text.Button(n, selling, again)
   return verb .. Text.Items(n)
 end
 
-Text.WHY = { mark = "marked", verdict = "DustBuster: vendor" }
+Text.WHY = { mark = "marked", grey = "grey", verdict = "vendor pays best" }
+
+-- Names of the rarities, by quality.
+Text.RARITY = { [0] = "Grey", "White", "Green", "Blue", "Epic", "Legendary" }
+
+local GOES = {
+  mark = "You marked it Sell.",
+  grey = "Grey is on.",
+  verdict = "It brings the most there.",
+}
+local STAYS = {
+  keep = "You marked it Keep.",
+  ["no price"] = "No vendor price: the vendor does not buy it, or the game has not loaded it yet.",
+  refundable = "You can still return it for a refund.",
+  set = "It is in an equipment set.",
+  protected = "It is pinned or protected in EllesmereUI's bags.",
+  kept = "Polestar keeps it for a guide or a quest.",
+  ["no gear"] = "Without a mark only armor and weapons go, no tools.",
+  worn = "You have worn it, or it was in your bags before YardSale.",
+  ["worth more"] = "The vendor is not its best place, or its auction price is unknown.",
+  unknown = "The game does not say enough about it.",
+}
+
+-- Why an item of the bags goes or stays: the line below them in /yard.
+function Text.Fate(name, quality, why, stays)
+  if why then return name .. ": goes to the vendor. " .. GOES[why] end
+  if stays == "rarity off" then return name .. ": stays. " .. (Text.RARITY[quality] or "Its rarity") .. " is off." end
+  return name .. ": stays. " .. (STAYS[stays] or "")
+end
+
+local function join(list)
+  if #list < 2 then return list[1] or "" end
+  return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+end
+
+-- What goes without a Mark with these switches. gear: whether anybody can say
+-- what the vendor pays best for (DustBuster is there).
+function Text.Rule(rarity, gear)
+  local names, parts = {}, {}
+  for q = 1, 5 do if gear and rarity[q] then names[#names + 1] = Text.RARITY[q]:lower() end end
+  if rarity[0] then parts[1] = "grey items" end
+  if #names > 0 then parts[#parts + 1] = join(names) .. " armor and weapons the vendor pays best for" end
+  if #parts == 0 then return "Nothing is sold without a mark." end
+  return "Without a mark: " .. table.concat(parts, ", and ") .. "."
+end
+
+-- What would go now: `n` slots of the bags for `worth` copper.
+function Text.Now(n, worth, auto)
+  if n == 0 then return "Nothing in your bags would go now." end
+  return Text.Items(n) .. " in your bags would go now, for " .. Text.Money(worth) .. ". "
+    .. (auto and "They go when a vendor opens, ten at a time." or "They go when you press the button at the vendor.")
+end
 
 -- The line in chat after a Batch; nil when there is nothing to say.
 -- stopped: why it ended early ("combat", "cursor"), else nil.

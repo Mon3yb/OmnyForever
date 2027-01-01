@@ -50,7 +50,7 @@ local EXPECTED = {
     SavedVariables = "PennyPincherDB",
   },
   OmnyForever_YardSale = {
-    Title = "Omny Forever |cffa9b665[YardSale]|r", Dependencies = "OmnyForever", OptionalDeps = "OmnyForever_DustBuster, EllesmereUIBags",
+    Title = "Omny Forever |cffa9b665[YardSale]|r", Dependencies = "OmnyForever", OptionalDeps = "OmnyForever_DustBuster, EllesmereUIBags, Baganator, Polestar",
     SavedVariables = "YardSaleDB",
   },
   OmnyForever_LootBoss = {

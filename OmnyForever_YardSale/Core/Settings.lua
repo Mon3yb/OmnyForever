@@ -5,22 +5,32 @@ local _, ns = ...
 local Settings = {}
 ns.Settings = Settings
 
--- auto: a Batch by itself when a vendor opens; verdict: also sell what
--- DustBuster rates best for the vendor; quality: the best quality the Verdict
--- may sell (2 green, 3 blue, 4 epic). A wrong sale costs, so both are off.
-Settings.DEFAULTS = { auto = false, verdict = false, quality = 2 }
-Settings.QUALITIES = { [2] = true, [3] = true, [4] = true }
+-- auto: a Batch by itself when a vendor opens. A wrong sale costs, so it is off.
+Settings.DEFAULTS = { auto = false }
+-- The rarities that can be sold without a Mark, each with its own switch: 0
+-- grey, 1 white, 2 green, 3 blue, 4 epic, 5 legendary. All off at first.
+Settings.FIRST, Settings.LAST = 0, 5
 
 local MARKS = { sell = true, keep = true }
 
--- marks = { [item ID] = "sell" | "keep" }; worn = { [character] = { [item ID]
+-- rarity = { [0..5] = true }, only what is on; marks = { [item ID] = "sell" | "keep" }; worn = { [character] = { [item ID]
 -- = true } }, a character is in it once its bags were looked at (Main.lua).
 function Settings.Open(db)
   if type(db) ~= "table" then db = {} end
   for key, default in pairs(Settings.DEFAULTS) do
     if type(db[key]) ~= type(default) then db[key] = default end
   end
-  if not Settings.QUALITIES[db.quality] then db.quality = Settings.DEFAULTS.quality end
+  if type(db.rarity) ~= "table" then
+    db.rarity = {}
+    -- 0.1.0's test builds: one switch and a limit ("up to blue").
+    if db.verdict == true then
+      for q = 2, math.min(type(db.quality) == "number" and db.quality or 2, 4) do db.rarity[q] = true end
+    end
+  end
+  db.verdict, db.quality = nil, nil
+  for q, on in pairs(db.rarity) do
+    if on ~= true or type(q) ~= "number" or q < Settings.FIRST or q > Settings.LAST or q % 1 ~= 0 then db.rarity[q] = nil end
+  end
   if type(db.marks) ~= "table" then db.marks = {} end
   for id, mark in pairs(db.marks) do
     if type(id) ~= "number" or not MARKS[mark] then db.marks[id] = nil end
@@ -32,7 +42,7 @@ function Settings.Open(db)
   return db
 end
 
--- What an Alt-click makes of a Mark: none, sell, keep, none.
+-- What a click makes of a Mark: none, sell, keep, none.
 function Settings.NextMark(mark)
   if mark == nil then return "sell" end
   if mark == "sell" then return "keep" end

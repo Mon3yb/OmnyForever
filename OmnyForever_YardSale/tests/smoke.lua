@@ -97,11 +97,13 @@ local ITEMS = {
   [1] = { "Wolf Fang", 1, 50, 15, 0 }, [2] = { "Green Belt", 2, 900, 4, 2 }, [3] = { "Bound Helm", 2, 700, 4, 1 },
   [4] = { "Blue Sword", 3, 5000, 2, 1 }, [5] = { "Dear Cloak", 2, 400, 4, 2 }, [6] = { "Old Shield", 2, 600, 4, 1 },
   [7] = { "Bank Boots", 2, 300, 4, 1 }, [8] = { "Quest Rock", 1, 0, 12, 4 }, [9] = { "Set Ring", 2, 250, 4, 1 },
+  [10] = { "Torn Scrap", 0, 7, 15, 0 }, [11] = { "Mining Pick", 1, 2, 2, 0, "INVTYPE_WEAPONMAINHAND", 14 },
+  [12] = { "Plain Boots", 1, 80, 4, 2 }, [13] = { "White Shirt", 1, 5, 4, 0, "INVTYPE_BODY", 0 }, [14] = { "Guide Scrap", 0, 7, 15, 0 },
 }
 local function link(id) return "|Hitem:" .. id .. "::::|h[" .. ITEMS[id][1] .. "]|h" end
 local bags, buyback, worn, used = {}, {}, {}, {}
 for bag = 0, 4 do bags[bag] = {} end
-local open, drop, combat, cursor, alt = false, 0, false, false, false
+local open, drop, combat, cursor = false, 0, false, false
 local function put(bag, slot, id, more)
   local info = { itemID = id, hyperlink = link(id), stackCount = 1, isBound = ITEMS[id][5] == 1, isLocked = false,
     quality = ITEMS[id][2], hasNoValue = ITEMS[id][3] == 0 }
@@ -135,7 +137,7 @@ _G.C_Item = {
     local d = ITEMS[id]
     if d then return d[1], link(id), d[2], 1, 1, "", "", 1, "", 1, d[3], d[4], 0, d[5] end
   end,
-  GetItemInfoInstant = function(id) return id, "", "", "", 1, ITEMS[id][4], 0 end,
+  GetItemInfoInstant = function(id) return id, "", "", ITEMS[id][6] or "INVTYPE_WAIST", 1, ITEMS[id][4], ITEMS[id][7] or 1 end,
   GetItemIconByID = function(id) return id end,
 }
 _G.GetInventoryItemID = function(_, slot) return worn[slot] end
@@ -145,7 +147,6 @@ _G.CursorHasItem = function() return cursor end
 local targeting, repairing = false, false
 _G.SpellIsTargeting = function() return targeting end
 _G.InRepairMode = function() return repairing end
-_G.IsAltKeyDown = function() return alt end
 _G.GetBuybackItemLink = function(i) return buyback[i] and buyback[i].hyperlink end
 _G.BuybackItem = function() end
 local best = {}
@@ -156,6 +157,13 @@ _G.EUI_Bags = {
   IsItemProtected = function(id) return id == EUI_Bags.locked end,
   PinnedItems = function() end, IsItemPinned = function() end,
 }
+
+local widget, refreshed = {}, 0
+_G.Baganator = { API = {
+  RegisterCornerWidget = function(_, _, update, init) widget.update, widget.init = update, init end,
+  RequestItemButtonsRefresh = function() refreshed = refreshed + 1 end,
+} }
+_G.Polestar = { QoL = { Marks = { Protected = function(id) return id == 14 end } } }
 
 local function loadAddOn(dir, addonName)
   local ns = {}
@@ -197,7 +205,7 @@ fireEvent("PLAYER_LOGIN")
 fireEvent("PLAYER_ENTERING_WORLD")
 settle(3)
 local db = YardSaleDB
-check(not db.auto and not db.verdict, "a new account: nothing sells by itself, DustBuster's Verdict is not used")
+check(not db.auto and next(db.rarity) == nil, "a new account: nothing sells by itself, every rarity is off")
 check(db.worn["Barric Copperbeard"][6] and db.worn["Barric Copperbeard"][5], "bound gear in the bags and what is worn count as worn")
 visit()
 check(#chat == 0, "no vendor window yet: no error")
@@ -207,20 +215,18 @@ _G.MerchantFrame = newWidget("Frame")
 -- Marks in the bags ----------------------------------------------------------------------------
 
 local slotButton = newWidget("Button")
-slotButton.IsMouseOver = function() return true end
 overlay(slotButton, { bag = 0, slot = 2 })
-overlay(slotButton, { bag = 0, slot = 2 })
-slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
-check(db.marks[1] == nil, "a plain click marks nothing")
-alt = true
-slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
-check(db.marks[1] == "sell" and visibleText("SELL"), "Alt-click: marked Sell, once although painted twice")
-slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+check(slotButton.scripts.OnMouseUp == nil, "the bags' buttons are not listened to")
+ns.App.CycleMark(1)
+check(db.marks[1] == "sell" and visibleText("SELL"), "marked Sell: shown in the bags")
+local corner = widget.init(newWidget("Button"))
+check(widget.update(corner, { itemID = 1 }) == true and corner.text == "SELL" and refreshed > 0, "and in Baganator, which is told to repaint")
+check(widget.update(corner, { itemID = 2 }) == false, "an item without a Mark shows nothing there")
+ns.App.CycleMark(1)
 check(db.marks[1] == "keep" and visibleText("KEEP"), "again: Keep")
-slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
+ns.App.CycleMark(1)
 check(db.marks[1] == nil and not visibleText("KEEP"), "again: no Mark")
-slotButton.scripts.OnMouseUp(slotButton, "LeftButton")
-alt = false
+ns.App.CycleMark(1)
 
 -- The button -------------------------------------------------------------------------------------
 
@@ -257,16 +263,28 @@ put(1, 7, 3, { bought = { refundSeconds = 100 } })
 put(1, 8, 3, { isBound = SECRET })
 visit()
 settle()
-check(visibleText("Nothing to sell"), "the Verdict off: none of it")
-ns.App.Set("verdict", true)
+check(visibleText("Nothing to sell"), "every rarity off: none of it")
+ns.App.SetRarity(2, true)
 check(visibleText("Sell 2 items"), "on: the green belt and the bound helm, not blue, worn, set, refundable or unknown")
 EUI_Bags.locked = 3
 ns.App.Refresh()
 check(visibleText("Sell 1 item"), "not what EllesmereUI protects")
 EUI_Bags.locked = nil
-ns.App.Set("quality", 3)
-check(visibleText("Sell 3 items"), "up to blue: the sword too")
-ns.App.Set("quality", 2)
+ns.App.SetRarity(3, true)
+check(visibleText("Sell 3 items"), "blue on: the sword too")
+ns.App.SetRarity(2, false)
+check(visibleText("Sell 1 item"), "green off: only the sword")
+ns.App.SetRarity(3, false)
+best[11], best[12], best[13] = true, true, true
+for i, id in ipairs({ 10, 11, 12, 13, 14 }) do put(3, i, id) end
+ns.App.SetRarity(0, true)
+check(visibleText("Sell 1 item") and ns.App.ForSale()[1].id == 10, "grey on: the scrap, not the one Polestar keeps")
+ns.App.SetRarity(0, false)
+ns.App.SetRarity(1, true)
+check(visibleText("Sell 1 item") and ns.App.ForSale()[1].id == 12, "white on: the boots, no tool, no shirt")
+ns.App.SetRarity(1, false)
+bags[3] = {}
+ns.App.SetRarity(2, true)
 leave()
 
 -- Bound gear taken out of the bank
@@ -378,14 +396,34 @@ SlashCmdList.OMNYYARDSALE("debug")
 check(chatHas("Blue Sword: SELL (mark)") and chatHas("Green Belt: stays (keep)") and chatHas("Bank Boots: stays (worn)"),
   "/yard debug: each item and why")
 SlashCmdList.OMNYYARDSALE("")
-check(OmnyForeverHub:IsShown() and visibleText("Marked items") == nil and visibleText("Blue Sword") and visibleText("Green Belt"),
-  "/yard opens the tab with the marked items")
+check(OmnyForeverHub:IsShown() and visibleText("Without a mark: green armor and weapons") and visibleText("in your bags would go now"),
+  "/yard opens the tab: the rule and what would go now")
+local function cellOf(id)
+  for _, w in ipairs(widgets) do if w.item and w.item.id == id and w:IsVisible() then return w end end
+end
+check(cellOf(4) and cellOf(2), "the bags are in it")
+cellOf(4).scripts.OnEnter(cellOf(4))
+check(visibleText("Blue Sword: goes to the vendor. You marked it Sell."), "an item says why it goes")
+cellOf(4).scripts.OnClick(cellOf(4))
+check(db.marks[4] == "keep" and visibleText("Blue Sword: stays. You marked it Keep."), "a click marks it, and the line follows")
+db.marks[4] = "sell"
+visibleText("All marked items").parent.scripts.OnClick()
+check(cellOf(4) and cellOf(2) and not cellOf(7), "the other view: only what is marked")
+visibleText("Legendary").parent.scripts.OnClick()
+check(db.rarity[5] and visibleText("green and legendary"), "a click on a rarity switches it")
+visibleText("Legendary").parent.scripts.OnClick()
+check(not db.rarity[5], "and off again")
 check(OmnyForever.Modules()[1].status() == "Sells when a vendor opens", "the Hub's status")
-for id = 100, 160 do ITEMS[id] = { "Thing " .. id, 1, 1, 15, 0 }; db.marks[id] = "keep" end
+for id = 100, 260 do ITEMS[id] = { "Thing " .. id, 1, 1, 15, 0 }; db.marks[id] = "keep" end
 ns.App.Refresh()
+check(visibleText("KEEP") and cellOf(4) and not cellOf(260), "more marks than fit: the first ones")
+OmnyForever.Modules()[1].wheel = visibleText("What goes to the vendor?").parent.parent
+for _ = 1, 20 do OmnyForever.Modules()[1].wheel.scripts.OnMouseWheel(nil, -1) end
+check(cellOf(260) and not cellOf(4), "the wheel scrolls to the last")
+visibleText("In your bags").parent.scripts.OnClick()
 _G.OmnyForever_DustBuster = nil
 ns.App.Refresh()
-check(visibleText("Needs the Module DustBuster"), "without DustBuster the setting says what it needs")
+check(visibleText("The others need the Module DustBuster"), "without DustBuster the setting says what it needs")
 check(ns.App.ForSale()[1].id == 4 and #ns.App.ForSale() == 1, "and only Marks sell")
 
 io.write("\nsmoke passed\n")
