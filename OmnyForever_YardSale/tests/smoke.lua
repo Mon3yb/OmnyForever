@@ -299,7 +299,9 @@ visit()
 settle()
 check(visibleText("Nothing to sell"), "every rarity off: none of it")
 ns.App.SetRarity(2, true)
-check(visibleText("Sell 2 items"), "on: the green belt and the bound helm, not blue, worn, set, refundable or unknown")
+check(visibleText("Sell 1 item"), "on: the bound helm, the green belt is not bound yet")
+ns.App.SetBoe(true)
+check(visibleText("Sell 2 items"), "unbound gear on: the green belt and the bound helm, not blue, worn, set, refundable or unknown")
 EUI_Bags.locked = 3
 ns.App.Refresh()
 check(visibleText("Sell 1 item"), "not what EllesmereUI protects")
@@ -605,6 +607,17 @@ local shelf = newWidget("Button")
 overlay(shelf, { bag = 3, slot = 1 })
 local function onShelf() for _, w in ipairs(widgets) do if w.parent == shelf and w.kind == "FontString" and w.shown then return w.text end end end
 check(widget.update(corner, onBelt) == false and not onShelf(), "the bags show only Marks at first")
+do -- the switch for unbound gear, its label at its left
+  local boe
+  for _, w in ipairs(widgets) do if w.kind == "Button" and w.sizeW == 30 and w.point and w.point[1] == "TOPRIGHT" then boe = w end end
+  local before = db.boe
+  boe.scripts.OnClick(boe)
+  check(visibleText("isn't bound yet (BoE)") and db.boe == not before, "a click on the switch for unbound gear changes it")
+  boe.scripts.OnEnter(boe)
+  check(tooltip[2]:find("soulbound"), "pointing at it says what it is for")
+  boe.scripts.OnLeave(boe)
+  boe.scripts.OnClick(boe)
+end
 pick("All signs")
 check(widget.update(corner, onBelt) and corner.text == "AUTO" and onShelf() == "AUTO", "All signs: AUTO as well")
 ns.App.SetRarity(2, false)

@@ -23,8 +23,9 @@ end)
 H.test("the rule in words", function()
   H.eq(Text.Rule({}, true), "Nothing is sold without a mark.")
   H.eq(Text.Rule({ [0] = true }, true), "Without a mark: grey items.")
-  H.eq(Text.Rule({ [0] = true, [2] = true, [3] = true, [5] = true }, true),
+  H.eq(Text.Rule({ [0] = true, [2] = true, [3] = true, [5] = true }, true, true),
     "Without a mark: grey items, and green, blue and legendary armor and weapons the vendor pays best for.")
+  H.eq(Text.Rule({ [2] = true }, true), "Without a mark: bound green armor and weapons the vendor pays best for.")
   H.eq(Text.Rule({ [2] = true }, false), "Nothing is sold without a mark.")
 end)
 
@@ -34,7 +35,7 @@ H.test("what would go now, and why", function()
   H.eq(Text.Fate("Belt", 2, "verdict"), "Belt: goes to the vendor. It brings the most there.")
   H.eq(Text.Fate("Rock", 1, nil, "no price", true), "Rock: stays. It has no selling price.")
   H.eq(Text.Fate("Belt", 2, nil, "rarity off"), "Belt: stays. Green is off.")
-  for _, why in ipairs({ "keep", "no price", "refundable", "set", "protected", "quest", "no gear", "worn", "worth more", "unknown" }) do
+  for _, why in ipairs({ "keep", "no price", "refundable", "set", "protected", "quest", "no gear", "worn", "boe", "worth more", "unknown" }) do
     assert(#Text.Fate("x", 1, nil, why) > #"x: stays. ", why)
   end
 end)

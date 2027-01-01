@@ -6,7 +6,9 @@ local Settings = {}
 ns.Settings = Settings
 
 -- auto: a Batch by itself when a vendor opens. A wrong sale costs, so it is off.
-Settings.DEFAULTS = { auto = false }
+-- boe: gear that binds when equipped and is not bound yet goes by its rarity too. A
+-- vendor gives it back soulbound, so that is off as well.
+Settings.DEFAULTS = { auto = false, boe = false }
 -- The rarities that can be sold without a Mark, each with its own switch: 0
 -- grey, 1 white, 2 green, 3 blue, 4 epic, 5 legendary. All off at first.
 Settings.FIRST, Settings.LAST = 0, 5

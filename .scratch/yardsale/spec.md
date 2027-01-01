@@ -39,6 +39,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - **Another AddOn that sells by itself** (Mon3yb, 2027-01-01): YardSale warns and asks which one shall, in a window like SnackBar's for the restock. Until then its automatic Batch waits; the button works. Read in EllesmereUI 10.2.7: "Auto Sell Junk" is on unless switched off, and sells every grey item (and, with its bags' junk marker on, what is marked junk there) through `C_MerchantFrame.SellAllJunkItems` or item by item. It does not know YardSale's Keep, has no limit, and repeats with pauses of up to 1.6 s, longer than the second YardSale waits, so its sales can land in the middle of a Batch and push it out of Buyback. Choosing YardSale sets `EllesmereUIDB.autoSellJunk = false`, what EllesmereUI's own switch does. Dejunk was not installed and its source not read: YardSale only sees that it is there (`DejunkApi`, as Baganator uses it), asks once, and says that Dejunk has to be switched off by hand.
 - A grey item that stays says so when EllesmereUI may sell it all the same.
 - Resizing the Hub stuttered on this page (Mon3yb, 2027-01-01): every frame of the drag read all bags and prices and repainted the grid. Now a resize and scrolling only lay out what was read last, and move only the items whose place changes.
+- **Sell gear that isn't bound yet (BoE)**, a switch (Mon3yb, 2027-01-01: bought back from a vendor such gear is soulbound), for every rarity from white up. Off at first, as everything that sells (our choice). Off: what would go by the Verdict shows BOE and stays. The player's Sell and Keep always win over it (Mon3yb); what shows SET or SAFE still stays when it is marked Sell (Mon3yb, 2027-01-01: "leave them"). It stands beside the sum below the rarities, as a row of its own would cost the smallest window one of three lines of items.
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
 - Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
 - The button carries the Omny logo and a coloured border, as SnackBar's at the auction house; its tooltip gives each line's vendor price, the whole stack's, in a column with a line and the total below the last item; the line is part of the game's tooltip, in an empty row, as a frame of our own stays under the tooltip's background (Mon3yb, 2027-01-01).
@@ -47,7 +48,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 ## What never sells
 
 - By a Mark or the Verdict: no vendor price, refundable, in an equipment set, pinned or protected in EllesmereUI's bags, marked Keep, not loaded or hidden by the client.
-- Without a Mark also: a quest item; a rarity that is off; from white up Worn gear, gear that binds when equipped and is bound, no armor or weapon, tools.
+- Without a Mark also: a quest item; a rarity that is off; from white up Worn gear, gear that binds when equipped and is bound, such gear while it is not bound and its switch is off, no armor or weapon, tools.
 
 ## Known limits
 
@@ -68,3 +69,4 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 10. Start Disenchant (or click the repair hammer) while a Batch runs: YardSale stops, and no item is disenchanted or used.
 11. Group loot that can still be traded: the game asks, YardSale stops.
 12. A quest item with a selling price shows QUEST and stays; marked Sell it shows SELL. What stays is greyed a little and still easy to recognise.
+13. A rarity on, "Sell gear that isn't bound yet (BoE)" off: green loot that binds when equipped shows BOE and is not in the button's tooltip; on, it shows AUTO. Marked Sell it goes either way.

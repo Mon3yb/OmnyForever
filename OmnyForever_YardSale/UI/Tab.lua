@@ -20,7 +20,8 @@ local NEEDS = "Grey: everything. The others need the Module DustBuster."
 local POINT = "Point at an item to see why it goes or stays."
 
 local AUTO_HINT = "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells."
-local page, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar, divider
+local BOE_HINT = "Gear that binds when equipped can go to the auction house until someone wears it. Sold to a vendor and bought back, it is soulbound. Off: it stays unless you mark it Sell."
+local page, boe, boeText, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar, divider
 local rows, chips, views, sorts, signs, cells, heads = {}, {}, {}, {}, {}, {}, {}
 local ranks = {} -- sorted by mark: where each item stood when the sorting was chosen (rankOf)
 local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
@@ -285,6 +286,10 @@ function Tab.Refresh()
     .. (clashes[1].off and " sells by itself too." or " may sell by itself too.") .. " YardSale waits until you choose.|r")
   local has = ns.Others.HasVerdicts()
   rarityRow:SetHint(has and HINT or NEEDS)
+  boe:SetOn(db.boe)
+  boe:SetEnabled(has)
+  boe:SetAlpha(has and 1 or 0.4)
+  boeText:SetAlpha(has and 1 or 0.4)
   for q, b in pairs(chips) do
     local usable = q == 0 or has
     local on = usable and db.rarity[q] == true
@@ -301,7 +306,7 @@ function Tab.Refresh()
   for _, item in ipairs(items) do
     if item.why then n, worth = n + 1, worth + item.vendor * item.count end
   end
-  rule:SetText(Text.Rule(db.rarity, has))
+  rule:SetText(Text.Rule(db.rarity, has, db.boe))
   now:SetText(Text.Now(n, worth, db.auto and #clashes == 0))
   local lists = { bags = ns.Pick.Merge(items), sell = marked("sell"), keep = marked("keep") }
   views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
@@ -367,12 +372,30 @@ local function legend()
   local keys = Style.Text(page, "GameFontHighlightSmall", C.dim)
   keys:SetPoint("BOTTOMLEFT", Style.PAD, 14)
   local parts = {}
-  for _, e in ipairs({ { "sell", "marked" }, { "auto", "rarity is on" }, { "keep", "marked" },
-    { "worn", "you wore it" }, { "quest", "quest item" }, { "set", "equipment set" }, { "safe", "pinned or refundable" } }) do
+  for _, e in ipairs({ { "sell", "marked" }, { "auto", "rarity is on" }, { "keep", "marked" }, { "boe", "not bound" },
+    { "worn", "worn" }, { "quest", "quest" }, { "set", "gear set" }, { "safe", "pinned or refundable" } }) do
     local c = Style.MARK[e[1]]
     parts[#parts + 1] = string.format("|cff%02x%02x%02x%s|r %s", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), Style.LABEL[e[1]], e[2])
   end
   keys:SetText(table.concat(parts, "   "))
+end
+
+-- At the right, below the rarities: unbound gear.
+local function boeSwitch()
+  boe = Style.Switch(page, "", function(on) ranks = {}; ns.App.SetBoe(on) end)
+  boe:SetPoint("TOPRIGHT", -Style.PAD - 4, -RULE_Y - 16)
+  boe:SetHitRectInsets(-200, 0, -3, -3) -- its label stands at its left
+  boeText = Style.Text(page, "GameFontHighlightSmall", C.text)
+  boeText:SetPoint("RIGHT", boe, "LEFT", -7, 0)
+  boeText:SetText("Sell gear that isn't bound yet (BoE)")
+  boe:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOPRIGHT")
+    GameTooltip:AddLine("Gear that isn't bound yet", 1, 1, 1)
+    GameTooltip:AddLine(BOE_HINT, nil, nil, nil, true)
+    GameTooltip:Show()
+  end)
+  boe:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 end
 
 local function text(template, color, y)
@@ -402,6 +425,7 @@ function Tab.Build(p)
   end
   rule = text("GameFontHighlight", C.accent, RULE_Y)
   now = text("GameFontHighlightSmall", C.text, RULE_Y + 18)
+  boeSwitch()
   viewButton("bags", "In your bags", 92, Style.PAD)
   viewButton("sell", "", 116, Style.PAD + 96)
   viewButton("keep", "", 116, Style.PAD + 216)

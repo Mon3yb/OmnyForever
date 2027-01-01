@@ -11,7 +11,7 @@ ns.Pick = Pick
 -- item = { id, link, quality, bound, gear (armor or a weapon, no tool), equipBind (binds
 --   when equipped), vendor (copper each), refundable, inSet (an equipment set),
 --   protected (pinned or protected in EllesmereUI's bags), quest (a quest item) }
--- ctx = { marks, rarity (settings), worn ({ [id] = true } of this character; nil
+-- ctx = { marks, rarity, boe (settings), worn ({ [id] = true } of this character; nil
 --   while it is not known), best = function(id, bound) }
 function Pick.Of(item, ctx)
   local mark = ctx.marks[item.id]
@@ -29,8 +29,10 @@ function Pick.Of(item, ctx)
   if item.quality == 0 then return "grey" end
   if not item.gear then return nil, "no gear" end
   if type(item.bound) ~= "boolean" or not ctx.worn then return nil, "unknown" end
-  if ctx.best(item.id, item.bound) then return "verdict" end
-  return nil, "worth more"
+  if not ctx.best(item.id, item.bound) then return nil, "worth more" end
+  -- Bought back from a vendor it is soulbound: its own switch.
+  if item.equipBind and not item.bound and not ctx.boe then return nil, "boe" end
+  return "verdict"
 end
 
 -- Where an item stands in the bags' grid: "free" can go without a Mark (armor,
@@ -66,10 +68,10 @@ end
 
 -- How the sign on an item ranks when the grid is sorted by mark: what goes first
 -- (Sell, then without a mark), then Keep and what stays by itself, then the rest.
-local SIGNS = { keep = 3, worn = 4, quest = 5, set = 6, protected = 7, refundable = 7 }
+local SIGNS = { keep = 3, boe = 4, worn = 5, quest = 6, set = 7, protected = 8, refundable = 8 }
 function Pick.Rank(item)
   if item.why then return item.why == "mark" and 1 or 2 end
-  return SIGNS[item.stays] or 8
+  return SIGNS[item.stays] or 9
 end
 
 -- Sorts a list to look at by `how` (Settings.SORTS); equal ones are in Pick.Order.

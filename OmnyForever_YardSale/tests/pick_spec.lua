@@ -55,7 +55,18 @@ end)
 H.test("the Verdict never sells gear that was worn", function()
   H.eq(of({}, { worn = { [1] = true } }), { "nil", "worn" })
   H.eq(of({ equipBind = true }), { "nil", "worn" })
-  H.eq(of({ equipBind = true, bound = false }), { "verdict" })
+end)
+
+H.test("gear that is not bound yet goes by its rarity only with its own switch", function()
+  local boe = { equipBind = true, bound = false }
+  H.eq(of(boe), { "nil", "boe" })
+  H.eq(of(boe, { boe = true }), { "verdict" })
+  H.eq(of(boe, { marks = { [1] = "sell" } }), { "mark" })
+  H.eq(of(boe, { boe = true, marks = { [1] = "keep" } }), { "nil", "keep" })
+  H.eq(of(boe, { rarity = {} }), { "nil", "rarity off" })
+  H.eq(of(boe, { best = function() return false end }), { "nil", "worth more" })
+  H.eq(of({ bound = false }), { "verdict" }) -- it never binds
+  H.eq(of({ equipBind = true, bound = false, quality = 0 }, { rarity = { [0] = true } }), { "grey" })
 end)
 
 H.test("what the client does not say stays", function()

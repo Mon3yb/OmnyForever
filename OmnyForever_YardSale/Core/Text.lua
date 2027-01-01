@@ -55,6 +55,7 @@ local STAYS = {
   quest = "It is a quest item. Mark it Sell if you don't need it.",
   ["no gear"] = "Without a mark only armor and weapons go, no tools.",
   worn = "You have worn it, or it was in your bags before YardSale.",
+  boe = "It isn't bound yet, and a vendor would give it back soulbound. That switch is off.",
   ["worth more"] = "The vendor is not its best place, or its auction price is unknown.",
   unknown = "The game does not say enough about it.",
 }
@@ -91,12 +92,12 @@ local function join(list)
 end
 
 -- What goes without a Mark with these switches. gear: whether anybody can say
--- what the vendor pays best for (DustBuster is there).
-function Text.Rule(rarity, gear)
+-- what the vendor pays best for (DustBuster is there). boe: unbound gear too.
+function Text.Rule(rarity, gear, boe)
   local names, parts = {}, {}
   for q = 1, 5 do if gear and rarity[q] then names[#names + 1] = Text.RARITY[q]:lower() end end
   if rarity[0] then parts[1] = "grey items" end
-  if #names > 0 then parts[#parts + 1] = join(names) .. " armor and weapons the vendor pays best for" end
+  if #names > 0 then parts[#parts + 1] = (boe and "" or "bound ") .. join(names) .. " armor and weapons the vendor pays best for" end
   if #parts == 0 then return "Nothing is sold without a mark." end
   return "Without a mark: " .. table.concat(parts, ", and ") .. "."
 end

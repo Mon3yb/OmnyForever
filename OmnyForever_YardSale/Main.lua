@@ -55,7 +55,7 @@ end
 
 local function context()
   local mine = worn()
-  return { marks = App.db.marks, rarity = App.db.rarity, worn = mine, best = Others.VendorIsBest }
+  return { marks = App.db.marks, rarity = App.db.rarity, boe = App.db.boe, worn = mine, best = Others.VendorIsBest }
 end
 
 function App.ForSale()
@@ -77,7 +77,7 @@ end
 function App.Look()
   local items = App.db and Game.Items() or {}
   local ctx = App.db and context()
-  local bare = ctx and { marks = {}, rarity = ctx.rarity, worn = ctx.worn, best = ctx.best }
+  local bare = ctx and { marks = {}, rarity = ctx.rarity, boe = ctx.boe, worn = ctx.worn, best = ctx.best }
   for _, item in ipairs(items) do
     item.why, item.stays = Pick.Of(item, ctx)
     local why, stays = Pick.Of(item, bare)
@@ -251,6 +251,12 @@ function App.SetRarity(quality, on)
   App.Refresh()
 end
 
+-- Whether gear that is not bound yet goes without a Mark too.
+function App.SetBoe(on)
+  App.Set("boe", on)
+  ns.Bags.Repaint()
+end
+
 -- Bought back: it was not meant to go, so it is not sold again.
 local function boughtBack(id)
   if not sold[id] or App.db.marks[id] == "keep" then return end
@@ -320,7 +326,7 @@ local function debugLines(print)
   local db = App.db or {}
   local on = {}
   for q = Settings.FIRST, Settings.LAST do if db.rarity and db.rarity[q] then on[#on + 1] = Text.RARITY[q] end end
-  print("  auto = " .. tostring(db.auto) .. ", without a Mark = " .. (on[1] and table.concat(on, ", ") or "nothing"))
+  print("  auto = " .. tostring(db.auto) .. ", without a Mark = " .. (on[1] and table.concat(on, ", ") or "nothing") .. ", unbound gear = " .. tostring(db.boe))
   print("  DustBuster = " .. tostring(Others.HasVerdicts()) .. ", vendor open = " .. tostring(vendor) .. " / " .. tostring(Game.VendorOpen())
     .. ", buyback seen = " .. tostring(App.buyback))
   local hooks = ns.Bags.hooked or {}
