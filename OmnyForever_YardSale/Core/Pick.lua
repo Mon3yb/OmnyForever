@@ -44,3 +44,37 @@ function Pick.List(items, ctx)
   end
   return out
 end
+
+-- The order of a list to look at: the best quality first, then by name. Where an
+-- item lies in the bags does not count, so sorting them moves nothing here.
+function Pick.Order(a, b)
+  local qa, qb = a.quality or -1, b.quality or -1
+  if qa ~= qb then return qa > qb end
+  if a.name ~= b.name then return (a.name or "") < (b.name or "") end
+  if a.id ~= b.id then return a.id < b.id end
+  return (a.bare or "") < (b.bare or "")
+end
+
+-- The same items with equal copies as one: split stacks, several of a kind.
+-- `count` is their sum, `slots` how many bag slots they take; the rest is the
+-- first one's. Copies that fare differently (one worn, one not) or are named
+-- differently ("of the Bear") stay apart: `bare` says how each fares without a
+-- Mark, so that a click on a Mark neither joins nor parts them. In Pick.Order.
+function Pick.Merge(items)
+  local out, seen = {}, {}
+  for _, item in ipairs(items) do
+    local key = table.concat({ item.id, item.name or "", item.bare or "", tostring(item.worthless) }, "|")
+    local one = seen[key]
+    if one then
+      one.count, one.slots = one.count + item.count, one.slots + 1
+    else
+      one = {}
+      for k, v in pairs(item) do one[k] = v end
+      one.slots = 1
+      seen[key] = one
+      out[#out + 1] = one
+    end
+  end
+  table.sort(out, Pick.Order)
+  return out
+end

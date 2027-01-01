@@ -66,3 +66,14 @@ H.test("what the client does not say stays", function()
   unknown.vendor = nil
   H.eq({ tostring((Pick.Of(unknown, ctx()))), (select(2, Pick.Of(unknown, ctx()))) }, { "nil", "no price" })
 end)
+
+H.test("equal copies are one entry, copies that fare differently are not", function()
+  local a, b = { id = 1, name = "Potion", quality = 1, count = 3, bare = "no gear" }, { id = 1, name = "Potion", quality = 1, count = 2, bare = "no gear" }
+  local belt, worn = { id = 2, name = "Belt", quality = 2, count = 1, bare = "verdict" }, { id = 2, name = "Belt", quality = 2, count = 1, bare = "worn" }
+  local bear = { id = 2, name = "Belt of the Bear", quality = 2, count = 1, bare = "verdict" }
+  local list = Pick.Merge({ a, worn, bear, b, belt })
+  H.eq({ #list, list[4].count, list[4].slots, list[1].bare, list[2].bare, list[3].name }, { 4, 5, 2, "verdict", "worn", "Belt of the Bear" })
+  H.eq({ a.count, tostring(a.slots) }, { 3, "nil" })
+  local sorted = Pick.Merge({ belt, b, bear, a, worn })
+  for i, one in ipairs(list) do H.eq({ sorted[i].id, sorted[i].name, sorted[i].bare, sorted[i].count }, { one.id, one.name, one.bare, one.count }) end
+end)

@@ -58,11 +58,17 @@ function App.ForSale()
   return Pick.List(Game.Items(), context())
 end
 
--- Every item in the bags with `why` it goes or `stays` (Pick.Of).
+-- Every item in the bags with `why` it goes or `stays` (Pick.Of), and `bare`:
+-- what it would be without a Mark.
 function App.Look()
   local items = App.db and Game.Items() or {}
   local ctx = App.db and context()
-  for _, item in ipairs(items) do item.why, item.stays = Pick.Of(item, ctx) end
+  local bare = ctx and { marks = {}, rarity = ctx.rarity, worn = ctx.worn, best = ctx.best }
+  for _, item in ipairs(items) do
+    item.why, item.stays = Pick.Of(item, ctx)
+    local why, stays = Pick.Of(item, bare)
+    item.bare = why or stays
+  end
   return items
 end
 

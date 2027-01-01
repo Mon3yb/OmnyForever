@@ -412,6 +412,14 @@ cellOf(4).scripts.OnEnter(cellOf(4))
 cellOf(4).scripts.OnClick(cellOf(4))
 check(db.marks[4] == "keep" and visibleText("Blue Sword: stays. You marked it Keep."), "a click marks it, and the line follows")
 ns.App.Mark(4, "sell")
+put(3, 1, 12, { stackCount = 3 })
+put(3, 2, 12, { stackCount = 2 })
+ns.App.Refresh()
+local stacks = 0
+for _, w in ipairs(widgets) do if w.item and w.item.id == 12 and w:IsVisible() then stacks = stacks + 1 end end
+check(stacks == 1 and cellOf(12).count.text == 5, "a split stack is one item with the sum")
+bags[3] = {}
+ns.App.Refresh()
 check(cellOf(7).mark.text == "WORN" and cellOf(9).mark.text == "SET", "what it keeps by itself says so on the icon")
 visibleText("Marked Sell (1)").parent.scripts.OnClick()
 check(cellOf(4) and not cellOf(2) and not cellOf(7), "Marked Sell: only what is marked Sell")

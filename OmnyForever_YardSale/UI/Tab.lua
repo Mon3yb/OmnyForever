@@ -33,23 +33,25 @@ local function row(label, hint)
   return r
 end
 
--- The items with this Mark, by name.
+-- The items with this Mark (Pick.Order).
 local function marked(wanted)
   local out = {}
   for id, mark in pairs(ns.App.db.marks) do if mark == wanted then
     local name, quality, icon = ns.Game.Describe(id)
     out[#out + 1] = { id = id, mark = mark, name = name or ("Item " .. id), quality = quality, icon = icon, count = 1 }
   end end
-  table.sort(out, function(a, b)
-    if a.name ~= b.name then return a.name < b.name end
-    return a.id < b.id
-  end)
+  table.sort(out, ns.Pick.Order)
   return out
+end
+
+local function title(item)
+  local name = item.name or ("Item " .. item.id)
+  return (item.slots or 1) > 1 and name .. " (" .. item.slots .. " bag slots)" or name
 end
 
 -- Why the item goes or stays, or what a click on it does.
 local function reason(item)
-  local name = item.name or ("Item " .. item.id)
+  local name = title(item)
   if view == "sell" then return name .. ": marked Sell. A click marks it Keep." end
   if view == "keep" then return name .. ": marked Keep. A click takes the mark away." end
   return Text.Fate(name, item.quality, item.why, item.stays, item.worthless)
@@ -62,7 +64,7 @@ local function showTooltip(b, item)
   GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
   local ok = item.slot and pcall(GameTooltip.SetBagItem, GameTooltip, item.bag, item.slot)
   if not ok and not pcall(GameTooltip.SetHyperlink, GameTooltip, item.link or "item:" .. item.id) then GameTooltip:AddLine(item.name) end
-  local line = reason(item):sub(#(item.name or ("Item " .. item.id)) + 3)
+  local line = reason(item):sub(#title(item) + 3)
   GameTooltip:AddLine("YardSale: " .. line, C.accent[1], C.accent[2], C.accent[3], true)
   GameTooltip:Show()
 end
@@ -164,9 +166,11 @@ function Tab.Refresh()
   local n, worth = 0, 0
   local bags, priceless = {}, {}
   for _, item in ipairs(items) do
+    if item.why then n, worth = n + 1, worth + item.vendor * item.count end
+  end
+  for _, item in ipairs(ns.Pick.Merge(items)) do
     local list = item.worthless and priceless or bags
     list[#list + 1] = item
-    if item.why then n, worth = n + 1, worth + item.vendor * item.count end
   end
   rule:SetText(Text.Rule(db.rarity, has))
   now:SetText(Text.Now(n, worth, db.auto))
