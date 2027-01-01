@@ -27,6 +27,7 @@ local db -- OmnyForeverDB.whatsNew: { auto, seen = { [key] = version } }
 local base = {} -- the seen versions as the session started: its news stays "new" until the next
 local window, scroll, content, bar, older, nextButton, counter, rail, hero
 local railRows, rows, bigLinks, rowLinks = {}, {}, { used = 0 }, { used = 0 }
+local notices = {} -- [line of the news] = its highlighted box
 local viewH, contentH, offset, pageW = 0, 0, 0, 0
 local showAll = false
 local fresh, sections = {}, {} -- the news of this session's update; what the window shows (News.Sections)
@@ -226,6 +227,39 @@ local function rowFrame(i)
   return r
 end
 
+-- The lines of a section's new versions that carry a notice (Logic/News.lua).
+local function noticesOf(s)
+  local list = {}
+  for _, entry in ipairs(s.entries) do
+    for n = 2, #entry do
+      if entry[n].notice and isNew(s.key, entry) then list[#list + 1] = entry[n] end
+    end
+  end
+  return list
+end
+
+-- The highlighted box of a notice: an accent frame with its text and its switch.
+local function noticeBox(line, accent)
+  local box = notices[line]
+  if box then return box end
+  local own = Core.NewStyle({ accent = accent })
+  box = CreateFrame("Frame", nil, content)
+  own.Fill(box, { accent[1], accent[2], accent[3], 0.12 })
+  own.Border(box, accent)
+  local edge = own.Rect(box, accent)
+  edge:SetPoint("TOPLEFT"); edge:SetPoint("BOTTOMLEFT"); edge:SetWidth(3)
+  box.title = own.Text(box, "GameFontNormalLarge", accent)
+  box.title:SetPoint("TOPLEFT", 14, -10)
+  box.title:SetText(line[1])
+  box.text = pageText(box, "GameFontHighlight", C.text)
+  box.text:SetPoint("TOPLEFT", 14, -32)
+  box.text:SetText(News.Plain(line[2]))
+  box.switch = own.Switch(box, line.notice.label, function(on) line.notice.set(on) end)
+  box.switch:SetPoint("BOTTOMLEFT", 14, 13)
+  notices[line] = box
+  return box
+end
+
 -- Draws the page of section `s`, `width` wide; returns its height.
 local function drawPage(s, width)
   local news = Core.News(s.key)
@@ -235,6 +269,7 @@ local function drawPage(s, width)
 
   local first = s.entries[1]
   local lead = first[2]
+  local boxed = noticesOf(s)
   local textW = width - HERO_X - PAD
   wash(hero.wash, s.accent)
   hero.icon.icon:SetTexture(news.icon)
@@ -258,6 +293,26 @@ local function drawPage(s, width)
   if #links > 0 then y = y + 11 + 24 end
   y = math.max(y, PAD + HERO_ICON) + PAD
   hero:SetSize(width, y)
+
+  for _, box in pairs(notices) do box:Hide() end
+  for _, line in ipairs(boxed) do
+    local box = noticeBox(line, s.accent)
+    box.text:SetWidth(width - 2 * PAD - 28)
+    local height = 32 + textHeight(box.text) + 12 + 16 + 13
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", PAD, -(y + 10))
+    box:SetSize(width - 2 * PAD, height)
+    box.switch:SetOn(line.notice.get() and true or false)
+    local right = -12
+    for _, link in ipairs(News.Links(line[2], has)) do
+      local b = linkButton(false, link, s.accent, box)
+      b:SetPoint("BOTTOMRIGHT", right, 11)
+      right = right - b:GetWidth() - 5
+    end
+    box:Show()
+    y = y + 10 + height
+  end
+  if #boxed > 0 then y = y + 10 end
 
   local used = 0
   local function row(height)
@@ -294,12 +349,18 @@ local function drawPage(s, width)
     end
     row(32 + textHeight(r.text) + 11)
   end
-  for n = 3, #first do item(first[n]) end
+  -- The notices of new versions stand in their boxes above.
+  local function items(entry, from)
+    for n = from, #entry do
+      if not (entry[n].notice and isNew(s.key, entry)) then item(entry[n]) end
+    end
+  end
+  items(first, 3)
   for i = 2, #s.entries do
     local entry = s.entries[i]
     note("|cff" .. hexOf(s.accent) .. entry[1] .. "|r   "
       .. (isNew(s.key, entry) and "You skipped this one, so it is new too" or "Seen before"), true)
-    for n = 2, #entry do item(entry[n]) end
+    items(entry, 2)
   end
   if showAll and #fresh > 0 and not isOlder(s) then note("No older news for " .. s.name .. ".") end
   for i = used + 1, #rows do rows[i]:Hide() end
@@ -386,10 +447,13 @@ local function drawRail()
   if nextOne then nextButton.label:SetText("Next: " .. nextOne.name) end
 end
 
--- Shows the page of Module `key`, or of the first one with news.
+-- Shows the page of Module `key`, or of the first one with a notice, or else with news.
 function WhatsNew.Select(key)
   local s = sections[1]
-  for _, section in ipairs(sections) do if section.key == key then s = section end end
+  for i = #sections, 1, -1 do
+    local section = sections[i]
+    if section.key == key or not key and #noticesOf(section) > 0 then s = section end
+  end
   if not s then return end
   read[s.key] = true
   contentH = drawPage(s, pageW)
@@ -399,6 +463,9 @@ function WhatsNew.Select(key)
   content.time = 0
   content:SetScript("OnUpdate", animate)
   animate(content, 0)
+  for _, line in ipairs(noticesOf(s)) do
+    if line.notice.shown then line.notice.shown() end
+  end
 end
 
 local function createWindow()
@@ -450,6 +517,7 @@ local function createWindow()
   bar = Style.ScrollBar(window, BAR_W, 100, scrollTo)
   bar:SetPoint("TOPRIGHT", -2, -TITLE_H)
   window.content, window.older, window.next, window.rail, window.railRows, window.links = content, older, nextButton, rail, railRows, { big = bigLinks, row = rowLinks }
+  window.notices = notices
 end
 
 -- Lays the window out for the news to show and opens the page of Module `key`: as high as the

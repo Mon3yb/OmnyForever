@@ -3,6 +3,7 @@
 local _, ns = ...
 
 OmnyForever.RegisterNews("OmnyForever", OmnyForever.ICON, {
+  { "0.6.2", quiet = true },
   { "0.6.1",
     { "Locked in combat", "This window turns grey and its pages take no clicks while you fight. You can still close and move it." },
   },
