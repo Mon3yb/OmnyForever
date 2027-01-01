@@ -70,11 +70,11 @@ end
 
 -- A vendor who takes other currencies shows them in the strip: then the button hangs
 -- below the window, one row under the tabs and other AddOns' buttons.
+-- Asked of the vendor at every look, not of the frame that shows them: that one
+-- starts out shown, and is put away before it was ever visible, without an OnHide.
 local function place()
-  local other = MerchantExtraCurrencyInset
-  local taken = type(other) == "table" and other:IsShown()
   button:ClearAllPoints()
-  if taken then button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
+  if ns.Game.OtherCurrencies() then button:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", -4, -34)
   else button:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMLEFT", 7, 5) end
 end
 
@@ -85,12 +85,6 @@ local function build()
   end)
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   button:SetFrameLevel((ns.Game.Number(MerchantFrame:GetFrameLevel()) or 1) + 10) -- above the window's border
-  local other = MerchantExtraCurrencyInset
-  if type(other) == "table" then
-    other:HookScript("OnShow", place)
-    other:HookScript("OnHide", place)
-  end
-  place()
   -- The logo and a coloured border, as on SnackBar's button at the auction house.
   Style.Border(button, Style.COLOR.accent, "ARTWORK")
   local icon = button:CreateTexture(nil, "ARTWORK")
@@ -108,6 +102,7 @@ function Button.Show(list, selling, again)
   build()
   if not button then return end
   items, continues = list, again or false
+  place()
   button.label:SetText(Text.Button(#list, selling, again))
   local c = (#list > 0 and not selling) and Style.COLOR.accent or Style.COLOR.dim
   button.label:SetTextColor(c[1], c[2], c[3])

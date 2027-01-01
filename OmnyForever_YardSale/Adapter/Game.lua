@@ -53,6 +53,12 @@ function Game.Slot(bag, slot)
     icon = readable(info.iconFileID, "number") }
 end
 
+-- Whether the open vendor takes other currencies than money.
+function Game.OtherCurrencies()
+  local list = readable(call(C_MerchantFrame and C_MerchantFrame.GetMerchantCurrencies), "table")
+  return list ~= nil and next(list) ~= nil
+end
+
 local function isGear(id)
   local _, _, _, place, _, class, kind = call(items("GetItemInfoInstant"), id)
   place, class = readable(place, "string"), readable(class, "number")
