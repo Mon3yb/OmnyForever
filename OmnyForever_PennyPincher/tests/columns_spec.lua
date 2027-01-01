@@ -2,7 +2,7 @@ local H = require("harness")
 local Columns = H.loadCore().Columns
 print("Columns")
 
-local function col(text, key) return { headerText = text, headerParameters = { key } } end
+local function col(text, key) return { headerTemplate = "Header", headerText = text, headerParameters = { key } } end
 local THEIRS = { col("Buyout", "price"), col("Bid", "bidPrice"), col("Available", "quantity"), col("Time", "timeLeft") }
 local OURS = { headerText = Columns.MARGIN, headerParameters = { "price" } }
 local LAYOUT = Columns.Layout(THEIRS, OURS)
@@ -23,6 +23,12 @@ H.test("the Margin stands right after Bid Price, and Auctionator's own list is l
   H.eq(names(THEIRS), "Buyout Bid Available Time")
   H.eq(names(Columns.Without(LAYOUT)), "Buyout Bid Available Time")
   H.eq(Columns.Bid(LAYOUT), "Bid")
+end)
+
+H.test("the Margin has the header of Bid Price, whatever Auctionator calls it", function()
+  H.eq(LAYOUT[3].headerTemplate, "Header")
+  H.eq(OURS.headerTemplate, nil)
+  H.eq(Columns.Layout({ col("Buyout", "price"), { headerText = "Bid", headerParameters = { "bidPrice" } } }, OURS), nil)
 end)
 
 H.test("columns we do not know stay as they are", function()

@@ -24,14 +24,16 @@ local function entryOf(layout, key)
 end
 
 -- Auctionator's columns with `column` (an entry like theirs) right after Bid
--- Price, in a new list; nil when they are not the ones we know.
+-- Price and with its kind of header, in a new list; nil when they are not the
+-- ones we know. A header Auctionator does not have would break its whole list.
 function Columns.Layout(layout, column)
-  local at = entryOf(layout, "bidPrice")
-  if not at or not entryOf(layout, "price") then return nil end
-  local out = {}
+  local at, bid = entryOf(layout, "bidPrice")
+  if not at or not bid.headerTemplate or not entryOf(layout, "price") then return nil end
+  local out, ours = {}, { headerTemplate = bid.headerTemplate }
+  for k, v in pairs(column) do ours[k] = v end
   for i, c in ipairs(layout) do
     out[#out + 1] = c
-    if i == at then out[#out + 1] = column end
+    if i == at then out[#out + 1] = ours end
   end
   return out
 end

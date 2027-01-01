@@ -28,7 +28,6 @@ function Selling.Install()
   installed = true
   local theirs = AuctionatorSearchDataProviderMixin.GetTableLayout
   local column = {
-    headerTemplate = "AuctionatorStringColumnHeaderTemplate",
     -- Sorted by the price: the Margin of one rises and falls with it.
     headerParameters = { "price", "PennyPincher: what one of them leaves over the vendor, after the 5% cut. "
       .. "Right-click a column header to choose which columns show." },

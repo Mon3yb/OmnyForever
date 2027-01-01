@@ -3,7 +3,8 @@
 local _, ns = ...
 if not OmnyForever.RegisterNews then return end -- a Core from before What's New
 
-local function auctionator() return ns.Selling.Available() end
+-- Switched off, nothing changes there: the tab and a line in chat tell it later.
+local function auctionator() return ns.Selling.Available() and ns.App.db ~= nil and ns.App.db.enabled == true end
 
 OmnyForever.RegisterNews("PennyPincher", "INV_Misc_Coin_06", {
   { "0.2.0",

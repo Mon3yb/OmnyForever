@@ -291,7 +291,7 @@ check(not ns.Selling.Available() and visibleText("Needs the AddOn Auctionator") 
   "an Auctionator without that tab: the setting says so")
 OmnyForever.ToggleHub()
 
-local function column(text, key, hidden) return { headerText = text, headerParameters = { key }, defaultHide = hidden } end
+local function column(text, key, hidden) return { headerTemplate = "Header", headerText = text, headerParameters = { key }, defaultHide = hidden } end
 local THEIRS = { column("Buyout Price", "price"), column("Bid Price", "bidPrice"), column("Available", "quantity"), column("Time Left", "timeLeft", true) }
 _G.AuctionatorSearchDataProviderMixin = { GetTableLayout = function() return THEIRS end }
 local hide = { ["Time Left"] = true }
