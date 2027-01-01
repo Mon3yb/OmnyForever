@@ -79,3 +79,25 @@ H.test("a line's text goes without its marks, its known targets become buttons w
   H.eq(News.Links(line, function(t) return t ~= "gone" end), { { label = "List", target = "shop" }, { label = "+ New", target = "new" } })
   H.eq(News.Links("Nothing to open.", function() return true end), {})
 end)
+
+H.test("a line only some players get: without it, or the whole version when nothing is left", function()
+  local News = news()
+  local yes = false
+  local function some() return yes end
+  local entries = { { "0.3.0", { "For some", "x", when = some } }, { "0.2.0", { "For all", "y" }, { "For some", "z", when = some } } }
+  local modules = { { key = "Snack", version = "0.3.0", entries = entries } }
+  local function lines()
+    local out = {}
+    for _, s in ipairs(News.Sections(modules)) do
+      for _, e in ipairs(s.entries) do for i = 2, #e do out[#out + 1] = e[1] .. " " .. e[i][1] end end
+    end
+    return out
+  end
+  H.eq(lines(), { "0.2.0 For all" })
+  H.eq(News.Start(modules, nil, false), { Snack = "0" })
+  yes = true
+  H.eq(lines(), { "0.3.0 For some", "0.2.0 For all", "0.2.0 For some" })
+  H.eq(News.Start(modules, nil, false), { Snack = "0.2.0" })
+  entries[1][2].when = function() error("no such AddOn") end
+  H.eq(lines(), { "0.2.0 For all", "0.2.0 For some" })
+end)
