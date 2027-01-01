@@ -3,6 +3,9 @@
 local _, ns = ...
 
 OmnyForever.RegisterNews("OmnyForever", OmnyForever.ICON, {
+  { "0.6.3", -- a new Module's own news is not shown in the update that brings it
+    { "New: YardSale", "Mark items in /yard, and one button at the vendor sells them, ten at a time, so you can buy them all back." },
+  },
   { "0.6.0",
     { "The same Conditions", "BetaCarrot and SnackBar now use the same Conditions and editor, with a new one: Primary or "
       .. "Secondary talents." },

@@ -101,6 +101,14 @@ function App.Appraise(id, bound)
   return a
 end
 
+-- White or legendary armor or weapon: vendor or auction house (Appraise.Plain); else nil.
+function App.Plain(id, bound)
+  local item = Game.Item(id)
+  if not item then return nil end
+  item.id = item.id or id
+  return ns.Appraise.Plain(item, { bound = bound, price = Auction.Price, settings = App.Settings() })
+end
+
 -- The tooltip lines of item `id` (Core/Lines.lua), with `details` also what
 -- they are based on; nil and why when it has no Verdict.
 function App.TooltipLines(id, bound, details)
@@ -130,6 +138,22 @@ OmnyForever_DustBuster = {
     local ok, verdict = pcall(App.VerdictFor, link, count)
     if ok then return verdict end
     return nil
+  end,
+  -- VendorIsBest(id, bound): whether a vendor is the best place for this very
+  -- item, for a Module that sells without asking. Unlike VerdictFor it knows
+  -- whether the item is bound, and an unbound one without an auction price is
+  -- not: nobody knows what it would bring there. Like the Verdict it is the vendor
+  -- too where the auction house pays more, but not enough for the deposit (risky).
+  VendorIsBest = function(id, bound)
+    local ok, a = pcall(App.Appraise, id, bound)
+    if not ok then return false end
+    local result = a and a.result
+    if not a then
+      ok, result = pcall(App.Plain, id, bound)
+      if not ok then return false end
+    end
+    if not result or result.verdict ~= "vendor" then return false end
+    return bound == true or result.auction ~= nil
   end,
 }
 

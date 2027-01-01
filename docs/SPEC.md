@@ -24,6 +24,7 @@ OmnyForever/                    repo root (GLOSSARY.md, GLOSSARY-MAP.md, docs/, 
   OmnyForever_LootSnitch/       Module (own GLOSSARY.md, tests/), added 2026-12-17 as LootWatch
   OmnyForever_DingDong/         Module (own GLOSSARY.md, tests/), added 2026-12-22
   OmnyForever_PennyPincher/     Module (own GLOSSARY.md, tests/), added 2026-12-27
+  OmnyForever_YardSale/         Module (own GLOSSARY.md, tests/), added 2026-12-31
 ```
 
 `install.ps1` (root) copies the Core and every Module folder (without tests, docs, .git) into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` and **deletes the old `BetaCarrot` and `UwUnravelator` folders** there (printing that it did), so nothing runs twice. One command (`test.ps1`) runs the TOC check and the tests of the Core and all Modules (LuaJIT from the PATH, or `-LuaJIT <path>`).
@@ -47,6 +48,7 @@ The Core and Arcade also run on Retail: `## Interface: 16001, 120107`. Every oth
 | `OmnyForever_LootSnitch` | `Omny Forever [LootSnitch]` (sand `#E0A458`) | `OmnyForever` | `LootSnitchDB` (per account: on/off, the Popup's place, Show switches, Reactions) |
 | `OmnyForever_DingDong` | `Omny Forever [DingDong]` (blue `#4FA3FF`) | `OmnyForever` (optional: `Auctionator`) | `DingDongDB` (per account: the Reminders, their Progress per account and character, the profession cooldowns per character, the characters seen, the settings, the frames' places) |
 | `OmnyForever_PennyPincher` | `Omny Forever [PennyPincher]` (copper `#D08770`) | `OmnyForever` (optional: `Auctionator`) | `PennyPincherDB` (per account: on/off, what shows, the Caution) |
+| `OmnyForever_YardSale` | `Omny Forever [YardSale]` (olive `#A9B665`) | `OmnyForever` (optional: `OmnyForever_DustBuster`, `EllesmereUIBags`, `Baganator`) | `YardSaleDB` (per account: the switches, the Marks, what each character has worn) |
 | `OmnyForever_LootBoss` | `Omny Forever [LootBoss]` (mint `#5FD38D`) | `OmnyForever` | `LootBossDB` (per account: the Boss Book, Paid Today per character, the Reminder and Collect data switches, the Alert's position, the Log, last Quest Flags per character) |
 
 The bracket in each Title is coloured in that AddOn's accent. No `LoadOnDemand`. No migration of old settings (the user sets things up again).
@@ -180,6 +182,12 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 - The **Deposit** is always the game's own number for the item, amount and duration. The **Caution** (Off, Normal, High) says how many Deposits the Margin must reach.
 - Copper accent `#D08770`; `/penny` (`/pennypincher`) opens the Hub on its tab; `/penny toggle|debug`. In the sidebar's Economy group. On for a new account.
 - Details: [spec](../.scratch/pennypincher/spec.md); terms: [PennyPincher GLOSSARY](../OmnyForever_PennyPincher/GLOSSARY.md).
+
+### YardSale (new, 2026-12-31)
+
+- Sells at a vendor what the player gave a **Mark** (a click on the bags shown in its tab: Sell, Keep, none) and, for each rarity switched on, what needs no Mark: everything grey, and from white to legendary the armor and weapons the vendor pays best for (DustBuster's `VendorIsBest`), never gear that was **Worn** or tools. By a button at the vendor's window or, when switched on, by itself. In **Batches** of ten, so Buyback holds all of it. Quest items stay without a Mark. When another AddOn sells by itself too (EllesmereUI, Dejunk), it asks which one shall.
+- Olive accent `#A9B665`; `/yard` (`/yardsale`) opens the Hub on its tab; `/yard sell|keep|clear <item>`, `/yard debug`. In the sidebar's Economy group. Everything is off for a new account.
+- Details: [spec](../.scratch/yardsale/spec.md); terms: [YardSale GLOSSARY](../OmnyForever_YardSale/GLOSSARY.md).
 
 ### SnackBar (new, 2026-12-16)
 
