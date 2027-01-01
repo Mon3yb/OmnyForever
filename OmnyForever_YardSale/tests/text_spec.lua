@@ -31,6 +31,7 @@ end)
 
 H.test("what would go now, and why", function()
   H.eq(Text.Now(0, 0, true), "Nothing in your bags would go now.")
+  H.eq(Text.Now(1, 250, true, true), "1 item in your bags would go now, for 2s 50c. Ten at a time when a vendor opens, worn gear only by the button.")
   H.eq(Text.Now(1, 250, false), "1 item in your bags would go now, for 2s 50c. They go when you press the button at the vendor.")
   H.eq(Text.Fate("Belt", 2, "verdict"), "Belt: goes to the vendor. DustBuster rates the vendor best for it.")
   H.eq(Text.Fate("Rock", 1, nil, "no price", true), "Rock: stays. It has no selling price.")

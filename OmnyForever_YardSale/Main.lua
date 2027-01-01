@@ -22,6 +22,7 @@ OmnyForever.RegisterModule({
 local STEP = 0.15   -- seconds between two sales
 local LATE = 14    -- looks, STEP apart, for sales the server takes after a Batch was stopped
 local QUIET = 1     -- the bags must rest this long before a Batch starts by itself
+local RECENT = 600  -- seconds a sale counts as one the player may still want back
 
 local vendor = false -- a vendor is open (MERCHANT_SHOW to MERCHANT_CLOSED)
 local batch          -- the Batch being sold
@@ -30,7 +31,9 @@ local visits = 0     -- counts the visits, so that a late report knows its own
 local again = false  -- a Batch was sold at this visit: the button continues
 local waiting        -- the token of the wait before the automatic Batch
 local held = false   -- this visit's automatic Batch waits for the player's choice (App.ResolveClash)
-local sold = {}      -- item IDs YardSale sold since the last reload
+local sold = {}      -- item IDs YardSale offered the vendor since the last reload
+local recent, recentAt = 0, 0 -- how many items it sold lately, and when the last Batch ended
+local bagsReady = false -- the bags can be trusted to be there (some seconds after the loading screen)
 local banked         -- bound gear in the bags when the bank opened
 
 -- What the character has worn ---------------------------------------------------------------
@@ -41,7 +44,8 @@ local banked         -- bound gear in the bags when the bank opened
 local function worn()
   local character = Game.Character()
   if not (App.db and character) then return nil end
-  if not App.db.worn[character] then App.db.worn[character] = Game.BoundGear() end
+  -- Too early the bags are empty, and the second set would count as loot for good.
+  if not App.db.worn[character] and bagsReady then App.db.worn[character] = Game.BoundGear() end
   return App.db.worn[character]
 end
 
@@ -53,14 +57,15 @@ end
 
 -- For sale ------------------------------------------------------------------------------------
 
-local function context()
+-- alone: for a sale without a press (Pick.Of).
+local function context(alone)
   local mine = worn()
-  return { marks = App.db.marks, rarity = App.db.rarity, boe = App.db.boe, worn = mine, best = Others.VendorIsBest }
+  return { marks = App.db.marks, rarity = App.db.rarity, boe = App.db.boe, worn = mine, best = Others.VendorIsBest, alone = alone }
 end
 
-function App.ForSale()
+function App.ForSale(alone)
   if not App.db then return {} end
-  return Pick.List(Game.Items(), context())
+  return Pick.List(Game.Items(), context(alone))
 end
 
 -- The sign for the item `id` in a bag slot, as in the Tab; only its Mark when
@@ -72,14 +77,15 @@ function App.Sign(id, bag, slot)
   return ns.Style.SignOf(mark, Pick.Of(item, context()))
 end
 
--- Every item in the bags with `why` it goes or `stays` (Pick.Of), and `bare`:
--- what it would be without a Mark.
+-- Every item in the bags with `why` it goes or `stays` (Pick.Of), `waits` when
+-- only the button sells it, and `bare`: what it would be without a Mark.
 function App.Look()
   local items = App.db and Game.Items() or {}
-  local ctx = App.db and context()
+  local ctx, alone = App.db and context(), App.db and context(true)
   local bare = ctx and { marks = {}, rarity = ctx.rarity, boe = ctx.boe, worn = ctx.worn, best = ctx.best }
   for _, item in ipairs(items) do
     item.why, item.stays = Pick.Of(item, ctx)
+    item.waits = item.why ~= nil and not Pick.Of(item, alone)
     local why, stays = Pick.Of(item, bare)
     item.bare = why or stays
   end
@@ -96,17 +102,24 @@ local function peek(item)
   if not now or now.id ~= item.id or now.link ~= item.link then return "gone" end
   if now.locked then return "locked" end
   local full = Game.Item(item.bag, item.slot)
-  return full and Pick.Of(full, context()) and "there" or "kept"
+  return full and Pick.Of(full, context(batch and batch.alone)) and "there" or "kept"
 end
 
 -- For a last look with Batch:Next: sells nothing.
 local function stillThere(item) return peek(item) == "gone" and "gone" or "locked" end
 
+-- `n` more items went into the vendor's Buyback.
+local function noteSales(n)
+  local now = Game.Now()
+  if now - recentAt > RECENT then recent = 0 end
+  if n > 0 then recent, recentAt = recent + n, now end
+end
+
 -- The line in chat and the button's label, once it is known what was sold.
 local function report(done, stopped, visit)
   done:Next(stillThere)
-  for _, e in ipairs(done.entries) do if e.ended == "sold" then sold[e.item.id] = true end end
   local n, worth, unsold = done:Result()
+  if not stopped then noteSales(n) end
   if n > 0 and visit == visits then again = true end
   local line = Text.Result(n, worth, unsold, #App.ForSale(), stopped)
   if line then App.Print(line) end
@@ -120,6 +133,7 @@ local function finish(stopped)
   local done, visit, looks = batch, visits, 0
   batch = nil
   if not stopped then return report(done, nil, visit) end
+  noteSales(done:Tried()) -- the server may still take them
   App.Refresh()
   local function tell() late = nil; report(done, stopped, visit) end
   local function look()
@@ -140,18 +154,29 @@ local function step(mine)
   if Game.CursorBusy() then return finish("cursor") end
   local action, item = batch:Next(peek)
   if action == "done" then return finish() end
-  if action == "sell" then Game.Sell(item) end
+  if action == "sell" then
+    sold[item.id] = true -- at once: it can be bought back while the Batch runs
+    Game.Sell(item)
+  end
   Game.After(STEP, function() step(mine) end)
 end
 
--- Sells one Batch (the button, or by itself).
-function App.Sell()
+-- Sells one Batch: the button, or by itself (alone). That one never pushes what
+-- YardSale sold a moment ago out of Buyback, as with a vendor closed and opened again.
+function App.Sell(alone)
   waiting = nil
   if batch or not vendor or Game.InCombat() or Game.CursorBusy() then return end
-  local list = App.ForSale()
+  local list = App.ForSale(alone)
   if #list == 0 then return end
+  noteSales(0)
+  if alone and recent + math.min(#list, Batch.LIMIT) > Batch.BUYBACK then
+    again = true
+    App.Print(Text.Full(#list))
+    return App.Refresh()
+  end
   if late then late() end
   batch = Batch.New(list)
+  batch.alone = alone
   ns.Button.Show(list, true)
   step(batch)
 end
@@ -162,8 +187,9 @@ local function sellWhenQuiet()
   local token = {}
   waiting = token
   Game.After(QUIET, function()
-    if waiting ~= token or Game.BuybackShown() then return end
-    App.Sell()
+    if waiting ~= token then return end
+    waiting = nil -- also when it does not start: nothing may start it later in this visit
+    if not Game.BuybackShown() then App.Sell(true) end
   end)
 end
 
@@ -281,7 +307,7 @@ local EVENTS = {
     App.buyback = Game.OnBuyback(boughtBack)
   end,
   PLAYER_ENTERING_WORLD = function()
-    Game.After(3, function() noteWorn(Game.Worn()); ns.Bags.Repaint() end) -- the bags may not be there yet
+    Game.After(3, function() bagsReady = true; noteWorn(Game.Worn()); ns.Bags.Repaint() end) -- the bags may not be there yet
   end,
   PLAYER_EQUIPMENT_CHANGED = function() noteWorn(Game.Worn()) end,
   -- Bound gear out of the bank is the character's own, not loot.

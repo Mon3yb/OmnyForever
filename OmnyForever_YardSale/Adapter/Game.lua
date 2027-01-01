@@ -183,6 +183,8 @@ function Game.Describe(id)
   return readable(info[1], "string"), readable(info[3], "number"), (call(items("GetItemIconByID"), id)), readable(info[11], "number")
 end
 
+function Game.Now() return Game.Number(call(GetTime)) or 0 end
+
 function Game.After(seconds, f)
   if C_Timer and C_Timer.After then C_Timer.After(seconds, f) end
 end

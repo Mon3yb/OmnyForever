@@ -9,6 +9,7 @@ Batch.__index = Batch
 ns.Batch = Batch
 
 Batch.LIMIT = 10
+Batch.BUYBACK = 12
 Batch.ROUNDS = 3 -- how often an item is tried
 Batch.WAITS = 8  -- looks to wait for the server before the next round
 
@@ -48,6 +49,13 @@ end
 function Batch:Pending()
   for _, e in ipairs(self.entries) do if e.tries > 0 and not e.ended then return true end end
   return false
+end
+
+-- How many items the server was asked to buy, whatever it answered.
+function Batch:Tried()
+  local n = 0
+  for _, e in ipairs(self.entries) do if e.tries > 0 then n = n + 1 end end
+  return n
 end
 
 -- What came of it: how many slots were sold, their worth, how many are left unsold.

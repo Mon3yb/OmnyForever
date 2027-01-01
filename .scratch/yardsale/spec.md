@@ -46,6 +46,14 @@ Changed on 2027-01-01 (the user saw the first build and agreed to the mockup):
 - The button carries the Omny logo and a coloured border, as SnackBar's at the auction house; its tooltip gives each line's vendor price, the whole stack's, in a column with a line and the total below the last item; the line is part of the game's tooltip, in an empty row, as a frame of our own stays under the tooltip's background (the user, 2027-01-01).
 - The button stands in the vendor's window, in the strip left of the player's money (the user, 2027-01-01: below the window it floated when no Restock button was there, and was covered by one when it hung higher). Measured: the strip is 208 x 22, of which the window's metal border and shadow (level 500, above the button) cover the lowest 7, so the button is 15 high and stands 8 up; empty at ordinary vendors, also with repairs and the junk button, which are above it. Only when the vendor takes other currencies (`C_MerchantFrame.GetMerchantCurrencies`, asked each time; the frame that shows them was no use, in game it counted as shown at an ordinary vendor), it hangs 34 below the window, under the tabs and other AddOns' buttons.
 
+Changed in the review (2027-01-01):
+
+- **By itself no Worn gear goes**, also marked Sell or grey: a Mark is for all characters (the user). The button sells it.
+- By itself nothing goes that would push what was sold in the last ten minutes out of Buyback. Chat says so and the button says Continue.
+- With the Buyback page open at the start, nothing goes by itself for the whole visit.
+- An item bought back while the Batch still runs is marked Keep too.
+- In the tabs of marked items a click leaves the item in the list until the tab is chosen anew, so a double click meets one item only.
+
 ## What never sells
 
 - By a Mark or the Verdict: no vendor price, refundable, in an equipment set, part of a BetaCarrot Situation or its Baseline, pinned or protected in EllesmereUI's bags, marked Keep, not loaded or hidden by the client.

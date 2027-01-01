@@ -5,6 +5,11 @@ local _, ns = ...
 local Pick = {}
 ns.Pick = Pick
 
+local function isWorn(item, ctx)
+  -- Bound although it binds when equipped: someone wore it.
+  return item.gear and ((ctx.worn and ctx.worn[item.id]) or (item.bound == true and item.equipBind))
+end
+
 -- Whether the item in a bag slot is for sale: "mark" (the player's Mark),
 -- "grey" or "verdict" (its rarity is switched on; DustBuster rates it best for
 -- the vendor), else nil and why it stays (Text.STAYS).
@@ -13,7 +18,9 @@ ns.Pick = Pick
 --   setup (part of a BetaCarrot Situation, Others.Setup),
 --   protected (pinned or protected in EllesmereUI's bags), quest (a quest item) }
 -- ctx = { marks, rarity, boe (settings), worn ({ [id] = true } of this character; nil
---   while it is not known), best = function(id, bound) }
+--   while it is not known), best = function(id, bound), alone (a sale without a
+--   press: no gear this character has worn, whatever its Mark: a Mark is for all
+--   characters, and here it may be the second set) }
 function Pick.Of(item, ctx)
   local mark = ctx.marks[item.id]
   if mark == "keep" then return nil, "keep" end
@@ -22,11 +29,11 @@ function Pick.Of(item, ctx)
   if item.inSet then return nil, "set" end
   if item.setup then return nil, "setup" end
   if item.protected then return nil, "protected" end
+  if ctx.alone and item.gear and (not ctx.worn or isWorn(item, ctx)) then return nil, "worn" end
   if mark == "sell" then return "mark" end
   if item.quest then return nil, "quest" end
   if not item.quality then return nil, "unknown" end
-  -- Bound although it binds when equipped: someone wore it.
-  if item.quality > 0 and item.gear and ((ctx.worn and ctx.worn[item.id]) or (item.bound == true and item.equipBind)) then return nil, "worn" end
+  if item.quality > 0 and isWorn(item, ctx) then return nil, "worn" end
   if not ctx.rarity[item.quality] then return nil, "rarity off" end
   if item.quality == 0 then return "grey" end
   if not item.gear then return nil, "no gear" end

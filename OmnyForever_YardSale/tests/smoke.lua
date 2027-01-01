@@ -203,7 +203,10 @@ local function settle(n) for _ = 1, n or 80 do runTimers() end end
 local function button()
   for _, w in ipairs(widgets) do if w.kind == "Button" and w.parent == MerchantFrame then return w end end
 end
-local function visit() open = true; fireEvent("MERCHANT_SHOW") end
+local clock = 0
+_G.GetTime = function() return clock end
+-- soon: right after the last one; else long enough for Buyback to be forgotten.
+local function visit(soon) if not soon then clock = clock + 3600 end; open = true; fireEvent("MERCHANT_SHOW") end
 local function leave() open = false; fireEvent("MERCHANT_CLOSED"); settle(3) end
 local function press() button().scripts.OnClick(button(), "LeftButton"); settle() end
 
@@ -216,6 +219,10 @@ OmnyForever.ShowDebugWindow = function(_, text) for l in text:gmatch("[^\n]+") d
 local ns = loadAddOn("", "OmnyForever_YardSale")
 fireEvent("BAG_UPDATE_DELAYED")
 fireEvent("PLAYER_LOGIN")
+bags, _G.emptyBags = { [0] = {} }, bags
+fireEvent("PLAYER_EQUIPMENT_CHANGED")
+check(YardSaleDB.worn["Barric Copperbeard"] == nil, "the bags are not loaded yet: what is worn is not decided")
+bags = _G.emptyBags
 fireEvent("PLAYER_ENTERING_WORLD")
 settle(3)
 local db = YardSaleDB
@@ -356,6 +363,28 @@ check(visibleText("Continue: 8 items"), "the button continues at the same visit"
 press()
 check(before - count() == 18, "the next press sells the rest")
 leave()
+for slot = 1, 16 do put(2, slot, 2) end
+before, chat = count(), {}
+visit()
+settle()
+check(before - count() == 10, "another time: ten again")
+leave()
+visit(true)
+settle()
+check(before - count() == 10 and visibleText("Continue: 6 items") and chatHas("would push the last ones out of Buyback"),
+  "closed and opened again: nothing by itself, they could not all be bought back")
+press()
+check(before - count() == 16, "but a press does")
+leave()
+put(2, 1, 2)
+before = count()
+visit()
+runTimers(); runTimers()
+_G.BuybackItem(1)
+check(db.marks[2] == "keep", "bought back while the Batch still runs: marked Keep")
+db.marks[2] = nil
+settle()
+leave()
 ns.App.Set("auto", false)
 put(2, 1, 2)
 visit()
@@ -448,6 +477,22 @@ visit()
 settle()
 check(count() == before, "the Buyback page is open: it does not start by itself")
 MerchantFrame.selectedTab = 1
+fireEvent("BAG_UPDATE_DELAYED")
+settle()
+check(count() == before, "nor later in this visit, with the next change in the bags")
+leave()
+
+-- Worn gear marked Sell, as by another character: only the button sells it.
+put(4, 1, 6)
+db.marks[6] = "sell"
+bags[2] = {}
+visit()
+settle()
+check(bags[4][1] and visibleText("Sell 2 items") , "worn here and marked Sell: it does not go by itself")
+press()
+check(not bags[4][1] and not bags[0][1], "but with a press")
+put(0, 1, 6)
+db.marks[6] = nil
 leave()
 
 -- The tab and commands --------------------------------------------------------------------------------------
@@ -546,6 +591,17 @@ check(cellOf(2) and not cellOf(4), "Marked Keep: only what is marked Keep")
 cellOf(2).scripts.OnEnter(cellOf(2))
 check(tooltip[1] == "item:2", "a marked item has its tooltip too, in the bags or not")
 cellOf(2).scripts.OnLeave(cellOf(2))
+do -- A double click changes one item, not the one that would move up.
+  db.marks[4] = "keep"
+  ns.App.Refresh()
+  local at = cellOf(4)
+  at.scripts.OnClick(at)
+  check(db.marks[4] == nil and cellOf(4) == at and not at.mark.shown and visibleText("Marked Keep (1)"), "its Keep taken away: it stays in the list, without the sign")
+  at.scripts.OnClick(at)
+  check(db.marks[4] == "sell" and db.marks[2] == "keep", "the second click is for the same item")
+  visibleText("Marked Keep (").parent.scripts.OnClick()
+  check(not cellOf(4) and cellOf(2), "the tab chosen anew: it is gone")
+end
 visibleText("In your bags").parent.scripts.OnClick()
 local function across(id) return cellOf(id).point[2] end
 check(visibleText("No selling price (1)") and cellOf(8), "no selling price: a section of its own below the rest")

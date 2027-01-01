@@ -27,6 +27,15 @@ H.test("a Mark does not sell what has no price, can be refunded, is in a set or 
   H.eq(of({ protected = true }, c), { "nil", "protected" })
 end)
 
+H.test("by itself no gear goes that this character has worn, also marked Sell or grey", function()
+  local c = { alone = true, marks = { [1] = "sell" }, worn = { [1] = true } }
+  H.eq(of({}, c), { "nil", "worn" })
+  H.eq(of({ gear = false }, c), { "mark" })
+  H.eq(of({}, { alone = true, marks = { [1] = "sell" } }), { "mark" })
+  H.eq(of({ equipBind = true }, { alone = true, marks = { [1] = "sell" } }), { "nil", "worn" })
+  H.eq(of({ quality = 0 }, { alone = true, worn = { [1] = true }, rarity = { [0] = true } }), { "nil", "worn" })
+end)
+
 H.test("Keep wins over the Verdict", function() H.eq(of({}, { marks = { [1] = "keep" } }), { "nil", "keep" }) end)
 
 H.test("each rarity has its own switch", function()

@@ -113,11 +113,17 @@ function Text.Rule(rarity, gear, boe)
   return "Without a mark: " .. table.concat(parts, ", and ") .. "."
 end
 
--- What would go now: `n` slots of the bags for `worth` copper.
-function Text.Now(n, worth, auto)
+-- What would go now: `n` slots of the bags for `worth` copper. worn: some of it
+-- is gear this character has worn, which waits for the button.
+function Text.Now(n, worth, auto, worn)
   if n == 0 then return "Nothing in your bags would go now." end
   return Text.Items(n) .. " in your bags would go now, for " .. Text.Money(worth) .. ". "
-    .. (auto and "They go when a vendor opens, ten at a time." or "They go when you press the button at the vendor.")
+    .. (auto and worn and "Ten at a time when a vendor opens, worn gear only by the button." or auto and "They go when a vendor opens, ten at a time." or "They go when you press the button at the vendor.")
+end
+
+-- The line in chat when a Batch does not start by itself (App.Sell).
+function Text.Full(n)
+  return Text.Items(n) .. " to sell. Not by itself this time: they would push the last ones out of Buyback. Look there, then press Continue."
 end
 
 -- The line in chat after a Batch; nil when there is nothing to say.

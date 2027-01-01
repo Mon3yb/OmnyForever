@@ -24,6 +24,7 @@ local BOE_HINT = "Gear that binds when equipped can go to the auction house unti
 local page, boe, boeText, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar, divider
 local rows, chips, views, sorts, signs, cells, heads = {}, {}, {}, {}, {}, {}, {}
 local ranks = {} -- sorted by mark: where each item stood when the sorting was chosen (rankOf)
+local listed = {} -- the IDs in the tab of marked items since it was chosen (marked)
 local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
 local first = 0 -- lines scrolled away
 local width, height = 838, 489 -- the page
@@ -47,14 +48,21 @@ local function rankOf(item)
   return ranks[key]
 end
 
--- The items with this Mark.
+-- The items with this Mark, and how many. In its own tab an item stays in the list
+-- after a click changed its Mark, until the tab is chosen anew: else the next one
+-- would move under the mouse, and a double click would change that one too.
 local function marked(wanted)
-  local out = {}
-  for id, mark in pairs(ns.App.db.marks) do if mark == wanted then
+  local out, ids, n = {}, {}, 0
+  for id, mark in pairs(ns.App.db.marks) do if mark == wanted then ids[id], n = true, n + 1 end end
+  if view == wanted then
+    for id in pairs(ids) do listed[id] = true end
+    ids = listed
+  end
+  for id in pairs(ids) do
     local name, quality, icon, vendor = ns.Game.Describe(id)
-    out[#out + 1] = { id = id, mark = mark, name = name or ("Item " .. id), quality = quality, icon = icon, vendor = vendor, count = 1 }
-  end end
-  return out
+    out[#out + 1] = { id = id, name = name or ("Item " .. id), quality = quality, icon = icon, vendor = vendor, count = 1 }
+  end
+  return out, n
 end
 
 local function title(item)
@@ -65,9 +73,11 @@ end
 -- Why the item goes or stays, or what a click on it does.
 local function reason(item)
   local name = title(item)
-  if view == "sell" then return name .. ": marked Sell. A click marks it Keep." end
+  local mark = view ~= "bags" and ns.App.db.marks[item.id]
+  if mark == "sell" then return name .. ": marked Sell. A click marks it Keep." end
   local also = not item.why and not item.worthless and ns.Others.EllesmereSells() and Text.Ellesmere(item.quality, item.stays) or ""
-  if view == "keep" then return name .. ": marked Keep. A click takes the mark away." .. also end
+  if mark == "keep" then return name .. ": marked Keep. A click takes the mark away." .. also end
+  if view ~= "bags" then return name .. ": no mark any more. A click marks it " .. (item.blocked and "Keep." or "Sell.") end
   return Text.Fate(name, item.quality, item.why, item.stays, item.worthless, item.setup) .. also
 end
 
@@ -153,7 +163,7 @@ end
 local function paint(b, item)
   b.item = item
   local mark = Style.SignOf(ns.App.db.marks[item.id], item.why, item.stays)
-  local goes = item.why ~= nil or view == "sell"
+  local goes = item.why ~= nil or view ~= "bags" and ns.App.db.marks[item.id] == "sell"
   local edge = goes and Style.MARK[mark] or ((item.quality or 1) > 1 and Style.QUALITY[item.quality]) or C.line
   b.edge:SetVertexColor(edge[1], edge[2], edge[3], goes and 1 or 0.5)
   local w = goes and 2 or 1
@@ -327,19 +337,21 @@ function Tab.Refresh()
     b:SetAlpha(usable and 1 or 0.4)
   end
   local items = ns.App.Look()
-  local n, worth, blocked = 0, 0, ns.Pick.BlockedIDs(items)
+  local n, worth, blocked, waits = 0, 0, ns.Pick.BlockedIDs(items), false
   for _, item in ipairs(items) do
     item.blocked = ns.Pick.Blocked(item)
+    waits = waits or item.waits
     if item.why then n, worth = n + 1, worth + item.vendor * item.count end
   end
   rule:SetText(Text.Rule(db.rarity, has, db.boe))
-  now:SetText(Text.Now(n, worth, db.auto and #clashes == 0))
-  local lists = { bags = ns.Pick.Merge(items), sell = marked("sell"), keep = marked("keep") }
+  now:SetText(Text.Now(n, worth, db.auto and #clashes == 0, waits))
+  local lists, counts = { bags = ns.Pick.Merge(items) }, {}
+  for _, key in ipairs({ "sell", "keep" }) do lists[key], counts[key] = marked(key) end
   for _, key in ipairs({ "sell", "keep" }) do
     for _, item in ipairs(lists[key]) do item.blocked = blocked[item.id] or nil end
   end
-  views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
-  views.keep.label:SetText("Marked Keep (" .. #lists.keep .. ")")
+  views.sell.label:SetText("Marked Sell (" .. counts.sell .. ")")
+  views.keep.label:SetText("Marked Keep (" .. counts.keep .. ")")
   for key, b in pairs(views) do b:SetActive(view == key) end
   for what, b in pairs(signs) do b:SetActive(db.signs == what) end
   for how, b in pairs(sorts) do b:SetActive(db.sort == how) end
@@ -360,7 +372,7 @@ end
 local function viewButton(key, label, width, x)
   local b = Style.ViewButton(page, label, width, 22)
   b:SetPoint("TOPLEFT", x, -VIEW_Y)
-  b:SetScript("OnClick", function() view, ranks, first = key, {}, 0; Tab.Refresh() end)
+  b:SetScript("OnClick", function() view, ranks, listed, first = key, {}, {}, 0; Tab.Refresh() end)
   views[key] = b
 end
 
@@ -371,7 +383,7 @@ local function sortButtons()
     local b = Style.ViewButton(page, how:sub(1, 1):upper() .. how:sub(2), SORT_W, 22)
     b:SetPoint("TOPRIGHT", -right, -VIEW_Y)
     b:SetScript("OnClick", function()
-      ranks, first = {}, 0
+      ranks, listed, first = {}, {}, 0
       ns.App.Set("sort", how)
     end)
     sorts[how] = b
@@ -479,5 +491,5 @@ function Tab.Build(p)
     layout()
   end
   page.OmnyResize(OmnyForever.PAGE_W, OmnyForever.PAGE_H or 489)
-  page:SetScript("OnShow", function() ranks = {}; Tab.Refresh() end)
+  page:SetScript("OnShow", function() ranks, listed = {}, {}; Tab.Refresh() end)
 end
