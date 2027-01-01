@@ -1128,9 +1128,33 @@ function App.Want(itemID, who, setup) return App.store and App.store:Want(who or
 
 -- reagent: the row is ammunition from the Reagents, whose Want is theirs, for
 -- all Setups (ammunition can be a Snack too: then it has a Want of its own).
+-- Twins on the Setups are one row while they count as one, and the highest of
+-- their Wants shows (wantOf): the number goes to each of them, else another's
+-- old one would show again.
 function App.SetWant(itemID, amount, who, setup, reagent)
   if reagent then return App.SetReagent(itemID, "want", amount) end
-  return App.store ~= nil and App.store:SetWant(who or Game.Character(), itemID, amount, setup)
+  if not App.store then return false end
+  who = who or Game.Character()
+  local done = App.store:SetWant(who, itemID, amount, setup)
+  for _, id in ipairs(App.TwinSnacks(itemID, who, setup)) do
+    if id ~= itemID then App.store:SetWant(who, id, amount, setup) end
+  end
+  return done
+end
+
+-- The Snack and, while Twins count as one, its Twins that are Snacks of the
+-- character as well: in the Setup named `setup`, or without one in any.
+function App.TwinSnacks(itemID, who, setup)
+  local list = { itemID }
+  local group = App.Settings().twins and ns.Gains.Group(itemID) or {}
+  for _, id in ipairs(group) do
+    if id ~= itemID then
+      for _, w in ipairs(App.store:SetupWants(who or Game.Character(), id)) do
+        if not setup or w.setup == setup then list[#list + 1] = id break end
+      end
+    end
+  end
+  return list
 end
 
 -- Reagents ------------------------------------------------------------------------------
@@ -1350,8 +1374,22 @@ function App.ResolveClash(who)
   return done
 end
 
--- The Want of the Snack in each Setup that holds it (Store:SetupWants).
-function App.SetupWants(itemID, who) return App.store and App.store:SetupWants(who or Game.Character(), itemID) or {} end
+-- The Want of the Snack in each Setup that holds it (Store:SetupWants), or a
+-- Twin that counts as it: of two in a Setup the higher.
+function App.SetupWants(itemID, who)
+  if not App.store then return {} end
+  who = who or Game.Character()
+  local by, list = {}, {}
+  for _, id in ipairs(App.TwinSnacks(itemID, who)) do
+    for _, w in ipairs(App.store:SetupWants(who, id)) do
+      local seen = by[w.setup]
+      if seen then seen.want, seen.own = math.max(seen.want, w.want), seen.own or w.own
+      else by[w.setup] = w end
+    end
+  end
+  for _, s in ipairs(App.store:Setups(who)) do list[#list + 1] = by[s.name] end
+  return list
+end
 
 -- Whom one can shop for: setups = the names of your own Setups, others = {
 -- { name, setups, known = whether Syndicator saw the character } }, all =

@@ -46,7 +46,7 @@ A **Reagent** taken off the **Reagent Strip** with a right-click until the next 
 _Avoid_: Hidden, ignored, crossed out (that is **Bag Mode**'s)
 
 **Want**:
-How many of a **Snack** the character likes to carry, typed on the Shopping page, empty for none: one number for every **Setup**, or a Setup's own in its place (0 is one too). For all Setups together the highest counts, as the same items serve each. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest.
+How many of a **Snack** the character likes to carry, typed on the Shopping page, empty for none: one number for every **Setup**, or a Setup's own in its place (0 is one too). For all Setups together the highest counts, as the same items serve each. Kept when the Snack leaves its Setups. **Bag Mode** and **Crossed out** are about the **Bar** only: Shopping goes by the Setups also while they rest. While **Twins** count as one, Twins on the **Setups** share one row: it shows the highest of their Wants, and a number typed there goes to each of them.
 _Avoid_: Target, goal, quota, low count (that is the setting that colours a count)
 
 **Shopping List**:

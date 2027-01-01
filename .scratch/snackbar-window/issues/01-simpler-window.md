@@ -176,3 +176,11 @@ Version, CHANGELOG.md and News.lua.
 - Marco (check twins-eat): with 12 Prehistoric Pulled Raptor and 20 Bat Hachee a click ate the hachee. That was the rule as built: the food on the Bar was saved for last, however few of it there were.
 - Now the smallest stack goes first, be it the food on the Bar or a Twin; of two alike the food on the Bar. Asked Marco whether it should be this, the cheaper one, or the old rule.
 - To see in game: with both in the bags the icon and the tooltip show the smaller stack, and a click eats it.
+
+- Marco 14:52 chose the smallest stack first; seen in game 15:10 (twins-eat).
+
+## Want of a row with Twins jumps back, 2027-01-01 15:14
+
+- Marco: on Shopping with All Setups, Want can't be emptied or set to 0 when different foods stand behind the row. Cause: the row shows the highest Want of the Twins on the Setups, but the number typed went to the first of them only. A lower number jumped back too.
+- Now it goes to each of them (in the Setup picked, or in all). The tooltip with the number of each Setup knows the Twins too.
+- To see in game: such a row emptied, set to 0 and to a lower number, under All Setups and for one Setup.

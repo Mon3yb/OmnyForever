@@ -2765,7 +2765,38 @@ do
     local shown = 0
     for _, id in ipairs(App.List()) do if id == FLANK or id == SWIFT then shown = shown + 1 end end
     check(shown == 1 and #App.List(App.active) == #App.List() + 1, "two Twins on a Setup are one icon on the Bar")
-    App.Remove(SWIFT, App.active)
+    -- The one row of both: a number typed there holds, lower than the Twin's own and none too.
+    do
+      local setup = App.Setups()[App.active].name
+      local function typed(text)
+        local box = wantBox(FLANK) or wantBox(SWIFT)
+        box.scripts.OnEditFocusGained(box)
+        box:SetText(text)
+        box.scripts.OnTextChanged(box, true)
+        box.scripts.OnEditFocusLost(box)
+        return (wantBox(FLANK) or wantBox(SWIFT)):GetText()
+      end
+      local function apart(a, b) store:SetWant(me, FLANK, a) store:SetWant(me, SWIFT, b) Tab.Refresh() end
+      apart(20, 40)
+      check(wantBox(FLANK):GetText() == "40", "the row of two Twins shows the higher Want")
+      check(typed("30") == "30", "a lower number typed there holds")
+      apart(20, 40)
+      check(typed("0") == "" and App.Want(SWIFT) == 0, "so does 0")
+      apart(20, 40)
+      check(typed("") == "" and App.Want(FLANK) == 0 and App.Want(SWIFT) == 0, "and an emptied box")
+      -- The Twin on another Setup than the food.
+      local i = store:NewSetupWith(me, "Twin", { SWIFT })
+      App.Remove(SWIFT, App.active)
+      apart(20, 40)
+      check(typed("") == "" and App.Want(SWIFT) == 0, "also when the Twin is on another Setup")
+      store:SetWant(me, SWIFT, 12, "Twin")
+      local wants = App.SetupWants(FLANK)
+      check(#wants == 2 and App.SetWant(FLANK, 9, nil, setup) and App.Want(SWIFT, nil, "Twin") == 12,
+        "a number for one Setup leaves the Twin on another alone, and the tooltip knows both Setups")
+      check(typed("0") == "" and App.Want(SWIFT, nil, "Twin") == 0, "0 under All Setups takes a Setup's own away")
+      App.DeleteSetup(i)
+      App.SetWant(FLANK, 20)
+    end
     -- Well Fed from the Twin is the Snack's Buff.
     bags[SWIFT] = 2
     fireEvent("BAG_UPDATE_DELAYED")
