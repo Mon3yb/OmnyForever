@@ -64,6 +64,35 @@ function Pick.Order(a, b)
   return (a.bare or "") < (b.bare or "")
 end
 
+-- How the sign on an item ranks when the grid is sorted by mark: what goes first
+-- (Sell, then without a mark), then Keep and what stays by itself, then the rest.
+local SIGNS = { keep = 3, worn = 4, quest = 5, set = 6, protected = 7, refundable = 7 }
+function Pick.Rank(item)
+  if item.why then return item.why == "mark" and 1 or 2 end
+  return SIGNS[item.stays] or 8
+end
+
+-- Sorts a list to look at by `how` (Settings.SORTS); equal ones are in Pick.Order.
+-- rank(item) replaces Pick.Rank.
+function Pick.Sort(list, how, rank)
+  local of
+  if how == "mark" then
+    of = rank or Pick.Rank
+  elseif how == "worth" then
+    of = function(item) return -(item.vendor or 0) * (item.count or 1) end
+  elseif how == "name" then
+    of = function(item) return item.name or "" end
+  end
+  table.sort(list, function(a, b)
+    if of then
+      local x, y = of(a), of(b)
+      if x ~= y then return x < y end
+    end
+    return Pick.Order(a, b)
+  end)
+  return list
+end
+
 -- The same items with equal copies as one: split stacks, several of a kind.
 -- `count` is their sum, `slots` how many bag slots they take; the rest is the
 -- first one's. Copies that fare differently (one worn, one not) or are named

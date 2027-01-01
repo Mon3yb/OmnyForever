@@ -89,3 +89,14 @@ H.test("what can go without a mark stands apart from the rest", function()
   H.eq({ g(), g({ quality = 0, gear = false }), g({ gear = false }), g({ quest = true }), g({ quality = 0, quest = true }), g({ worthless = true }) },
     { "free", "free", "mark", "mark", "mark", "none" })
 end)
+
+H.test("the grid can be sorted", function()
+  local function order(how)
+    local list = { { id = 1, name = "B", quality = 1, vendor = 5, count = 10, stays = "no gear" }, { id = 2, name = "C", quality = 3, vendor = 40, count = 1, stays = "worn" },
+      { id = 3, name = "A", quality = 2, vendor = 1, count = 1, why = "verdict" }, { id = 4, name = "D", quality = 0, count = 1, why = "mark" }, { id = 5, quality = 1, count = 1, stays = "keep" } }
+    local ids = {}
+    for i, e in ipairs(Pick.Sort(list, how)) do ids[i] = e.id end
+    return table.concat(ids)
+  end
+  H.eq({ order("rarity"), order("mark"), order("worth"), order("name") }, { "23514", "43521", "12354", "53124" })
+end)

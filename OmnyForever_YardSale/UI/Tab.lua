@@ -13,6 +13,7 @@ local HEAD_H, ROW_H = 60, 44
 local RULE_Y, VIEW_Y, GRID_Y, FOOT_H = 156, 202, 234, 58
 local CELL, STEP = 40, 48 -- an item, and from one to the next
 local HEAD_LINE, HEAD_H2, GUTTER = 14, 20, 32 -- a heading in the grid, with the gap below it; between the two columns
+local SORT_W = 54
 local CHIP_W, CHIP_STEP = 60, 65
 local HINT = "Grey: all. Others: armor and weapons the vendor pays best for." -- short: the switches stand beside it
 local NEEDS = "Grey: everything. The others need the Module DustBuster."
@@ -20,7 +21,8 @@ local POINT = "Point at an item to see why it goes or stays."
 
 local AUTO_HINT = "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells."
 local page, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar, divider
-local rows, chips, views, cells, heads = {}, {}, {}, {}, {}
+local rows, chips, views, sorts, cells, heads = {}, {}, {}, {}, {}, {}
+local ranks = {} -- sorted by mark: where each item stood when the sorting was chosen (rankOf)
 local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
 local first = 0 -- lines scrolled away
 local width, height = 838, 489 -- the page
@@ -35,14 +37,22 @@ local function row(label, hint)
   return r
 end
 
--- The items with this Mark (Pick.Order).
+-- Sorted by mark an item stays where it is while it is clicked through the marks:
+-- else the next click would meet another one. New places come with a click on the
+-- sorting or a tab, and when the page opens.
+local function rankOf(item)
+  local key = item.id .. "|" .. (item.bare or "")
+  if not ranks[key] then ranks[key] = ns.Pick.Rank(item) end
+  return ranks[key]
+end
+
+-- The items with this Mark.
 local function marked(wanted)
   local out = {}
   for id, mark in pairs(ns.App.db.marks) do if mark == wanted then
-    local name, quality, icon = ns.Game.Describe(id)
-    out[#out + 1] = { id = id, mark = mark, name = name or ("Item " .. id), quality = quality, icon = icon, count = 1 }
+    local name, quality, icon, vendor = ns.Game.Describe(id)
+    out[#out + 1] = { id = id, mark = mark, name = name or ("Item " .. id), quality = quality, icon = icon, vendor = vendor, count = 1 }
   end end
-  table.sort(out, ns.Pick.Order)
   return out
 end
 
@@ -263,7 +273,8 @@ function Tab.Refresh()
   for key, b in pairs(views) do b:SetActive(view == key) end
   for _, f in pairs(heads) do f:Hide() end
   divider:Hide()
-  local list = lists[view]
+  for how, b in pairs(sorts) do b:SetActive(db.sort == how) end
+  local list = ns.Pick.Sort(lists[view], db.sort, rankOf)
   if view == "bags" and #list > 0 then showBags(list)
   else showGrid({ { x = 0, per = math.max(1, math.floor((width - 2 * Style.PAD + STEP - CELL) / STEP)), list } }, GRID_Y) end
   empty:SetShown(#list == 0)
@@ -276,8 +287,26 @@ local function scrollTo(n) first = n; Tab.Refresh() end
 local function viewButton(key, label, width, x)
   local b = Style.ViewButton(page, label, width, 22)
   b:SetPoint("TOPLEFT", x, -VIEW_Y)
-  b:SetScript("OnClick", function() view = key; scrollTo(0) end)
+  b:SetScript("OnClick", function() view, ranks = key, {}; scrollTo(0) end)
   views[key] = b
+end
+
+local function sortButtons()
+  local right = Style.PAD
+  for i = #Settings.SORTS, 1, -1 do
+    local how = Settings.SORTS[i]
+    local b = Style.ViewButton(page, how:sub(1, 1):upper() .. how:sub(2), SORT_W, 22)
+    b:SetPoint("TOPRIGHT", -right, -VIEW_Y)
+    b:SetScript("OnClick", function()
+      ranks, first = {}, 0
+      ns.App.Set("sort", how)
+    end)
+    sorts[how] = b
+    right = right + SORT_W + 2
+  end
+  local label = Style.Text(page, "GameFontHighlightSmall", C.dim)
+  label:SetPoint("RIGHT", sorts[Settings.SORTS[1]], "LEFT", -6, 0)
+  label:SetText("Sort by")
 end
 
 local function legend()
@@ -314,7 +343,7 @@ function Tab.Build(p)
     local b = Style.ViewButton(rarityRow, Text.RARITY[q], CHIP_W, 22)
     Style.Border(b, C.line)
     b:SetPoint("RIGHT", rarityRow.value, "RIGHT", -(Settings.LAST - q) * CHIP_STEP - 4, 0)
-    b:SetScript("OnClick", function() ns.App.SetRarity(q, not ns.App.db.rarity[q]) end)
+    b:SetScript("OnClick", function() ranks = {}; ns.App.SetRarity(q, not ns.App.db.rarity[q]) end)
     chips[q] = b
   end
   rule = text("GameFontHighlight", C.accent, RULE_Y)
@@ -322,6 +351,7 @@ function Tab.Build(p)
   viewButton("bags", "In your bags", 92, Style.PAD)
   viewButton("sell", "", 116, Style.PAD + 96)
   viewButton("keep", "", 116, Style.PAD + 216)
+  sortButtons()
   legend()
   empty = text("GameFontHighlightSmall", C.dim, GRID_Y + 4)
   footLine = Style.Rect(page, C.line)
@@ -341,5 +371,5 @@ function Tab.Build(p)
     Tab.Refresh()
   end
   page.OmnyResize(OmnyForever.PAGE_W, OmnyForever.PAGE_H or 489)
-  page:SetScript("OnShow", Tab.Refresh)
+  page:SetScript("OnShow", function() ranks = {}; Tab.Refresh() end)
 end

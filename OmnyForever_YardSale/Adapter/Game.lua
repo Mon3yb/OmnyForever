@@ -170,10 +170,10 @@ function Game.Character()
   return name
 end
 
--- Name (nil until loaded), quality and icon of item `id`.
+-- Name (nil until loaded), quality, icon and vendor price of item `id`.
 function Game.Describe(id)
-  local name, _, quality = call(items("GetItemInfo"), id)
-  return readable(name, "string"), readable(quality, "number"), call(items("GetItemIconByID"), id)
+  local info = { call(items("GetItemInfo"), id) }
+  return readable(info[1], "string"), readable(info[3], "number"), (call(items("GetItemIconByID"), id)), readable(info[11], "number")
 end
 
 function Game.After(seconds, f)

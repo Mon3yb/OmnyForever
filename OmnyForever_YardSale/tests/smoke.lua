@@ -542,6 +542,31 @@ put(1, 3, 4) -- the marked sword again
 -- The legend fits under the smallest page (6 units a letter, as above).
 local legend = visibleText("marked   "):GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
 check(#legend * 6 < OmnyForever.PAGE_W - 32, "the legend fits")
+-- Sorting
+bags[3] = {}
+put(3, 1, 2); put(3, 2, 12); put(3, 3, 4)
+db.marks[2], db.marks[4], db.marks[12] = nil, "keep", nil
+ns.App.SetRarity(2, true)
+visibleText("In your bags").parent.scripts.OnClick()
+local function before2(a, b)
+  a, b = cellOf(a).point, cellOf(b).point
+  return -a[3] < -b[3] or a[3] == b[3] and a[2] < b[2]
+end
+check(before2(4, 2) and before2(2, 12), "sorted by rarity at first")
+pick("Mark")
+check(db.sort == "mark" and before2(2, 4) and before2(4, 12), "by mark: what goes, Keep, the rest")
+cellOf(12).scripts.OnClick(cellOf(12))
+check(db.marks[12] == "sell" and before2(4, 12), "a click on an item does not move it away from the mouse")
+pick("Mark")
+check(before2(12, 2), "the next click on Mark does")
+pick("Name")
+check(before2(4, 2) and before2(2, 12), "by name")
+pick("Worth")
+check(before2(4, 2) and before2(2, 12), "by worth")
+pick("Rarity")
+db.marks[12], db.marks[4] = nil, "sell"
+bags[3] = {}
+
 -- Full bags at the smallest page and at a large one: scrolling reaches every item,
 -- none lies outside the grid or over another.
 for slot = 1, 16 do for bag = 2, 4 do

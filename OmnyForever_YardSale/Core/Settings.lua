@@ -11,6 +11,11 @@ Settings.DEFAULTS = { auto = false }
 -- grey, 1 white, 2 green, 3 blue, 4 epic, 5 legendary. All off at first.
 Settings.FIRST, Settings.LAST = 0, 5
 
+-- What the grid in the Tab can be sorted by; the first at first.
+Settings.SORTS = { "rarity", "mark", "worth", "name" }
+local SORTS = {}
+for _, how in ipairs(Settings.SORTS) do SORTS[how] = true end
+
 local MARKS = { sell = true, keep = true }
 
 -- rarity = { [0..5] = true }, only what is on; marks = { [item ID] = "sell" | "keep" }; worn = { [character] = { [item ID]
@@ -33,6 +38,7 @@ function Settings.Open(db)
   for q, on in pairs(db.rarity) do
     if on ~= true or type(q) ~= "number" or q < Settings.FIRST or q > Settings.LAST or q % 1 ~= 0 then db.rarity[q] = nil end
   end
+  if not SORTS[db.sort] then db.sort = Settings.SORTS[1] end
   if type(db.agreed) ~= "table" then db.agreed = {} end
   if type(db.marks) ~= "table" then db.marks = {} end
   for id, mark in pairs(db.marks) do
