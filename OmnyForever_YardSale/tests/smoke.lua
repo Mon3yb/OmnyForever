@@ -78,6 +78,7 @@ _G.GameTooltip = {
   SetHyperlink = function(_, l) tooltip[#tooltip + 1] = l end,
   AddDoubleLine = function(_, a, b) tooltip[#tooltip + 1] = a .. " | " .. b end,
   Show = function() end, Hide = function() tooltip = {} end,
+  NumLines = function() return #tooltip end, GetWidth = function() return 240 end,
 }
 local timers = {}
 _G.C_Timer = { After = function(_, f) timers[#timers + 1] = f end }
@@ -241,6 +242,13 @@ check(count() == 3 and visibleText("Sell 1 item"), "a vendor opens: nothing sold
 button().scripts.OnEnter(button())
 check(table.concat(tooltip, "\n"):find("Wolf Fang x5  |cff999999marked|r | 2s 50c\nTotal | 2s 50c\nThe vendor", 1, true) ~= nil,
   "its tooltip names it, why, and the price of the stack, with the total below")
+local function sumLine() for _, w in ipairs(widgets) do if w.sizeW == 220 and w.sizeH == 1 and w:IsVisible() then return w end end end
+check(sumLine() == nil, "no text of the tooltip to hang it on: no line, no error")
+_G.GameTooltipTextLeft3 = newWidget("FontString")
+button().scripts.OnEnter(button())
+check(sumLine() and sumLine().point[2] == GameTooltipTextLeft3 and tooltip[3]:find("Total"), "a line above the total")
+button().scripts.OnLeave(button())
+check(not sumLine(), "the mouse leaves: the line goes")
 drop = 1
 press()
 check(not bags[0][2] and count() == 2 and chatHas("sold 1 item for 2s 50c."), "a press sells it, though the server dropped the first try")

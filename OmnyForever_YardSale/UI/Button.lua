@@ -13,11 +13,36 @@ local button
 local items = {}
 local continues = false -- a Batch was already sold at this visit
 
+-- The line above the total. It belongs to the button, not to the game's tooltip,
+-- which others use too: it goes when the mouse leaves or the vendor closes.
+local sum
+local function hideTooltip()
+  if sum then sum:Hide() end
+  if GameTooltip then GameTooltip:Hide() end
+end
+
+local function drawSum(total)
+  local text = _G["GameTooltipTextLeft" .. total]
+  local width = ns.Game.Number(GameTooltip:GetWidth())
+  if not (text and width) then return end
+  if not sum then
+    sum = CreateFrame("Frame", nil, button)
+    sum:SetFrameStrata("TOOLTIP")
+    sum:SetFrameLevel(500)
+    Style.Fill(sum, { 0.6, 0.6, 0.6, 1 })
+  end
+  sum:SetSize(width - 20, 1) -- the tooltip keeps 10 free on each side
+  sum:ClearAllPoints()
+  sum:SetPoint("BOTTOMLEFT", text, "TOPLEFT", 0, 1)
+  sum:Show()
+end
+
 local function showTooltip()
+  if sum then sum:Hide() end
   if not button:IsVisible() or not GameTooltip then return end
   GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT")
   GameTooltip:AddLine("YardSale", 1, 1, 1)
-  local worth = 0
+  local worth, total = 0, nil
   for i = 1, math.min(#items, Batch.LIMIT) do
     local item = items[i]
     local price = item.vendor * item.count -- of the whole stack, so the lines add up to the sum below
@@ -28,6 +53,7 @@ local function showTooltip()
   end
   if #items > 0 then
     GameTooltip:AddDoubleLine("Total", Text.Column(worth), 1, 0.82, 0, 1, 0.82, 0)
+    total = GameTooltip:NumLines()
     GameTooltip:AddLine("The vendor's Buyback holds them all.", 0.6, 0.6, 0.6)
   end
   if #items > Batch.LIMIT then
@@ -38,6 +64,7 @@ local function showTooltip()
   end
   GameTooltip:AddLine("Right-click: choose what is sold.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
+  if total then drawSum(total) end
 end
 
 local function build()
@@ -56,7 +83,7 @@ local function build()
   button.label:ClearAllPoints()
   button.label:SetPoint("LEFT", icon, "RIGHT", 5, 0)
   button:SetScript("OnEnter", function(self) self.hovered = true; showTooltip() end)
-  button:SetScript("OnLeave", function(self) self.hovered = false; if GameTooltip then GameTooltip:Hide() end end)
+  button:SetScript("OnLeave", function(self) self.hovered = false; hideTooltip() end)
 end
 
 -- Shows `list` (Pick.List) as what is for sale. again: see Text.Button.
