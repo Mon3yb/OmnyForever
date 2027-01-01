@@ -17,6 +17,10 @@ H.test("the first test builds' switch and limit become switches", function()
   H.eq({ db.rarity, tostring(db.verdict), tostring(db.quality) }, { {}, "nil", "nil" })
 end)
 
+H.test("where Sell would not count a click leaves it out", function()
+  H.eq({ Settings.NextMark(nil, "set"), Settings.NextMark("sell", "set"), tostring(Settings.NextMark("keep", "set")) }, { "keep", "keep", "nil" })
+end)
+
 H.test("a click goes round: sell, keep, none", function()
   H.eq({ Settings.NextMark(nil), Settings.NextMark("sell"), tostring(Settings.NextMark("keep")) }, { "sell", "keep", "nil" })
 end)

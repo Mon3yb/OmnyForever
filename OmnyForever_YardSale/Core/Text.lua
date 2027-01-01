@@ -81,6 +81,10 @@ function Text.Fate(name, quality, why, stays, worthless, setup)
   return name .. ": stays. " .. (STAYS[stays] or "")
 end
 
+-- The menu's entry Sell. blocked: why it cannot be chosen (Pick.Blocked).
+local BLOCKED = { refundable = "can be refunded", set = "in an equipment set", setup = "BetaCarrot needs it", protected = "protected in your bags" }
+function Text.SellEntry(blocked) return blocked and "Sell (" .. BLOCKED[blocked] .. ")" or "Sell" end
+
 -- Added to a grey item that stays while EllesmereUI sells grey items by itself:
 -- it does not know YardSale's Marks. What its own bags protect it keeps.
 function Text.Ellesmere(quality, stays)

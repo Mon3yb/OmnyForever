@@ -217,8 +217,8 @@ function App.Mark(id, mark)
   App.Refresh()
 end
 
-function App.CycleMark(id)
-  if App.db then App.Mark(id, Settings.NextMark(App.db.marks[id])) end
+function App.CycleMark(id, blocked)
+  if App.db then App.Mark(id, Settings.NextMark(App.db.marks[id], blocked)) end
 end
 
 function App.Set(key, value)

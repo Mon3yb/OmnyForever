@@ -59,9 +59,9 @@ function Settings.Open(db)
   return db
 end
 
--- What a click makes of a Mark: none, sell, keep, none.
-function Settings.NextMark(mark)
-  if mark == nil then return "sell" end
-  if mark == "sell" then return "keep" end
-  return nil
+-- What a click makes of a Mark: none, sell, keep, none. blocked: Sell would not
+-- count for the item (Pick.Blocked), so a click leaves it out.
+function Settings.NextMark(mark, blocked)
+  if mark == "keep" then return nil end
+  return mark == nil and not blocked and "sell" or "keep"
 end

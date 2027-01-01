@@ -37,6 +37,22 @@ function Pick.Of(item, ctx)
   return "verdict"
 end
 
+-- Why a Mark Sell would not count for an item of App.Look, else nil.
+local BLOCKS = { refundable = true, set = true, setup = true, protected = true }
+function Pick.Blocked(item) return BLOCKS[item.bare] and item.bare or nil end
+
+-- The same by item ID, where a Mark is for every copy: only what counts for none
+-- of those in `items` is in it.
+function Pick.BlockedIDs(items)
+  local out = {}
+  for _, item in ipairs(items) do
+    local why = Pick.Blocked(item)
+    if not why then out[item.id] = false
+    elseif out[item.id] == nil then out[item.id] = why end
+  end
+  return out
+end
+
 -- Where an item stands in the bags' grid: "free" can go without a Mark (armor,
 -- weapons, everything grey), whether its rarity is on or not; "mark" goes only
 -- with one; "none" has no selling price. A click never moves an item.

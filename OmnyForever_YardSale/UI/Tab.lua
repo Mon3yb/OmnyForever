@@ -100,6 +100,26 @@ local function leave(b)
   showInfo()
 end
 
+-- The menu of an item (right-click): its Mark, and Sell greyed out where it
+-- would not count.
+local function menu(b)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local id, name, blocked = b.item.id, b.item.name or ("Item " .. b.item.id), b.item.blocked
+  if GameTooltip then GameTooltip:Hide() end
+  MenuUtil.CreateContextMenu(b, function(_, root)
+    root:CreateTitle(name)
+    local function entry(text, mark)
+      return root:CreateRadio(text, function() return ns.App.db.marks[id] == mark end, function()
+        ns.App.Mark(id, mark)
+        return MenuResponse and MenuResponse.CloseAll -- a radio leaves the menu open else
+      end)
+    end
+    entry(Text.SellEntry(blocked), "sell"):SetEnabled(not blocked)
+    entry("Keep", "keep")
+    entry("No mark", nil)
+  end)
+end
+
 local function cell(i)
   if cells[i] then return cells[i] end
   local b = CreateFrame("Button", nil, page)
@@ -117,7 +137,12 @@ local function cell(i)
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
   b.mark = Style.MarkText(b)
   Style.Highlight(b)
-  b:SetScript("OnClick", function(self) if self.item and not self.item.worthless then ns.App.CycleMark(self.item.id) end end)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", function(self, button)
+    if not self.item or self.item.worthless then return end
+    if button == "RightButton" then return menu(self) end
+    ns.App.CycleMark(self.item.id, self.item.blocked)
+  end)
   b:SetScript("OnEnter", function(self) over = self; showInfo() end)
   b:SetScript("OnLeave", leave)
   b:SetScript("OnHide", leave)
@@ -302,13 +327,17 @@ function Tab.Refresh()
     b:SetAlpha(usable and 1 or 0.4)
   end
   local items = ns.App.Look()
-  local n, worth = 0, 0
+  local n, worth, blocked = 0, 0, ns.Pick.BlockedIDs(items)
   for _, item in ipairs(items) do
+    item.blocked = ns.Pick.Blocked(item)
     if item.why then n, worth = n + 1, worth + item.vendor * item.count end
   end
   rule:SetText(Text.Rule(db.rarity, has, db.boe))
   now:SetText(Text.Now(n, worth, db.auto and #clashes == 0))
   local lists = { bags = ns.Pick.Merge(items), sell = marked("sell"), keep = marked("keep") }
+  for _, key in ipairs({ "sell", "keep" }) do
+    for _, item in ipairs(lists[key]) do item.blocked = blocked[item.id] or nil end
+  end
   views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
   views.keep.label:SetText("Marked Keep (" .. #lists.keep .. ")")
   for key, b in pairs(views) do b:SetActive(view == key) end
@@ -407,7 +436,7 @@ end
 function Tab.Build(p)
   page = p
   Style.PageHeader(page, "What goes to the vendor?",
-    "Click an item below to mark it: sell, keep, no mark. A mark counts for every copy, on all characters.")
+    "Click an item to mark it: sell, keep, no mark. Right-click: menu. A mark counts for every copy, on all characters.")
   local r = row("Sell when a vendor opens", AUTO_HINT)
   autoRow = r
   auto = Style.Switch(r, "", function(on) ns.App.SetAuto(on) end)

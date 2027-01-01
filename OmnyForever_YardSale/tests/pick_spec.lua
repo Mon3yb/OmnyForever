@@ -112,3 +112,14 @@ H.test("the grid can be sorted", function()
   end
   H.eq({ order("rarity"), order("mark"), order("worth"), order("name") }, { "23514", "43521", "12354", "53124" })
 end)
+
+H.test("where a Mark Sell would not count, it says why; by ID only when that is so for every copy", function()
+  local items = { { id = 1, bare = "set" }, { id = 1, bare = "rarity off" }, { id = 2, bare = "setup" }, { id = 2, bare = "protected" }, { id = 3, bare = "worn" } }
+  H.eq({ Pick.Blocked(items[1]), tostring(Pick.Blocked(items[2])), tostring(Pick.Blocked(items[5])) }, { "set", "nil", "nil" })
+  local ids = Pick.BlockedIDs(items)
+  H.eq({ ids[1], ids[2], ids[3] }, { false, "setup", false })
+  local Text = H.loadCore().Text
+  for _, why in ipairs({ "refundable", "set", "setup", "protected" }) do
+    assert(Text.SellEntry(Pick.Blocked({ bare = why })):find("^Sell %("), why)
+  end
+end)

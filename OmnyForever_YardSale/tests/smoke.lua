@@ -490,6 +490,40 @@ ns.App.Refresh()
 check(cellOf(7).mark.text == "WORN" and cellOf(9).mark.text == "SET", "what it keeps by itself says so on the icon")
 check(cellOf(4).icon.alpha == 1 and cellOf(7).icon.alpha < 1 and cellOf(2).icon.alpha < 1, "what stays is greyed, what goes is not")
 
+do -- The menu of an item, and a click, where the game keeps the item anyway
+  local root
+  _G.MenuUtil = { CreateContextMenu = function(owner, build)
+    root = { entries = {} }
+    function root:CreateTitle(text) self.title = text end
+    function root:CreateRadio(text, isOn, set)
+      local e = { text = text, isOn = isOn, set = set, on = true }
+      function e:SetEnabled(on) self.on = on end
+      self.entries[#self.entries + 1] = e
+      return e
+    end
+    build(owner, root)
+  end }
+  local function ticked() for i, e in ipairs(root.entries) do if e.isOn() then return i end end end
+  cellOf(4).scripts.OnClick(cellOf(4), "RightButton")
+  check(root.title == "Blue Sword" and root.entries[1].text == "Sell" and root.entries[1].on and ticked() == 1, "a right-click opens the menu, its mark ticked")
+  check(db.marks[4] == "sell", "and marks nothing")
+  root.entries[3].set()
+  check(db.marks[4] == nil and ticked() == 3, "No mark takes it away")
+  root.entries[1].set()
+  db.marks[9] = "sell"
+  ns.App.Refresh()
+  cellOf(9).scripts.OnClick(cellOf(9), "RightButton")
+  check(root.entries[1].text == "Sell (in an equipment set)" and root.entries[1].on == false and ticked() == 1, "in a set: Sell is greyed out and says why")
+  root.entries[3].set()
+  cellOf(9).scripts.OnClick(cellOf(9), "LeftButton")
+  check(db.marks[9] == "keep", "a click there leaves Sell out")
+  cellOf(9).scripts.OnClick(cellOf(9), "LeftButton")
+  check(db.marks[9] == nil and cellOf(9).mark.text == "SET", "and the next one takes Keep away")
+  _G.MenuUtil = nil
+  cellOf(4).scripts.OnClick(cellOf(4), "RightButton")
+  check(db.marks[4] == "sell", "without the game's menu a right-click does nothing")
+end
+
 -- Quest items
 ns.App.SetRarity(0, true)
 put(3, 1, 14)
