@@ -58,6 +58,9 @@ _Avoid_: Changelog (that is `CHANGELOG.md`), release notes, patch notes
 **News**:
 What a **Module** (or the Core) tells the player about its versions, a few short lines each, every line with a headline. The first one is shown large. A link in a line shows as a button to a **News Target**.
 
+**Notice**:
+A line of the **News** about something that is going to change for the player, in a highlighted box with a switch. The **Module** hears when it was shown, and changes nothing before.
+
 **News Target**:
 A place in a **Module Tab** or the **Overview** that a link in the **News** opens and highlights; each Module names its own.
 
