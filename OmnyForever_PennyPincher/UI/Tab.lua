@@ -18,7 +18,7 @@ local SWITCHES = {
   { "rows", "Margin below Create Auction", "What is left after the 5% cut, what a vendor pays, and the difference." },
   { "marks", "Marks in the price list", "Every price that is not worth posting at is marked." },
   { "usual", "Usual price", "Says so when a price is far from the last days. Needs Auctionator's scans." },
-  { "column", "Margin column in Auctionator", "On its Selling tab, in the place of Bid Price.", true },
+  { "column", "Margin column in Auctionator", "On its Selling tab, in the place of Bid Price. A right click on a column header there switches it too.", true },
   { "panel", "Side panel for Auctionator", "Beside its Selling tab: the cut, the vendor and the margin of what you post.", true },
 }
 local CAUTIONS = { { "off", "Off" }, { "normal", "Normal" }, { "high", "High" } }
@@ -71,8 +71,8 @@ function Tab.Build(p)
   note:SetSpacing(3)
   note:SetText("The deposit comes back when an item sells and is lost when it does not. A longer auction costs more of it: "
     .. "if a margin is too small, a shorter duration may do.\n\n"
-    .. "Auctionator: right-click any column header on its Selling tab to choose which columns show there, the Margin "
-    .. "and Bid Price too.")
+    .. "Auctionator: right-click any column header on its Selling tab to choose which columns show there. Margin "
+    .. "in that menu is the same switch as here, and you can have Bid Price back beside it.")
   local function layout(width)
     local w = width - 2 * Style.PAD
     for _, x in ipairs(rows) do x:SetWidth(w) end

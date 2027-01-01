@@ -63,18 +63,20 @@ local function keepOne(hide, layout)
   if first then hide[first] = false end
 end
 
--- Puts the Margin in the place of Bid Price (on) or Bid Price back. What the
--- player changes by a right click afterwards stays. Returns whether `hide` changed.
+-- Puts the Margin in the place of Bid Price (on) or Bid Price back. A Bid Price
+-- the player brings back by a right click stays. Returns whether `hide` changed.
 function Columns.Apply(hide, layout, on)
   local bid, note = Columns.Bid(layout), hide[NOTE]
   if not bid then return false end
   if on then
+    local hidden = hide[Columns.MARGIN]
+    hide[Columns.MARGIN] = false
     if note == "lent" then
       hide[bid], hide[NOTE] = true, "bid"
       return true
-    elseif note then return false end
+    elseif note then return hidden == true end
     hide[NOTE] = hide[bid] and "kept" or "bid"
-    hide[Columns.MARGIN], hide[bid] = false, true
+    hide[bid] = true
     return true
   end
   if not note and hide[Columns.MARGIN] then return false end
@@ -84,6 +86,9 @@ function Columns.Apply(hide, layout, on)
   keepOne(hide, layout)
   return true
 end
+
+-- Whether the Margin shows by Auctionator's table.
+function Columns.Shown(hide) return hide[Columns.MARGIN] == false end
 
 -- As the player logs out: see "lent" above.
 function Columns.Lend(hide, layout)

@@ -35,12 +35,12 @@ Mon3yb picked it from mockups A to F: F, the Margin in the place of Bid Price.
 - Two switches: **Margin column in Auctionator** (on by default) and **Side panel for Auctionator** (off by default). Both can show at once (Mon3yb, 2027-01-01, after one choice of three in the first build).
 - **The player is told before their interface changes.** Until they have seen the notice in What's New (only shown with Auctionator, with a switch) or the setting in the Module Tab (`PennyPincherDB.told`), nothing changes; one chat line per session on that tab says what there is. Once told, it comes with the next visit to the auction house; picking it in the setting works at once.
 - Column: the Margin of one at each listed price, for the amount and duration chosen, right-aligned in the colour of its Rating, the icon at its left. Stripe and wash on the row as in the Sell tab. Sorted by the price, which orders it the same way.
-- A right click on any of Auctionator's column headers chooses the columns (Auctionator's own menu). The news, the setting's page and the header's tooltip say so. What the player picks there stays.
+- A right click on any of Auctionator's column headers chooses the columns (Auctionator's own menu). The news, the setting's page and the header's tooltip say so. What the player picks there stays. Margin is always in that menu, also while its switch is off (Mon3yb, 2027-01-01); the two are one setting, so ticking it there puts it in the place of Bid Price and unticking brings Bid Price back. Only with PennyPincher off is it not there.
 - Side panel: the rows, the line with the lowest good price (a click takes it) and the Usual Price; right of the window, or of UwUnravelator's panel.
 
 How it hangs in there (read in Auctionator 361, `Adapter/Selling.lua`, every access guarded):
 
-- `AuctionatorSearchDataProviderMixin.GetTableLayout` is wrapped at login, before Auctionator builds the tab at the first visit: our column is always among them, hidden. Shown and hidden by Auctionator's own table of hidden columns. While the column is not in use its menu does not offer it.
+- `AuctionatorSearchDataProviderMixin.GetTableLayout` is wrapped at login, before Auctionator builds the tab at the first visit: our column is always among them, hidden. Shown and hidden by Auctionator's own table of hidden columns. The menu tells nobody what was picked, so the list's `UpdateDimensionsForHiding` is hooked and the table compared.
 - Bid Price is hidden in that table too. At logout it is put back, so nothing stays hidden if PennyPincher is removed, and hidden again at the next visit.
 - Amount, price and duration have no event: looked at ten times a second while the tab shows.
 

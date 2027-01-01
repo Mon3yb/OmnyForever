@@ -104,13 +104,13 @@ end
 local function placeSelling()
   if not selling then return end
   column, panel = Settings.Selling(App.db)
-  Selling.SetColumn(column)
+  Selling.SetColumn(column, App.db.enabled)
   refreshSelling()
 end
 
 local function attachSelling(again)
   if not selling then
-    local list = Selling.Attach()
+    local list = Selling.Attach(function(on) App.Set("column", on) end)
     if not list then -- Auctionator builds it as the window opens, maybe later than this
       if not again and Selling.Available() then Game.After(1, function() attachSelling(true) end) end
       return

@@ -373,7 +373,7 @@ tick()
 check(columns() == "Buyout Price, Bid Price, Available" and not visibleText("Vendor pays") and not mark(AuctionatorSellingFrame.CurrentPricesListing.ScrollArea, 1),
   "before the player was told nothing of Auctionator's tab changes")
 check(chatHas("can show your margin here too"), "a line in chat says what there is")
-check(rightClick() == "Buyout Price, Bid Price, Available, Time Left", "a right click offers the columns as ever")
+check(rightClick() == "Buyout Price, Bid Price, Margin, Available, Time Left", "only a right click offers the Margin already")
 
 local known = AuctionatorSellingFrame.CurrentPricesListing
 local update = known.UpdateTable
@@ -387,7 +387,7 @@ check(columns() == "Buyout Price, Bid Price, Available", "told: not under the pl
 visit()
 tick()
 check(columns() == "Buyout Price, Margin, Available" and laidOut > 0, "but with the next visit: the Margin in the place of Bid Price")
-check(rightClick() == "Buyout Price, Bid Price, Margin, Available, Time Left", "now a right click offers it too")
+check(rightClick() == "Buyout Price, Bid Price, Margin, Available, Time Left", "a right click still offers it")
 local list = AuctionatorSellingFrame.CurrentPricesListing.ScrollArea
 local bad, thin, good, bid = cellFor(250), cellFor(300), cellFor(3898), cellFor(nil)
 check(bad.text.text:find("^%-13") and bad.icon.shown and bad.icon.texture == ns.Text.ICONS.loss, "a cell: the Margin of one, red with its icon")
@@ -438,8 +438,28 @@ tick()
 check(not visibleText("Vendor pays") and not stripes(1) and columns() == "Buyout Price, Bid Price, Available", "off: nothing of ours")
 ns.App.Set("column", true)
 check(columns() == "Buyout Price, Margin, Available", "column again, at once: the player chose it")
+-- A column picked in the menu, as Auctionator does it.
+local function pick(header)
+  local l = AuctionatorSellingFrame.CurrentPricesListing
+  hide[header] = not hide[header]
+  l:UpdateDimensionsForHiding()
+  l:ApplyHiding()
+end
+pick("Margin")
+check(columns() == "Buyout Price, Bid Price, Available" and not PennyPincherDB.column, "hidden by a right click: the setting is off, Bid Price back")
+pick("Margin")
+check(columns() == "Buyout Price, Margin, Available" and PennyPincherDB.column, "shown by a right click: the setting is on")
+pick("Bid Price")
+check(columns() == "Buyout Price, Bid Price, Margin, Available" and PennyPincherDB.column, "Bid Price beside it by a right click")
+pick("Bid Price")
+PennyPincherDB.told = false
+ns.App.Set("enabled", true)
+check(columns() == "Buyout Price, Bid Price, Available", "not told again: nothing of ours")
+pick("Margin")
+check(columns() == "Buyout Price, Margin, Available" and PennyPincherDB.told, "picked before the news was read: it shows, the player chose it")
 SlashCmdList.OMNYPENNYPINCHER("toggle")
-check(columns() == "Buyout Price, Bid Price, Available", "/penny toggle gives Bid Price back")
+check(columns() == "Buyout Price, Bid Price, Available" and rightClick() == "Buyout Price, Bid Price, Available, Time Left",
+  "/penny toggle gives Bid Price back, and a right click offers only Auctionator's own")
 SlashCmdList.OMNYPENNYPINCHER("toggle")
 chat = {}
 SlashCmdList.OMNYPENNYPINCHER("debug")

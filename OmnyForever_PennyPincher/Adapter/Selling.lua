@@ -13,6 +13,7 @@ local Selling = {}
 ns.Selling = Selling
 
 local inUse = false -- the Margin column
+local offered = false -- the menu of a right click has it, in use or not
 local installed = false
 
 -- Whether this Auctionator has the Selling tab we know.
@@ -58,12 +59,12 @@ local function parts()
   return list, list.columnSpecification, hide
 end
 
--- The menu of a right click offers the Margin only while the column is in use.
+-- The menu of a right click offers the Margin unless PennyPincher is off.
 local function trimMenu(list)
   local theirs = list.CustomiseColumns
   if type(theirs) ~= "function" then return end
   list.CustomiseColumns = function(self, ...)
-    if inUse then return theirs(self, ...) end
+    if offered then return theirs(self, ...) end
     local all = self.columnSpecification
     self.columnSpecification = Columns.Without(all)
     local ok, err = pcall(theirs, self, ...)
@@ -73,18 +74,29 @@ local function trimMenu(list)
 end
 
 -- Once the tab is built, at the first visit: its price list for the Marks, or nil.
-function Selling.Attach()
+-- picked(on) is called when the player shows or hides the Margin in that menu.
+function Selling.Attach(picked)
   local list = parts()
   if not list or type(list.ScrollArea) ~= "table" or type(list.UpdateTable) ~= "function" then return nil end
   trimMenu(list)
+  -- The menu writes Auctionator's table and lays the list out; no one is told which column it was.
+  if type(list.UpdateDimensionsForHiding) == "function" then
+    hooksecurefunc(list, "UpdateDimensionsForHiding", function()
+      local _, layout, hide = parts()
+      if not (offered and hide and Columns.Bid(layout)) then return end
+      local shown = Columns.Shown(hide)
+      if shown ~= inUse then picked(shown) end
+    end)
+  end
   return list
 end
 
 -- Shows the Margin column in the place of Bid Price, or Bid Price again.
-function Selling.SetColumn(on)
+-- offer: whether the menu of a right click has it.
+function Selling.SetColumn(on, offer)
   local list, layout, hide = parts()
   if not list then return end
-  inUse = on and Columns.Bid(layout) ~= nil
+  inUse, offered = on and Columns.Bid(layout) ~= nil, offer
   local ok, changed = pcall(Columns.Apply, hide, layout, on)
   if ok and changed and list:IsVisible() then -- hidden, it lays itself out when it shows
     pcall(function()

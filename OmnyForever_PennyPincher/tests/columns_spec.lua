@@ -51,15 +51,18 @@ H.test("a Bid Price the player had hidden stays hidden", function()
   H.eq(shown(hide), "Buyout Available")
 end)
 
-H.test("what the player picks by a right click stays, also over the next visit and the next login", function()
+H.test("a Bid Price brought back by a right click stays, also over the next visit and the next login", function()
   local hide = fresh()
   Columns.Apply(hide, LAYOUT, true)
-  hide.Bid, hide.Margin = false, true
+  hide.Bid = false
   Columns.Apply(hide, LAYOUT, true)
-  H.eq(shown(hide), "Buyout Bid Available")
+  H.eq(shown(hide), "Buyout Bid Margin Available")
   Columns.Lend(hide, LAYOUT)
   Columns.Apply(hide, LAYOUT, true)
-  H.eq(shown(hide), "Buyout Bid Available")
+  H.eq(shown(hide), "Buyout Bid Margin Available")
+  hide.Margin = true -- left hidden by an earlier build: the setting counts
+  H.eq(Columns.Apply(hide, LAYOUT, true), true)
+  H.eq(Columns.Shown(hide), true)
 end)
 
 H.test("logged out, Bid Price is back; at the next visit it makes place again", function()

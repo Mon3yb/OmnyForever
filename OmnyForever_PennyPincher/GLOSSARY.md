@@ -17,7 +17,7 @@ What is left of the price after the **Cut**, minus what a vendor pays for the sa
 _Avoid_: Profit, gain (DustBuster's and GoldDigger's words)
 
 **Margin Column**:
-The **Margin** of one at every price listed on Auctionator's Selling tab, in the place of its Bid Price column. Auctionator's own menu (a right click on a column header) hides and shows it. A switch of its own, on by default.
+The **Margin** of one at every price listed on Auctionator's Selling tab, in the place of its Bid Price column. Auctionator's own menu (a right click on a column header) hides and shows it, which is the same as its switch in the settings (on by default).
 _Avoid_: Profit column
 
 **Side Panel**:
