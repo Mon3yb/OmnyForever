@@ -11,6 +11,13 @@
 - **BetaCarrot 3.2.1**: tells YardSale which gear your Situations and your Baseline use, so none of it is sold.
 - **DustBuster 0.9.1**: tells YardSale what a vendor pays best for, white and legendary gear too. Nothing changes in DustBuster itself.
 - **Core 0.6.3**: What's New tells of YardSale. A new Module's own news is not shown in the update that brings it.
+- **PennyPincher 0.2.0**: your margin on **Auctionator's Selling tab** too.
+  - A **Margin** column stands where Bid Price was: what one item leaves over the vendor at each listed price, after the 5% cut. Red: the vendor pays as much or more. Yellow: less than the deposit you risk.
+  - **You are told before anything changes**: with Auctionator installed, What's New has a highlighted section with a switch. The column comes with your next visit to the auction house after that.
+  - In the settings (`/penny`), **Margin column in Auctionator** and **Side panel for Auctionator** have a switch each: show one, both or none. The side panel stands beside the window with the cut, the vendor and the margin of what you are posting.
+  - **Right-click any column header** on that tab to choose which columns show. **Margin** is always in that menu, and ticking it there is the same as the switch in `/penny`. Switched off, Bid Price is back where it was.
+- **Core 0.6.2**: What's New can show a highlighted section with a switch, for something that is about to change for you, and news only for players it concerns.
+- **DingDong 0.2.5**: the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder. With more cooldowns ready than the list has room for, the other Reminders keep their rows and the last one says how many more there are.
 
 ## v0.9.0-beta27
 

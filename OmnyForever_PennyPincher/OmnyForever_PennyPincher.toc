@@ -4,7 +4,7 @@
 ## Title: Omny Forever |cffd08770[PennyPincher]|r
 ## Notes: Shows in the auction house's Sell tab what selling leaves over the vendor, and warns when it is not worth it.
 ## Author: Omny
-## Version: 0.1.0
+## Version: 0.2.0
 ## Group: OmnyForever
 ## Category: Omny Forever
 ## IconTexture: Interface\AddOns\OmnyForever\Media\Icon
@@ -16,11 +16,16 @@ Core\Margin.lua
 Core\Usual.lua
 Core\Text.lua
 Core\Settings.lua
+Core\Columns.lua
 Adapter\Game.lua
 Adapter\Auctionator.lua
+Adapter\Selling.lua
 UI\Style.lua
 UI\Block.lua
 UI\Marks.lua
+UI\Cell.lua
+UI\Cell.xml
+UI\Panel.lua
 UI\Tab.lua
 Main.lua
 News.lua

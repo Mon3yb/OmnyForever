@@ -7,6 +7,7 @@ OmnyForever.RegisterNews("OmnyForever", OmnyForever.ICON, {
     { "New: YardSale", "Mark items in /yard, and one button at the vendor sells them, ten at a time, so you can buy them all back.",
       when = function() return not OmnyForever.Flavor.realms end }, -- not on Retail
   },
+  { "0.6.2", quiet = true }, -- News with a notice, and only for whom it concerns
   { "0.6.0",
     { "The same Conditions", "BetaCarrot and SnackBar now use the same Conditions and editor, with a new one: Primary or "
       .. "Secondary talents." },
