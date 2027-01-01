@@ -50,6 +50,7 @@ function App.Evaluate()
   if index ~= App.active then
     App.active = index
     ns.Bar.Rebuild()
+    ns.Strip.Update()
     ns.Tab.Refresh()
   end
 end
@@ -209,6 +210,25 @@ function App.BarOwn(n, i)
   return App.store and select(2, App.store:BarSettings(Game.Character(), n, i or App.OnScreen())) or {}
 end
 
+-- The Setup whose Bars are on screen: in combat still the one before, when another
+-- is due (App.OnScreen). The Reagent Strip changes together with them.
+function App.StripSetup()
+  local due, shown = App.OnScreen(), ns.Bar.ShownKey()
+  if not App.store or not shown or App.store:BarsKey(Game.Character(), due) == shown then return due end
+  for i = 0, #App.Setups() do if App.store:BarsKey(Game.Character(), i) == shown then return i end end
+  return due
+end
+
+-- The settings as they are for the Reagent Bar of Setup i, and which are its own.
+function App.ReagentSettings(i)
+  if not App.store then return App.Settings(), {} end
+  return App.store:ReagentSettings(Game.Character(), i or App.StripSetup())
+end
+
+-- The place of the Strip on its own (nil: the default one), and saving it.
+function App.StripPlace(i) return App.store and App.store:StripPosition(Game.Character(), i or App.StripSetup()) end
+function App.SaveStripPlace(p, i) if App.store then App.store:SetStripPosition(Game.Character(), p, i or App.StripSetup()) end end
+
 -- The Bars that have their own `key`, of every Setup and Bag Mode: a list of titles
 -- with their Setup, and the name of the first.
 function App.BarsWithOwn(key)
@@ -219,6 +239,10 @@ function App.BarsWithOwn(key)
         list[#list + 1] = App.BarTitleOf(n, i)
         first = first or (i == 0 and list[1] or App.BarName(n, i))
       end
+    end
+    if select(2, App.ReagentSettings(i))[key] then
+      list[#list + 1] = "Reagents (" .. (i == 0 and "my bags" or App.Setups()[i].name) .. ")"
+      first = first or list[#list]
     end
   end
   return list, first
@@ -235,16 +259,25 @@ end
 -- Another value as soon as the Bars on screen are those of another Setup.
 function App.BarsKey() return App.store and App.store:BarsKey(Game.Character(), App.OnScreen()) end
 
--- Gives Bar n its own setting (Snacks.BAR_KEYS); nil: the common one again.
+-- Gives Bar n its own setting (Snacks.BAR_KEYS); nil: the common one again. n =
+-- Snacks.REAGENT_BAR is the Reagent Bar, which has "reagentsDocked" too.
 function App.SetBarSetting(n, key, value, i)
   i = i or App.OnScreen()
+  if App.store and n == Snacks.REAGENT_BAR then
+    local done
+    if key == "reagentsDocked" then done = App.store:SetReagentsDocked(Game.Character(), value, i)
+    else done = App.store:SetBarSetting(Game.Character(), n, key, value, i) end
+    if done then App.Changed() end
+    return
+  end
   if not App.store or n < 1 or n > App.Bars(i) then return end
   if App.store:SetBarSetting(Game.Character(), n, key, value, i) then App.Changed() end
 end
 
 -- One step up or down for a number, from what counts for the Bar now.
 function App.StepBarSetting(n, key, dir, i)
-  App.SetBarSetting(n, key, App.BarSettings(n, i)[key] + dir * Snacks.RANGES[key][3], i)
+  local settings = n == Snacks.REAGENT_BAR and App.ReagentSettings(i or App.OnScreen()) or App.BarSettings(n, i)
+  App.SetBarSetting(n, key, settings[key] + dir * Snacks.RANGES[key][3], i)
 end
 
 function App.NameBar(n, text, i)
@@ -315,10 +348,11 @@ end
 function App.UndoText(i)
   local entry = App.store and App.store:Removed(Game.Character(), i or App.active)
   if not entry then return nil end
-  return entry.id and (App.Item(entry.id).name or ("item " .. entry.id)) or entry.title
+  local id = entry.id or entry.reagent
+  return id and (App.Item(id).name or ("item " .. id)) or entry.title
 end
 
--- Brings back the Snack or Bar removed last from Setup i.
+-- Brings back the Snack, Bar or Reagent removed last from Setup i.
 function App.Undo(i)
   if not App.store then return end
   i = i or App.active
@@ -990,8 +1024,9 @@ end
 
 -- Reagents ------------------------------------------------------------------------------
 
--- The Reagents of your class as the Reagents page and the Strip show them
--- (Reagents.Rows), each with name, icon and quality; {} for a class without.
+-- The Reagents of your class as the pages and the Strip show them (Reagents.Rows),
+-- each with name, icon and quality, `on` as in Setup i (nil: the one on screen, 0
+-- Bag Mode); {} for a class without.
 -- A count the client hides keeps the last one it told; one it never told is
 -- taken as plenty (no false alarm).
 local reagentCounts = {}
@@ -1019,7 +1054,7 @@ local function readAmmo()
   }
 end
 
-function App.ReagentRows()
+function App.ReagentRows(i)
   local class = Game.PlayerClass()
   local list, ammo = ns.Reagents.For(class), readAmmo()
   if #list == 0 and not ammo then return {} end
@@ -1027,13 +1062,13 @@ function App.ReagentRows()
   local saved = App.store and App.store:Reagents(Game.Character()) or nil
   if saved and ammo then ns.Reagents.MoveAmmo(saved, ammo.slot) end
   local on = ns.Reagents.DefaultOn(class, Game.IsPlayerSpell)
-  local rows = ns.Reagents.Rows(class, saved, reagentCounts, on, ammo)
   -- (A hunter's ammunition is only known with the weapon.)
   if saved and App.store:AutoBuyToMove(Game.Character()) and (ammo or not ns.Reagents.AMMO_CLASS[class]) then
-    ns.Reagents.MoveAutoBuy(saved, rows)
+    ns.Reagents.MoveAutoBuy(saved, ns.Reagents.Rows(class, saved, reagentCounts, on, ammo))
     App.store:SetAutoBuyMoved(Game.Character())
-    rows = ns.Reagents.Rows(class, saved, reagentCounts, on, ammo)
   end
+  local rows = ns.Reagents.Rows(class, saved, reagentCounts, on, ammo,
+    App.store and App.store:ReagentsOn(Game.Character(), i or App.StripSetup()))
   ns.Reagents.MarkUnlearned(rows, Game.KnowsSpell, Game.SpellLevel)
   for _, r in ipairs(rows) do
     local item = App.Item(r.itemID)
@@ -1043,14 +1078,18 @@ function App.ReagentRows()
 end
 
 -- Sets what you chose for a Reagent: field "on", "buy" or "fill" (true / false), "showAt"
--- or "want" (a number; empty goes back to the shipped one or to none). False
--- when the value does not fit.
+-- or "want" (a number; empty goes back to the shipped one or to none). "on" is for Setup i
+-- (nil: the one on screen), the others for all. False when the value does not fit.
 local dismissed = {} -- itemID -> true: off the Strip until the next loading screen
-local function setReagent(itemID, field, value)
+local function setReagent(itemID, field, value, i)
   if not App.store then return false end
   local saved = App.store:Reagents(Game.Character(), true)
   if not saved then return false end
-  if field == "on" then return ns.Reagents.SetOn(saved, itemID, value) end
+  if field == "on" then
+    if type(value) ~= "boolean" then return false end
+    App.store:ReagentsOn(Game.Character(), i or App.StripSetup(), true)[itemID] = value
+    return true
+  end
   if field == "buy" then return ns.Reagents.SetBuy(saved, itemID, value) end
   if field == "showAt" then return ns.Reagents.SetShowAt(saved, itemID, value) end
   if field == "want" then return ns.Reagents.SetWant(saved, itemID, value) end
@@ -1058,14 +1097,35 @@ local function setReagent(itemID, field, value)
   return false
 end
 
-function App.SetReagent(itemID, field, value)
-  local done = setReagent(itemID, field, value)
+function App.SetReagent(itemID, field, value, i)
+  local done = setReagent(itemID, field, value, i)
   if done and field == "on" then dismissed[itemID] = nil end -- ticked again: shown again
   if done then ns.Strip.Update() end
   return done
 end
 
--- The Reagents on the Strip: ticked under Show, low and not Dismissed.
+-- Takes a Reagent off the Reagent Bar of Setup i; Undo brings it back.
+function App.RemoveReagent(itemID, i)
+  if not App.store then return end
+  App.store:RemoveReagent(Game.Character(), itemID, i)
+  App.Changed()
+end
+
+-- Puts the item held with the mouse on the Reagent Bar of Setup i, if it is a Reagent.
+function App.DropReagent(i)
+  local id = Game.CursorItem()
+  if not id then return end
+  Game.ClearCursor()
+  for _, r in ipairs(App.ReagentRows(i)) do
+    if r.id == id then
+      App.SetReagent(id, "on", true, i)
+      return ns.Tab.Refresh()
+    end
+  end
+  App.Print((App.Item(id).name or "That") .. " is none of the Reagents your spells or weapon use up.")
+end
+
+-- The Reagents on the Strip: on the Reagent Bar of the Setup on screen, low and not Dismissed.
 function App.LowReagents() return ns.Reagents.Shown(App.ReagentRows(), dismissed) end
 
 -- Puts carried ammunition into the ammo slot; in a fight, once it is over.
@@ -1137,7 +1197,7 @@ local function autoBuy()
     -- Only what is in the bags takes over: a buy that failed changes nothing.
     local saved = (result == "has" or result and (bought[up.to] or 0) > 0) and App.store:Reagents(who, true)
     if saved then
-      ns.Reagents.ApplyUpgrade(saved, up)
+      ns.Reagents.ApplyUpgrade(saved, up, App.store:AllReagentsOn(who))
       dismissed[up.to] = nil
       App.Print("Auto-buy now buys " .. (names[up.to] or "stronger ammunition") .. " in place of "
         .. (App.Item(up.from).name or "the weaker one") .. ".")
@@ -1758,6 +1818,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     App.Fighting(false)
     readAuras()
     ns.Bar.CombatEnded()
+    ns.Strip.Update() -- it waited with the Bars of another Setup
     equipWaiting()
   elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
     local id, success = ...
@@ -1819,7 +1880,7 @@ local function debugLines(print)
   end
   if #low > 0 or #buys > 0 then
     print("  Reagents shown = " .. table.concat(low, ", ") .. "; dismissed = " .. (#gone > 0 and table.concat(gone, ", ") or "none")
-      .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(settings.reagentsDocked)
+      .. "; Strip shown = " .. tostring(ns.Strip.IsShown()) .. ", beside the Bar = " .. tostring(App.ReagentSettings().reagentsDocked)
       .. ", Auto-buy = " .. (#buys > 0 and table.concat(buys, ", ") or "none") .. ", Always upgrade = " .. tostring(settings.ammoUpgrade))
   end
   for i, id in ipairs(App.List()) do

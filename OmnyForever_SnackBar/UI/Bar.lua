@@ -641,6 +641,9 @@ function Bar.Place(n)
 end
 
 -- How the first Bar runs on screen: in combat still as before a change.
+-- App.BarsKey of the Bars on screen: in combat those of another Setup wait.
+function Bar.ShownKey() return shownBars end
+
 function Bar.Laid() return bars[1] and bars[1].laid end
 
 -- Bar n was removed: it and those after it take the places saved for them now.

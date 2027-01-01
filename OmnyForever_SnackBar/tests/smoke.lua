@@ -3424,13 +3424,15 @@ do
   Tab.Select(nil)
 end
 
--- Reagents: the sub-tab lists the class's Reagents; the switch, Show at and
--- the Want are kept for the character.
+-- Reagents: Shopping lists the class's Reagents with Low at, Auto-buy and Want, kept for the
+-- character; which of them show is each Setup's own, on its Reagent Bar.
 do
   local App, Tab = snackNs.App, snackNs.Tab
   local ANKH, FISH_OIL = 17030, 17058
   SlashCmdList.SNACKBAR("")
-  subTab("Reagents")
+  check(#buttons("Reagents") == 0, "there is no page Reagents")
+  subTab("Shopping")
+  click(buttons("Reagents")[1])
   check(visibleText("The spells of your class use up no items, and you wear no weapon that shoots.") and #App.ReagentRows() == 0, "a warrior has no Reagents, and the page says so")
   classes.player = "SHAMAN"
   ITEMS[ANKH] = ITEMS[ANKH] or { name = "Ankh", class = 5, quality = 1 }
@@ -3441,25 +3443,30 @@ do
   local function row(id)
     for _, r in ipairs(App.ReagentRows()) do if r.id == id then return r end end
   end
-  -- Show and Show at are on the page Reagents, Auto-buy and Want on the Reagents side of Shopping.
-  local function reagentPage(kind)
-    subTab(kind == "show" and "Reagents" or "Shopping")
-    if kind == "buy" then click(buttons("Reagents")[2]) end
+  -- What the character saved about its Reagents as an older build left it, or nothing.
+  local function forget(saved)
+    local c = SnackBarDB.characters[snackNs.Game.Character()]
+    c.reagents = saved
+    for _, s in ipairs(c.setups) do s.ownBars.reagents = nil end
+    c.ownBars.reagents = nil
+  end
+  local function reagentPage()
+    subTab("Shopping")
+    click(buttons("Reagents")[1])
   end
   local function widget(id, mark)
-    if OmnyForeverHub:IsShown() and (mark == "on" or mark == "buy" or mark == "want" or mark == "showAt") then
-      local want = (mark == "on" or mark == "showAt") and "showAt" or "want"
+    if OmnyForeverHub:IsShown() then
       local there = false
-      for _, w in ipairs(widgets) do there = there or w.reagentBox == want and w.parent:IsVisible() end
-      if not there then reagentPage(want == "showAt" and "show" or "buy") end
+      for _, w in ipairs(widgets) do there = there or w.reagentBox and w.parent:IsVisible() end
+      if not there then reagentPage() end
     end
     for _, w in ipairs(widgets) do
-      if (w.reagentBox == mark or (mark == "on" and w.reagentSwitch) or (mark == "buy" and w.buySwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
+      if (w.reagentBox == mark or (mark == "buy" and w.buySwitch)) and w:IsVisible() and w.parent.itemID == id then return w end
     end
   end
   check(#App.ReagentRows() == 3 and not visibleText("The spells of your class use up no items, and you wear no weapon that shoots."), "a shaman has three")
   check(row(ANKH).on and not row(ANKH).low and row(ANKH).showAt == 1 and not row(FISH_OIL).on, "the Ankh is followed, as Reincarnation is known; Fish Oil is not")
-  check(widget(ANKH, "showAt"):GetText() == "1" and widget(ANKH, "want"):GetText() == "" and widget(ANKH, "on").ticked, "its row shows Show at 1 and no Want")
+  check(widget(ANKH, "showAt"):GetText() == "1" and widget(ANKH, "want"):GetText() == "", "its row shows Low at 1 and no Want")
   local function type_(id, field, text)
     local b = widget(id, field)
     b.scripts.OnEditFocusGained(b)
@@ -3468,9 +3475,9 @@ do
   end
   type_(ANKH, "showAt", "3")
   type_(ANKH, "want", "10")
-  check(row(ANKH).showAt == 3 and row(ANKH).want == 10 and row(ANKH).low and (reagentPage("show") or visibleText("1 Reagent is low.")), "typed numbers are kept: with Show at 3 the three Ankhs are low")
-  click(widget(FISH_OIL, "on"))
-  check(row(FISH_OIL).on and row(FISH_OIL).low and visibleText("2 Reagents are low."), "a click follows Fish Oil, low with none in the bags")
+  check(row(ANKH).showAt == 3 and row(ANKH).want == 10 and row(ANKH).low, "typed numbers are kept: with Show at 3 the three Ankhs are low")
+  App.SetReagent(FISH_OIL, "on", true)
+  check(row(FISH_OIL).on and row(FISH_OIL).low, "putting it on follows Fish Oil, low with none in the bags")
   -- Spells not learned yet: the ticks stay, but nothing shows and the page says why.
   local onStrip = function(id)
     for _, w in ipairs(widgets) do if w.reagentIcon and w:IsVisible() and w.reagent and w.reagent.id == id then return true end end
@@ -3483,22 +3490,24 @@ do
   fireEvent("SPELLS_CHANGED")
   check(not onStrip(ANKH) and not onStrip(FISH_OIL), "without them neither is, ticked or not")
   check(visibleText("Not learned yet: Reincarnation, level 30") and visibleText("Not learned yet: Water Walking"), "the page names the spell, and its level when known")
-  check(widget(FISH_OIL, "on").ticked and not visibleText("2 Reagents are low."), "the tick stays, and they do not count as low")
+  check(row(FISH_OIL).on, "it stays on")
   spells = { [21169] = true, [546] = true }
   fireEvent("SPELLS_CHANGED")
-  check(onStrip(ANKH) and onStrip(FISH_OIL) and visibleText("2 Reagents are low.") and not visibleText("Not learned yet: Reincarnation, level 30"), "once learned they show by themselves, at any rank")
+  check(onStrip(ANKH) and onStrip(FISH_OIL) and not visibleText("Not learned yet: Reincarnation, level 30"), "once learned they show by themselves, at any rank")
   _G.C_Spell = getSpell
   spells = { [20608] = true, [546] = true }
-  click(widget(ANKH, "on"))
-  check(not row(ANKH).on and visibleText("1 Reagent is low."), "another click stops following the Ankh")
+  App.SetReagent(ANKH, "on", false)
+  check(not row(ANKH).on, "taking it off stops following the Ankh")
   type_(ANKH, "showAt", "")
   check(row(ANKH).showAt == 1, "an emptied Show at goes back to the shipped number")
   local saved = SnackBarDB.characters[snackNs.Game.Character()].reagents
-  check(saved[ANKH].on == false and saved[ANKH].want == 10 and saved[ANKH].showAt == nil and saved[FISH_OIL].on == true, "all of it is saved for the character")
+  local setupOn = App.store:ReagentsOn(snackNs.Game.Character(), App.OnScreen())
+  check(saved[ANKH].want == 10 and saved[ANKH].showAt == nil and saved[ANKH].on == nil and setupOn[ANKH] == false and setupOn[FISH_OIL] == true,
+    "the numbers are saved for the character, what shows for the Setup")
   check(#App.Setups() >= 1 and not Tab.BarState():find("Reagent"), "the Setups and the Hub status are untouched")
 
   -- The Reagent Strip: beside the Bar, only what is low, in combat too.
-  SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
+  forget(nil)
   OmnyForeverHub:Hide()
   App.SetSetting("shown", true)
   local strip = OmnyForeverSnackBarReagents
@@ -3574,12 +3583,12 @@ do
   local d = anchorOf("SnackBar.Reagents")
   if d then
     check(d.size == nil and d.module == nil, "beside the Bar the layout editor does not list it")
-    App.SetSetting("reagentsDocked", false)
+    App.SetBarSetting("reagents", "reagentsDocked", false)
     check(d.module == "SnackBar" and strip.point[2] == UIParent and strip.point[5] == -232 and d.read() == nil, "on its own it has a default place and an anchor")
     App.SetSetting("scale", 200)
     d.save({ point = "CENTER", relPoint = "CENTER", x = 100, y = 40 })
     local w, h = d.size()
-    local p = SnackBarDB.reagentsPosition
+    local p = App.StripPlace()
     local x, y = p.x, p.y
     if p.point:find("LEFT") then x = x + w / 2 elseif p.point:find("RIGHT") then x = x - w / 2 end
     if p.point:find("TOP") then y = y - h / 2 elseif p.point:find("BOTTOM") then y = y + h / 2 end
@@ -3587,17 +3596,142 @@ do
     App.SetSetting("scale", 100)
     check(near(strip.point[4], p.x), "... and a change of Scale leaves it there")
     SlashCmdList.SNACKBAR("")
-    subTab("Settings")
-    snackNs.SettingsTab.Show(5)
-    check(buttons("Move...")[1] ~= nil, "Settings > Bars offers Move... for it")
+    subTab("Setups")
+    Tab.ToggleSetting("reagents")
+    check(Tab.barPanel:IsVisible() and #buttons("Move...") > 0 and visibleText("Beside the first Bar") and visibleText("Stays put"), "its settings offer Move... and its direction")
+    App.SetBarSetting("reagents", "reagentsDocked", true)
+    check(not visibleText("Stays put"), "beside the Bar it runs as that does")
+    App.SetBarSetting("reagents", "reagentsDocked", false)
+    Tab.ClosePopups()
     SlashCmdList.SNACKBAR("reset")
-    check(SnackBarDB.reagentsPosition == nil and strip.point[5] == -232, "/snack reset puts it back")
-    App.SetSetting("reagentsDocked", true)
+    check(App.StripPlace() == nil and strip.point[5] == -232, "/snack reset puts it back")
+    App.SetBarSetting("reagents", "reagentsDocked", true)
     check(strip.point[2] == OmnyForeverSnackBar and d.module == nil, "and back beside the Bar")
   end
   chat = {}
   SlashCmdList.SNACKBAR("debug")
   check(chatHas("Reagents shown = item " .. ANKH .. " 0 (at 1)"), "/snack debug names them")
+  -- The Reagent Bar on the Setups page: below the Bars, each Setup its own.
+  do
+    forget({ [ANKH] = { want = 10 }, [FISH_OIL] = { on = true } }) -- as an older build left it
+    local bag = App.BagMode()
+    App.SetSetting("bags", false)
+    OmnyForeverHub:SetSize(1, 1)
+    SlashCmdList.SNACKBAR("")
+    subTab("Setups")
+    local function on(i)
+      local ids = {}
+      for _, r in ipairs(App.ReagentRows(i)) do if r.on then ids[#ids + 1] = r.id end end
+      return table.concat(ids, ",")
+    end
+    local function tiles()
+      local list = {}
+      for _, w in ipairs(widgets) do if w.reagentTile and w:IsVisible() then list[#list + 1] = w end end
+      return list
+    end
+    local function lines()
+      local list = {}
+      for _, w in ipairs(widgets) do if w.reagentLine and w:IsVisible() then list[#list + 1] = w end end
+      return list
+    end
+    local snacks, bars = #App.List(), App.Bars()
+    check(Tab.reagents.row:IsVisible() and #tiles() == 2 and tiles()[1].reagent.id == ANKH and tiles()[2].reagent.id == FISH_OIL,
+      "the row starts with what was shown before: the known spell's Ankh and the ticked Fish Oil")
+    local first = Tab.Selected()
+    local i = App.NewSetup(0, first, "Other")
+    first = first + 1
+    check(on(i) == on(first), "a new Setup has the same")
+    Tab.Select(first)
+    -- The + square.
+    click(Tab.reagents.row.plus)
+    check(#lines() == 1 and visibleText("Show once it is low"), "the + square lists the one that is not on it")
+    local third = lines()[1].reagent.id
+    click(lines()[1])
+    check(#tiles() == 3 and #lines() == 0 and not Tab.reagents.row.plus:IsShown(), "a click puts it on; with all on it there is no + square")
+    check(on(i) == ANKH .. "," .. FISH_OIL, "the other Setup is as it was")
+    check(#App.List() == snacks and App.Bars() == bars, "it counts neither as a Snack nor as a Bar")
+    -- Right-click, the red X, Undo.
+    local function right(b) b.scripts.OnClick(b, "RightButton") end
+    right(tiles()[1])
+    check(tiles()[1].cross:IsShown() and on(first):find(tostring(ANKH)), "a right-click asks first")
+    right(tiles()[1])
+    check(not tiles()[1].cross:IsShown(), "another one keeps it")
+    right(tiles()[1])
+    Tab.MouseDown()
+    check(not tiles()[1].cross:IsShown(), "so does a click elsewhere")
+    right(tiles()[1])
+    click(tiles()[1])
+    check(#tiles() == 2 and not on(first):find(tostring(ANKH)) and on(i):find(tostring(ANKH)), "a click on the X takes it off this Setup only")
+    check(App.UndoText(first) == (App.Item(ANKH).name or "item " .. ANKH), "Undo names it")
+    App.Undo(first)
+    check(#tiles() == 3, "... and brings it back")
+    App.SetReagent(third, "on", false, first)
+    Tab.Refresh()
+    -- Dropped from the bags.
+    local cursor = snackNs.Game.CursorItem
+    snackNs.Game.CursorItem = function() return third end
+    Tab.reagents.row.scripts.OnReceiveDrag(Tab.reagents.row)
+    check(#tiles() == 3, "one dropped from the bags is put on")
+    chat = {}
+    snackNs.Game.CursorItem = function() return FLASK end
+    Tab.reagents.row.scripts.OnReceiveDrag(Tab.reagents.row)
+    snackNs.Game.CursorItem = cursor
+    check(#tiles() == 3 and #App.List() == snacks and chatHas("none of the Reagents"), "what is no Reagent is not")
+    -- Its look: that of the first Bar until it has its own.
+    App.SetBarSetting(1, "size", 44, first)
+    check(App.ReagentSettings(first).size == 44, "it is as big as the first Bar's icons")
+    App.SetBarSetting("reagents", "size", 30, first)
+    check(App.ReagentSettings(first).size == 30 and App.BarSettings(1, first).size == 44 and App.ReagentSettings(i).size ~= 30, "its own size is its own")
+    App.StepBarSetting("reagents", "size", 1, first)
+    check(App.ReagentSettings(first).size == 32, "... and steps")
+    App.SetBarSetting("reagents", "size", nil, first)
+    App.SetBarSetting(1, "size", nil, first)
+    Tab.ToggleSetting("reagents")
+    for _, b in ipairs(Tab.barPanel.tabs) do click(b) check(Tab.barPanel:IsVisible(), "its settings open at " .. b.label.text) end
+    Tab.ToggleSetting(1)
+    check(visibleText("Direction") and not visibleText("Place"), "a Bar's own are others")
+    Tab.ClosePopups()
+    -- A low page: the row gets smaller rather than run out of it.
+    check(Tab.reagents.row.top + Tab.reagents.row:GetHeight() <= 489 - 34 - 74 - 10, "it fits on the smallest page")
+    Tab.Select(i)
+    for _ = App.Bars(i) + 1, 4 do App.AddBar(i) end
+    for _, id in ipairs({ unpack(App.List(first)) }) do App.Add(id, i) end
+    check(Tab.reagents.row.top + Tab.reagents.row:GetHeight() <= 489 - 34 - 74 - 10, "... with four Bars too")
+    while App.Bars(i) > 1 do App.RemoveBar(nil, i) end
+    Tab.Select(first)
+    -- On screen it changes with the Bars: in a fight not before them.
+    OmnyForeverHub:Hide()
+    carry(0)
+    App.Pin(App.Setups()[first].name)
+    for id in on(first):gmatch("%d+") do App.SetReagent(tonumber(id), "on", false, i) end
+    check(strip:IsShown() and onStrip():find(tostring(ANKH)), "the Setup on screen shows its Reagents")
+    inCombat = true
+    fireEvent("PLAYER_REGEN_DISABLED")
+    App.Pin(App.Setups()[i].name)
+    check(strip:IsShown() and onStrip():find(tostring(ANKH)), "another Setup due in a fight waits, as its Bars do")
+    inCombat = false
+    fireEvent("PLAYER_REGEN_ENABLED")
+    check(not strip:IsShown(), "after it the other Setup shows, which has none")
+    App.Pin(nil)
+    -- Everything in my bags has its own.
+    App.SetSetting("bags", true)
+    check(strip:IsShown(), "Everything in my bags starts with them too")
+    SlashCmdList.SNACKBAR("")
+    subTab("Setups")
+    barShows("Everything in my bags")
+    do
+      check(Tab.BarsOpen() == 0 and Tab.bagReagents.row:IsVisible() and #tiles() == 2, "its page has the row")
+      Tab.ToggleSetting("reagents")
+      check(visibleText("Reagents of Everything in my bags"), "... with its settings")
+      Tab.ClosePopups()
+    end
+    App.SetSetting("bags", bag)
+    App.DeleteSetup(i)
+    Tab.Select(nil)
+    forget(nil)
+    OmnyForeverHub:Hide()
+    carry(0)
+  end
   classes.player, _G.IsPlayerSpell, bags[ANKH] = "WARRIOR", nil, nil
   App.SetReagent(FISH_OIL, "on", false)
   check(not strip:IsShown(), "a class without Reagents has no Strip")
@@ -3670,7 +3804,7 @@ do
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
   check(not strip:IsShown(), "with the stronger ones in the slot nothing is left to do")
   SlashCmdList.SNACKBAR("")
-  subTab("Reagents")
+  reagentPage()
   local function pageRow(id) return widget(id, "want").parent end
   check(pageRow(SHARP).spells.text == "In your ammo slot" and pageRow(ARROW).spells.text == "+1.5 damage per second", "the page says which one is in the slot")
   pageRow(ARROW).scripts.OnMouseUp(pageRow(ARROW), "RightButton")
@@ -3699,7 +3833,7 @@ do
   check(not strip:IsShown(), "a slot the client hides raises no alarm")
   worn[0] = ARROW
   local mine = SnackBarDB.characters[snackNs.Game.Character()]
-  mine.reagents = { [0] = { on = true, showAt = 50, want = 300 } }
+  forget({ [0] = { on = true, showAt = 50, want = 300 } })
   fireEvent("UNIT_INVENTORY_CHANGED", "player")
   check(not strip:IsShown() and row(ARROW).showAt == 50 and row(ARROW).want == 300 and mine.reagents[0] == nil, "the numbers of the one row of older builds go to the kind in the slot")
   -- Auto-buy: a vendor with arrows (200 for 10c), a quiver with 6 slots.
@@ -3735,9 +3869,7 @@ do
     visit()
     check(#calls == 0 and #chat == 0, "Auto-buy is off from the start: a vendor visit buys nothing")
     SlashCmdList.SNACKBAR("")
-    subTab("Reagents")
-    check(visibleText("Show") and not visibleText("Auto-buy") and not widget(ARROW, "buy").ticked and visibleText("Auto-buy") and not visibleText("Show at"),
-      "the Reagents page has what shows, Shopping has Auto-buy, off at first")
+    check(not widget(ARROW, "buy").ticked and visibleText("Auto-buy") and visibleText("Low at"), "Shopping has Low at and Auto-buy, off at first")
     check(not widget(FEATHERED, "buy") and widget(FEATHERED, "want"), "arrows no vendor sells have a Want but no Auto-buy")
     click(widget(ARROW, "buy"))
     check(row(ARROW).buy and #calls == 0, "its box turns it on")
@@ -3912,7 +4044,7 @@ do
       visit()
       check(#calls == 0 and not Clash.IsShown(), "without Auto-buy there is no clash")
       SlashCmdList.SNACKBAR("")
-      subTab("Reagents")
+      reagentPage()
       check(not visibleText("Choose who buys"), "... and none on the page")
       click(widget(ARROW, "buy"))
       check(Clash.IsShown() and visibleText("Choose who buys") and visibleText("EllesmereUI buys this too: waits for your choice")
@@ -3941,7 +4073,8 @@ do
     end
     -- What the one switch of older builds bought keeps being bought.
     local me = SnackBarDB.characters[snackNs.Game.Character()]
-    me.reagents, SnackBarDB.settings.autoBuy = { [ARROW] = { on = true, want = 5 }, [SHARP] = { want = 5 } }, true
+    forget({ [ARROW] = { on = true, want = 5 }, [SHARP] = { want = 5 } })
+    SnackBarDB.settings.autoBuy = true
     check(row(ARROW).buy and not row(SHARP).buy, "the old switch is moved to the rows it bought")
     App.SetReagent(ARROW, "buy", false)
     App.SetReagent(SHARP, "on", true)
@@ -3959,7 +4092,7 @@ do
   _G.GetInventoryItemID, classes.player = getInventory, "WARRIOR"
   _G.UnitLevel = getLevel
   SlashCmdList.SNACKBAR("")
-  SnackBarDB.characters[snackNs.Game.Character()].reagents = nil
+  forget(nil)
   subTab("Setups")
 end
 

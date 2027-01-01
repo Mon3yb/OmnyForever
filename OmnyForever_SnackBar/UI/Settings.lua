@@ -55,10 +55,6 @@ local GROUPS = {
     { label = "Twins count as one", key = "twins", note = "A food stands for every food with the very same Well Fed. The Bar counts all of them"
       .. " in your bags and a click eats leftovers first; the Shopping page buys the cheapest. Off: only the food you picked counts." },
   } },
-  { title = "Reagents", rows = {
-    { label = "Reagents beside the Bar", key = "reagentsDocked", move = true,
-      note = "Reagents that are low show at the end of the first Bar and look like it. Off: they have a place of their own, set with Move..." },
-  } },
 }
 Page.ROW = {} -- key -> its line above
 for _, group in ipairs(GROUPS) do
@@ -162,18 +158,8 @@ local function createLine(host, def, y)
     own:SetPoint("LEFT", s.label, "RIGHT", 12, 0)
     explain(s)
     line.switch = s
-    local move
-    if def.move then
-      move = button("Move...", 64, function()
-        local core = ns.Bar.Editor()
-        if core then core.OpenEditor(ns.Strip.ANCHOR) end
-      end)
-      move:SetPoint("RIGHT", s, "LEFT", -10, 0)
-      move:SetFrameLevel((s:GetFrameLevel() or 0) + 2) -- above the switch, which reaches over the line
-    end
     function line.Refresh(settings)
       s:SetOn(settings[def.key])
-      if move then move:SetShown(not settings[def.key] and ns.Bar.Editor() ~= nil) end
     end
   end
   return line
@@ -222,7 +208,6 @@ function Page.Refresh()
     row.host:SetShown(on)
     if on then
       title:SetText(GROUPS[i].title)
-      scope:SetShown(GROUPS[i].title ~= "Reagents")
       for k, line in ipairs(row.lines) do
         line.Refresh(settings)
         local key, first = GROUPS[i].rows[k].key, nil

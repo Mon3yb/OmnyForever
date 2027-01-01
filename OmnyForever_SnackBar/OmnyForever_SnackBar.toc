@@ -46,6 +46,7 @@ UI\Missing.lua
 UI\MailMenu.lua
 UI\AuctionMenu.lua
 UI\Tab.lua
+UI\ReagentBar.lua
 UI\Popups.lua
 News.lua
 Main.lua

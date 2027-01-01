@@ -1,8 +1,8 @@
 -- SnackBar: the Reagent Strip on screen. A plain icon with its count for each
--- Reagent ticked under Show that is low (Core/Reagents.lua: Reagents.Shown), nothing
+-- Reagent on the Setup's Reagent Bar that is low (Core/Reagents.lua: Reagents.Shown), nothing
 -- while all are plenty. Docked beside the first Bar, at the end it grows to
--- (Layout.Dock), or on its own with an anchor in the Core's layout editor
--- (setting reagentsDocked).
+-- (Layout.Dock), or on its own with an anchor in the Core's layout editor. Which
+-- Reagents, where and how it looks is each Setup's own (Store:ReagentSettings).
 --
 -- Nothing on it is secure: a click uses no item, a right-click makes the
 -- Reagent Dismissed. The frame is parented to UIParent and only anchored to
@@ -23,15 +23,14 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 local frame, border, background
 local icons = {}
 
--- The first Bar's settings: docked to it, as it runs on screen now.
-local function likeBar()
-  local settings = ns.App.BarSettings(1)
-  local laid = settings.reagentsDocked and ns.Bar.Laid()
-  if laid then
-    for key in pairs(ns.Snacks.BAR_KEYS) do settings[key] = laid[key] end
-  end
-  settings.shown = ns.App.Settings().shown -- the first Bar alone can be off
-  return settings
+-- Its settings in Setup i (nil: the one on screen), and the first Bar's when it is
+-- docked to that: then it runs as the Bar does.
+local function look(i)
+  local settings = ns.App.ReagentSettings(i)
+  if not settings.reagentsDocked then return settings end
+  local bar = ns.Bar.Laid() or ns.App.BarSettings(1)
+  settings.orientation, settings.anchor, settings.grow = bar.orientation, bar.anchor, bar.grow
+  return settings, bar
 end
 local shownCount = 0
 local descriptor -- of the layout editor, while this Core has one
@@ -40,13 +39,13 @@ local descriptor -- of the layout editor, while this Core has one
 -- On its own: saved in UIParent units (the layout editor's), so a change of
 -- Scale leaves it where it is.
 
--- The Strip follows the first Bar's settings and direction but is never Stacked: it has no times.
+-- The Strip is never Stacked: it has no times.
 local function layoutFor(settings, n)
   return ns.Layout.Compute({ layout = "one", orientation = settings.orientation, size = settings.size, gap = settings.gap }, n)
 end
 
 local function sizeNow()
-  local settings = likeBar()
+  local settings = look(ns.App.MoveTarget())
   local layout = layoutFor(settings, math.max(1, shownCount))
   local s = settings.scale / 100
   return layout.width * s, layout.height * s
@@ -56,39 +55,41 @@ local function default()
   return { point = "CENTER", relPoint = "CENTER", x = 0, y = ns.Layout.STRIP_Y }
 end
 
-local function place(settings)
+local function place(settings, like)
   frame:ClearAllPoints()
-  local bar = settings.reagentsDocked and ns.Bar.Frame()
+  local bar = like and ns.Bar.Frame()
   if bar then
-    local d = ns.Layout.Dock(settings)
-    frame:SetPoint(d.point, bar, d.relPoint, d.x, d.y)
+    local d, ratio = ns.Layout.Dock(like), like.scale / settings.scale
+    frame:SetPoint(d.point, bar, d.relPoint, d.x * ratio, d.y * ratio)
     return
   end
-  local p = ns.App.store and ns.App.store:StripPosition() or default()
+  local p = ns.App.StripPlace() or default()
   local s = settings.scale / 100 -- offsets are in the frame's own scale
   frame:SetPoint(p.point, UIParent, p.relPoint, p.x / s, p.y / s)
 end
 
--- Saves place p (nil: the default) held by the side that stays put when
--- Reagents come and go (the Bar's Anchor setting).
-local function save(p)
+-- Saves place p (nil: the default) for Setup i, held by the side that stays put when
+-- Reagents come and go (the Anchor setting).
+local function save(p, i)
   if p then
-    local settings = ns.App.BarSettings(1)
+    local settings = look(i)
     local w, h = sizeNow()
     p = ns.Layout.Hold(p, ns.Layout.AnchorPoint(settings.orientation, settings.anchor, settings.grow), w, h)
   end
-  if ns.App.store then ns.App.store:SetStripPosition(p) end
+  ns.App.SaveStripPlace(p, i)
   Strip.Update()
   return true
 end
 
-function Strip.ResetPosition() return save(nil) end
+function Strip.ResetPosition() return save(nil, ns.App.OnScreen()) end
 
 if OmnyForever and OmnyForever.RegisterAnchor then
   local ok, d = pcall(OmnyForever.RegisterAnchor, Strip.ANCHOR, {
     module = "SnackBar", label = "Reagents", accent = { C.accent[1], C.accent[2], C.accent[3] },
-    size = sizeNow, default = default, save = save,
-    read = function() return ns.App.store and ns.App.store:StripPosition() or nil end,
+    size = sizeNow, save = function(p) return save(p, ns.App.MoveTarget()) end,
+    -- (The editor asks for it first: it is about the Setup open in the tab, as for a Bar.)
+    default = function() ns.App.StartPlacing() return default() end,
+    read = function() return ns.App.StripPlace(ns.App.MoveTarget()) end,
   })
   descriptor = ok and d or nil
 end
@@ -102,6 +103,7 @@ local function syncAnchor(docked)
   descriptor.module = not docked and "SnackBar" or nil
 end
 syncAnchor(true)
+function Strip.SyncAnchor() syncAnchor(ns.App.ReagentSettings(ns.App.MoveTarget()).reagentsDocked) end
 
 -- Icons ---------------------------------------------------------------------------------
 
@@ -188,15 +190,15 @@ end
 -- Shows the Reagents that are low now, at any time (also in combat).
 function Strip.Update()
   if not frame then return end
-  local settings = likeBar()
-  syncAnchor(settings.reagentsDocked)
+  local settings, like = look()
+  Strip.SyncAnchor()
   local list = settings.shown and ns.App.LowReagents() or {}
   shownCount = #list
   local layout = layoutFor(settings, #list)
   if #list > 0 then
     frame:SetScale(settings.scale / 100)
     frame:SetSize(layout.width, layout.height)
-    place(settings)
+    place(settings, like)
     background:SetShown(settings.background)
     border:SetShown(settings.background)
   end

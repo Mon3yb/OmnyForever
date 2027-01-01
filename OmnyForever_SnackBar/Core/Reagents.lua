@@ -1,7 +1,7 @@
 -- SnackBar: Reagents (pure): the items a class's spells use up (Ankh, Symbol
 -- of Kings, candles ...), which of them a character follows, and which are
 -- low enough to show. A Reagent is no Snack: it has no Buff and is not
--- clicked, it only shows once the bags hold Show at or fewer of it.
+-- clicked, it only shows once the bags hold Low at or fewer of it.
 -- Data from Forever's client tables (wow-data tools/snackbar_reagents.py):
 -- SpellReagents joined with the spells a class learns (SkillLineAbility).
 local _, ns = ...
@@ -162,7 +162,7 @@ Reagents.AMMO_CLASS = { HUNTER = true }
 -- Fish Oil): off until the player switches them on.
 Reagents.MINOR = { [17056] = true, [17057] = true, [17058] = true }
 
--- Show at where a fifth of a stack does not fit (Soul Shards don't stack; 40
+-- Low at where a fifth of a stack does not fit (Soul Shards don't stack; 40
 -- arrows are gone in one fight).
 Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2 }
 
@@ -174,7 +174,7 @@ Reagents.NO_WANT = { [Reagents.SOUL_SHARD] = true }
 -- in none of 163 vendors' goods; no Horde vendor seen).
 Reagents.UNSOLD = { [17056] = true, [17057] = true, [17058] = true, [5530] = true, [3818] = true }
 
-Reagents.MAX = 9999 -- the highest Show at and Want
+Reagents.MAX = 9999 -- the highest Low at and Want
 
 -- The list ------------------------------------------------------------------------------
 
@@ -191,7 +191,7 @@ function Reagents.Entry(class, id)
   end
 end
 
--- The Show at a Reagent starts with: about a fifth of a full stack, at least 1.
+-- The Low at a Reagent starts with: about a fifth of a full stack, at least 1.
 function Reagents.DefaultShowAt(entry)
   return Reagents.SHOW_AT[entry.id] or math.max(1, math.floor((entry.stack or 1) / 5))
 end
@@ -241,9 +241,11 @@ function Reagents.MarkUnlearned(rows, isKnown, level)
 end
 
 -- What the character saved ---------------------------------------------------------------
--- saved = { [itemID] = { on = true/false (shown on the Strip when low), showAt = n,
+-- saved = { [itemID] = { on = true/false (shown on the Strip when low: from older
+-- builds, where a Setup has not chosen), showAt = n,
 -- buy = true/false (Auto-buy), want = n } }, each
--- field only once the player set it. saved[Reagents.AMMO].fill = true: the ammo
+-- field only once the player set it. What a Setup shows is its own: on =
+-- { [itemID] = true/false } (Store:ReagentsOn). saved[Reagents.AMMO].fill = true: the ammo
 -- bag is filled in place of the Want of ammunition.
 
 local function whole(n, low)
@@ -291,7 +293,7 @@ function Reagents.SetBuy(saved, id, on)
   return true
 end
 
--- Sets Show at (0 and up; 0 shows it only once there is none left). nil or
+-- Sets Low at (0 and up; 0 shows it only once there is none left). nil or
 -- "" goes back to the shipped number.
 function Reagents.SetShowAt(saved, id, n)
   if n == nil or n == "" then
@@ -369,16 +371,16 @@ end
 -- The view ------------------------------------------------------------------------------
 
 -- One row per Reagent of the class, in the shipped order: { id, itemID, stack, make,
--- minor, on, showAt, shipped (the shipped Show at), buy (Auto-buy), canBuy, want, canWant, count,
--- low (count is at or below Show at), uses }. counts = { [itemID] = n in the
+-- minor, on, start (on where a Setup has not chosen), showAt, shipped (the shipped Low at), buy (Auto-buy), canBuy, want, canWant, count,
+-- low (count is at or below Low at), uses }. counts = { [itemID] = n in the
 -- bags }, defaultOn as Reagents.DefaultOn gives it. ammo (only for a character
 -- who wears a weapon that shoots) = { list = the kinds to list (Reagents.AmmoList),
 -- slot = the one in the ammo slot, loose = the one that should be there but is
 -- not (Reagents.BetterAmmo), bag = whether an ammo bag is worn }: a row for each
 -- comes first, with ammo = its damage, unsold (no vendor is known to sell it),
 -- slotted, loose (always low), canFill and
--- fill (Fill ammo bag).
-function Reagents.Rows(class, saved, counts, defaultOn, ammo)
+-- fill (Fill ammo bag). setupOn is what the Setup shows (Store:ReagentsOn).
+function Reagents.Rows(class, saved, counts, defaultOn, ammo, setupOn)
   saved, counts, defaultOn = saved or {}, counts or {}, defaultOn or {}
   local entries, rows = {}, {}
   local all = ammo and type(saved[Reagents.AMMO]) == "table" and saved[Reagents.AMMO] or {}
@@ -394,6 +396,8 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
       if e.ammo then on = Reagents.AMMO_CLASS[class] == true and e.id == (ammo.loose or ammo.slot)
       else on = defaultOn[e.id] == true end
     end
+    local start = on
+    if setupOn and type(setupOn[e.id]) == "boolean" then on = setupOn[e.id] end
     local shipped = e.ammo and Reagents.AMMO_SHOW_AT or Reagents.DefaultShowAt(e)
     local showAt = own.showAt or shipped
     local count = counts[e.id] or 0
@@ -402,7 +406,7 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
     local buy = own.buy == true and not Reagents.NO_WANT[e.id] and not Reagents.UNSOLD[e.id]
     rows[i] = {
       id = e.id, itemID = e.id, ammo = e.ammo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
-      on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
+      on = on, start = start, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
       unsold = unsold, buy = buy,
       -- Ammunition that a vendor turned out to sell (Always upgrade) keeps its box.
       canBuy = not Reagents.NO_WANT[e.id] and (not unsold or buy),
@@ -604,7 +608,7 @@ function Reagents.Upgrade(rows, vendor, level)
     if not to and r.ammo and kind and kind[2] <= level and sold[r.itemID] then to = r end
   end
   if not from or not to or to.ammo <= from.ammo then return nil end
-  local up = { from = from.itemID, to = to.itemID, on = from.on, want = to.want or from.want, rows = {},
+  local up = { from = from.itemID, to = to.itemID, on = from.start, want = to.want or from.want, rows = {},
     showAt = to.showAt ~= to.shipped and to.showAt or from.showAt }
   for i, r in ipairs(rows) do
     local copy = {}
@@ -624,14 +628,25 @@ function Reagents.UpgradeResult(plan, up)
   return "has"
 end
 
--- Saves an upgrade: Auto-buy goes over to the stronger kind, and Show too when
--- the old one had it (its numbers stay for when it is ticked again).
-function Reagents.ApplyUpgrade(saved, up)
+-- Saves an upgrade: Auto-buy goes over to the stronger kind, and its place on the
+-- Reagent Bar in every Setup that shows the old one (whose numbers stay for when
+-- it is shown again). setups: a list of what each shows (Store:AllReagentsOn).
+function Reagents.ApplyUpgrade(saved, up, setups)
   Reagents.SetBuy(saved, up.from, false)
   Reagents.SetBuy(saved, up.to, true)
+  local shown = up.on
+  for _, on in ipairs(setups or {}) do
+    local had = on[up.from]
+    if had == nil then had = up.on end
+    shown = shown or had
+    if had then on[up.from], on[up.to] = false, true
+    elseif up.on and on[up.to] == nil then on[up.to] = false end
+  end
   if up.on then
     Reagents.SetOn(saved, up.from, false)
     Reagents.SetOn(saved, up.to, true)
+  end
+  if shown then
     Reagents.SetShowAt(saved, up.to, up.showAt ~= Reagents.AMMO_SHOW_AT and up.showAt or nil)
   end
   Reagents.SetWant(saved, up.to, up.want)

@@ -45,14 +45,32 @@ local TABS = {
   { "Warnings", 66, { "highlightMissing", "lowCount", "warnSeconds" } },
   { "Use", 38, { "clickToUse" } },
 }
+-- The same of the Reagent Bar (Snacks.REAGENT_BAR). Where it has nothing of its own it
+-- is as the first Bar; beside that it runs as it does.
+local function onItsOwn(settings) return not settings.reagentsDocked end
+local REAGENT_TABS = {
+  { "Place", 50, {
+    { label = "Beside the first Bar", key = "reagentsDocked", move = true,
+      note = "At the end of the first Bar, in line with its icons. Off: a place of their own, set with Move..." },
+    { label = "Direction", key = "orientation", options = TABS[1][3][1].options, note = "Across the screen, or down it.", when = onItsOwn },
+    { label = "Stays put", key = "anchor", options = TABS[1][3][2].options,
+      note = "The side that stays in place when Reagents come and go.", when = onItsOwn },
+  } },
+  { "Shape and size", 96, { "size", "gap", "scale", "background" } },
+  { "What shows", 78, {
+    { label = "Show the Reagents", key = "shown", note = "Off: none of them on screen in this Setup, also when one is low." },
+  } },
+}
 local PANEL_W, PANEL_H, ROW_H, OPTION_W = 376, 220, 30, 72
 local ROWS_Y, RESET_W = 62, 18 -- where the lines start; the room for the x at their right
 local panel
-local tab = 1
+local panels = {} -- of a Bar, and of the Reagent Bar (by what Tab.setting says)
 
 -- One line of a page: its name and its control.
 local function createRow(def, y)
-  local own = tab ~= 1 -- a common setting, with an x
+  local panel = panel
+  local reagents = panel.defs == REAGENT_TABS
+  local own = panel.tab ~= 1 -- a common setting, with an x
   local line = CreateFrame("Frame", nil, panel)
   line:SetPoint("TOPLEFT", 14, -y)
   line:SetSize(PANEL_W - 24, ROW_H - 2)
@@ -72,8 +90,10 @@ local function createRow(def, y)
       GameTooltip:AddLine(def.one or def.label, 1, 1, 1)
       GameTooltip:AddLine(def.note, 0.7, 0.7, 0.7, true)
       if own then
-        GameTooltip:AddLine(line.dot:IsShown() and "Only for this Bar. The x at its right brings the common setting back."
-          or "As on the Settings page. A change here is for this Bar only.", C.accent[1], C.accent[2], C.accent[3], true)
+        local like = reagents and def.key ~= "shown" and "the first Bar's" or "the common setting"
+        GameTooltip:AddLine(line.dot:IsShown() and (reagents and "Only for the Reagents." or "Only for this Bar.") .. " The x at its right brings " .. like .. " back."
+          or reagents and def.key ~= "shown" and "As the first Bar. A change here is for the Reagents only."
+          or "As on the Settings page. A change here is for " .. (reagents and "the Reagents" or "this Bar") .. " only.", C.accent[1], C.accent[2], C.accent[3], true)
       end
       GameTooltip:Show()
     end)
@@ -136,21 +156,32 @@ local function createRow(def, y)
     s:SetHitRectInsets(-(PANEL_W - 24 - right - 30), 0, -6, -6)
     explain(s)
     line.switch = s
-    function line.Refresh(settings) s:SetOn(settings[def.key]) end
+    if def.move then
+      line.move = Style.Button(line, "Move...", 64, 20, function()
+        local core = ns.Bar.Editor()
+        if core then core.OpenEditor(ns.Strip.ANCHOR) end
+      end)
+      line.move:SetPoint("RIGHT", s, "LEFT", -10, 0)
+      line.move:SetFrameLevel((s:GetFrameLevel() or 0) + 2) -- above the switch, which reaches over the line
+    end
+    function line.Refresh(settings)
+      s:SetOn(settings[def.key])
+      if line.move then line.move:SetShown(not settings[def.key] and ns.Bar.Editor() ~= nil) end
+    end
   end
   return line
 end
 
-local function createPanel()
-  panel = popup(PANEL_W, PANEL_H, function() Tab.ClosePopups() end)
-  Tab.barPanel = panel -- for tests/smoke.lua
+local function createPanel(defs)
+  local panel = popup(PANEL_W, PANEL_H, function() Tab.ClosePopups() end)
+  panel.defs, panel.tab = defs, 1
   local rule = Style.Rect(panel, C.line, "BORDER")
   rule:SetPoint("TOPLEFT", 12, -56)
   rule:SetPoint("TOPRIGHT", -12, -56)
   rule:SetHeight(1)
   panel.tabs, panel.pages = {}, {}
   local x = 8
-  for t, def in ipairs(TABS) do
+  for t, def in ipairs(defs) do
     local b = CreateFrame("Button", nil, panel)
     b:SetSize(def[2], 22)
     b:SetPoint("TOPLEFT", x, -34)
@@ -167,33 +198,42 @@ local function createPanel()
     b.dot:SetPoint("LEFT", b.label, "RIGHT", 2, 4)
     Style.Highlight(b, 0.1)
     b:SetScript("OnClick", function()
-      tab = t
+      panel.tab = t
       Tab.Refresh()
     end)
     panel.tabs[t] = b
     panel.pages[t] = {}
   end
+  return panel
 end
 
 -- Shows the settings of the Bar in Tab.setting (nil: none), left of `x`, its top at
 -- `y` or as low as the page (`height`) allows.
 function Tab.ShowBarPanel(x, y, height)
   local n = Tab.setting
-  if not n then
-    if panel then panel:Hide() end
-    return
-  end
-  if not panel then createPanel() end
+  local defs = n == ns.Snacks.REAGENT_BAR and REAGENT_TABS or TABS
+  if panel and (not n or panel.defs ~= defs) then panel:Hide() end
+  if not n then return end
+  panels[defs] = panels[defs] or createPanel(defs)
+  panel = panels[defs]
+  Tab.barPanel = panel -- for tests/smoke.lua
   local i = Tab.BarsOpen()
   panel.bar, panel.setup = n, i
-  local settings, own = ns.App.BarSettings(n, i), ns.App.BarOwn(n, i)
-  panel.title:SetText(i == 0 and "The Bar of Everything in my bags" or ns.App.BarTitle(n, i))
-  for t, def in ipairs(TABS) do
-    local rows, on, some = panel.pages[t], t == tab, false
+  local settings, own, title
+  if defs == REAGENT_TABS then
+    settings, own = ns.App.ReagentSettings(i)
+    title = "Reagents of " .. (i == 0 and "Everything in my bags" or ns.App.Setups()[i].name)
+  else
+    settings, own = ns.App.BarSettings(n, i), ns.App.BarOwn(n, i)
+    title = i == 0 and "The Bar of Everything in my bags" or ns.App.BarTitle(n, i)
+  end
+  panel.title:SetText(title)
+  for t, def in ipairs(defs) do
+    local rows, on, some = panel.pages[t], t == panel.tab, false
     for r, key in ipairs(def[3]) do
       if on and not rows[r] then rows[r] = createRow(type(key) == "table" and key or ns.SettingsTab.ROW[key], ROWS_Y + (r - 1) * ROW_H) end
-      if t > 1 and own[key] then some = true end
-      if rows[r] then rows[r]:SetShown(on) end
+      if t > 1 and own[type(key) == "table" and key.key or key] then some = true end
+      if rows[r] then rows[r]:SetShown(on and not (type(key) == "table" and key.when and not key.when(settings))) end
     end
     for _, line in ipairs(on and rows or {}) do
       local mine = t == 1 or own[line.key] == true
@@ -342,7 +382,7 @@ local function createForm()
   label("Snacks", 78)
   form.snacks = field(92, snacksMenu, "Its Snacks", "Those of the Setup shown, none, or a ready list for a class and spec from " .. ns.Presets.SOURCE .. ".")
   label("Bars like", 122)
-  form.bars = field(136, barsMenu, "Bars like", "The new Setup gets a copy of that Setup's Bars: how many, their names, places and directions. Each has its own from then on.")
+  form.bars = field(136, barsMenu, "Bars like", "The new Setup gets a copy of that Setup's Bars: how many, their names, places and directions, and its Reagents. Each has its own from then on.")
   form.create = Style.Button(form, "Create", 80, 22, create)
   form.create:SetPoint("BOTTOMRIGHT", -12, 12)
   setColor(form.create.label, C.accent)

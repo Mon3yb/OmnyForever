@@ -1,4 +1,4 @@
--- SnackBar: its Module Tab in the Omny Forever Hub. Four sub-tabs.
+-- SnackBar: its Module Tab in the Omny Forever Hub. Three sub-tabs.
 --
 -- Setups (the workspace)
 --   Left: what the Bar shows, in one menu (Automatic by the Conditions, always
@@ -12,14 +12,14 @@
 --   them in its place), and its Snacks as icons, a box for each Bar. A
 --   drag moves a Snack, to another Bar too; a click shows its details in a card
 --   under it; a right-click removes it. The + square at the end of every Bar
---   opens the picker beside it for that Bar and takes what is dropped on it.
+--   opens the picker beside it for that Bar and takes what is dropped on it. Below
+--   the Bars the Setup's Reagent Bar (UI/ReagentBar.lua).
 --   Everything in my bags: the consumables in the bags now, by kind. A click
 --   crosses an item out (off the Bar for good, still listed), another brings it
 --   back.
--- Reagents (UI/Reagents.lua)
---   The items the class's spells use up: which show, and from which count on.
 -- Shopping (UI/Shop.lua)
---   Snacks with their Want and the Shopping List; Reagents with Auto-buy.
+--   Snacks with their Want and the Shopping List; Reagents (UI/Reagents.lua) with
+--   the count from which each is low, Auto-buy and Want.
 -- Settings (UI/Settings.lua)
 --   The settings of the Bar, the same for every Setup, in groups. The Bar is
 --   moved with the Hub's Move... (the Core's layout editor), not from here.
@@ -47,7 +47,7 @@ local QUESTION_MARK = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local page
 local W, H = MIN_W, MIN_H -- the page as last laid out
-local view -- the sub-tab shown: "setups", "reagents", "shop" or "settings"
+local view -- the sub-tab shown: "setups", "shop" or "settings"
 local views, viewButtons = {}, {}
 local selected -- the index of the Setup the tab edits (nil: the one on the Bar)
 local onBags = false -- Everything in my bags is shown in place of a Setup
@@ -75,9 +75,9 @@ local function setups() return ns.App.Setups() end
 
 -- What is open besides the picker and the card: Tab.asking, the Snack that waits
 -- for the click that removes it (a right-click asked), Tab.setting, the Bar whose
--- own settings show, and the form of a new Setup (both UI/Popups.lua).
+-- own settings show, the same of the Reagent Bar (UI/ReagentBar.lua), and the form of a new Setup (both UI/Popups.lua).
 function Tab.Dismiss()
-  Tab.asking, Tab.setting = nil, nil
+  Tab.asking, Tab.setting, Tab.reagentAsked, Tab.reagentAdding = nil, nil, nil, nil
   if Tab.CloseNew then Tab.CloseNew() end
 end
 
@@ -758,6 +758,7 @@ local STEP = TILE + GAP
 -- The box of a Bar: from the pane's left edge out, its icons from its own left
 -- and top edge, the room to the next box; `head` is the line above the first.
 local BOX = { x = -8, icons = 40, top = 5, gap = 6, head = 20 }
+Tab.BOX, Tab.TILE, Tab.TILE_GAP = BOX, TILE, GAP -- for UI/ReagentBar.lua
 local CARD_W, CARD_H = 300, 98 -- the card with the details of a Snack
 local tiles, barRows = {}, {}
 local counter, sortKind, sortName, addBar, info
@@ -845,7 +846,7 @@ end
 function Tab.ClosePopups()
   if Tab.barNameBox then Tab.barNameBox:ClearFocus() end -- a name being typed counts
   if Tab.CloseNew then Tab.CloseNew() end
-  if not (adding or picked or Tab.asking or Tab.setting) then return end
+  if not (adding or picked or Tab.asking or Tab.setting or Tab.reagentAsked or Tab.reagentAdding) then return end
   Tab.Dismiss()
   adding, picked = nil, nil
   Tab.Refresh()
@@ -1128,6 +1129,10 @@ end
 
 -- The mouse went down somewhere, the page or not (GLOBAL_MOUSE_DOWN).
 function Tab.MouseDown()
+  if Tab.reagentAsked and not Tab.reagents.OverAsked() and not Tab.bagReagents.OverAsked() then
+    Tab.reagentAsked = nil
+    Tab.Refresh()
+  end
   if not Tab.asking then return end
   for _, b in ipairs(tiles) do
     if b:IsShown() and b.itemID == Tab.asking and b:IsMouseOver() then return end -- its own click says what happens
@@ -1155,6 +1160,7 @@ local function createSnacks()
     "Flasks, elixirs, food, potions, scrolls, for weapons, bandages, explosives, other; by name within a kind. On the Bar too.")
   sortName = Tab.Small(snacksPane, "By name", 54, function() ns.App.Sort("name", Tab.Selected()) end, "Sort by name", "From A to Z. On the Bar too.")
   addBar = Tab.CreateGhost()
+  Tab.reagents = Tab.CreateReagentBar(snacksPane)
   Tab.undo = Tab.Small(snacksPane, "Undo", 40, function(self)
     GameTooltip:Hide()
     Tab.ClosePopups()
@@ -1289,12 +1295,14 @@ local function showSnacks()
   end
   if not heldX then picked = nil end
   if not asked then Tab.asking = nil end
-  if (Tab.setting or 0) > bars then Tab.setting = nil end
+  local reagents = Tab.setting == ns.Snacks.REAGENT_BAR
+  if not reagents and (Tab.setting or 0) > bars then Tab.setting = nil end
   addBar:SetShown(bars < ns.Snacks.MAX_BARS)
   addBar:ClearAllPoints()
   addBar:SetPoint("TOPLEFT", BOX.x, -y)
   if addBar:IsShown() then addBar.Dash(boxW) end
   addBar.label:SetText("+ Add Bar " .. bars + 1)
+  Tab.reagents.Show(BOX.x, y + (addBar:IsShown() and addBar:GetHeight() + BOX.gap or 0), boxW, paneH)
   paintPlus()
 
   -- Above the Bars: what can be done with a Snack, how many, and the order.
@@ -1309,11 +1317,11 @@ local function showSnacks()
   sortKind:SetPoint("RIGHT", sortName, "LEFT", -4, 0)
   showInfo(picked, heldX, heldY)
   info.hint:SetText(#list == 0 and "No Snacks yet. Click the + square to choose what the Bar shows."
-    or Tab.asking and "Click the red X to remove it. Right-click it again to keep it."
+    or (Tab.asking or Tab.reagentAsked) and "Click the red X to remove it. Right-click it again to keep it."
     or "Click a Snack for details, drag it to move it, right-click to remove it.")
   Tab.undo:SetShown(ns.App.UndoText(Tab.Selected()) ~= nil)
   showPicker()
-  local row = barRows[Tab.setting or 0]
+  local row = reagents and Tab.reagents.row or barRows[Tab.setting or 0]
   Tab.ShowBarPanel(LEFT_W + PAD + Tab.SNACKS_W - BOX.x - 26, PANE_Y + (row and row.top or 0), H - HEAD_H)
 end
 
@@ -1824,6 +1832,7 @@ local function createBagView()
     bagOffset = bagOffset - delta
     Tab.Refresh()
   end)
+  Tab.bagReagents = Tab.CreateReagentBar(bagsPane)
 end
 
 -- The i-th icon of the card (created on first use).
@@ -1871,8 +1880,13 @@ local function showBagView()
     end
     line.ids[#line.ids + 1] = id
   end
-  bagOffset = clamp(bagOffset, 0, math.max(0, #lines - bagLines))
+  -- The Reagent Bar stands at the bottom, in place of two lines.
   local used, step = 0, CELL + CELL_GAP
+  local bagLines = bagLines
+  local bottom = ICONS_Y + paneH
+  Tab.bagReagents.Show(PAD + BOX.x, bottom - TILE - 2 * BOX.top, math.min(paneW, Tab.SNACKS_W) - 2 * BOX.x, bottom)
+  if Tab.bagReagents.row:IsShown() then bagLines = math.max(1, bagLines - 2) end
+  bagOffset = clamp(bagOffset, 0, math.max(0, #lines - bagLines))
   for n = 1, math.max(bagLines, #bagLabels) do
     local line = n <= bagLines and lines[bagOffset + n] or nil
     local label = bagLabels[n]
@@ -1903,7 +1917,8 @@ local function showBagView()
   for i = used + 1, #bagIcons do bagIcons[i]:Hide() end
   bagScroll:SetView(bagOffset, bagLines, #lines, bagLines * step - CELL_GAP)
   local crossedOut = #bags.all - #bags.shown
-  Tab.ShowBarPanel(W - PAD - 92, 40, H - HEAD_H)
+  local row = Tab.setting == ns.Snacks.REAGENT_BAR and Tab.bagReagents.row
+  Tab.ShowBarPanel(row and LEFT_W + PAD + Tab.SNACKS_W - BOX.x - 26 or W - PAD - 92, row and row.top or 40, H - HEAD_H)
   bagCount:SetText(#bags.shown .. (on and " on the Bar" or " for the Bar") .. (crossedOut > 0 and (", " .. crossedOut .. " crossed out") or ""))
 end
 
@@ -2056,8 +2071,6 @@ function Tab.Follow(w, h)
   if view == "shop" then
     local rows, reagents = ns.Shop.Layout(W, H - HEAD_H), ns.ReagentTab.Layout(W, H - HEAD_H)
     if rows or reagents then ns.Shop.Refresh() end
-  elseif view == "reagents" then
-    if ns.ReagentTab.Layout(W, H - HEAD_H) then ns.ReagentTab.Refresh() end
   elseif view == "settings" then ns.SettingsTab.Layout(W)
   elseif onBags then
     if Tab.LayoutBags() then showBagView() end
@@ -2161,7 +2174,7 @@ function Tab.AskRemoveBar(n)
   end)
 end
 
-local SUB_TABS = { { "setups", "Setups", 80 }, { "reagents", "Reagents", 84 }, { "shop", "Shopping", 110 }, { "settings", "Settings", 80 } }
+local SUB_TABS = { { "setups", "Setups", 80 }, { "shop", "Shopping", 110 }, { "settings", "Settings", 80 } }
 
 -- Shows sub-tab `key` (SUB_TABS), also before the tab was built.
 function Tab.Show(key)
@@ -2205,6 +2218,7 @@ function Tab.Refresh()
   for key, b in pairs(viewButtons) do b:SetActive(key == view) end
   local missing = ns.App.ShoppingCount()
   viewButtons.shop.count:SetText(missing > 0 and tostring(missing) or "")
+  ns.Strip.SyncAnchor()
   ns.Bar.SyncAnchors() -- Move... is about the Setup open here
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
   -- The zone picker stays open only over the Conditions it was opened for.
@@ -2213,7 +2227,6 @@ function Tab.Refresh()
   if not rules or rules ~= Tab.rulesOf then picker.CloseZonePicker() end
   Tab.rulesOf = rules
   if view == "shop" then return ns.Shop.Refresh() end
-  if view == "reagents" then return ns.ReagentTab.Refresh() end
   if view == "settings" then return ns.SettingsTab.Refresh() end
   showLeft()
   detail:SetShown(not onBags)
@@ -2260,7 +2273,6 @@ function Tab.Build(p)
   Tab.host = views.setups -- for UI/Popups.lua
   ns.SettingsTab.Build(views.settings)
   ns.Shop.Build(views.shop)
-  ns.ReagentTab.Build(views.reagents, "show")
   createDrag()
   createLeft()
   createDetail()

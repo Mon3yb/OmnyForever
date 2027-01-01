@@ -34,7 +34,7 @@ Snacks.DEFAULTS = {
   showCooldown = true, -- the item's cooldown as a swipe over its icon, as in the bags
   worthShows = "full", -- the sum the button on a Setup names: "full" (Full buffs) or "wipe" (Per wipe)
   twins = true, -- Twins count as one: a food Snack stands for every food of the very same Well Fed (Gains.Group)
-  reagentsDocked = true, -- the Reagent Strip stands beside the first Bar; off: at a place of its own
+  reagentsDocked = true, -- where the Reagent Strip starts: beside the first Bar; each Setup has its own (Store:ReagentsDocked)
   ammoUpgrade = false, -- Always upgrade: stronger ammunition sold there takes over from the one bought (Reagents.Upgrade)
   bags = false, -- Bag Mode: the Bar shows every consumable in the bags (Core/Bags.lua), the Setups rest
 }
@@ -214,7 +214,7 @@ end
 
 -- The Bars of a Setup: its `ownBars`, with how many (`bars`, missing = 1), their
 -- places (`position`, `positions`), names (`barNames`) and what each has of its
--- own (Snacks.BAR_KEYS). Bag Mode has a set too, of one Bar: `ownBars` of the character.
+-- own (Snacks.BAR_KEYS), and its Reagent Bar (`reagents`, below). Bag Mode has a set too, of one Bar: `ownBars` of the character.
 -- Older builds had one set for the character (the same field) and before that one
 -- for the account (the same fields in SnackBarDB itself, never written any
 -- more): a Setup without its own starts with a copy of the one it was shown with.
@@ -229,7 +229,7 @@ local function copyBars(from)
   end
   return { bars = from.bars, position = copy(from.position), positions = copy(from.positions),
     barNames = copy(from.barNames), directions = copy(from.directions), anchors = copy(from.anchors), grows = copy(from.grows),
-    looks = copy(from.looks) }
+    looks = copy(from.looks), reagents = copy(from.reagents) }
 end
 
 -- The character's entry with its Setups repaired, created on first write.
@@ -286,8 +286,9 @@ function Store:Setups(name)
 end
 
 -- What the character saved about its Reagents (Core/Reagents.lua), for
--- writing: { [itemID] = { on, showAt, buy, want } }. Without create, nil for a
--- character that has none yet.
+-- writing: { [itemID] = { on, showAt, buy, want } }. `on` is from older builds, now
+-- each Setup has its own (Store:ReagentsOn). Without create, nil for a character
+-- that has none yet.
 function Store:Reagents(name, create)
   local c = character(self, name, create)
   if not c then return nil end
@@ -912,12 +913,80 @@ function Store:SetPosition(name, point, relPoint, x, y, n, i)
   if next(own.positions) == nil then own.positions = nil end
 end
 
--- The place of the Reagent Strip while it stands on its own (UIParent units;
--- nil: its default place).
-function Store:StripPosition() return readPosition(self.db.reagentsPosition) end
+-- The Reagent Bar of a Setup (and of Bag Mode): `reagents` of its `ownBars` =
+-- { on = { [itemID] = true / false }, docked (beside the first Bar), position (UIParent
+-- units, false: the default place) }. What is missing there is as older builds had
+-- it for all Setups, in the character's Reagents and the account's settings:
+-- so every Setup starts with what was shown and where. Its look and direction are
+-- among those of the Bars, under REAGENT_BAR in place of a number; without its
+-- own it looks like the first Bar.
+Snacks.REAGENT_BAR = "reagents"
 
-function Store:SetStripPosition(p)
-  self.db.reagentsPosition = p and { point = p.point, relPoint = p.relPoint or p.point, x = p.x or 0, y = p.y or 0 } or nil
+-- Gives { [itemID] = true / false }, nil while nothing was chosen in the Setup.
+function Store:ReagentsOn(name, i, write)
+  local own = barsOf(self, name, i, write)
+  if type(own.reagents) ~= "table" then
+    if not write then return nil end
+    own.reagents = {}
+  end
+  if type(own.reagents.on) ~= "table" then
+    if not write then return nil end
+    own.reagents.on = {}
+  end
+  return own.reagents.on
+end
+
+-- Those of every Setup of the character and of Bag Mode, for writing.
+function Store:AllReagentsOn(name)
+  local list = {}
+  for i = 0, #self:Settle(name).setups do list[#list + 1] = self:ReagentsOn(name, i, true) end
+  return list
+end
+
+-- Takes a Reagent off the Reagent Bar of Setup i, for Undo.
+function Store:RemoveReagent(name, id, i)
+  local on = self:ReagentsOn(name, i, true)
+  local s = i ~= 0 and setup(self, name, i) or nil
+  if s then self:Remember({ setup = s, reagent = id, was = on[id] }) end
+  on[id] = false
+end
+
+function Store:ReagentsDocked(name, i)
+  local r = barsOf(self, name, i).reagents
+  if type(r) == "table" and type(r.docked) == "boolean" then return r.docked end
+  return valid("reagentsDocked", self.db.settings.reagentsDocked)
+end
+
+function Store:SetReagentsDocked(name, on, i)
+  if type(on) ~= "boolean" then return false end
+  self:ReagentsOn(name, i, true)
+  barsOf(self, name, i, true).reagents.docked = on
+  return true
+end
+
+-- The place of the Reagent Strip while it stands on its own (nil: its default place).
+function Store:StripPosition(name, i)
+  local r = barsOf(self, name, i).reagents
+  if type(r) == "table" and r.position ~= nil then return readPosition(r.position) end
+  return readPosition(self.db.reagentsPosition)
+end
+
+function Store:SetStripPosition(name, p, i)
+  self:ReagentsOn(name, i, true)
+  barsOf(self, name, i, true).reagents.position = p and { point = p.point, relPoint = p.relPoint or p.point, x = p.x or 0, y = p.y or 0 } or false
+end
+
+-- The settings as they are for the Reagent Bar (a copy), and which are its own. It
+-- shows by the common switch: the first Bar alone can be off.
+function Store:ReagentSettings(name, i)
+  local own, settings, owns = barsOf(self, name, i), self:BarSettings(name, 1, i), {}
+  settings.shown = valid("shown", self.db.settings.shown)
+  for key in pairs(Snacks.BAR_KEYS) do
+    local value = ownValue(own, Snacks.REAGENT_BAR, key)
+    if value ~= nil then settings[key], owns[key] = value, true end
+  end
+  settings.reagentsDocked = self:ReagentsDocked(name, i)
+  return settings, owns
 end
 
 -- Bars ----------------------------------------------------------------------------------
@@ -1064,7 +1133,8 @@ end
 -- The Snacks and Bars removed, the last one at the end, until the UI reloads
 -- (not saved). An entry holds its Setup itself, so a new name or place of it does
 -- not matter: { setup, id, at, after (the Snack before it), bar } of a Snack,
--- { setup, removedBar = n, title, ids (its Snacks), record (takeBar) } of a Bar.
+-- { setup, removedBar = n, title, ids (its Snacks), record (takeBar) } of a Bar,
+-- { setup, reagent = id, was } of a Reagent taken off the Reagent Bar.
 
 Snacks.MAX_UNDO = 20
 
@@ -1075,7 +1145,7 @@ function Store:Remember(entry)
 end
 
 -- What Undo would bring back in Setup i: its last entry and where that is in
--- the list, or nil. A Snack added again meanwhile is passed over.
+-- the list, or nil. A Snack or Reagent added again meanwhile is passed over.
 function Store:Removed(name, i)
   local s = setup(self, name, i)
   if not s then return nil end
@@ -1084,6 +1154,7 @@ function Store:Removed(name, i)
     if entry.setup == s then
       local has = false
       for _, id in ipairs(entry.id and s.snacks or {}) do has = has or id == entry.id end
+      if entry.reagent then has = (self:ReagentsOn(name, i) or {})[entry.reagent] ~= false end
       if not has then return entry, k end
     end
   end
@@ -1097,6 +1168,11 @@ function Store:Undo(name, i)
   local entry, k = self:Removed(name, i)
   if not entry then return nil, "nothing" end
   local s = entry.setup
+  if entry.reagent then
+    self:ReagentsOn(name, i, true)[entry.reagent] = entry.was
+    table.remove(self.removed, k)
+    return entry
+  end
   if entry.id then
     if #s.snacks >= Snacks.MAX then return nil, "full" end
     local at = math.min(entry.at, #s.snacks + 1)

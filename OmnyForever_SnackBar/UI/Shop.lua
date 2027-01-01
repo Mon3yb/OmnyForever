@@ -514,8 +514,8 @@ function Shop.Build(frame)
     partButtons[p[1]] = b
   end
   tooltip(partButtons.snacks, "Snacks", "What your Setups lack, for the auction house.")
-  tooltip(partButtons.reagents, "Reagents", "What your spells and shots use up, bought from vendors.")
-  ns.ReagentTab.Build(parts.reagents, "buy")
+  tooltip(partButtons.reagents, "Reagents", "What your spells and shots use up: when it is low, and what vendors fill up.")
+  ns.ReagentTab.Build(parts.reagents)
   view = parts.snacks
   local head = CreateFrame("Frame", nil, view)
   view.head = head

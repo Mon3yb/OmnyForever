@@ -138,13 +138,37 @@ end)
 H.test("the Strip's own place is kept and repaired, and it starts beside the Bar", function()
   local db = {}
   local store = Snacks.Open(db)
-  H.eq({ store:Settings().reagentsDocked, store:StripPosition() }, { true })
-  store:SetStripPosition({ point = "LEFT", x = 5 })
-  H.eq(store:StripPosition(), { point = "LEFT", relPoint = "LEFT", x = 5, y = 0 })
+  local ME = "Ann Bee"
+  H.eq({ store:ReagentsDocked(ME), store:StripPosition(ME) }, { true })
+  db.reagentsPosition = { point = "TOP", x = 1, y = 2 } -- an older build's, for every Setup
+  store:NewSetup(ME)
+  H.eq(store:StripPosition(ME, 1), { point = "TOP", relPoint = "TOP", x = 1, y = 2 })
+  store:SetStripPosition(ME, { point = "LEFT", x = 5 }, 1)
+  H.eq(store:StripPosition(ME, 1), { point = "LEFT", relPoint = "LEFT", x = 5, y = 0 })
+  H.eq(store:StripPosition(ME, 2).point, "TOP")
+  store:SetStripPosition(ME, nil, 1) -- the default place, not the older one
+  H.eq({ store:StripPosition(ME, 1), db.reagentsPosition.point }, { nil, "TOP" })
   db.reagentsPosition = { point = 3 }
-  H.eq(store:StripPosition(), nil)
-  store:SetStripPosition(nil)
-  H.eq(db.reagentsPosition, nil)
+  H.eq(store:StripPosition(ME, 2), nil)
+  store:SetReagentsDocked(ME, false, 0)
+  H.eq({ store:ReagentsDocked(ME, 0), store:ReagentsDocked(ME, 1), store:ReagentsDocked(ME, 2) }, { false, true, true })
+end)
+
+H.test("each Setup shows its own Reagents, starting with what the character had", function()
+  local store, ME = Snacks.Open({}), "Ann Bee"
+  store:Reagents(ME, true)[ANKH] = { on = true, want = 5 }
+  local function on(i) return row(Reagents.Rows("SHAMAN", store:Reagents(ME), {}, {}, nil, store:ReagentsOn(ME, i)), ANKH).on end
+  H.eq({ on(nil), on(0) }, { true, true })
+  store:RemoveReagent(ME, ANKH, 1)
+  H.eq({ on(1), on(0) }, { false, true })
+  store:NewSetup(ME) -- copies the Bars, and the Reagents with them
+  H.eq({ on(1), on(2) }, { false, false })
+  store:ReagentsOn(ME, 1, true)[ANKH] = true
+  H.eq({ on(1), on(2) }, { true, false })
+  H.eq({ store:Removed(ME, 1), store:Removed(ME, 2).reagent }, { nil, ANKH })
+  store:Undo(ME, 2)
+  H.eq({ on(2), store:ReagentsOn(ME, 2)[ANKH], store:Removed(ME, 2) }, { true })
+  H.eq(store:Reagents(ME)[ANKH], { on = true, want = 5 })
 end)
 
 H.test("a Reagent of which no spell is learned is marked and kept off the Strip", function()
@@ -334,6 +358,16 @@ H.test("Always upgrade: stronger ammunition sold takes over from the strongest o
   saved = { [ROUGH] = { on = true, buy = true, showAt = 50, want = 400 } }
   Reagents.ApplyUpgrade(saved, Reagents.Upgrade(rows(saved), vendor, 24))
   H.eq(saved, { [ROUGH] = { on = false, buy = false, showAt = 50, want = 400 }, [SHARP] = { on = true, buy = true, showAt = 50, want = 400 } })
+  -- In every Setup that shows the old one, and only there.
+  saved = { [ROUGH] = { buy = true, showAt = 50, want = 400 } }
+  local setups = { { [ROUGH] = true }, {}, { [ROUGH] = false } }
+  Reagents.ApplyUpgrade(saved, Reagents.Upgrade(rows(saved), vendor, 24), setups)
+  H.eq(setups, { { [ROUGH] = false, [SHARP] = true }, {}, { [ROUGH] = false } })
+  H.eq(saved[SHARP], { buy = true, showAt = 50, want = 400 })
+  saved = { [ROUGH] = { on = true, buy = true, want = 400 } }
+  setups = { { [ROUGH] = true }, {}, { [ROUGH] = false } }
+  Reagents.ApplyUpgrade(saved, Reagents.Upgrade(rows(saved), vendor, 24), setups)
+  H.eq(setups, { { [ROUGH] = false, [SHARP] = true }, { [ROUGH] = false, [SHARP] = true }, { [ROUGH] = false, [SHARP] = false } })
   -- No money or room: not now. Enough of it already: at once.
   H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 0, { normal = empty(5) }), up), nil)
   H.eq(Reagents.UpgradeResult(Reagents.BuyPlan(vendor, up.rows, 1e6, { normal = {} }), up), nil)
