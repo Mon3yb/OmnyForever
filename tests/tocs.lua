@@ -49,6 +49,10 @@ local EXPECTED = {
     Title = "Omny Forever |cffd08770[PennyPincher]|r", Dependencies = "OmnyForever", OptionalDeps = "Auctionator",
     SavedVariables = "PennyPincherDB",
   },
+  OmnyForever_YardSale = {
+    Title = "Omny Forever |cffa9b665[YardSale]|r", Dependencies = "OmnyForever", OptionalDeps = "OmnyForever_DustBuster, OmnyForever_BetaCarrot, EllesmereUIBags, Baganator",
+    SavedVariables = "YardSaleDB",
+  },
   OmnyForever_LootBoss = {
     Title = "Omny Forever |cff5fd38d[LootBoss]|r", Dependencies = "OmnyForever", SavedVariables = "LootBossDB",
   },

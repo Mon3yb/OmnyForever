@@ -3,6 +3,9 @@
 if not OmnyForever.RegisterNews then return end -- a Core from before What's New
 
 OmnyForever.RegisterNews("BetaCarrot", "INV_Misc_Food_54", {
+  { "3.2.1",
+    { "Your gear is safe", "YardSale never sells an item that a Situation or your Baseline uses, and tells you which one." },
+  },
   { "3.2.0",
     { "Gear by talents", "New Condition Talents: a Situation for your Primary or your Secondary talents, so "
       .. "switching them switches your gear." },

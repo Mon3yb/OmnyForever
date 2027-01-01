@@ -15,6 +15,15 @@
   - **Missing** at the mailbox lists what is not at hand for Fill mail.
   - The cooldown numbers now do follow the game's option **Show Numbers for Cooldowns**, without a reload. Every scroll is weighed against the stronger elixirs of its stat.
 
+- **YardSale 0.1.0** (fork): a new Module that **sells your farm loot** at a vendor (`/yard`). It is a new folder.
+  - **Mark items** in `/yard`, a grid of your bags: a click goes round Sell, Keep and no mark, a right-click opens a menu. A mark counts for every copy, on all characters, and shows on the items in Baganator's, EllesmereUI's and Blizzard's bags.
+  - **One button** in the vendor's window sells them, ten at a time, so all of it can be bought back; then it says **Continue**. Its tooltip lists what goes, with the prices and the total.
+  - **Without a mark**: switch on a rarity, grey to legendary. Grey sells everything grey, the others only armor and weapons the vendor pays best for (needs DustBuster). Gear that isn't bound yet has a switch of its own, because bought back it is soulbound.
+  - **When a vendor opens** it can sell by itself, one batch per visit. When EllesmereUI or Dejunk sells by itself too, it asks which one shall.
+  - **What stays**: worn gear, quest items, equipment sets, gear of a BetaCarrot Situation, and what is pinned, protected or refundable. Each item says why. Everything is off until you switch it on.
+- **BetaCarrot 3.2.1** (fork): tells YardSale which gear your Situations and your Baseline use, so none of it is sold.
+- **DustBuster 0.9.1** (fork): tells YardSale what a vendor pays best for, white and legendary gear too. Nothing changes in DustBuster itself.
+
 - **PennyPincher 0.2.0** (fork): your margin on **Auctionator's Selling tab** too.
   - A **Margin** column stands where Bid Price was: what one item leaves over the vendor at each listed price, after the 5% cut. Red: the vendor pays as much or more. Yellow: less than the deposit you risk.
   - **You are told before anything changes**: with Auctionator installed, What's New has a highlighted section with a switch. The column comes with your next visit to the auction house after that.
