@@ -57,23 +57,23 @@ end
 -- Auctionator's Selling tab -------------------------------------------------------------------
 
 local selling -- { watch, marks, sale }, once Auctionator has built it
-local place = "off" -- what shows there now: Settings.Place as the auction house opened or a setting changed
+local column, panel = false, false -- what shows there now: Settings.Selling as the auction house opened or a setting changed
 
 local function refreshSelling()
   if not selling then return end
   local db = App.db
-  local sale = place ~= "off" and selling.watch:IsVisible() and Selling.Sale() or nil
+  local sale = (column or panel) and selling.watch:IsVisible() and Selling.Sale() or nil
   selling.sale = sale
   selling.marks:Dirty()
   Cell.Refresh()
-  local r = sale and place == "panel" and Margin.Of(question(sale, sale.price))
+  local r = sale and panel and Margin.Of(question(sale, sale.price))
   if not r then return Panel.Hide() end
   local common = usualPrice(sale.link)
   Panel.Show(r, sale.count, Margin.From(question(sale)), Text.Hint(Usual.Compare(sale.price, common), common))
 end
 
 function Cell.rate(price)
-  local sale = selling and place == "column" and selling.sale
+  local sale = selling and column and selling.sale
   return sale and Margin.Of(question(sale, price)) or nil
 end
 
@@ -82,8 +82,8 @@ local function watch(self, elapsed)
   self.time = (self.time or 0) + elapsed
   if self.time < 0.1 then return end
   self.time = 0
-  if place == "panel" then Panel.Dock() end
-  local sale = place ~= "off" and Selling.Sale() or nil
+  if panel then Panel.Dock() end
+  local sale = (column or panel) and Selling.Sale() or nil
   local now = sale and table.concat({ sale.link, sale.count, sale.price, sale.vendor, sale.deposit }, "|")
   if now ~= self.last then
     self.last = now
@@ -95,16 +95,16 @@ end
 local hinted = false
 local function hint()
   local db = App.db
-  if hinted or not db or not db.enabled or db.told or db.auctionator == "off" then return end
+  if hinted or not db or not db.enabled or db.told or not (db.column or db.panel) then return end
   hinted = true
-  App.Print("can show your margin here too, as a column in the place of Bid Price or as a side panel. Choose under /penny.")
+  App.Print("can show your margin here too, as a column in the place of Bid Price, as a side panel or both. Choose under /penny.")
 end
 
--- Column, side panel or nothing, as the settings say.
+-- Column, side panel, both or nothing, as the settings say.
 local function placeSelling()
   if not selling then return end
-  place = Settings.Place(App.db)
-  Selling.SetColumn(place == "column")
+  column, panel = Settings.Selling(App.db)
+  Selling.SetColumn(column)
   refreshSelling()
 end
 
@@ -120,7 +120,7 @@ local function attachSelling(again)
       price = Selling.RowPrice }, function(price)
       if not (selling.sale and App.db.marks) then return nil end
       local r = Margin.Of(question(selling.sale, price))
-      return r and r.rating, place == "column" -- the column has the icon
+      return r and r.rating, column -- the column has the icon
     end)
     selling.watch:SetScript("OnUpdate", watch)
     selling.watch:SetScript("OnShow", function() hint(); refreshSelling() end)
@@ -161,11 +161,19 @@ end
 function App.Set(key, value)
   if not App.db then return end
   App.db[key] = value
-  if key == "auctionator" then App.db.told = true end
-  if key == "auctionator" or key == "enabled" then placeSelling() end
+  if key == "column" or key == "panel" then App.db.told = true end
+  if key == "column" or key == "panel" or key == "enabled" then placeSelling() end
   App.Refresh()
   ns.Tab.Refresh()
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
+end
+
+-- The switch in the news: whether anything shows on Auctionator's Selling tab.
+function App.OnSelling() return App.db ~= nil and (App.db.column or App.db.panel) end
+
+function App.SetOnSelling(on)
+  App.Set("panel", on and App.db ~= nil and App.db.panel)
+  App.Set("column", on)
 end
 
 -- The player has the news in front of them. What it tells comes with the next visit.
@@ -219,7 +227,7 @@ local function debugLines(print)
   end
   Selling.DebugLines(print)
   local sale = selling and selling.sale
-  print("    shows = " .. place .. ", " .. (sale and string.format("%s, count %s, price %s, vendor %s, deposit %s", sale.link,
+  print("    shows: column " .. tostring(column) .. ", side panel " .. tostring(panel) .. ", " .. (sale and string.format("%s, count %s, price %s, vendor %s, deposit %s", sale.link,
     tostring(sale.count), tostring(sale.price), tostring(sale.vendor), tostring(sale.deposit)) or "nothing up for sale"))
 end
 

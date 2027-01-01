@@ -411,10 +411,14 @@ AuctionatorSellingFrame.SaleItemFrame.itemInfo = { itemLink = "potion" }
 tick()
 check(good.text.text ~= "", "the next item: noticed by itself")
 
-ns.App.Set("auctionator", "panel")
+ns.App.Set("panel", true)
+tick()
+check(columns() == "Buyout Price, Margin, Available" and visibleText("Vendor pays") and good.text.text ~= "" and stripes(1) and not icons(1),
+  "column and side panel at the same time, the icons in the column")
+ns.App.Set("column", false)
 tick()
 check(columns() == "Buyout Price, Bid Price, Available" and visibleText("Vendor pays") and good.text.text == "" and icons(1),
-  "side panel: Bid Price is back, the panel shows, the icons are on the rows")
+  "side panel alone: Bid Price is back, the panel shows, the icons are on the rows")
 item.price = 250
 tick()
 local fine = visibleText("Fine from")
@@ -429,17 +433,17 @@ for _, w in ipairs(widgets) do if w.parent == AuctionatorSellingFrame and w.scri
 check(not visibleText("Vendor pays"), "another tab: the panel goes")
 AuctionatorSellingFrame:Show()
 check(visibleText("Vendor pays"), "and comes back")
-ns.App.Set("auctionator", "off")
+ns.App.Set("panel", false)
 tick()
 check(not visibleText("Vendor pays") and not stripes(1) and columns() == "Buyout Price, Bid Price, Available", "off: nothing of ours")
-ns.App.Set("auctionator", "column")
+ns.App.Set("column", true)
 check(columns() == "Buyout Price, Margin, Available", "column again, at once: the player chose it")
 SlashCmdList.OMNYPENNYPINCHER("toggle")
 check(columns() == "Buyout Price, Bid Price, Available", "/penny toggle gives Bid Price back")
 SlashCmdList.OMNYPENNYPINCHER("toggle")
 chat = {}
 SlashCmdList.OMNYPENNYPINCHER("debug")
-check(chatHas("column Bid Price (hidden)") and chatHas("shows = column, potion"), "/penny debug tells of it")
+check(chatHas("column Bid Price (hidden)") and chatHas("shows: column true, side panel false, potion"), "/penny debug tells of it")
 fireEvent("PLAYER_LOGOUT")
 check(hide["Bid Price"] == false, "logged out, Bid Price is not left hidden")
 
@@ -456,9 +460,9 @@ if notice() then
   line.notice.shown()
   check(PennyPincherDB.told, "shown once, the player has been told")
   line.notice.set(false)
-  check(PennyPincherDB.auctionator == "off" and not line.notice.get(), "switched off there: nothing changes")
+  check(not PennyPincherDB.column and not PennyPincherDB.panel and not line.notice.get(), "switched off there: nothing changes")
   line.notice.set(true)
-  check(PennyPincherDB.auctionator == "column", "and on again")
+  check(PennyPincherDB.column and not PennyPincherDB.panel, "and on again")
   local Auctionator_ = Auctionator
   _G.Auctionator = nil
   check(not line.when(), "without Auctionator the section is not there")
@@ -466,7 +470,7 @@ if notice() then
 end
 PennyPincherDB.told = false
 SlashCmdList.OMNYPENNYPINCHER("")
-check(visibleText("On Auctionator's Selling tab") and visibleText("right-click any column header") and PennyPincherDB.told,
+check(visibleText("Margin column in Auctionator") and visibleText("right-click any column header") and PennyPincherDB.told,
   "the setting stands in the tab, which tells of it as well")
 
 io.write("\nsmoke passed\n")

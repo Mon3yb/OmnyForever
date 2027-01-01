@@ -9,17 +9,18 @@ local Tab = {}
 ns.Tab = Tab
 
 local page, note
-local rows, switches, cautions, places = {}, {}, {}, {}
-local auctionator -- the row for its Selling tab
+local rows, switches, cautions = {}, {}, {}
 local HEAD_H, ROW_H = 60, 44
 
+-- { setting, label, hint, for Auctionator's Selling tab }
 local SWITCHES = {
-  { "enabled", "PennyPincher", "In the auction house's own Sell tab." },
+  { "enabled", "PennyPincher", "In the auction house's own Sell tab and on Auctionator's Selling tab." },
   { "rows", "Margin below Create Auction", "What is left after the 5% cut, what a vendor pays, and the difference." },
   { "marks", "Marks in the price list", "Every price that is not worth posting at is marked." },
   { "usual", "Usual price", "Says so when a price is far from the last days. Needs Auctionator's scans." },
+  { "column", "Margin column in Auctionator", "On its Selling tab, in the place of Bid Price.", true },
+  { "panel", "Side panel for Auctionator", "Beside its Selling tab: the cut, the vendor and the margin of what you post.", true },
 }
-local PLACES = { { "column", "Column" }, { "panel", "Side panel" }, { "off", "Off" } }
 local CAUTIONS = { { "off", "Off" }, { "normal", "Normal" }, { "high", "High" } }
 
 local function row(i, label, hint)
@@ -36,22 +37,14 @@ function Tab.Refresh()
   if not (page and db) then return end
   for key, sw in pairs(switches) do sw:SetOn(db[key]) end
   for key, b in pairs(cautions) do b:SetActive(db.caution == key) end
-  for key, b in pairs(places) do b:SetActive(db.auctionator == key) end
   for i = 2, #rows do rows[i]:SetDisabled(not db.enabled) end
   local there = ns.Selling.Available()
-  if not there then auctionator:SetDisabled(true, "Needs the AddOn Auctionator.") end
+  for i, def in ipairs(SWITCHES) do
+    if def[4] and not there then rows[i]:SetDisabled(true, "Needs the AddOn Auctionator.") end
+  end
   if there and page:IsVisible() then db.told = true end -- the player reads it here
 end
 
--- A row's buttons for one choice of several, from its right end.
-local function choice(r, defs, width, key, buttons)
-  for i, def in ipairs(defs) do
-    local b = Style.ViewButton(r, def[2], width, 22)
-    b:SetPoint("RIGHT", r.value, "RIGHT", -(#defs - i) * (width + 4) - 4, 0)
-    b:SetScript("OnClick", function() ns.App.Set(key, def[1]) end)
-    buttons[def[1]] = b
-  end
-end
 
 -- Builds the Module Tab into `p` (OmnyForever.RegisterModule's `tab`).
 function Tab.Build(p)
@@ -63,13 +56,15 @@ function Tab.Build(p)
     sw:SetHitRectInsets(0, 0, -6, -6) -- no label behind it
     sw:SetPoint("RIGHT", r.value, "RIGHT", -4, 0)
     switches[def[1]] = sw
+    if def[1] == "column" then Tab.auctionator = r end -- where the news link leads
   end
-  auctionator = row(#SWITCHES + 1, "On Auctionator's Selling tab",
-    "A Margin column in the place of Bid Price, or a panel beside the window.")
-  choice(auctionator, PLACES, 74, "auctionator", places)
-  Tab.auctionator = auctionator
-  local r = row(#SWITCHES + 2, "Caution about the deposit", "How many deposits the margin must reach to be fine: none, one or two.")
-  choice(r, CAUTIONS, 60, "caution", cautions)
+  local r = row(#SWITCHES + 1, "Caution about the deposit", "How many deposits the margin must reach to be fine: none, one or two.")
+  for i, def in ipairs(CAUTIONS) do
+    local b = Style.ViewButton(r, def[2], 60, 22)
+    b:SetPoint("RIGHT", r.value, "RIGHT", -(#CAUTIONS - i) * 64 - 4, 0)
+    b:SetScript("OnClick", function() ns.App.Set("caution", def[1]) end)
+    cautions[def[1]] = b
+  end
   note = Style.Text(page, "GameFontHighlightSmall", C.dim)
   note:SetPoint("TOPLEFT", Style.PAD, -HEAD_H - #rows * ROW_H - 8)
   note:SetJustifyH("LEFT")

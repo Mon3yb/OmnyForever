@@ -9,12 +9,12 @@ OmnyForever.RegisterNews("PennyPincher", "INV_Misc_Coin_06", {
   { "0.2.0",
     { "Margins in Auctionator", "Every price on Auctionator's Selling tab now shows what it leaves you over the vendor.", when = auctionator },
     { "Your Selling tab will change", "From your next visit, a Margin column replaces Bid Price there. Right-click any column header to "
-      .. "choose your columns. Prefer a side panel? See [Settings](auctionator).",
+      .. "choose your columns. For a side panel see [Settings](auctionator).",
       when = auctionator,
       notice = {
         label = "Show it on Auctionator's Selling tab",
-        get = function() return ns.App.db ~= nil and ns.App.db.auctionator ~= "off" end,
-        set = function(on) ns.App.Set("auctionator", on and "column" or "off") end,
+        get = function() return ns.App.OnSelling() end,
+        set = function(on) ns.App.SetOnSelling(on) end,
         shown = function() ns.App.Told() end,
       } },
   },

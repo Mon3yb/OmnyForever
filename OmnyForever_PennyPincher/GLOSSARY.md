@@ -17,11 +17,11 @@ What is left of the price after the **Cut**, minus what a vendor pays for the sa
 _Avoid_: Profit, gain (DustBuster's and GoldDigger's words)
 
 **Margin Column**:
-The **Margin** of one at every price listed on Auctionator's Selling tab, in the place of its Bid Price column. Auctionator's own menu (a right click on a column header) hides and shows it. The player can have the **Side Panel** instead, or nothing.
+The **Margin** of one at every price listed on Auctionator's Selling tab, in the place of its Bid Price column. Auctionator's own menu (a right click on a column header) hides and shows it. A switch of its own, on by default.
 _Avoid_: Profit column
 
 **Side Panel**:
-The rows of the Sell tab (after the **Cut**, vendor, **Margin**) in a small window right of the auction house, for what is up for sale on Auctionator's Selling tab.
+The rows of the Sell tab (after the **Cut**, vendor, **Margin**) in a small window right of the auction house, for what is up for sale on Auctionator's Selling tab. A switch of its own, off by default; it can show together with the **Margin Column**.
 _Avoid_: Popup
 
 **Told**:

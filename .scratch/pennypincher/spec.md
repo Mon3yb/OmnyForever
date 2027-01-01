@@ -32,7 +32,7 @@ For many items the lowest auction price is what a vendor pays, or barely more. A
 
 Mon3yb picked it from mockups A to F: F, the Margin in the place of Bid Price.
 
-- Setting **On Auctionator's Selling tab**: Column (default), Side panel, Off.
+- Two switches: **Margin column in Auctionator** (on by default) and **Side panel for Auctionator** (off by default). Both can show at once (Mon3yb, 2027-01-01, after one choice of three in the first build).
 - **The player is told before their interface changes.** Until they have seen the notice in What's New (only shown with Auctionator, with a switch) or the setting in the Module Tab (`PennyPincherDB.told`), nothing changes; one chat line per session on that tab says what there is. Once told, it comes with the next visit to the auction house; picking it in the setting works at once.
 - Column: the Margin of one at each listed price, for the amount and duration chosen, right-aligned in the colour of its Rating, the icon at its left. Stripe and wash on the row as in the Sell tab. Sorted by the price, which orders it the same way.
 - A right click on any of Auctionator's column headers chooses the columns (Auctionator's own menu). The news, the setting's page and the header's tooltip say so. What the player picks there stays.
@@ -50,7 +50,7 @@ To check there:
 2. Next visit: Margin where Bid Price was, widths and order of the rest unchanged; text and icon sit well, for cloth and for gear; the column follows amount and duration.
 3. A right click on a header lists Margin and Bid Price; hiding, showing, `/reload` and a new visit keep the choice.
 4. A click on the Margin header sorts; a click on a row, also on its Margin, takes the price as before; shift-click etc. unchanged.
-5. Side panel: beside the window, beside UwUnravelator's panel, a click on "Fine from" writes the price.
+5. Side panel, alone and together with the column: beside the window, beside UwUnravelator's panel, a click on "Fine from" writes the price.
 6. Off, and `/penny toggle`: Auctionator's tab as it was.
 7. Posting and buying from that tab: no "blocked action" message.
 
