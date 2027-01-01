@@ -72,8 +72,10 @@ _G.UISpecialFrames, _G.tinsert = {}, table.insert
 local tooltip = {}
 _G.GameTooltip = {
   SetOwner = function() tooltip = {} end, AddLine = function(_, text) tooltip[#tooltip + 1] = text end,
+  SetBagItem = function(_, bag, slot) tooltip[#tooltip + 1] = "bag " .. bag .. "/" .. slot end,
+  SetHyperlink = function(_, l) tooltip[#tooltip + 1] = l end,
   AddDoubleLine = function(_, a, b) tooltip[#tooltip + 1] = a .. " | " .. b end,
-  Show = function() end, Hide = function() end,
+  Show = function() end, Hide = function() tooltip = {} end,
 }
 local timers = {}
 _G.C_Timer = { After = function(_, f) timers[#timers + 1] = f end }
@@ -403,6 +405,10 @@ end
 check(cellOf(4) and cellOf(2), "the bags are in it")
 cellOf(4).scripts.OnEnter(cellOf(4))
 check(visibleText("Blue Sword: goes to the vendor. You marked it Sell."), "an item says why it goes")
+check(tooltip[1] == "bag 1/3" and tooltip[2] == "YardSale: goes to the vendor. You marked it Sell.", "the game's tooltip of that very item, with the reason below")
+cellOf(4).scripts.OnLeave(cellOf(4))
+check(#tooltip == 0 and visibleText("Point at an item"), "the mouse leaves: both gone")
+cellOf(4).scripts.OnEnter(cellOf(4))
 cellOf(4).scripts.OnClick(cellOf(4))
 check(db.marks[4] == "keep" and visibleText("Blue Sword: stays. You marked it Keep."), "a click marks it, and the line follows")
 ns.App.Mark(4, "sell")
@@ -411,6 +417,20 @@ visibleText("Marked Sell (1)").parent.scripts.OnClick()
 check(cellOf(4) and not cellOf(2) and not cellOf(7), "Marked Sell: only what is marked Sell")
 visibleText("Marked Keep (").parent.scripts.OnClick()
 check(cellOf(2) and not cellOf(4), "Marked Keep: only what is marked Keep")
+cellOf(2).scripts.OnEnter(cellOf(2))
+check(tooltip[1] == "item:2", "a marked item has its tooltip too, in the bags or not")
+cellOf(2).scripts.OnLeave(cellOf(2))
+check(db.marks[8] == nil and not cellOf(8), "no selling price: not in the grid of the bags")
+visibleText("No selling price (1)").parent.scripts.OnClick()
+check(cellOf(8) and not cellOf(4) and visibleText("left out there"), "but in a tab of its own, which says why")
+cellOf(8).scripts.OnClick(cellOf(8))
+check(db.marks[8] == nil, "a click marks nothing there")
+local rock
+for slot, info in pairs(bags[0]) do if info.itemID == 8 then rock = slot end end
+bags[0][rock] = nil
+ns.App.Refresh()
+check(not visibleText("No selling price") and cellOf(4), "none left: the tab goes, the bags come back")
+visibleText("Marked Keep (").parent.scripts.OnClick()
 -- At the smallest page nothing in the rarities' row may run into the switches
 -- (6 units a letter is more than the game's small font needs on average).
 local hint = visibleText("Grey: all.")

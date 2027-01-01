@@ -30,6 +30,7 @@ H.test("what would go now, and why", function()
   H.eq(Text.Now(0, 0, true), "Nothing in your bags would go now.")
   H.eq(Text.Now(1, 250, false), "1 item in your bags would go now, for 2s 50c. They go when you press the button at the vendor.")
   H.eq(Text.Fate("Belt", 2, "verdict"), "Belt: goes to the vendor. It brings the most there.")
+  H.eq(Text.Fate("Rock", 1, nil, "no price", true), "Rock: stays. It has no selling price.")
   H.eq(Text.Fate("Belt", 2, nil, "rarity off"), "Belt: stays. Green is off.")
   for _, why in ipairs({ "keep", "no price", "refundable", "set", "protected", "no gear", "worn", "worth more", "unknown" }) do
     assert(#Text.Fate("x", 1, nil, why) > #"x: stays. ", why)

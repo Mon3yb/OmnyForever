@@ -39,7 +39,7 @@ local GOES = {
 }
 local STAYS = {
   keep = "You marked it Keep.",
-  ["no price"] = "No vendor price: the vendor does not buy it, or the game has not loaded it yet.",
+  ["no price"] = "The game has not said its selling price yet.",
   refundable = "You can still return it for a refund.",
   set = "It is in an equipment set.",
   protected = "It is pinned or protected in EllesmereUI's bags.",
@@ -50,7 +50,9 @@ local STAYS = {
 }
 
 -- Why an item of the bags goes or stays: the line below them in /yard.
-function Text.Fate(name, quality, why, stays)
+-- worthless: the vendor pays nothing for it, for certain.
+function Text.Fate(name, quality, why, stays, worthless)
+  if worthless then return name .. ": stays. It has no selling price." end
   if why then return name .. ": goes to the vendor. " .. GOES[why] end
   if stays == "rarity off" then return name .. ": stays. " .. (Text.RARITY[quality] or "Its rarity") .. " is off." end
   return name .. ": stays. " .. (STAYS[stays] or "")

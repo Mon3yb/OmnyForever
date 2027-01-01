@@ -69,6 +69,8 @@ function Game.Item(bag, slot)
   item.name = readable(info[1], "string")
   item.quality = item.quality or readable(info[3], "number")
   item.vendor = readable(item.noValue, "boolean") == false and readable(info[11], "number") or nil
+  -- The vendor pays nothing for it, for certain (not: not loaded yet).
+  item.worthless = readable(item.noValue, "boolean") == true or item.vendor == 0
   item.equipBind = readable(info[14], "number") == ON_EQUIP
   item.gear = isGear(item.id)
   local inSet = call(container("GetContainerItemEquipmentSetInfo"), bag, slot)

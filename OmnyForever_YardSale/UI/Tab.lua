@@ -16,10 +16,11 @@ local CHIP_W, CHIP_STEP = 60, 65
 local HINT = "Grey: all. Others: armor and weapons the vendor pays best for." -- short: the switches stand beside it
 local NEEDS = "Grey: everything. The others need the Module DustBuster."
 local POINT = "Point at an item to see why it goes or stays."
+local PRICELESS = "These are in your bags too, but left out there: they have no selling price, so no vendor buys them."
 
 local page, auto, rarityRow, rule, now, info, footLine, empty, bar
 local rows, chips, views, cells = {}, {}, {}, {}
-local view, over = "bags", nil -- view: "bags", "sell" or "keep"; over: the cell under the mouse
+local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
 local first, lines, columns = 0, 1, 1
 
 function Tab.Visible() return page ~= nil and page:IsVisible() end
@@ -46,15 +47,41 @@ local function marked(wanted)
   return out
 end
 
-local function showInfo()
-  local item = over and over:IsShown() and over.item
-  if not item then info:SetText(POINT) return end
+-- Why the item goes or stays, or what a click on it does.
+local function reason(item)
   local name = item.name or ("Item " .. item.id)
-  if view == "sell" then info:SetText(name .. ": marked Sell. A click marks it Keep.")
-  elseif view == "keep" then info:SetText(name .. ": marked Keep. A click takes the mark away.")
+  if view == "sell" then return name .. ": marked Sell. A click marks it Keep." end
+  if view == "keep" then return name .. ": marked Keep. A click takes the mark away." end
+  return Text.Fate(name, item.quality, item.why, item.stays, item.worthless)
+end
+
+-- The game's own tooltip beside the item, with YardSale's line at its end: near
+-- the top of the screen a tall one can lie over the line at the bottom.
+local function showTooltip(b, item)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+  local ok = item.slot and pcall(GameTooltip.SetBagItem, GameTooltip, item.bag, item.slot)
+  if not ok and not pcall(GameTooltip.SetHyperlink, GameTooltip, item.link or "item:" .. item.id) then GameTooltip:AddLine(item.name) end
+  local line = reason(item):sub(#(item.name or ("Item " .. item.id)) + 3)
+  GameTooltip:AddLine("YardSale: " .. line, C.accent[1], C.accent[2], C.accent[3], true)
+  GameTooltip:Show()
+end
+
+local function showInfo()
+  local item = over and over:IsVisible() and over.item
+  if item then
+    info:SetText(reason(item))
+    showTooltip(over, item)
   else
-    info:SetText(Text.Fate(name, item.quality, item.why, item.stays))
+    info:SetText(view == "priceless" and PRICELESS or POINT)
   end
+end
+
+local function leave(b)
+  if over ~= b then return end
+  over = nil
+  if GameTooltip then GameTooltip:Hide() end
+  showInfo()
 end
 
 local function cell(i)
@@ -68,9 +95,10 @@ local function cell(i)
   b.count:SetPoint("BOTTOMRIGHT", -2, 2)
   b.mark = Style.MarkText(b)
   Style.Highlight(b)
-  b:SetScript("OnClick", function(self) if self.item then ns.App.CycleMark(self.item.id) end end)
+  b:SetScript("OnClick", function(self) if self.item and not self.item.worthless then ns.App.CycleMark(self.item.id) end end)
   b:SetScript("OnEnter", function(self) over = self; showInfo() end)
-  b:SetScript("OnLeave", function(self) if over == self then over = nil; showInfo() end end)
+  b:SetScript("OnLeave", leave)
+  b:SetScript("OnHide", leave)
   cells[i] = b
   return b
 end
@@ -111,7 +139,7 @@ local function showGrid(list)
     end
   end
   empty:SetShown(#list == 0)
-  empty:SetText(view == "bags" and "Your bags are empty." or "None yet. Click an item under In your bags.")
+  empty:SetText(view == "bags" and "Nothing in your bags that a vendor buys." or "None yet. Click an item under In your bags.")
   bar:SetView(first, lines, total, lines * STEP - (STEP - CELL))
 end
 
@@ -132,18 +160,24 @@ function Tab.Refresh()
     b:SetEnabled(usable)
     b:SetAlpha(usable and 1 or 0.4)
   end
-  local sell, keep = marked("sell"), marked("keep")
-  views.sell.label:SetText("Marked Sell (" .. #sell .. ")")
-  views.keep.label:SetText("Marked Keep (" .. #keep .. ")")
-  for key, b in pairs(views) do b:SetActive(view == key) end
   local items = ns.App.Look()
   local n, worth = 0, 0
+  local bags, priceless = {}, {}
   for _, item in ipairs(items) do
+    local list = item.worthless and priceless or bags
+    list[#list + 1] = item
     if item.why then n, worth = n + 1, worth + item.vendor * item.count end
   end
   rule:SetText(Text.Rule(db.rarity, has))
   now:SetText(Text.Now(n, worth, db.auto))
-  showGrid(view == "bags" and items or view == "sell" and sell or keep)
+  local lists = { bags = bags, sell = marked("sell"), keep = marked("keep"), priceless = priceless }
+  if view == "priceless" and #priceless == 0 then view = "bags" end
+  views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
+  views.keep.label:SetText("Marked Keep (" .. #lists.keep .. ")")
+  views.priceless.label:SetText("No selling price (" .. #priceless .. ")")
+  views.priceless:SetShown(#priceless > 0)
+  for key, b in pairs(views) do b:SetActive(view == key) end
+  showGrid(lists[view])
   showInfo()
 end
 
@@ -196,6 +230,7 @@ function Tab.Build(p)
   viewButton("bags", "In your bags", 92, Style.PAD)
   viewButton("sell", "", 116, Style.PAD + 96)
   viewButton("keep", "", 116, Style.PAD + 216)
+  viewButton("priceless", "", 136, Style.PAD + 336)
   legend()
   empty = text("GameFontHighlightSmall", C.dim, GRID_Y + 4)
   footLine = Style.Rect(page, C.line)
