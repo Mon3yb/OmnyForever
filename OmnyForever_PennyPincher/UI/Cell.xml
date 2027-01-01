@@ -1,4 +1,6 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- Auctionator sets a cell 10 to the right of its header (measured in game,
+       2027-01-01), so the text ends 20 before the cell's end, as its prices do. -->
   <!-- No mouse: hovering and clicking go to Auctionator's row below. -->
   <Frame name="OmnyPennyPincherCellTemplate" mixin="OmnyPennyPincherCellMixin" virtual="true">
     <Size y="16"/>
@@ -7,13 +9,13 @@
         <Texture parentKey="icon" hidden="true">
           <Size x="13" y="13"/>
           <Anchors>
-            <Anchor point="LEFT" x="10"/>
+            <Anchor point="LEFT"/>
           </Anchors>
         </Texture>
         <FontString parentKey="text" inherits="GameFontHighlight" justifyH="RIGHT" wordwrap="false">
           <Anchors>
-            <Anchor point="LEFT" x="25"/>
-            <Anchor point="RIGHT" x="-4"/>
+            <Anchor point="LEFT" x="14"/>
+            <Anchor point="RIGHT" x="-20"/>
           </Anchors>
         </FontString>
       </Layer>
