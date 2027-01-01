@@ -1687,6 +1687,23 @@ do
   page.OmnyResize(1700, 800)
   check(#buttons("Stacked") == 1, "Settings at the bigger size")
   subTab("Setups")
+  do -- while the corner is dragged nothing is read or drawn until the mouse rests or lets go
+    local App, held, draws = snackNs.App, true, 0
+    local count = App.ShoppingCount
+    App.ShoppingCount = function() draws = draws + 1; return count() end
+    IsMouseButtonDown = function() return held end
+    local update = page.scripts.OnUpdate
+    for i = 1, 30 do page.OmnyResize(1000 + i, 600); update(page, 0.016) end
+    check(draws == 0, "dragging the Hub's corner draws nothing anew")
+    update(page, 0.2)
+    check(draws == 1, "a moment's rest lays the page out")
+    page.OmnyResize(900, 600); update(page, 0.016)
+    held = false; update(page, 0.016)
+    check(draws == 2, "letting go does at once")
+    update(page, 0.3)
+    check(draws == 2, "and only once")
+    IsMouseButtonDown, App.ShoppingCount = nil, count
+  end
   page.OmnyResize(600, 300)
   openPicker("Common")
   check(icons() == small, "a page below 838 x 489 is laid out as 838 x 489")

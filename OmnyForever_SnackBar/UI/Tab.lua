@@ -1998,6 +1998,35 @@ local function layout(w, h)
   Tab.Refresh()
 end
 
+function Tab.Clip(on)
+  if page.SetClipsChildren then page:SetClipsChildren(on) end
+end
+
+-- While the Hub's corner is dragged a new size comes with every frame, and
+-- layout() reads the bags and prices and draws the open view anew: too much for
+-- each frame. So while the left button is down the size only waits here, and the
+-- page follows once the mouse rests for a moment or lets go.
+local SETTLE = 0.15 -- seconds without a new size
+function Tab.Resize(w, h)
+  if not ns.Game.LeftButtonDown() then
+    Tab.waiting = nil
+    Tab.Clip(false)
+    return layout(w, h)
+  end
+  Tab.waiting = { w = w, h = h, since = 0 }
+  Tab.Clip(true) -- what is still laid out for a larger page
+end
+
+function Tab.Settle(elapsed)
+  local size = Tab.waiting
+  if not size then return end
+  size.since = size.since + elapsed
+  if size.since < SETTLE and ns.Game.LeftButtonDown() then return end
+  Tab.waiting = nil
+  Tab.Clip(false)
+  layout(size.w, size.h)
+end
+
 -- Refresh / Build ------------------------------------------------------------------------
 
 -- The question before something is deleted (as BetaCarrot asks before a
@@ -2198,6 +2227,7 @@ function Tab.Build(p)
   -- The counts and times run while they are shown.
   local waited = 0
   page:SetScript("OnUpdate", function(_, elapsed)
+    Tab.Settle(elapsed)
     waited = waited + elapsed
     if waited < 1 then return end
     waited = 0
@@ -2206,7 +2236,7 @@ function Tab.Build(p)
   end)
 
   -- The Hub says how big the page is: after the build and whenever it is resized.
-  page.OmnyResize = layout
+  page.OmnyResize = Tab.Resize
   layout(MIN_W, MIN_H)
 end
 

@@ -549,6 +549,12 @@ function Game.IsActionPhase(down)
   return (down == true) == keyDown
 end
 
+-- Is the left mouse button held? Unreadable: no.
+function Game.LeftButtonDown()
+  local ok, down = call({ "IsMouseButtonDown" }, "LeftButton")
+  return ok and plain(down, "boolean") == true
+end
+
 -- Runs fn after seconds (C_Timer), or never on a client without it.
 function Game.After(seconds, fn)
   call({ "C_Timer.After" }, seconds, fn)
