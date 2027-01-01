@@ -3529,6 +3529,19 @@ do
     "in combat it comes at once: none left, red and grey")
   App.SetReagent(FISH_OIL, "on", true)
   check(onStrip() == ANKH .. "x0," .. FISH_OIL .. "x0", "a second low one stands beside it")
+  do -- Fish Oil is not sold by vendors: no Auto-buy, its Want is for the auction house.
+    SlashCmdList.SNACKBAR("")
+    check(widget(ANKH, "buy") and not widget(FISH_OIL, "buy") and widget(FISH_OIL, "want"), "Fish Oil has a Want but no Auto-buy")
+    App.SetReagent(FISH_OIL, "want", 20)
+    local found
+    for _, r in ipairs((App.ShoppingRows())) do if r.itemID == FISH_OIL then found = r end end
+    check(found and found.buy == 20 and found.note == "Reagent, as on the Reagents side", "what is missing of it is on the Shopping page")
+    subTab("Shopping")
+    click(buttons("Snacks")[1])
+    check(visibleText("Reagent, as on the Reagents side"), "... and says where it comes from")
+    App.SetReagent(FISH_OIL, "want", nil)
+    SlashCmdList.SNACKBAR("")
+  end
   local icon = iconOf(ANKH)
   icon.scripts.OnEnter(icon)
   check(tooltip[#tooltip - 2] == "0 in your bags. Shows at 1 or fewer." and tooltip[#tooltip - 1] == "Used by Reincarnation", "its tooltip says how many and what for")

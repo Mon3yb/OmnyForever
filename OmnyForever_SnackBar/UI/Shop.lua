@@ -280,7 +280,7 @@ local function fill(row, r)
   row.counted, row.buys, row.ownPrice = r.counted, r.buys, r.ownPrice
   -- Counted with its Twins (Twins count as one): which one is bought when it
   -- is not the Snack itself, else which of them the one shopped for has.
-  local note = r.ammo and "Ammunition, as on the Reagents side" or nil
+  local note = r.ammo and r.note or nil
   if cheaper then
     note = cheaper.percent and ("Cheaper: " .. cheaper.name .. ", " .. cheaper.percent .. "% less") or ("On sale: " .. cheaper.name)
   elseif r.counted and r.buy > 0 and r.buys then

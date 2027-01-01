@@ -1287,8 +1287,8 @@ local function groupRow(row, group, owned, mail)
   return row
 end
 
--- The rows of the ammunition to look up at the auction house (Reagents.ForAuction),
--- not worked yet: { ..., ammo = true }. Only of the character you play. Ammunition
+-- The rows of the Reagents to look up at the auction house (Reagents.ForAuction),
+-- not worked yet: { ..., ammo = true (ammunition or not), note }. Only of the character you play. Ammunition
 -- that is a Snack too has one row, the Snack's: asSnack(itemID, want) says
 -- whether there is one and takes the Reagents' Want to it.
 local function ammoRows(asSnack)
@@ -1297,6 +1297,7 @@ local function ammoRows(asSnack)
     if not asSnack(r.itemID, r.want) then
       local row = shopRow(r.itemID)
       row.key, row.ammo, row.twins, row.want = r.itemID, true, {}, r.want
+      row.note = (r.ammo and "Ammunition" or "Reagent") .. ", as on the Reagents side"
       list[#list + 1] = row
     end
   end

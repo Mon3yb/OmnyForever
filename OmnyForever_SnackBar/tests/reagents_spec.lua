@@ -442,3 +442,18 @@ H.test("its ammunition is any kind of arrow or bullet", function()
   H.eq(Reagents.Clashes(rows, { { key = Reagents.AMMO, keep = 1000 } }), {
     { itemID = 2515, want = 400, key = Reagents.AMMO, keep = 1000 }, { itemID = 2512, key = Reagents.AMMO, keep = 1000 } })
 end)
+
+H.test("what no vendor sells has no Auto-buy and goes to the auction house", function()
+  local SCALES, OIL = 17057, 17058
+  local saved = { [SCALES] = { buy = true, want = 20 }, [ANKH] = { buy = true, want = 6 } }
+  local rows = Reagents.Rows("SHAMAN", saved, {}, {})
+  local scales, ankh = row(rows, SCALES), row(rows, ANKH)
+  H.eq({ scales.unsold, scales.canBuy, scales.buy, scales.canWant, scales.want }, { true, false, false, true, 20 })
+  H.eq({ ankh.unsold, ankh.canBuy, ankh.buy }, { false, true, true })
+  H.eq(ids(Reagents.ForAuction(rows)), { SCALES }) -- Fish Oil has no Want
+  H.eq({ Reagents.UseText(scales), Reagents.UseText(ankh) }, { "Water Breathing. From the auction house", "Reincarnation" })
+  H.eq({ Reagents.IsUnsold(OIL), Reagents.IsUnsold(3464), Reagents.IsUnsold(2512), Reagents.IsUnsold(SHARD) }, { true, true, false, false })
+  saved = { [SCALES] = { on = true, want = 20 }, [ANKH] = { on = true, want = 6 } }
+  Reagents.MoveAutoBuy(saved, {})
+  H.eq({ saved[SCALES].buy, saved[ANKH].buy }, { nil, true })
+end)

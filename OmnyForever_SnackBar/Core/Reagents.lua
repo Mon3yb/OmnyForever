@@ -166,8 +166,13 @@ Reagents.MINOR = { [17056] = true, [17057] = true, [17058] = true }
 -- arrows are gone in one fight).
 Reagents.SHOW_AT = { [Reagents.SOUL_SHARD] = 2 }
 
--- Reagents no vendor sells: they take no Want.
+-- Made by a spell and bound: no vendor and no auction house has it, so it takes no Want.
 Reagents.NO_WANT = { [Reagents.SOUL_SHARD] = true }
+
+-- Reagents of spells no vendor sells, but the auction house can have: Light Feather,
+-- Shiny Fish Scales, Fish Oil, Blinding Powder, Fadeleaf (wow-data forever/FACTS.md:
+-- in none of 163 vendors' goods; no Horde vendor seen).
+Reagents.UNSOLD = { [17056] = true, [17057] = true, [17058] = true, [5530] = true, [3818] = true }
 
 Reagents.MAX = 9999 -- the highest Show at and Want
 
@@ -331,6 +336,11 @@ end
 -- Whether itemID is ammunition this file knows.
 function Reagents.IsAmmo(itemID) return (Reagents.ARROWS[itemID] or Reagents.BULLETS[itemID]) ~= nil end
 
+-- Whether no vendor is known to sell it: no Auto-buy, its Want is for the auction house.
+function Reagents.IsUnsold(itemID)
+  return Reagents.UNSOLD[itemID] == true or Reagents.IsAmmo(itemID) and not Reagents.SOLD_AMMO[itemID]
+end
+
 -- What an older build bought with its one Auto-buy switch on (each shown Reagent
 -- with a Want, or ammunition to fill the ammo bag) keeps being bought.
 function Reagents.MoveAutoBuy(saved, rows)
@@ -342,17 +352,16 @@ function Reagents.MoveAutoBuy(saved, rows)
     if r.on and (r.want or r.fill) then ids[r.id] = true end
   end
   for id in pairs(ids) do
-    local unsold = Reagents.IsAmmo(id) and not Reagents.SOLD_AMMO[id]
-    if not unsold and slot(saved, id).buy == nil then Reagents.SetBuy(saved, id, true) end
+    if not Reagents.IsUnsold(id) and slot(saved, id).buy == nil then Reagents.SetBuy(saved, id, true) end
   end
 end
 
--- The rows that go on the Shopping List: ammunition with a Want that
--- vendors don't sell and that does not bind.
+-- The rows that go on the Shopping List: those with a Want that vendors
+-- don't sell and that do not bind.
 function Reagents.ForAuction(rows)
   local list = {}
   for _, r in ipairs(rows) do
-    if r.ammo and r.unsold and r.want and not Reagents.BOUND_AMMO[r.itemID] then list[#list + 1] = r end
+    if r.unsold and r.want and not Reagents.BOUND_AMMO[r.itemID] then list[#list + 1] = r end
   end
   return list
 end
@@ -389,13 +398,14 @@ function Reagents.Rows(class, saved, counts, defaultOn, ammo)
     local showAt = own.showAt or shipped
     local count = counts[e.id] or 0
     local canFill = e.ammo ~= nil and ammo.bag == true
-    local unsold = Reagents.IsAmmo(e.id) and not Reagents.SOLD_AMMO[e.id]
+    local unsold = Reagents.IsUnsold(e.id)
+    local buy = own.buy == true and not Reagents.NO_WANT[e.id] and not Reagents.UNSOLD[e.id]
     rows[i] = {
       id = e.id, itemID = e.id, ammo = e.ammo, stack = e.stack, make = e.make == true, minor = Reagents.MINOR[e.id] == true,
       on = on, showAt = showAt, shipped = shipped, want = own.want, canWant = not Reagents.NO_WANT[e.id],
-      unsold = unsold, buy = own.buy == true and not Reagents.NO_WANT[e.id],
-      -- A kind that a vendor turned out to sell (Always upgrade) keeps its box.
-      canBuy = not Reagents.NO_WANT[e.id] and (not unsold or own.buy == true),
+      unsold = unsold, buy = buy,
+      -- Ammunition that a vendor turned out to sell (Always upgrade) keeps its box.
+      canBuy = not Reagents.NO_WANT[e.id] and (not unsold or buy),
       count = count, low = count <= showAt or loose, uses = e.uses,
       loose = loose, slotted = e.ammo ~= nil and ammo.slot == e.id,
       canFill = canFill, fill = canFill and all.fill == true,
@@ -424,7 +434,7 @@ function Reagents.UseText(row)
     return (row.slotted and "In your ammo slot" or ("+%g damage per second"):format(math.floor(row.ammo * 2) / 2))
       .. (row.unsold and (Reagents.BOUND_AMMO[row.id] and ", not sold" or ", from the auction house") or "")
   end
-  return table.concat(Reagents.SpellNames(row), ", ")
+  return table.concat(Reagents.SpellNames(row), ", ") .. (row.unsold and ". From the auction house" or "")
 end
 
 -- The spells that use a Reagent, each name once, in the shipped order.
