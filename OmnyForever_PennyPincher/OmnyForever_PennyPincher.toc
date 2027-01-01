@@ -16,11 +16,16 @@ Core\Margin.lua
 Core\Usual.lua
 Core\Text.lua
 Core\Settings.lua
+Core\Columns.lua
 Adapter\Game.lua
 Adapter\Auctionator.lua
+Adapter\Selling.lua
 UI\Style.lua
 UI\Block.lua
 UI\Marks.lua
+UI\Cell.lua
+UI\Cell.xml
+UI\Panel.lua
 UI\Tab.lua
 Main.lua
 News.lua

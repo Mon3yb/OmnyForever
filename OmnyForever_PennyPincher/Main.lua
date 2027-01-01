@@ -1,4 +1,4 @@
--- PennyPincher: wiring. PennyPincherDB, the game's Sell tab, /penny.
+-- PennyPincher: wiring. PennyPincherDB, the game's Sell tab, Auctionator's Selling tab, /penny.
 local _, ns = ...
 
 local App = {}
@@ -16,6 +16,7 @@ OmnyForever.RegisterModule({
 })
 
 local Margin, Usual, Text, Settings, Game, Auction = ns.Margin, ns.Usual, ns.Text, ns.Settings, ns.Game, ns.Auction
+local Marks, Selling, Cell, Panel = ns.Marks, ns.Selling, ns.Cell, ns.Panel
 
 local views -- the two halves of the Sell tab ({ sell, list, block, marks, sale }), once the game has loaded it
 local usual = {} -- the Usual Price by item link while the auction house is open (false: none)
@@ -53,9 +54,85 @@ function refresh(view)
   view.block:Show(r, sale.count, Margin.From(question(sale)), Text.Hint(Usual.Compare(sale.price, common), common))
 end
 
--- The Sell tab anew (a setting changed, a Usual Price came).
+-- Auctionator's Selling tab -------------------------------------------------------------------
+
+local selling -- { watch, marks, sale }, once Auctionator has built it
+local place = "off" -- what shows there now: Settings.Place as the auction house opened or a setting changed
+
+local function refreshSelling()
+  if not selling then return end
+  local db = App.db
+  local sale = place ~= "off" and selling.watch:IsVisible() and Selling.Sale() or nil
+  selling.sale = sale
+  selling.marks:Dirty()
+  Cell.Refresh()
+  local r = sale and place == "panel" and Margin.Of(question(sale, sale.price))
+  if not r then return Panel.Hide() end
+  local common = usualPrice(sale.link)
+  Panel.Show(r, sale.count, Margin.From(question(sale)), Text.Hint(Usual.Compare(sale.price, common), common))
+end
+
+function Cell.rate(price)
+  local sale = selling and place == "column" and selling.sale
+  return sale and Margin.Of(question(sale, price)) or nil
+end
+
+-- Auctionator tells nobody when the amount, the price or the duration changes: looked at ten times a second.
+local function watch(self, elapsed)
+  self.time = (self.time or 0) + elapsed
+  if self.time < 0.1 then return end
+  self.time = 0
+  if place == "panel" then Panel.Dock() end
+  local sale = place ~= "off" and Selling.Sale() or nil
+  local now = sale and table.concat({ sale.link, sale.count, sale.price, sale.vendor, sale.deposit }, "|")
+  if now ~= self.last then
+    self.last = now
+    refreshSelling()
+  end
+end
+
+-- Once a session, where the player has not been told yet: nothing has changed here.
+local hinted = false
+local function hint()
+  local db = App.db
+  if hinted or not db or not db.enabled or db.told or db.auctionator == "off" then return end
+  hinted = true
+  App.Print("can show your margin here too, as a column in the place of Bid Price or as a side panel. Choose under /penny.")
+end
+
+-- Column, side panel or nothing, as the settings say.
+local function placeSelling()
+  if not selling then return end
+  place = Settings.Place(App.db)
+  Selling.SetColumn(place == "column")
+  refreshSelling()
+end
+
+local function attachSelling(again)
+  if not selling then
+    local list = Selling.Attach()
+    if not list then -- Auctionator builds it as the window opens, maybe later than this
+      if not again and Selling.Available() then Game.After(1, function() attachSelling(true) end) end
+      return
+    end
+    selling = { watch = CreateFrame("Frame", nil, Selling.Frame()) }
+    selling.marks = Marks.New({ list = list, refresh = "UpdateTable", area = list.ScrollArea, icon = Marks.ICON.auctionator,
+      price = Selling.RowPrice }, function(price)
+      if not (selling.sale and App.db.marks) then return nil end
+      local r = Margin.Of(question(selling.sale, price))
+      return r and r.rating, place == "column" -- the column has the icon
+    end)
+    selling.watch:SetScript("OnUpdate", watch)
+    selling.watch:SetScript("OnShow", function() hint(); refreshSelling() end)
+    selling.watch:SetScript("OnHide", refreshSelling)
+  end
+  placeSelling()
+end
+
+-- Everything anew (a setting changed, a Usual Price came).
 function App.Refresh()
   for _, view in ipairs(views or {}) do refresh(view) end
+  refreshSelling()
 end
 
 local function attach()
@@ -66,7 +143,8 @@ local function attach()
   for i, view in ipairs(tabs) do
     views[i] = view
     view.block = ns.Block.New(view.sell)
-    view.marks = ns.Marks.New(view.list, view.items, function(price)
+    view.marks = Marks.New({ list = view.list, refresh = "RefreshScrollFrame", area = view.list,
+      icon = view.items and Marks.ICON.items or Marks.ICON.stack, price = Game.RowPrice }, function(price)
       if not (view.sale and App.db.marks) then return nil end
       local r = Margin.Of(question(view.sale, price))
       return r and r.rating
@@ -83,21 +161,35 @@ end
 function App.Set(key, value)
   if not App.db then return end
   App.db[key] = value
+  if key == "auctionator" then App.db.told = true end
+  if key == "auctionator" or key == "enabled" then placeSelling() end
   App.Refresh()
   ns.Tab.Refresh()
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
 end
 
+-- The player has the news in front of them. What it tells comes with the next visit.
+function App.Told()
+  if App.db then App.db.told = true end
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("AUCTION_HOUSE_SHOW")
 frame:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_LOGIN" then
     PennyPincherDB = Settings.Open(PennyPincherDB)
     App.db = PennyPincherDB
+    Selling.Install()
+  elseif event == "PLAYER_LOGOUT" then
+    Selling.Lend()
   else
     usual = {} -- a scan may have come since
-    Game.After(0, attach) -- the game loads its window on this event too, maybe after us
+    Game.After(0, function() -- the game loads its window on this event too, maybe after us
+      attach()
+      attachSelling()
+    end)
   end
 end)
 
@@ -125,6 +217,10 @@ local function debugLines(print)
     end)
     print("    list: " .. rows .. " rows, " .. priced .. " with a price")
   end
+  Selling.DebugLines(print)
+  local sale = selling and selling.sale
+  print("    shows = " .. place .. ", " .. (sale and string.format("%s, count %s, price %s, vendor %s, deposit %s", sale.link,
+    tostring(sale.count), tostring(sale.price), tostring(sale.vendor), tostring(sale.deposit)) or "nothing up for sale"))
 end
 
 local function debugDump()

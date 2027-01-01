@@ -1,0 +1,22 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- No mouse: hovering and clicking go to Auctionator's row below. -->
+  <Frame name="OmnyPennyPincherCellTemplate" mixin="OmnyPennyPincherCellMixin" virtual="true">
+    <Size y="16"/>
+    <Layers>
+      <Layer level="OVERLAY">
+        <Texture parentKey="icon" hidden="true">
+          <Size x="13" y="13"/>
+          <Anchors>
+            <Anchor point="LEFT" x="10"/>
+          </Anchors>
+        </Texture>
+        <FontString parentKey="text" inherits="GameFontHighlight" justifyH="RIGHT" wordwrap="false">
+          <Anchors>
+            <Anchor point="LEFT" x="25"/>
+            <Anchor point="RIGHT" x="-4"/>
+          </Anchors>
+        </FontString>
+      </Layer>
+    </Layers>
+  </Frame>
+</Ui>

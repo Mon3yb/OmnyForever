@@ -15,7 +15,8 @@ local BUTTON_X, LABEL_RIGHT, VALUE_X, WIDTH = 85, 104, 122, 350
 local GAP, ROOM = 8, 74 -- below the button; the room there when it cannot be read (goods that stack)
 local GREY = { 0.63, 0.63, 0.63 }
 
-local function tooltip(block)
+-- block: { frame, result, from }, the side panel has the same.
+function Block.Tooltip(block)
   local r = block.result
   if not r then return end
   GameTooltip:SetOwner(block.frame, "ANCHOR_BOTTOMRIGHT")
@@ -37,7 +38,7 @@ function Block.New(sell)
   f:SetPoint("TOPLEFT", sell.PostButton, "BOTTOMLEFT", -BUTTON_X, -GAP)
   f:SetSize(WIDTH, ROOM)
   f:SetFrameLevel(400) -- above the sell frame's click area, below the game's dialogs (1000)
-  f:SetScript("OnEnter", function() tooltip(block) end)
+  f:SetScript("OnEnter", function() Block.Tooltip(block) end)
   f:SetScript("OnLeave", function() GameTooltip:Hide() end)
   f:SetScript("OnClick", function()
     if block.from then Game.SetPrice(sell, block.from) end
