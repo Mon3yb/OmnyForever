@@ -115,6 +115,8 @@ function Widget:SetAllPoints(other) self.allPoints = other end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
 function Widget:SetParent(p) self.parent = p end
 function Widget:GetFrameLevel() return 1 end
+-- A Cooldown frame: whether the game's countdown numbers are switched off on it.
+function Widget:SetHideCountdownNumbers(hide) self.hidesNumbers = hide end
 -- Where a frame is on screen: only when a test gave it a box.
 function Widget:GetLeft() return self.box and self.box[1] end
 function Widget:GetRight() return self.box and self.box[2] end
@@ -577,6 +579,26 @@ check(flaskButton and flaskButton.cooldown and flaskButton.cooldown:IsShown()
   and swiped[flaskButton.cooldown] and swiped[flaskButton.cooldown][1] == cdStart
   and swiped[flaskButton.cooldown][2] == 120, "with Hide used, the flask back on the Bar shows the rest of its cooldown swipe")
 check(potionButton and not potionButton.cooldown:IsShown(), "a Snack without a cooldown has no swipe")
+-- The game's cooldown numbers: allowed on a healing or mana potion only (the
+-- client then shows them by its own option "Show Numbers for Cooldowns").
+check(potionButton.cooldown.hidesNumbers == false, "a mana potion's button lets the game write its cooldown numbers")
+check(flaskButton.cooldown.hidesNumbers == true, "a flask's button keeps the game's cooldown numbers off")
+_G.C_Container.GetItemCooldown = function(id) if id == POTION then return cdStart, 120, 1 end return 0, 0, 1 end
+wait(0.5)
+check(potionButton.cooldown:IsShown() and swiped[potionButton.cooldown][2] == 120 and potionButton.cooldown.hidesNumbers == false,
+  "the potion cooldown runs on the mana potion's button, numbers allowed")
+do -- the game's option, switched while it runs
+  local was, on = _G.GetCVarBool, false
+  _G.GetCVarBool = function(name) if name == "countdownForCooldowns" then return on end return was and was(name) end
+  wait(0.5)
+  check(potionButton.cooldown.hidesNumbers == true and potionButton.cooldown:IsShown(), "the game's option off: the numbers go at once, the swipe stays")
+  on = true
+  wait(0.5)
+  check(potionButton.cooldown.hidesNumbers == false and flaskButton.cooldown.hidesNumbers == true, "on again: they are back, on the potion only")
+  _G.GetCVarBool = was
+end
+_G.C_Container.GetItemCooldown = function(id) if id == FLASK then return cdStart, 120, 1 end return 0, 0, 1 end
+wait(0.5)
 SnackBarDB.settings.showCooldown = false
 wait(0.5)
 check(not flaskButton.cooldown:IsShown(), "Show cooldowns off: no swipe")

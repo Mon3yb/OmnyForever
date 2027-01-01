@@ -281,6 +281,46 @@ Known.STATS = {
 -- the name every Well Fed has (the Tracker learns a food's Buff only by it).
 Known.WELL_FED = 1248406
 
+-- The potions that give health or mana back at once, the healthstones and the
+-- Demonic and Dark Rune: "health", "mana" or "both" (a Rejuvenation Potion).
+-- The Bar shows the game's cooldown numbers on these (UI/Bar.lua). From
+-- Forever's client data (build 1.60.1.71542: the items whose spell is Healing Potion, Healing Draught,
+-- Restore Mana or Rejuvenation Potion, and Forever's own Discolored and
+-- Restored ones; the healthstones and runes from ItemEffect, build
+-- 1.60.1.71619); test items left out. The potions share one cooldown, the
+-- healthstones and runes another (spell category 1153). Nothing else on
+-- purpose: no mana gems, teas, Whipper Root
+-- Tuber, nor the Frozen Rune, which gives nothing back.
+Known.RESTORES = {}
+for kind, ids in pairs({
+  health = {
+    118, 858, 929, 1710, 3928, 13446, -- Minor to Major Healing Potion
+    17348, 17349, -- Major, Superior Healing Draught
+    18839, -- Combat Healing Potion
+    223913, 223914, -- Major, Greater Healing Potion (Forever)
+    4596, 247239, 247240, 247241, 247242, 241650, -- Minor to Major Discolored Healing Potion (Forever)
+    268881, 268882, 268883, -- Perishable Minor, Lesser, Healing Potion (Forever)
+    282011, -- Restored Healing Potion (Forever)
+    287966, 287967, 287977, 288896, -- Minor, Lesser, Greater, Superior Healing Potion (Forever)
+    5512, 5511, 5509, 5510, 9421, -- Minor to Major Healthstone
+    19004, 19005, 19006, 19007, 19008, 19009, 19010, 19011, 19012, 19013, -- the same, two more of each rank
+  },
+  mana = {
+    2455, 3385, 3827, 6149, 13443, 13444, -- Minor to Major Mana Potion
+    17351, 17352, -- Major, Superior Mana Draught
+    18841, -- Combat Mana Potion
+    282013, -- Restored Mana Potion (Forever)
+    287968, 287969, 288897, -- Minor, Lesser, Superior Mana Potion (Forever)
+    12662, 20520, -- Demonic Rune, Dark Rune
+  },
+  both = { 2456, 18253 }, -- Minor, Major Rejuvenation Potion
+}) do
+  for _, id in ipairs(ids) do Known.RESTORES[id] = kind end
+end
+
+-- What the potion, healthstone or rune gives back ("health", "mana", "both"), or nil for any other item.
+function Known.Restores(id) return id and Known.RESTORES[id] or nil end
+
 -- The stat of a Well Fed spell ({ short, name }), or nil.
 function Known.Stat(spellID) return spellID and Known.STATS[spellID] or nil end
 

@@ -1,5 +1,13 @@
 # Omny Forever
 
+## Unreleased
+
+- **SnackBar 0.4.1**: healing and mana potions, **healthstones** and the **Demonic and Dark Rune** count their cooldown down in numbers on the **Bar**.
+  - The numbers are the game's own, as on your action bars, and follow the game's option **Show Numbers for Cooldowns** (Options > Action Bars): off there, off here; switching it needs no reload. SnackBar has no setting of its own for them.
+  - Potions: those that give health or mana back at once, so the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions'.
+  - Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon: also the mana gems, teas, Whipper Root Tuber and the Frozen Rune.
+  - With **Show cooldowns** off there is no swipe and no number.
+
 ## v0.9.0-beta27
 
 - **Now on Retail too** (12.1.7): this is the first release for WoW Forever and Retail together, one file for both. On Retail you get the Hub and **Arcade** (experimental), nothing else shows up in the AddOn list. Arcade was played there between two players of different realms and factions in one group, before the new table of Crazy Murlocs; that table and rounds with many players are untested on Retail. More under v0.9.0-beta25-forever below.

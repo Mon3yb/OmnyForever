@@ -136,6 +136,13 @@ function Game.Cooldown(itemID)
   return start, duration
 end
 
+-- The game's option "Show Numbers for Cooldowns". A Cooldown frame does not follow it by
+-- itself: who makes one asks for it. True when the client can't say.
+function Game.CooldownNumbers()
+  local ok, on = call({ "C_CVar.GetCVarBool", "GetCVarBool" }, "countdownForCooldowns")
+  return not (ok and on == false)
+end
+
 -- The item as SnackBar needs it: { itemID, name, icon, quality, spellID,
 -- spellName, food, bindType } (name nil while the client has not loaded the item; it is then
 -- asked to, and GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT follow).
