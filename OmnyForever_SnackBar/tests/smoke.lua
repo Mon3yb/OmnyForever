@@ -4614,6 +4614,67 @@ end
 
 snackNs.fullBars()
 
+-- A Bar copied to another Setup, by the menu of its name or its row.
+do
+  local App, Tab, ME = snackNs.App, snackNs.Tab, "Omny Bonk"
+  OmnyForever.OpenHub("SnackBar")
+  subTab("Setups")
+  local sizeW, sizeH = UIParent.sizeW, UIParent.sizeH
+  UIParent:SetSize(1600, 900)
+  App.Pin(nil)
+  local A, B = App.NewSetup(0, 1, "Copy A"), nil
+  B = App.NewSetup(0, 1, "Copy B")
+  A = B == 1 and 2 or 1
+  Tab.Select(A)
+  App.Add(FLASK, A); App.Add(FOOD, A)
+  App.Add(POTION, B)
+  App.SetBarSetting(1, "size", 48, A)
+  App.SaveBarPlace(1, { point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }, A)
+  App.SaveBarPlace(1, { point = "CENTER", relPoint = "CENTER", x = 0, y = 0 }, B)
+  App.Changed()
+  local function row()
+    for _, w in ipairs(widgets) do if rawget(w, "turns") == 1 and w:IsVisible() then return w.parent end end
+  end
+  local function menu(by) return menuOf(function() by.scripts[by == row() and "OnMouseUp" or "OnClick"](by, "RightButton") end) end
+  check(menu(row())["Copy Bar to"] and menu(row().name)["Copy Bar to"] and not menu(row())["Copy A"], "the menu of a Bar's row and of its name offers the other Setups")
+  chat = {}
+  menu(row())["Copy B"]()
+  check(App.Bars(B) == 2 and #App.List(B) == 3 and App.BarOf(FLASK, B) == 2 and App.BarSettings(2, B).size == 48 and chatHas("is copied to the Setup 'Copy B'"),
+    "the copy is a new Bar there, with its Snacks and its size")
+  local p = App.BarPlace(2, B)
+  check(math.abs(p.y) >= 36 and p.x == 0, "it stands beside the Bar it would cover: " .. p.y)
+  check(Tab.undo:IsShown() and App.UndoLine(A):find("Copy B", 1, true), "Undo is there on the page it was copied from")
+  click(Tab.undo)
+  check(App.Bars(B) == 1 and #App.List(B) == 1 and not Tab.undo:IsShown(), "and takes the copy back")
+  -- Four Bars with Snacks: one to replace.
+  for n = 2, 4 do App.AddBar(B); App.Add(({ 0, 20749, 13446, 10307 })[n], B, n) end
+  check(App.CopyReplaces(B), "four Bars with Snacks")
+  menu(row())["In place of Bar 3"]()
+  check(App.Bars(B) == 4 and App.BarOf(FLASK, B) == 3 and #App.List(B) == 5, "the copy takes the place of Bar 3")
+  App.Undo(A)
+  check(#App.List(B) == 4 and App.BarOf(13446, B) == 3, "Undo brings its Snacks back")
+  -- Shown on screen, in a fight.
+  App.Pin("Copy B")
+  inCombat = true
+  fireEvent("PLAYER_REGEN_DISABLED")
+  App.CopyBar(1, A, B, 1)
+  check(OmnyForeverSnackBarButton1.itemID == POTION, "in combat the Bar on screen stays")
+  inCombat = false
+  fireEvent("PLAYER_REGEN_ENABLED")
+  check(OmnyForeverSnackBarButton1.itemID == FLASK and OmnyForeverSnackBarButton2.itemID == FOOD, "after it the copy is there")
+  App.Undo(B)
+  check(OmnyForeverSnackBarButton1.itemID == POTION, "and Undo shows the one before")
+  if #App.ReagentRows(A) > 0 then
+    App.CopyReagents(A, B)
+    check(App.UndoLine(A):find("Reagents", 1, true), "the Reagents are copied too")
+    App.Undo(A)
+  end
+  App.Pin(nil)
+  App.DeleteSetup(2); App.DeleteSetup(1)
+  Tab.Select(nil)
+  UIParent:SetSize(sizeW or 0, sizeH or 0)
+end
+
 do -- What's New: each link of SnackBar's news lands on something on screen
   local news = OmnyForever.News("SnackBar")
   local count = 0

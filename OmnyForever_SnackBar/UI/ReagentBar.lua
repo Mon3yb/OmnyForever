@@ -67,6 +67,22 @@ local function menu(owner, r)
   end)
 end
 
+-- The menu of the row itself.
+local function rowMenu(owner)
+  local of = setup()
+  if of == 0 or not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local named = ns.App.Setups()[of].name
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle("Reagents")
+    root:CreateButton("Settings", function()
+      if setup() == of and not Tab.SettingOpen(ns.Snacks.REAGENT_BAR) then Tab.ToggleSetting(ns.Snacks.REAGENT_BAR) end
+    end)
+    Tab.CopyMenu(root, "Copy Reagents to", function(to)
+      for i, s in ipairs(ns.App.Setups()) do if s.name == named then ns.App.CopyReagents(i, to) end end
+    end)
+  end)
+end
+
 local function createTile(bar, k)
   local b = Tab.Above(CreateFrame("Button", nil, bar.row))
   b.reagentTile = true
@@ -207,7 +223,11 @@ function Tab.CreateReagentBar(pane)
   row:EnableMouse(true)
   local function take() ns.App.DropReagent(setup()) end
   row:SetScript("OnReceiveDrag", take)
-  row:SetScript("OnMouseUp", function() if ns.Game.CursorItem() then take() else Tab.ClosePopups() end end)
+  row:SetScript("OnMouseUp", function(self, button)
+    if ns.Game.CursorItem() then return take() end
+    Tab.ClosePopups()
+    if button == "RightButton" then rowMenu(self) end
+  end)
   row.turn = Tab.SettingsButton(row, ns.Snacks.REAGENT_BAR, "Settings of the Reagents",
     "Where they show on screen, which way they run, and their own size and look.")
   row.turn:SetPoint("BOTTOMRIGHT", -4, BOX.top + 1)

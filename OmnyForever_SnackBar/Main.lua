@@ -363,6 +363,64 @@ function App.RemoveBar(n, i)
   return n
 end
 
+-- Where the copy `n` of Bar `from` of Setup i stands in Setup `to`: where the Bar
+-- does, or beside the Bars there that it would cover.
+local function placeCopy(from, i, n, to)
+  local Layout, w, h = ns.Layout, UIParent:GetWidth(), UIParent:GetHeight()
+  local function placed(bar, at)
+    local settings = App.BarSettings(bar, at)
+    local p = App.BarPlace(bar, at) or Layout.Pin(Layout.DefaultPlace(bar), settings)
+    local layout = Layout.Compute(settings, math.max(1, App.store:BarCounts(Game.Character(), at)[bar]))
+    return p, Layout.Box(p, layout.width, layout.height, settings.scale / 100, w, h), settings
+  end
+  local p, box, settings = placed(from, i)
+  local others = {}
+  for k = 1, App.Bars(to) do if k ~= n then others[#others + 1] = select(2, placed(k, to)) end end
+  local dx, dy = Layout.Clear(box, others, w, h, settings.orientation == "vertical")
+  local scale = settings.scale / 100
+  App.SaveBarPlace(n, { point = p.point, relPoint = p.relPoint, x = p.x + dx / scale, y = p.y + dy / scale }, to)
+end
+
+-- Copies Bar n of Setup i to Setup `to`, in place of its Bar `into` if given (Store:CopyBar).
+function App.CopyBar(n, i, to, into)
+  if not App.store then return end
+  local name, setup = App.BarName(n, i), App.Setups()[to] and App.Setups()[to].name
+  local done, stay, new = App.store:CopyBar(Game.Character(), n, i, to, into)
+  if not done then
+    if stay == "there" then App.Print("All Snacks of " .. name .. " are in the Setup '" .. setup .. "' already, on its other Bars.")
+    elseif stay == "full" then App.Print("'" .. setup .. "' has " .. Snacks.MAX_BARS .. " Bars already. Choose one to replace.") end
+    return
+  end
+  if new then placeCopy(n, i, done, to) end
+  App.Changed()
+  App.Print(name .. " is copied to the Setup '" .. setup .. "'" .. (into and ", in place of Bar " .. into or "") .. "."
+    .. (stay > 0 and (" " .. stay .. " of its Snacks " .. (stay == 1 and "was" or "were") .. " there already and stay" .. (stay == 1 and "s" or "") .. " on another Bar.") or "")
+    .. (Game.InCombat() and to == App.OnScreen() and " It shows when combat ends." or ""))
+  return done
+end
+
+-- Whether a copy needs a Bar of Setup `to` to replace.
+function App.CopyReplaces(to) return App.store:CopyTarget(Game.Character(), to) == nil end
+
+-- Gives Setup `to` the Reagents of Setup i.
+function App.CopyReagents(i, to)
+  if not App.store then return end
+  local on = {}
+  for _, r in ipairs(App.ReagentRows(i)) do on[r.id] = r.on end
+  if not App.store:CopyReagents(Game.Character(), i, to, on) then return end
+  App.Changed()
+  App.Print("The Setup '" .. App.Setups()[to].name .. "' shows the same Reagents now.")
+end
+
+-- What Undo would do in Setup i, as a sentence, or nil.
+function App.UndoLine(i)
+  local entry, _, to = nil, nil, nil
+  if App.store then entry, _, to = App.store:Removed(Game.Character(), i or App.active) end
+  if not entry then return nil end
+  if not entry.from then return "Brings " .. App.UndoText(i) .. " back to its old place." end
+  return "Takes the copy of " .. entry.title .. " out of the Setup '" .. App.Setups()[to].name .. "' again."
+end
+
 -- What Undo would bring back in Setup i, in words ("Major Mana Potion"), or nil.
 function App.UndoText(i)
   local entry = App.store and App.store:Removed(Game.Character(), i or App.active)
@@ -375,19 +433,21 @@ end
 function App.Undo(i)
   if not App.store then return end
   i = i or App.active
+  local entry, _, at = App.store:Removed(Game.Character(), i)
+  i = at or i -- a copy may be in another Setup
   local shown = i == App.OnScreen()
-  local entry = App.store:Removed(Game.Character(), i)
-  for k = entry and entry.removedBar or 5, App.Bars(i) do -- those after it stay where they are
+  for k = entry and (entry.removedBar or entry.new and entry.copiedBar) or 5, App.Bars(i) do -- those after it stay where they are
     if not App.BarPlace(k, i) then App.SaveBarPlace(k, shown and ns.Bar.Place(k) or ns.Layout.DefaultPlace(k), i) end
   end
   local done, n = App.store:Undo(Game.Character(), i)
   if not done then
-    App.Print(n == "nothing" and "There is nothing to undo." or entry.id and ("Its Bar is full (" .. Snacks.MAX .. " Snacks). Remove one or move it to another Bar first.")
+    App.Print(n == "nothing" and "There is nothing to undo." or entry.from and "There is no room for the Snacks that were there. Remove some first." or entry.id and ("Its Bar is full (" .. Snacks.MAX .. " Snacks). Remove one or move it to another Bar first.")
       or ("There are " .. Snacks.MAX_BARS .. " Bars already. Remove one first."))
     return
   end
   if n and shown then ns.Bar.Renumbered(n) end
   App.Changed()
+  if done.from then App.Print("The Setup '" .. App.Setups()[i].name .. "' is as it was before the copy of " .. done.title .. ".") end
 end
 
 -- Placing: while the layout editor is open the Bars on screen are those that are

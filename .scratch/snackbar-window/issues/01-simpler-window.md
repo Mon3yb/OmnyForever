@@ -151,3 +151,12 @@ Version, CHANGELOG.md and News.lua.
 - A right-click opens the menu: Hide or Show, and Copy to a Setup (items) or Numbers on Shopping (Reagents).
 - The settings stay on the page; the small button of each row says whose show.
 - To see in game: hide and show an item and a Reagent, also in a fight (the Bar changes after it), both menus, both small buttons, the page with many items.
+
+## Copy a single Bar to another Setup, 2027-01-01 14:43
+
+- Marco: copy a single Bar to another Setup. A right-click on a Bar's name or the empty part of its row opens a menu: Rename, Settings, Copy Bar to, Remove.
+- The copy takes the Snacks, the name and the Bar's own settings. It fills the first Bar there without Snacks (and stays at that Bar's place), else it is a new Bar at the place of the original, moved just far enough not to cover another Bar of that Setup. With four Bars that have Snacks the menu asks which one to replace.
+- A Snack is in a Setup once: those the other Setup has on another Bar stay there, and the chat says how many.
+- Undo takes the copy back on both pages. What was added to the other Setup since stays.
+- The Reagents row has the same (Copy Reagents to): which ones show, and their look; their place stays.
+- To see in game: a copy into a Setup with room, its place on screen once that Setup shows, one in place of a Bar, Undo on both pages, the Reagents.

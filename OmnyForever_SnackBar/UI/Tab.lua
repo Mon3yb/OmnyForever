@@ -360,6 +360,45 @@ function Tab.BarMenu(root, itemID, index)
   end
 end
 
+-- "<text>" with the other Setups below it in a menu; copy(k) for the one chosen, or
+-- below it what more(node, k) adds.
+function Tab.CopyMenu(root, text, copy, more)
+  if #setups() < 2 then return end
+  local to = root:CreateButton(text)
+  for k, s in ipairs(setups()) do
+    if k ~= Tab.Selected() then
+      local function index() return setupIndex(s.name) end
+      local node = to:CreateButton(s.name, not (more and more(k)) and function() if index() then copy(index()) end end or nil)
+      if more and more(k) then more(k, node, index) end
+    end
+  end
+end
+
+-- The menu of Bar n of the Setup being edited.
+function Tab.BarRowMenu(owner, n)
+  if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+  local edited, bars = setups()[Tab.Selected()].name, ns.App.Bars(Tab.Selected())
+  -- The Bar the menu was opened for, while it is still there.
+  local function from()
+    local i = setupIndex(edited)
+    return i and ns.App.Bars(i) == bars and i or nil
+  end
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    root:CreateTitle(ns.App.BarName(n, Tab.Selected()))
+    root:CreateButton("Rename", function() if from() == Tab.Selected() then Tab.StartBarName(n) end end)
+    root:CreateButton("Settings", function() if from() == Tab.Selected() and not Tab.SettingOpen(n) then Tab.ToggleSetting(n) end end)
+    Tab.CopyMenu(root, "Copy Bar to", function(to) if from() then ns.App.CopyBar(n, from(), to) end end, function(k, node, index)
+      if not node then return ns.App.CopyReplaces(k) end
+      for into = 1, ns.App.Bars(k) do -- four Bars with Snacks: one has to go
+        node:CreateButton("In place of " .. ns.App.BarName(into, k), function()
+          if from() and index() then ns.App.CopyBar(n, from(), index(), into) end
+        end)
+      end
+    end)
+    if bars > 1 then root:CreateButton("Remove", function() if from() == Tab.Selected() then Tab.AskRemoveBar(n) end end) end
+  end)
+end
+
 -- The menu of a Snack of the Setup being edited (More... in its details).
 function Tab.SnackMenu(owner, itemID, details)
   if not (itemID and MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -1099,17 +1138,25 @@ local function createBarRow(n)
   row.count = 0
   local function take() ns.App.Drop(n) end
   row:SetScript("OnReceiveDrag", take)
-  row:SetScript("OnMouseUp", function()
-    if ns.Game.CursorItem() then take() else Tab.ClosePopups() end
+  local function menu(self)
+    GameTooltip:Hide()
+    Tab.ClosePopups()
+    Tab.BarRowMenu(self, n)
+  end
+  row:SetScript("OnMouseUp", function(self, button)
+    if ns.Game.CursorItem() then take() elseif button == "RightButton" then menu(self) else Tab.ClosePopups() end
   end)
   row.name = Tab.Above(CreateFrame("Button", nil, row))
   row.name:SetSize(BOX.icons - 4, TILE)
   row.name:SetPoint("TOPLEFT", 2, -BOX.top)
-  row.name:SetScript("OnClick", function() if ns.Game.CursorItem() then take() else Tab.StartBarName(n) end end)
+  row.name:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row.name:SetScript("OnClick", function(self, button)
+    if ns.Game.CursorItem() then take() elseif button == "RightButton" then menu(self) else Tab.StartBarName(n) end
+  end)
   row.name:SetScript("OnReceiveDrag", take)
   Style.Highlight(row.name, 0.12)
   tooltip(row.name, function() return ns.App.BarTitle(n, Tab.Selected()) end, function()
-    return (ns.App.BarFull(n, Tab.Selected()) and "Full: a Bar takes " .. ns.Snacks.MAX .. " Snacks. " or "") .. "Click to give this Bar a name."
+    return (ns.App.BarFull(n, Tab.Selected()) and "Full: a Bar takes " .. ns.Snacks.MAX .. " Snacks. " or "") .. "Click to give this Bar a name. Right-click: menu, to copy it to another Setup for example."
   end)
   row.remove = Tab.Small(row, "x", 16, function() Tab.AskRemoveBar(n) end, function() return "Remove " .. ns.App.BarName(n, Tab.Selected()) end,
     function() return "Its Snacks go to " .. (n == 1 and "the next Bar" or ns.App.BarName(1, Tab.Selected())) .. ". Asks first." end)
@@ -1203,7 +1250,7 @@ local function createSnacks()
     Tab.ClosePopups()
     ns.App.Undo(Tab.Selected())
   end, "Undo", function()
-    return "Brings " .. (ns.App.UndoText(Tab.Selected()) or "it") .. " back to its old place. A click for each step, up to " .. ns.Snacks.MAX_UNDO
+    return (ns.App.UndoLine(Tab.Selected()) or "") .. " A click for each step, up to " .. ns.Snacks.MAX_UNDO
       .. ", until you log out or reload."
   end)
   Tab.undo.label:SetTextColor(C.accent[1], C.accent[2], C.accent[3])

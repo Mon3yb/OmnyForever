@@ -221,13 +221,14 @@ end
 -- more): a Setup without its own starts with a copy of the one it was shown with.
 --
 -- Below, `i` is the Setup: nil is the Default Setup, 0 stands for Bag Mode.
+local function copy(t)
+  if type(t) ~= "table" then return nil end
+  local new = {}
+  for k, v in pairs(t) do new[k] = type(v) == "table" and copy(v) or v end
+  return new
+end
+
 local function copyBars(from)
-  local function copy(t)
-    if type(t) ~= "table" then return nil end
-    local new = {}
-    for k, v in pairs(t) do new[k] = type(v) == "table" and copy(v) or v end
-    return new
-  end
   return { bars = from.bars, position = copy(from.position), positions = copy(from.positions),
     barNames = copy(from.barNames), directions = copy(from.directions), anchors = copy(from.anchors), grows = copy(from.grows),
     looks = copy(from.looks), reagents = copy(from.reagents) }
@@ -1201,13 +1202,131 @@ function Store:RemoveBar(name, n, i)
   return n, back
 end
 
+-- Copying a Bar to another Setup ----------------------------------------------------------
+
+-- Gives Bar n the look in `record` (takeBar) and leaves it where it is: its place keeps
+-- how the Bar was laid out there, so it turns in its place when it shows.
+local function relook(self, name, n, i, record)
+  local own = barsOf(self, name, i, true)
+  local place = savedPlace(own, n)
+  if type(place) == "table" then
+    local look = self:PlacedLook(name, n, i)
+    place.direction, place.grow = look.orientation, look.grow
+    place.scale = place.scale or self:BarSetting(name, n, "scale", i)
+  end
+  record = copy(record)
+  record.positions = place
+  putBar(own, n, record)
+end
+
+-- Where a Bar copied to Setup `to` goes: the first Bar there without Snacks, else a new
+-- one (true); nil when there are MAX_BARS with Snacks.
+function Store:CopyTarget(name, to)
+  local counts = self:BarCounts(name, to)
+  for n, count in ipairs(counts) do if count == 0 then return n end end
+  if #counts < Snacks.MAX_BARS then return #counts + 1, true end
+end
+
+-- Copies Bar n of Setup i, with its Snacks, name and own settings, to Setup `to`: onto
+-- CopyTarget, or in place of its Bar `into`, whose Snacks then leave that Setup. A Snack
+-- the Setup has on another Bar stays there, as each is in a Setup once. Returns
+-- the Bar's number there, how many Snacks stayed on others and whether the Bar is new (it has
+-- no place yet), or nil and why not ("same", "full", "there": all its Snacks are on others).
+function Store:CopyBar(name, n, i, to, into)
+  local source, target = i ~= 0 and setup(self, name, i), to ~= 0 and setup(self, name, to)
+  if not source or not target or source == target or n < 1 or n > self:Bars(name, i) then return nil, "same" end
+  local at, new = self:CopyTarget(name, to)
+  if into and into >= 1 and into <= self:Bars(name, to) then at, new = into, false end
+  if not at then return nil, "full" end
+  local barOf, there = self:BarMap(name, to), {}
+  for _, id in ipairs(target.snacks) do there[id] = barOf(id) end
+  local copied, stay, mine = {}, 0, self:BarMap(name, i)
+  for _, id in ipairs(source.snacks) do
+    if mine(id) == n then
+      if there[id] and there[id] ~= at then stay = stay + 1 else copied[#copied + 1] = id end
+    end
+  end
+  if stay > 0 and #copied == 0 then return nil, "there" end
+  local entry = { setup = target, from = source, copiedBar = at, new = new, ids = {}, out = {}, title = self:BarName(name, n, i) or ("Bar " .. n) }
+  local record = takeBar(barsOf(self, name, i, true), n)
+  local own = barsOf(self, name, to, true)
+  if new then own.bars = at else entry.record = copy(takeBar(own, at)) end
+  relook(self, name, at, to, record)
+  -- What was on the Bar goes, unless the copy has it too.
+  local keep, left = {}, {}
+  for _, id in ipairs(copied) do keep[id] = true end
+  for k, id in ipairs(target.snacks) do
+    if there[id] == at and not keep[id] then entry.out[#entry.out + 1] = { id = id, at = k } else left[#left + 1] = id end
+  end
+  local bars = {}
+  for _, id in ipairs(left) do bars[id] = there[id] end
+  for _, id in ipairs(copied) do
+    if not there[id] then
+      left[#left + 1], bars[id], entry.ids[id] = id, at, true
+    end
+  end
+  target.snacks, target.bars = left, cleanBars(bars, left)
+  self:Remember(entry)
+  return at, stay, new == true
+end
+
+-- Takes a copied Bar back: the Snacks it brought that are still on it go, those it
+-- pushed out return, and its look is as before; a new Bar is removed (what was put on it since
+-- goes to the others). Returns false when there is no room.
+local function undoCopy(self, name, i, entry)
+  local s, n, barOf = entry.setup, entry.copiedBar, self:BarMap(name, i)
+  local left, bars, count = {}, {}, 0
+  for _, id in ipairs(s.snacks) do
+    local bar = barOf(id)
+    if not (entry.ids[id] and bar == n) then
+      left[#left + 1], bars[id] = id, bar
+      if bar == n then count = count + 1 end
+    end
+  end
+  local back = {}
+  for _, out in ipairs(entry.out) do if not bars[out.id] then back[#back + 1] = out end end
+  if count + #back > Snacks.MAX then return false end
+  for _, out in ipairs(back) do
+    table.insert(left, math.min(out.at, #left + 1), out.id)
+    bars[out.id] = n
+  end
+  local snacks, was = s.snacks, s.bars
+  s.snacks, s.bars = left, cleanBars(bars, left)
+  if not entry.new then relook(self, name, n, i, entry.record) return true end
+  if not self:RemoveBar(name, n, i) then
+    s.snacks, s.bars = snacks, was
+    return false
+  end
+  table.remove(self.removed) -- what RemoveBar remembered
+  return true
+end
+
+-- Gives Setup `to` the Reagent Bar of Setup i: which Reagents it shows (on = { [itemID] =
+-- true / false }) and its look. Where it is on screen stays.
+function Store:CopyReagents(name, i, to, on)
+  local source, target = i ~= 0 and setup(self, name, i), to ~= 0 and setup(self, name, to)
+  if not source or not target or source == target then return false end
+  local theirs, own = barsOf(self, name, i, true), barsOf(self, name, to, true)
+  local function look(of) return type(of.looks) == "table" and copy(of.looks[Snacks.REAGENT_BAR]) or nil end
+  self:Remember({ setup = target, from = source, copiedReagents = true, title = "Reagents",
+    on = copy(self:ReagentsOn(name, to)) or {}, look = look(own) })
+  self:ReagentsOn(name, to, true)
+  own.reagents.on = copy(on)
+  own.looks = type(own.looks) == "table" and own.looks or {}
+  own.looks[Snacks.REAGENT_BAR] = look(theirs)
+  return true
+end
+
 -- Undo ----------------------------------------------------------------------------------
 --
 -- The Snacks and Bars removed, the last one at the end, until the UI reloads
 -- (not saved). An entry holds its Setup itself, so a new name or place of it does
 -- not matter: { setup, id, at, after (the Snack before it), bar } of a Snack,
 -- { setup, removedBar = n, title, ids (its Snacks -> the Bar each went to), record (takeBar) } of a Bar,
--- { setup, reagent = id, was } of a Reagent taken off the Reagent Bar.
+-- { setup, reagent = id, was } of a Reagent taken off the Reagent Bar,
+-- { setup, from (the Setup it was copied from), copiedBar = n, new, ids (the Snacks it
+-- brought), out (those it pushed out), record } of a Bar copied to the Setup,
+-- { setup, from, copiedReagents, on, look } of its Reagent Bar.
 
 Snacks.MAX_UNDO = 20
 
@@ -1218,17 +1337,24 @@ function Store:Remember(entry)
 end
 
 -- What Undo would bring back in Setup i: its last entry and where that is in
--- the list, or nil. A Snack or Reagent added again meanwhile is passed over.
+-- the list, or nil, and the Setup it is about: a copy can be undone from the Setup it
+-- was taken from too, while nothing later waits in the one it went to. A Snack or
+-- Reagent added again meanwhile is passed over.
 function Store:Removed(name, i)
   local s = setup(self, name, i)
   if not s then return nil end
+  local c, later = character(self, name, false), {}
   for k = #(self.removed or {}), 1, -1 do
     local entry = self.removed[k]
+    if entry.from == s and not later[entry.setup] then
+      for j, other in ipairs(c.setups) do if other == entry.setup then return entry, k, j end end
+    end
+    later[entry.setup] = true
     if entry.setup == s then
       local has = false
       for _, id in ipairs(entry.id and s.snacks or {}) do has = has or id == entry.id end
       if entry.reagent then has = (self:ReagentsOn(name, i) or {})[entry.reagent] ~= false end
-      if not has then return entry, k end
+      if not has then return entry, k, i or #c.setups end
     end
   end
 end
@@ -1238,8 +1364,22 @@ end
 -- those of its Snacks that still are where its removal put them. What was
 -- changed since stays. Returns the entry, or nil and why not ("nothing", "full").
 function Store:Undo(name, i)
-  local entry, k = self:Removed(name, i)
+  local entry, k, at = self:Removed(name, i)
   if not entry then return nil, "nothing" end
+  i = at
+  if entry.copiedBar then
+    table.remove(self.removed, k)
+    if undoCopy(self, name, i, entry) then return entry, entry.new and entry.copiedBar or nil end
+    table.insert(self.removed, k, entry)
+    return nil, "full"
+  end
+  if entry.copiedReagents then
+    local own = barsOf(self, name, i, true)
+    own.reagents.on = entry.on
+    if type(own.looks) == "table" then own.looks[Snacks.REAGENT_BAR] = entry.look end
+    table.remove(self.removed, k)
+    return entry
+  end
   local s = entry.setup
   if entry.reagent then
     self:ReagentsOn(name, i, true)[entry.reagent] = entry.was

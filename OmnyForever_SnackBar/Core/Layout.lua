@@ -135,6 +135,47 @@ function Layout.DefaultPlace(n)
   return { point = "CENTER", relPoint = "CENTER", x = 0, y = Layout.DEFAULT_Y + ((n or 1) - 1) * Layout.DEFAULT_STEP }
 end
 
+-- The box of a Bar of that size (its own units) held at place p, on a screen of w x h:
+-- { left, right, top, bottom } in the screen's units.
+function Layout.Box(p, width, height, scale, w, h)
+  local x, y = Layout.PointOf(p.relPoint or p.point, 0, w, h, 0)
+  x, y = x + p.x * scale, y + p.y * scale
+  width, height = width * scale, height * scale
+  local dx, dy = Layout.PointOf(p.point, 0, width, height, 0)
+  return { left = x - dx, right = x - dx + width, top = y - dy + height, bottom = y - dy }
+end
+
+-- How far a box has to move to cover none of the others: x, y. Up or down (`down`, for a
+-- Bar that runs down the screen: to a side), the shortest way that stays on the
+-- screen, else the other way round; 0, 0 when there is no such place.
+function Layout.Clear(box, others, w, h, down)
+  local ROOM = 4
+  local function free(dx, dy)
+    for _, o in ipairs(others) do
+      if box.left + dx < o.right + ROOM and box.right + dx > o.left - ROOM
+        and box.bottom + dy < o.top + ROOM and box.top + dy > o.bottom - ROOM then return false end
+    end
+    return true
+  end
+  if free(0, 0) then return 0, 0 end
+  local function try(across)
+    local best
+    for _, o in ipairs(others) do -- right beside one of them
+      for _, d in ipairs(across and { o.right + ROOM - box.left, o.left - ROOM - box.right } or { o.top + ROOM - box.bottom, o.bottom - ROOM - box.top }) do
+        local dx, dy = across and d or 0, across and 0 or d
+        if box.left + dx >= 0 and box.right + dx <= w and box.bottom + dy >= 0 and box.top + dy <= h
+          and (not best or math.abs(d) < math.abs(best)) and free(dx, dy) then best = d end
+      end
+    end
+    return best
+  end
+  for _, across in ipairs({ down == true, down ~= true }) do
+    local d = try(across)
+    if d then return across and d or 0, across and 0 or d end
+  end
+  return 0, 0
+end
+
 -- A frame's offsets are in its own scale: for its place on screen to stay
 -- when the scale goes from old to new, they become these.
 function Layout.Rescale(x, y, old, new)

@@ -732,3 +732,83 @@ H.test("broken Bars read as Bar 1", function()
   H.eq({ store:BarOf(ME, 1), store:BarOf(ME, 2), store:BarOf(ME, 3) }, { 1, 1, 2 })
   H.eq(db.characters[ME].setups[1].bars, { [3] = 2 }) -- one that is no Snack of the Setup is dropped
 end)
+
+-- Two Setups: 1 "Raid" and the Default (2).
+local function two()
+  local store = Snacks.Open({})
+  store:NewSetup(ME)
+  return store
+end
+
+H.test("a Bar is copied to another Setup: onto an empty Bar, else as a new one", function()
+  local store = two()
+  store:AddBar(ME, 1)
+  for _, id in ipairs({ 1, 2 }) do store:Add(ME, id, 1, 1) end
+  for _, id in ipairs({ 3, 4, 5 }) do store:Add(ME, id, 1, 2) end
+  store:NameBar(ME, 2, "Totems", 1)
+  store:SetBarSetting(ME, 2, "orientation", "vertical", 1)
+  store:SetBarSetting(ME, 2, "size", 50, 1)
+  H.eq({ store:CopyBar(ME, 2, 1, 2) }, { 1, 0, false }) -- the Default's only Bar is empty
+  H.eq({ store:List(ME, 2), store:Bars(ME, 2), store:BarName(ME, 1, 2) }, { { 3, 4, 5 }, 1, "Totems" })
+  H.eq({ store:BarSetting(ME, 1, "orientation", 2), store:BarSetting(ME, 1, "size", 2) }, { "vertical", 50 })
+  store:SetBarSetting(ME, 1, "size", 30, 2)
+  H.eq(store:BarSetting(ME, 2, "size", 1), 50) -- each has its own
+  H.eq({ store:CopyBar(ME, 1, 1, 2) }, { 2, 0, true })
+  H.eq({ store:BarCounts(ME, 2), store:BarOf(ME, 1, 2), store:BarSetting(ME, 2, "orientation", 2) }, { { 3, 2 }, 2, "horizontal" })
+  H.eq({ store:CopyBar(ME, 1, 1, 2) }, { nil, "there" })
+  store:Add(ME, 9, 1, 1)
+  H.eq({ store:CopyBar(ME, 1, 1, 2) }, { 3, 2, true }) -- two stay on the other Bar
+  H.eq(store:BarCounts(ME, 2), { 3, 2, 1 })
+  H.eq(store:List(ME, 1), { 1, 2, 3, 4, 5, 9 })
+  for _ = 1, 3 do store:Undo(ME, 2) end
+  H.eq({ store:List(ME, 2), store:Bars(ME, 2), store:BarName(ME, 1, 2), store:BarSetting(ME, 1, "orientation", 2) }, { {}, 1, nil, "horizontal" })
+  H.eq({ store:CopyBar(ME, 1, 1, 1) }, { nil, "same" })
+  H.eq({ store:CopyBar(ME, 1, 1, 0) }, { nil, "same" })
+end)
+
+H.test("a copy in place of a Bar: its Snacks go and Undo brings them back, from either Setup", function()
+  local store = two()
+  for _, id in ipairs({ 1, 2, 3 }) do store:Add(ME, id, 1) end
+  for _ = 1, 3 do store:AddBar(ME, 2) end
+  for n = 1, 4 do for k = 1, 2 do store:Add(ME, n * 10 + k, 2, n) end end
+  store:Move(ME, 22, -1, 2)
+  store:Add(ME, 3, 2, 2)
+  store:SetPosition(ME, "LEFT", "LEFT", 7, 8, 2, 2)
+  local before = store:List(ME, 2)
+  H.eq({ store:CopyBar(ME, 1, 1, 2) }, { nil, "full" })
+  H.eq({ store:CopyBar(ME, 1, 1, 2, 2) }, { 2, 0, false })
+  H.eq({ store:BarCounts(ME, 2), store:BarOf(ME, 3, 2), store:Position(ME, 2, 2).x }, { { 2, 3, 2, 2 }, 2, 7 })
+  store:Add(ME, 50, 2, 1) -- what came since stays
+  local entry, _, at = store:Removed(ME, 1)
+  H.eq({ entry.copiedBar, at }, { 2, 2 })
+  H.eq(store:Undo(ME, 1) ~= nil, true)
+  before[#before + 1] = 50
+  H.eq({ store:List(ME, 2), store:BarCounts(ME, 2), store:Position(ME, 2, 2).x }, { before, { 3, 3, 2, 2 }, 7 })
+  H.eq({ store:Undo(ME, 1) }, { nil, "nothing" })
+end)
+
+H.test("a copy is undone from its source only while nothing later waits in the target", function()
+  local store = two()
+  store:Add(ME, 1, 1)
+  store:Add(ME, 7, 2)
+  store:CopyBar(ME, 1, 1, 2)
+  store:Remove(ME, 7, 2)
+  H.eq(store:Removed(ME, 1), nil)
+  store:Undo(ME, 2)
+  H.eq(store:Removed(ME, 1) ~= nil, true)
+  store:Add(ME, 8, 2, 2) -- put on the copied Bar since
+  store:Undo(ME, 1)
+  H.eq({ store:List(ME, 2), store:Bars(ME, 2) }, { { 7, 8 }, 1 })
+end)
+
+H.test("the Reagent Bar is copied: what it shows and its look, not its place", function()
+  local store = two()
+  store:SetBarSetting(ME, Snacks.REAGENT_BAR, "size", 44, 1)
+  store:ReagentsOn(ME, 2, true)[5] = false
+  store:SetReagentsDocked(ME, false, 1)
+  H.eq(store:CopyReagents(ME, 1, 2, { [5] = true, [6] = false }), true)
+  H.eq({ store:ReagentsOn(ME, 2), store:ReagentSettings(ME, 2).size, store:ReagentsDocked(ME, 2) }, { { [5] = true, [6] = false }, 44, true })
+  store:Undo(ME, 1)
+  H.eq(store:ReagentsOn(ME, 2), { [5] = false })
+  H.eq(select(2, store:ReagentSettings(ME, 2)).size, nil)
+end)

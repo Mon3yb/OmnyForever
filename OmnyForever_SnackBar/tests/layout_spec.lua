@@ -177,3 +177,15 @@ H.test("turning the Bar keeps the icon at its Anchor end, and turning back ends 
     end
   end
 end)
+
+H.test("a copied Bar finds a place that covers no other", function()
+  local function box(l, b, w, h) return { left = l, right = l + w, bottom = b, top = b + h } end
+  H.eq(Layout.Box({ point = "CENTER", relPoint = "CENTER", x = 10, y = -20 }, 100, 40, 2, 1000, 500),
+    { left = 420, right = 620, top = 250, bottom = 170 })
+  H.eq({ Layout.Clear(box(0, 0, 50, 20), { box(100, 0, 50, 20) }, 1000, 500) }, { 0, 0 })
+  -- Above it, as below is no room; over a second one that is in the way too.
+  H.eq({ Layout.Clear(box(0, 5, 50, 20), { box(0, 5, 50, 20), box(20, 30, 50, 20) }, 1000, 500) }, { 0, 49 })
+  H.eq({ Layout.Clear(box(200, 100, 20, 300), { box(190, 100, 20, 300) }, 1000, 500, true) }, { 14, 0 })
+  H.eq({ Layout.Clear(box(0, 0, 50, 20), { box(0, 0, 50, 500) }, 1000, 500) }, { 54, 0 }) -- to the side when up and down is full
+  H.eq({ Layout.Clear(box(0, 0, 50, 20), { box(0, 0, 1000, 500) }, 1000, 500) }, { 0, 0 })
+end)
