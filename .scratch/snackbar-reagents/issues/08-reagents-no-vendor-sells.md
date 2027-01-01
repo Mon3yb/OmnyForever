@@ -14,3 +14,7 @@ Marco, 2027-01-01: some Reagents, like Shiny Fish Scales, are not sold by a vend
 
 - On the shaman, Shopping page, part Reagents: Shiny Fish Scales and Fish Oil have no Auto-buy box, the Ankh has one.
 - A Want above what you carry puts them on the Shopping page's Snacks part and, with Send to Auctionator, on the list.
+
+## Comments
+
+2027-01-01, in game (Marco, 2c11686): the rows are right (no Auto-buy box for Shiny Fish Scales and Fish Oil, "From the auction house", the Ankh has its box). With Want 5 the scales were not on the Shopping page: 20 lay in the bank, and the list counts bags and bank. With Want 25 they are. Not reported yet: whether they reach the Auctionator list. The row shows only the bags; showing the bank count too is suggested for the next build of the settings window thread.
