@@ -7,6 +7,22 @@
   - Potions: those that give health or mana back at once, so the Healing, Mana and Rejuvenation Potions, the Draughts, the Combat potions and Forever's Discolored, Perishable and Restored ones. Every healthstone counts, also those of the Improved Healthstone talent. Healthstones and runes share a cooldown of their own, apart from the potions'.
   - Every other Snack keeps the swipe alone, as its count and Buff time sit on the icon: also the mana gems, teas, Whipper Root Tuber and the Frozen Rune.
   - With **Show cooldowns** off there is no swipe and no number.
+- **YardSale 0.1.0**: a new Module that **sells your farm loot** at a vendor (`/yard`). It is a new folder.
+  - **Mark items** in `/yard`, a grid of your bags: a click goes round Sell, Keep and no mark, a right-click opens a menu. A mark counts for every copy, on all characters, and shows on the items in Baganator's, EllesmereUI's and Blizzard's bags.
+  - **One button** in the vendor's window sells them, ten at a time, so all of it can be bought back; then it says **Continue**. Its tooltip lists what goes, with the prices and the total.
+  - **Without a mark**: switch on a rarity, grey to legendary. Grey sells everything grey, the others only armor and weapons the vendor pays best for (needs DustBuster). Gear that isn't bound yet has a switch of its own, because bought back it is soulbound.
+  - **When a vendor opens** it can sell by itself, one batch per visit. Gear the character has worn never goes by itself, also when another character marked it Sell, and nothing that would push what was just sold out of Buyback. When EllesmereUI or Dejunk sells by itself too, it asks which one shall.
+  - **What stays**: worn gear, quest items, equipment sets, gear of a BetaCarrot Situation, and what is pinned, protected or refundable. Each item says why. Everything is off until you switch it on.
+- **BetaCarrot 3.2.1**: tells YardSale which gear your Situations and your Baseline use, so none of it is sold.
+- **DustBuster 0.9.1**: tells YardSale what a vendor pays best for, white and legendary gear too. Nothing changes in DustBuster itself.
+- **Core 0.6.3**: What's New tells of YardSale. A new Module's own news is not shown in the update that brings it.
+- **PennyPincher 0.2.0**: your margin on **Auctionator's Selling tab** too.
+  - A **Margin** column stands where Bid Price was: what one item leaves over the vendor at each listed price, after the 5% cut. Red: the vendor pays as much or more. Yellow: less than the deposit you risk.
+  - **You are told before anything changes**: with Auctionator installed, What's New has a highlighted section with a switch. The column comes with your next visit to the auction house after that.
+  - In the settings (`/penny`), **Margin column in Auctionator** and **Side panel for Auctionator** have a switch each: show one, both or none. The side panel stands beside the window with the cut, the vendor and the margin of what you are posting.
+  - **Right-click any column header** on that tab to choose which columns show. **Margin** is always in that menu, and ticking it there is the same as the switch in `/penny`. Switched off, Bid Price is back where it was.
+- **Core 0.6.2**: What's New can show a highlighted section with a switch, for something that is about to change for you, and news only for players it concerns.
+- **DingDong 0.2.5**: the **To do here** list has **a row for each profession cooldown that is ready**, such as "Salt Shaker: Barric Copperbeard", in place of one row with the Reminder's name. The tooltip of a row names the Reminder and that cooldown. A right-click (later) is still for the whole Reminder. With more cooldowns ready than the list has room for, the other Reminders keep their rows and the last one says how many more there are.
 
 ## v0.9.0-beta27
 

@@ -5,6 +5,7 @@ local _, ns = ...
 if not OmnyForever.RegisterNews then return end -- a Core from before What's New
 
 OmnyForever.RegisterNews("DustBuster", "INV_Enchant_Disenchant", {
+  { "0.9.1", quiet = true }, -- VendorIsBest, for YardSale
   { "0.9.0",
     { "A new tab", "The [Gain](gain) with the last 14 days as a chart, your Materials and what they are worth now." },
     { "Click to look closer", "A day in the chart shows only that day. A Disenchant shows what else it could have given." },

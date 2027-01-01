@@ -58,6 +58,11 @@ for _, folder in ipairs(folders) do
       for n = 2, #e do
         local head, text = e[n][1], e[n][2]
         check(#e[n] == 2 and #head <= MAX_HEAD, at .. " line " .. (n - 1) .. ": a headline of at most " .. MAX_HEAD .. " letters and a text")
+        local notice = e[n].notice
+        if notice then
+          check(n > 2 and type(notice.label) == "string" and type(notice.get) == "function" and type(notice.set) == "function",
+            at .. " line " .. (n - 1) .. ": a notice has its switch and is not the first line")
+        end
         local bad
         ns.News.Links(text, function(target)
           if type(targets[target]) ~= "function" then bad = target end

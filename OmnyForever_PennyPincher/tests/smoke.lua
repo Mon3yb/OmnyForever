@@ -1,6 +1,7 @@
 -- Smoke test: loads the Core and PennyPincher in TOC order against a stubbed
 -- WoW API and an auction house window like the game's: goods that stack and
--- single items, the rows under the button, the Marks, the settings, /penny.
+-- single items, the rows under the button, the Marks, the settings, /penny;
+-- and Auctionator's Selling tab, its columns as in Auctionator 361.
 -- Run from the Module folder: luajit tests/smoke.lua
 local chat = {}
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
@@ -54,6 +55,7 @@ function Widget:SetTextColor(r) self.red = r end
 function Widget:SetTexture(t) self.texture = t end
 function Widget:SetPoint(...) self.point = { ... } end
 function Widget:GetPoint() if self.point then return unpack(self.point) end end
+function Widget:GetStringHeight() return 12 end
 function Widget:GetBottom() return self.bottom end
 function Widget:GetTop() return self.top end
 function Widget:CreateTexture() return newWidget("Texture", self) end
@@ -282,5 +284,213 @@ check(OmnyForeverHub:IsShown() and visibleText("Marks in the price list") and vi
   "/penny opens the tab")
 gear:Hide()
 check(not block:IsShown() and not visibleText("Fine from"), "the Sell tab left: gone")
+
+-- Auctionator's Selling tab -------------------------------------------------------------------------
+
+check(not ns.Selling.Available() and visibleText("Needs the AddOn Auctionator") and not PennyPincherDB.told,
+  "an Auctionator without that tab: the setting says so")
+OmnyForever.ToggleHub()
+
+local function column(text, key, hidden) return { headerTemplate = "Header", headerText = text, headerParameters = { key }, defaultHide = hidden } end
+local THEIRS = { column("Buyout Price", "price"), column("Bid Price", "bidPrice"), column("Available", "quantity"), column("Time Left", "timeLeft", true) }
+_G.AuctionatorSearchDataProviderMixin = { GetTableLayout = function() return THEIRS end }
+local hide = { ["Time Left"] = true }
+local menu, laidOut -- the columns a right click offers; how often the list was laid out anew
+-- A login; then the first visit builds the tab from the mixin.
+local function login()
+  _G.AuctionatorSearchDataProviderMixin = { GetTableLayout = function() return THEIRS end }
+  _G.AuctionatorSellingFrame, laidOut, chat = nil, 0, {}
+  ns = loadAddOn("", "OmnyForever_PennyPincher")
+  fireEvent("PLAYER_LOGIN")
+end
+local item
+local function build()
+  local tab = newWidget("Frame", AuctionHouseFrame, "AuctionatorSellingFrame")
+  tab.shown = false
+  local list = newWidget("Frame", tab)
+  list.dataProvider = { GetColumnHideStates = function() return hide end }
+  list.columnSpecification = AuctionatorSearchDataProviderMixin:GetTableLayout()
+  for _, c in ipairs(list.columnSpecification) do if hide[c.headerText] == nil then hide[c.headerText] = c.defaultHide or false end end
+  function list:UpdateDimensionsForHiding() laidOut = laidOut + 1 end
+  function list:ApplyHiding() end
+  function list:UpdateTable() end
+  function list:CustomiseColumns()
+    menu = {}
+    for _, c in ipairs(self.columnSpecification) do menu[#menu + 1] = c.headerText end
+  end
+  list.ScrollArea = sellList({ { price = 250 }, { price = 300 }, { price = 3898 }, { bidPrice = 5 } })
+  item = newWidget("Frame", tab)
+  item.count, item.price = 5, 3898
+  item.Quantity = { GetNumber = function() return item.count end }
+  item.Price = { GetAmount = function() return item.price end }
+  function item:GetDeposit() return 2 * 250 * self.count end
+  function item:UpdateSalesPrice(copper) self.price = copper end
+  tab.SaleItemFrame, tab.CurrentPricesListing = item, list
+  _G.AuctionatorSellingFrame = tab
+end
+local function visit()
+  fireEvent("AUCTION_HOUSE_SHOW")
+  if not AuctionatorSellingFrame then build() end
+  runTimers()
+  AuctionatorSellingFrame:Show()
+end
+local function columns()
+  local out = {}
+  for _, c in ipairs(AuctionatorSellingFrame.CurrentPricesListing.columnSpecification) do
+    if not hide[c.headerText] then out[#out + 1] = c.headerText end
+  end
+  return table.concat(out, ", ")
+end
+local function rightClick()
+  local list = AuctionatorSellingFrame.CurrentPricesListing
+  list:CustomiseColumns()
+  return table.concat(menu, ", ")
+end
+local function tick()
+  for _, w in ipairs(widgets) do if w.parent == AuctionatorSellingFrame and w.scripts.OnUpdate and w:IsVisible() then w.scripts.OnUpdate(w, 0.2) end end
+  frame()
+end
+-- Cells of the Margin column, as Auctionator makes them from Cell.xml.
+local function cellFor(price)
+  local c = newWidget("Frame", AuctionatorSellingFrame)
+  for k, v in pairs(OmnyPennyPincherCellMixin) do c[k] = v end
+  c.text, c.icon = c:CreateFontString(), c:CreateTexture()
+  rawget(c, "Init")(c) -- without a check whether the cell has one
+  c:Populate({ price = price })
+  return c
+end
+
+-- Each login starts as a new client: the slash command, Hub and window of before are gone.
+for _, w in ipairs(widgets) do w.events = {} end
+loadAddOn("../OmnyForever/", "OmnyForever")
+OmnyForever.ShowDebugWindow = function(_, text) for line in text:gmatch("[^\n]+") do _G.print(line) end end
+_G.PennyPincherDB = nil
+AuctionHouseFrame.CommoditiesSellFrame, AuctionHouseFrame.ItemSellFrame = false, false
+login()
+visit()
+AuctionatorSellingFrame.SaleItemFrame.itemInfo = { itemLink = "potion" }
+tick()
+check(columns() == "Buyout Price, Bid Price, Available" and not visibleText("Vendor pays") and not mark(AuctionatorSellingFrame.CurrentPricesListing.ScrollArea, 1),
+  "before the player was told nothing of Auctionator's tab changes")
+check(chatHas("can show your margin here too"), "a line in chat says what there is")
+check(rightClick() == "Buyout Price, Bid Price, Margin, Available, Time Left", "only a right click offers the Margin already")
+
+local known = AuctionatorSellingFrame.CurrentPricesListing
+local update = known.UpdateTable
+known.UpdateTable = false
+check(ns.Selling.Attach() == nil, "a list without the method we follow: left alone")
+known.UpdateTable = update
+
+ns.App.Told() -- the news was read while the auction house is open
+ns.App.Refresh()
+check(columns() == "Buyout Price, Bid Price, Available", "told: not under the player's hands")
+visit()
+tick()
+check(columns() == "Buyout Price, Margin, Available" and laidOut > 0, "but with the next visit: the Margin in the place of Bid Price")
+check(rightClick() == "Buyout Price, Bid Price, Margin, Available, Time Left", "a right click still offers it")
+local list = AuctionatorSellingFrame.CurrentPricesListing.ScrollArea
+local bad, thin, good, bid = cellFor(250), cellFor(300), cellFor(3898), cellFor(nil)
+check(bad.text.text:find("^%-13") and bad.icon.shown and bad.icon.texture == ns.Text.ICONS.loss, "a cell: the Margin of one, red with its icon")
+check(thin.text.text:find("^%+35") and thin.icon.texture == ns.Text.ICONS.thin and good.text.text:find("^%+") and not good.icon.shown,
+  "thin in yellow, good without an icon")
+check(bid.text.text == "" and not bid.icon.shown, "only a bid: empty")
+local function icons(i)
+  for _, w in ipairs(widgets) do if w.parent == list.rows[i] and w.shown and w.texture and w.texture:find("^Interface\\[RD]") then return true end end
+end
+local function stripes(i)
+  for _, w in ipairs(widgets) do if w.parent == list.rows[i] and w.shown and w.texture then return true end end
+end
+check(stripes(1) and stripes(2) and not stripes(3) and not icons(1), "the rows are marked, the icon stands in the column")
+ns.App.Set("caution", "off")
+check(not thin.icon.shown, "a setting changes the cells at once")
+ns.App.Set("caution", "normal")
+AuctionatorSellingFrame.SaleItemFrame.itemInfo = nil
+tick()
+check(good.text.text == "" and not stripes(1), "posted: empty")
+AuctionatorSellingFrame.SaleItemFrame.itemInfo = { itemLink = "potion" }
+tick()
+check(good.text.text ~= "", "the next item: noticed by itself")
+
+ns.App.Set("panel", true)
+tick()
+check(columns() == "Buyout Price, Margin, Available" and visibleText("Vendor pays") and good.text.text ~= "" and stripes(1) and not icons(1),
+  "column and side panel at the same time, the icons in the column")
+ns.App.Set("column", false)
+tick()
+check(columns() == "Buyout Price, Bid Price, Available" and visibleText("Vendor pays") and good.text.text == "" and icons(1),
+  "side panel alone: Bid Price is back, the panel shows, the icons are on the rows")
+item.price = 250
+tick()
+local fine = visibleText("Fine from")
+check(fine, "another price is noticed, the panel says from which on it is fine")
+fine.parent.scripts.OnEnter(fine.parent)
+check(table.concat(tooltip, " "):find("deposit is lost", 1, true), "with the same tooltip")
+fine.parent.scripts.OnClick(fine.parent)
+tick()
+check(item.price > 250 and not visibleText("Fine from"), "a click takes that price")
+AuctionatorSellingFrame:Hide()
+for _, w in ipairs(widgets) do if w.parent == AuctionatorSellingFrame and w.scripts.OnHide then w.scripts.OnHide(w) end end
+check(not visibleText("Vendor pays"), "another tab: the panel goes")
+AuctionatorSellingFrame:Show()
+check(visibleText("Vendor pays"), "and comes back")
+ns.App.Set("panel", false)
+tick()
+check(not visibleText("Vendor pays") and not stripes(1) and columns() == "Buyout Price, Bid Price, Available", "off: nothing of ours")
+ns.App.Set("column", true)
+check(columns() == "Buyout Price, Margin, Available", "column again, at once: the player chose it")
+-- A column picked in the menu, as Auctionator does it.
+local function pick(header)
+  local l = AuctionatorSellingFrame.CurrentPricesListing
+  hide[header] = not hide[header]
+  l:UpdateDimensionsForHiding()
+  l:ApplyHiding()
+end
+pick("Margin")
+check(columns() == "Buyout Price, Bid Price, Available" and not PennyPincherDB.column, "hidden by a right click: the setting is off, Bid Price back")
+pick("Margin")
+check(columns() == "Buyout Price, Margin, Available" and PennyPincherDB.column, "shown by a right click: the setting is on")
+pick("Bid Price")
+check(columns() == "Buyout Price, Bid Price, Margin, Available" and PennyPincherDB.column, "Bid Price beside it by a right click")
+pick("Bid Price")
+PennyPincherDB.told = false
+ns.App.Set("enabled", true)
+check(columns() == "Buyout Price, Bid Price, Available", "not told again: nothing of ours")
+pick("Margin")
+check(columns() == "Buyout Price, Margin, Available" and PennyPincherDB.told, "picked before the news was read: it shows, the player chose it")
+SlashCmdList.OMNYPENNYPINCHER("toggle")
+check(columns() == "Buyout Price, Bid Price, Available" and rightClick() == "Buyout Price, Bid Price, Available, Time Left",
+  "/penny toggle gives Bid Price back, and a right click offers only Auctionator's own")
+SlashCmdList.OMNYPENNYPINCHER("toggle")
+chat = {}
+SlashCmdList.OMNYPENNYPINCHER("debug")
+check(chatHas("column Bid Price (hidden)") and chatHas("shows: column true, side panel false, potion"), "/penny debug tells of it")
+fireEvent("PLAYER_LOGOUT")
+check(hide["Bid Price"] == false, "logged out, Bid Price is not left hidden")
+
+-- The news: a section for players with Auctionator only, with its switch.
+local function notice()
+  for _, e in ipairs(OmnyForever.News("PennyPincher").entries) do
+    for i = 2, #e do if e[i].notice then return e[i] end end
+  end
+end
+if notice() then
+  local line = notice()
+  PennyPincherDB.told = false
+  check(line.when() and line.notice.get(), "the news: for players with Auctionator, its switch on")
+  line.notice.shown()
+  check(PennyPincherDB.told, "shown once, the player has been told")
+  line.notice.set(false)
+  check(not PennyPincherDB.column and not PennyPincherDB.panel and not line.notice.get(), "switched off there: nothing changes")
+  line.notice.set(true)
+  check(PennyPincherDB.column and not PennyPincherDB.panel, "and on again")
+  local Auctionator_ = Auctionator
+  _G.Auctionator = nil
+  check(not line.when(), "without Auctionator the section is not there")
+  _G.Auctionator = Auctionator_
+end
+PennyPincherDB.told = false
+SlashCmdList.OMNYPENNYPINCHER("")
+check(visibleText("Margin column in Auctionator") and visibleText("right-click any column header") and PennyPincherDB.told,
+  "the setting stands in the tab, which tells of it as well")
 
 io.write("\nsmoke passed\n")
