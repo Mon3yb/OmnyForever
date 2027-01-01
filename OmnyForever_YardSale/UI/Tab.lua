@@ -18,7 +18,8 @@ local NEEDS = "Grey: everything. The others need the Module DustBuster."
 local POINT = "Point at an item to see why it goes or stays."
 local PRICELESS = "These are in your bags too, but left out there: they have no selling price, so no vendor buys them."
 
-local page, auto, rarityRow, rule, now, info, footLine, empty, bar
+local AUTO_HINT = "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells."
+local page, auto, autoRow, ask, rarityRow, rule, now, info, footLine, empty, bar
 local rows, chips, views, cells = {}, {}, {}, {}
 local view, over = "bags", nil -- view: a key of views; over: the cell under the mouse
 local first, lines, columns = 0, 1, 1
@@ -53,8 +54,9 @@ end
 local function reason(item)
   local name = title(item)
   if view == "sell" then return name .. ": marked Sell. A click marks it Keep." end
-  if view == "keep" then return name .. ": marked Keep. A click takes the mark away." end
-  return Text.Fate(name, item.quality, item.why, item.stays, item.worthless)
+  local also = not item.why and not item.worthless and ns.Others.EllesmereSells() and Text.Ellesmere(item.quality, item.stays) or ""
+  if view == "keep" then return name .. ": marked Keep. A click takes the mark away." .. also end
+  return Text.Fate(name, item.quality, item.why, item.stays, item.worthless) .. also
 end
 
 -- The game's own tooltip beside the item, with YardSale's line at its end: near
@@ -91,6 +93,12 @@ local function cell(i)
   local b = CreateFrame("Button", nil, page)
   b:SetSize(CELL, CELL)
   b.edge = Style.Fill(b, C.line)
+  -- Two of the same icon: the coloured one thin over the grey one is an item
+  -- that stays, slightly greyed.
+  b.grey = b:CreateTexture(nil, "BORDER")
+  b.grey:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.grey:SetDesaturated(true)
+  b.grey:SetVertexColor(0.6, 0.6, 0.6)
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   b.count = Style.Text(b, "NumberFontNormalSmall", C.text, "OVERLAY")
@@ -112,15 +120,17 @@ local function paint(b, item)
   elseif mark ~= "keep" and Style.KEPT[item.stays] then mark = Style.KEPT[item.stays] end -- also when marked Sell: it stays
   local goes = item.why ~= nil or view == "sell"
   local edge = goes and Style.MARK[mark] or ((item.quality or 1) > 1 and Style.QUALITY[item.quality]) or C.line
-  b.edge:SetVertexColor(edge[1], edge[2], edge[3], 1)
+  b.edge:SetVertexColor(edge[1], edge[2], edge[3], goes and 1 or 0.5)
   local w = goes and 2 or 1
-  b.icon:ClearAllPoints()
-  b.icon:SetPoint("TOPLEFT", w, -w)
-  b.icon:SetPoint("BOTTOMRIGHT", -w, w)
-  b.icon:SetTexture(item.icon)
+  for _, icon in ipairs({ b.grey, b.icon }) do
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", w, -w)
+    icon:SetPoint("BOTTOMRIGHT", -w, w)
+    icon:SetTexture(item.icon)
+  end
+  b.icon:SetAlpha(goes and 1 or 0.35)
   b.count:SetText(item.count > 1 and item.count or "")
   Style.PaintMark(b.mark, mark)
-  b:SetAlpha(mark and 1 or 0.6)
 end
 
 local function showGrid(list)
@@ -149,6 +159,10 @@ function Tab.Refresh()
   local db = ns.App and ns.App.db
   if not (db and Tab.Visible()) then return end
   auto:SetOn(db.auto)
+  local clashes = ns.App.Clashes()
+  ask:SetShown(#clashes > 0)
+  autoRow:SetHint(#clashes == 0 and AUTO_HINT or "|cffff9d38" .. (#clashes == 1 and clashes[1].name or "Another addon")
+    .. (clashes[1].off and " sells by itself too." or " may sell by itself too.") .. " YardSale waits until you choose.|r")
   local has = ns.Others.HasVerdicts()
   rarityRow:SetHint(has and HINT or NEEDS)
   for q, b in pairs(chips) do
@@ -173,7 +187,7 @@ function Tab.Refresh()
     list[#list + 1] = item
   end
   rule:SetText(Text.Rule(db.rarity, has))
-  now:SetText(Text.Now(n, worth, db.auto))
+  now:SetText(Text.Now(n, worth, db.auto and #clashes == 0))
   local lists = { bags = bags, sell = marked("sell"), keep = marked("keep"), priceless = priceless }
   if view == "priceless" and #priceless == 0 then view = "bags" end
   views.sell.label:SetText("Marked Sell (" .. #lists.sell .. ")")
@@ -198,12 +212,12 @@ local function legend()
   local keys = Style.Text(page, "GameFontHighlightSmall", C.dim)
   keys:SetPoint("BOTTOMLEFT", Style.PAD, 14)
   local parts = {}
-  for _, e in ipairs({ { "sell", "you marked it" }, { "auto", "its rarity is on" }, { "keep", "you marked it" },
-    { "worn", "you wore it" }, { "set", "equipment set" }, { "safe", "pinned or refundable" } }) do
+  for _, e in ipairs({ { "sell", "marked" }, { "auto", "rarity is on" }, { "keep", "marked" },
+    { "worn", "you wore it" }, { "quest", "quest item" }, { "set", "equipment set" }, { "safe", "pinned or refundable" } }) do
     local c = Style.MARK[e[1]]
     parts[#parts + 1] = string.format("|cff%02x%02x%02x%s|r %s", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), Style.LABEL[e[1]], e[2])
   end
-  keys:SetText(table.concat(parts, "    "))
+  keys:SetText(table.concat(parts, "   "))
 end
 
 local function text(template, color, y)
@@ -216,11 +230,13 @@ function Tab.Build(p)
   page = p
   Style.PageHeader(page, "What goes to the vendor?",
     "Click an item below to mark it: sell, keep, no mark. A mark counts for every copy, on all characters.")
-  local r = row("Sell when a vendor opens",
-    "Ten items, so you can buy all of them back. The button then continues. Off: only the button at the vendor sells.")
-  auto = Style.Switch(r, "", function(on) ns.App.Set("auto", on) end)
+  local r = row("Sell when a vendor opens", AUTO_HINT)
+  autoRow = r
+  auto = Style.Switch(r, "", function(on) ns.App.SetAuto(on) end)
   auto:SetHitRectInsets(0, 0, -6, -6)
   auto:SetPoint("RIGHT", r.value, "RIGHT", -4, 0)
+  ask = Style.Button(r, "Choose...", 80, 22, function() ns.Clash.Open() end)
+  ask:SetPoint("RIGHT", r.value, "RIGHT", -56, 0)
   rarityRow = row("Sell without a mark", HINT)
   for q = Settings.FIRST, Settings.LAST do
     local b = Style.ViewButton(rarityRow, Text.RARITY[q], CHIP_W, 22)

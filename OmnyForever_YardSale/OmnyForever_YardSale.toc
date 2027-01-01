@@ -21,5 +21,6 @@ Adapter\Others.lua
 UI\Style.lua
 UI\Button.lua
 UI\Bags.lua
+UI\Clash.lua
 UI\Tab.lua
 Main.lua

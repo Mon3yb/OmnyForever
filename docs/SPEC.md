@@ -186,7 +186,7 @@ One button (BetaCarrot's own one is gone since Slice 3). The logo as icon. Click
 
 ### YardSale (new, 2026-12-31, fork)
 
-- Sells at a vendor what the player gave a **Mark** (a click on the bags shown in its tab: Sell, Keep, none) and, for each rarity switched on, what needs no Mark: everything grey, and from white to legendary the armor and weapons the vendor pays best for (DustBuster's `VendorIsBest`), never gear that was **Worn** or tools. By a button at the vendor's window or, when switched on, by itself. In **Batches** of ten, so Buyback holds all of it.
+- Sells at a vendor what the player gave a **Mark** (a click on the bags shown in its tab: Sell, Keep, none) and, for each rarity switched on, what needs no Mark: everything grey, and from white to legendary the armor and weapons the vendor pays best for (DustBuster's `VendorIsBest`), never gear that was **Worn** or tools. By a button at the vendor's window or, when switched on, by itself. In **Batches** of ten, so Buyback holds all of it. Quest items stay without a Mark. When another AddOn sells by itself too (EllesmereUI, Dejunk), it asks which one shall.
 - Olive accent `#A9B665`; `/yard` (`/yardsale`) opens the Hub on its tab; `/yard sell|keep|clear <item>`, `/yard debug`. In the sidebar's Economy group. Everything is off for a new account.
 - Details: [spec](../.scratch/yardsale/spec.md); terms: [YardSale GLOSSARY](../OmnyForever_YardSale/GLOSSARY.md).
 

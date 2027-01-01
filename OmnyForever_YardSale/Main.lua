@@ -13,6 +13,7 @@ OmnyForever.RegisterModule({
   key = "YardSale", name = "YardSale", group = "Economy", accent = ns.Style.COLOR.accent, tab = ns.Tab.Build,
   status = function()
     local C = ns.Style.COLOR
+    if App.db and #App.Clashes() > 0 then return "Waits: who sells?", C.text end
     if App.db and App.db.auto then return "Sells when a vendor opens", C.text end
     return "Sells on the button", C.dim
   end,
@@ -25,6 +26,7 @@ local vendor = false -- a vendor is open (MERCHANT_SHOW to MERCHANT_CLOSED)
 local batch          -- the Batch being sold
 local again = false  -- a Batch was sold at this visit: the button continues
 local waiting        -- the token of the wait before the automatic Batch
+local held = false   -- this visit's automatic Batch waits for the player's choice (App.ResolveClash)
 local sold = {}      -- item IDs YardSale sold since the last reload
 local banked         -- bound gear in the bags when the bank opened
 
@@ -130,6 +132,46 @@ local function sellWhenQuiet()
   end)
 end
 
+-- Another AddOn sells by itself too ---------------------------------------------------------------
+
+-- Who else sells when a vendor opens (Others.AutoSellers), while YardSale is set
+-- to. It knows neither the Marks nor the limit of a Batch: a grey item marked Keep
+-- goes, and its sales can push a Batch out of Buyback. So YardSale holds back
+-- until the player has chosen.
+function App.Clashes()
+  local out = {}
+  if not (App.db and App.db.auto) then return out end
+  for _, s in ipairs(Others.AutoSellers()) do
+    if not App.db.agreed[s.key] then out[#out + 1] = s end
+  end
+  return out
+end
+
+-- The player's choice: "yardsale" switches the others off, "other" YardSale's own
+-- sale without a press. False when one of them did not take it.
+function App.ResolveClash(who)
+  if who == "other" then
+    App.SetAuto(false)
+    return true
+  end
+  local done = true
+  for _, s in ipairs(App.Clashes()) do
+    if not s.off then
+      App.db.agreed[s.key] = true
+      App.Print("Please switch off selling by itself in " .. s.name .. "'s own settings: YardSale cannot do that.")
+    elseif not s.off() then
+      done = false
+      App.Print(s.name .. " did not take the change. Please switch it off in its settings.")
+    end
+  end
+  App.Refresh()
+  if done and held and vendor then
+    held = false
+    sellWhenQuiet()
+  end
+  return done
+end
+
 -- Marks and settings ----------------------------------------------------------------------------
 
 -- Marks item `id` "sell" or "keep"; nil: no Mark.
@@ -149,6 +191,15 @@ function App.Set(key, value)
   App.db[key] = value
   App.Refresh()
   if OmnyForever.RefreshHubContext then OmnyForever.RefreshHubContext() end
+end
+
+-- Selling when a vendor opens. Switched on beside another AddOn that does: asks.
+function App.SetAuto(on)
+  App.Set("auto", on)
+  if on then ns.Clash.Open() else
+    waiting, held = nil, false
+    ns.Clash.Hide()
+  end
 end
 
 -- Switches the sale without a Mark on or off for one rarity (0 to 5).
@@ -198,10 +249,12 @@ local EVENTS = {
     vendor, again = true, false
     noteWorn(Game.Worn())
     App.Refresh()
-    if App.db.auto then sellWhenQuiet() end
+    if not App.db.auto then return end
+    held = ns.Clash.Open()
+    if not held then sellWhenQuiet() end
   end,
   MERCHANT_CLOSED = function()
-    vendor, waiting = false, nil
+    vendor, waiting, held = false, nil, false
     if batch then finish("closed") end
   end,
   -- The game asks before it sells loot that can still be traded in the group.
@@ -231,6 +284,9 @@ local function debugLines(print)
   local hooks = ns.Bags.hooked or {}
   print("  Marks on: EllesmereUIBags = " .. tostring(hooks.ellesmere) .. ", Blizzard bags = " .. tostring(hooks.blizzard)
     .. ", Baganator = " .. tostring(hooks.baganator))
+  local others = {}
+  for _, s in ipairs(Others.AutoSellers()) do others[#others + 1] = s.name .. (db.agreed and db.agreed[s.key] and " (agreed)" or "") end
+  print("  sell by themselves too = " .. (others[1] and table.concat(others, ", ") or "nobody"))
   if not App.db then return end
   local n = 0
   for _ in pairs(worn() or {}) do n = n + 1 end

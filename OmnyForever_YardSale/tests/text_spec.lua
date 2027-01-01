@@ -32,7 +32,18 @@ H.test("what would go now, and why", function()
   H.eq(Text.Fate("Belt", 2, "verdict"), "Belt: goes to the vendor. It brings the most there.")
   H.eq(Text.Fate("Rock", 1, nil, "no price", true), "Rock: stays. It has no selling price.")
   H.eq(Text.Fate("Belt", 2, nil, "rarity off"), "Belt: stays. Green is off.")
-  for _, why in ipairs({ "keep", "no price", "refundable", "set", "protected", "no gear", "worn", "worth more", "unknown" }) do
+  for _, why in ipairs({ "keep", "no price", "refundable", "set", "protected", "quest", "no gear", "worn", "worth more", "unknown" }) do
     assert(#Text.Fate("x", 1, nil, why) > #"x: stays. ", why)
   end
+end)
+
+H.test("a grey item that stays is named when EllesmereUI sells grey ones", function()
+  H.eq({ Text.Ellesmere(0, "keep") ~= "", Text.Ellesmere(0, "protected"), Text.Ellesmere(2, "keep") }, { true, "", "" })
+end)
+
+H.test("the warning says what choosing YardSale does not do", function()
+  local off = function() end
+  H.eq(Text.ClashNote({ { name = "A", off = off } }, true), "The other one is switched off. You can change that in its settings.")
+  H.eq(Text.ClashNote({ { name = "A", off = off }, { name = "B" } }, false),
+    "YardSale cannot switch off B: do that in its own settings. Grey is off in YardSale: switch it on in /yard, or grey items stay.")
 end)

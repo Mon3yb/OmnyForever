@@ -14,7 +14,9 @@ Settings.FIRST, Settings.LAST = 0, 5
 local MARKS = { sell = true, keep = true }
 
 -- rarity = { [0..5] = true }, only what is on; marks = { [item ID] = "sell" | "keep" }; worn = { [character] = { [item ID]
--- = true } }, a character is in it once its bags were looked at (Main.lua).
+-- = true } }, a character is in it once its bags were looked at (Main.lua);
+-- agreed = { [key of Others.AutoSellers] = true }: YardSale was chosen beside an
+-- AddOn it cannot switch off, so it does not ask again.
 function Settings.Open(db)
   if type(db) ~= "table" then db = {} end
   for key, default in pairs(Settings.DEFAULTS) do
@@ -31,6 +33,7 @@ function Settings.Open(db)
   for q, on in pairs(db.rarity) do
     if on ~= true or type(q) ~= "number" or q < Settings.FIRST or q > Settings.LAST or q % 1 ~= 0 then db.rarity[q] = nil end
   end
+  if type(db.agreed) ~= "table" then db.agreed = {} end
   if type(db.marks) ~= "table" then db.marks = {} end
   for id, mark in pairs(db.marks) do
     if type(id) ~= "number" or not MARKS[mark] then db.marks[id] = nil end

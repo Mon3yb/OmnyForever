@@ -31,3 +31,32 @@ function Others.Protected(id, link)
   end)
   return not ok or kept
 end
+
+-- Who else sells by itself at a vendor ------------------------------------------------
+
+-- EllesmereUI's "Auto Sell Junk" (EllesmereUIQoL): on unless it was switched off.
+-- It has no public interface, so its frame and its setting are looked at; without
+-- them it does not sell. Read in 10.2.7.
+function Others.EllesmereSells()
+  return type(EUI_MerchantHandler) == "table" and type(EllesmereUIDB) == "table" and EllesmereUIDB.autoSellJunk ~= false
+end
+
+-- { { key, name, does, off } }: off() switches it off there, true when that
+-- worked; without it nobody but the player can.
+function Others.AutoSellers()
+  local out = {}
+  if Others.EllesmereSells() then
+    out[1] = { key = "ellesmere", name = "EllesmereUI",
+      does = "(Auto Sell Junk) sells every grey item and what you marked as junk in its bags, also when it is marked Keep in YardSale, and without a limit.",
+      off = function()
+        EllesmereUIDB.autoSellJunk = false
+        return not Others.EllesmereSells()
+      end }
+  end
+  -- Dejunk's own setting cannot be seen from here, only that it is there.
+  if type(DejunkApi) == "table" then
+    out[#out + 1] = { key = "dejunk", name = "Dejunk",
+      does = "can sell your junk by itself too. YardSale cannot see whether it is set to, nor switch it off." }
+  end
+  return out
+end

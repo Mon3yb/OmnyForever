@@ -2,13 +2,13 @@ local H = require("harness")
 local Settings = H.loadCore().Settings
 
 H.test("a new account sells nothing by itself", function()
-  H.eq(Settings.Open(nil), { auto = false, rarity = {}, marks = {}, worn = {} })
+  H.eq(Settings.Open(nil), { auto = false, rarity = {}, marks = {}, worn = {}, agreed = {} })
 end)
 
 H.test("saved values stay, junk goes", function()
   local db = Settings.Open({ auto = true, rarity = { [0] = true, [2] = false, [3] = "yes", [5] = true, [7] = true, x = true }, marks = { [1] = "sell", [2] = "burn", x = "keep" },
     worn = { A = { [5] = true }, B = 3 } })
-  H.eq(db, { auto = true, rarity = { [0] = true, [5] = true }, marks = { [1] = "sell" }, worn = { A = { [5] = true } } })
+  H.eq(db, { auto = true, rarity = { [0] = true, [5] = true }, marks = { [1] = "sell" }, worn = { A = { [5] = true } }, agreed = {} })
 end)
 
 H.test("the first test builds' switch and limit become switches", function()

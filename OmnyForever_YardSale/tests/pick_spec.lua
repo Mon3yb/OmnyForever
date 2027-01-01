@@ -77,3 +77,9 @@ H.test("equal copies are one entry, copies that fare differently are not", funct
   local sorted = Pick.Merge({ belt, b, bear, a, worn })
   for i, one in ipairs(list) do H.eq({ sorted[i].id, sorted[i].name, sorted[i].bare, sorted[i].count }, { one.id, one.name, one.bare, one.count }) end
 end)
+
+H.test("a quest item stays, whatever its rarity, unless it is marked Sell", function()
+  for q = 0, 5 do H.eq(of({ quality = q, quest = true }, { rarity = { [q] = true } }), { "nil", "quest" }) end
+  H.eq(of({ quest = true }, { marks = { [1] = "sell" } }), { "mark" })
+  H.eq(of({ quest = true }, { marks = { [1] = "keep" } }), { "nil", "keep" })
+end)

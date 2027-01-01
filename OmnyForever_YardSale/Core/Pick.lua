@@ -10,7 +10,7 @@ ns.Pick = Pick
 -- the vendor), else nil and why it stays (Text.STAYS).
 -- item = { id, link, quality, bound, gear (armor or a weapon, no tool), equipBind (binds
 --   when equipped), vendor (copper each), refundable, inSet (an equipment set),
---   protected (pinned or protected in EllesmereUI's bags) }
+--   protected (pinned or protected in EllesmereUI's bags), quest (a quest item) }
 -- ctx = { marks, rarity (settings), worn ({ [id] = true } of this character; nil
 --   while it is not known), best = function(id, bound) }
 function Pick.Of(item, ctx)
@@ -21,6 +21,7 @@ function Pick.Of(item, ctx)
   if item.inSet then return nil, "set" end
   if item.protected then return nil, "protected" end
   if mark == "sell" then return "mark" end
+  if item.quest then return nil, "quest" end
   if not item.quality then return nil, "unknown" end
   -- Bound although it binds when equipped: someone wore it.
   if item.quality > 0 and item.gear and ((ctx.worn and ctx.worn[item.id]) or (item.bound == true and item.equipBind)) then return nil, "worn" end

@@ -32,6 +32,10 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 - Pointing at an item shows the game's own tooltip, with YardSale's reason as its last line as well as at the bottom of the page (Mon3yb, 2027-01-01).
 - The grid has an order of its own, best quality first, then by name: sorting the bags moves nothing in it (Mon3yb, 2027-01-01), and neither does a click on a mark.
 - Equal copies are one entry with their sum (Mon3yb, 2027-01-01); copies that fare differently, one worn and one not, stay apart. A Batch still counts bag slots, since each takes a place in Buyback.
+- **Quest items stay** unless they are marked Sell, with the sign QUEST (Mon3yb, 2027-01-01): item class 12, bound to a quest, or what the client says of the slot (`C_Container.GetContainerItemQuestInfo`), also of an item that starts a quest.
+- **What stays is slightly greyed** in the grid (Mon3yb, 2027-01-01): Keep, what YardSale keeps by itself, and what has no mark and would not go. What goes has full colour.
+- **Another AddOn that sells by itself** (Mon3yb, 2027-01-01): YardSale warns and asks which one shall, in a window like SnackBar's for the restock. Until then its automatic Batch waits; the button works. Read in EllesmereUI 10.2.7: "Auto Sell Junk" is on unless switched off, and sells every grey item (and, with its bags' junk marker on, what is marked junk there) through `C_MerchantFrame.SellAllJunkItems` or item by item. It does not know YardSale's Keep, has no limit, and repeats with pauses of up to 1.6 s, longer than the second YardSale waits, so its sales can land in the middle of a Batch and push it out of Buyback. Choosing YardSale sets `EllesmereUIDB.autoSellJunk = false`, what EllesmereUI's own switch does. Dejunk was not installed and its source not read: YardSale only sees that it is there (`DejunkApi`, as Baganator uses it), asks once, and says that Dejunk has to be switched off by hand.
+- A grey item that stays says so when EllesmereUI may sell it all the same.
 - Tools, fishing poles, shirts and tabards are no gear: they never go by their rarity.
 - Nothing depends on Polestar (Mon3yb, 2027-01-01): what it keeps, sells or shows does not change what YardSale does.
 - The button hangs 34 below the vendor's window, always: the row above it is where the tabs and other AddOns' buttons are (a Restock button covered it there).
@@ -39,7 +43,7 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 ## What never sells
 
 - By a Mark or the Verdict: no vendor price, refundable, in an equipment set, pinned or protected in EllesmereUI's bags, marked Keep, not loaded or hidden by the client.
-- Without a Mark also: a rarity that is off; from white up Worn gear, gear that binds when equipped and is bound, no armor or weapon, tools.
+- Without a Mark also: a quest item; a rarity that is off; from white up Worn gear, gear that binds when equipped and is bound, no armor or weapon, tools.
 
 ## Known limits
 
@@ -54,8 +58,9 @@ Changed on 2027-01-01 (Mon3yb saw the first build and agreed to the mockup):
 4. Two cheap marked items: a press sells them, chat gives the right sum.
 5. More than ten marked: ten are sold, all ten are in Buyback, the button says Continue and sells the next ones, also while the Buyback tab is open.
 6. Buy one back: it is marked Keep.
-7. Sell when a vendor opens, with grey items in the bags and EllesmereUI's Auto Sell Junk on: the grey ones go first, ours are all in Buyback.
+7. Sell when a vendor opens, with EllesmereUI's Auto Sell Junk on: the window asks who sells, and YardSale sells nothing by itself. "YardSale sells": it starts, and the switch in EllesmereUI is off, also after a `/reload`.
 8. Green on: a second set of gear in the bags stays. White on: mining pick, skinning knife and fishing pole stay. Grey on: AUTO on every grey item.
 9. Close the vendor in the middle of a Batch: nothing is worn or used.
 10. Start Disenchant (or click the repair hammer) while a Batch runs: YardSale stops, and no item is disenchanted or used.
 11. Group loot that can still be traded: the game asks, YardSale stops.
+12. A quest item with a selling price shows QUEST and stays; marked Sell it shows SELL. What stays is greyed a little and still easy to recognise.

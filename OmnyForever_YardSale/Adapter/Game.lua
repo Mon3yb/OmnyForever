@@ -7,7 +7,7 @@ local Game = {}
 ns.Game = Game
 
 local FIRST_BAG, LAST_BAG = 0, 5 -- 5: the reagent bag, where there is one
-local WEAPON, ARMOR, ON_EQUIP = 2, 4, 2
+local WEAPON, ARMOR, QUEST, ON_EQUIP, QUEST_BOUND = 2, 4, 12, 2, 4
 -- Armor and weapons nobody wears to fight: tools (Mining Pick, hammer, spanner,
 -- Skinning Knife: weapon subclass 14; fishing poles: 20; the few tools among
 -- real weapons by ID), shirts, tabards, and what cannot be worn (Philosopher's
@@ -60,6 +60,17 @@ local function isGear(id)
   return not (class == WEAPON and TOOL_KINDS[readable(kind, "number") or 14])
 end
 
+-- A quest item: of that class, bound as one, or the client says so of the slot
+-- (also of an item that starts a quest). Hidden: counts as one.
+local function isQuest(item, binding)
+  local _, _, _, _, _, class = call(items("GetItemInfoInstant"), item.id)
+  if readable(class, "number") == QUEST or binding == QUEST_BOUND then return true end
+  local info = call(container("GetContainerItemQuestInfo"), item.bag, item.slot)
+  if Game.IsSecret(info) then return true end
+  if type(info) ~= "table" then return false end
+  return Game.IsSecret(info.isQuestItem) or info.isQuestItem == true or Game.IsSecret(info.questID) or (readable(info.questID, "number") or 0) > 0
+end
+
 -- The same with all Core/Pick.lua asks. An item not loaded yet has no vendor
 -- price (asking makes it load: GET_ITEM_INFO_RECEIVED), so it stays.
 function Game.Item(bag, slot)
@@ -73,6 +84,7 @@ function Game.Item(bag, slot)
   item.worthless = readable(item.noValue, "boolean") == true or item.vendor == 0
   item.equipBind = readable(info[14], "number") == ON_EQUIP
   item.gear = isGear(item.id)
+  item.quest = isQuest(item, readable(info[14], "number"))
   local inSet = call(container("GetContainerItemEquipmentSetInfo"), bag, slot)
   item.inSet = Game.IsSecret(inSet) or inSet == true
   local bought = readable(call(container("GetContainerItemPurchaseInfo"), bag, slot, false), "table")

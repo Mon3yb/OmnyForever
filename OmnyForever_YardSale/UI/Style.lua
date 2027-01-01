@@ -6,13 +6,13 @@ ns.Style = OmnyForever.NewStyle({ accent = { 0.663, 0.714, 0.396 } })
 
 ns.Style.MARK = { sell = { 1, 0.82, 0 }, keep = { 0.45, 0.8, 1 } }
 
-ns.Style.LABEL = { sell = "SELL", keep = "KEEP", auto = "AUTO", worn = "WORN", set = "SET", safe = "SAFE" }
+ns.Style.LABEL = { sell = "SELL", keep = "KEEP", auto = "AUTO", worn = "WORN", set = "SET", safe = "SAFE", quest = "QUEST" }
 ns.Style.MARK.auto = ns.Style.COLOR.accent
 -- Kept without the player's Mark: one colour of its own, for every reason.
 local KEPT = { 1, 0.62, 0.42 }
-ns.Style.MARK.worn, ns.Style.MARK.set, ns.Style.MARK.safe = KEPT, KEPT, KEPT
+ns.Style.MARK.worn, ns.Style.MARK.set, ns.Style.MARK.safe, ns.Style.MARK.quest = KEPT, KEPT, KEPT, KEPT
 -- The sign for a reason of Pick.Of to keep an item whatever is switched on.
-ns.Style.KEPT = { worn = "worn", set = "set", protected = "safe", refundable = "safe" }
+ns.Style.KEPT = { worn = "worn", set = "set", protected = "safe", refundable = "safe", quest = "quest" }
 
 -- The text across an item's icon, drawn by PaintMark (a key of LABEL, or nil).
 function ns.Style.MarkText(parent)

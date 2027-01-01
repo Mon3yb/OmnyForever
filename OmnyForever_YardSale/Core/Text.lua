@@ -43,6 +43,7 @@ local STAYS = {
   refundable = "You can still return it for a refund.",
   set = "It is in an equipment set.",
   protected = "It is pinned or protected in EllesmereUI's bags.",
+  quest = "It is a quest item. Mark it Sell if you don't need it.",
   ["no gear"] = "Without a mark only armor and weapons go, no tools.",
   worn = "You have worn it, or it was in your bags before YardSale.",
   ["worth more"] = "The vendor is not its best place, or its auction price is unknown.",
@@ -56,6 +57,23 @@ function Text.Fate(name, quality, why, stays, worthless)
   if why then return name .. ": goes to the vendor. " .. GOES[why] end
   if stays == "rarity off" then return name .. ": stays. " .. (Text.RARITY[quality] or "Its rarity") .. " is off." end
   return name .. ": stays. " .. (STAYS[stays] or "")
+end
+
+-- Added to a grey item that stays while EllesmereUI sells grey items by itself:
+-- it does not know YardSale's Marks. What its own bags protect it keeps.
+function Text.Ellesmere(quality, stays)
+  if quality ~= 0 or stays == "protected" or stays == "refundable" or stays == "no price" then return "" end
+  return " But EllesmereUI's Auto Sell Junk may sell it."
+end
+
+-- What choosing YardSale means for the AddOns in `list` (Others.AutoSellers).
+function Text.ClashNote(list, grey)
+  local parts = { "The other one is switched off. You can change that in its settings." }
+  for _, s in ipairs(list) do
+    if not s.off then parts[1] = "YardSale cannot switch off " .. s.name .. ": do that in its own settings." end
+  end
+  if not grey then parts[2] = "Grey is off in YardSale: switch it on in /yard, or grey items stay." end
+  return table.concat(parts, " ")
 end
 
 local function join(list)

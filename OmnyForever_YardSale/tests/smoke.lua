@@ -48,6 +48,7 @@ function Widget:SetSize(w, h) self.sizeW, self.sizeH = w, h end
 function Widget:SetHeight(h) self.sizeH = h end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text end
+function Widget:SetAlpha(a) self.alpha = a end
 function Widget:SetTextColor(r) self.red = r end
 function Widget:SetTexture(t) self.texture = t end
 function Widget:SetPoint(...) self.point = { ... } end
@@ -100,6 +101,7 @@ local ITEMS = {
   [4] = { "Blue Sword", 3, 5000, 2, 1 }, [5] = { "Dear Cloak", 2, 400, 4, 2 }, [6] = { "Old Shield", 2, 600, 4, 1 },
   [7] = { "Bank Boots", 2, 300, 4, 1 }, [8] = { "Quest Rock", 1, 0, 12, 4 }, [9] = { "Set Ring", 2, 250, 4, 1 },
   [10] = { "Torn Scrap", 0, 7, 15, 0 }, [11] = { "Mining Pick", 1, 2, 2, 0, "INVTYPE_WEAPONMAINHAND", 14 },
+  [14] = { "Sphere Shard", 3, 1000, 12, 0 }, [15] = { "Torn Letter", 0, 9, 15, 0 }, [16] = { "Odd Rock", 0, 9, 15, 0 },
   [12] = { "Plain Boots", 1, 80, 4, 2 }, [13] = { "White Shirt", 1, 5, 4, 0, "INVTYPE_BODY", 0 },
 }
 local function link(id) return "|Hitem:" .. id .. "::::|h[" .. ITEMS[id][1] .. "]|h" end
@@ -123,6 +125,7 @@ _G.C_Container = {
   GetContainerNumSlots = function(bag) return bags[bag] and 16 or 0 end,
   GetContainerItemInfo = function(bag, slot) return bags[bag] and bags[bag][slot] end,
   GetContainerItemEquipmentSetInfo = function(bag, slot) return bags[bag][slot].inSet or false end,
+  GetContainerItemQuestInfo = function(bag, slot) return bags[bag][slot].quest or { isQuestItem = false, isActive = false } end,
   GetContainerItemPurchaseInfo = function(bag, slot) return bags[bag][slot].bought end,
   UseContainerItem = function(bag, slot)
     local info = bags[bag][slot]
@@ -421,6 +424,23 @@ check(stacks == 1 and cellOf(12).count.text == 5, "a split stack is one item wit
 bags[3] = {}
 ns.App.Refresh()
 check(cellOf(7).mark.text == "WORN" and cellOf(9).mark.text == "SET", "what it keeps by itself says so on the icon")
+check(cellOf(4).icon.alpha == 1 and cellOf(7).icon.alpha < 1 and cellOf(2).icon.alpha < 1, "what stays is greyed, what goes is not")
+
+-- Quest items
+ns.App.SetRarity(0, true)
+put(3, 1, 14)
+put(3, 2, 15, { quest = { isQuestItem = false, questID = 77, isActive = false } }) -- starts a quest
+put(3, 3, 16, { quest = { isQuestItem = SECRET } })
+put(3, 4, 10)
+ns.App.Refresh()
+check(cellOf(14).mark.text == "QUEST" and cellOf(15).mark.text == "QUEST" and cellOf(16).mark.text == "QUEST" and cellOf(10).mark.text == "AUTO",
+  "quest items stay and say so: by class, starting a quest, or when the client hides it")
+ns.App.Mark(14, "sell")
+check(cellOf(14).mark.text == "SELL" and cellOf(14).icon.alpha == 1, "marked Sell it goes")
+ns.App.Mark(14, nil)
+ns.App.SetRarity(0, false)
+bags[3] = {}
+ns.App.Refresh()
 visibleText("Marked Sell (1)").parent.scripts.OnClick()
 check(cellOf(4) and not cellOf(2) and not cellOf(7), "Marked Sell: only what is marked Sell")
 visibleText("Marked Keep (").parent.scripts.OnClick()
@@ -455,6 +475,67 @@ OmnyForever.Modules()[1].wheel = visibleText("What goes to the vendor?").parent.
 for _ = 1, 20 do OmnyForever.Modules()[1].wheel.scripts.OnMouseWheel(nil, -1) end
 check(cellOf(260) and not cellOf(2), "the wheel scrolls to the last")
 visibleText("In your bags").parent.scripts.OnClick()
+
+-- Another AddOn that sells by itself ------------------------------------------------------------------
+
+local function pick(label)
+  for _, w in ipairs(widgets) do if w.kind == "FontString" and w.text == label and w:IsVisible() then return w.parent.scripts.OnClick() end end
+  error("no button " .. label)
+end
+local WARN = "Which one should sell when a vendor opens?"
+check(not visibleText("Choose..."), "nobody else sells: no warning")
+_G.EUI_MerchantHandler, _G.EllesmereUIDB = {}, {}
+ns.App.SetRarity(0, true)
+put(3, 1, 10)
+best[2], db.marks[2] = true, nil
+before = count()
+visit()
+settle()
+check(count() == before and visibleText(WARN) and visibleText("EllesmereUI sells"), "EllesmereUI sells too: YardSale waits and asks")
+check(visibleText("Choose...") and visibleText("EllesmereUI sells by itself too."), "the tab says so as well")
+press()
+check(count() < before, "the button sells all the same")
+put(3, 1, 10)
+pick("YardSale sells")
+settle()
+check(EllesmereUIDB.autoSellJunk == false and not visibleText(WARN) and not bags[3][1], "YardSale chosen: EllesmereUI's is off, and it sells at once")
+leave()
+put(3, 1, 10)
+visit()
+settle()
+check(not visibleText(WARN) and not bags[3][1], "the next vendor: no question, it sells")
+leave()
+EllesmereUIDB.autoSellJunk = nil
+put(3, 1, 10)
+visit()
+pick("EllesmereUI sells")
+settle()
+check(not db.auto and EllesmereUIDB.autoSellJunk == nil and bags[3][1], "EllesmereUI chosen: YardSale sells only on the button")
+leave()
+db.marks[10] = "keep"
+ns.App.Refresh()
+cellOf(10).scripts.OnEnter(cellOf(10))
+check(visibleText("You marked it Keep. But EllesmereUI's Auto Sell Junk may sell it."), "a grey item marked Keep: a word about EllesmereUI")
+cellOf(10).scripts.OnLeave(cellOf(10))
+db.marks[10] = nil
+EllesmereUIDB.autoSellJunk = false
+_G.DejunkApi = {}
+ns.App.SetAuto(true)
+check(visibleText(WARN) and visibleText("Dejunk sells"), "switching it on beside Dejunk asks at once")
+chat = {}
+pick("YardSale sells")
+check(db.agreed.dejunk and chatHas("switch off selling by itself in Dejunk") and bags[3][1], "what it cannot switch off it says, and it sells nothing without a vendor")
+visit()
+settle()
+check(not visibleText(WARN) and not bags[3][1], "and does not ask again")
+leave()
+_G.DejunkApi, _G.EUI_MerchantHandler, _G.EllesmereUIDB = nil, nil, nil
+ns.App.SetRarity(0, false)
+bags[3] = {}
+put(1, 3, 4) -- the marked sword again
+-- The legend fits under the smallest page (6 units a letter, as above).
+local legend = visibleText("marked   "):GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+check(#legend * 6 < OmnyForever.PAGE_W - 32, "the legend fits")
 _G.OmnyForever_DustBuster = nil
 ns.App.Refresh()
 check(visibleText("The others need the Module DustBuster"), "without DustBuster the setting says what it needs")
